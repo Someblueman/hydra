@@ -126,7 +126,6 @@ test_run_hook_executes() {
     mkdir -p "$TEST_DIR/worktree/.hydra/hooks"
     cat > "$TEST_DIR/worktree/.hydra/hooks/test-hook" << 'EOF'
 #!/bin/sh
-touch "$HYDRA_WORKTREE/hook_ran.txt"
 echo "$HYDRA_SESSION" > "$HYDRA_WORKTREE/session_name.txt"
 echo "$HYDRA_BRANCH" > "$HYDRA_WORKTREE/branch_name.txt"
 EOF
@@ -134,11 +133,7 @@ EOF
 
     run_hook "test-hook" "$TEST_DIR/worktree" "$TEST_DIR/repo" "my-session" "my-branch"
 
-    # Check hook ran
-    [ -f "$TEST_DIR/worktree/hook_ran.txt" ]
-    assert_success $? "Hook should have executed"
-
-    # Check environment variables were set
+    # The hook ran, with its environment set.
     session="$(cat "$TEST_DIR/worktree/session_name.txt")"
     assert_equal "my-session" "$session" "HYDRA_SESSION should be set"
 
