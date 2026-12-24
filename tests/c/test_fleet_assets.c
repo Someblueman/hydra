@@ -285,7 +285,6 @@ static void expect_package_error(const char *root, const char *binary, const str
 static void package_layouts(void) {
     struct f_platform linux_x86; json_object *result;
     layout("source", false); layout("installed", true);
-    header("elf-x86", true, 62, 2);
     assert(!f_platform_parse(&linux_x86, "linux-x86_64"));
     expect_package("source", &linux_x86);
     expect_package("installed", &linux_x86);

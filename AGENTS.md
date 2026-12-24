@@ -55,6 +55,7 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
   running whose arguments name its private `TMPDIR` fails with a `LEAK` report
   (the processes are then stopped); stop what a case starts on every exit path,
   for example with `test_stop_processes_naming` from `tests/helpers.sh`.
+- `tests/good-tests.md` lists the tests that caught real defects. Keep them.
 - Cases, the native PTY programs among them, run with git and tmux isolated from your own
   configuration (`scripts/test-env.sh`, applied by `scripts/run-test.sh`): `HOME` and `XDG_CONFIG_HOME`
   point at an empty private directory, `GIT_CONFIG_NOSYSTEM=1` (not

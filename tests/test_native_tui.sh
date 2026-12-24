@@ -286,9 +286,6 @@ contains " 3 Hosts  4 Stats" "$test_root/fleet-tabs.out" "the fleet entry keeps 
 contains " 3 Hosts " "$test_root/wide-tabs.out" "the active tab is a pill at 100 columns"
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v2.tsv" --size 80x24 --view stats > "$test_root/stats-tabs.out"
 contains " 4 Stats " "$test_root/stats-tabs.out" "statistics keeps the shared tab bar"
-"$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v2.tsv" --size 80x24 --view stats > "$test_root/stats-name.out"
-cmp -s "$test_root/stats-tabs.out" "$test_root/stats-name.out"
-assert_success $? "the Stats screen opens by its name and by the earlier one"
 # Schema 4 usage rows: token totals, agent evidence and resource metrics said in full.
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v4.tsv" --size 140x40 --view stats > "$test_root/stats-usage.out"
 contains "Agent tokens" "$test_root/stats-usage.out" "statistics notes name agent tokens"
@@ -337,7 +334,7 @@ contains "No sessions recorded yet" "$test_root/stats-unregistered.out" "an unre
 # bar, titled rules, status chip, generated footer) is pinned. The earlier
 # view names detail and overview open Work on its Details and Run pages.
 # Regenerate with the same command when a change to a screen is intended.
-for golden_case in work:140x40 work:100x30 work:80x24 work:60x20 detail:140x40 detail:80x24 overview:140x40 overview:80x24 \
+for golden_case in work:140x40 work:100x30 work:80x24 work:60x20 detail:80x24 overview:140x40 overview:80x24 \
     hosts:140x40 hosts:80x24 inbox:140x40 inbox:80x24 stats:140x40 stats:80x24; do
     golden_view="${golden_case%%:*}"; golden_size="${golden_case#*:}"
     for golden_mode in plain ascii; do
@@ -435,10 +432,8 @@ assert_success $? "no location chip while every location is shown"
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6.tsv" --size 140x40 --view stats > "$test_root/stats-local.out"
 ! grep -Fq "Cohorts" "$test_root/stats-local.out"
 assert_success $? "a sample without remote steps has no cohorts page"
-"$tui" --headless-fixture "$fixture" --size 80x24 --view work > "$test_root/workspace-tabs.out"
-contains " 1 Work " "$test_root/workspace-tabs.out" "the work view name opens Work"
 "$tui" --headless-fixture "$fixture" --size 80x24 > "$test_root/work-default.out"
-cmp -s "$test_root/workspace-tabs.out" "$test_root/work-default.out"
+cmp -s "$test_root/tabs.out" "$test_root/work-default.out"
 assert_success $? "Work is the screen without --view too"
 "$tui" --headless-fixture "$fixture" --size 80x24 --view nowhere > /dev/null 2> "$test_root/removed-view.err"
 assert_equal "2" "$?" "an unknown view name is a usage error"

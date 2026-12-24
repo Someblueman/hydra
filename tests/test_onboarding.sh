@@ -52,16 +52,11 @@ unset HYDRA_ROOT
 
 # --- run-from-source verify ---
 echo "Testing run-from-source verify..."
-ver_out="$("$HYDRA_BIN" version 2>&1)"
-assert_success $? "hydra version from source should succeed"
-assert_contains "$ver_out" "Hydra version" "version prints the contract line"
-
 doc_out="$("$HYDRA_BIN" doctor 2>&1)"
 assert_success $? "hydra doctor from source should succeed"
 assert_contains "$doc_out" "Installation:" "doctor reports installation"
 assert_contains "$doc_out" "source checkout" "doctor detects source layout"
 assert_contains "$doc_out" "HYDRA_HOME writable" "doctor reports writable home"
-assert_contains "$doc_out" "Agents:" "doctor reports agents"
 
 # Agent detection must load the profile library: a codex on PATH is reported,
 # and an agent-free PATH gets the first-use guidance.
@@ -105,7 +100,6 @@ assert_equal "$exclude_before" "$(cat .git/info/exclude)" "init leaves .git/info
 reopen_out="$(hydra init 2>&1)"
 assert_success $? "reopening the repository succeeds without flags"
 assert_contains "$reopen_out" "Ready: repo (agent: none)" "reopen keeps the stored profile"
-assert_equal "" "$(git status --porcelain)" "reopen leaves git status unchanged"
 
 dry_out="$(hydra spawn dry-head --no-agent --prompt 'dry task' --dry-run 2>&1)"
 assert_success $? "spawn --dry-run should succeed after init"

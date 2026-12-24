@@ -56,6 +56,7 @@ static void simple_lowering_cases(void) {
     draft = simple_draft(); simple_step_set(draft, 1, "run", "[\"npm\",\"test\"]");
     errors = json_object_new_array(); lowered = plan_simple_lower(draft, policy, errors);
     assert(lowered && plan_validate(lowered, policy, errors));
+    assert(strstr(json_object_to_json_string_ext(errors, JSON_C_TO_STRING_PLAIN), "\"code\":\"unauthorized\""));
     json_object_put(lowered); json_object_put(errors); json_object_put(draft);
     /* An explicit id and worker are kept; the shape check needs no policy. */
     draft = simple_draft();

@@ -199,26 +199,10 @@ test_list_command_empty() {
 test_status_command() {
     echo "Testing hydra status command..."
     
-    # Status command is designed to run from within a git repo
-    # In CI or restricted environments, we'll just check basic functionality
     output="$("$HYDRA_BIN" status 2>&1)"
     exit_code=$?
     
-    # Status might fail if not in a git repo, but should still show output
-    if [ "$exit_code" -ne 0 ]; then
-        # Check if it failed gracefully with proper output
-        if echo "$output" | grep -q "Hydra Status"; then
-            echo "[PASS] hydra status shows output even when not in git repo"
-            pass_count=$((pass_count + 1))
-        else
-            echo "[FAIL] hydra status failed without proper output"
-            fail_count=$((fail_count + 1))
-        fi
-        test_count=$((test_count + 1))
-    else
-        assert_success "$exit_code" "hydra status should succeed"
-    fi
-    
+    assert_success "$exit_code" "hydra status should succeed"
     assert_contains "$output" "Hydra Status" "Status output should contain status header"
 
     # tmux is probed whenever it is on PATH, even with no heads recorded
@@ -338,16 +322,6 @@ test_hydra_home_init() {
 # Test that hydra binary is executable and has correct shebang
 test_hydra_binary() {
     echo "Testing hydra binary properties..."
-    
-    # Test that hydra is executable
-    if [ -x "$HYDRA_BIN" ]; then
-        echo "[PASS] Hydra binary should be executable"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Hydra binary should be executable"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
     
     # Test shebang
     first_line="$(head -n 1 "$HYDRA_BIN")"

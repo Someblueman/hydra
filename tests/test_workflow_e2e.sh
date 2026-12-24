@@ -159,7 +159,7 @@ assert_success $? "workflow audit stream correlates both parallel heads"
 
 implementation_provenance="$($HYDRA_BIN provenance e2e-implementation --json)"
 review_provenance="$($HYDRA_BIN provenance e2e-review --json)"
-printf '%s\n%s\n' "$implementation_provenance" "$review_provenance" | grep -q '"ok":true'
+printf '%s' "$implementation_provenance" | grep -q '"ok":true' && printf '%s' "$review_provenance" | grep -q '"ok":true'
 assert_success $? "both candidate provenance records remain locally inspectable"
 
 target_before="$(git rev-parse main)"

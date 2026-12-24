@@ -12,11 +12,6 @@ HYDRA_BIN="$REPO_ROOT/bin/hydra"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-if ! command -v tmux >/dev/null 2>&1; then
-    echo "tmux unavailable; skipping spawn bootstrap tests"
-    exit 0
-fi
-
 base="$(test_mktemp_dir)"
 base="$(cd "$base" && pwd -P)"
 socket="hydra-bootstrap-$$"

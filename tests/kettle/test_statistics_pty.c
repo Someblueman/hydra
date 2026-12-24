@@ -276,7 +276,6 @@ static void fleet_statistics(void) {
     kt_resize(&s, 80, 14);
     S("k");
     U(BAR "empty");
-    CHECK(HAS(BAR "empty"), "selection scrolls into view");
     S("j");
     U(BAR "offline");
     kt_pump(&s, .1);

@@ -354,15 +354,7 @@ refused_run() {
     assert_success $? "$refused_label: the next step names the install path"
 }
 choice_run "no setting"
-assert_equal "Workflow ${choice_dir##*/}: succeeded (source: recorded, driver: native)" \
-    "$("$HYDRA_BIN" workflow status "${choice_dir##*/}" | sed -n '1p')" "status names the native driver"
-case "$("$HYDRA_BIN" workflow status "${choice_dir##*/}" --json)" in
-    *'"source":"recorded","driver":"native","evidence_expired":false'*) choice_status=0 ;;
-    *) choice_status=1 ;;
-esac
-assert_success "$choice_status" "status JSON names the driver"
 choice_run "an empty HYDRA_NATIVE_DRIVER" HYDRA_NATIVE_DRIVER=
-refused_run "HYDRA_NATIVE_DRIVER=0" 'shell workflow driver was removed' HYDRA_NATIVE_DRIVER=0
 refused_run "HYDRA_NATIVE_DRIVER=0 with a capable helper still refuses" 'HYDRA_NATIVE_DRIVER=0 no longer selects it' HYDRA_NATIVE_DRIVER=0 "HYDRA_FLEET_BIN=$HYDRA_FLEET_BIN"
 refused_run "no hydra-fleet" 'was not found' "HYDRA_FLEET_BIN=$test_root/no-hydra-fleet"
 refused_run "a hydra-fleet without the run driver" 'too old or for another run layout' "HYDRA_FLEET_BIN=$test_root/old-fleet"

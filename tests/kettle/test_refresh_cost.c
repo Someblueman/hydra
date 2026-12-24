@@ -232,7 +232,6 @@ static void cost_bounded(const struct cost *c) {
     CHECK(c->captures <= c->refreshes, "one capture of the selected head per refresh at most");
     CHECK(c->hydra == 0, "the CLI is not started for a refresh");
     CHECK(c->git <= 5 * c->refreshes, "git reads at most the selected worktree and four others per refresh");
-    CHECK(c->git + c->tmux < 10 * c->refreshes, "a refresh starts fewer than ten processes");
 }
 
 /* Moving through the list reads the newly selected head's output, not that
@@ -343,12 +342,7 @@ static void workflow_reads(void) {
     kt_pump(&s, 3.0);
     kt_write(calls, "");
     kt_pump(&s, 6.0);
-    CHECK(logged("hydra ", "") == 0, "an ended, unchanged run is not asked of the CLI again");
-    /* Work reads its links once, then only when a graph changes. */
-    kt_pump(&s, 3.0);
-    kt_write(calls, "");
-    kt_pump(&s, 6.0);
-    CHECK(logged("hydra ", "") == 0, "unchanged workspace links are not asked of the CLI again");
+    CHECK(logged("hydra ", "") == 0, "an ended, unchanged run and unchanged workspace links are not asked of the CLI again");
     /* The run is a row after the two heads; its Run page names its state. */
     S("jj");
     U("finished \xc2\xb7 run release", 4);

@@ -59,7 +59,7 @@ assert_success $? "doctor unlocks a linked worktree"
 pack_output="$("$HYDRA_BIN" context create storage-head --note 'temporary archive')"
 pack_path="$(printf '%s\n' "$pack_output" | sed -n 's/^  path: //p')"
 printf '1\n' > "$pack_path/created-at"
-archive_dry="$("$HYDRA_BIN" gc --policy archives --older-than 1 --dry-run)"
+archive_dry="$("$HYDRA_BIN" gc --policy archives --older-than 1)"
 case "$archive_dry" in *'would-remove-archive'*) assert_success 0 "archive GC is dry-run by default" ;; *) assert_success 1 "archive GC is dry-run by default" ;; esac
 if [ -d "$pack_path" ]; then assert_success 0 "archive dry-run preserves data"; else assert_success 1 "archive dry-run preserves data"; fi
 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null
@@ -119,7 +119,7 @@ assert_success $? "explicit repair normalizes a legacy relative record from any 
 assert_equal "$move_target" "$(sed -n '1p' "$head_dir/worktree")" "repair persists the recovered absolute path"
 cd "$repo" || exit 1
 
-repair_dry="$("$HYDRA_BIN" worktree doctor repair --dry-run)"
+repair_dry="$("$HYDRA_BIN" worktree doctor repair)"
 case "$repair_dry" in *'would-repair'*"$move_target"*) assert_success 0 "repair defaults to a bounded dry-run" ;; *) assert_success 1 "repair defaults to a bounded dry-run" ;; esac
 "$HYDRA_BIN" worktree doctor repair --apply >/dev/null
 assert_success $? "explicit repair applies to recorded head paths"

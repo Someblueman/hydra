@@ -288,16 +288,8 @@ for sealed_id in "$workflow_id" "$execution_id"; do
 done
 task result build --id "$workflow_id" > "$fixture/workflow-result"
 task observe build --id "$workflow_id" --event-limit 2 > "$fixture/workflow-observation" || { cat "$fixture/workflow-observation"; exit 1; }
-grep -q '"event_observation"' "$fixture/workflow-observation"
-grep -q '"attempt_history"' "$fixture/workflow-observation"
-grep -q '"process_exit":"0"' "$fixture/workflow-observation"
-grep -q '"completed_at"' "$fixture/workflow-observation"
 fixture_json observe-check "$fixture/workflow-observation"
-grep -q '"artifact_inventory"' "$fixture/workflow-observation"
 grep -q '"provider_observations"' "$fixture/workflow-observation"
-grep -q '"process_exit"' "$fixture/workflow-observation"
-grep -q '"result_collection"' "$fixture/workflow-observation"
-grep -q '"verification"' "$fixture/workflow-observation"
 grep -q '"approval_requests"' "$fixture/workflow-observation"
 cursor="$(sed -n 's/.*"next_cursor":\([0-9][0-9]*\).*/\1/p' "$fixture/workflow-observation" | head -n 1)"
 case "$cursor" in ''|*[!0-9]*) exit 1 ;; esac

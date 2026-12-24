@@ -106,11 +106,6 @@ static void statistics_session_compare(const struct hs_model *model) {
     FILE *out;
     assert(load_fixture(&other));
     out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &other, &filter));
-    read_all(out, json, sizeof(json));
-    assert(strstr(json, "{\"schema_version\":1,") && !strstr(json, "\"sessions\""));
-    fclose(out);
-    out = tmpfile(); assert(out);
     assert(hs_write_metrics_compare_json(out, &other, model, &filter));
     read_all(out, json, sizeof(json));
     assert(strstr(json, "{\"schema_version\":4,") && strstr(json, "\"right\":{\"schema_version\":4,") && strstr(json, "\"sessions\""));
@@ -186,7 +181,7 @@ static void statistics_remote_cases(void) {
     out = tmpfile(); assert(out);
     assert(hs_write_metrics_json(out, &model, &filter));
     read_all(out, json, sizeof(json)); fclose(out);
-    assert(strstr(json, "\"schema_version\":1") && !strstr(json, "\"cohorts\"") && strstr(json, "\"remote\":{\"state\":\"unavailable\",\"transfer_bytes\":null"));
+    assert(strstr(json, "\"schema_version\":1") && !strstr(json, "\"sessions\"") && !strstr(json, "\"cohorts\"") && strstr(json, "\"remote\":{\"state\":\"unavailable\",\"transfer_bytes\":null"));
 }
 
 int main(void) {

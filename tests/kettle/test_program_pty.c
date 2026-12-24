@@ -49,7 +49,7 @@ static bool frames_whole(const char *raw) {
     return true;
 }
 static void await_raw(struct kt_session *s, const char *marker, size_t from) {
-    double end = kt_now() + 5;
+    double end = kt_now() + 30; /* as long as await_exit allows a crash */
     while (!(s->raw && strstr(s->raw + from, marker)) && kt_now() < end)
         kt_pump(s, .05);
     EXPECT(s->raw && strstr(s->raw + from, marker), "terminal output marker");

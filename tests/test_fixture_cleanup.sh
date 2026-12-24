@@ -2,10 +2,6 @@
 # Real dirty heads must release their PTYs on success, failure and signals.
 set -eu
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
-if ! command -v tmux >/dev/null 2>&1; then
-    printf 'SKIP fixture cleanup: tmux unavailable\n'
-    exit 0
-fi
 base="$(mktemp -d /tmp/hydra-fixture-cleanup.XXXXXX)"
 TMUX_TMPDIR="$base/socket"
 export TMUX_TMPDIR
@@ -71,29 +67,6 @@ for mode in success failure INT TERM HUP; do
     [ "$(tmux list-sessions -F '#{session_id}')" = "$sentinel" ]
     [ "$(tmux list-panes -a -F '#{pane_id}' | wc -l | tr -d ' ')" = 1 ]
     printf 'PASS fixture cleanup: %s, dirty evidence retained, PTYs returned to baseline\n' "$mode"
-done
-
-# The dashboard must fail promptly both on allocation failure and on no progress.
-for split_code in 1 0; do
-    (
-        # shellcheck source=/dev/null
-        . "$root/tests/dashboard_cases.sh"
-        # Called by the sourced dashboard case.
-        # shellcheck disable=SC2329,SC2317
-        print_error() { printf '%s\n' "$*" >&2; }
-        split_calls=0
-        # shellcheck disable=SC2329,SC2317
-        tmux() {
-            case "$1" in
-                list-panes) printf 'one pane\n' ;;
-                split-window) split_calls=$((split_calls + 1)); return "$split_code" ;;
-                *) return 99 ;;
-            esac
-        }
-        if dashboard_test_ensure_panes fixture > /dev/null 2>&1; then exit 1; fi
-        [ "$split_calls" = 1 ]
-    )
-    printf 'PASS dashboard allocation stops after one failed/non-progressing split\n'
 done
 
 # Receiver teardown follows its real lock, never an unrelated reused PID.

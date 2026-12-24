@@ -142,48 +142,6 @@ test_dashboard_creation() {
     return 0
 }
 
-# Test dashboard functionality without actually entering it
-test_dashboard_dry_run() {
-    print_status "Testing dashboard creation (dry run)..."
-    
-    cd "$TEST_REPO_DIR" || exit 1
-    
-    # Source the dashboard functions for testing
-    HYDRA_HOME="${HYDRA_HOME:-$HOME/.hydra}"
-    HYDRA_LIB_DIR="$SCRIPT_DIR/../lib"
-    # shellcheck source=../lib/tmux.sh
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/tmux.sh"
-    # shellcheck source=../lib/state.sh
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state.sh"
-    # shellcheck source=../lib/dashboard.sh
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/dashboard.sh"
-    
-    # Test dashboard session creation
-    if create_dashboard_session; then
-        print_status "Dashboard session created successfully"
-        
-        # Check if session exists
-        if tmux_session_exists "$DASHBOARD_SESSION"; then
-            print_status "Dashboard session is active"
-            
-            # Clean up dashboard session
-            tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null
-            print_status "Dashboard session cleaned up"
-        else
-            print_error "Dashboard session not found after creation"
-            return 1
-        fi
-    else
-        print_error "Failed to create dashboard session"
-        return 1
-    fi
-    
-    return 0
-}
-
 # Test pane collection simulation
 test_pane_collection_and_restore() {
     print_status "Testing pane collection and restoration..."

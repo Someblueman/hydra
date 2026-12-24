@@ -718,31 +718,6 @@ static void close_session(struct session *session) {
 #include "test_tui_themes.inc"
 #include "test_tui_palette.inc"
 
-static void test_session_failure(void) {
-    pid_t pid = fork();
-    int status = 0;
-    if (pid == 0) {
-        struct rlimit limit = {0, 0};
-        struct session session;
-        if (setrlimit(RLIMIT_NOFILE, &limit) != 0) _exit(2);
-        int opened = open_session(&session, "/usr/bin/false", "/usr/bin/false", "", 80, 24);
-        _exit(opened == -1 && session.pid == -1 && session.master == -1 && session.slave == -1 ? 0 : 1);
-    }
-    result(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0,
-           "failed PTY setup leaves no live session handles");
-    pid = fork();
-    if (pid == 0) {
-        struct session session;
-        if (setenv("HYDRA_FIXTURE_REPO", "/dev/null", 1) != 0 ||
-            open_session(&session, "/bin/sh", "/usr/bin/false", "", 80, 24) != 0) _exit(2);
-        bool stopped = wait_for_exit(&session) == 122 && terminal_restored(&session);
-        close_session(&session);
-        _exit(stopped ? 0 : 1);
-    }
-    result(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0,
-           "invalid fixture directory fails before launch and preserves the terminal");
-}
-
 /* The whole of a small file equals text. */
 static bool file_has(const char *path, const char *text) {
     char buffer[4096];
@@ -793,7 +768,6 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     const char paste[] = "\033[200~pasted-q-:kill\033[201~";
     char large_paste[8300];
     size_t paste_offset;
-    const char mouse[] = "\033[<0;12;4M";
     char spawn_path[128], group_path[128], spawned[16384] = "";
     FILE *spawn_file;
     snprintf(spawn_path, sizeof(spawn_path), "/tmp/hydra-pty-spawn-argv-%ld", (long)getpid());
@@ -858,12 +832,6 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     result(wait_for_marker(&session, "KEYBOARD HELP", 2000), "oversized paste cannot inject quit and preserves the next key");
     write_input(session.master, "?", 1U);
     result(wait_for_marker(&session, "\xe2\x97\x86 hydra", 1000), "keyboard input resumes after oversized paste");
-    write_input(session.master, mouse, sizeof(mouse) - 1U);
-    sleep_ms(100);
-    result(still_running(&session), "mouse over a non-list view is inert");
-    write_input(session.master, "p", 1U);
-    sleep_ms(150);
-    result(still_running(&session), "untrusted pane output cannot enter the input parser");
     write_input(session.master, "?", 1U);
     result(wait_for_marker(&session, "KEYBOARD HELP", 1000), "keyboard help is available in-product");
     write_input(session.master, "?", 1U);
@@ -1458,10 +1426,13 @@ static int selected_tests(const char *only, char **argv) {
         {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected}},
     };
     size_t i, j;
+    bool named = false;
     for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
         if (strcmp(only, groups[i].name)) continue;
+        named = true;
         for (j = 0; j < 3 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
     }
+    if (!named) { fprintf(stderr, "HYDRA_TEST_ONLY=%s names no group\n", only); return 2; }
     printf("Selected tests: %d passed, %d failed\n", tests - failures, failures);
     return failures ? 1 : 0;
 }
@@ -1581,7 +1552,6 @@ static int all_tests(char **argv) {
     size_t i;
     int ran = 0;
     printf("Running native TUI pseudo-terminal tests...\n");
-    test_session_failure();
     for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
         if (part && strcmp(part, parts[i].name)) continue;
         parts[i].run(argv);

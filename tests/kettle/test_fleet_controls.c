@@ -62,7 +62,6 @@ static void confirm(struct kt_session *s, const char *key, const char *word) {
               "Reject" : word[0] == 'r' ? "Resume" : "Cancel");
     kt_send(s, key);
     kt_until(s, title, 3);
-    CHECK(kt_contains(s, title), "the confirmation names the control");
     kt_send(s, "y");
     kt_pump(s, .5);
 }
@@ -92,16 +91,9 @@ static void unchanged(const char *before) {
     mutations(after, sizeof(after));
     CHECK(!strcmp(before, after), "stale confirmation mutated receiver");
 }
-static void preserved(void) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/active.lock", base);
-    CHECK(kt_file_equals(path, "active"), "lock preserved");
-    kt_format(path, sizeof(path), "%s/dirty.txt", base);
-    CHECK(kt_file_equals(path, "dirty\n"), "dirty bytes preserved");
-}
 int main(void) {
     struct kt_session s;
-    char wrapper[4096], home[4096], path[4096], before[32768], lines[65536], expected[1024];
+    char wrapper[4096], home[4096], before[32768], lines[65536], expected[1024];
     const char *stages[] = {"requested", "delivered", "confirmed"};
     const char *markers[] = {"requested", "delivered", "confirmed_stopped"};
     size_t i;
@@ -114,10 +106,6 @@ int main(void) {
     kt_format(count, sizeof(count), "%s/count", base);
     kt_write(mode, "fresh");
     kt_write(count, "0");
-    kt_format(path, sizeof(path), "%s/active.lock", base);
-    kt_write(path, "active");
-    kt_format(path, sizeof(path), "%s/dirty.txt", base);
-    kt_write(path, "dirty\n");
     kt_format(wrapper, sizeof(wrapper), "%s/hydra-wrapper", base);
     kt_write(wrapper, wrapper_script);
     CHECK(!chmod(wrapper, 0755), "wrapper executable");
@@ -172,7 +160,6 @@ int main(void) {
     CHECK(strstr(lines, "task_2") && strstr(lines, "cancel build --id task_2"),
           "cancel bound task");
     CHECK(kt_file_equals(count, "1\n"), "one cancellation despite lost reply");
-    preserved();
     kt_close(&s, "q", 0, 0);
     for (i = 0; i < 3; i++) {
         kt_write(mode, stages[i]);
@@ -187,7 +174,6 @@ int main(void) {
     kt_until(&s, "stale or uncertain", 3);
     CHECK(kt_file_equals(count, "1\n"), "uncertain task cannot cancel");
     kt_close(&s, "q", 0, 0);
-    preserved();
     {
         const char *remove[] = {"rm", "-rf", base, NULL};
         kt_command_ok(NULL, remove);

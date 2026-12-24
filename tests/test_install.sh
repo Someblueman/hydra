@@ -10,7 +10,6 @@ fail_count=0
 . "$(dirname "$0")/helpers.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ORIGINAL_HOME="${HOME:-}"
 export HYDRA_INSTALL_CORE=never
 export HYDRA_INSTALL_TUI=never
 
@@ -210,13 +209,6 @@ else
     echo "  Before: $SRC_BEFORE"
     echo "  After: $SRC_AFTER"
 fi
-
-# Restore HOME so later hydra invocations do not use a deleted prefix
-if [ -n "$ORIGINAL_HOME" ]; then
-    HOME="$ORIGINAL_HOME"
-    export HOME
-fi
-unset HYDRA_HOME
 
 echo ""
 echo "Test Results:"

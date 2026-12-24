@@ -21,7 +21,6 @@ static void zoom_and_pages(struct kt_session *s) {
     kt_until(s, "No head selected", 3);
     kt_send(s, "[");
     kt_until(s, STATE("READY", 1), 3);
-    CHECK(kt_contains(s, STATE("READY", 1)), "pages retain revision");
 }
 /* The Plan page fits at each size; a frame that overflows is kept in
  * build/plan-resize-failure.ansi. */

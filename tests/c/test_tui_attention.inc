@@ -327,6 +327,8 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     (void)wait_for_marker(&session, "Restart the terminal of feature-stale?", 1000);
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, "resume\n--terminal\nfeature-stale\n", 3000), "y runs hydra resume --terminal for exactly that head");
+    /* Keys typed while the command runs are not kept, q included. */
+    result(wait_for_marker(&session, "Terminal of feature-stale restarted", 10000), "the finished restart is reported");
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "Inbox restart terminal restores");
     close_session(&session);

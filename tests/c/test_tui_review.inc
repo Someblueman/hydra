@@ -149,21 +149,29 @@ static bool review_reload(struct session *session, struct review_fixture *fixtur
     return wait_for_marker(session, marker, 3000);
 }
 
+/* The valid document is shown again first, so that the refusal on screen is
+ * this document's and not the one before it. */
+static bool review_refused(struct session *session, struct review_fixture *fixture, const char *document) {
+    return review_reload(session, fixture, fixture->original, "readiness: ready") &&
+        review_reload(session, fixture, document, "Review unavailable");
+}
+
 static void review_negative_cases(struct session *session, struct review_fixture *fixture) {
     const char *good = fixture->original; char bad[sizeof(fixture->original) + sizeof("trailing\n")]; char *end;
     snprintf(bad, sizeof(bad), "%s", good); end = strstr(bad, "END\t27"); if (end) *end = '\0';
-    result(review_reload(session, fixture, bad, "Review unavailable"), "truncated review never displays evidence");
+    result(review_refused(session, fixture, bad), "truncated review never displays evidence");
     int written = snprintf(bad, sizeof(bad), "%strailing\n", good);
     if (written < 0 || (size_t)written >= sizeof(bad)) { result(false, "trailing review fixture fits buffer"); return; }
-    result(review_reload(session, fixture, bad, "Review unavailable"), "trailing review records rejected");
+    result(review_refused(session, fixture, bad), "trailing review records rejected");
     snprintf(bad, sizeof(bad), "%s", good); end = strstr(bad, "END\t27"); if (end) memcpy(end + 4U, "28", 2U);
-    result(review_reload(session, fixture, bad, "Review unavailable"), "wrong review counts rejected");
+    result(review_refused(session, fixture, bad), "wrong review counts rejected");
     snprintf(bad, sizeof(bad), "%s", good); end = strstr(bad, "\tR-1\t"); if (end) end[3] = '9';
-    result(review_reload(session, fixture, bad, "Review unavailable"), "review for different run rejected");
+    result(review_refused(session, fixture, bad), "review for different run rejected");
     snprintf(bad, sizeof(bad), "%s", good); end = strstr(bad, "readiness: ready"); if (end) *end = 27;
-    result(review_reload(session, fixture, bad, "Review unavailable"), "terminal control bytes rejected");
+    result(review_refused(session, fixture, bad), "terminal control bytes rejected");
     snprintf(bad, sizeof(bad), "%s", good); end = strstr(bad, "https://"); if (end) memcpy(end, "file:///", 8U);
-    result(review_reload(session, fixture, bad, "Review unavailable"), "unsupported reference scheme rejected");
+    result(review_refused(session, fixture, bad), "unsupported reference scheme rejected");
+    result(review_reload(session, fixture, good, "readiness: ready"), "valid review is shown before the CLI fails");
     write_marker_file(fixture->fail, "fail");
     result(review_reload(session, fixture, good, "Review unavailable"), "failed public review is unavailable"); unlink(fixture->fail);
     result(review_reload(session, fixture, good, "readiness: ready"), "valid review reconnect succeeds");
@@ -209,6 +217,7 @@ static void review_bound_cases(struct session *session, struct review_fixture *f
     fputs(text, file); fputs("TEXT\tready", file); fputc(0, file); fputs("\nEND\t1\t0\t0\n", file); fclose(file);
     drain_output(session); write_input(session->master, "r", 1U);
     result(wait_for_marker(session, "Review unavailable", 3000), "embedded NUL cannot hide malformed evidence");
+    if (!result(review_reload(session, fixture, fixture->original, "readiness: ready"), "valid review is shown again")) return;
     file = fopen(fixture->document, "wb");
     if (!file) { result(false, "oversized review fixture opens"); return; }
     fputs(text, file); fputs("TEXT\t", file);
@@ -216,6 +225,7 @@ static void review_bound_cases(struct session *session, struct review_fixture *f
     fputs("\nEND\t1\t0\t0\n", file); fclose(file);
     drain_output(session); write_input(session->master, "r", 1U);
     result(wait_for_marker(session, "Review unavailable", 3000), "overlong review line refused before display");
+    if (!result(review_reload(session, fixture, fixture->original, "readiness: ready"), "valid review is shown again")) return;
     file = fopen(fixture->document, "wb");
     if (!file) { result(false, "document cap fixture opens"); return; }
     fputs(text, file); memset(text, 'x', 1024U); text[1024] = '\0';
