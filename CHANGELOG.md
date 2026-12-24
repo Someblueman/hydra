@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   control centre could block on its first frame and never start it ("early quit observes
   a live capture owner"). `test_attached_pty.c` compared a file against a one second
   shell job after a fixed wait. These and other fixed waits now wait for the screen or
-  the file itself.
+  the file itself. `test_schedule.sh` no longer starts just before a 15-minute slot ends.
 - The multi-pane case of `tests/test_dashboard.sh` worked out what to expect after the
   panes had moved, and so passed only when panes had been left behind; it now expects two
   panes from every head.

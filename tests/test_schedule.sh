@@ -176,6 +176,11 @@ assert_success $? "a daily cadence maps to midnight"
 printf '%s' "$out" | grep -q '"execution_owner":"timer-process"'
 assert_success $? "a workflow schedule names the timer process as execution owner"
 
+# Slots follow the wall clock, and the checks below expect one 15-minute slot
+# throughout: with less than a minute left in it, start in the next one.
+left=$((900 - $(date +%s) % 900))
+if [ "$left" -lt 60 ]; then sleep "$left"; fi
+
 echo "Testing dedup tokens..."
 out="$("$HYDRA_BIN" schedule run-now nightly --json)"
 assert_envelope "$out" "schedule run-now" true "run-now emits the JSON envelope"
