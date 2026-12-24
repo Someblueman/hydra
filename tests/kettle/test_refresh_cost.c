@@ -95,14 +95,14 @@ static const char run_script[] =
 
 static const char git_script[] = "#!/bin/sh\nprintf 'git %s\\n' \"$*\" >> \"$RC_CALLS\"\nexec \"$RC_GIT\" \"$@\"\n";
 /* An activity recorder also logs when it has finished, and can be slowed
- * down so that one is still running when the control centre quits. */
+ * down so that one is still running when the control centre quits. The slow
+ * one only sleeps: quitting waits two seconds, which the CLI on a busy
+ * machine can use up by itself. */
 static const char hydra_script[] =
     "#!/bin/sh\n"
     "printf 'hydra %s\\n' \"$*\" >> \"$RC_CALLS\"\n"
     "[ \"${1:-}:${2:-}\" = adapter:activity ] || exec \"$RC_HYDRA\" \"$@\"\n"
-    "if [ -f \"$RC_SLOW_RECORD\" ]; then sleep 1; fi\n"
-    "\"$RC_HYDRA\" \"$@\"\n"
-    "status=$?\n"
+    "if [ -f \"$RC_SLOW_RECORD\" ]; then sleep 0.5; status=0; else \"$RC_HYDRA\" \"$@\"; status=$?; fi\n"
     "printf 'recorded %s %s\\n' \"$3\" \"$status\" >> \"$RC_CALLS\"\n"
     "exit \"$status\"\n";
 static const char tmux_script[] =

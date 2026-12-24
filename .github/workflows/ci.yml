@@ -147,6 +147,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+    env:
+      # macOS runners have three cores; terminal programs mostly wait, not compute.
+      PTY_JOBS: ${{ matrix.os == 'macos-latest' && 4 || 8 }}
 
     steps:
     - uses: actions/checkout@v4
@@ -173,7 +176,7 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-workspace
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make -j8 test-attached-pty test-plan-workspace test-kettle-export test-workspace-pty test-statistics test-visualization
+        make -j"$PTY_JOBS" test-attached-pty test-plan-workspace test-kettle-export test-workspace-pty test-statistics test-visualization
 
     - name: Package exact source commit
       run: |

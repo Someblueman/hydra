@@ -14,6 +14,7 @@ Run numbers are GitHub Actions run ids (13 to 30 November 2026).
 | `test_workflow_approval.sh` | Two conflicting decisions were both recorded (43727922347, 43730055781; 76fd7c3) |
 | `test_pool_recovery.sh`, `test_parallel.sh`, `test_locks.sh` | Locks that did not exclude with Rust coreutils: overlapping worker loops, one port given out twice (43730055781, 43732858892; 1d53457) |
 | `test_remote_setup.sh`, `test_agent_locate.sh` | A broken tmux wrapper in PR 102 (45407153830) |
+| `test_leftover_1x_files.sh` | Every command exited 1 while files left by Hydra 1.x existed (6f1dc33; fixed in 5116e40) |
 | `test_remote_agents.sh` | The Find agents summary counted the wrong things (13c0ebd) |
 | `test_workflow_runtime.sh` | A step kept the pid of a command it had already reaped (c2e1641) |
 | `c/test_tui_mouse.inc`, `c/test_tui_attention.inc` | The Inbox dropped its notice while the seen store failed (08191de) |

@@ -22,9 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - Test checks that could not fail, repeated another check or only looked for a feature
-  that is gone, among them `tests/test_leftover_1x_files.sh` and
-  `tests/test_session_limit_removed.sh`; the live `HYDRA_MAX_SESSIONS` warning is now
-  checked in `tests/test_spawn_ux.sh`.
+  that is gone, among them `tests/test_session_limit_removed.sh`; the live
+  `HYDRA_MAX_SESSIONS` warning is now checked in `tests/test_spawn_ux.sh`.
+- Skips that hid a missing tool or a failed step: those now fail. Each refused workflow
+  definition in `tests/test_workflow_schema.sh` must name the rule that refused it.
 
 ### Fixed
 - Flaky terminal tests. `test_tui_pty.c` waited for a capture to start without reading
