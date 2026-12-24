@@ -34,6 +34,10 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
 - Lint: `make lint` — runs ShellCheck (`--shell=sh --severity=style`) plus `dash -n`
   syntax checks on every shell file, `ruff check` (rules in `ruff.toml`) on every
   Python file and `actionlint` on `.github/workflows/*.yml` (`scripts/lint-extra.sh`).
+  Shell files are checked in parallel, and one that already passed is skipped until
+  it, the tools or `scripts/lint-shell.sh` change (passes are recorded in the git
+  common directory, `hydra-lint/`, for every worktree). `HYDRA_LINT_NO_CACHE=1`
+  checks every file.
 - Test: `make test` — runs with `sh` every `tests/test_*.sh` that is not listed in
   `SHELL_TEST_EXCLUDES` in `scripts/shell-tests.mk`; other targets such as
   `test-fleet`, `test-parity` and `test-tui` run the excluded files. Passing runs still print

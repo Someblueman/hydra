@@ -29,4 +29,42 @@ break.sh'; do
     printf '#!/bin/sh\nprintf "ok\\n"\n' > "$file"
 done
 .git/hooks/pre-commit > valid.log 2>&1
-printf 'Shared shell lint and installed hook handle spaces/newlines and reject invalid POSIX scripts\n'
+
+# A file that passed is not checked again until its content changes; a file
+# that failed is checked every time.
+.git/hooks/pre-commit > again.log 2>&1
+if grep -q '^Checking ' again.log; then
+    echo 'lint rechecked a file that had not changed since it passed' >&2
+    exit 1
+fi
+printf '#!/bin/sh\nprintf "changed\\n"\n' > 'space name.sh'
+.git/hooks/pre-commit > changed.log 2>&1
+grep -q '^Checking space name.sh' changed.log
+if grep -q '^Checking line' changed.log; then
+    echo 'a change to one file rechecked another' >&2
+    exit 1
+fi
+printf '#!/bin/sh\n[[ bad ]]\n' > 'space name.sh'
+for attempt in first second; do
+    if .git/hooks/pre-commit > invalid.log 2>&1; then
+        echo "lint accepted a failing file on the $attempt run" >&2
+        exit 1
+    fi
+done
+printf '#!/bin/sh\nprintf "ok\\n"\n' > 'space name.sh'
+
+# A pass outside tests/ does not cover the mktemp rule, which applies only there.
+# shellcheck disable=SC2016 # The fixture holds the literal command.
+printf '#!/bin/sh\nprintf "%%s\\n" "$(mktemp)"\n' > temporary.sh
+.git/hooks/pre-commit > valid.log 2>&1
+mkdir tests
+cp temporary.sh tests/temporary.sh
+if .git/hooks/pre-commit > invalid.log 2>&1; then
+    echo 'lint accepted a bare mktemp under tests/' >&2
+    exit 1
+fi
+rm -r tests
+
+HYDRA_LINT_NO_CACHE=1 .git/hooks/pre-commit > uncached.log 2>&1
+grep -q '^Checking space name.sh' uncached.log
+printf 'Shared shell lint and installed hook handle spaces/newlines and reject invalid POSIX scripts; unchanged passing files are skipped\n'
