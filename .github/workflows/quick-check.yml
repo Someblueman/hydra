@@ -40,7 +40,7 @@ jobs:
         HYDRA_LINT_STRICT: 1
       run: |
         sudo ln -sf /bin/dash /bin/sh
-        make test-fast
+        make TEST_JOBS="$(nproc)" test-fast
 
     - name: Check native attachment and capture cleanup
       run: HYDRA_TEST_LIFECYCLE_ONLY=1 make test-tui-pty
@@ -64,7 +64,7 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-native
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make build-fleet build-core build-tui
+        make -j4 build-native-tests
         make test-c test-tui test-kettle test-parity
 
   opt-levels:
