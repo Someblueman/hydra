@@ -13,10 +13,15 @@ CFLAGS ?= -O2
 WERROR ?= -Werror
 CORE_CFLAGS = $(CFLAGS) -std=c99 -Wall -Wextra $(WERROR) -pedantic -Isrc
 BUILD_DIR ?= build
-# Runs a test binary with git and tmux isolated from the developer's own
-# configuration (scripts/test-env.sh). Shell cases and the fleet cases get the
-# same through scripts/run-test.sh.
-TEST_ENV = sh scripts/with-test-env.sh
+# $(call run_parallel,<jobs>,<goals>): the goals side by side in a sub-make. Under
+# a caller's own `make -j` they take their workers from it.
+run_parallel = case "$(MAKEFLAGS)" in \
+	*jobserver*) $(MAKE) $(2) ;; \
+	*) $(MAKE) -j$(1) $(2) ;; \
+	esac
+# Terminal cases wait on timers far more than they compute, so more of them run
+# at once than there are processors.
+PTY_JOBS ?= 8
 # Build and analysis share recursive discovery so domain directories cannot
 # silently omit native sources from the quality gate.
 NATIVE_SOURCES = $(shell find src -type f -name '*.c' | LC_ALL=C sort)
@@ -70,30 +75,22 @@ lint:
 SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
 test: $(SHELL_TEST_PREREQS)
 	@echo "Running tests..."
-	+@case "$(MAKEFLAGS)" in \
-		*jobserver*) exec $(MAKE) shell-tests ;; \
-		*) exec $(MAKE) -j$(TEST_JOBS) shell-tests ;; \
-	esac
+	+@$(call run_parallel,$(TEST_JOBS),shell-tests)
 
 # Fixed PR feedback lane. Keep the shell and native selection explicit so this
 # target remains useful for every change and does not depend on changed-file
 # heuristics. Shared prerequisites are built before any stateful test starts.
 FAST_SHELL_TESTS = foundation paths state json_output git_simple project_trust deps tmux lifecycle
-FAST_NATIVE_BINS = $(filter-out $(BUILD_DIR)/test-task-result,$(FLEET_TEST_BINS))
+# test-task-result only decodes what the shell cases hand it.
+FAST_NATIVE_CASES = $(addprefix fleet-case-native-,$(filter-out task-result,$(FLEET_TEST_NAMES)))
+.PHONY: test-fast-native
 test-fast:
-	+@$(MAKE) -j$(TEST_JOBS) $(SHELL_TEST_PREREQS) $(FAST_NATIVE_BINS) $(BUILD_DIR)/test-libhydra $(TUI_TEST_BINS) $(KETTLE_TEST_BINS)
-	@$(MAKE) lint
-	@echo "Running fast shell tests..."
-	@for name in $(FAST_SHELL_TESTS); do \
-		BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "fast-$$name" "tests/test_$${name}.sh" || exit 1; \
-	done
-	@$(MAKE) -j1 test-c test-tui test-parity test-kettle
+	+@$(call run_parallel,$(TEST_JOBS),build-fast-tests)
+	+@$(call run_parallel,$(TEST_JOBS),lint $(addprefix shell-case-,$(FAST_SHELL_TESTS)) test-fast-native)
+
+# What test-fast runs beside lint and the shell cases.
+test-fast-native: test-c test-tui test-parity test-kettle $(FAST_NATIVE_CASES) $(BUILD_DIR)/test-statistics
 	@$(BUILD_DIR)/test-statistics
-	@echo "Running fast native fleet unit tests..."
-	@for binary in $(FAST_NATIVE_BINS); do \
-		echo "Running $$binary..."; \
-		"$$binary" || exit 1; \
-	done
 
 # Run one shell test file the way make test does: make test-one T=kill
 # (T may also be test_kill or tests/test_kill.sh). The case log is printed.
@@ -182,22 +179,22 @@ test-kettle: $(KETTLE_TEST_BINS)
 	$(BUILD_DIR)/test-kettle-widgets
 	$(BUILD_DIR)/test-kettle-components-example
 
-test-program-pty: $(BUILD_DIR)/kettle-program-fixture $(BUILD_DIR)/kettle-components
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-program-pty"
+test-program-pty pty-case-program-pty: $(BUILD_DIR)/kettle-program-fixture $(BUILD_DIR)/kettle-components
+test-program-pty: pty-case-program-pty
 
 $(BUILD_DIR)/test-workspace-child: tests/c/test_workspace_child.c | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) tests/c/test_workspace_child.c -o $@
 
-test-workspace-pty: test-program-pty example-workspace build-tui $(BUILD_DIR)/test-workspace-child
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-pty"
+pty-case-pty: example-workspace build-tui $(BUILD_DIR)/test-workspace-child
+test-workspace-pty: pty-case-program-pty pty-case-pty
 
 $(BUILD_DIR)/test-statistics: tests/c/test_statistics.c src/hydra_statistics.h $(TUI_DATA_OBJECTS) | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) tests/c/test_statistics.c $(TUI_DATA_OBJECTS) -o $@
 
 .PHONY: test-statistics
-test-statistics: $(BUILD_DIR)/test-statistics build-tui
+pty-case-statistics-pty: build-tui
+test-statistics: $(BUILD_DIR)/test-statistics pty-case-statistics-pty
 	$(BUILD_DIR)/test-statistics
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-statistics-pty"
 
 example-workspace: $(BUILD_DIR)/kettle-workspace
 
@@ -308,32 +305,44 @@ test-tui: build-tui $(TUI_TEST_BINS)
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui.sh
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui_i4.sh
 
+# The cases wait on timers far more than they compute and share no files, so
+# they run side by side, longest first. scripts/run-test.sh prints one line per
+# case and the log of one that fails; every log stays in $(BUILD_DIR)/test-logs.
+TUI_PTY_PARTS = review screens failures endings workspace
+# Naming a group of cases (HYDRA_TEST_ONLY=layout and the like) runs that alone.
+ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_REVIEW_ONLY)$(HYDRA_TEST_REMOTE_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
+TUI_PTY_PARTS = selected
+endif
+REFRESH_COST_CASES = activity rationing workflow-reads slow-read cost
+TUI_PTY_CASES = $(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)) $(addprefix tui-pty-part-,$(TUI_PTY_PARTS))
 test-tui-pty: build-tui $(BUILD_DIR)/test-tui-pty
-	@mkdir -p "$(abspath $(BUILD_DIR))/test-tui-home"
-	@: > "$(abspath $(BUILD_DIR))/test-tui-home/sentinel"
-	@before="$$(find "$(abspath $(BUILD_DIR))/test-tui-home" -type f -exec cksum {} \; | sort | cksum)"; \
-	HYDRA_HOME="$(abspath $(BUILD_DIR))/test-tui-home" \
+	+@$(call run_parallel,$(PTY_JOBS),test-tui-pty-cases)
+
+.PHONY: test-tui-pty-cases $(TUI_PTY_CASES)
+test-tui-pty-cases: $(TUI_PTY_CASES) pty-case-remote-setup pty-case-onboarding pty-case-responsive-reads
+
+# A part must leave its state directory as it found it, native crash included.
+$(addprefix tui-pty-part-,$(TUI_PTY_PARTS)): tui-pty-part-%:
+	@home="$(abspath $(BUILD_DIR))/test-tui-home/$*"; mkdir -p "$$home"; echo sentinel > "$$home/sentinel"; \
+	before="$$(find "$$home" -type f -exec cksum {} \; | sort | cksum)"; status=0; \
+	HYDRA_HOME="$$home" HYDRA_TEST_PART="$*" \
 		HYDRA_TEST_BIN="$(CURDIR)/bin/hydra" \
 		HYDRA_TUI_BIN="$(CURDIR)/tests/fixtures/tui/crash-native.sh" \
 		HYDRA_TEST_CRASH_DISPATCH="$(CURDIR)/tests/fixtures/tui/crash-dispatch.sh" \
 		HYDRA_TEST_SLOW_HYDRA="$(CURDIR)/tests/fixtures/tui/slow-hydra.sh" \
 		HYDRA_TEST_EOF_HYDRA="$(CURDIR)/tests/fixtures/tui/eof-hydra.sh" \
-		$(TEST_ENV) $(BUILD_DIR)/test-tui-pty "$(abspath $(BUILD_DIR))/hydra-tui" \
-		"$(CURDIR)/tests/fixtures/tui/fake-hydra.sh" "$(CURDIR)/tests/fixtures/tui/fake-bin"; \
-	status=$$?; \
-	after="$$(find "$(abspath $(BUILD_DIR))/test-tui-home" -type f -exec cksum {} \; | sort | cksum)"; \
-	if [ "$$before" != "$$after" ]; then echo "native crash path changed Hydra state" >&2; exit 1; fi; \
+		sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" $(BUILD_DIR)/test-tui-pty "$(abspath $(BUILD_DIR))/hydra-tui" \
+		"$(CURDIR)/tests/fixtures/tui/fake-hydra.sh" "$(CURDIR)/tests/fixtures/tui/fake-bin" || status=$$?; \
+	after="$$(find "$$home" -type f -exec cksum {} \; | sort | cksum)"; \
+	if [ "$$before" != "$$after" ]; then echo "$@: the cases changed Hydra state" >&2; exit 1; fi; \
 	exit $$status
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-remote-setup"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-responsive-reads"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-refresh-cost"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-onboarding"
+
+$(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)): tui-pty-refresh-cost-%:
+	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" "$(BUILD_DIR)/native-tests/pty-refresh-cost" $*
 
 test-parity: build-core build-tui
 	@HYDRA_CORE="$(abspath $(BUILD_DIR))/hydra-core" sh tests/test_core.sh
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_tui_store_rows.sh
-
-test-all: test-fleet-controls test-fleet-recovery test-plan-inspection test-plan-outcomes test-statistics-export test-task-announce test-plan-reuse test-plan-workspace test-attached-pty test-kettle-export test-visualization test-workspace-pty test-statistics lint test test-fleet test-c test-tui test-tui-pty test-parity test-install test-native-install
 
 # Sanitizer lanes. Every lane compiles with the same flags, so they share one
 # tree, $(BUILD_DIR)/sanitize, and each object is built once. A lane is the
@@ -370,6 +379,12 @@ sanitize-core sanitize-tui sanitize-workspace sanitize-attached sanitize-plan-wo
 
 sanitize-fleet: build-fleet
 	$(SANITIZE_FLEET_ENV) $(MAKE) $(SANITIZE_ARGS) test-fleet
+
+# The tests of a sanitizer lane without running them, for `make -j`.
+.PHONY: sanitize-build
+SANITIZE_BUILD_GOALS ?= build-native-tests fleet-test-build
+sanitize-build: build-fleet
+	@$(MAKE) $(SANITIZE_ARGS) $(SANITIZE_BUILD_GOALS)
 
 sanitize: $(if $(filter fleet,$(SANITIZE_LANES)),build-fleet)
 	@$(if $(filter fleet,$(SANITIZE_LANES)),$(SANITIZE_FLEET_ENV)) $(MAKE) $(SANITIZE_ARGS) $(foreach lane,$(SANITIZE_LANES),$(if $(SANITIZE_GOALS_$(lane)),$(SANITIZE_GOALS_$(lane)),$(error unknown sanitizer lane '$(lane)')))
@@ -521,7 +536,8 @@ $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
 FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES)))
-FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,fleet task-package task-result workflow-data workflow-schedule workflow-drive agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets placement)
+FLEET_TEST_NAMES = fleet task-package task-result workflow-data workflow-schedule workflow-drive agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets placement
+FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 
 $(BUILD_DIR)/fleet/%.o: src/fleet/%.c
 	@mkdir -p "$(@D)"
@@ -573,11 +589,13 @@ test-workflow-contracts: build-fleet $(BUILD_DIR)/native-tests/workflow-contract
 	+@$(MAKE) fleet-case-native-workflow-contract-cases
 
 .PHONY: test-fleet-controls test-fleet-recovery
-test-fleet-controls: build-tui
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-fleet-controls"
+pty-case-fleet-controls: build-tui
+test-fleet-controls: pty-case-fleet-controls
 
-test-fleet-recovery: build-core build-fleet build-tui
-	HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" HYDRA_CORE="$(abspath $(BUILD_DIR))/hydra-core" BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-fleet-recovery"
+pty-case-fleet-recovery: build-core build-fleet build-tui
+pty-case-fleet-recovery: export HYDRA_FLEET_BIN = $(abspath $(BUILD_DIR))/hydra-fleet
+pty-case-fleet-recovery: export HYDRA_CORE = $(abspath $(BUILD_DIR))/hydra-core
+test-fleet-recovery: pty-case-fleet-recovery
 
 .PHONY: test-plan-outcomes test-task-announce test-plan-reuse test-retention test-workflow-metrics test-plan-staged test-plan-staged-public
 test-plan-outcomes: build-fleet build-plan-precompile
@@ -690,11 +708,7 @@ check-opt-levels: $(OPT_CHECK_UNITS)
 
 .PHONY: test-attached-pty
 test-attached-pty: build-tui
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-attached-pty"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-attach-cycles"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-output-fidelity"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-terminal-restore"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-interactive-loop"
+	+@$(call run_parallel,$(PTY_JOBS),$(addprefix pty-case-,$(PTY_ATTACHED)))
 
 .PHONY: test-kettle-export
 test-kettle-export:
@@ -702,16 +716,8 @@ test-kettle-export:
 
 .PHONY: test-plan-workspace
 test-plan-workspace: build-tui build-fleet
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-plan-workspace"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-plan-launch"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-plan-conversation"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-plan-assets"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-workflow-controls"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-runs-heads"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-first-entry"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-head-removal"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-sign-in-recovery"
-	BUILD_DIR="$(abspath $(BUILD_DIR))" $(TEST_ENV) "$(BUILD_DIR)/native-tests/pty-head-changes"
+	+@$(call run_parallel,$(PTY_JOBS),$(addprefix pty-case-,$(PTY_PLAN)))
+
 # Read-only discovery acceptance uses real OpenSSH config expansion and a
 # controlled SSH executable; it does not use tmux or contact network hosts.
 .PHONY: test-discovery
@@ -749,6 +755,26 @@ include scripts/native-tests.mk
 
 include scripts/fleet-tests.mk
 include scripts/shell-tests.mk
+
+# Everything test-all runs beside lint is built first, so no case is timed
+# against the compiler, and then runs in one pool of TEST_ALL_JOBS workers.
+.PHONY: build-tests build-native-tests
+build-native-tests: build-core build-tui build-fleet example-workspace $(BUILD_DIR)/test-workspace-child \
+	$(BUILD_DIR)/kettle-program-fixture $(BUILD_DIR)/kettle-components $(BUILD_DIR)/test-libhydra \
+	$(BUILD_DIR)/test-statistics $(KETTLE_TEST_BINS) $(TUI_TEST_BINS) $(PTY_BINS)
+.PHONY: build-fast-tests
+build-fast-tests: $(SHELL_TEST_PREREQS) $(FLEET_TEST_BINS) $(BUILD_DIR)/test-libhydra $(TUI_TEST_BINS) $(KETTLE_TEST_BINS)
+build-tests: build-native-tests $(BUILD_DIR)/test-tui-pty fleet-test-build $(SHELL_TEST_PREREQS) $(NATIVE_TEST_BINS) $(BUILD_DIR)/test-statistics-export
+
+TEST_ALL_JOBS ?= 8
+TEST_ALL_GOALS = test-fleet test test-tui-pty test-attached-pty test-plan-workspace test-plan-reuse test-parity \
+	test-kettle-export test-native-install test-workspace-pty test-fleet-recovery test-tui test-fleet-controls \
+	test-statistics test-visualization test-plan-outcomes test-install test-plan-inspection test-c \
+	test-statistics-export test-task-announce
+test-all:
+	+@$(call run_parallel,$(TEST_JOBS),build-tests)
+	@$(MAKE) lint
+	+@$(call run_parallel,$(TEST_ALL_JOBS),$(TEST_ALL_GOALS))
 
 # Installed-build first-use and planning walkthrough (scripts/usability/): a
 # fresh prefix, a repository nobody initialized, a conversation to a proposal,
