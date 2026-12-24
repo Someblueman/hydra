@@ -66,6 +66,20 @@ if .git/hooks/pre-commit > invalid.log 2>&1; then
 fi
 rm -r tests
 
+# A pass that relied on a setting beside the script does not outlive the setting.
+mkdir nested
+# shellcheck disable=SC2016 # The fixture holds the literal expansion.
+printf '#!/bin/sh\nprintf "%%s\\n" $1\n' > nested/unquoted.sh
+printf 'disable=SC2086\n' > nested/.shellcheckrc
+.git/hooks/pre-commit > valid.log 2>&1
+mv nested/.shellcheckrc nested/unused
+if .git/hooks/pre-commit > invalid.log 2>&1; then
+    echo 'lint reused a pass from a removed ShellCheck setting' >&2
+    exit 1
+fi
+grep -q SC2086 invalid.log
+rm -r nested
+
 HYDRA_LINT_NO_CACHE=1 .git/hooks/pre-commit > uncached.log 2>&1
 grep -q '^Checking space name.sh' uncached.log
 printf 'Shared shell lint and installed hook handle spaces/newlines and reject invalid POSIX scripts; unchanged passing files are skipped\n'

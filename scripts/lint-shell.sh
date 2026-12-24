@@ -51,8 +51,17 @@ pass_directory() {
 }
 
 # The mktemp rule applies only under tests/, so equal content can pass in one
-# place and fail in another. Sets pass to the record for <file> <content hash>.
+# place and fail in another. Sets pass to the record for <file> <content hash>,
+# or fails when a ShellCheck setting in a directory above the file, below the
+# root that pass_directory covers, could change the result.
 set_pass() {
+    rc_directory=$1
+    while [ "$rc_directory" != "${rc_directory%/*}" ]; do
+        rc_directory=${rc_directory%/*}
+        for rc in "$rc_directory/.shellcheckrc" "$rc_directory/shellcheckrc"; do
+            [ ! -e "$rc" ] || return 1
+        done
+    done
     case $1 in
         tests/*) pass="$HYDRA_LINT_PASSES/tests-$2" ;;
         *) pass="$HYDRA_LINT_PASSES/other-$2" ;;
@@ -110,9 +119,8 @@ case ${1:-} in
 *}
             hashes=${hashes#*
 }
-            if [ -n "$hash" ]; then
-                set_pass "$file" "$hash"
-                [ ! -e "$pass" ] || continue
+            if [ -n "$hash" ] && set_pass "$file" "$hash" && [ -e "$pass" ]; then
+                continue
             fi
             printf '%s\0' "$file"
         done
@@ -131,9 +139,9 @@ case ${1:-} in
             if [ "$status" -ne 0 ]; then
                 failed=1
             elif [ -n "$HYDRA_LINT_PASSES" ] && [ -n "$before" ] &&
-                [ "$(git hash-object --no-filters -- "$file" 2>/dev/null)" = "$before" ]; then
+                [ "$(git hash-object --no-filters -- "$file" 2>/dev/null)" = "$before" ] &&
+                set_pass "$file" "$before"; then
                 # The file did not change while it was being checked.
-                set_pass "$file" "$before"
                 (: > "$pass") 2>/dev/null || true
             fi
         done
