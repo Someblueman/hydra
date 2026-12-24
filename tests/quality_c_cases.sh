@@ -85,6 +85,12 @@ grep -q '1 advisory functions' check.log
 printf '#define PROBE 2 /* NOLINT */\n' > src/probe.h
 [ "$(analyses)" -eq 2 ] || { echo 'a changed header did not repeat the analysis' >&2; exit 1; }
 [ "$(analyses -DOTHER)" -eq 3 ] || { echo 'a changed flag did not repeat the analysis' >&2; exit 1; }
+# A header only the analyser's compiler includes counts as well.
+printf 'int probe_other;\n' > src/other.h
+{ printf '#include "probe.h"\n#ifdef __clang__\n#include "other.h"\n#endif\n'; emit_probe 16; } > src/probe.c
+[ "$(analyses)" -eq 4 ]
+printf 'long probe_other;\n' > src/other.h
+[ "$(analyses)" -eq 5 ] || { echo 'a changed clang-only header did not repeat the analysis' >&2; exit 1; }
 { printf '#include "probe.h"\n'; emit_probe 17; } > src/probe.c
 if analyses > /dev/null || analyses > /dev/null; then echo 'a kept analysis hid increased complexity' >&2; exit 1; fi
 printf 'malformed C\n' > src/probe.c

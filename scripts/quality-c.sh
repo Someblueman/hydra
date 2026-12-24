@@ -10,13 +10,14 @@
 set -eu
 
 # Print the key for source $1 with the flags in the remaining arguments, or
-# fail when it cannot be known. The preprocessed text covers the system headers;
+# fail when it cannot be known. The preprocessor is a clang, as in the analyser,
+# so both take the same side of "#ifdef __clang__". Its text covers the system headers;
 # the repository files it names are added as written, for their comments
 # (NOLINT) and the lines the preprocessor skipped.
 analysis_key() (
     source=$1
     shift
-    "${CC:-cc}" -E -dD -D__clang_analyzer__=1 "$@" "$source" > "$QUALITY_C_WORK/$name.i" 2>/dev/null || exit 1
+    "$QUALITY_C_CLANG" -E -dD -D__clang_analyzer__=1 "$@" "$source" > "$QUALITY_C_WORK/$name.i" 2>/dev/null || exit 1
     sed -n 's/^# [0-9][0-9]* "\([^/<"][^"]*\)".*/\1/p' "$QUALITY_C_WORK/$name.i" | LC_ALL=C sort -u > "$QUALITY_C_WORK/$name.files"
     {
         cat "$QUALITY_C_WORK/policy"
@@ -102,16 +103,24 @@ while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
 done
 [ "$#" -eq 0 ] || shift
 
-# Where clean analyses are kept; empty outside a git repository.
+# Where clean analyses are kept; empty outside a git repository, or without a
+# clang to tell which files the analyser reads.
 QUALITY_C_KEPT=
-if [ -z "${HYDRA_QUALITY_NO_CACHE:-}" ] && git_directory=$(git rev-parse --git-common-dir 2>/dev/null); then
+QUALITY_C_CLANG=
+for compiler in "${CC:-cc}" clang; do
+    if "$compiler" -dM -E -x c /dev/null 2>/dev/null | grep -q ' __clang__ '; then
+        QUALITY_C_CLANG=$compiler
+        break
+    fi
+done
+if [ -z "${HYDRA_QUALITY_NO_CACHE:-}" ] && [ -n "$QUALITY_C_CLANG" ] && git_directory=$(git rev-parse --git-common-dir 2>/dev/null); then
     QUALITY_C_KEPT="$git_directory/hydra-quality-c"
     mkdir -p "$QUALITY_C_KEPT" 2>/dev/null || QUALITY_C_KEPT=
     # Results of old source versions are never looked up again.
     [ -z "$QUALITY_C_KEPT" ] || find "$QUALITY_C_KEPT" -type f -mtime +30 -exec rm -f {} + 2>/dev/null || true
-    { cat "$0"; "$tool" --version; printf '%s\n' "$QUALITY_C_CHECKS" "$QUALITY_C_CONFIG"; } > "$QUALITY_C_WORK/policy"
+    { cat "$0"; "$tool" --version; "$QUALITY_C_CLANG" --version; printf '%s\n' "$QUALITY_C_CHECKS" "$QUALITY_C_CONFIG"; } > "$QUALITY_C_WORK/policy"
 fi
-export QUALITY_C_CHECKS QUALITY_C_CONFIG QUALITY_C_WORK QUALITY_C_KEPT
+export QUALITY_C_CHECKS QUALITY_C_CONFIG QUALITY_C_WORK QUALITY_C_KEPT QUALITY_C_CLANG
 
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || jobs=4
 tr '\n' '\0' < "$QUALITY_C_WORK/sources" |
