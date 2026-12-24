@@ -55,6 +55,7 @@ printf '#!/bin/sh\nprintf "ok\\n"\n' > 'space name.sh'
 
 # A pass outside tests/ does not cover the mktemp rule, which applies only there.
 # (The command is put together here so that this file passes the rule itself.)
+# shellcheck disable=SC2016 # The fixture holds the literal command.
 printf '#!/bin/sh\nprintf "%%s\\n" "$(%s)"\n' mktemp > temporary.sh
 .git/hooks/pre-commit > valid.log 2>&1
 mkdir tests
