@@ -80,6 +80,8 @@ actions need a table entry and an argv test, without a new dispatch branch.
 
 Run `make quality-c` for native changes. Its reviewed per-function ceilings catch
 increases; lower an allowance when simplification reduces the measured score.
+Sources are analysed in parallel, and a clean result is reused until the source, what
+it includes, the flags or the tool change (`HYDRA_QUALITY_NO_CACHE=1` starts afresh).
 The quality baseline is retained in `docs/quality/cognitive-complexity.tsv`; it records
 reviewed per-function ceilings and is consumed by `make quality-c`. Passing this gate
 does not replace behavioral tests. Prefer the next concrete feature to another blanket
