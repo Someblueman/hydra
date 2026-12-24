@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The test suite runs its independent cases side by side. The programs of `make
+  test-tui-pty`, `test-attached-pty` and `test-plan-workspace` run `PTY_JOBS` (8) at a
+  time, each through `scripts/run-test.sh` with its own log and by name as `make
+  pty-case-<name>`; `test_tui_pty.c` and `test_refresh_cost.c` are split into groups.
+  `make test-all` builds everything, lints, then runs every goal in one pool of
+  `TEST_ALL_JOBS` (8), and `make test-fast` runs lint, the shell cases and the native
+  unit tests together. `make -j4 build-tests` and `sanitize-build` build without running.
+- CI starts every job at once instead of after lint, builds in parallel before it tests,
+  and uses at most the five macOS runners the repository gets at a time: the fleet cases
+  run there once, in the sanitizer build, and the shell syntax check is a step of the
+  native job (`scripts/check-shell-compat.sh`).
+
+### Removed
+- Test checks that could not fail, repeated another check or only looked for a feature
+  that is gone, among them `tests/test_leftover_1x_files.sh` and
+  `tests/test_session_limit_removed.sh`; the live `HYDRA_MAX_SESSIONS` warning is now
+  checked in `tests/test_spawn_ux.sh`.
+
+### Fixed
+- Flaky terminal tests. `test_tui_pty.c` waited for a capture to start without reading
+  the control centre's output, so on macOS, where a terminal holds about 1 KiB, the
+  control centre could block on its first frame and never start it ("early quit observes
+  a live capture owner"). `test_attached_pty.c` compared a file against a one second
+  shell job after a fixed wait. These and other fixed waits now wait for the screen or
+  the file itself.
+- The multi-pane case of `tests/test_dashboard.sh` worked out what to expect after the
+  panes had moved, and so passed only when panes had been left behind; it now expects two
+  panes from every head.
+
 ## [5.0.1] - 2026-11-26
 
 Hydra 5.0.1 is a maintenance release with no change to how Hydra behaves: CLI
