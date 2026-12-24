@@ -118,7 +118,6 @@ assert_success $? "a pool records, claims and completes a task under umask 002"
 "$HYDRA_BIN" schedule add umask-schedule --every 1d --pool umask-pool --workflow umask-run >/dev/null 2>&1 &&
     "$HYDRA_BIN" schedule run-now umask-schedule >/dev/null 2>&1
 assert_success $? "a schedule records a firing that adds a pool task under umask 002"
-"$HYDRA_BIN" events tail --branch umask-head >/dev/null 2>&1 || true
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies under umask 002"
 

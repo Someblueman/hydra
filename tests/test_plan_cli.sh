@@ -163,9 +163,9 @@ run="$(sed -n 's/.*Run \(run_[0-9a-f]*\) started.*/\1/p' "$root/approved.out" | 
 if [ -n "$run" ]; then check=0; else check=1; cat "$root/approved.out" >&2; fi
 assert_success "$check" 'one keypress approves the revision shown and starts its run'
 tries=0
-while [ "$tries" -lt 90 ]; do
+while [ "$tries" -lt 900 ]; do
     case "$(sed -n '1p' "$runs/$run/state" 2>/dev/null)" in succeeded|failed|cancelled|recovery-required) break ;; esac
-    tries=$((tries + 1)); sleep 1
+    tries=$((tries + 1)); sleep 0.1
 done
 assert_equal succeeded "$(sed -n '1p' "$runs/$run/state" 2>/dev/null)" 'the approved plan runs to success in the background'
 assert_equal planner "$(sed -n '1p' "$runs/$run/planning-branch" 2>/dev/null)" 'the run belongs to the planning conversation'

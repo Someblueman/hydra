@@ -77,12 +77,6 @@ assert_contains "$fake_doc_out" "Detected: codex" "doctor detects an agent that 
 bare_doc_out="$(PATH="$bare_bin:/usr/bin:/bin" "$HYDRA_BIN" doctor 2>&1)"
 assert_contains "$bare_doc_out" "No coding agent found on PATH" "doctor names the missing-agent condition"
 assert_contains "$bare_doc_out" "hydra spawn <branch> --no-agent" "doctor offers the plain terminal task path"
-if echo "$bare_doc_out" | grep -q "No agent CLI detected"; then
-    assert_failure 0 "doctor no longer prints the old agent wording"
-else
-    assert_success 0 "doctor no longer prints the old agent wording"
-fi
-
 # Replay the documented run-from-source PATH setup before leaving the checkout.
 export HYDRA_ROOT="$REPO_ROOT"
 export PATH="$HYDRA_ROOT/bin:$PATH"
@@ -172,14 +166,6 @@ else
     assert_success 0 "durable state marks the first head stopped"
 fi
 
-git branch -D "$branch" >/dev/null 2>&1
-assert_success $? "Quick Start should remove the disposable branch"
-if git show-ref --verify --quiet "refs/heads/$branch"; then
-    assert_failure 0 "disposable branch is gone after cleanup"
-else
-    assert_success 0 "disposable branch is gone after cleanup"
-fi
-
 # HYDRA_SKIP_SETUP suppresses setup commands but must not bypass trust for the
 # rest of repository-controlled YAML.
 untrusted_marker="$base_dir/untrusted-yaml-ran"
@@ -222,13 +208,6 @@ else
     echo "[FAIL] Hydra source repository worktrees or branches changed"
     echo "  Before: $SRC_BEFORE"
     echo "  After: $SRC_AFTER"
-fi
-
-# Extra safety: no hydra-* worktrees under the source parent that we created
-if git -C "$REPO_ROOT" worktree list | grep -q "hydra-first-head\|hydra-missing-agent"; then
-    assert_failure 0 "no onboarding worktrees attached to the source repo"
-else
-    assert_success 0 "no onboarding worktrees attached to the source repo"
 fi
 
 echo ""

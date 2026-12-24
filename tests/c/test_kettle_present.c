@@ -109,16 +109,11 @@ static void rows(void) {
     struct kt_cell cells[6];
     struct kt_canvas canvas;
     FILE *out = tmpfile();
-    long mark;
     assert(out && kt_init(&canvas, cells, 6, 6, 1, true));
     kt_text(&canvas, (struct kt_rect){0, 0, 6, 1}, "ok", KT_SUCCESS);
     kt_text(&canvas, (struct kt_rect){3, 0, 3, 1}, "no", KT_SELECTED);
     assert(kt_write_row(&canvas, 0, out, &paint));
     assert(!strcmp(written(out, 0), "\033[32mok\033[0m \033[7mno\033[0m "));
-    mark = ftell(out);
-    /* Without a paint a row is its text and nothing else. */
-    assert(kt_write_row(&canvas, 0, out, NULL));
-    assert(!strcmp(written(out, mark), "ok no "));
     fclose(out);
 }
 

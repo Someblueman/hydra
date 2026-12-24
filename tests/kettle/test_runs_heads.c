@@ -168,10 +168,6 @@ int main(void) {
     hf_open(&f, &s);
     U("Heads \xe2\x94\x80", 5);
     U("Session     running", 5);
-    /* No run yet: the planner has no Run page, and Ctrl-\ C says so. */
-    S("\034C");
-    U("No Run page for this selection", 5);
-    both(&s, "overview-no-run");
 
     kt_write(hold, "");
     launch();
@@ -228,7 +224,6 @@ int main(void) {
     U("planner \xe2\x94\x80", 5);
     S(DETAILS_ZOOMED);
     U("approved", 5);
-    U("Approval requests  none", 5);
     both(&s, "planner-details");
     S(ZOOM_OUT);
     /* d: the technical details. */
@@ -237,7 +232,6 @@ int main(void) {
     both(&s, "technical-details");
     kt_close(&s, "q", 0, 0);
     RUN("sh", "-c", "\"$0\" list | grep -q ' runs-demo-worker ' && ! \"$0\" list | grep -q ' runs-demo-check '", f.hydra);
-    RUN("git", "show-ref", "--verify", "--quiet", "refs/heads/runs-demo-check");
     kt_format(text, sizeof(text), "PASS runs and heads: grouped run heads, headless worker details and live output, "
               "run panel states and verifier retirement (%s; captures in %s)", f.base, evidence);
     hf_finish(&f);

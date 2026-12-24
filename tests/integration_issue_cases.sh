@@ -4,12 +4,6 @@
 test_issue_branch_cleanup() {
     echo "Testing issue branch spawn and kill cycle..."
     
-    # Only run if we're in a git repository
-    if ! git rev-parse --git-dir >/dev/null 2>&1; then
-        echo "[WARN] Skipping issue branch test - not in a git repository"
-        return
-    fi
-    
     # Create isolated test environment
     setup_test_env
     # TEST_DIR is assigned by the parent test runner.

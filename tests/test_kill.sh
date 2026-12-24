@@ -53,10 +53,6 @@ case "$kill_out" in
     *"Removed kill-dead. Branch kept; 'hydra lifecycle kill-dead' shows its history."*) assert_success 0 "kill explains that the branch is kept and where history lives" ;;
     *) assert_success 1 "kill explains that the branch is kept and where history lives"; echo "  Actual: $kill_out" ;;
 esac
-case "$kill_out" in
-    *"has been killed"*) assert_success 1 "kill no longer prints the old killed wording" ;;
-    *) assert_success 0 "kill no longer prints the old killed wording" ;;
-esac
 "$HYDRA_BIN" lifecycle kill-dead >/dev/null 2>&1
 assert_success $? "hydra lifecycle still shows a removed head's history"
 if git show-ref --verify --quiet refs/heads/kill-dead; then assert_success 0 "kill keeps the branch"; else assert_success 1 "kill keeps the branch"; fi
@@ -134,7 +130,7 @@ preview_snapshot() {
     tmux list-sessions -F '#{session_name} #{session_id} #{session_windows}' 2>/dev/null || true
     for _ps_path in "$HYDRA_HOME" "$repo" "$clean_path" "$tracked_path" "$untracked_path" "$headless_path"; do
         if [ -d "$_ps_path" ]; then
-            find "$_ps_path" -type f -exec cksum {} \; | LC_ALL=C sort
+            find "$_ps_path" -type f -exec cksum {} + | LC_ALL=C sort
         else
             printf 'unavailable %s\n' "$_ps_path"
         fi

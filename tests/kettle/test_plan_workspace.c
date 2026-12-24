@@ -108,7 +108,7 @@ int main(void) {
     U("INVALID", 30);
     /* Esc gives focus back to the list. */
     kt_send(&s, "\033");
-    kt_pump(&s, .3);
+    kt_until(&s, "Heads \xe2\x94\x80", 3);
     CHECK(kt_contains(&s, "Heads \xe2\x94\x80") && kt_contains(&s, "INVALID"), "the list beside the invalid plan");
     kt_close(&s, "q", 0, 0);
     kt_format(text, sizeof(text),

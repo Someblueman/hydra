@@ -123,69 +123,6 @@ test_switch_menu_rejects_invalid_choices() {
     cleanup_test_env "$test_dir"
 }
 
-# Test: Input validation helper function directly
-test_validate_choice_helper() {
-    echo ""
-    echo "Testing choice validation logic directly..."
-
-    # Test case function that mimics the validation logic
-    validate_choice() {
-        choice="$1"
-        session_count="$2"
-
-        # Check for empty or non-numeric
-        case "$choice" in
-            ''|*[!0-9]*)
-                echo "Invalid selection: must be a number"
-                return 1
-                ;;
-        esac
-
-        # Check range
-        if [ "$choice" -lt 1 ] || [ "$choice" -gt "$session_count" ]; then
-            echo "Invalid selection: must be between 1 and $session_count"
-            return 1
-        fi
-
-        return 0
-    }
-
-    # Test: empty input
-    output="$(validate_choice "" 3 2>&1)" || true
-    assert_contains "$output" "must be a number" "Empty input validation"
-
-    # Test: non-numeric input
-    output="$(validate_choice "abc" 3 2>&1)" || true
-    assert_contains "$output" "must be a number" "Non-numeric validation"
-
-    # Test: zero
-    output="$(validate_choice "0" 3 2>&1)" || true
-    assert_contains "$output" "between 1 and 3" "Zero validation"
-
-    # Test: negative (caught by non-numeric check)
-    output="$(validate_choice "-1" 3 2>&1)" || true
-    assert_contains "$output" "must be a number" "Negative validation"
-
-    # Test: too high
-    output="$(validate_choice "5" 3 2>&1)" || true
-    assert_contains "$output" "between 1 and 3" "Too high validation"
-
-    # Test: valid input
-    output="$(validate_choice "2" 3 2>&1)"
-    exit_code=$?
-    assert_success "$exit_code" "Valid input (2 of 3) accepted"
-
-    # Test: boundary - first
-    output="$(validate_choice "1" 3 2>&1)"
-    exit_code=$?
-    assert_success "$exit_code" "Boundary input (1 of 3) accepted"
-
-    # Test: boundary - last
-    output="$(validate_choice "3" 3 2>&1)"
-    exit_code=$?
-    assert_success "$exit_code" "Boundary input (3 of 3) accepted"
-}
-
 test_direct_branch_switch() {
     echo ""
     echo "Testing direct branch switching..."
@@ -230,7 +167,6 @@ main() {
     echo "=========================================="
 
     # Unit tests for validation logic
-    test_validate_choice_helper
     test_direct_branch_switch
 
     # Integration test through the real CLI (requires tmux)

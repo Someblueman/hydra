@@ -99,8 +99,6 @@ parent=$!
 wait "$parent"
 child="$(sed -n '1p' "$base/child")"
 assert_equal "$child" "$(sed -n '1p' "$base/run/.events.lock/owner-pid")" 'the lock names the subshell that writes, not its parent'
-kill -0 "$parent" 2>/dev/null
-assert_failure $? 'the parent has exited'
 sh "$base/writer.sh" write "$base/run" "$base" third.event &
 third=$!
 sleep 2

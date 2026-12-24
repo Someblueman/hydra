@@ -57,9 +57,7 @@ record old_top cancelled 9999 202001010000
 count() { find "$records" ! -name admission -prune -type f -name "$1" | wc -l | tr -d ' '; }
 [ "$(count '*.request')" -eq 482 ] || fail 'the fixture holds 482 records'
 
-started="$(date +%s)"
 admit status --summary >/dev/null || fail 'status reads the records'
-printf 'Scanned and pruned 482 records in %ss\n' "$(($(date +%s) - started))"
 
 [ "$(count 'reserved_*')" -eq 20 ] || fail 'reserved records are never removed'
 [ "$(count 'unknown_*')" -eq 10 ] || fail 'unknown outcomes are never removed'

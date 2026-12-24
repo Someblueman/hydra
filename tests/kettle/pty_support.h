@@ -60,6 +60,7 @@ const char *kt_text(struct kt_session *s);
 const char *kt_row(struct kt_session *s, int row, char *buffer, size_t capacity);
 bool kt_contains(struct kt_session *s, const char *marker);
 void kt_until(struct kt_session *s, const char *marker, double timeout);
+void kt_until_gone(struct kt_session *s, const char *marker, double timeout);
 bool kt_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count);
 void kt_until_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count,
                     double timeout);

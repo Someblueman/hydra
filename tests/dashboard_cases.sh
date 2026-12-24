@@ -17,8 +17,8 @@ test_dashboard_creation() {
         print_status "Starting tmux server..."
         # In headless environments, we need to start tmux with a detached session
         if ! tmux new-session -d -s test-init 2>&1; then
-            print_warning "Could not start tmux server - skipping tests"
-            return 0
+            print_error "Could not start tmux server"
+            return 1
         fi
         sleep 1
         # Don't kill the init session yet - we need the server running
@@ -101,17 +101,6 @@ test_dashboard_creation() {
     # Wait a moment for sessions to stabilize
     sleep 2
     
-    # Debug: Show tmux sessions
-    print_status "Current tmux sessions:"
-    tmux list-sessions 2>/dev/null || print_warning "No tmux sessions found"
-    
-    # Debug: Check HYDRA_HOME and durable state
-    print_status "HYDRA_HOME is: $HYDRA_HOME"
-    print_status "Durable project state:"
-    find "$HYDRA_HOME/state/v2/projects" -maxdepth 4 -type f -print 2>/dev/null | sed 's/^/  /'
-    
-    # Debug: Test tmux_session_exists function
-    print_status "Testing tmux session detection:"
     HYDRA_LIB_DIR="$SCRIPT_DIR/../lib"
     # shellcheck disable=SC1091
     . "$HYDRA_LIB_DIR/output.sh"
@@ -124,30 +113,6 @@ test_dashboard_creation() {
     # shellcheck source=../lib/tmux.sh
     # shellcheck disable=SC1091
     . "$HYDRA_LIB_DIR/tmux.sh"
-    for session in feature_test-1 feature_test-2; do
-        if tmux_session_exists "$session"; then
-            print_status "  Session '$session' exists"
-        else
-            print_warning "  Session '$session' NOT found by tmux_session_exists"
-        fi
-    done
-    
-    # Debug: Show hydra list output with verbose error handling
-    print_status "Hydra list output:"
-    print_status "Current directory: $(pwd)"
-    print_status "Running: cd $TEST_REPO_DIR && HYDRA_HOME=$HYDRA_HOME $HYDRA_BIN list"
-    if output=$(cd "$TEST_REPO_DIR" && HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" list 2>&1); then
-        echo "$output"
-        # Check if output contains data rows (not just headers)
-        if echo "$output" | grep -q "feature/test"; then
-            print_status "List command showed sessions"
-        else
-            print_warning "List command showed no sessions (only headers)"
-        fi
-    else
-        print_error "List command failed with exit code $?"
-        echo "$output"
-    fi
     
     # Check that sessions were created
     # Confirm the durable project state can be listed from the test repository.
@@ -235,8 +200,8 @@ test_pane_collection_and_restore() {
 
     state_rows="$(state_list_heads)"
     if [ -z "$state_rows" ]; then
-        print_warning "No active Hydra heads found, skipping pane collection test"
-        return 0
+        print_error "No active Hydra heads found"
+        return 1
     fi
 
     # Count active source sessions
@@ -249,8 +214,8 @@ test_pane_collection_and_restore() {
 $state_rows
 EOF
     if [ "$expected_sessions" -lt 1 ]; then
-        print_warning "No active sessions found, skipping pane collection test"
-        return 0
+        print_error "No active sessions found"
+        return 1
     fi
 
     # Create dashboard session
@@ -366,8 +331,8 @@ test_multi_pane_collection_env() {
 
     state_rows="$(state_list_heads)"
     if [ -z "$state_rows" ]; then
-        print_warning "No active Hydra heads found, skipping multi-pane test"
-        return 0
+        print_error "No active Hydra heads found"
+        return 1
     fi
 
     # Ensure each source session has at least 3 panes so we can collect 2 and leave 1 behind
@@ -381,8 +346,8 @@ test_multi_pane_collection_env() {
 $state_rows
 EOF
     if [ "$expected_sessions" -lt 1 ]; then
-        print_warning "No active sessions found, skipping multi-pane test"
-        return 0
+        print_error "No active sessions found"
+        return 1
     fi
 
     # Create a new dashboard session
@@ -391,6 +356,9 @@ EOF
         return 1
     fi
 
+    # Every pane collected halves the one before it, so a detached 80x24 window
+    # has no room for a fourth; six need a taller one.
+    tmux resize-window -t "$DASHBOARD_SESSION" -x 200 -y 400
     initial_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
 
     # Collect up to 2 panes per session
@@ -402,21 +370,8 @@ EOF
     fi
 
     collected_lines=$(wc -l < "$DASHBOARD_RESTORE_MAP" | tr -d ' ')
-    # Compute expected collected panes with cap=2 per session (leaving one behind)
-    expected_collected=0
-    while IFS=' ' read -r branch session _ai _group _ts; do
-        if tmux_session_exists "$session"; then
-            pcnt=$(tmux list-panes -t "$session" 2>/dev/null | wc -l | tr -d ' ')
-            if [ "${pcnt:-0}" -gt 1 ]; then
-                avail=$((pcnt - 1))
-                [ "$avail" -gt 2 ] && avail=2
-                expected_collected=$((expected_collected + avail))
-            fi
-        fi
-    done <<EOF
-$state_rows
-EOF
-
+    # Every source session had at least three panes; two of each are collected.
+    expected_collected=$((expected_sessions * 2))
     if [ "$collected_lines" -ne "$expected_collected" ]; then
         print_error "Expected to collect $expected_collected panes, got $collected_lines"
         tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true

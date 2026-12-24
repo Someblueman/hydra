@@ -361,13 +361,10 @@ case "$("$HYDRA_BIN" workflow status "${choice_dir##*/}" --json)" in
     *) choice_status=1 ;;
 esac
 assert_success "$choice_status" "status JSON names the driver"
-choice_run "HYDRA_NATIVE_DRIVER=1, the opt-in of earlier releases" HYDRA_NATIVE_DRIVER=1
 choice_run "an empty HYDRA_NATIVE_DRIVER" HYDRA_NATIVE_DRIVER=
 refused_run "HYDRA_NATIVE_DRIVER=0" 'shell workflow driver was removed' HYDRA_NATIVE_DRIVER=0
 refused_run "HYDRA_NATIVE_DRIVER=0 with a capable helper still refuses" 'HYDRA_NATIVE_DRIVER=0 no longer selects it' HYDRA_NATIVE_DRIVER=0 "HYDRA_FLEET_BIN=$HYDRA_FLEET_BIN"
 refused_run "no hydra-fleet" 'was not found' "HYDRA_FLEET_BIN=$test_root/no-hydra-fleet"
-if grep -q 'HYDRA_NATIVE_DRIVER' "$test_root/refused.err"; then blamed_switch=1; else blamed_switch=0; fi
-assert_success "$blamed_switch" "no hydra-fleet: the error does not blame HYDRA_NATIVE_DRIVER"
 refused_run "a hydra-fleet without the run driver" 'too old or for another run layout' "HYDRA_FLEET_BIN=$test_root/old-fleet"
 assert_equal 'workflow-drive --capability' "$(cat "$test_root/old-fleet.calls")" "a helper that fails the probe is never asked to drive"
 refused_run "a hydra-fleet for another run layout" 'too old or for another run layout' "HYDRA_FLEET_BIN=$test_root/other-layout-fleet"

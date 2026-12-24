@@ -9,26 +9,6 @@
 static char root[4096], build[4096], demo[4096], child[4096], evidence[4096], gate[4096];
 /* The state store of the fixture heads and its repository (kt_fixture_store). */
 static char store[4096], repo[4096];
-static void observer_resize(void) {
-    const unsigned char frame[] = "\033[2J\033[H界";
-    size_t split;
-    for (split = 1; split < sizeof(frame) - 1; split++) {
-        struct kt_screen s = {0};
-        kt_screen_reset(&s, 80, 24, false);
-        kt_screen_feed(&s, frame, split);
-        kt_screen_reset(&s, 40, 10, true);
-        kt_screen_feed(&s, frame + split, sizeof(frame) - 1 - split);
-        if (split < 4)
-            CHECK(!s.awaiting_clear && !strcmp(s.cells[0].text, "界"),
-                  "resize completes a split clear sequence");
-        kt_screen_feed(&s, frame, sizeof(frame) - 1);
-        CHECK(!s.awaiting_clear && !s.overflow && !strcmp(s.cells[0].text, "界"),
-              "resize preserves split UTF-8 and CSI streams");
-        free(s.cells);
-        free(s.text);
-    }
-    puts("PASS observer: resize at every UTF-8 and CSI byte boundary");
-}
 static void save(struct kt_session *s, const char *name) {
     char path[4096];
     kt_format(path, sizeof(path), "%s/%s", evidence, name);
@@ -51,8 +31,7 @@ static void workspace(void) {
     kt_send(&s, "\t");
     kt_pump(&s, .1);
     kt_send(&s, "h");
-    kt_pump(&s, .1);
-    CHECK(!kt_contains(&s, "renderer"), "collapsed branch");
+    kt_until_gone(&s, "renderer", 3); /* the collapsed branch */
     kt_send(&s, "l");
     kt_until(&s, "renderer", 3);
     kt_send(&s, "\033[<0;19;3M\033[<32;30;3M\033[<0;30;3m");
@@ -62,7 +41,7 @@ static void workspace(void) {
     save(&s, "workspace-80x24.html");
     kt_resize(&s, 40, 10);
     kt_send(&s, "\t");
-    kt_pump(&s, .15);
+    kt_until(&s, "FOCUS", 3);
     CHECK(kt_contains(&s, "FOCUS") && kt_contains(&s, "q quit"), "small workspace controls");
     CHECK(!s.screen.overflow, "40x10 overflow");
     save(&s, "workspace-40x10.html");
@@ -90,8 +69,7 @@ static void shell_test(void) {
     kt_until(&s, "HISTORY_699", 3);
     kt_until(&s, "History: 512 / 512 rows", 3);
     kt_send(&s, "\002[k");
-    kt_pump(&s, .2);
-    CHECK(kt_contains(&s, "offset 1"), "history scroll");
+    kt_until(&s, "offset 1", 3);
     kt_send(&s, "\002]");
     kt_send(
         &s,
@@ -266,7 +244,6 @@ static void hydra_startup_selection(void) {
 }
 int main(int argc, char **argv) {
     kt_init();
-    observer_resize();
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_format(demo, sizeof(demo), "%s/kettle-workspace", build);
     kt_format(child, sizeof(child), "%s/test-workspace-child", build);

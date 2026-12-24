@@ -243,14 +243,6 @@ int main(void) {
     kt_until(&s, "for agents", 5);
     clean_screen("attached after resize");
     save("attached");
-    {
-        /* The whole PTY byte stream, replayable with cat, for human review. */
-        char path[4096];
-        FILE *out;
-        kt_format(path, sizeof(path), "%s/session.raw", evidence);
-        out = fopen(path, "wb");
-        CHECK(out && fwrite(s.raw, 1, s.raw_size, out) == s.raw_size && !fclose(out), "raw PTY log");
-    }
     kt_close(&s, "\034q", 0, 0);
     hf_finish(&f);
     printf("PASS output fidelity: real Claude/Codex output in Details and the attached pane at 140x40 and 80x24, "

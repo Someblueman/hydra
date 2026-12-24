@@ -58,8 +58,6 @@ static void ssh_scan(void) {
   assert(cache_files() == 1);
   v = DC("discover", true, "--source", selector, "--diff");
   s = source0(v);
-  assert(json_object_get_int64(f_field(f_field(s, "cache"), "age_seconds")) >=
-         0);
   nt_equal(f_field(f_field(s, "cache"), "record_count"), "3");
   nt_equal(f_field(f_field(s, "diff"), "added"), "[]");
   nt_equal(f_field(f_field(s, "diff"), "removed_count"), "0");

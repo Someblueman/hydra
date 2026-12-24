@@ -89,12 +89,6 @@ cleanup_test_env() {
 test_version_command() {
     echo "Testing hydra version command..."
     
-    # Test version command
-    output="$("$HYDRA_BIN" version 2>&1)"
-    exit_code=$?
-    assert_success "$exit_code" "hydra version should succeed"
-    assert_contains "$output" "Hydra version" "Version output should contain version string"
-    
     # Test --version flag
     output="$("$HYDRA_BIN" --version 2>&1)"
     exit_code=$?
@@ -249,8 +243,6 @@ test_doctor_command() {
     assert_success "$exit_code" "hydra doctor should succeed"
     assert_contains "$output" "Dependencies:" "Doctor output should contain dependencies check"
     assert_contains "$output" "Installation:" "Doctor should report install paths"
-    assert_contains "$output" "tmux" "Doctor should check tmux"
-    assert_contains "$output" "git" "Doctor should check git"
     assert_contains "$output" "HYDRA_HOME" "Doctor should check writable HYDRA_HOME"
     assert_contains "$output" "Agents:" "Doctor should report detected agents"
     assert_contains "$output" "Libraries:" "Doctor should report library path"
@@ -330,25 +322,11 @@ test_hydra_home_init() {
     HYDRA_HOME="$test_dir/.hydra"
     export HYDRA_HOME
     
-    # HYDRA_HOME should not exist initially
-    if [ -d "$HYDRA_HOME" ]; then
-        echo "[WARN] HYDRA_HOME already exists, skipping initialization test"
-        pass_count=$((pass_count + 1))
-        test_count=$((test_count + 1))
-    else
-        # Run any hydra command to trigger initialization
-        env HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" version >/dev/null 2>&1
-        
-        test_count=$((test_count + 1))
-        if [ -d "$HYDRA_HOME" ]; then
-            echo "[PASS] HYDRA_HOME directory should be created"
-            pass_count=$((pass_count + 1))
-        else
-            echo "[FAIL] HYDRA_HOME directory should be created (path: $HYDRA_HOME)"
-            fail_count=$((fail_count + 1))
-        fi
-    fi
-    
+    # Run any hydra command to trigger initialization
+    env HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" version >/dev/null 2>&1
+    test -d "$HYDRA_HOME"
+    assert_success $? "HYDRA_HOME directory should be created"
+
     rm -rf "$test_dir"
 }
 

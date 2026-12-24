@@ -1559,16 +1559,30 @@ static void failure_tests(char **argv) {
     (void)unlink(timeout_pids);
 }
 
-static int all_tests(char **argv) {
-    printf("Running native TUI pseudo-terminal tests...\n");
-    test_session_failure();
-    screen_tests(argv);
-    review_and_remote_tests(argv);
-    workspace_and_signal_tests(argv);
-    failure_tests(argv);
+static void ending_tests(char **argv) {
     test_quit_with_held_output(argv[1], argv[2], argv[3]);
     test_delayed_initial_snapshot(argv[1], argv[2], argv[3]);
     test_crash_report(getenv("HYDRA_TEST_CRASH_DISPATCH"), argv[3]);
+}
+
+/* Every case, or the part HYDRA_TEST_PART names: the parts share nothing, so
+ * make test-tui-pty runs them side by side. Together they are every case. */
+static int all_tests(char **argv) {
+    static const struct { const char *name; void (*run)(char **); } parts[] = {
+        {"screens", screen_tests}, {"review", review_and_remote_tests}, {"workspace", workspace_and_signal_tests},
+        {"failures", failure_tests}, {"endings", ending_tests},
+    };
+    const char *part = getenv("HYDRA_TEST_PART");
+    size_t i;
+    int ran = 0;
+    printf("Running native TUI pseudo-terminal tests...\n");
+    test_session_failure();
+    for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        if (part && strcmp(part, parts[i].name)) continue;
+        parts[i].run(argv);
+        ran++;
+    }
+    if (!ran) { fprintf(stderr, "test-tui-pty: no part named %s\n", part); return 2; }
     printf("Tests: %d, Failed: %d\n", tests, failures);
     return failures == 0 ? 0 : 1;
 }

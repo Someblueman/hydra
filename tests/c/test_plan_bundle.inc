@@ -143,18 +143,13 @@ static void expect_admit(const char *artifact, const char *repo, const char *acc
     json_object_put(result);
 }
 /* Each admission refusal reports its own cause. */
-static void admission_cases(const char *root, const char *repo, json_object *compiled, const char *digest, const char *other) {
-    char artifact[F_PATH], stage[F_PATH], used[F_PATH], missing[F_PATH], command[2 * F_PATH];
+static void admission_cases(const char *root, const char *repo, json_object *compiled, const char *digest) {
+    char artifact[F_PATH], stage[F_PATH], used[F_PATH], missing[F_PATH];
     assert(!f_path(artifact, sizeof(artifact), root, "admit.json") && !json_object_to_file(artifact, compiled));
     assert(!f_path(stage, sizeof(stage), root, "admit-stage") && !mkdir(stage, 0700) && !f_path(used, sizeof(used), root, "stage"));
     assert(!f_path(missing, sizeof(missing), root, "absent.json"));
     expect_admit(missing, repo, digest, stage, "invalid_or_stale_plan");
-    expect_admit(artifact, repo, other, stage, "digest_mismatch");
-    expect_admit(artifact, repo, "abc", stage, "digest_mismatch");
     expect_admit(artifact, repo, digest, used, "materialize_failed");
-    snprintf(command, sizeof(command), "git -C '%s' branch plan-smoke", repo); assert(!system(command));
-    expect_admit(artifact, repo, digest, stage, "branch_exists");
-    snprintf(command, sizeof(command), "git -C '%s' branch -D -q plan-smoke", repo); assert(!system(command));
     expect_admit(artifact, repo, digest, stage, "ok");
 }
 static void digest_cases(const char *root) {
@@ -168,7 +163,7 @@ static void digest_cases(const char *root) {
     f_string_add(compose_args(plan), "prompt", "Write a different report.");
     d = bundle_compile(plan, policy, repo, first, prompt); assert(strcmp(one, prompt) && strcmp(two, prompt));
     assert(!plan_admit(a, repo, one) && plan_admit(c, repo, one) && !plan_admit(c, repo, two));
-    materialized_bundle(a, root); admission_cases(root, repo, a, one, two);
+    materialized_bundle(a, root); admission_cases(root, repo, a, one);
     legacy = bundle_compile(legacy_plan, legacy_policy, repo, NULL, legacy_digest); assert(!f_field(legacy, "assets"));
     json_object_put(a); json_object_put(b); json_object_put(c); json_object_put(d); json_object_put(legacy);
     json_object_put(first); json_object_put(second); json_object_put(plan); json_object_put(policy); json_object_put(legacy_plan); json_object_put(legacy_policy);

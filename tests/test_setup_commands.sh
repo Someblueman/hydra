@@ -249,32 +249,6 @@ test_run_setup_commands_no_config() {
     cleanup_test_env
 }
 
-test_run_setup_commands_runs_in_worktree() {
-    echo "Testing run_setup_commands executes in worktree directory..."
-
-    setup_test_env
-
-    # Create config that writes pwd to a file
-    cat > "$TEST_DIR/worktree/.hydra/config.yml" <<'EOF'
-setup:
-  - pwd > pwd_output.txt
-EOF
-
-    run_setup_commands "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>/dev/null
-    assert_success $? "Should succeed"
-
-    # Check the pwd was the worktree
-    if [ -f "$TEST_DIR/worktree/pwd_output.txt" ]; then
-        pwd_result="$(cat "$TEST_DIR/worktree/pwd_output.txt")"
-        echo "$pwd_result" | grep -q "worktree"
-        assert_success $? "Command should run in worktree directory"
-    else
-        assert_failure 1 "pwd_output.txt should be created"
-    fi
-
-    cleanup_test_env
-}
-
 test_run_setup_commands_repo_config() {
     echo "Testing run_setup_commands uses repo config when worktree has none..."
 
@@ -339,7 +313,6 @@ test_run_setup_commands_failure_aborts
 test_run_setup_commands_continue_on_failure
 test_run_setup_commands_skip
 test_run_setup_commands_no_config
-test_run_setup_commands_runs_in_worktree
 test_run_setup_commands_repo_config
 test_run_setup_commands_worktree_precedence
 

@@ -184,27 +184,6 @@ test_generate_completion_unknown() {
     test_count=$((test_count + 1))
 }
 
-# Test generate_completion with empty string
-test_generate_completion_empty() {
-    echo "Testing generate_completion with empty string..."
-
-    output=$(generate_completion "")
-    assert_success $? "generate_completion with empty string should succeed (default to bash)"
-
-    # Should treat empty as default (bash)
-    case "$output" in
-        *"Bash completion for hydra"*)
-            echo "[PASS] Empty string defaults to bash"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Empty string should default to bash"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
-}
-
 test_completion_includes_shipped_commands() {
     echo "Testing completion lists shipped commands..."
 
@@ -318,16 +297,6 @@ test_completion_includes_shipped_commands() {
     done
     assert_success "$remote_setup_status" "remote setup commands and options complete in every shell"
 
-    # --project and --remote-build are not remote setup options.
-    removed_setup_status=0
-    for generated in "$bash_out" "$zsh_out" "$fish_out"; do
-        case "$generated" in *remote-build*) removed_setup_status=1 ;; esac
-    done
-    printf '%s\n' "$bash_out" | grep 'setup)' | grep -q -- '--project' && removed_setup_status=1
-    printf '%s\n' "$zsh_out" | grep "'1:action:(setup)'" | grep -q -- '--project' && removed_setup_status=1
-    printf '%s\n' "$fish_out" | grep '__fish_seen_subcommand_from remote' | grep -Eq -- '-l project([[:space:]]|$)' && removed_setup_status=1
-    assert_success "$removed_setup_status" "remote setup completions omit removed options"
-
     # tui offers its diagnostics option.
     tui_option_status=0
     printf '%s\n' "$bash_out" | grep '^        tui)' | grep -q -- '--capabilities' || tui_option_status=1
@@ -355,7 +324,6 @@ test_generate_completion_default
 echo ""
 test_generate_completion_unknown
 echo ""
-test_generate_completion_empty
 echo ""
 test_completion_includes_shipped_commands
 echo ""

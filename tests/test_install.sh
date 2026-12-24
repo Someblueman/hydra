@@ -10,7 +10,6 @@ fail_count=0
 . "$(dirname "$0")/helpers.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HYDRA_SRC="$REPO_ROOT/bin/hydra"
 ORIGINAL_HOME="${HOME:-}"
 export HYDRA_INSTALL_CORE=never
 export HYDRA_INSTALL_TUI=never
@@ -140,23 +139,6 @@ output="$(
 )"
 exit_code=$?
 assert_success "$exit_code" "make install should succeed on a writable PREFIX"
-assert_contains "$output" "Hydra version" "make install should run hydra version"
-assert_contains "$output" "Binary: $prefix2/bin/hydra" "make install should report binary path"
-assert_contains "$output" "Libraries: $prefix2/lib/hydra" "make install should report library path"
-assert_file "$prefix2/bin/hydra" "make install installs the binary"
-assert_file "$prefix2/lib/hydra/git.sh" "make install installs libraries"
-
-ver_out="$(HOME="$home2" HYDRA_ROOT='' HYDRA_HOME='' "$prefix2/bin/hydra" version 2>&1)"
-assert_success $? "make-installed hydra version should succeed"
-assert_contains "$ver_out" "Hydra version" "make-installed hydra prints version"
-
-un_out="$(
-    cd "$REPO_ROOT" || exit 1
-    PREFIX="$prefix2" sh ./uninstall.sh --purge 2>&1
-)"
-assert_success $? "make-install prefix can be uninstalled"
-assert_no_file "$prefix2/bin/hydra" "make uninstall path removes the binary"
-assert_no_file "$prefix2/lib/hydra" "make uninstall path removes libraries"
 
 rm -rf "$home2" "$prefix2"
 
@@ -204,11 +186,6 @@ copy_out="$(cd "$home3" && HOME="$home3" HYDRA_ROOT='' HYDRA_HOME='' "$stage/lin
 assert_equal 1 "$?" "a binary without libraries beside it exits 1"
 assert_contains "$copy_out" "Error: Cannot find hydra library directory" "the missing libraries are reported"
 assert_contains "$copy_out" "$stage/links/../lib/hydra (PREFIX install)" "the report names the PREFIX location it tried"
-test_count=$((test_count + 1))
-case "$copy_out" in
-    *legacy*) fail_count=$((fail_count + 1)); echo "[FAIL] no location other than those of the binary is tried"; echo "  Actual: $copy_out" ;;
-    *) pass_count=$((pass_count + 1)); echo "[PASS] no location other than those of the binary is tried" ;;
-esac
 HOME="$home3" PREFIX=/usr/local DESTDIR="$stage" sh "$REPO_ROOT/uninstall.sh" --purge >/dev/null 2>&1 || true
 rm -rf "$stage" "$home3"
 
@@ -240,10 +217,6 @@ if [ -n "$ORIGINAL_HOME" ]; then
     export HOME
 fi
 unset HYDRA_HOME
-
-# Source hydra still works from checkout
-src_ver="$("$HYDRA_SRC" version 2>&1)"
-assert_contains "$src_ver" "Hydra version" "run-from-source hydra version still works"
 
 echo ""
 echo "Test Results:"

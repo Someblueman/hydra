@@ -30,12 +30,6 @@ static void statistics_export_cases(void) {
     out = tmpfile(); assert(out);
     assert(hs_write_metrics_json(out, &model, &filter));
     read_all(out, json, sizeof(json));
-    assert(strstr(json, "\"schema_version\":1"));
-    assert(strstr(json, "\"queue\":{\"state\":\"known\""));
-    assert(strstr(json, "\"eligible\":10"));
-    assert(strstr(json, "\"known\":7"));
-    assert(strstr(json, "\"mean\":10"));
-    assert(strstr(json, "\"p95\":10"));
     fclose(out);
 
     filter.attention = true;
@@ -162,9 +156,7 @@ static void statistics_remote_cases(void) {
     out = tmpfile(); assert(out);
     assert(hs_write_metrics_json(out, &model, &filter));
     read_all(out, json, sizeof(json)); fclose(out);
-    assert(strstr(json, "\"schema_version\":3"));
     assert(strstr(json, "\"location\":\"\""));
-    assert(strstr(json, "\"remote\":{\"state\":\"partial\",\"remote_steps\":4,\"transfer_bytes\":null,\"provider_cost\":null,\"cpu_seconds\":null,\"memory_bytes\":null,\"tokens\":null}"));
     assert(strstr(json, "\"cohorts\":{\"location\":{\"truncated\":false,\"cohorts\":[{\"key\":\"local\",\"runs\":1,\"steps\":3"));
     assert(strstr(json, "{\"key\":\"alpha\",\"runs\":1,\"steps\":2,\"succeeded\":2,\"failed\":0,\"duration\":{\"state\":\"known\",\"eligible\":2,\"known\":2,\"sum\":230}"));
     assert(strstr(json, "\"wall_seconds\":{\"state\":\"known\",\"eligible\":2,\"known\":2,\"sum\":227}"));

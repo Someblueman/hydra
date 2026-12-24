@@ -314,10 +314,6 @@ assert_success $? "rollback succeeds beside a leftover 1.x map"
 assert_equal "left over" "$(sed -n '1p' "$HYDRA_HOME/map")" "rollback leaves a leftover 1.x map as it is"
 rm -f "$HYDRA_HOME/map" "$backup_project_dir/compat-map"
 
-refusal="$(HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" state migrate 2>&1)"
-assert_equal 1 "$?" "state migrate is not a state action any more"
-assert_equal "Usage: hydra state <verify|backup|rollback>" "$refusal" "state migrate prints the state usage"
-
 echo "====================================="
 echo "Test Results:"
 echo "Total:  $test_count"

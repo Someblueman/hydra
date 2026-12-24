@@ -172,8 +172,7 @@ static void review_approval(struct kt_session *s, const char *digest) {
     kt_until(s, "Execution not approved", 3);
     /* The confirmation is part of the frame: opening it, resizing under it
      * and closing it overwrite cells and never erase the display. */
-    kt_pump(s, .3);
-    CHECK(!kt_contains(s, "Execute plan"), "approval closed");
+    kt_until_gone(s, "Execute plan", 3);
     CHECK(hf_count(s->raw, "\033[2J") == 1, "a confirmation opens, resizes and closes without erasing the display");
 }
 /* Whether a row of Work's list (its first 32 columns) shows text. */

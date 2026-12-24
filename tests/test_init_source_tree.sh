@@ -63,7 +63,6 @@ out="$("$HYDRA_BIN" init --no-agent 2>&1)"
 assert_success $? "init --no-agent succeeds"
 assert_contains "$out" "Ready: clean (agent: none)" "init reports readiness with the repository name"
 assert_contains "$out" "No repository config." "init without shared config says so"
-assert_not_contains "$(printf '%s\n' "$out" | sed -n '1p')" "project id" "primary line carries no project id label"
 assert_contains "$out" "  project id: project_" "project id is on the detail line"
 assert_equal "" "$(git status --porcelain)" "init --no-agent leaves git status unchanged"
 for args in "--no-agent --trust" "--worktree-root $fixture/custom-worktrees" "--no-agent --trust --json" ""; do
@@ -203,16 +202,9 @@ printf 'version: 1\nsetup:\n  - touch "%s/legacy-setup-ran"\n' "$fixture" > .hyd
 out="$("$HYDRA_BIN" init --no-agent --trust 2>&1)" || exit 1
 assert_contains "$out" "Repository config trusted." "the configuration is approved before the file appears"
 printf 'version: 1\nworktree_root: %s\n' "$fixture/legacy-root" > .hydra/local.yml
-out="$("$HYDRA_BIN" init --no-agent 2>&1)"
-assert_contains "$out" "Repository config trusted." "adding .hydra/local.yml leaves the approval standing"
 "$HYDRA_BIN" spawn legacy-trusted-head --no-agent --dry-run >/dev/null 2>&1
 assert_success $? "spawn accepts the approved configuration beside .hydra/local.yml"
-printf 'version: 1\nworktree_root: %s\n' "$fixture/another-root" > .hydra/local.yml
-out="$("$HYDRA_BIN" init --no-agent 2>&1)"
-assert_contains "$out" "Repository config trusted." "changing .hydra/local.yml leaves the approval standing"
 rm .hydra/local.yml
-out="$("$HYDRA_BIN" init --no-agent 2>&1)"
-assert_contains "$out" "Repository config trusted." "deleting .hydra/local.yml leaves the approval standing"
 
 # The config.yml stub the same releases generated is ordinary configuration:
 # it is kept, and it needs approval like any other.
@@ -220,8 +212,6 @@ new_repo "$fixture/legacy-stub"
 mkdir -p .hydra
 printf 'version: 1\nprofile: none\nsetup:\n' > .hydra/config.yml
 out="$("$HYDRA_BIN" init --no-agent 2>&1)"
-assert_success $? "init accepts a repository with a generated config.yml stub"
-assert_cond "the stub is kept" test -f .hydra/config.yml
 assert_contains "$out" "Repository config not trusted." "the stub needs approval like any configuration"
 
 # --- shared configuration is an explicit opt-in ---

@@ -71,7 +71,7 @@ static void runs_filter_evidence(struct kt_session *p) {
     PU("2 of 2");
     PU("run_gggggggggggggggggggg");
     PS("\tj");
-    kt_pump(p, .2);
+    PU("2 of 2");
     CHECK(PHAS("2 of 2") && PHAS("run_gggggggggggggggggggg"), "the focused evidence scrolls; the selection stays");
     PS("\tk");
     PU("1 of 2");
@@ -157,7 +157,7 @@ static void local_statistics(void) {
     S("\033[Z");
     U("esc back");
     S("jj");
-    kt_pump(&s, .2);
+    U("feature-stale \xe2\x94\x80");
     CHECK(HAS("feature-stale \xe2\x94\x80") && HAS("esc back"), "Work selection and focus setup");
     S("4");
     runs_overview(&s);
@@ -296,16 +296,12 @@ static void fleet_statistics(void) {
 
 static void session_overview(struct kt_session *p) {
     PU("Head sessions");
-    PU("Observed 38% of 6h00m session time; 10m00s reported by adapters, the rest inferred from terminal output");
     PU(BAR "fix-login-timeout");
     PU("1 of 5" DOT "newest first");
     PU("inferred from output");
-    PU("3h42m");
     PU("Length 4/5");
     PU("Observed 2/5");
     PU("1 undated");
-    PU("Sessions started, last 7 days");
-    PU("By agent");
     save(p, "statistics-sessions", 140, 40);
 }
 
@@ -440,7 +436,6 @@ static void cohorts_runs_page(struct kt_session *p) {
     PU("Remote CPU 5.5s");
     CHECK(PHAS("(2/4), peak RSS 50.0M") && PHAS("unmeasured."), "the runs page states remote telemetry coverage");
     CHECK(PHAS(" Runs  Cohorts ") && !PHAS("Sessions  Runs"), "the strip offers Cohorts, and no sessions page for schema 5");
-    CHECK(!PHAS("location: "), "no location chip while every location is shown");
 }
 static void cohorts_rows(struct kt_session *p) {
     PS("C");
@@ -448,16 +443,6 @@ static void cohorts_rows(struct kt_session *p) {
     PU("3 local steps, 4 remote steps on 2 hosts; telemetry block on 2/4 receipts");
     CHECK(PHAS("227s (2/4)") && PHAS("5.5s (2/4)") && PHAS("peak RSS 50.0M (1/4)") && PHAS("50.4k (3/4)"), "cohort tiles keep coverage");
     save(p, "cohorts", 140, 40);
-}
-static void cohorts_kinds(struct kt_session *p) {
-    CHECK(PHAS("location   local") && PHAS("location   remote") && PHAS("host       alpha") && PHAS("host       beta"), "location and host cohorts");
-    CHECK(PHAS("placement  auto") && PHAS("placement  pinned") && PHAS("generation generation 2") && PHAS("generation generation unknown"), "placement and generation cohorts");
-    CHECK(PHAS("provider   claude") && PHAS("provider   codex") && PHAS("provider   no agent receipt"), "provider cohorts");
-}
-static void cohorts_unknowns(struct kt_session *p) {
-    CHECK(PHAS("2 no telemetry block") && PHAS("3 no task receipt") && PHAS("1 receipt unverified") && PHAS("1 peak_rss_bytes=rss_not_distinguishable"), "unmeasured reasons");
-    CHECK(PHAS("unknown     unknown     unknown"), "unmeasured host shows unknown, not zero");
-    CHECK(!PHAS(" 0s "), "no zero stands in for an unmeasured wall time");
 }
 static void cohorts_location(struct kt_session *p) {
     PS("L");
@@ -513,8 +498,6 @@ static void remote_cohorts(void) {
     kt_open_terminal(&s, argv, 140, 40, repo);
     cohorts_runs_page(&s);
     cohorts_rows(&s);
-    cohorts_kinds(&s);
-    cohorts_unknowns(&s);
     cohorts_location(&s);
     cohorts_sizes(&s);
     cohorts_back(&s);

@@ -55,7 +55,6 @@ mv "$fixture/handoff/context" "$fixture/handoff/saved"
 if task prepare --source "$fixture/source" --inputs-from "$fixture/handoff" --spec "$fixture/spec" --output "$fixture/missing-handoff" >/dev/null; then exit 1; fi
 ln -s saved "$fixture/handoff/context"
 if task prepare --source "$fixture/source" --inputs-from "$fixture/handoff" --spec "$fixture/spec" --output "$fixture/linked-handoff" >/dev/null; then exit 1; fi
-if task inspect --input "$fixture/package" --inputs-from "$fixture/handoff" >/dev/null; then exit 1; fi
 if task prepare --source "$fixture/source" --spec "$fixture/spec" --output "$fixture/package" > "$fixture/error"; then exit 1; fi
 grep -q '"code":"io_failed"' "$fixture/error"
 # Changing bytes or immutable fields without rebinding checksums must fail.

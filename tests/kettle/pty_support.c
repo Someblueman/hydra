@@ -195,6 +195,16 @@ void kt_until(struct kt_session *s, const char *marker, double timeout) {
         CHECK(false, "screen marker");
     }
 }
+/* The counterpart of kt_until for text an action takes off the screen. */
+void kt_until_gone(struct kt_session *s, const char *marker, double timeout) {
+    double end = kt_now() + timeout;
+    while (kt_contains(s, marker) && kt_now() < end)
+        kt_pump(s, .05);
+    if (kt_contains(s, marker)) {
+        fprintf(stderr, "Still shown '%s':\n%s\n", marker, kt_text(s));
+        CHECK(false, "screen marker gone");
+    }
+}
 bool kt_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count) {
     regex_t r;
     regmatch_t m[16];

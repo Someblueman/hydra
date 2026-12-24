@@ -21,26 +21,6 @@ fail_count=0
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Test check_tmux_version function
-test_check_tmux_version() {
-    echo "Testing check_tmux_version..."
-    
-    # This test depends on tmux being available
-    if command -v tmux >/dev/null 2>&1; then
-        if check_tmux_version >/dev/null 2>&1; then
-            echo "[PASS] check_tmux_version succeeds with available tmux"
-            pass_count=$((pass_count + 1))
-        else
-            echo "[WARN] check_tmux_version fails - tmux version may be too old"
-            pass_count=$((pass_count + 1))
-        fi
-    else
-        echo "[WARN] Skipping tmux version test - tmux not available"
-        pass_count=$((pass_count + 1))
-    fi
-    test_count=$((test_count + 1))
-}
-
 # Test tmux_session_exists parameter validation
 test_tmux_session_exists_validation() {
     echo "Testing tmux_session_exists parameter validation..."
@@ -414,7 +394,6 @@ EOF
 echo "Running tmux.sh unit tests (parameter validation)..."
 echo "=============================================="
 
-test_check_tmux_version
 test_tmux_version_at_least
 test_tmux_exact_target
 test_tmux_session_exists_validation

@@ -128,8 +128,7 @@ int main(void) {
     CHECK(kt_contains(&s, "host-a"), "first receiver visible");
     /* The one Work list: host-a's head, then each receiver's task. */
     kt_send(&s, "jj");
-    kt_pump(&s, .3);
-    CHECK(kt_contains(&s, "host-b"), "second receiver selectable");
+    kt_until(&s, "host-b", 5); /* the second receiver can be selected */
     wait_for_payload();
     for (i = 0; i < 50 && !owner; i++) {
         data = status(host[0], task[0]);
@@ -144,8 +143,7 @@ int main(void) {
     while (kt_now() < deadline && !kt_contains(&s, "stale") && !kt_contains(&s, "STALE"))
         kt_pump(&s, .25);
     kt_send(&s, "3");
-    kt_pump(&s, .4);
-    CHECK(kt_contains(&s, "stale") || kt_contains(&s, "STALE"), "lost transport visible stale");
+    kt_until_match(&s, "stale|STALE", NULL, 0, 5); /* the lost transport is shown */
     CHECK(!kill(owner, SIGSTOP), "stop recorded owner");
     /* Freeze the owner before selecting its current execution group: startup
      * commands can exit and be replaced after owner_pid first appears. */

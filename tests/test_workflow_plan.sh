@@ -256,7 +256,7 @@ assert_success $? 'negative verdict is evaluated after all child steps succeeded
 {
     printf '#!/bin/sh\nset -eu\n'
     printf 'touch "%s/compose-ready"\n' "$ROOT"
-    printf 'while [ ! -f "%s/release" ]; do sleep 1; done\n' "$ROOT"
+    printf 'while [ ! -f "%s/release" ]; do sleep 0.1; done\n' "$ROOT"
     # The generated script expands its own workflow environment at execution.
     # shellcheck disable=SC2016
     printf 'printf "Delivered report\\n" > "$HYDRA_WORKFLOW_OUTPUTS_DIR/report.txt"\n'
@@ -270,7 +270,7 @@ for guard in graph limits; do
     "$HYDRA_BIN" workflow plan run "$ROOT/guard.json" --accept "$digest" > "$ROOT/guard.out" 2> "$ROOT/guard.err" &
     guard_pid=$!
     tries=0
-    while [ ! -f "$ROOT/compose-ready" ] && [ "$tries" -lt 30 ]; do sleep 1; tries=$((tries + 1)); done
+    while [ ! -f "$ROOT/compose-ready" ] && [ "$tries" -lt 300 ]; do sleep 0.1; tries=$((tries + 1)); done
     if [ -f "$ROOT/compose-ready" ]; then barrier_status=0; else barrier_status=1; fi
     assert_success "$barrier_status" "composition reached the live $guard test barrier"
     run="$(sed -n '1p' "$ROOT/guard.out")"

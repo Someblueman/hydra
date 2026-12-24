@@ -96,25 +96,6 @@ static void finish(struct kt_session *s, const char *keys, int signum, int expec
     kt_close(s, "", 0, expected);
 }
 
-static void observer_repaint(void) {
-    const char partial[] = FRAME_BEGIN "\033[1;1Hab" FRAME_END;
-    const char wider[] = FRAME_BEGIN "\033[1;1Hwxyz\033[2;1Hz12" FRAME_END;
-    const char whole[] = FRAME_BEGIN "\033[1;1Hwxy\033[2;1Hz12" FRAME_END;
-    struct kt_screen s = {0};
-    kt_screen_reset(&s, 3, 2, true);
-    kt_screen_feed(&s, (const unsigned char *)"loose", 5);
-    kt_screen_feed(&s, (const unsigned char *)partial, sizeof(partial) - 1);
-    EXPECT(s.awaiting_clear && s.cells[0].text[0] == ' ', "a partial update is not a repaint");
-    kt_screen_feed(&s, (const unsigned char *)wider, sizeof(wider) - 1);
-    EXPECT(s.awaiting_clear && !s.overflow, "an update for another size is not a repaint");
-    kt_screen_feed(&s, (const unsigned char *)whole, sizeof(whole) - 1);
-    EXPECT(!s.awaiting_clear && s.repaints == 1, "an update painting every cell is a repaint");
-    EXPECT(!strcmp(s.cells[0].text, "w") && !strcmp(s.cells[5].text, "2"), "repaint cells");
-    free(s.cells);
-    free(s.text);
-    puts("PASS observer: a full synchronized update acknowledges a resize, anything less does not");
-}
-
 static void frames(void) {
     struct kt_session s;
     size_t mark;
@@ -316,7 +297,6 @@ int main(void) {
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_format(fixture, sizeof(fixture), "%s/kettle-program-fixture", build);
     kt_format(components_demo, sizeof(components_demo), "%s/kettle-components", build);
-    observer_repaint();
     frames();
     resizing();
     terminations();

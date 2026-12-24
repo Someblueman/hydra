@@ -185,7 +185,6 @@ else
     report_status=1
 fi
 assert_success "$report_status" "final manifest, recovered gate, and promotion evidence are inspectable"
-"$HYDRA_BIN" integrate cleanup "$integration_run" --apply >/dev/null
 
 echo "============================================"
 echo "Test Results:"

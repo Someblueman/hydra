@@ -112,8 +112,9 @@ echo "Running spawn UX tests..."
 echo "================================"
 
 echo "Testing non-TTY spawn keeps its documented message..."
-output="$("$HYDRA_BIN" spawn feature/tests --no-agent 2>&1)"
+output="$(HYDRA_MAX_SESSIONS=1 "$HYDRA_BIN" spawn feature/tests --no-agent 2>&1)"
 assert_success $? "non-TTY spawn succeeds"
+assert_equal 1 "$(printf '%s\n' "$output" | grep -c 'HYDRA_MAX_SESSIONS is no longer supported and is ignored')" "a session limit left in the environment is reported once and ignored"
 created_sessions="$created_sessions feature_tests"
 assert_contains "$output" "Session 'feature_tests' created successfully (not switching - not in terminal)" "non-TTY spawn message is unchanged"
 
@@ -135,7 +136,6 @@ expected_msg="feature/tests was removed earlier. Start it again with 'hydra resu
 output="$("$HYDRA_BIN" spawn feature/tests --no-agent 2>&1)"
 assert_failure $? "spawn after kill fails"
 assert_contains "$output" "$expected_msg" "spawn after kill prints the rewritten message"
-assert_not_contains "$output" "durable head state already exists" "old wording is gone"
 dry_output="$("$HYDRA_BIN" spawn feature/tests --no-agent --dry-run 2>&1)"
 assert_failure $? "dry-run after kill fails instead of claiming success"
 assert_contains "$dry_output" "$expected_msg" "dry-run prints the same message as the real spawn"

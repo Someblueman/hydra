@@ -219,31 +219,6 @@ test_parse_json_value() {
     fi
 }
 
-# Test check_gh_cli
-test_check_gh_cli() {
-    echo "Testing check_gh_cli..."
-    
-    tests=$((tests + 1))
-    if command -v gh >/dev/null 2>&1; then
-        # If gh is installed, it should pass or fail based on auth
-        if check_gh_cli 2>/dev/null; then
-            echo "  [PASS]GitHub CLI check passed (authenticated)"
-            passed=$((passed + 1))
-        else
-            echo "  [WARN] GitHub CLI found but not authenticated"
-            passed=$((passed + 1))  # Still pass the test
-        fi
-    else
-        # If gh is not installed, it should fail
-        if ! check_gh_cli 2>/dev/null; then
-            echo "  [PASS]Correctly reports missing GitHub CLI"
-            passed=$((passed + 1))
-        else
-            echo "  [FAIL]Failed to detect missing GitHub CLI"
-        fi
-    fi
-}
-
 # Run all tests
 echo "Running GitHub integration tests..."
 echo "=================================="
@@ -261,7 +236,6 @@ echo ""
 test_parse_json_value
 echo ""
 
-test_check_gh_cli
 echo ""
 
 # Summary

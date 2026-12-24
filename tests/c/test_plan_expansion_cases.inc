@@ -40,7 +40,7 @@ static void chain_errors(size_t count, const char *code) {
     px_chain_free(&chain);
 }
 static void chain_cases(void) {
-    struct px_chain chain; json_object *text = NULL, *declaration = NULL; char leftover[F_PATH], other[F_PATH];
+    struct px_chain chain; json_object *text = NULL, *declaration = NULL; char leftover[F_PATH];
     use_chain("main", "{\"max_nodes\":9,\"max_work_seconds\":300,\"max_artifact_bytes\":16384,\"max_rounds\":3,\"max_repairs_per_claim\":1}");
     make_dir(expansions, ".round.leftover", leftover); write_text(leftover, "proposal.json", "{}");
     px_chain_load(&chain, expansions, base_run, runs);
@@ -61,7 +61,6 @@ static void chain_cases(void) {
       px_chain_load(&chain, none, run, runs);
       assert(chain.count == 1 && !strcmp(f_string(json_object_array_get_idx(chain.errors, 0), "code"), "expansion_not_authorized"));
       px_chain_free(&chain); json_object_put(plan); json_object_put(policy); json_object_put(compiled); }
-    assert(!f_path(other, sizeof(other), expansions, ".round.leftover"));
 }
 /* A fresh claim "third" with its own records, depending on the base report. */
 static json_object *third_proposal(const char *sha, const char *criterion) {
@@ -89,20 +88,13 @@ static void admission_cases(void) {
     show_text(&first); show_text(&second); assert(!strcmp(first, second) && strstr(first, "\"integrity\":\"intact\"")); free(first); free(second);
     json_object_put(bind(1, sha, NULL)); json_object_put(bind(1, base_sha, "acceptance_mismatch"));
     json_object_put(p); json_object_put(result);
-    /* The same proposal again names a superseded base. */
-    p = proposal(base_sha); json_object_put(admit(p, "stale_base", NULL, NULL)); json_object_put(p);
     sha = latest_sha();
     p = proposal(sha); json_object_put(admit(p, "duplicate_id", "id", "report2")); json_object_put(p);
     p = variant(sha, "check2", "check3");
     json_object_object_add(p, "deliverables", take(variant(sha, "report2", "report3"), "deliverables"));
     json_object_put(admit(p, "duplicate_id", "id", "second")); json_object_put(p);
-    /* Restating the base claim as new is refused; so is a changed retry; so is retrying verified work. */
+    /* The CLI cases cover restated, changed and verified claims; a retry of an unknown one is refused here. */
     p = third_proposal(sha, "Report has the expected contents");
-    json_object_put(admit(p, "claim_restated", "earlier_requirement", "content"));
-    json_object_object_add(p, "claims", f_parse_value("[{\"id\":\"third\",\"kind\":\"retry\",\"of\":\"content\"}]"));
-    json_object_put(admit(p, "claim_changed", "claim", "content"));
-    json_object_object_add(json_object_array_get_idx(f_field(p, "checks"), 0), "definition", json_object_new_string("Compare expected text"));
-    json_object_put(admit(p, "duplicate_work", "claim", "content"));
     json_object_object_add(p, "claims", f_parse_value("[{\"id\":\"third\",\"kind\":\"retry\",\"of\":\"absent\"}]"));
     json_object_put(admit(p, "unknown_claim", "claim", "absent"));
     json_object_put(p);

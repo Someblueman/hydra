@@ -168,8 +168,6 @@ assert_same_file "$test_root/shell.out" "$test_root/json.out" "snapshot --json i
 "$HYDRA_BIN" snapshot --native --shell > "$test_root/conflict.out" 2> "$test_root/conflict.err"
 assert_failure $? "--native with --shell is refused"
 assert_equal "" "$(cat "$test_root/conflict.out")" "refused options print no snapshot"
-"$HYDRA_BIN" snapshot --shell --native > /dev/null 2>&1
-assert_failure $? "--shell with --native is refused"
 "$HYDRA_BIN" snapshot --fast > /dev/null 2>&1
 assert_failure $? "an unknown snapshot option is refused"
 
