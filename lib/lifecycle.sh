@@ -126,11 +126,7 @@ lifecycle_set_outcome() {
     # contention window for the shared project state; explicit retry policy wins.
     HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" \
         _lifecycle_load_head_locked "$_lso_branch" "declare lifecycle outcome" || return 1
-    _lso_now="$(date +%s)"
     if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/declared-outcome" "$_lso_outcome" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/outcome-actor-kind" "$_lso_actor_kind" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/outcome-actor-id" "$_lso_actor_id" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/outcome-at" "$_lso_now" || \
        ! state_v2_write_text "$LIFECYCLE_INSTANCE_DIR/outcome-summary" "$_lso_summary"; then
         _lifecycle_release_head_lock
         return 1
@@ -491,9 +487,8 @@ lifecycle_archive_transcript() {
         lifecycle_write_instance_scalar "$_lat_branch" transcript-policy none || return 1
         return 0
     fi
-    _lat_max="${HYDRA_TRANSCRIPT_MAX_BYTES:-1048576}"
-    _lat_keep="${HYDRA_TRANSCRIPT_KEEP:-10}"
-    case "$_lat_max:$_lat_keep" in *[!0-9:]*) return 1 ;; esac
+    _lat_max=1048576
+    _lat_keep=10
     _lat_dir="$LIFECYCLE_HEAD_DIR/transcripts"
     hydra_private_mkdir "$_lat_dir" || return 1
     chmod 700 "$_lat_dir" 2>/dev/null || true

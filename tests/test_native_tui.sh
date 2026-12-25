@@ -362,10 +362,10 @@ for golden_size in 140x40 80x24; do
     cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/hosts-onboarding-$golden_size-plain.txt"
     assert_success $? "golden Hosts frame of the Onboarding page at $golden_size"
 done
-"$tui" --fleet --headless-fixture "$repo_root/tests/fixtures/tui/fleet-v2.tsv" --size 140x40 --view hosts > "$test_root/golden.out"
+"$tui" --fleet --headless-fixture "$repo_root/tests/fixtures/tui/fleet-hosts.tsv" --size 140x40 --view hosts > "$test_root/golden.out"
 cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/hosts-fleet-140x40-plain.txt"
 assert_success $? "golden Hosts frame of the fleet entry"
-"$tui" --fleet --headless-fixture "$repo_root/tests/fixtures/tui/fleet-v2.tsv" --size 140x40 --view stats > "$test_root/golden.out"
+"$tui" --fleet --headless-fixture "$repo_root/tests/fixtures/tui/fleet-hosts.tsv" --size 140x40 --view stats > "$test_root/golden.out"
 cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/statistics-fleet-140x40-plain.txt"
 assert_success $? "golden Stats frame of the fleet's hosts"
 # Samples without sessions (schemas 2 and 4) keep the runs page alone.

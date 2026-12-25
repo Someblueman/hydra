@@ -353,7 +353,7 @@ _cmd_resume_instance() {
         _cmd_resume_abort "$_cr_branch" "$_cr_session"
         return 1
     fi
-    provenance_capture_instance "$_cr_branch" resume "$_cr_recipe" || {
+    provenance_capture_instance "$_cr_branch" || {
         _cmd_resume_abort "$_cr_branch" "$_cr_session"
         return 1
     }

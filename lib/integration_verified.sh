@@ -175,7 +175,6 @@ integration_verified_record_failure() {
     [ -z "$_ivrf_gate" ] || state_v2_write_scalar "$_ivrf_report/failed-gate" "$_ivrf_gate"
     state_v2_write_scalar "$_ivrf_report/expected-target" "$(sed -n '1p' "$_ivrf_report/target-commit")"
     state_v2_write_scalar "$_ivrf_report/observed-target" "$(git rev-parse "$(sed -n '1p' "$_ivrf_report/target-ref")" 2>/dev/null || printf unavailable)"
-    state_v2_write_scalar "$_ivrf_report/report-location" "$_ivrf_report"
     state_v2_write_scalar "$_ivrf_report/recovery-action" "$_ivrf_recovery"
     state_v2_write_scalar "$_ivrf_report/completed-at" "$(date +%s)"
 }
@@ -319,7 +318,6 @@ EOF
     fi
     _ivct_result="$(git -C "$_ivct_worktree" rev-parse HEAD)"
     state_v2_write_scalar "$_ivct_report/result-commit" "$_ivct_result"
-    state_v2_write_scalar "$_ivct_report/result-tree" "$(git -C "$_ivct_worktree" rev-parse 'HEAD^{tree}')"
     state_v2_write_scalar "$_ivct_report/verified-at" "$(date +%s)"
     state_v2_write_scalar "$_ivct_report/recovery-action" "hydra integrate cleanup $_ivct_run --apply"
     state_v2_write_scalar "$_ivct_report/completed-at" "$(date +%s)"

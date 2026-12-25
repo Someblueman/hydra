@@ -288,7 +288,7 @@ spawn_admitted() {
 # the caller owns rollback so every failure follows the same retirement order.
 spawn_start_session() {
     provenance_capture_head "$branch" || return 1
-    provenance_capture_instance "$branch" launch "$launch_command" || return 1
+    provenance_capture_instance "$branch" || return 1
 
     if [ "$terminal_mode" = headless ]; then
         event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local \

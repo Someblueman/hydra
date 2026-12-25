@@ -127,9 +127,6 @@ static json_object *package_action(const struct fleet_options *options) {
     if (options->platform) f_string_add(data, "platform", options->platform);
     return f_success("fleet-package", data);
 }
-static bool is_tui_data(const char *action) {
-    return !strcmp(action, "tui-data") || !strcmp(action, "tui-visual-data");
-}
 static json_object *aggregate_action(const char *action, const struct fleet_options *options) {
     if (!strcmp(action, "overview")) return f_observation_aggregate(options->seconds, options->jobs);
     if (!strcmp(action, "attention")) {
@@ -191,8 +188,8 @@ json_object *f_cli(int argc, char **argv) {
     if (result) return result;
     if (!strcmp(action, "handshake") && !options.name) return f_handshake();
     if (!strcmp(action, "tui")) return launch_tui();
-    if (is_tui_data(action)) {
-        (void)f_tui_data(HYDRA_FLEET_TUI_REQUEST_SECONDS, 16, !strcmp(action, "tui-visual-data")); return NULL;
+    if (!strcmp(action, "tui-visual-data")) {
+        (void)f_tui_data(HYDRA_FLEET_TUI_REQUEST_SECONDS, 16); return NULL;
     }
     if (!strcmp(action, "attention-data")) {
         return attention_data_action();

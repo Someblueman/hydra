@@ -498,10 +498,8 @@ parallel_gate_run() {
     else
         _pgr_status=$?
     fi
-    _pgr_max="${HYDRA_GATE_MAX_BYTES:-1048576}"
-    case "$_pgr_max" in ''|*[!0-9]*) _pgr_max=1048576 ;; esac
-    head -c "$_pgr_max" "$_pgr_tmp/stdout.raw" > "$_pgr_tmp/stdout"
-    head -c "$_pgr_max" "$_pgr_tmp/stderr.raw" > "$_pgr_tmp/stderr"
+    head -c 1048576 "$_pgr_tmp/stdout.raw" > "$_pgr_tmp/stdout"
+    head -c 1048576 "$_pgr_tmp/stderr.raw" > "$_pgr_tmp/stderr"
     rm -f "$_pgr_tmp/stdout.raw" "$_pgr_tmp/stderr.raw"
     printf '%s\n' "$@" > "$_pgr_tmp/argv"
     if ! state_v2_write_scalar "$_pgr_tmp/run-id" "$_pgr_run" || \

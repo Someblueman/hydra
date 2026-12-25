@@ -244,8 +244,6 @@ operations_git_counts() {
 
 provenance_capture_instance() {
     _pci_branch="$1"
-    _pci_mode="$2"
-    _pci_recipe="$3"
     lifecycle_load_head "$_pci_branch" || return 1
     _pci_profile="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/profile" 2>/dev/null || true)"
     _pci_executable="$(profile_executable_path "${_pci_profile:-none}" 2>/dev/null || true)"
@@ -258,12 +256,10 @@ provenance_capture_instance() {
     fi
     _pci_lock="state_${LIFECYCLE_PROJECT_ID}"
     acquire_lock "$_pci_lock" "record instance provenance" "$LIFECYCLE_HEAD_ID" || return 1
-    if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/provenance-mode" "$_pci_mode" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-profile" "${_pci_profile:-none}" || \
+    if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-profile" "${_pci_profile:-none}" || \
        ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/profile-executable" "${_pci_executable:-none}" || \
        ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/profile-version" "${_pci_version:-unavailable}" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/hydra-version" "$HYDRA_VERSION" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-recipe" "$_pci_recipe"; then
+       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/hydra-version" "$HYDRA_VERSION"; then
         release_lock "$_pci_lock"
         return 1
     fi

@@ -681,9 +681,9 @@ qualified by Hydra's own tests; the generated text is.
 
 The internal native adapter begins with `HYDRA_TUI<TAB>2`, followed by bounded `H`
 head and `R` recovery rows whose fields contain no tabs or newlines. The fleet
-overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: it retains version-2 `T` host and `F`
-head rows, extends `T` with connection/freshness fields, and adds bounded `O` task
-rows. Version-1 and version-2 fleet fixtures remain readable. Unsupported protocol
+overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: `T` host rows carry connection and
+freshness fields, `F` rows heads and bounded `O` rows tasks. Version-1 fleet fixtures
+remain readable. Unsupported protocol
 versions fail closed. This adapter is not a general automation API.
 
 The control centre has one reader of the local snapshot: `hydra-tui` reads the

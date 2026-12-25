@@ -150,7 +150,7 @@ static void argv_text(json_object *row, char *out, size_t size)
     if (json_object_is_type(argv, json_type_array))
         plan_argv_text(argv, out, size);
     else
-        (void)snprintf(out, size, "%s", text(row, "command", "not recorded"));
+        (void)snprintf(out, size, "not recorded");
 }
 
 static void marker_line(struct out *o, long long pass, long long fail, long long ok, long long not_ok)
