@@ -118,13 +118,29 @@ void kt_open(struct kt_session *s, const char *const argv[], int cols, int rows,
     }
     CHECK(fcntl(s->master, F_SETFL, O_NONBLOCK) >= 0, "nonblocking PTY");
 }
+/* The program has begun a synchronized update and not yet ended it. */
+static bool mid_frame(const struct kt_session *s) {
+    size_t at = s->raw_size, oldest = at > 262144 ? at - 262144 : 0;
+    while (at-- > oldest) {
+        if (s->raw[at] != '\033') continue;
+        if (!strncmp(s->raw + at, "\033[?2026l", 8)) return false;
+        if (!strncmp(s->raw + at, "\033[?2026h", 8)) return true;
+    }
+    return false;
+}
+/* The time left to read: until end, and on to the end of a frame that is only
+ * partly there, so that nobody checks a screen that is half drawn. A frame
+ * whose program stopped inside it is given up after five seconds. */
+static double time_left(const struct kt_session *s, double end) {
+    return (mid_frame(s) ? end + 5 : end) - kt_now();
+}
 size_t kt_pump(struct kt_session *s, double seconds) {
     size_t total = 0;
     double end = kt_now() + seconds;
     do {
         fd_set fds;
         struct timeval timeout;
-        double left = end - kt_now();
+        double left = time_left(s, end);
         int ready;
         unsigned char chunk[65536];
         ssize_t n;
@@ -163,7 +179,7 @@ size_t kt_pump(struct kt_session *s, double seconds) {
         s->raw[s->raw_size] = 0;
         kt_screen_feed(&s->screen, chunk, (size_t)n);
         total += (size_t)n;
-    } while (kt_now() < end);
+    } while (time_left(s, end) > 0);
     return total;
 }
 void kt_send_n(struct kt_session *s, const void *bytes, size_t length) {

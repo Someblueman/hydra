@@ -49,7 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the list and pressed keys before there was a head to select. `test_schedule.sh` no
   longer starts just before a 15-minute slot ends. Waits longer than a second in the
   terminal harnesses last at least ten seconds before they fail; they still end as soon
-  as the text appears.
+  as the text appears. The kettle harness never returns from a wait in the middle of a
+  frame, so no case checks a screen that is half drawn.
 - The multi-pane case of `tests/test_dashboard.sh` worked out what to expect after the
   panes had moved, and so passed only when panes had been left behind; it now expects two
   panes from every head.
