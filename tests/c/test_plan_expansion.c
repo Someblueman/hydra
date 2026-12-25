@@ -146,19 +146,15 @@ static json_object *bind(int round, const char *accepted, const char *expect) {
 static void set_run_state(const char *run, const char *state) { write_text(run, "state", state); }
 #include "test_plan_expansion_cases.inc"
 int main(void) {
-    char tmp[] = "/tmp/hydra-plan-expansion.XXXXXX", command[4 * F_PATH]; json_object *plan, *policy;
+    char tmp[] = "/tmp/hydra-plan-expansion.XXXXXX", command[4 * F_PATH];
     assert(mkdtemp(tmp) && realpath(tmp, root)); f_home = root; f_hydra = "hydra";
     policy_cases();
-    make_dir(root, "repo", repo); make_dir(root, "runs", runs); make_dir(root, "expansions", expansions);
+    make_dir(root, "repo", repo); make_dir(root, "runs", runs);
     snprintf(command, sizeof(command), "cp tests/fixtures/plan/repo/* '%s' && cd '%s' && git init -q && git add . && "
         "git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgSign=false commit -qm fixture", repo, repo);
     assert(!system(command));
-    plan = plan_read("tests/fixtures/plan/plan.json"); policy = policy_with_bounds();
-    base_compiled = compile(plan, policy, NULL); assert(!plan_digest(base_compiled, base_sha));
-    fabricate_run(base_compiled, "run_0123456789abcdef0123", "compose", "verify", "content", "Delivered report\n", "pass", base_run);
-    schema_cases();
-    chain_cases(); admission_cases(); evidence_cases(); bound_cases(); integrity_cases(); source_cases();
-    json_object_put(plan); json_object_put(policy); json_object_put(base_compiled);
+    chain_cases(); schema_cases(); admission_cases(); evidence_cases(); bound_cases(); integrity_cases(); source_cases();
+    json_object_put(base_compiled);
     assert(!f_remove_tree(root));
     puts("plan expansion admission, bounds, evidence and integrity checks passed"); return 0;
 }

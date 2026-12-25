@@ -28,7 +28,7 @@ cp "$_package_root"/examples/workspace*.c "$_package_root/examples/workspace_dem
     "$_package_root/examples/counter.c" "$_package_root/examples/counter_test.c" \
     "$_package_root/examples/themes.c" "$_package_root/examples/themes_test.c" \
     "$_package_root/examples/components.c" "$_package_root/examples/components_test.c" "$_package_dest/examples/"
-cp "$_package_root"/tests/c/test_kettle*.c "$_package_root/tests/c/test_workspace_child.c" "$_package_dest/tests/c/"
+cp "$_package_root"/tests/c/test_kettle*.[ch] "$_package_root/tests/c/test_workspace_child.c" "$_package_dest/tests/c/"
 for _package_file in pty_support.h pty_support.c screen_support.c fixture_support.c test_pty.c \
     program_fixture.c test_program_pty.c; do
     cp "$_package_root/tests/kettle/$_package_file" "$_package_dest/tests/kettle/"

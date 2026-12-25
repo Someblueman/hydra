@@ -7,11 +7,11 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "write_fault.inc"
 
 /* The native run driver's event log: sequence numbers, and the .events.lock
  * protocol it shares with workflow_event in lib/workflow_runtime.sh. The
@@ -353,7 +353,7 @@ static void contention(const char *name, bool claim, bool owned) {
  * only the test's way of making a write fail. Run in the case's own process,
  * and the limit is back before anything is checked. */
 static bool append_limit_enforced(const char *dir, size_t have, size_t more, rlim_t limit) {
-    char path[F_PATH], bytes[512]; struct rlimit saved, limited; void (*previous)(int) = SIG_DFL; ssize_t wrote = -1; int fd;
+    char path[F_PATH], bytes[512]; struct write_limit fault; ssize_t wrote = -1; int fd;
     CHECK(have <= sizeof(bytes) && more <= sizeof(bytes), "probe size");
     memset(bytes, 'x', sizeof(bytes));
     CHECK(!f_path(path, sizeof(path), dir, "limit-probe"), "probe path");
@@ -366,14 +366,9 @@ static bool append_limit_enforced(const char *dir, size_t have, size_t more, rli
     close(fd);
     fd = open(path, O_WRONLY | O_APPEND, 0600);
     CHECK(fd >= 0, "reopen the probe file");
-    CHECK(!getrlimit(RLIMIT_FSIZE, &saved), "file size limit");
-    previous = signal(SIGXFSZ, SIG_IGN);
-    CHECK(previous != SIG_ERR, "ignore SIGXFSZ");
-    limited = saved; limited.rlim_cur = limit;
-    CHECK(!setrlimit(RLIMIT_FSIZE, &limited), "set the file size limit");
+    write_limit_on(&fault, limit);
     wrote = write(fd, bytes, more);
-    if (setrlimit(RLIMIT_FSIZE, &saved)) _exit(2);
-    (void)signal(SIGXFSZ, previous);
+    write_limit_off(&fault);
     close(fd); (void)unlink(path);
     return wrote != (ssize_t)more;
 }
@@ -393,17 +388,15 @@ static bool can_inject_append_failure(const char *name, const char *dir, size_t 
  * may be a regular file. */
 static void torn_append(void) {
     struct wdr_run run; char dir[F_PATH], path[F_PATH], *before, *after;
-    struct rlimit saved, limited; struct stat st; int status;
+    struct write_limit limit; struct stat st; int status;
     new_run(&run, dir, "torn-append");
     if (!can_inject_append_failure("torn-append", dir, 200, 200, 210)) return;
     CHECK(!wdr_event(&run, NULL, "run.created", ""), "first event");
     CHECK(!f_path(path, sizeof(path), dir, "events.jsonl") && !stat(path, &st) && st.st_size > 0, "the log exists");
     CHECK((before = f_read(path, 65536)) != NULL, "read the log");
-    CHECK(!getrlimit(RLIMIT_FSIZE, &saved) && signal(SIGXFSZ, SIG_IGN) != SIG_ERR, "file size limit");
-    limited = saved; limited.rlim_cur = (rlim_t)st.st_size + 10;
-    CHECK(!setrlimit(RLIMIT_FSIZE, &limited), "set the file size limit");
+    write_limit_on(&limit, (rlim_t)st.st_size + 10);
     status = wdr_event(&run, "a", "step.ready", "does not fit");
-    if (setrlimit(RLIMIT_FSIZE, &saved)) _exit(2);
+    write_limit_off(&limit);
     CHECK(status != 0, "an event that could not be appended is reported");
     after = f_read(path, 65536);
     CHECK(after && !strcmp(before, after), "the log is unchanged: '%s'", after ? after : "(unreadable)");
@@ -418,13 +411,11 @@ static void torn_append(void) {
  * that cannot append does, instead of leaving a torn or missing record. The
  * file size limit of zero makes the PID write fail. */
 static void owner_record_failed(void) {
-    struct wdr_run run; char dir[F_PATH]; struct rlimit saved, none; int status; double started;
+    struct wdr_run run; char dir[F_PATH]; struct write_limit limit; int status; double started;
     new_run(&run, dir, "owner-record-failed");
-    CHECK(!getrlimit(RLIMIT_FSIZE, &saved) && signal(SIGXFSZ, SIG_IGN) != SIG_ERR, "file size limit");
-    none = saved; none.rlim_cur = 0;
-    CHECK(!setrlimit(RLIMIT_FSIZE, &none), "set the file size limit");
+    write_limit_on(&limit, 0);
     status = wdr_event(&run, NULL, "run.created", "");
-    if (setrlimit(RLIMIT_FSIZE, &saved)) _exit(2);
+    write_limit_off(&limit);
     CHECK(status != 0, "an event whose lock could not record its holder is reported");
     CHECK(!present(dir, ".events.lock"), "the lock is not left held without a usable owner record");
     started = seconds();
@@ -437,18 +428,16 @@ static void owner_record_failed(void) {
  * next cancellation writes the list whole. */
 static void residual_write_failed(void) {
     struct wdr_run run; char dir[F_PATH], step[F_PATH], list[F_PATH], pid[32], *text;
-    struct rlimit saved, none; int status;
+    struct write_limit limit; int status;
     new_run(&run, dir, "residual-write-failed");
     if (!can_inject_append_failure("residual-write-failed", dir, 0, 1, 0)) return;
     CHECK(!f_path(step, sizeof(step), dir, "steps") && !mkdir(step, 0700) && !f_path(step, sizeof(step), dir, "steps/build") && !mkdir(step, 0700), "step directory");
     (void)snprintf(pid, sizeof(pid), "%ld\n", (long)getpid());
     put(step, "state", "running\n"); put(step, "worker-pid", pid); put(step, "command-pid", "4194304\n");
     CHECK(!f_path(list, sizeof(list), dir, "residual-children.tsv"), "list path");
-    CHECK(!getrlimit(RLIMIT_FSIZE, &saved) && signal(SIGXFSZ, SIG_IGN) != SIG_ERR, "file size limit");
-    none = saved; none.rlim_cur = 0;
-    CHECK(!setrlimit(RLIMIT_FSIZE, &none), "set the file size limit");
+    write_limit_on(&limit, 0);
     status = wdr_cancel_steps(&run);
-    if (setrlimit(RLIMIT_FSIZE, &saved)) _exit(2);
+    write_limit_off(&limit);
     CHECK(status == 1, "a residual line that could not be written is reported (%d)", status);
     CHECK((text = f_read(list, 4096)) != NULL && !text[0], "no torn line is left");
     free(text);

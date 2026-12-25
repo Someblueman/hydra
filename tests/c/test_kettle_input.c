@@ -1,18 +1,11 @@
 #include "kettle/input.h"
 #include "kettle/tree.h"
+#include "test_kettle_check.h"
 #include <stdio.h>
 #include <string.h>
 
 static struct kt_input input;
 static struct kt_event event;
-static int failures;
-
-static void check(bool ok, const char *what, int line) {
-    if (ok) return;
-    fprintf(stderr, "tests/c/test_kettle_input.c:%d: %s\n", line, what);
-    failures++;
-}
-#define CHECK(condition) check((condition), #condition, __LINE__)
 
 /* Delivers bytes one at a time; true when the last byte produced an event. */
 static bool send_n(const char *bytes, size_t length) {
@@ -42,14 +35,14 @@ static void expect_key(const struct key_case *c, int line) {
     for (i = 0; i < c->length; i++) {
         bool got = kt_input_feed(&input, (unsigned char)c->bytes[i], &event);
         if (got) events++;
-        if (got && i + 1 < c->length) check(false, "event before the sequence ended", line);
+        if (got && i + 1 < c->length) check_at(false, "event before the sequence ended", __FILE__, line);
     }
-    check(events == 1, "exactly one event", line);
-    check(event.type == KT_KEY, "key event", line);
-    check(event.key == c->key, "key", line);
-    check(event.mods == c->mods, "modifiers", line);
-    check(raw_is(c->bytes, c->length), "raw bytes", line);
-    check(!kt_input_flush(&input, &event), "nothing left to flush", line);
+    check_at(events == 1, "exactly one event", __FILE__, line);
+    check_at(event.type == KT_KEY, "key event", __FILE__, line);
+    check_at(event.key == c->key, "key", __FILE__, line);
+    check_at(event.mods == c->mods, "modifiers", __FILE__, line);
+    check_at(raw_is(c->bytes, c->length), "raw bytes", __FILE__, line);
+    check_at(!kt_input_flush(&input, &event), "nothing left to flush", __FILE__, line);
 }
 
 static void expect_keys(const struct key_case *cases, size_t count, int line) {
@@ -292,12 +285,12 @@ static void paste_content(void) {
     CHECK(event.type == KT_PASTE_BEGIN);
     CHECK(raw_is("\033[200~", 6));
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-        check(send_n(cases[i].bytes, cases[i].length), "paste content event", __LINE__ * 1000 + (int)i);
-        check(event.type == KT_PASTE, "content stays paste", __LINE__ * 1000 + (int)i);
-        check(event.key == cases[i].key, "paste key", __LINE__ * 1000 + (int)i);
-        check(raw_is(cases[i].bytes, cases[i].length), "paste bytes", __LINE__ * 1000 + (int)i);
-        check(!kt_event_is(&event, cases[i].key, event.mods), "paste is never a key", __LINE__ * 1000 + (int)i);
-        check(!kt_event_text(&event), "paste is never typed text", __LINE__ * 1000 + (int)i);
+        check_at(send_n(cases[i].bytes, cases[i].length), "paste content event", __FILE__, __LINE__ * 1000 + (int)i);
+        check_at(event.type == KT_PASTE, "content stays paste", __FILE__, __LINE__ * 1000 + (int)i);
+        check_at(event.key == cases[i].key, "paste key", __FILE__, __LINE__ * 1000 + (int)i);
+        check_at(raw_is(cases[i].bytes, cases[i].length), "paste bytes", __FILE__, __LINE__ * 1000 + (int)i);
+        check_at(!kt_event_is(&event, cases[i].key, event.mods), "paste is never a key", __FILE__, __LINE__ * 1000 + (int)i);
+        check_at(!kt_event_text(&event), "paste is never typed text", __FILE__, __LINE__ * 1000 + (int)i);
     }
     /* A legacy mouse prefix inside a paste does not swallow what follows. */
     CHECK(send("\033[M"));
@@ -447,7 +440,6 @@ int main(void) {
     event_predicates();
     tree_cases();
     tree_scroll();
-    if (failures) { fprintf(stderr, "input/tree: %d checks failed\n", failures); return 1; }
     puts("input/tree: control, named, function, modified and Alt keys byte by byte, timeouts, Escape restarts, "
          "fragmented mouse, paste isolation and end, legacy/overlong input, raw bytes, focus, collapse and "
          "selection bounds passed");

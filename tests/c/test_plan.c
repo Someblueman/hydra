@@ -192,10 +192,6 @@ static void report_cases(void) {
     json_object_put(report); json_object_put(compiled);
 }
 static const char *equals_recipe = "{\"predicate\":\"equals\",\"cases\":[{\"id\":\"case-1\",\"expected\":1}]}";
-static json_object *copy_object(json_object *value) {
-    json_object *copy = f_parse(json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN));
-    assert(copy); return copy;
-}
 static json_object *first_record(json_object *report) {
     return json_object_array_get_idx(f_field(report, "evidence_records"), 0);
 }
@@ -218,7 +214,7 @@ static void expect_report(json_object *compiled, json_object *report, enum plan_
     assert(plan_report(compiled, check, report, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == expected);
 }
 static void structured_measurement_controls(json_object *compiled, json_object *source) {
-    json_object *report = copy_object(source), *record = first_record(report);
+    json_object *report = plan_canonical(source), *record = first_record(report);
     json_object *raw = f_field(json_object_array_get_idx(f_field(record, "observations"), 0), "raw");
     const char *bad[] = {"\"looks good\"", "{}", "null", "[]", NULL};
     for (size_t i = 0; bad[i]; i++) {
@@ -231,7 +227,7 @@ static void structured_measurement_controls(json_object *compiled, json_object *
     json_object_put(report);
 }
 static void structured_recipe_controls(json_object *source_compiled, json_object *source_report) {
-    json_object *compiled = copy_object(source_compiled), *report = copy_object(source_report);
+    json_object *compiled = plan_canonical(source_compiled), *report = plan_canonical(source_report);
     json_object *check = json_object_array_get_idx(f_field(f_field(compiled, "plan"), "checks"), 0);
     const char *bad[] = {
         "{\"predicate\":\"equals\",\"cases\":[{\"id\":\"case-1\",\"expected\":1},{\"id\":\"case-1\",\"expected\":1}]}",
@@ -245,7 +241,7 @@ static void structured_recipe_controls(json_object *source_compiled, json_object
     json_object_put(report); json_object_put(compiled);
 }
 static void structured_failure_controls(json_object *compiled, json_object *source) {
-    json_object *report = copy_object(source), *record = first_record(report);
+    json_object *report = plan_canonical(source), *record = first_record(report);
     json_object *raw = f_field(json_object_array_get_idx(f_field(record, "observations"), 0), "raw");
     json_object *counts = f_field(record, "counts"), *invocation = f_field(record, "invocation");
     json_object_object_add(raw, "actual", json_object_new_int(0)); seal_observations(record);
@@ -264,7 +260,7 @@ static void structured_failure_controls(json_object *compiled, json_object *sour
     json_object_put(report);
 }
 static void structured_metadata_controls(json_object *compiled, json_object *source) {
-    json_object *report = copy_object(source), *record = first_record(report), *invocation = f_field(record, "invocation");
+    json_object *report = plan_canonical(source), *record = first_record(report), *invocation = f_field(record, "invocation");
     json_object_object_add(invocation, "argv", f_parse_value("[1]")); expect_report(compiled, report, PLAN_INVALID);
     json_object_object_add(invocation, "argv", f_parse_value("[\"fixture\"]")); expect_report(compiled, report, PLAN_PASS);
     json_object_object_add(record, "limitations", f_parse_value("[false]")); expect_report(compiled, report, PLAN_INVALID);
@@ -272,7 +268,7 @@ static void structured_metadata_controls(json_object *compiled, json_object *sou
     json_object_put(report);
 }
 static void assessment_report_cases(json_object *source_compiled, json_object *source_report) {
-    json_object *compiled = copy_object(source_compiled), *report = copy_object(source_report);
+    json_object *compiled = plan_canonical(source_compiled), *report = plan_canonical(source_report);
     json_object *check = json_object_array_get_idx(f_field(f_field(compiled, "plan"), "checks"), 0);
     json_object *record = first_record(report), *counts = f_field(record, "counts");
     json_object *observation = json_object_array_get_idx(f_field(record, "observations"), 0), *raw = f_field(observation, "raw"), *review;
@@ -364,23 +360,20 @@ static void obligation_cases(void) {
     json_object *plan = fixture(), *policy = plan_read("tests/fixtures/plan/policy.json"), *obligations;
     assert(plan && policy); obligations = obligation_set(); assert(obligations);
     json_object_object_add(plan, "obligations", obligations); expect(plan, policy, NULL);
-    json_object_object_del(plan, "obligations"); json_object_object_add(plan, "obligations", obligation_set());
+    json_object_object_add(plan, "obligations", obligation_set());
     json_object_object_add(json_object_array_get_idx(f_field(plan, "obligations"), 0), "subject", f_parse_value("{\"deliverable\":\"report\",\"step\":\"spawn\",\"output\":\"report\"}"));
-    expect(plan, policy, "impossible_evaluation"); json_object_put(plan); json_object_put(policy);
+    expect(plan, policy, "impossible_evaluation");
 
-    plan = fixture(); policy = plan_read("tests/fixtures/plan/policy.json"); obligations = obligation_set();
-    json_object_object_add(plan, "obligations", obligations);
+    json_object_object_add(plan, "obligations", obligation_set());
     json_object_object_add(json_object_array_get_idx(f_field(plan, "obligations"), 0), "required_evidence", f_parse_value("[\"subject_sha256\",\"verdict\"]"));
-    expect(plan, policy, "missing_required_evidence"); json_object_put(plan); json_object_put(policy);
+    expect(plan, policy, "missing_required_evidence");
 
-    plan = fixture(); policy = plan_read("tests/fixtures/plan/policy.json"); obligations = obligation_set();
-    json_object_object_add(plan, "obligations", obligations);
+    json_object_object_add(plan, "obligations", obligation_set());
     json_object_object_add(json_object_array_get_idx(f_field(plan, "obligations"), 0), "required_evidence", f_parse_value("[\"subject_sha256\",\"verdict\",\"evidence\",\"content-failure\"]"));
     json_object_object_add(json_object_array_get_idx(f_field(plan, "obligations"), 1), "required_evidence", f_parse_value("[\"subject_sha256\",\"verdict\",\"evidence\",\"content-behavior\"]"));
-    expect(plan, policy, "circular_evidence"); json_object_put(plan); json_object_put(policy);
+    expect(plan, policy, "circular_evidence");
 
-    plan = fixture(); policy = plan_read("tests/fixtures/plan/policy.json"); obligations = obligation_set();
-    json_object_object_add(plan, "obligations", obligations); f_string_add(plan, "objective", "Improve performance while preserving text content");
+    json_object_object_add(plan, "obligations", obligation_set()); f_string_add(plan, "objective", "Improve performance while preserving text content");
     obligations = plan_obligations_reviews(plan); assert(json_object_array_length(obligations) == 2); json_object_put(obligations); json_object_put(plan); json_object_put(policy);
 }
 #include "test_plan_bundle.inc"

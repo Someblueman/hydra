@@ -1,14 +1,8 @@
 #include "kettle/kettle.h"
 #include "kettle/layout.h"
+#include "test_kettle_check.h"
 #include <stdlib.h>
 #include <string.h>
-
-static void check_at(bool passed, const char *what, int line) {
-    if (passed) return;
-    fprintf(stderr, "FAIL tests/c/test_kettle_draw.c:%d: %s\n", line, what);
-    exit(1);
-}
-#define CHECK(condition) check_at((condition), #condition, __LINE__)
 
 #define COLUMNS 24
 #define ROWS 6
@@ -18,22 +12,7 @@ static struct kt_canvas canvas;
 static void fresh(bool unicode) { CHECK(kt_init(&canvas, cells, COLUMNS * ROWS, COLUMNS, ROWS, unicode)); }
 static const struct kt_cell *cell(int x, int y) { return &cells[y * COLUMNS + x]; }
 
-/* A row as UTF-8, trailing blanks removed, continuation cells skipped. */
-static const char *row(int y) {
-    static char text[COLUMNS * 16 + 1];
-    size_t used = 0, last = 0;
-    int x;
-    for (x = 0; x < COLUMNS; x++) {
-        const struct kt_cell *c = cell(x, y);
-        unsigned i;
-        if (!c->width) continue;
-        used += kt_utf8_encode(c->glyph, text + used);
-        for (i = 0; i < c->combining_count; i++) used += kt_utf8_encode(c->combining[i], text + used);
-        if (c->glyph != ' ' || c->combining_count) last = used;
-    }
-    text[last] = '\0';
-    return text;
-}
+static const char *row(int y) { return canvas_row(&canvas, y); }
 
 /* No wide glyph is ever left without its second column, or the reverse. */
 static void whole_cells(int y) {
@@ -456,9 +435,9 @@ static void split_is(int line, int length, int gap, const struct kt_constraint *
                      const int *want, size_t wanted) {
     int got[8];
     size_t i;
-    check_at(count == wanted && count <= 8, "one expected size for each part", line);
+    check_at(count == wanted && count <= 8, "one expected size for each part", __FILE__, line);
     kt_split(length, gap, parts, count, got);
-    for (i = 0; i < count; i++) check_at(got[i] == want[i], "split sizes", line);
+    for (i = 0; i < count; i++) check_at(got[i] == want[i], "split sizes", __FILE__, line);
 }
 #define SPLIT(length, gap, expected, ...) \
     split_is(__LINE__, (length), (gap), (const struct kt_constraint[]){__VA_ARGS__}, \

@@ -51,7 +51,6 @@ static bool wait_for_screen_text(struct session *, const char *, int, int, long)
 static bool wait_for_attention_order(struct session *);
 static bool screen_row_order(struct session *, const char *, const char *);
 static ssize_t read_marker_output(struct session *, char *, size_t);
-static void drain_start_output(struct session *);
 static void session_feed(struct session *, const char *, size_t);
 static void session_drain(struct session *);
 static bool session_visible(struct session *, const char *);
@@ -99,7 +98,7 @@ static bool write_marker_file(const char *path, const char *contents) {
 static bool wait_for_file(struct session *session, const char *path, long timeout_ms) {
     long long deadline=monotonic_ms()+timeout_ms;
     while (monotonic_ms()<deadline) {
-        if (session) session_drain(session);
+        session_drain(session);
         if (marker_file_exists(path)) return true;
         sleep_ms(10);
     }
@@ -157,21 +156,6 @@ static bool snapshot_pids(const char *path, unsigned count, char *copy, size_t c
     ok=!ferror(in) && !ferror(out) && copied == count;
     fclose(in);
     return fclose(out) == 0 && ok;
-}
-
-static bool wait_for_stop_drain(struct session *session, const char *path, long timeout_ms,
-                                char *captured, size_t *used, long long *stopped_at) {
-    long long deadline=monotonic_ms()+timeout_ms;
-    while (monotonic_ms()<deadline && !marker_file_exists(path)) {
-        char buffer[4096]; ssize_t length=read_marker_output(session,buffer,sizeof(buffer));
-        if (length>0) {
-            size_t available=*used<65535U ? 65535U-*used : 0U;
-            size_t copy=(size_t)length<available ? (size_t)length : available;
-            if (copy>0U) { memcpy(captured+*used,buffer,copy); *used+=copy; captured[*used]='\0'; }
-        } else sleep_ms(10);
-    }
-    *stopped_at=monotonic_ms();
-    return marker_file_exists(path);
 }
 
 static void capture_bytes(char *captured, size_t *used, const char *buffer, size_t length) {
@@ -377,120 +361,6 @@ static void child_session(const struct session *session, const char *tui, const 
     _exit(127);
 }
 
-struct i1_measurement {
-    struct session session;
-    char tag[128];
-    char transcript[65536];
-    size_t transcript_used;
-    bool workspace_ready;
-    bool attached;
-    bool handshake;
-};
-
-static bool measure_i1_start(struct i1_measurement *measurement, const char *tui,
-                             const char *hydra) {
-    measurement->transcript[0] = '\0';
-    if (open_session(&measurement->session, tui, hydra, "/usr/bin", 120, 40) != 0) return false;
-    if (!wait_for_raw(&measurement->session)) {
-        close_session(&measurement->session);
-        return false;
-    }
-    /* Work, with its conversation pane, is the screen Hydra opens on. */
-    measurement->workspace_ready = wait_for_marker_capture(&measurement->session, "Heads \xe2\x94\x80", 3000,
-                                                            measurement->transcript, &measurement->transcript_used);
-    if (!measurement->workspace_ready) return true;
-    write_input(measurement->session.master, "a", 1U);
-    measurement->attached = wait_for_marker_capture(&measurement->session,
-        "typing to ", 5000, measurement->transcript,
-        &measurement->transcript_used);
-    if (measurement->attached && getenv("HYDRA_I1_READY_FILE") != NULL) {
-        char ready[128];
-        (void)snprintf(ready, sizeof(ready), "observer_pid=%ld\ntui_pid=%ld\n",
-                       (long)getpid(), (long)measurement->session.pid);
-        measurement->handshake = write_marker_file(getenv("HYDRA_I1_READY_FILE"), ready) &&
-            wait_for_file(NULL, getenv("HYDRA_I1_GO_FILE"), 30000);
-    }
-    return true;
-}
-
-static void measure_i1_command(struct i1_measurement *measurement, const char *seed) {
-    char command[256];
-    if (!measurement->attached || (getenv("HYDRA_I1_READY_FILE") && !measurement->handshake)) return;
-    (void)snprintf(command, sizeof(command), "printf 'I1-INPUT-'; printf '%s'; printf 'TAG'; printf '\\n'; sleep 1\n", seed);
-    write_input(measurement->session.master, command, strlen(command));
-}
-
-static bool measure_i1_response(struct i1_measurement *measurement, const char *seed) {
-    char expected[160];
-    if (!measurement->attached || (getenv("HYDRA_I1_READY_FILE") && !measurement->handshake)) return false;
-    (void)snprintf(expected, sizeof(expected), "I1-INPUT-%sTAG", seed);
-    return wait_for_marker_capture(&measurement->session, expected, 3000,
-                                   measurement->transcript, &measurement->transcript_used);
-}
-
-static void measure_i1_artifact(const struct i1_measurement *measurement, bool complete,
-                                int exit_status, bool restored) {
-    const char *artifact_dir = getenv("HYDRA_I1_ARTIFACT_DIR");
-    char path[4096];
-    FILE *file;
-    if (!artifact_dir || !*artifact_dir) artifact_dir = "/tmp";
-    if (complete && measurement->workspace_ready && measurement->attached && exit_status == 0 && restored) return;
-    if (snprintf(path, sizeof(path), "%s/i1-pty-%ld.raw", artifact_dir, (long)getpid()) >= (int)sizeof(path)) return;
-    file = fopen(path, "w");
-    if (file) { (void)fwrite(measurement->transcript, 1, measurement->transcript_used, file); fclose(file); }
-}
-
-static int measure_i1_prepare(struct i1_measurement *measurement, char *hydra,
-                              size_t hydra_size, char *cwd, size_t cwd_size,
-                              const char *seed) {
-    const char *root = getenv("HYDRA_SOURCE_ROOT");
-    if (!root || !getenv("HYDRA_FIXTURE_REPO") || !getenv("HYDRA_HOME") || !seed || !*seed ||
-        snprintf(hydra, hydra_size, "%s/bin/hydra", root) >= (int)hydra_size) return 2;
-    if (snprintf(measurement->tag, sizeof(measurement->tag), "I1-INPUT-%s", seed) >= (int)sizeof(measurement->tag)) return 2;
-    if (!getcwd(cwd, cwd_size) || chdir(getenv("HYDRA_FIXTURE_REPO")) ||
-        setenv("HYDRA_NO_SWITCH", "1", 1) || setenv("HYDRA_NONINTERACTIVE", "1", 1) || chdir(cwd)) return 1;
-    return 0;
-}
-
-static int measure_i1(const char *tui, unsigned heads, const char *seed) {
-    struct i1_measurement measurement = {0};
-    struct rusage before, after;
-    long long sent, observed;
-    char cwd[4096];
-    bool complete = false, restored = false, stop_received = false;
-    int exit_status = 254;
-    char hydra[4096];
-    int preparation = measure_i1_prepare(&measurement, hydra, sizeof(hydra), cwd, sizeof(cwd), seed);
-    if (preparation != 0) return preparation;
-    (void)getrusage(RUSAGE_SELF, &before);
-    if (!measure_i1_start(&measurement, tui, hydra)) return 1;
-    sent=monotonic_ms();
-    measure_i1_command(&measurement, seed);
-    complete = measure_i1_response(&measurement, seed);
-    observed=monotonic_ms();
-    long long interval_stop=observed;
-    if (measurement.handshake) stop_received=wait_for_stop_drain(&measurement.session,getenv("HYDRA_I1_STOP_FILE"),6000,
-                                                     measurement.transcript,&measurement.transcript_used,&interval_stop);
-    /* Ctrl-\ q is Hydra's documented quit chord and exits the observer
-     * while closing its attachment clients. */
-    write_input(measurement.session.master,"\034q",2U);
-    exit_status=wait_for_exit(&measurement.session);
-    restored=terminal_restored(&measurement.session);
-    close_session(&measurement.session);
-    (void)getrusage(RUSAGE_SELF, &after);
-    measure_i1_artifact(&measurement, complete, exit_status, restored);
-    printf("{\"schema_version\":1,\"benchmark\":\"native-tui-i1-attached-pty\",\"heads\":%u,\"clients\":1,\"view\":\"workspace-attached-pane\",\"tag\":\"%s\",\"observer_pid\":%ld,\"tui_pid\":%ld,\"measurement_start_ts_ms\":%lld,\"measurement_stop_ts_ms\":%lld,\"stop_received\":%s,\"outer_pty_bytes\":%zu,\"input_sent_ts_ms\":%lld,\"frame_observed_ts_ms\":%lld,\"frame_latency_ms\":%lld,\"pty_frame_completion\":%s,\"workspace_ready\":%s,\"attached\":%s,\"exit_status\":%d,\"terminal_restored\":%s,\"observer_cpu_ms\":%ld,\"tui_subtree_cpu_ms\":null}\n",
-           heads,measurement.tag,(long)getpid(),(long)measurement.session.pid,sent,interval_stop,stop_received ? "true" : "false",measurement.transcript_used,sent,observed,observed-sent,complete ? "true" : "false",
-           measurement.workspace_ready ? "true" : "false", measurement.attached ? "true" : "false", exit_status,
-           restored ? "true" : "false",
-           (long)(((after.ru_utime.tv_sec-before.ru_utime.tv_sec)*1000L +
-                   (after.ru_utime.tv_usec-before.ru_utime.tv_usec)/1000L +
-                   (after.ru_stime.tv_sec-before.ru_stime.tv_sec)*1000L +
-                   (after.ru_stime.tv_usec-before.ru_stime.tv_usec)/1000L)));
-    return complete && measurement.workspace_ready && measurement.attached && exit_status==0 && restored &&
-        (!getenv("HYDRA_I1_READY_FILE") || stop_received) ? 0 : 1;
-}
-
 static int open_session(struct session *session, const char *tui, const char *hydra,
                         const char *fake_bin, unsigned short cols, unsigned short rows) {
     char *slave_name;
@@ -528,12 +398,8 @@ static bool wait_for_raw(struct session *session) {
     for (attempt = 0; attempt < 300; attempt++) {
         struct termios current;
         int status;
-        drain_start_output(session);
-        if (waitpid(session->pid, &status, WNOHANG) == session->pid) {
-            if (getenv("HYDRA_I1_ARTIFACT_DIR") != NULL)
-                fprintf(stderr, "i1: TUI exited before raw mode (status=%d)\n", status);
-            return false;
-        }
+        session_drain(session);
+        if (waitpid(session->pid, &status, WNOHANG) == session->pid) return false;
         if (tcgetattr(session->slave, &current) == 0 &&
             (current.c_lflag & (ICANON | ECHO)) == 0) return true;
         sleep_ms(20);
@@ -558,25 +424,6 @@ static bool wait_for_model(struct session *session) {
         session_drain(session); sleep_ms(10);
     }
     return false;
-}
-
-static void drain_start_output(struct session *session) {
-    char buffer[4096];
-    ssize_t length;
-    if (getenv("HYDRA_I1_ARTIFACT_DIR") == NULL) { session_drain(session); return; }
-    do {
-        length = read(session->master, buffer, sizeof(buffer));
-        if (length > 0) {
-            char path[4096];
-            FILE *file;
-            session_feed(session, buffer, (size_t)length);
-            if (snprintf(path, sizeof(path), "%s/i1-pty-start.raw", getenv("HYDRA_I1_ARTIFACT_DIR")) < (int)sizeof(path) &&
-                (file = fopen(path, "a")) != NULL) {
-                (void)fwrite(buffer, 1, (size_t)length, file);
-                fclose(file);
-            }
-        }
-    } while (length > 0);
 }
 
 static ssize_t read_marker_output(struct session *session, char *buffer, size_t size) {
@@ -1403,11 +1250,6 @@ static int special_test_mode(int argc, char **argv) {
     if (argc == 7 && !strcmp(argv[1], "--item10-session")) return measure_session(argv[2], argv[3], argv[4], argv[5], argv[6]);
     int child = fixture_child_mode(argc, argv);
     if (child >= 0) return child;
-    if (argc == 4 && strcmp(argv[1], "--i1-measure") == 0) {
-        unsigned heads;
-        if (!measure_unsigned(argv[2], &heads) || heads == 0U || heads > 10U) return 2;
-        return measure_i1(getenv("HYDRA_TUI_BIN") ? getenv("HYDRA_TUI_BIN") : argv[0], heads, argv[3]);
-    }
     if (argc == 5 && strcmp(argv[1], "--measure") == 0) {
         return measure_interactive(argv[2], argv[3], argv[4]);
     }

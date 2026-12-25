@@ -1,15 +1,9 @@
 #include "kettle/keymap.h"
+#include "test_kettle_check.h"
 #include <stdio.h>
 #include <string.h>
 
-static int failures;
 
-static void check(bool ok, const char *what, int line) {
-    if (ok) return;
-    fprintf(stderr, "tests/c/test_kettle_keymap.c:%d: %s\n", line, what);
-    failures++;
-}
-#define CHECK(condition) check((condition), #condition, __LINE__)
 #define SHIFT KT_MOD_SHIFT
 #define ALT KT_MOD_ALT
 #define CTRL KT_MOD_CTRL
@@ -99,16 +93,16 @@ static void parse_and_format(void) {
         struct kt_chord chord, again;
         char text[128];
         int line = __LINE__ * 1000 + (int)i;
-        check(parse(c->text, &chord), "chord parses", line);
-        check(chord_is(&chord, c), "chord keystrokes", line);
-        check(kt_chord_format(&chord, text, sizeof(text)) == strlen(c->display), "display length", line);
-        check(!strcmp(text, c->display), "display text", line);
-        check(parse(text, &again), "display parses", line);
-        check(kt_chord_equal(&chord, &again), "display round trip", line);
-        check(kt_chord_config(&chord, text, sizeof(text)) == strlen(c->config), "config length", line);
-        check(!strcmp(text, c->config), "config text", line);
-        check(parse(text, &again), "config parses", line);
-        check(kt_chord_equal(&chord, &again), "config round trip", line);
+        check_at(parse(c->text, &chord), "chord parses", __FILE__, line);
+        check_at(chord_is(&chord, c), "chord keystrokes", __FILE__, line);
+        check_at(kt_chord_format(&chord, text, sizeof(text)) == strlen(c->display), "display length", __FILE__, line);
+        check_at(!strcmp(text, c->display), "display text", __FILE__, line);
+        check_at(parse(text, &again), "display parses", __FILE__, line);
+        check_at(kt_chord_equal(&chord, &again), "display round trip", __FILE__, line);
+        check_at(kt_chord_config(&chord, text, sizeof(text)) == strlen(c->config), "config length", __FILE__, line);
+        check_at(!strcmp(text, c->config), "config text", __FILE__, line);
+        check_at(parse(text, &again), "config parses", __FILE__, line);
+        check_at(kt_chord_equal(&chord, &again), "config round trip", __FILE__, line);
     }
 }
 
@@ -120,7 +114,7 @@ static void parse_refusals(void) {
     struct kt_chord chord;
     size_t i;
     for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-        check(!parse(bad[i], &chord), "malformed chord is refused", __LINE__ * 1000 + (int)i);
+        check_at(!parse(bad[i], &chord), "malformed chord is refused", __FILE__, __LINE__ * 1000 + (int)i);
     CHECK(!kt_chord_parse("ctrl+] x", 0, &chord));
     /* length bounds the text: what follows it is not read. */
     CHECK(kt_chord_parse("ctrl+] x", 6, &chord));
@@ -178,8 +172,8 @@ static void bind(int action, const char *name, uint32_t scope, const char *first
     struct kt_binding *b = &bindings[action];
     memset(b, 0, sizeof(*b));
     b->name = name; b->label = name; b->action = (uint32_t)action; b->scope = scope;
-    if (first) check(parse(first, &b->chords[b->chord_count++]), first, __LINE__);
-    if (second) check(parse(second, &b->chords[b->chord_count++]), second, __LINE__);
+    if (first) check_at(parse(first, &b->chords[b->chord_count++]), first, __FILE__, __LINE__);
+    if (second) check_at(parse(second, &b->chords[b->chord_count++]), second, __FILE__, __LINE__);
 }
 
 static void reset_map(void) {
@@ -197,7 +191,7 @@ static struct kt_event key_event(const char *text) {
     struct kt_chord chord;
     struct kt_event e;
     memset(&e, 0, sizeof(e));
-    check(parse(text, &chord), text, __LINE__);
+    check_at(parse(text, &chord), text, __FILE__, __LINE__);
     e.type = KT_KEY; e.key = chord.keys[0].key; e.mods = chord.keys[0].mods;
     return e;
 }
@@ -354,7 +348,7 @@ static void feed_decoded_bytes(void) {
     for (i = 0; i < sizeof(bytes) - 1U; i++) {
         if (!kt_input_feed(&input, (unsigned char)bytes[i], &e)) continue;
         if (events < sizeof(expected) / sizeof(expected[0]))
-            check(kt_keymap_feed(&map, &state, ATTACHED, &e, &matched) == expected[events], "decoded key", __LINE__ * 1000 + (int)events);
+            check_at(kt_keymap_feed(&map, &state, ATTACHED, &e, &matched) == expected[events], "decoded key", __FILE__, __LINE__ * 1000 + (int)events);
         events++;
     }
     CHECK(events == sizeof(expected) / sizeof(expected[0]));
@@ -428,11 +422,11 @@ static void configure_refusals(void) {
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         int line = __LINE__ * 1000 + (int)i;
         reset_map();
-        check(!configure(cases[i].text, error, sizeof(error)), "bad line is refused", line);
+        check_at(!configure(cases[i].text, error, sizeof(error)), "bad line is refused", __FILE__, line);
         if (strcmp(error, cases[i].error)) fprintf(stderr, "got: %s\n", error);
-        check(!strcmp(error, cases[i].error), cases[i].error, line);
-        check(bound(CLOSE, 0, "ctrl+\\ x"), "refused line leaves its binding", line);
-        check(bindings[CLOSE].line == 0, "refused line is not recorded", line);
+        check_at(!strcmp(error, cases[i].error), cases[i].error, __FILE__, line);
+        check_at(bound(CLOSE, 0, "ctrl+\\ x"), "refused line leaves its binding", __FILE__, line);
+        check_at(bindings[CLOSE].line == 0, "refused line is not recorded", __FILE__, line);
     }
     /* Good lines around a bad one are applied. */
     reset_map();
@@ -505,16 +499,16 @@ static void binding_lines(void) {
     memcpy(copy, bindings, sizeof(copy));
     for (i = 0; i < ACTIONS; i++) {
         copy[i].chord_count = 1;
-        check(parse("f12", &copy[i].chords[0]), "placeholder", __LINE__);
+        check_at(parse("f12", &copy[i].chords[0]), "placeholder", __FILE__, __LINE__);
         (void)kt_binding_config(&bindings[i], line, sizeof(line));
         snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s   # %s\n", line, bindings[i].label);
     }
     CHECK(kt_keymap_configure(&second, text, strlen(text), error, sizeof(error)));
     for (i = 0; i < ACTIONS; i++) {
         unsigned c;
-        check(copy[i].chord_count == bindings[i].chord_count, "written chord count", __LINE__ * 1000 + (int)i);
+        check_at(copy[i].chord_count == bindings[i].chord_count, "written chord count", __FILE__, __LINE__ * 1000 + (int)i);
         for (c = 0; c < bindings[i].chord_count; c++)
-            check(kt_chord_equal(&copy[i].chords[c], &bindings[i].chords[c]), "written chord", __LINE__ * 1000 + (int)i);
+            check_at(kt_chord_equal(&copy[i].chords[c], &bindings[i].chords[c]), "written chord", __FILE__, __LINE__ * 1000 + (int)i);
     }
     CHECK(kt_keymap_find(&map, "terminal.close") == &bindings[CLOSE]);
     CHECK(!kt_keymap_find(&map, "terminal.clos"));
@@ -536,7 +530,6 @@ int main(void) {
     configure_refusals();
     check_conflicts();
     binding_lines();
-    if (failures) { fprintf(stderr, "keymap: %d checks failed\n", failures); return 1; }
     puts("keymap: chord spelling and round trips, case, scopes, pending and abandoned chords, decoded bytes, "
          "configuration lines and refusals, conflicts and written tables passed");
     return 0;

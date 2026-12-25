@@ -123,7 +123,6 @@ int main(void) {
     struct kt_presenter presenter;
     FILE *out = tmpfile();
     long first, unchanged, changed;
-    char bytes[128] = "";
     assert(out);
     assert(kt_init(&canvas, cells, 80, 20, 4, true));
     assert(kt_present_init(&presenter, previous, 80));
@@ -137,10 +136,7 @@ int main(void) {
     assert(kt_present(&presenter, &canvas, out, NULL));
     changed = ftell(out);
     assert(changed - unchanged == 7);
-    assert(fseek(out, unchanged, SEEK_SET) == 0);
-    assert(fread(bytes, 1, 7, out) == 7);
-    assert(!memcmp(bytes, "\033[3;5HX", 7));
-    assert(fseek(out, 0, SEEK_END) == 0);
+    assert(!strcmp(written(out, unchanged), "\033[3;5HX"));
     kt_present_invalidate(&presenter);
     assert(kt_present(&presenter, &canvas, out, NULL));
     assert(ftell(out) - changed == first);
