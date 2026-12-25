@@ -22,7 +22,8 @@ repo_dir="$base_dir/repo"
 hydra_home="$base_dir/.hydra"
 mkdir -p "$repo_dir"; (umask 077; mkdir -p "$hydra_home")
 
-trap 'tmux kill-session -t "${branch:-}" 2>/dev/null || true; rm -rf "$base_dir"' EXIT INT TERM
+trap 'tmux kill-session -t "${branch:-}" 2>/dev/null || true; rm -rf "$base_dir"' EXIT
+test_exit_on_signals
 
 export HOME="$base_dir"
 export HYDRA_HOME="$hydra_home"

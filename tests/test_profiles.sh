@@ -17,7 +17,8 @@ done
 cleanup() {
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 echo "Running agent profile tests..."
 echo "=============================="

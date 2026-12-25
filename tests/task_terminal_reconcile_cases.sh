@@ -19,7 +19,7 @@ grep -q '"code":"outcome_unknown"' "$fixture/terminal-lost"
 terminal_id="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$fixture/transport/lost-response")"
 [ -n "$terminal_id" ]
 rm "$fixture/bin/tmux"
-! command -v tmux >/dev/null 2>&1
+if command -v tmux >/dev/null 2>&1; then echo "tmux is still on the PATH" >&2; exit 1; fi
 terminal_count="$(find "$fixture/host/fleet/tasks" -name acceptance.json | wc -l | tr -d ' ')"
 task submit build --input "$fixture/terminal-live-package" --key terminal-lost --trust-spec "$terminal_digest" > "$fixture/terminal-reconciled"
 grep -q "\"task_id\":\"$terminal_id\"" "$fixture/terminal-reconciled"

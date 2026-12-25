@@ -15,10 +15,16 @@
 /* A paste reaches the shell whole, marked as a paste only if the program
  * running there asked for that. */
 static void demo_paste(struct demo *d, const char *bytes, size_t length) {
+    char *whole;
     if (!d->model || d->workspace.focus != 3) return;
-    if (d->model->bracketed_paste) demo_send(d, "\033[200~", 6);
-    demo_send(d, bytes, length);
-    if (d->model->bracketed_paste) demo_send(d, "\033[201~", 6);
+    d->notice[0] = '\0';
+    if (!d->model->bracketed_paste) { demo_send(d, bytes, length); return; }
+    /* In one piece: a start without its end would leave the shell pasting. */
+    whole = malloc(length + 12);
+    if (!whole) return;
+    memcpy(whole, "\033[200~", 6); memcpy(whole + 6, bytes, length); memcpy(whole + 6 + length, "\033[201~", 6);
+    demo_send(d, whole, length + 12);
+    free(whole);
 }
 
 /* Keep a scrolled-back view on the same lines while new output arrives. */

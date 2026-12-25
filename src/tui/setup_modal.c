@@ -194,6 +194,15 @@ static int modal_width(const struct app *app, const struct native_setup *s) {
     return width > most ? most : width < 30 ? 30 : width;
 }
 
+/* A plan that does not fit is written again, saying that it was cut. */
+static void plan_text(struct body *b, struct setup_envelope *e) {
+    plan_body(b, e);
+    if (strlen(b->text) + 1 < b->size || e->plan_cut) return;
+    e->plan_cut = true;
+    b->text[0] = '\0';
+    plan_body(b, e);
+}
+
 static void modal_texts(const struct app *app, struct native_setup *s) {
     struct setup_modal *m = &s->modal;
     struct body b = {m->body, sizeof(m->body), modal_width(app, s) - 6, 0};
@@ -209,12 +218,7 @@ static void modal_texts(const struct app *app, struct native_setup *s) {
         trust_body(&b, s);
     } else {
         plan_title(s, m->title, sizeof(m->title));
-        plan_body(&b, s->current);
-        if (strlen(m->body) + 1 >= sizeof(m->body) && !s->current->plan_cut) {
-            s->current->plan_cut = true;
-            m->body[0] = '\0';
-            plan_body(&b, s->current);
-        }
+        plan_text(&b, s->current);
     }
     /* The last line break would be a blank row. */
     if (m->body[0] && m->body[strlen(m->body) - 1] == '\n') m->body[strlen(m->body) - 1] = '\0';

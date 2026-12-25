@@ -28,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and uses at most the five macOS runners the repository gets at a time: the fleet cases
   run there once, in the sanitizer build, and the shell syntax check is a step of the
   native job (`scripts/check-shell-compat.sh`).
+- A gate approval covers the content of the worktree, not only the names of its changed
+  files. An approval given before this version no longer matches: run the gate again.
+- A template's `layout:` and `ai_tool:` take effect; they were read and ignored. A
+  template that names an `ai_tool` now starts it.
+- `hydra cleanup` and `hydra doctor` refuse options they do not know, `hydra fleet task
+  submit --separate-from` needs `--placement`, and a bulk `hydra spawn` exits 1 when a head
+  could not be started.
+- Every fleet command follows `HYDRA_STATE_V2_ROOT`.
+- The control centre does not approve a remote setup plan that is too long to show.
+- `install.sh` brings an earlier local build of the native programs up to date before it
+  installs them, and only names the current commit as the source of programs it built.
+- `make bench-core` no longer prints `cold_ms`, which was a warm run.
 
 ### Removed
 - Test checks that could not fail, repeated another check or only looked for a feature
@@ -41,6 +53,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks copied between files, which now share one copy.
 
 ### Fixed
+- `hydra dashboard` takes every head in a small window, stays open inside tmux, and a
+  second one leaves the first alone.
+- Failures of `recv`, `kill --group`, bulk `spawn`, `gc --policy stopped` and `scope check`
+  are no longer reported as success, and a refused argument always says why.
+- YAML pane environments, directories and startup commands apply, and layouts split on
+  tmux 3.4.
+- Pools, schedules, locks and temporary directories survive an interruption at any step.
+- The secret filters cover renamed and quoted file names.
+- Plans: a step's default order reaches past the previous step, the approval text shows
+  whole commands in the order they run, and a workflow step waits for all of its
+  dependencies.
+- A long opencode run is no longer stopped after 1024 events, and reviews and statistics
+  read the model and effort an agent reported.
+- An interrupted withdrawal of a fleet task can be completed, and the task never starts.
+- Workflows run on file systems that cannot sync a directory.
+- The control centre keeps whole pastes and whole characters in its forms, wraps text by
+  columns, opens remote hosts with Ctrl+R, and reports background commands that failed.
+- The terminal view handles insert mode, wide characters and erased cells as terminals do.
+- `uninstall.sh` under sudo finds the invoking user's data, and without a terminal keeps it.
+- The Git hooks install in a linked worktree, and the pre-push question can be answered.
+- The planning examples say how to build the program that they run.
 - A fleet task that ends while its status is being read is no longer reported as
   `outcome_unknown` or its result as `unknown`. A workflow waiting for that task stopped
   as `waiting-remote` and had to be resumed.

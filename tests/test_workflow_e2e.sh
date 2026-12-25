@@ -17,7 +17,8 @@ cleanup() {
     done
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 integration_dir_for() {
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/integrations/$1" -print | sed -n '1p'

@@ -77,7 +77,7 @@ FLEET_CASES = shell-task-acceptance \
 # Shell cases run through scripts/run-shell-test.sh like make test: private
 # TMPDIR/TMUX_TMPDIR, no inherited TMUX, and native binaries from BUILD_DIR.
 # These are also used by the shell cases; none may compile concurrently with a case.
-FLEET_NATIVE_CASE_BINS = $(addprefix $(BUILD_DIR)/native-tests/,test-discovery test-enrollment test-enrollment-receiver test-retention test-workflow-task-metrics test-statistics-export test-plan-staged workflow-contract-cases discovery-ssh-fixture enrollment-ssh-fixture enrollment-receiver-fixture statistics-evidence)
+FLEET_NATIVE_CASE_BINS = $(addprefix $(BUILD_DIR)/native-tests/,test-discovery test-enrollment test-enrollment-receiver test-retention test-workflow-task-metrics test-workflow-task-cohorts test-statistics-export test-plan-staged workflow-contract-cases discovery-ssh-fixture enrollment-ssh-fixture enrollment-receiver-fixture statistics-evidence)
 .PHONY: fleet-test-build
 fleet-test-build: build-fleet build-core build-tui build-test-fixture $(BUILD_DIR)/test-shell-exec build-plan-example build-plan-precompile $(FLEET_TEST_BINS) $(FLEET_NATIVE_CASE_BINS) $(BUILD_DIR)/test-statistics $(BUILD_DIR)/fixture-lock
 

@@ -157,10 +157,16 @@ CORE_CHECKSUM=""
 CORE_PLATFORM=""
 CORE_DEPENDENCIES=""
 CORE_SOURCE_REF=""
+CORE_BUILT=0
+can_build() {
+    _cb_compiler="${CC:-cc}"
+    command -v make >/dev/null 2>&1 && command -v "${_cb_compiler%% *}" >/dev/null 2>&1
+}
 if [ "$CORE_MODE" != never ]; then
     if [ "${HYDRA_BUILD_CORE:-0}" = 1 ]; then
         echo "Building optional read-only native helper..."
         make -C "$SCRIPT_DIR" WERROR= build-core
+        CORE_BUILT=1
     fi
     if [ -n "${HYDRA_CORE_ARTIFACT:-}" ]; then
         CORE_SOURCE="$HYDRA_CORE_ARTIFACT"
@@ -175,7 +181,20 @@ if [ "$CORE_MODE" != never ]; then
             fi
         done
     elif [ -x "$SCRIPT_DIR/build/hydra-core" ]; then
-        CORE_SOURCE="$SCRIPT_DIR/build/hydra-core"
+        # An earlier build may be of older sources; make knows.
+        if can_build; then
+            if make -C "$SCRIPT_DIR" WERROR= build-core; then
+                CORE_BUILT=1
+            else
+                echo "Warning: native helper build failed" >&2
+            fi
+        fi
+        if [ "$CORE_MODE" = required ] || \
+           [ "$("$SCRIPT_DIR/build/hydra-core" --version 2>/dev/null || true)" = "Hydra core $HYDRA_VERSION protocol 1" ]; then
+            CORE_SOURCE="$SCRIPT_DIR/build/hydra-core"
+        else
+            echo "Warning: ignoring stale local native helper; installing without it" >&2
+        fi
     fi
 fi
 
@@ -225,6 +244,8 @@ if [ -n "$CORE_SOURCE" ]; then
     printf '%s\n' "$expected_platform" > "$platform_stage"
     if [ -n "$CORE_SOURCE_REF" ]; then
         cp "$CORE_SOURCE_REF" "$source_stage"
+    elif [ "$CORE_BUILT" -eq 0 ]; then
+        printf 'hydra-%s-local-build\n' "$HYDRA_VERSION" > "$source_stage"
     elif source_commit="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null)"; then
         printf '%s\n' "$source_commit" > "$source_stage"
     else
@@ -266,6 +287,7 @@ TUI_CHECKSUM=""
 TUI_PLATFORM=""
 TUI_DEPENDENCIES=""
 TUI_SOURCE_REF=""
+TUI_BUILT=0
 if [ "$TUI_MODE" = never ] && [ -d "$CORE_DIR" ]; then
     ensure_writable "$CORE_DIR"
     for installed in hydra-tui hydra-tui.sha256 hydra-tui.platform hydra-tui.dependencies hydra-tui.source; do
@@ -279,19 +301,14 @@ if [ "$TUI_MODE" != never ]; then
     if [ "${HYDRA_BUILD_TUI:-0}" = 1 ]; then
         echo "Building native mission-control TUI..."
         make -C "$SCRIPT_DIR" WERROR= build-tui
-    elif [ -z "${HYDRA_TUI_ARTIFACT:-}" ] && command -v make >/dev/null 2>&1; then
-        tui_compiler="${CC:-cc}"
-        tui_compiler="${tui_compiler%% *}"
-        tui_needs_build=0
-        if [ ! -x "$SCRIPT_DIR/build/hydra-tui" ] || \
-           [ "$("$SCRIPT_DIR/build/hydra-tui" --version 2>/dev/null || true)" != "Hydra TUI $HYDRA_VERSION protocol 2" ]; then
-            tui_needs_build=1
-        fi
-        if [ "$tui_needs_build" -eq 1 ] && command -v "$tui_compiler" >/dev/null 2>&1; then
-            echo "Building native mission-control TUI by default..."
-            if ! make -C "$SCRIPT_DIR" WERROR= build-tui; then
-                echo "Warning: native TUI build failed; installing without it ('hydra tui' will not be available)" >&2
-            fi
+        TUI_BUILT=1
+    elif [ -z "${HYDRA_TUI_ARTIFACT:-}" ] && can_build; then
+        # make skips a build that is up to date with the sources.
+        echo "Building native mission-control TUI by default..."
+        if make -C "$SCRIPT_DIR" WERROR= build-tui; then
+            TUI_BUILT=1
+        else
+            echo "Warning: native TUI build failed" >&2
         fi
     fi
     if [ -n "${HYDRA_TUI_ARTIFACT:-}" ]; then
@@ -311,6 +328,8 @@ if [ "$TUI_MODE" != never ]; then
         TUI_SOURCE="$SCRIPT_DIR/build/hydra-tui"
     elif [ -x "$SCRIPT_DIR/build/hydra-tui" ]; then
         echo "Warning: ignoring stale local native TUI; installing without it ('hydra tui' will not be available)" >&2
+    else
+        echo "Warning: no native TUI to install; 'hydra tui' will not be available" >&2
     fi
 fi
 
@@ -358,6 +377,8 @@ if [ -n "$TUI_SOURCE" ]; then
     printf '%s\n' "$expected_platform" > "$tui_platform_stage"
     if [ -n "$TUI_SOURCE_REF" ]; then
         cp "$TUI_SOURCE_REF" "$tui_source_stage"
+    elif [ "$TUI_BUILT" -eq 0 ]; then
+        printf 'hydra-%s-local-build\n' "$HYDRA_VERSION" > "$tui_source_stage"
     elif source_commit="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null)"; then
         printf '%s\n' "$source_commit" > "$tui_source_stage"
     else

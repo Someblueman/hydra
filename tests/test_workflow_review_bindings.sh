@@ -23,7 +23,8 @@ rm "$fixture/flow.yml"
 jq -e '.ok and .data.readiness == "ready" and .data.retained_contract.state == "passed" and .data.retained_contract.source_base == "recorded provenance only; source contents not independently retained" and .data.current_head_authority == false' "$fixture/cross-format.json" >/dev/null
 # A successful immutable result need not have a recorded live head/instance.
 attempt_dir="$run_dir/steps/produce/attempt-1"
-[ ! -f "$attempt_dir/head" ] && [ ! -f "$attempt_dir/instance" ]
+[ ! -f "$attempt_dir/head" ]
+[ ! -f "$attempt_dir/instance" ]
 jq -e '.data.identity.head_id == null and .data.identity.current_instance == null and .data.accepted == false' "$fixture/cross-format.json" >/dev/null
 # Recompute attention after every mutation. Revision equality alone cannot
 # establish data/graph/declaration integrity.

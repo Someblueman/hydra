@@ -34,7 +34,7 @@ static void resize_plan(struct kt_session *s) {
         kt_resize(s, sizes[i][0], sizes[i][1]);
         kt_pump(s, .3);
         if (s->screen.overflow) {
-            kt_format(path, sizeof(path), "%s/build/plan-resize-failure.ansi", f.root);
+            kt_format(path, sizeof(path), "%s/plan-resize-failure.ansi", f.build);
             kt_write(path, s->raw ? s->raw : "");
             fprintf(stderr, "%s\n", kt_text(s));
         }

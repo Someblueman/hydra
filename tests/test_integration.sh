@@ -17,7 +17,8 @@ setup_test_env() {
         echo "Error: Failed to create temporary directory" >&2
         exit 1
     }
-    trap 'if [ -n "$TEST_DIR" ] && [ -d "$TEST_DIR" ]; then rm -rf "$TEST_DIR"; fi' EXIT INT TERM
+    trap 'if [ -n "$TEST_DIR" ] && [ -d "$TEST_DIR" ]; then rm -rf "$TEST_DIR"; fi' EXIT
+    test_exit_on_signals
     HYDRA_HOME="$TEST_DIR/.hydra"
     export HYDRA_HOME
     # Run from a throwaway repository: a private HYDRA_HOME does not isolate the
@@ -32,7 +33,8 @@ cleanup_test_env() {
     rm -rf "$test_dir"
     unset HYDRA_HOME
     TEST_DIR=""
-    trap - EXIT INT TERM
+    trap - EXIT
+    test_exit_on_signals
 }
 
 # Test hydra version command

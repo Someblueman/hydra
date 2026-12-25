@@ -20,7 +20,8 @@ export HYDRA_NONINTERACTIVE=1
 setup_test_env() {
     # Create temporary test directory
     test_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" || exit 1
-    trap 'if [ -n "$test_dir" ] && [ -d "$test_dir" ]; then rm -rf "$test_dir"; fi' EXIT INT TERM
+    trap 'if [ -n "$test_dir" ] && [ -d "$test_dir" ]; then rm -rf "$test_dir"; fi' EXIT
+    test_exit_on_signals
     export HYDRA_HOME="$test_dir/.hydra"
     
     # Keep the repository one level down so Hydra's sibling worktree root
@@ -46,7 +47,8 @@ teardown_test_env() {
     if [ -n "$test_dir" ] && [ -d "$test_dir" ]; then
         rm -rf "$test_dir"
     fi
-    trap - EXIT INT TERM
+    trap - EXIT
+    test_exit_on_signals
 }
 
 # Test bulk spawn argument parsing

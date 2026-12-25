@@ -39,11 +39,19 @@ class Recording:
     def __init__(self, j: Case) -> None:
         self.j = j
         self.marks: list[tuple[str, int, int]] = []  # (label, sequence, ns)
+        self.sizes: list[tuple[int, int, int]] = []  # (ns, cols, rows) of each resize
 
     def mark(self, label: str) -> None:
         assert self.j.observer
         _, record = self.j.observer.snapshot()
         self.marks.append((label, record["sequence"], time.monotonic_ns()))
+
+    def resize(self, label: str, cols: int, rows: int) -> None:
+        """What is read from now on is drawn for the new size."""
+        assert self.j.observer
+        self.sizes.append((time.monotonic_ns(), cols, rows))
+        self.j.observer.resize(label, cols, rows)
+        time.sleep(1.5)
 
     def reads(self) -> list[tuple[int, int, int, int]]:
         assert self.j.observer
@@ -59,27 +67,33 @@ class Recording:
         screen = vt.Screen(cols, rows)
         results = {}
         position = 0
+        sizes = list(self.sizes)
+
+        def replay(read: tuple[int, int, int, int]) -> None:
+            _, ns, offset, length = read
+            while sizes and sizes[0][0] <= ns:
+                screen.resize(*sizes.pop(0)[1:])
+            screen.now_ns = ns
+            screen.feed(raw[offset:offset + length])
+
         for name, start, end in phases:
             first, last = marks[start], marks[end]
             # Reads before this phase that were not yet replayed.
             while position < len(reads) and reads[position][0] <= first:
-                _, ns, offset, length = reads[position]
-                screen.now_ns = ns
-                screen.feed(raw[offset:offset + length])
+                replay(reads[position])
                 position += 1
             frames, slice_start = [], position
             previous_ns = None
             frame_metrics = dict(screen.metrics)
             cursor_positions = []
             while position < len(reads) and reads[position][0] <= last:
-                _, ns, offset, length = reads[position]
+                ns = reads[position][1]
                 if previous_ns is not None and ns - previous_ns > FRAME_GAP_NS:
                     frames.append(self._frame_delta(screen, frame_metrics))
                     cursor_positions.append((screen.x, screen.y, screen.cursor_visible))
                     frame_metrics = dict(screen.metrics)
                     screen.new_frame()
-                screen.now_ns = ns
-                screen.feed(raw[offset:offset + length])
+                replay(reads[position])
                 previous_ns = ns
                 position += 1
             if previous_ns is not None:
@@ -110,12 +124,6 @@ class Recording:
     @staticmethod
     def _frame_delta(screen: vt.Screen, before: dict) -> dict:
         return {k: screen.metrics[k] - before[k] for k in before}
-
-
-def resize_window(j: Case, label: str, cols: int, rows: int) -> None:
-    assert j.observer
-    j.observer.resize(label, cols, rows)
-    time.sleep(1.5)
 
 
 def flicker(j: Case) -> None:
@@ -168,8 +176,8 @@ def flicker(j: Case) -> None:
     recording.mark("switch-end")
     # Resize twice (80x24 <-> 140x40) and settle.
     recording.mark("resize-start")
-    resize_window(j, "resize-1", 140 if j.columns == 80 else 80, 40 if j.columns == 80 else 24)
-    resize_window(j, "resize-2", j.columns, rows)
+    recording.resize("resize-1", 140 if j.columns == 80 else 80, 40 if j.columns == 80 else 24)
+    recording.resize("resize-2", j.columns, rows)
     recording.mark("resize-end")
     j.see_all("alpha", "gamma")
 

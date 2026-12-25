@@ -19,7 +19,8 @@ export HYDRA_HOME HYDRA_STATE_V2_ROOT
 cleanup() {
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 write_scalar() {
     printf '%s\n' "$2" > "$1"

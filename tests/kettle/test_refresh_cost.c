@@ -443,6 +443,14 @@ static void activity_pause(struct kt_session *s, const char *project, long long 
     CHECK(recorded_events(project, 1, "\"state\":\"quiet\"") == 1, "the paused head is still recorded quiet only once");
 }
 
+static void recorder_started(struct kt_session *s) {
+    double end = kt_now() + 20;
+    while (!logged("hydra ", "adapter activity")) {
+        CHECK(kt_now() < end, "a recorder is started");
+        kt_pump(s, 0.2);
+    }
+}
+
 /* Inferred head activity: observed with the refresh's own tmux command and
  * recorded through the CLI once per change; quitting waits for recorders that
  * are still appending and leaves none behind. */
@@ -468,7 +476,7 @@ static void activity_observed(void) {
     window_activity(first, silent_since);
     kt_write(slow_record, "");
     open_session(&s, project);
-    while (!logged("hydra ", "adapter activity")) kt_pump(&s, 0.2);
+    recorder_started(&s);
     kt_close(&s, "q", 0, 0);
     CHECK(logged("hydra ", "adapter activity") == 1 && logged("hydra ", "adapter activity work-1") == 1,
           "a recorder was running at quit, for the one head whose state is not the recorded one");

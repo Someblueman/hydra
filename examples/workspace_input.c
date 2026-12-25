@@ -41,6 +41,7 @@ bool demo_handle(struct demo *d, const struct kt_event *e) {
         return true;
     }
     if (e->type != KT_KEY) return true;
+    d->notice[0] = '\0';
     if (d->prefix) {
         d->prefix = false;
         if (kt_event_is(e, 'q', 0)) return false;

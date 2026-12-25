@@ -29,7 +29,8 @@ task collect build --id "$collection_task" --into "$fixture/collector" > "$fixtu
 collection_id="$(sed -n 's/.*"collection_id":"\([^"]*\)".*/\1/p' "$fixture/collected" | sed 's@\\/@/@g')"
 collection_path="$(sed -n 's/.*"path":"\([^"]*\)".*/\1/p' "$fixture/collected" | sed 's@\\/@/@g')"
 collection_ref="$(sed -n 's/.*"ref":"\([^"]*\)".*/\1/p' "$fixture/collected" | sed 's@\\/@/@g')"
-[ -n "$collection_id" ] && [ -n "$collection_ref" ]
+[ -n "$collection_id" ]
+[ -n "$collection_ref" ]
 printf collected-result > "$fixture/expected-result"
 cmp "$fixture/expected-result" "$collection_path/artifacts/result.txt"
 git -C "$fixture/collector" show "$collection_ref:result.txt" > "$fixture/collected-commit"

@@ -158,11 +158,14 @@ assert_success $? "a daily cadence maps to midnight"
 printf '%s' "$out" | grep -q '"execution_owner":"timer-process"'
 assert_success $? "a workflow schedule names the timer process as execution owner"
 
-# Slots follow the wall clock, and the checks below expect one 15-minute slot
-# throughout: with less than a minute left in it, start in the next one.
-left=$((900 - $(date +%s) % 900))
-if [ "$left" -lt 60 ]; then sleep "$left"; fi
+# Slots follow the wall clock, and each group of checks below expects one
+# 15-minute slot throughout: with less than a minute left, start in the next.
+settle_slot() {
+    left=$((900 - $(date +%s) % 900))
+    if [ "$left" -lt 60 ]; then sleep "$left"; fi
+}
 
+settle_slot
 echo "Testing dedup tokens..."
 out="$("$HYDRA_BIN" schedule run-now nightly --json)"
 assert_envelope "$out" "schedule run-now" true "run-now emits the JSON envelope"
@@ -183,6 +186,7 @@ assert_success $? "an explicit token fires once"
 "$HYDRA_BIN" schedule run-now nightly --token manual-1 --json | grep -q '"deduplicated":\["manual-1"\]'
 assert_success $? "an explicit token is deduplicated afterwards"
 assert_equal ww "$(cat "$base/fired")" "explicit tokens submit exactly once"
+settle_slot
 "$HYDRA_BIN" pool create inbox --max-outstanding 1 >/dev/null
 "$HYDRA_BIN" schedule add enqueue --every 1h --pool inbox --workflow "$base/quick.yml" >/dev/null
 i=1
@@ -208,6 +212,8 @@ assert_success $? "a pool-run firing executes the queued task"
 assert_success $? "the queued task ran through the pool worker"
 
 echo "Testing missed-run policies..."
+settle_slot
+"$HYDRA_BIN" schedule run-now nightly >/dev/null # the current slot, if a new one began
 interval=900
 now="$(date +%s)"
 current=$((now - now % interval))

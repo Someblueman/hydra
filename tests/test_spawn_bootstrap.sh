@@ -28,7 +28,8 @@ cleanup() {
     "$real_tmux" -L "$socket" kill-server 2>/dev/null || true
     rm -rf "$base"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 # Every tmux call is logged and served by an isolated server. With
 # BOOTSTRAP_FAKE_VERSION set, the wrapper reports that version and rejects

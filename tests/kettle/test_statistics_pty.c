@@ -495,7 +495,7 @@ int main(void) {
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_format(tui, sizeof(tui), "%s/hydra-tui", build);
     kt_format(fake, sizeof(fake), "%s/tests/fixtures/tui/fake-hydra.sh", root);
-    kt_format(evidence, sizeof(evidence), "%s/build/statistics-evidence", root);
+    kt_format(evidence, sizeof(evidence), "%s/statistics-evidence", build);
     kt_mkdir(evidence);
     kt_format(store, sizeof(store), "%s/store", evidence);
     kt_fixture_store(root, NULL, store, repo, sizeof(repo));

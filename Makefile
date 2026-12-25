@@ -391,7 +391,7 @@ package-tui: build-tui
 
 clean:
 	@echo "Cleaning temporary files..."
-	@find . -name "*~" -o -name "*.swp" -o -name ".*.swp" | xargs rm -f
+	@find . -path ./.git -prune -o \( -name '*~' -o -name '*.swp' \) -type f -exec rm -f {} +
 	@dir="$(abspath $(BUILD_DIR))"; \
 	case "$(CURDIR)/" in "$${dir%/}/"*) \
 		echo "Error: refusing to remove BUILD_DIR='$(BUILD_DIR)': it is or contains this checkout" >&2; exit 1 ;; \

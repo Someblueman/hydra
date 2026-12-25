@@ -6,7 +6,10 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 : "${BUILD_DIR:?BUILD_DIR is required (run through make test or make test-one)}"
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/hydra-attention-corpus.XXXXXX")
-trap 'rm -rf "$OUT"' EXIT HUP INT TERM
+trap 'rm -rf "$OUT"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
     python3 "$ROOT/scripts/attention_corpus.py" --root "$ROOT" --build "$BUILD_DIR" --out "$OUT/run"
