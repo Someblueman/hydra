@@ -195,7 +195,7 @@ static int remove_entry(const char *path, const struct stat *status, int type, s
 static void remove_tree(const char *relative) {
     char path[1024];
     snprintf(path, sizeof(path), "%s/%s", state_root, relative);
-    nftw(path, remove_entry, 16, FTW_DEPTH | FTW_PHYS);
+    check(nftw(path, remove_entry, 16, FTW_DEPTH | FTW_PHYS) == 0, "fixture files are removed");
 }
 
 static void snapshot_states(void) {
@@ -269,7 +269,7 @@ static void snapshot_states(void) {
         check(hydra_read_scalar(path, scalar, sizeof(scalar)) == 0 && strlen(scalar) == 14U, "scalar record that fills the buffer is read");
         check(hydra_read_scalar(state_root, scalar, sizeof(scalar)) != 0, "a directory is not a scalar record");
     }
-    remove_tree(".");
+    remove_tree("");
 }
 
 int main(void) {

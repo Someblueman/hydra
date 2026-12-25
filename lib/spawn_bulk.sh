@@ -1,6 +1,44 @@
 #!/bin/sh
 # Hydra bulk spawn operations
 
+# After a failed head: go on, or remove the heads created so far. No answer,
+# as at the end of input, means no.
+# Usage: spawn_bulk_continue <created-branches>
+spawn_bulk_continue() {
+    printf "Continue with remaining heads? [y/N] "
+    read -r response || response=""
+    case "$response" in
+        [yY][eE][sS]|[yY]) return 0 ;;
+    esac
+    echo "Rolling back created heads..."
+    for b in $1; do
+        echo "Removing $b..."
+        cmd_kill "$b" >/dev/null 2>&1 || true
+    done
+    return 1
+}
+
+# Report the counts of the calling loop. Fails when a head failed.
+spawn_bulk_finish() {
+    echo ""
+    echo "Bulk spawn complete:"
+    echo "  Succeeded: $succeeded"
+    echo "  Failed: $failed"
+
+    # Switch to first created session if in terminal
+    if [ -t 0 ] && [ -t 1 ] && [ "$succeeded" -gt 0 ]; then
+        first_branch="$(echo "$created_branches" | cut -d' ' -f1)"
+        first_session="$(get_session_for_branch "$first_branch" 2>/dev/null || true)"
+        if [ -n "$first_session" ]; then
+            echo ""
+            echo "Switching to first session '$first_session'..."
+            switch_to_session "$first_session"
+        fi
+    fi
+
+    [ "$failed" -eq 0 ]
+}
+
 # Spawn multiple sessions with same AI tool
 # Usage: spawn_bulk <base_branch> <count> <layout> [ai_tool] [group]
 spawn_bulk() {
@@ -13,7 +51,7 @@ spawn_bulk() {
     # Confirm if spawning many sessions
     if [ "$count" -gt 3 ]; then
         printf "Are you sure you want to spawn %d sessions? [y/N] " "$count"
-        read -r response
+        read -r response || response=""
         case "$response" in
             [yY][eE][sS]|[yY])
                 ;;
@@ -50,43 +88,14 @@ spawn_bulk() {
 
             # Ask whether to continue or rollback
             if [ "$i" -lt "$count" ]; then
-                printf "Continue with remaining heads? [y/N] "
-                read -r response
-                case "$response" in
-                    [yY][eE][sS]|[yY])
-                        ;;
-                    *)
-                        echo "Rolling back created heads..."
-                        for b in $created_branches; do
-                            echo "Removing $b..."
-                            cmd_kill "$b" >/dev/null 2>&1 || true
-                        done
-                        return 1
-                        ;;
-                esac
+                spawn_bulk_continue "$created_branches" || return 1
             fi
         fi
 
         i=$((i + 1))
     done
 
-    echo ""
-    echo "Bulk spawn complete:"
-    echo "  Succeeded: $succeeded"
-    echo "  Failed: $failed"
-
-    # Switch to first created session if in terminal
-    if [ -t 0 ] && [ -t 1 ] && [ "$succeeded" -gt 0 ]; then
-        first_branch="$(echo "$created_branches" | cut -d' ' -f1)"
-        first_session="$(get_session_for_branch "$first_branch" 2>/dev/null || true)"
-        if [ -n "$first_session" ]; then
-            echo ""
-            echo "Switching to first session '$first_session'..."
-            switch_to_session "$first_session"
-        fi
-    fi
-
-    return 0
+    spawn_bulk_finish
 }
 
 # Spawn sessions with mixed AI agents
@@ -150,7 +159,7 @@ spawn_bulk_mixed() {
     # Confirm if spawning many sessions
     if [ "$total_count" -gt 3 ]; then
         printf "Are you sure you want to spawn %d sessions? [y/N] " "$total_count"
-        read -r response
+        read -r response || response=""
         case "$response" in
             [yY][eE][sS]|[yY])
                 ;;
@@ -205,20 +214,7 @@ spawn_bulk_mixed() {
 
                 # Ask whether to continue or rollback
                 if [ "$session_num" -lt "$total_count" ]; then
-                    printf "Continue with remaining heads? [y/N] "
-                    read -r response
-                    case "$response" in
-                        [yY][eE][sS]|[yY])
-                            ;;
-                        *)
-                            echo "Rolling back created heads..."
-                            for b in $created_branches; do
-                                echo "Removing $b..."
-                                cmd_kill "$b" >/dev/null 2>&1 || true
-                            done
-                            return 1
-                            ;;
-                    esac
+                    spawn_bulk_continue "$created_branches" || return 1
                 fi
             fi
 
@@ -227,21 +223,5 @@ spawn_bulk_mixed() {
         done
     done
 
-    echo ""
-    echo "Bulk spawn complete:"
-    echo "  Succeeded: $succeeded"
-    echo "  Failed: $failed"
-
-    # Switch to first created session if in terminal
-    if [ -t 0 ] && [ -t 1 ] && [ "$succeeded" -gt 0 ]; then
-        first_branch="$(echo "$created_branches" | cut -d' ' -f1)"
-        first_session="$(get_session_for_branch "$first_branch" 2>/dev/null || true)"
-        if [ -n "$first_session" ]; then
-            echo ""
-            echo "Switching to first session '$first_session'..."
-            switch_to_session "$first_session"
-        fi
-    fi
-
-    return 0
+    spawn_bulk_finish
 }

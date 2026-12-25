@@ -22,6 +22,16 @@ static json_object *withdraw_refusal(const char *directory, json_object *state) 
     return f_error("fleet-task-withdraw", claimed ? "execution_owned" : "invalid_state",
                    "only an accepted task without a launch claim can be withdrawn; inspect its status without replaying work");
 }
+/* Also 0 for a withdrawal that stopped before its state update, which the
+ * caller then completes. */
+static int record_withdrawal(const char *directory, json_object *withdrawal) {
+    json_object *record; int status;
+    if (!task_write_json(directory, "withdrawal.json", withdrawal, false)) return 0;
+    record = task_read_record(directory, "withdrawal.json");
+    status = f_number_is(record, "schema_version", 1) ? 0 : -1;
+    json_object_put(record);
+    return status;
+}
 /* Withdrawal shares the launch owner lock, so a start that already holds the
  * lock wins and a withdrawn record can never be launched afterwards. The
  * admission slot is never requested before launch, so nothing is released. */
@@ -47,7 +57,7 @@ json_object *task_withdraw(const char *id) {
         json_object_object_add(withdrawal, "assignment_generation", json_object_new_int(json_object_is_type(f_field(accepted, "assignment_generation"), json_type_int) ? json_object_get_int(f_field(accepted, "assignment_generation")) : 1));
         json_object_put(accepted);
     }
-    if (task_write_json(directory, "withdrawal.json", withdrawal, false)) goto io;
+    if (record_withdrawal(directory, withdrawal)) goto io;
     f_string_add(state, "state", "withdrawn"); f_string_add(state, "failure", "withdrawn_by_submitter");
     if (task_write_json(directory, "state.json", state, true)) { result = f_error("fleet-task-withdraw", "outcome_unknown", "the withdrawal claim is durable but the state update could not be confirmed; inspect before transferring"); goto done; }
     result = task_status(id); goto done;

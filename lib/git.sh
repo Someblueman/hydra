@@ -232,7 +232,7 @@ check_worktree_removable() {
         if [ -z "${HYDRA_NONINTERACTIVE:-}" ] && [ -z "${CI:-}" ]; then
             echo "Warning: Worktree has untracked files" >&2
             printf "Continue anyway? [y/N] "
-            read -r response
+            read -r response || response=""
             case "$response" in
                 [yY][eE][sS]|[yY])
                     ;;

@@ -91,9 +91,8 @@ mismatch, an unmatched unknown count, a failed cleanup or an incomplete case, wh
 fails the Make target. `tests/test_attention_corpus.sh` runs it under `make test`.
 
 `python3 scripts/bench-attention.py --local-corpus --out DIR` calls the same
-function but exits 0 whenever the report is `complete`, even with false positives
-or missed signals in the totals it prints; use `make perf-attention`, or read the
-totals, when the score matters.
+function and exits 1 when the report is incomplete, names an error, or counts a
+false positive or a missed signal.
 
 ## Attention and review benchmark
 

@@ -121,6 +121,9 @@ static void keep_cursor_visible(struct kt_textinput *t) {
     if (room < 1) return;
     while (t->offset < t->cursor && columns(text, t->offset, t->cursor) > room)
         t->offset = following(text, t->length, t->offset);
+    /* After a deletion the text left of the window comes back into the room. */
+    while (t->offset && columns(text, previous(text, t->offset), t->length) <= room)
+        t->offset = previous(text, t->offset);
 }
 
 static enum kt_textinput_result changed(struct kt_textinput *t) {

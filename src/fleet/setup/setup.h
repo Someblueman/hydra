@@ -94,6 +94,8 @@ struct setup_ctx {
 int setup_private_read(const char *path, size_t limit, char **text);
 json_object *setup_state_open(struct setup_ctx *ctx, const char *name, const char *dest,
                               const char *ssh_config, unsigned flags);
+/* The setup of an enrolled alias; a new one is recorded as an upgrade of it. */
+json_object *setup_state_open_alias(struct setup_ctx *ctx, const struct f_remote *alias);
 void setup_state_close(struct setup_ctx *ctx);
 /* Records {status, detail, updated_at} for step and persists the whole state
  * (including ctx->remote) before returning. detail: takes ownership; NULL keeps
@@ -213,6 +215,8 @@ json_object *setup_step_trust_key(struct setup_ctx *ctx, const char *fingerprint
 extern const char *const setup_agent_search_dirs[];
 /* setup_agent_search_dirs as a caller-owned JSON array of strings. */
 json_object *setup_search_dirs_json(void);
+/* The executable of the known agent at index, or NULL past the last one. */
+const char *setup_agent_executable(size_t index);                                                /* agents.c */
 json_object *setup_step_preflight(struct setup_ctx *ctx);                                         /* preflight.c */
 json_object *setup_step_provision(struct setup_ctx *ctx, const char *binary, const char *approve); /* provision.c */
 json_object *setup_step_agents(struct setup_ctx *ctx, const char *record);                        /* agents.c */

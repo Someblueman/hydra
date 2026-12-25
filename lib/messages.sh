@@ -148,7 +148,8 @@ send_message() {
 # Options:
 #   --peek    Don't remove messages after reading
 #   --archive Move to archive instead of delete
-# Returns: Messages on stdout (format: "FROM sender: message"), 0 if any, 1 if none
+# Returns: Messages on stdout (format: "FROM sender: message"), 0 if any,
+# 1 on an error, 2 if none
 _message_write_receipt_locked() {
     _mwr_dir="$1"
     _mwr_id="$2"
@@ -196,7 +197,7 @@ recv_messages() {
     queue_dir="$msg_dir/queue"
 
     if [ ! -d "$queue_dir" ]; then
-        return 1  # No messages
+        return 2  # No messages
     fi
 
     # Check for messages - list files sorted by name (timestamp-based)
@@ -207,10 +208,11 @@ recv_messages() {
         [ -f "$msg_file" ] || continue
 
         msg_lock="$(get_message_lock "$branch")"
-        acquire_lock "$msg_lock" "message receive" || return 1
+        acquire_lock "$msg_lock" "message receive" || {
+            echo "Error: the messages of '$branch' are in use by another process; try again" >&2
+            return 1
+        }
         [ -f "$msg_file" ] || { release_lock "$msg_lock"; continue; }
-
-        msg_count=$((msg_count + 1))
 
         # Parse filename: timestamp_sender_hash
         filename="$(basename "$msg_file")"
@@ -225,12 +227,14 @@ recv_messages() {
         delivery="${delivery:-inbox}"
         current_instance="$(message_current_instance "$branch")"
         if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
+            if [ "$peek" -eq 1 ]; then release_lock "$msg_lock"; continue; fi
             _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || { release_lock "$msg_lock"; return 1; }
             mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "$msg_file"
             release_lock "$msg_lock"
             continue
         fi
 
+        msg_count=$((msg_count + 1))
         message="$(cat "$msg_file")"
         if [ -f "$meta_file" ]; then
             printf 'FROM %s [%s/%s]: %s\n' "$sender" "$msg_type" "$delivery" "$message"
@@ -252,7 +256,7 @@ recv_messages() {
     done
 
     if [ "$msg_count" -eq 0 ]; then
-        return 1
+        return 2
     fi
 
     return 0

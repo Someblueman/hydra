@@ -15,65 +15,54 @@ void canvas_text(struct kt_canvas *c, int x, int y, int width, struct kt_style t
 static const char *ellipsis(const struct app *app) { return app->ascii ? "..." : "\xe2\x80\xa6"; }
 static size_t ellipsis_columns(const struct app *app) { return app->ascii ? 3U : 1U; }
 
-/* Byte offset of the first column boundary at or before width scalars. */
-static size_t scalar_prefix(const char *text, size_t width) {
-    size_t i = 0U, seen = 0U;
-    while (text[i]) {
-        size_t next = i + 1U;
-        while (text[next] && ((unsigned char)text[next] & 0xC0U) == 0x80U) next++;
-        if (seen == width) return i;
-        seen++; i = next;
-    }
-    return i;
-}
+static size_t text_prefix(const char *text, size_t width) { return kt_text_fit(text, strlen(text), (int)width, NULL); }
 
-static size_t scalar_count(const char *text) {
-    size_t n = 0U;
-    for (; *text; text++) if (((unsigned char)*text & 0xC0U) != 0x80U) n++;
+size_t character_length(const char *text, size_t length) {
+    size_t n = length ? 1U : 0U;
+    while (n && n < length && ((unsigned char)text[n] & 0xC0U) == 0x80U) n++;
     return n;
 }
 
+size_t wrap_fit(const char *text, size_t length, size_t width) {
+    size_t fits = kt_text_fit(text, length, (int)width, NULL);
+    return fits ? fits : character_length(text, length);
+}
+
 size_t wrap_length(const char *text, int width) {
-    size_t i = 0, cut = 0, length = strlen(text);
-    int columns = 0;
-    while (i < length && columns < width) {
-        if (text[i] == ' ') cut = i;
-        i++;
-        while (i < length && ((unsigned char)text[i] & 0xc0) == 0x80) i++;
-        columns++;
-    }
-    if (i >= length) return length;
-    return cut > 0 ? cut : i;
+    size_t length = strlen(text), fits = wrap_fit(text, length, width > 0 ? (size_t)width : 0U), cut = fits;
+    if (fits >= length) return length;
+    while (cut > 0 && text[cut - 1] != ' ') cut--;
+    return cut > 1 ? cut - 1 : fits;
 }
 
 /* text within width columns: whole, or its start and an ellipsis. */
 void fit_text(const struct app *app, const char *text, size_t width, char *out, size_t size) {
-    size_t length = scalar_count(text), keep, dots = ellipsis_columns(app);
+    size_t length = (size_t)kt_text_width(text), keep, dots = ellipsis_columns(app);
     if (length <= width) { snprintf(out, size, "%s", text); return; }
-    if (width <= dots) { keep = scalar_prefix(text, width); snprintf(out, size, "%.*s", (int)keep, text); return; }
-    keep = scalar_prefix(text, width - dots);
+    if (width <= dots) { keep = text_prefix(text, width); snprintf(out, size, "%.*s", (int)keep, text); return; }
+    keep = text_prefix(text, width - dots);
     snprintf(out, size, "%.*s%s", (int)keep, text, ellipsis(app));
 }
 
 /* A path or URL within width columns: its first segment and the end of the
  * path stay readable, the middle is elided. */
 void fit_path(const struct app *app, const char *path, size_t width, char *out, size_t size) {
-    size_t length = scalar_count(path), head, tail_from, dots = ellipsis_columns(app);
+    size_t length = (size_t)kt_text_width(path), head, tail_from, dots = ellipsis_columns(app);
     if (length <= width) { snprintf(out, size, "%s", path); return; }
     if (width < 8U + dots) { fit_text(app, path, width, out, size); return; }
-    head = scalar_prefix(path, width / 3U);
-    tail_from = scalar_prefix(path, length - (width - width / 3U - dots));
+    head = text_prefix(path, width / 3U);
+    tail_from = text_prefix(path, length - (width - width / 3U - dots));
+    /* A wide character on the cut goes whole, so the tail fits. */
+    while ((size_t)kt_text_width(path + tail_from) > width - width / 3U - dots)
+        tail_from += character_length(path + tail_from, strlen(path + tail_from));
     snprintf(out, size, "%.*s%s%s", (int)head, path, ellipsis(app), path + tail_from);
 }
 
-/* Bytes of text that fit width columns, broken at a space when one is near. */
-static size_t wrap_chunk(const char *text, size_t length, size_t width) {
-    size_t cut;
-    if (length <= width) return length;
-    for (cut = width; cut > width / 2U && cut < length; cut--) if (text[cut] == ' ') return cut;
-    cut = width < length ? width : length;
-    while (cut > 1U && ((unsigned char)text[cut] & 0xC0U) == 0x80U) cut--;
-    return cut;
+size_t wrap_chunk(const char *text, size_t length, size_t width) {
+    size_t fits = wrap_fit(text, length, width), cut;
+    if (fits >= length) return length;
+    for (cut = fits; cut > fits / 2U; cut--) if (text[cut] == ' ') return cut;
+    return fits;
 }
 
 /* "Label       text" with the text wrapped under itself; the label column

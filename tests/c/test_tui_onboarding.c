@@ -341,6 +341,64 @@ static void key_cases(struct app *app) {
     check(!s->open, "Esc on the list closes the view");
 }
 
+/* Fields take whole characters, and a paste of any length up to the field's. */
+static void field_cases(struct app *app) {
+    struct native_onboarding *s = app->onboarding;
+    char paste[101], frame[65536];
+    struct onb_field *f = &s->select_fields[0];
+    memset(paste, 'p', 100); paste[100] = '\0';
+    s->open = true; s->screen = ONB_SCREEN_SELECT; s->focus = 0; f->text[0] = '\0'; f->cursor = 0;
+    input_paste(app, paste, 100, false);
+    check(!strcmp(f->text, paste) && f->cursor == 100, "a paste longer than one event fills the field whole");
+    f->text[0] = '\0'; f->cursor = 0;
+    press(app, "a\xc3\xa9" "b\033[D\033[D");
+    check(f->cursor == 1, "Left steps over a whole character");
+    press(app, "\033[C\177");
+    check(!strcmp(f->text, "ab") && f->cursor == 1, "Backspace removes a whole character");
+    f->text[0] = '\0'; f->cursor = 0;
+    s->directory_known = false; s->screen = ONB_SCREEN_REVIEW; s->focus = 0;
+    copy_text(s->review_fields[ONB_REVIEW_PROJECT].text, sizeof(s->review_fields[0].text), "/srv/project");
+    press(app, "\r\r\r\r\r");
+    check(s->screen == ONB_SCREEN_REVIEW && !s->job.active && strstr(s->problem, "directory"), "a review without the onboarding directory runs nothing");
+    s->directory_known = true;
+    check(load(s->model, "review-one.json"), "review fixture loads");
+    s->model->intent.path[0] = '\0'; s->screen = ONB_SCREEN_INTENT; s->scroll = 0;
+    check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "Intent file"), "an empty value keeps its label");
+}
+
+/* The newest export cannot be read: R says so and does not claim success. */
+static void unreadable_export(struct app *app) {
+    struct native_onboarding *s = app->onboarding;
+    char directory[] = "/tmp/hydra-onboarding-XXXXXX", path[ONB_PATH];
+    FILE *out;
+    check(mkdtemp(directory) != NULL, "a directory for the export");
+    snprintf(path, sizeof(path), "%s/qualification-1.json", directory);
+    out = fopen(path, "w");
+    if (out) { fputs("{\"schema_version\":", out); fclose(out); }
+    copy_text(s->directory, sizeof(s->directory), directory);
+    s->directory_known = true; s->screen = ONB_SCREEN_LIST; s->notice[0] = '\0';
+    press(app, "R");
+    check(strstr(s->notice, "could not be read") && !strstr(s->notice, "Reloaded"), "R says that the newest export could not be read");
+    (void)remove(path); (void)remove(directory);
+}
+
+/* A command that ends while the view is closed leaves its screen and notice
+ * for the next O. */
+static void background_result(struct app *app) {
+    static const struct timespec pause = {0, 10000000L};
+    struct native_onboarding *s = app->onboarding;
+    char *argv[] = {(char *)"false", NULL};
+    int tries;
+    check(setup_capture_start(&s->job, argv, 10000L), "a command starts");
+    s->job_kind = ONB_JOB_STATUS; s->screen = ONB_SCREEN_RUNNING; s->back = ONB_SCREEN_LIST; s->open = false;
+    for (tries = 0; s->job.active && tries < 500; tries++) { native_onboarding_tick(app); (void)nanosleep(&pause, NULL); }
+    native_onboarding_open(app);
+    check(s->open && s->screen == ONB_SCREEN_ERROR && !strcmp(s->model->last.code, "no_result"), "opening again shows how a background command ended");
+    native_onboarding_back(app); native_onboarding_back(app);
+    native_onboarding_open(app);
+    check(s->screen == ONB_SCREEN_LIST, "it is shown once");
+}
+
 int main(int argc, char **argv) {
     struct app *app = calloc(1, sizeof(*app));
     struct onb_model *m = calloc(1, sizeof(*m));
@@ -357,6 +415,9 @@ int main(int argc, char **argv) {
     hundred_case(app, 80, 24);
     hundred_case(app, 140, 40);
     key_cases(app);
+    field_cases(app);
+    unreadable_export(app);
+    background_result(app);
     native_onboarding_destroy(app);
     frame_free(app); transcript_free(app->transcript);
     free(app); free(m);

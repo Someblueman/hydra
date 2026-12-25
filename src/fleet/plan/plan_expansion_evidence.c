@@ -1,6 +1,7 @@
 #include "fleet/plan/plan_expansion.h"
 #include "fleet/task/task.h"
 #include "fleet/support/files.h"
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -117,9 +118,7 @@ static char *step_state(const char *run, const char *step) {
 }
 /* Bounded UTF-8 text of the sealed artifact, or NULL when it cannot travel as a bundle input. */
 static json_object *sealed_text(const char *path) {
-    char *bytes = f_read(path, PLAN_ASSET_LIMIT); json_object *text = NULL;
-    if (bytes && plan_utf8(bytes, strlen(bytes))) text = json_object_new_string(bytes);
-    free(bytes); return text;
+    return plan_text_file(open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
 }
 /* Worst status wins: unknown over fail over invalid over pass. */
 static const char *worse(const char *a, const char *b) {

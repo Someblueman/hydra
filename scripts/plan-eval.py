@@ -91,12 +91,14 @@ def scheduling_phase(hydra, example_binary: Path, execute):
     if not execute:
         return out
     observed, records = {}, {}
-    for name in ("serial", "forkjoin"):
-        run_id, seconds, succeeded, _ = hydra.run(f, compiled[name], digests[name], 0, f"run-{name}")
-        verified, _ = hydra.result(f, run_id, f"result-{name}")
-        records[name] = {**hy.run_record(hydra.run_dir(f, run_id), PATTERN_STEPS), "run_id": run_id, "verified_outcome": verified, "wall_seconds": round(seconds, 3)}
-        observed[name] = hydra.observed(f, run_id, f"observed-{name}")
-    hydra.kill(f, [f"{p}-{s}" for p in ("serial", "forkjoin") for s in ("a", "b", "compose", "check")])
+    try:
+        for name in ("serial", "forkjoin"):
+            run_id, seconds, succeeded, _ = hydra.run(f, compiled[name], digests[name], 0, f"run-{name}")
+            verified, _ = hydra.result(f, run_id, f"result-{name}")
+            records[name] = {**hy.run_record(hydra.run_dir(f, run_id), PATTERN_STEPS), "run_id": run_id, "verified_outcome": verified, "wall_seconds": round(seconds, 3)}
+            observed[name] = hydra.observed(f, run_id, f"observed-{name}")
+    finally:
+        hydra.kill(f, [f"{p}-{s}" for p in ("serial", "forkjoin") for s in ("a", "b", "compose", "check")])
     estimates = f.base / "observed.json"
     estimates.write_text(json.dumps(hy.merge_estimates(observed["serial"], observed["forkjoin"])) + "\n")
     measured = hydra.evaluate(f, compiled["serial"], compiled["forkjoin"], estimates, "evaluate-observed")["scheduling"]
@@ -123,7 +125,8 @@ def summary(report):
     v = report["validation"]
     lines.append(f"  validation: {v['incorrect_rejected']}/{v['incorrect_total']} corruptions rejected, {v['false_acceptances']} false acceptances, {v['false_rejections']} false rejections")
     s = report["scheduling"]
-    lines.append(f"  scheduling: depth serial {s['structural']['scheduling']['left']['depth_nodes']} vs forkjoin {s['structural']['scheduling']['right']['depth_nodes']}; executed: {'yes' if s['executed'] else 'no'}; calibration: {s['calibration'].get('status')}")
+    if s["structural"] is not None:
+        lines.append(f"  scheduling: depth serial {s['structural']['scheduling']['left']['depth_nodes']} vs forkjoin {s['structural']['scheduling']['right']['depth_nodes']}; executed: {'yes' if s['executed'] else 'no'}; calibration: {s['calibration'].get('status')}")
     for failure in report["failures"]:
         lines.append(f"  FAILURE: {failure}")
     return "\n".join(lines)

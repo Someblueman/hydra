@@ -98,6 +98,7 @@ static void home_start(struct app *app, struct native_onboarding *s) {
 /* The newest export and intent of the directory; the intent's progress is
  * read through `enroll status`, never from the private enrollment state. */
 static void load_records(struct app *app, struct native_onboarding *s) {
+    char unread[sizeof(s->notice)] = "";
     unsigned export_n = highest(s->directory, "qualification"), intent_n = highest(s->directory, "intent");
     s->loaded = true;
     s->model->candidate_count = s->model->source_count = s->model->record_count = 0;
@@ -107,10 +108,12 @@ static void load_records(struct app *app, struct native_onboarding *s) {
         char path[ONB_PATH];
         numbered(s, "qualification", export_n, path, sizeof(path));
         if (!onb_parse_file(s->model, path) && s->model->candidate_count) copy_text(s->model->export_path, sizeof(s->model->export_path), path);
-        else snprintf(s->notice, sizeof(s->notice), "The newest export %.150s could not be read", path);
+        else snprintf(unread, sizeof(unread), "The newest export %.150s could not be read", path);
     }
     s->intent_path[0] = '\0';
     if (intent_n) { numbered(s, "intent", intent_n, s->intent_path, sizeof(s->intent_path)); status_start(app, s); }
+    /* Said last: a command that starts clears the notice. */
+    if (unread[0]) copy_text(s->notice, sizeof(s->notice), unread);
 }
 
 /* ---- Results ---- */
@@ -223,7 +226,9 @@ static void job_finish(struct app *app, struct native_onboarding *s) {
 void native_onboarding_tick(struct app *app) {
     struct native_onboarding *s = app->onboarding;
     if (!s) return;
-    if (s->job.active && setup_capture_step(&s->job)) job_finish(app, s);
+    if (!s->job.active || !setup_capture_step(&s->job)) return;
+    job_finish(app, s);
+    s->unseen = !s->open;
 }
 
 /* ---- Entry points ---- */
@@ -231,7 +236,9 @@ void native_onboarding_tick(struct app *app) {
 void native_onboarding_open(struct app *app) {
     struct native_onboarding *s = native_onboarding_state(app);
     if (!s) { copy_text(app->notice, sizeof(app->notice), "Onboarding is unavailable: out of memory"); return; }
-    s->open = true; s->notice[0] = '\0';
+    s->open = true;
+    if (s->unseen && !s->job.active) { s->unseen = false; return; }
+    s->unseen = false; s->notice[0] = '\0';
     if (s->job.active) { s->screen = ONB_SCREEN_RUNNING; return; }
     s->screen = ONB_SCREEN_LIST;
     if (!s->directory_known) home_start(app, s);
@@ -333,6 +340,7 @@ static void submit_review(struct app *app, struct native_onboarding *s) {
         else if ((problem = onb_path_problem(r.prefix, true))) s->focus = ONB_REVIEW_PREFIX;
         if (problem) { copy_text(s->problem, sizeof(s->problem), problem); return; }
     }
+    if (!s->directory_known) { copy_text(s->problem, sizeof(s->problem), "The onboarding directory is not known yet"); return; }
     numbered(s, "intent", highest(s->directory, "intent") + 1, path, sizeof(path));
     if (!onb_review_argv(&s->argv, s->model->export_path, s->candidate, &r, path)) { copy_text(s->problem, sizeof(s->problem), "The review could not be composed; check the alias and paths"); return; }
     s->problem[0] = '\0';
@@ -395,8 +403,9 @@ static void show_intent(struct native_onboarding *s) {
 
 static void reload(struct app *app, struct native_onboarding *s) {
     if (!s->directory_known) return;
+    s->notice[0] = '\0';
     load_records(app, s);
-    notice(s, "Reloaded the recorded export and enrollment status");
+    if (!s->notice[0]) notice(s, "Reloaded the recorded export and enrollment status");
 }
 
 /* The filters cycle or are typed; each starts the list from its first row. */
@@ -551,10 +560,13 @@ bool native_onboarding_perform(struct app *app, enum key_action action) {
     return true;
 }
 
-/* While a form is shown its focused field takes text, pastes included;
+void native_onboarding_paste(struct app *app, const char *bytes, size_t length) {
+    if (text_screen(app->onboarding)) onb_form_insert(app->onboarding, bytes, length);
+}
+
+/* While a form is shown its focused field takes text;
  * Escape and the keys that are not text go to the binding table. */
 bool native_onboarding_text(struct app *app, const struct kt_event *e) {
     struct native_onboarding *s = app->onboarding;
-    if (e->type == KT_PASTE) { if (text_screen(s)) onb_form_insert(s, e); return true; }
     return text_screen(s) && e->key != KT_KEY_ESCAPE && onb_form_key(s, e);
 }

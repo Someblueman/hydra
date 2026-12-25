@@ -166,9 +166,8 @@ void kt_ui_selection(struct kt_canvas *canvas, struct kt_rect row, bool focused,
 struct marked { char text[768]; struct kt_span spans[2 * KT_FUZZY_POSITIONS + 2]; size_t count, used; };
 
 static void marked_run(struct marked *m, const char *text, size_t length, struct kt_style style) {
-    if (!length || m->count >= sizeof(m->spans) / sizeof(m->spans[0])) return;
+    if (!length || m->count >= sizeof(m->spans) / sizeof(m->spans[0]) || m->used + 1 >= sizeof(m->text)) return;
     if (m->used + length + 1 > sizeof(m->text)) length = sizeof(m->text) - m->used - 1;
-    if (!length) return;
     memcpy(m->text + m->used, text, length);
     m->text[m->used + length] = '\0';
     m->spans[m->count].text = m->text + m->used;

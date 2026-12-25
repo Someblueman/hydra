@@ -59,12 +59,23 @@ static void clusters(void) {
     kt_term_reset(&t);
 }
 
+static void insertion(void) {
+    /* Insert mode: a wide character moves whole, and erased cells keep the
+     * pen's background but none of its attributes. */
+    feed("\xe7\x95\x8cz\033[1;1H\033[4hA");
+    assert(at(0,0) == 'A' && primary[1].width == 2 && at(1,0) == 0x754c && primary[2].width == 0 && at(3,0) == 'z');
+    feed("\033[4l\033[1;1H\033[4;48;2;1;2;3m\033[2K");
+    assert(at(0,0) == ' ' && primary[0].background == KT_RGB(1, 2, 3) && !primary[0].attributes);
+    kt_term_reset(&t);
+}
+
 int main(void) {
     size_t split, i;
     const char *stream = "\033[2J\033[2;3Hcaf\xc3\xa9\xe7\x95\x8c\033[31m!\033[0m\r\nnext\033(0lqk\033(B\033)0\016x\017\033[?1049hALT\033[?1049l\033[6n";
     assert(kt_term_init(&t, primary, alternate, 20, 8, history, 4, 10, 4));
     graphics();
     clusters();
+    insertion();
     feed("0123456789");
     assert(t.primary.wrap_pending && t.primary.x == 9);
     feed("X"); assert(at(0,1) == 'X');

@@ -56,6 +56,13 @@ static void objective_slug(const char *text, char out[65]) {
     else if (!is_letter(out[0])) { char copy[65]; (void)f_copy(copy, sizeof(copy), out); (void)f_format(out, 65, "plan-%.59s", copy); }
 }
 
+/* ID-work, with a long ID cut where the result is still a plan ID. */
+static void default_worker(struct simple *s) {
+    size_t length = strlen(s->id) < 59 ? strlen(s->id) : 59;
+    if (length == 59 && !is_alnum(s->id[58])) length--;
+    (void)snprintf(s->worker, sizeof(s->worker), "%.*s-work", (int)length, s->id);
+}
+
 static bool simple_header(struct simple *s) {
     const char *const keys[] = {"plan", "id", "objective", "worker", "context", "questions", "steps", "done_when", NULL};
     json_object *draft = s->draft;
@@ -69,7 +76,7 @@ static bool simple_header(struct simple *s) {
     if (f_field(draft, "id")) (void)f_copy(s->id, sizeof(s->id), f_string(draft, "id"));
     else objective_slug(f_string(draft, "objective"), s->id);
     if (f_field(draft, "worker")) (void)f_copy(s->worker, sizeof(s->worker), f_string(draft, "worker"));
-    else (void)snprintf(s->worker, sizeof(s->worker), "%.59s-work", s->id);
+    else default_worker(s);
     s->steps = f_field(draft, "steps"); s->done = f_field(draft, "done_when");
     if (!plan_list(s->steps, 1, PLAN_STEPS - 1)) { plan_error(s->errors, "steps", "invalid_steps", "expected 1 to 63 steps"); return false; }
     s->count = json_object_array_length(s->steps);
@@ -81,7 +88,8 @@ static void policy_profile(struct simple *s) {
     json_object *tools = f_field(f_field(s->policy, "envelope"), "tools");
     size_t found = 0;
     if (!s->policy) { (void)f_copy(s->profile, sizeof(s->profile), "agent"); return; }
-    for (size_t i = 0; i < json_object_array_length(tools); i++) {
+    /* Validation reports a policy without a tools list. */
+    for (size_t i = 0; json_object_is_type(tools, json_type_array) && i < json_object_array_length(tools); i++) {
         const char *tool = f_text(json_object_array_get_idx(tools, i));
         if (tool && !strncmp(tool, "profile:", 8) && plan_id(tool + 8) && found++ == 0) (void)f_copy(s->profile, sizeof(s->profile), tool + 8);
     }
@@ -93,15 +101,20 @@ static int earlier_step(struct simple *s, size_t before, const char *id) {
         if (!strcmp(f_string(json_object_array_get_idx(s->steps, j), "id"), id)) return (int)j;
     return -1;
 }
-static bool step_needs(struct simple *s, size_t i, const char *path) {
-    json_object *needs = f_field(json_object_array_get_idx(s->steps, i), "needs");
-    if (!needs) { if (i) s->reach[i][i - 1] = true; return true; }
+static bool named_needs(struct simple *s, size_t i, json_object *needs, const char *path) {
     if (!plan_list(needs, 0, PLAN_STEPS)) { plan_error(s->errors, path, "invalid_step", "needs must list the IDs of earlier steps"); return false; }
     for (size_t k = 0; k < json_object_array_length(needs); k++) {
         int j = earlier_step(s, i, f_text(json_object_array_get_idx(needs, k)));
         if (j < 0) { plan_error(s->errors, path, "missing_dependency", "needs may only name steps listed earlier in steps"); return false; }
         s->reach[i][j] = true;
     }
+    return true;
+}
+/* A step without needs follows the step before it, and so all that one needs. */
+static bool step_needs(struct simple *s, size_t i, const char *path) {
+    json_object *needs = f_field(json_object_array_get_idx(s->steps, i), "needs");
+    if (needs && !named_needs(s, i, needs, path)) return false;
+    if (!needs && i) s->reach[i][i - 1] = true;
     for (size_t j = 0; j < i; j++)
         if (s->reach[i][j]) for (size_t k = 0; k < j; k++) s->reach[i][k] = s->reach[i][k] || s->reach[j][k];
     return true;

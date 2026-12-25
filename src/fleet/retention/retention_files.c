@@ -36,20 +36,21 @@ int rt_parent(int root, const char *relative, char name[256]) {
     return fd;
 }
 int rt_hash_at(int directory, const char *name, char digest[65]) {
-    struct stat st; char *bytes = NULL; size_t used = 0; int fd = -1, status = -1;
+    struct stat st; struct f_sha256 sum; char bytes[65536]; off_t used = 0; ssize_t n = 1; int fd = -1, status = -1;
     fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > RT_BYTES) goto done;
-    bytes = malloc((size_t)st.st_size + 1); if (!bytes) goto done;
-    while (used < (size_t)st.st_size) {
-        ssize_t n = read(fd, bytes + used, (size_t)st.st_size - used);
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode)) goto done;
+    f_sha256_init(&sum);
+    while (n) {
+        n = read(fd, bytes, sizeof(bytes));
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) goto done;
-        used += (size_t)n;
+        if (n < 0) goto done;
+        f_sha256_update(&sum, bytes, (size_t)n); used += n;
     }
-    f_sha256_text(bytes, used, digest); status = 0;
+    if (used != st.st_size) goto done;
+    f_sha256_final(&sum, digest); status = 0;
 done:
     if (fd >= 0) close(fd);
-    free(bytes); return status;
+    return status;
 }
 static void references(json_object *value, json_object *refs, unsigned depth);
 static void reference_object(json_object *value, json_object *refs, unsigned depth) {

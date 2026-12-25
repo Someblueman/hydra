@@ -75,7 +75,8 @@ cmd_doctor() {
                 shift
                 ;;
             *)
-                shift
+                cli_error doctor invalid_input "Unknown option '$1'" "use --fix or --fix-permissions"
+                return 1
                 ;;
         esac
     done
@@ -204,6 +205,10 @@ cmd_doctor() {
             fi
         fi
     done
+    # Pi is no built-in profile, so it is looked up by its executable.
+    if agent_location_resolve pi >/dev/null 2>&1; then
+        _detected="${_detected:+$_detected, }pi"
+    fi
     if [ -n "$_detected" ]; then
         print_success "Detected: $_detected"
     else
@@ -215,6 +220,9 @@ cmd_doctor() {
     start_time=$(date +%s%N 2>/dev/null || date +%s)
     "$0" version >/dev/null 2>&1
     end_time=$(date +%s%N 2>/dev/null || date +%s)
+
+    # A date without %N prints it literally, as a suffix that is not a digit.
+    case "$start_time$end_time" in *[!0-9]*) start_time=0 ;; esac
 
     if [ ${#start_time} -gt 10 ]; then
         elapsed=$(( (end_time - start_time) / 1000000 ))
@@ -309,7 +317,8 @@ cmd_cleanup() {
                 shift
                 ;;
             *)
-                shift
+                cli_error cleanup invalid_input "Unknown option '$1'" "use --auto or --include-dirty; hydra gc --dry-run previews worktree removal"
+                return 1
                 ;;
         esac
     done
@@ -377,13 +386,12 @@ cleanup_orphan_worktrees() {
         return 0
     fi
     printf "\nRemove %s leftover worktree(s)? Branches are kept. [y/N] " "$_cow_removable"
-    read -r _cow_response
+    read -r _cow_response || _cow_response=""
     case "$_cow_response" in
         [yY][eE][sS]|[yY]) ;;
         *) echo "Skipped leftover worktree cleanup"; return 0 ;;
     esac
-    _cow_result="$(worktree_gc_orphaned_rows 1 "$2")"
-    _cow_status=$?
+    if _cow_result="$(worktree_gc_orphaned_rows 1 "$2")"; then _cow_status=0; else _cow_status=$?; fi
     printf '%s\n' "$_cow_result" | sed '/^$/d; s/^/  /'
     CLEANUP_ORPHANS_REMOVED="$(printf '%s\n' "$_cow_result" | grep -c '^removed-orphan' || true)"
     if [ "$_cow_status" -eq 0 ]; then

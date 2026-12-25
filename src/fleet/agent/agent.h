@@ -8,6 +8,7 @@ struct f_capture;
 #define AGENT_ARGS 128U
 #define AGENT_PROMPT_LIMIT 65536U
 #define AGENT_EVENT_LIMIT 32768U
+#define AGENT_EVENTS 1024U
 #define AGENT_OUTPUT_LIMIT (1024U * 1024U)
 #define AGENT_DIAGNOSTIC_LIMIT 4096U
 /* All returned JSON objects are owned by the caller. */
@@ -56,7 +57,7 @@ struct agent_stream {
     char session[129];
     char *answer;
     size_t consumed, received, line_start;
-    bool malformed, stale, failed, permission, session_seen;
+    bool malformed, stale, failed, permission, session_seen, events_truncated;
     json_object *events, *usage;
     /* A model or effort the provider itself reported in its event stream. */
     char observed_model[97], observed_effort[33];
@@ -78,6 +79,9 @@ void agent_observe_final(struct agent_stream *stream);
 bool agent_stop(void *context);
 /* Caller-owned provider configuration record, or NULL; see agent_config.c. */
 json_object *agent_configuration(json_object *profile, json_object *args);
+/* The "model" or "reasoning_effort" of an agent receipt: what the provider
+ * reported, or else what was configured; NULL when neither is recorded. */
+const char *agent_receipt_setting(json_object *receipt, const char *configured);
 /* Read-only views: one receipt summary row, and readable provider events. */
 json_object *agent_view_cli(int argc, char **argv);
 int agent_retain(const char *head, const char *run, const struct f_capture *capture);

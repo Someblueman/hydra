@@ -9,7 +9,10 @@ home="$base/hydra"
 fake="$base/bin"
 tmux_log="$base/tmux.log"
 mkdir -p "$repo" "$fake"
-trap 'rm -rf "$base"' EXIT INT TERM
+trap 'rm -rf "$base"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 git -C "$repo" init -q
 git -C "$repo" config user.email test@example.invalid
@@ -40,25 +43,27 @@ tests=0
 fail=0
 check() {
     tests=$((tests + 1))
-    if "$@"; then printf '[PASS] %s\n' "$*"; else printf '[FAIL] %s\n' "$*"; fail=$((fail + 1)); fi
+    if check_output="$("$@" 2>&1)"; then printf '[PASS] %s\n' "$*"; return; fi
+    printf '[FAIL] %s\n%s\n' "$*" "$check_output"
+    fail=$((fail + 1))
 }
 
-check "$root/bin/hydra" init --no-agent --trust >/dev/null 2>&1
-check "$root/bin/hydra" spawn --headless --no-agent headless-check >/dev/null 2>&1
+check "$root/bin/hydra" init --no-agent --trust
+check "$root/bin/hydra" spawn --headless --no-agent headless-check
 
 project="$(sed -n '1p' .git/hydra/project-id)"
 head_dir="$(find "$home/state/v2/projects/$project/heads" -type d -name 'head_*' | sed -n '1p')"
 check test "$(sed -n '1p' "$head_dir/terminal-mode")" = headless
 check test "$(sed -n '1p' "$head_dir/session")" = -
 check test "$(sed -n '1p' "$head_dir/desired-state")" = headless
-check "$root/bin/hydra" state verify >/dev/null 2>&1
-check "$root/bin/hydra" list --json >/dev/null 2>&1
+check "$root/bin/hydra" state verify
+check "$root/bin/hydra" list --json
 "$root/bin/hydra" list > "$base/list.txt"
 check grep -Eq 'headless-check[[:space:]]+none[[:space:]]+idle[[:space:]]' "$base/list.txt"
-check "$root/bin/hydra" status --json >/dev/null 2>&1
+check "$root/bin/hydra" status --json
 
 wt="$(sed -n '1p' "$head_dir/worktree")"
-check "$root/bin/hydra" exec --branch headless-check -- sh -c 'printf artifact > result.txt' >/dev/null 2>&1
+check "$root/bin/hydra" exec --branch headless-check -- sh -c 'printf artifact > result.txt'
 check test -s "$wt/result.txt"
 
 # A declared adapter uses the same terminal-free head and must not fall back
@@ -77,15 +82,15 @@ chmod +x "$provider"
 cat > "$base/profile.json" <<EOF
 {"schema_version":1,"executable":"$provider","argv":[{"input":"prompt"}],"prompt":"argument","session":"none","adapter":"canonical-jsonl","probe_argv":["--help"],"probe_tokens":["adapter-fixture"]}
 EOF
-check "$root/bin/hydra" agent import adapter-fixture "$base/profile.json" >/dev/null 2>&1
+check "$root/bin/hydra" agent import adapter-fixture "$base/profile.json"
 printf adapter-prompt > "$base/prompt"
 check "$root/bin/hydra" exec --branch headless-check --profile adapter-fixture \
     --prompt-file "$base/prompt" --require prompt,observations --result-file adapter.txt \
-    --exit-code --json >/dev/null 2>&1
+    --exit-code --json
 check test "$(cat "$wt/adapter.txt" 2>/dev/null || true)" = 'adapter artifact'
 # The control centre's read of the head snapshot starts no tmux either.
-check "$tui" --hydra "$root/bin/hydra" --data >/dev/null 2>&1
-check "$root/bin/hydra" kill --force headless-check >/dev/null 2>&1
+check "$tui" --hydra "$root/bin/hydra" --data
+check "$root/bin/hydra" kill --force headless-check
 check test "$(sed -n '1p' "$head_dir/desired-state")" = stopped
 check test ! -d "$wt"
 check test ! -s "$tmux_log"

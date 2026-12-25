@@ -148,6 +148,7 @@ static void refresh_all(struct app *app) {
     size_t source;
     for (source = 0; source < OBSERVE_SOURCES; source++)
         if (source != OBSERVE_STATISTICS && source != OBSERVE_ATTENTION) native_observations_request(app, source);
+    remote_retry(app, NULL);
     if (app->view == 9) native_attention_tick(app, true);
     if (app->view == 8) statistics_request(app);
     copy_text(app->notice, sizeof(app->notice), "Reading everything again");

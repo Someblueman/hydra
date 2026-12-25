@@ -406,7 +406,13 @@ def main() -> int:
     print(f"visual lint: {result['screens']} screens, {len(result['findings'])} findings, {result['known']} known, "
           f"{result['new']} new, {len(result['resolved'])} known row(s) resolved, "
           f"{len(result['not_captured'])} not captured")
-    return 1 if result["new"] else 0
+    # A screen that was not captured was not checked either.
+    failed = json.loads((output / "manifest.json").read_text()).get("failures", [])
+    for failure in failed:
+        print(f"[FAIL] not captured: {failure}")
+    if not result["screens"]:
+        print("[FAIL] the manifest lists no captures")
+    return 1 if result["new"] or failed or not result["screens"] else 0
 
 
 if __name__ == "__main__":

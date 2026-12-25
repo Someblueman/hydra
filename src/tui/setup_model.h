@@ -46,6 +46,7 @@ struct setup_envelope {
     char plan_kind[32], plan_sha256[72], fingerprint[160];
     struct setup_row plan[SETUP_ROW_MAX];
     size_t plan_count;
+    bool plan_cut; /* a value or a row of the plan does not fit; it cannot be approved from here */
     struct setup_requirement requirements[SETUP_REQUIREMENT_MAX];
     size_t requirement_count;
     struct setup_agent agents[SETUP_AGENT_MAX];

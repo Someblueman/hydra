@@ -113,6 +113,7 @@ cmd_recv() {
                 delivery="${delivery:-inbox}"
                 current_instance="$(message_current_instance "$branch")"
                 if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
+                    if [ "$peek" -eq 1 ]; then release_lock "$msg_lock"; continue; fi
                     _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || { release_lock "$msg_lock"; return 1; }
                     mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "$msg_file"
                     release_lock "$msg_lock"
@@ -150,10 +151,12 @@ cmd_recv() {
         recv_opts=""
         [ "$peek" -eq 1 ] && recv_opts="--peek"
 
-        if recv_messages "$branch" $recv_opts; then
-            : # Messages printed by recv_messages
-        else
-            echo "No messages"
-        fi
+        _cr_status=0
+        recv_messages "$branch" $recv_opts || _cr_status=$?
+        case "$_cr_status" in
+            0) ;; # Messages printed by recv_messages
+            2) echo "No messages" ;;
+            *) echo "Error: the messages of '$branch' could not all be received" >&2; return 1 ;;
+        esac
     fi
 }

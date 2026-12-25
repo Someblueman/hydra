@@ -16,10 +16,10 @@ FRAME 1 80x24
                           Agent        codex  step implement                   
                           Waiting      approval: Review the plan               
                           Next         decide                                  
-                          Result       unavailable · verification              
-                                       unavailable                             
+                          Result       unavailable · verification unavailable  
                           Cancel       - · scope - · requested -               
                                                                                
-  5 heads · 1 task · 3 ne IDENTITY                                             
+                          IDENTITY                                             
+  5 heads · 1 task · 3 ne Request      req-1                                   
   ● live   Remote live · task task_build on builder · needs approval           
  ↑/↓ select • Y approve • N reject • R resume • X cancel • ? help • q quit     

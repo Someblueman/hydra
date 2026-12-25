@@ -69,4 +69,17 @@ assert_equal "$before" "$(git -C "$tree" rev-parse HEAD)" "nothing is committed 
 if grep -qx 'id_ed25519' "$attempt2/withheld"; then status=0; else status=1; fi
 assert_success "$status" "the secret is listed as withheld"
 
+# A tracked example that became a real secret, and a name git would quote.
+attempt3="$root/run/steps/implement/attempt-3"
+mkdir -p "$attempt3"
+printf 'KEY=\nHOST=example\nPORT=1\nUSER=x\nMODE=y\n' > "$tree/.env.example"
+(cd "$tree" && git add .env.example && git -c commit.gpgSign=false commit -qm example && rm .env && git mv .env.example .env &&
+    printf 'KEY=real\nHOST=example\nPORT=1\nUSER=x\nMODE=y\n' > .env) || exit 1
+printf 'private\n' > "$tree/a \"quoted\" name.pem"
+if workflow_plan_commit "$run" implement "$tree" "$attempt3"; then status=0; else status=1; fi
+assert_success "$status" "a step that renamed a file to a secret succeeds"
+assert_equal 'D .env.example' "$(git -C "$tree" show --name-status --format= HEAD | tr '\t' ' ')" "only the removal of the old name is committed"
+assert_equal '1 1' "$(grep -cx '.env' "$attempt3/withheld") $(grep -cx 'a "quoted" name.pem' "$attempt3/withheld")" \
+    "the renamed file and the quoted name are withheld"
+
 test_summary

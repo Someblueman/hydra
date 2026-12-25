@@ -92,9 +92,15 @@ fi
 # Resolve the invoking user's home directory (not root's) when run via sudo
 TARGET_HOME="$HOME"
 if [ -n "${SUDO_USER:-}" ]; then
-    if TARGET_HOME_TMP="$(cd ~"$SUDO_USER" 2>/dev/null && pwd)"; then
-        TARGET_HOME="$TARGET_HOME_TMP"
-    fi
+    # A quoted name after ~ is not expanded, so eval, for a plain name only.
+    case "$SUDO_USER" in
+        -*|*[!A-Za-z0-9._-]*) ;;
+        *)
+            if TARGET_HOME_TMP="$(eval "cd ~$SUDO_USER" 2>/dev/null && pwd)"; then
+                TARGET_HOME="$TARGET_HOME_TMP"
+            fi
+            ;;
+    esac
 fi
 
 remove_user_data() {
@@ -108,7 +114,8 @@ remove_user_data() {
             rm -rf "$USER_DATA"
         else
             printf "Do you want to remove user data at this location? (y/N): "
-            read -r response
+            # No terminal and no answer: keep the data.
+            read -r response || response=
             case "$response" in
                 [yY][eE][sS]|[yY])
                     echo "Removing user data at $USER_DATA..."

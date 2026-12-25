@@ -323,7 +323,9 @@ bool kt_program_reclaim(struct kt_program *program);
  * the signal mask are inherited, and a POSIX shell cannot stop ignoring a
  * signal it was started ignoring: its pipelines then report EPIPE instead of
  * ending quietly. kt_cmd_spawn and kt_cmd_exec children are started with the
- * default disposition for each of these signals and an empty mask. An
+ * default disposition for each of these signals and an empty mask, except that
+ * a kt_cmd_exec child keeps ignoring SIGTSTP where the program was started
+ * ignoring it: with no job control nothing would continue it. An
  * application that forks or spawns children of its own gives them the same
  * (sigaction in the forked child, or posix_spawnattr_setsigdefault and
  * posix_spawnattr_setsigmask).

@@ -19,7 +19,8 @@ package="$test_root/package"
 cleanup() {
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 assert_file() {
     [ -f "$1" ]

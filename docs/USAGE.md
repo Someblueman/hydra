@@ -525,7 +525,6 @@ hydra completion fish > ~/.config/fish/completions/hydra.fish
 | `HYDRA_SKIP_AI` | Non-interactive shell-only default; `spawn --no-agent` is explicit |
 | `HYDRA_DASHBOARD_NO_ATTACH` | Create dashboard without attaching |
 | `HYDRA_NONINTERACTIVE` | Skip all confirmation prompts (for CI/automation) |
-| `HYDRA_REGENERATE_RUN_STARTUP` | Run startup commands on regenerate |
 | `HYDRA_ALLOW_ADVANCED_REFS` | Relax branch charset validation (use with care) |
 | `HYDRA_DISABLE_YAML` | Disable YAML config parsing |
 | `HYDRA_CORE` | `hydra-core` executable to use instead of the one installed beside the CLI. `hydra snapshot` uses it only if it qualifies ([Snapshot](CONTRACTS.md#snapshot)); naming a file that does not exist keeps `snapshot` on the shell implementation |
@@ -708,7 +707,7 @@ startup:
 
 - Repository-controlled setup is inert until its exact config hash is accepted with
   `hydra init --trust`; changing the file requires renewed trust.
-- On spawn/regenerate: windows and panes are applied. `startup` runs on spawn, and on regenerate only if `HYDRA_REGENERATE_RUN_STARTUP=1`.
+- Windows, panes and `startup` are applied on spawn. `hydra regenerate` restores each head with a single terminal and runs none of them.
 - Minimal parser supports the fields above; values are plain strings.
 
 ## Hooks (optional)

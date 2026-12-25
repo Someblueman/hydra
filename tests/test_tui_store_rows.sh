@@ -27,7 +27,8 @@ hydra="$repo_root/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 test_root="$(cd "$test_root" && pwd -P)"
 cleanup() { rm -rf "$test_root"; }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 # Live sessions come from the fixture tmux, never from a real server.
 PATH="$repo_root/tests/fixtures/tui/fake-bin:$PATH"

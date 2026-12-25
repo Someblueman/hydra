@@ -111,12 +111,14 @@ static void binding(void) {
 static void locking(void) {
   char progress[F_PATH];
   nt_path(progress, dc_root, "progress.json");
-  const char *args[] = {"--ssh",      "slow",   "--timeout", "1",
+  /* The holder keeps the lock until its timeout: long enough for a slow
+   * machine to start the second command meanwhile. */
+  const char *args[] = {"--ssh",      "slow",   "--timeout", "4",
                         "--progress", progress, NULL};
   struct nt_child child = dc_start("qualify", args);
   nt_await_file(dc_pid, 10);
   dc_error(dc_cli("qualify", args, false), "progress_busy");
-  struct f_capture c = nt_wait(&child, 5);
+  struct f_capture c = nt_wait(&child, 15);
   json_object *v = nt_output(&c, 1),
               *row = json_object_array_get_idx(dc_rows(v), 0);
   nt_equal(f_field(row, "qualification_attempts"), "1");

@@ -25,11 +25,6 @@ bool setup_agent_confirm(const char *question) {
     n = strcspn(line, "\r\n"); line[n] = '\0';
     return !strcmp(line, "y") || !strcmp(line, "Y") || !strcmp(line, "yes");
 }
-static const char *known_executable(const char *agent) {
-    size_t i;
-    for (i = 0; known_agents[i].profile; i++) if (!strcmp(agent, known_agents[i].profile)) return known_agents[i].executable;
-    return NULL;
-}
 /* Records a failed/blocked/outcome_unknown step, then returns the error. */
 static json_object *stopped(struct setup_ctx *ctx, const char *step, const char *status, const char *summary,
                             const char *code, const char *message, const char *recovery, json_object *data) {
@@ -37,6 +32,10 @@ static json_object *stopped(struct setup_ctx *ctx, const char *step, const char 
     f_string_add(detail, "summary", summary);
     (void)setup_state_step(ctx, step, status, detail);
     return setup_error(ctx, code, message, recovery, data);
+}
+
+const char *setup_agent_executable(size_t index) {
+    return index < sizeof(known_agents) / sizeof(known_agents[0]) ? known_agents[index].executable : NULL;
 }
 
 /* ---- Inventory ---- */
@@ -130,18 +129,16 @@ static void print_inventory(const struct setup_ctx *ctx, json_object *inventory)
     fputs("Agents on ", stderr); setup_print_safe(ctx->name); fputs(" (", stderr); setup_print_safe(f_string(inventory, "source")); fputs("):\n", stderr);
     for (i = 0; array(agents) && i < json_object_array_length(agents); i++) print_row(ctx, json_object_array_get_idx(agents, i));
 }
-static bool selectable(const struct setup_ctx *ctx, json_object *inventory, const char *agent) {
-    const char *executable = f_name(agent) && strlen(agent) < 64 ? known_executable(agent) : NULL;
-    const char *status = executable ? f_string(agent_inventory_row(inventory, executable), "status") : NULL;
-    if (!f_name(agent) || strlen(agent) >= 64) return false;
-    return has_recipe(ctx, agent) || (status && strcmp(status, "missing"));
+/* Setup installs what is selected, so only an agent with a recipe can be. */
+static bool selectable(const struct setup_ctx *ctx, const char *agent) {
+    return f_name(agent) && strlen(agent) < 64 && has_recipe(ctx, agent);
 }
-static void choose(struct setup_ctx *ctx, json_object *inventory, json_object *selected) {
+static void choose(struct setup_ctx *ctx, json_object *selected) {
     char line[512], *word, *save = NULL;
     fputs("Agents to install or sign in (names separated by spaces; Enter for none): ", stderr); fflush(stderr);
     if (!fgets(line, sizeof(line), stdin)) return;
     for (word = strtok_r(line, " ,\t\r\n", &save); word; word = strtok_r(NULL, " ,\t\r\n", &save)) {
-        if (!selectable(ctx, inventory, word)) { fputs("  ignored ", stderr); setup_print_safe(word); fputs(": not installed and no installer recipe\n", stderr); continue; }
+        if (!selectable(ctx, word)) { fputs("  ignored ", stderr); setup_print_safe(word); fputs(": Hydra has no installer for it, so setup has nothing to do\n", stderr); continue; }
         if (!f_json_listed(selected, word)) json_object_array_add(selected, json_object_new_string(word));
     }
 }
@@ -208,10 +205,13 @@ static json_object *choices(const struct setup_ctx *ctx, json_object *inventory)
     return list;
 }
 static json_object *agents_detail(struct setup_ctx *ctx, json_object *inventory) {
-    json_object *detail = json_object_new_object(), *previous = f_field(setup_state_detail(ctx, "agents"), "selected"), *selected = NULL;
+    json_object *detail = json_object_new_object(), *previous = f_field(setup_state_detail(ctx, "agents"), "selected"), *selected = json_object_new_array();
     char summary[128];
-    if (!array(previous) || json_object_deep_copy(previous, &selected, NULL)) selected = json_object_new_array();
-    if (ctx->interactive) choose(ctx, inventory, selected);
+    for (size_t i = 0; array(previous) && i < json_object_array_length(previous); i++) {
+        const char *agent = f_text(json_object_array_get_idx(previous, i));
+        if (agent && selectable(ctx, agent)) json_object_array_add(selected, json_object_new_string(agent));
+    }
+    if (ctx->interactive) choose(ctx, selected);
     f_string_add(detail, "summary", summary_of(inventory, selected, summary, sizeof(summary)));
     f_string_add(detail, "source", f_string(inventory, "source"));
     json_object_object_add(detail, "agents", json_object_get(f_field(inventory, "agents")));

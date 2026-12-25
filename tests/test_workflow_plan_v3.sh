@@ -26,7 +26,10 @@ cleanup() {
     [ -z "$active_branch" ] || "$root/bin/hydra" kill "$active_branch" --force >/dev/null 2>&1 || true
     rm -rf "$fixture"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 mkdir "$fixture/repo"
 cp "$fixture_native" "$fixture/repo/fixture-native"
 cp "$root/tests/fixtures/plan/repo/expected.txt" "$fixture/repo/"

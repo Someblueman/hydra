@@ -287,14 +287,10 @@ void recovery_explain(const struct recovery *item, char *title, size_t title_siz
 /* Wrap plain text into the content area. */
 void paragraph(struct app *app, const char *text, struct kt_style tone) {
     size_t length = strlen(text), offset = 0;
-    size_t width = (size_t)app->content_width;
+    size_t width = app->content_width > 0 ? (size_t)app->content_width : 1U;
     while (offset < length && app->line < app->limit) {
         char line[2048];
-        size_t chunk = length - offset, cut;
-        if (chunk > width) {
-            chunk = width;
-            for (cut = chunk; cut > width / 2; cut--) if (text[offset + cut] == ' ') { chunk = cut; break; }
-        }
+        size_t chunk = wrap_chunk(text + offset, length - offset, width);
         text_set(line, sizeof(line), "%.*s", (int)chunk, text + offset);
         line_text(app, tone, line);
         offset += chunk;

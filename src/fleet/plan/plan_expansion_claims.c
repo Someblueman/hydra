@@ -11,8 +11,7 @@
  * lowered or compiled. */
 
 json_object *px_refuse(const char *code, const char *message, const char *recovery, json_object *details) {
-    json_object *result = f_error("workflow plan expand", code, message);
-    if (recovery) f_string_add(f_field(result, "error"), "recovery", recovery);
+    json_object *result = plan_failure("workflow plan expand", code, message, recovery ? recovery : PLAN_RECOVERY);
     if (details) json_object_object_add(result, "data", details);
     return result;
 }

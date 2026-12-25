@@ -22,7 +22,7 @@ struct hs_run {
  * count has its own known flag: an unreported count is unknown, never zero. */
 enum hs_usage_count { HS_TOKENS_IN, HS_TOKENS_CACHED, HS_TOKENS_OUT, HS_COST_MICROUSD, HS_USAGE_COUNTS };
 struct hs_usage {
-    char profile[40], version[80], model[64], effort[24];
+    char profile[80], version[80], model[80], effort[80]; /* the writer cuts at 79 */
     uint64_t counts[HS_USAGE_COUNTS];
     bool known[HS_USAGE_COUNTS];
     bool recorded;

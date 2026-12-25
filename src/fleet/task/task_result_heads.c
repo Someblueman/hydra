@@ -44,7 +44,7 @@ json_object *task_result_heads(const char *directory, json_object *state, const 
     const char *project = f_string(state, "execution_project_id");
     char root[F_PATH]; DIR *dir; struct dirent *entry; json_object *heads = NULL;
     if (!f_name(project) || strncmp(project, "project_", 8) ||
-        snprintf(root, sizeof(root), "%s/state/v2/projects/%s/heads", f_home, project) >= (int)sizeof(root) || !(dir = opendir(root))) return NULL;
+        snprintf(root, sizeof(root), "%s/projects/%s/heads", f_state_root(), project) >= (int)sizeof(root) || !(dir = opendir(root))) return NULL;
     heads = json_object_new_array();
     while ((entry = readdir(dir))) {
         json_object *item;

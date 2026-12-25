@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 static char root[4096], build[4096], demo[4096], child[4096], evidence[4096], gate[4096];
 /* The state store of the fixture heads and its repository (kt_fixture_store). */
@@ -113,23 +114,30 @@ static void shell_test(void) {
     puts("PASS shell: command status, bounded history, stream focus, alternate client, escape "
          "isolation, resize, reap");
 }
+/* The kill is sent before the client exits; the job ends soon after. */
+static void job_stopped(const char *pid) {
+    const char *ps[] = {"ps", "-o", "stat=", "-p", pid, NULL};
+    const struct timespec pause = {0, 50000000L};
+    char out[1024], *p;
+    int tries;
+    for (tries = 0;; tries++) {
+        CHECK(kt_command(NULL, NULL, out, sizeof(out), 5, ps) != 127, "ps is installed");
+        p = out + strspn(out, " \n");
+        if (!*p || *p == 'Z') return;
+        CHECK(tries < 60, "owned job stopped");
+        (void)nanosleep(&pause, NULL);
+    }
+}
 static void interruption(void) {
     struct kt_session s;
-    char groups[1][256], out[1024];
+    char groups[1][256];
     const char *argv[] = {demo, "--shell", NULL};
     kt_open_terminal(&s, argv, 140, 40, NULL);
     kt_until(&s, "TV$ ", 3);
     kt_send(&s, "sleep 30 & printf 'JOB_PID:'; jobs -p; wait\r");
     kt_until_match(&s, "JOB_PID:([0-9]+)", groups, 1, 3);
     kt_close(&s, NULL, SIGTERM, 143);
-    {
-        const char *ps[] = {"ps", "-o", "stat=", "-p", groups[0], NULL};
-        char *p = out;
-        (void)kt_command(NULL, NULL, out, sizeof(out), 5, ps);
-        while (*p == ' ' || *p == '\n')
-            p++;
-        CHECK(!*p || *p == 'Z', "owned job stopped");
-    }
+    job_stopped(groups[0]);
     {
         const char *bad[] = {demo, "--command", "/nonexistent/kettle-child", NULL};
         kt_open_terminal(&s, bad, 80, 24, NULL);

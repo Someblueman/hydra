@@ -163,7 +163,7 @@ static int add_pending(json_object *task, const char *project, const char *run) 
     char root[F_PATH], approvals[F_PATH]; DIR *dir = NULL; struct dirent *entry; size_t count = 0;
     json_object *requests = json_object_new_array();
     if (!project || !run || !f_name(project) || !f_name(run) ||
-        snprintf(root, sizeof(root), "%s/state/v2/projects/%s/workflows/runs/%s", f_home, project, run) >= (int)sizeof(root) ||
+        snprintf(root, sizeof(root), "%s/projects/%s/workflows/runs/%s", f_state_root(), project, run) >= (int)sizeof(root) ||
         f_path(approvals, sizeof(approvals), root, "approvals") || !(dir = opendir(approvals))) {
         json_object_object_add(task, "pending_requests", requests); return 0;
     }
@@ -220,7 +220,7 @@ static int add_step(json_object *steps, const char *run_dir, char **fields, size
 static bool graph_paths(json_object *state, char run_dir[F_PATH], char graph_path[F_PATH]) {
     const char *kind = f_string(state, "work_kind"), *project = f_string(state, "execution_project_id"), *run = f_string(state, "run_id");
     if (!kind || strcmp(kind, "workflow") || !project || !run || !f_name(project) || !f_name(run)) return false;
-    if (snprintf(run_dir, F_PATH, "%s/state/v2/projects/%s/workflows/runs/%s", f_home, project, run) >= F_PATH) return false;
+    if (snprintf(run_dir, F_PATH, "%s/projects/%s/workflows/runs/%s", f_state_root(), project, run) >= F_PATH) return false;
     return !f_path(graph_path, F_PATH, run_dir, "graph.tsv") && private_regular(graph_path);
 }
 
@@ -282,8 +282,10 @@ static bool scan_event_line(struct event_scan *scan, char *line) {
         json_object_put(event); scan->reset = true; return true;
     }
     { unsigned value = (unsigned)json_object_get_int64(sequence);
+      /* A truncated scan names an offset before the cursor's event. */
+      bool skipped = scan->byte_offset > 0 && !scan->last && value > scan->cursor && value - scan->cursor > 1U;
       if (!scan->first) scan->first = value;
-      if ((scan->last && value != scan->last + 1U) || (scan->byte_offset > 0 && !scan->last && scan->cursor < 4294967295U && value != scan->cursor + 1U)) {
+      if ((scan->last && value != scan->last + 1U) || skipped) {
           scan->reset = true; json_object_put(event); return true;
       }
       scan->last = value;
@@ -312,7 +314,7 @@ static void event_request_values(json_object *request, unsigned *cursor, unsigne
 }
 
 static bool open_event_stream(const char *project, const char *run, char path[F_PATH], FILE **input, struct stat *stream_stat) {
-    return project && run && f_name(project) && f_name(run) && snprintf(path, F_PATH, "%s/state/v2/projects/%s/workflows/runs/%s/events.jsonl", f_home, project, run) < F_PATH && (*input = fopen(path, "r")) && !fstat(fileno(*input), stream_stat);
+    return project && run && f_name(project) && f_name(run) && snprintf(path, F_PATH, "%s/projects/%s/workflows/runs/%s/events.jsonl", f_state_root(), project, run) < F_PATH && (*input = fopen(path, "r")) && !fstat(fileno(*input), stream_stat);
 }
 
 static void unavailable_event_stream(json_object *data, json_object *stream, json_object *events, unsigned cursor) {
@@ -434,7 +436,7 @@ static bool add_step_attempts(json_object *attempts, json_object *state, json_ob
     for (i = 0; i < json_object_array_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, i); const char *step_id = f_string(step, "step_id");
         char step_root[F_PATH] = "";
-        if (!step_id || !strcmp(step_id, "unavailable") || !f_string(state, "work_kind") || strcmp(f_string(state, "work_kind"), "workflow") || !f_name(f_string(state, "execution_project_id")) || !f_name(f_string(state, "run_id")) || !f_name(step_id) || snprintf(step_root, sizeof(step_root), "%s/state/v2/projects/%s/workflows/runs/%s/steps/%s", f_home, f_string(state, "execution_project_id"), f_string(state, "run_id"), step_id) >= (int)sizeof(step_root)) step_root[0] = '\0';
+        if (!step_id || !strcmp(step_id, "unavailable") || !f_string(state, "work_kind") || strcmp(f_string(state, "work_kind"), "workflow") || !f_name(f_string(state, "execution_project_id")) || !f_name(f_string(state, "run_id")) || !f_name(step_id) || snprintf(step_root, sizeof(step_root), "%s/projects/%s/workflows/runs/%s/steps/%s", f_state_root(), f_string(state, "execution_project_id"), f_string(state, "run_id"), step_id) >= (int)sizeof(step_root)) step_root[0] = '\0';
         if (total < OBSERVATION_ATTEMPTS) total += add_step_attempt_history(attempts, step_root, step_id, OBSERVATION_ATTEMPTS - total, &truncated);
         else truncated = true;
     }

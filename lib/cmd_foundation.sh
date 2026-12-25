@@ -46,20 +46,24 @@ cmd_events() {
     _ce_max="1000" _ce_archive_count="32" _ce_archive_bytes="67108864" _ce_archive_seconds="2592000" _ce_dry_run=0
     while [ $# -gt 0 ]; do
         case "$1" in
-            --project) [ $# -ge 2 ] || return 1; _ce_project="$2"; shift 2 ;;
-            --head) [ $# -ge 2 ] || return 1; _ce_head="$2"; shift 2 ;;
-            --type) [ $# -ge 2 ] || return 1; _ce_type="$2"; shift 2 ;;
-            --max-events) [ $# -ge 2 ] || return 1; _ce_max="$2"; shift 2 ;;
-            --archive-max-count) [ $# -ge 2 ] || return 1; _ce_archive_count="$2"; shift 2 ;;
-            --archive-max-bytes) [ $# -ge 2 ] || return 1; _ce_archive_bytes="$2"; shift 2 ;;
-            --archive-keep-seconds) [ $# -ge 2 ] || return 1; _ce_archive_seconds="$2"; shift 2 ;;
+            --project) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_project="$2"; shift 2 ;;
+            --head) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_head="$2"; shift 2 ;;
+            --type) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_type="$2"; shift 2 ;;
+            --max-events) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_max="$2"; shift 2 ;;
+            --archive-max-count) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_archive_count="$2"; shift 2 ;;
+            --archive-max-bytes) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_archive_bytes="$2"; shift 2 ;;
+            --archive-keep-seconds) [ $# -ge 2 ] || cli_invalid events "$1 requires a value" || return 1; _ce_archive_seconds="$2"; shift 2 ;;
             --dry-run) _ce_dry_run=1; shift ;;
             --apply) _ce_dry_run=0; shift ;;
             *) echo "Error: unknown events option '$1'" >&2; return 1 ;;
         esac
     done
-    # shellcheck disable=SC2046
-    set -- $(_cmd_events_target "$_ce_project" "$_ce_head") || return 1
+    if ! _ce_target="$(_cmd_events_target "$_ce_project" "$_ce_head")"; then
+        cli_error events not_found "no head was found for this branch and project" "name one with --head, or run hydra list"
+        return 1
+    fi
+    # shellcheck disable=SC2086
+    set -- $_ce_target
     _ce_file="$(event_file_for_head "$1" "$2")" || return 1
     case "$_ce_action" in
         verify) event_verify_file "$_ce_file" && echo "Events are valid" ;;

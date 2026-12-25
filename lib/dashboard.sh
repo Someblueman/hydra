@@ -124,6 +124,9 @@ collect_session_panes() {
                     _join_attempt=$((_join_attempt + 1))
                     sleep 0.1
                 done
+                # Share the space out again, or a small window has no room for
+                # the next pane.
+                tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" tiled >/dev/null 2>&1 || true
                 # Record original location for restoration only on success
                 echo "$pane_id $session $window_id $branch" >> "$DASHBOARD_RESTORE_MAP"
                 # Set pane title to show branch name
@@ -316,21 +319,22 @@ EOF
         exit 1
     fi
     
-    # Set up cleanup trap
-    trap 'cleanup_dashboard' EXIT INT TERM
-    
     echo "Creating dashboard for $active_count active sessions..."
     
     if ! create_dashboard_session; then
         exit 1
     fi
+
+    # Only now: a dashboard that was already running is not this command's.
+    trap 'cleanup_dashboard' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     
     if ! collect_session_panes; then
         exit 1
     fi
     
     if ! arrange_dashboard_layout; then
-        cleanup_dashboard
         exit 1
     fi
     
@@ -346,14 +350,18 @@ EOF
     # Optionally skip attaching (useful for demos/automation)
     if [ -z "${HYDRA_DASHBOARD_NO_ATTACH:-}" ]; then
         if ! switch_to_session "$DASHBOARD_SESSION"; then
-            cleanup_dashboard
             exit 1
         fi
     else
         echo "Attach suppressed by HYDRA_DASHBOARD_NO_ATTACH=1" >&2
     fi
     
-    # Cleanup will be handled by trap
+    # Outside tmux the attach above lasted until the user left the dashboard,
+    # so the trap restores the panes now. Inside tmux, or without attaching,
+    # the dashboard has only just opened: q or dashboard-exit restores them.
+    if [ -n "${TMUX:-}" ] || [ -n "${HYDRA_DASHBOARD_NO_ATTACH:-}" ]; then
+        trap - EXIT INT TERM
+    fi
     return 0
 }
 

@@ -237,7 +237,7 @@ agent_locate_version() {
     _alv_out="$(mktemp "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
     "$1" --version < /dev/null > "$_alv_out" 2>/dev/null &
     _alv_pid=$!
-    (sleep 5; kill "$_alv_pid" 2>/dev/null) > /dev/null 2>&1 &
+    (sleep 5; kill "$_alv_pid"; sleep 1; kill -9 "$_alv_pid") > /dev/null 2>&1 &
     _alv_watch=$!
     if wait "$_alv_pid" 2>/dev/null; then
         sed -n '1p' "$_alv_out" | LC_ALL=C tr -cd ' -~' | cut -c1-200

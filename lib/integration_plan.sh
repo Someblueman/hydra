@@ -124,8 +124,8 @@ integration_land_verified() {
     # shellcheck disable=SC2086 # Lock names are fixed words.
     if ! integration_plan_preflight "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into"; then integration_release_locks $_ilv_locks; return 1; fi
     if [ "$_ilv_dry" -eq 1 ]; then
-        integration_merge_dry_run "$_ilv_target" HEAD "$_ilv_commit"
-        _ilv_status=$?
+        _ilv_status=0
+        integration_merge_dry_run "$_ilv_target" HEAD "$_ilv_commit" || _ilv_status=$?
         # shellcheck disable=SC2086
         integration_release_locks $_ilv_locks
         return "$_ilv_status"

@@ -4,6 +4,19 @@
 #include <math.h>
 #include <string.h>
 
+static void graph_labels(struct kt_canvas *canvas, const struct kt_edge *diamond, const struct kt_graph_layout *layout) {
+    struct kt_node nodes[4] = {{"prepare", "done", KT_BASE}, {"caf\xc3\xa9 \xe7\x95\x8c", "a detail longer than its box", KT_BASE},
+                               {"test", "failed", KT_WARNING}, {"review", "blocked", KT_BASE}};
+    /* Labels are text: wide and accented characters show, and a long one
+     * ends in an ellipsis. */
+    kt_graph(canvas, (struct kt_rect){0, 0, 80, 24}, nodes, 4, diamond, 4, layout, 27, 0, 1);
+    assert(canvas->cells[80 + 5].glyph == 0xe9 && canvas->cells[80 + 7].glyph == 0x754c && canvas->cells[80 + 7].width == 2);
+    assert(canvas->cells[160 + 19].glyph == 0x2026 && canvas->cells[160 + 20].glyph == ' ');
+    /* Panned one column past the wide character's first half. */
+    kt_graph(canvas, (struct kt_rect){0, 0, 80, 24}, nodes, 4, diamond, 4, layout, 27 + 8, 0, 1);
+    assert(canvas->cells[80].glyph == ' ' && canvas->cells[80].width == 1);
+}
+
 int main(void) {
     struct kt_cell storage[80 * 24 + 2];
     struct kt_canvas canvas;
@@ -44,6 +57,7 @@ int main(void) {
     assert(layout.y[1] != layout.y[2]);
     kt_graph(&canvas, (struct kt_rect){0, 0, 80, 24}, nodes, 4, diamond, 4, &layout, 27, 0, 1);
     assert(kt_style_equal(kt_cell_style(&canvas.cells[0]), KT_SELECTED));
+    graph_labels(&canvas, diamond, &layout);
     diamond[3] = (struct kt_edge){3, 0};
     assert(!kt_graph_layout(diamond, 4, 4, &layout));
     diamond[3] = (struct kt_edge){2, 4};

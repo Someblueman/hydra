@@ -12,7 +12,7 @@
 /* This machine: its tmux and Hydra versions and `hydra agent list`, read
  * once each time Hosts opens, one child after another, never on a key. */
 #define HOSTS_AGENTS 16
-struct hosts_agent { char name[32]; bool available; };
+struct hosts_agent { char name[65]; bool available; };
 struct hosts_machine {
     struct setup_capture job;
     int step;                       /* the read running: tmux, Hydra, agents */

@@ -76,6 +76,30 @@ attention_without_runs() (
     printf '%s\n' "$output" | grep -q 'workflow run storage is unavailable'
     printf '%s\n' 'workflow attention lists nothing for a project without runs and refuses non-directory storage'
 )
+# With more runs than one listing inspects, the newest and the waiting ones
+# are the ones inspected, also when only the first 256 are indexed.
+attention_many_runs() (
+    fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=<name>}"
+    state_root="$fixture/many-runs"
+    runs="$state_root/projects/project_c/workflows/runs"
+    number=100
+    while [ "$number" -lt 400 ]; do
+        mkdir -p "$runs/run_$number/steps/one"
+        printf 'succeeded\n' > "$runs/run_$number/state"
+        printf '2026-01-01T%02d:%02d:00Z\n' "$(((number - 100) / 60))" "$(((number - 100) % 60))" > "$runs/run_$number/created-at"
+        number=$((number + 1))
+    done
+    printf 'waiting-approval\n' > "$runs/run_100/state"
+    printf 'waiting-approval\n' > "$runs/run_100/steps/one/state"
+    touch -t 202501010000 "$runs/run_100"
+    printf 'failed\n' > "$runs/run_399/state"
+    printf 'failed\n' > "$runs/run_399/steps/one/state"
+    output="$(HYDRA_STATE_V2_ROOT="$state_root" "$fleet" workflow-data attention project_c)"
+    printf '%s\n' "$output" | grep -q '"run_id":"run_100"'
+    printf '%s\n' "$output" | grep -q '"run_id":"run_399"'
+    printf '%s\n' "$output" | grep -q '"truncated":true'
+    printf '%s\n' 'workflow attention inspects the waiting and the newest runs first'
+)
 
 repo="$fixture/repo"
 mkdir -p "$repo"
@@ -275,4 +299,5 @@ printf '%s\n' "$output" | grep -q '"partial":true'
 
 attention_path_bounds
 attention_without_runs
+attention_many_runs
 printf '%s\n' 'workflow attention public CLI checks passed'

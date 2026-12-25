@@ -140,17 +140,19 @@ cmd_plan_show() {
     parallel_head_load "$_cps_branch" || return 1
     _cps_tmp="$(cmd_plan_scratch "$PARALLEL_HEAD_DIR")" || return 1
     if ! cmd_plan_compile "$_cps_branch" "$_cps_tmp"; then rm -rf "$_cps_tmp"; return 1; fi
+    _cps_status=0
     case "$_cps_mode" in
-        technical) workflow_plan_tool preview "$_cps_tmp/compiled.json" ;;
-        json) workflow_plan_tool summary "$_cps_tmp/compiled.json" --json ;;
+        technical) workflow_plan_tool preview "$_cps_tmp/compiled.json" || _cps_status=$? ;;
+        json) workflow_plan_tool summary "$_cps_tmp/compiled.json" --json || _cps_status=$? ;;
         *)
             printf 'Proposed by %s, revision %s\n\n' "$_cps_branch" "$_cpc_revision"
-            workflow_plan_tool summary "$_cps_tmp/compiled.json"
-            printf '\nApprove exactly this revision with: hydra plan approve %s\n' "$_cps_branch"
-            printf 'Request changes by telling the agent; the technical view is hydra plan show --technical.\n'
+            workflow_plan_tool summary "$_cps_tmp/compiled.json" || _cps_status=$?
+            [ "$_cps_status" -ne 0 ] ||
+                printf '\nApprove exactly this revision with: hydra plan approve %s\n' "$_cps_branch"
+            [ "$_cps_status" -ne 0 ] ||
+                printf 'Request changes by telling the agent; the technical view is hydra plan show --technical.\n'
             ;;
     esac
-    _cps_status=$?
     rm -rf "$_cps_tmp"
     return "$_cps_status"
 }
@@ -307,13 +309,13 @@ cmd_plan_policy() {
     _cpp_file="$(workflow_plan_project_policy)" || { cli_error plan not_initialized 'Hydra project identity is unavailable' 'run hydra init'; return 1; }
     case "${1:-}" in
         '')
-            [ "$#" -le 1 ] || return 1
+            [ "$#" -le 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1
             printf 'Plan policy for this project (%s):\n' "$_cpp_file"
             workflow_plan_tool policy-text "$_cpp_file" || return 1
             printf 'Every plan is checked against it when it is proposed and when you approve it.\n'
             printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --reset.\n'
             ;;
-        --json) [ "$#" -eq 1 ] || return 1; cat "$_cpp_file" ;;
+        --json) [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1; cat "$_cpp_file" ;;
         --allow-tool|--remove-tool)
             [ "$#" -eq 2 ] || { cli_error plan invalid_arguments "$1 needs one tool name" 'run hydra plan --help'; return 1; }
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
@@ -323,7 +325,7 @@ cmd_plan_policy() {
             workflow_plan_tool policy-text "$_cpp_file"
             ;;
         --reset)
-            [ "$#" -eq 1 ] || return 1
+            [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
             workflow_atomic_scalar "$_cpp_file" "$(workflow_plan_local_policy "")" || return 1
             workflow_plan_tool policy-text "$_cpp_file"

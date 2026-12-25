@@ -325,7 +325,7 @@ struct pieces { char text[2048]; struct kt_span spans[KT_VIEWPORT_SPANS]; size_t
 
 static void piece(struct pieces *out, const struct kt_span *span, size_t from, size_t to) {
     size_t n = to > from ? to - from : 0;
-    if (!n || out->count == KT_VIEWPORT_SPANS) return;
+    if (!n || out->count == KT_VIEWPORT_SPANS || out->used + 1 >= sizeof(out->text)) return;
     if (out->used + n + 1 > sizeof(out->text)) n = sizeof(out->text) - out->used - 1;
     memcpy(out->text + out->used, span->text + from, n);
     out->text[out->used + n] = '\0';

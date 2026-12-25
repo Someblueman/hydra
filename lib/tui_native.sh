@@ -153,6 +153,7 @@ tui_native_emit_attention_data() {
         _tnead_remote=merge
         "$HYDRA_BIN_CMD" fleet attention-data > "$_tnead_dir/remote.tsv" 2>/dev/null || :
     fi
+    _tnead_status=0
     awk -F '\t' -v remote="$_tnead_remote" '
         FILENAME != file { file = FILENAME; index_of_file++; expected[index_of_file] = (remote == "merge" || index_of_file == 1) }
         $1 == "HYDRA_ATTENTION" { version[index_of_file] = $2; next }
@@ -173,8 +174,7 @@ tui_native_emit_attention_data() {
             printf "HYDRA_ATTENTION\t3\n"
             for (i = 1; i <= n; i++) print rows[i]
             printf "END\t%d\t%d\t%d\n", n, partial ? 1 : 0, truncated ? 1 : 0
-        }' "$_tnead_dir/local.tsv" "$_tnead_dir/remote.tsv"
-    _tnead_status=$?
+        }' "$_tnead_dir/local.tsv" "$_tnead_dir/remote.tsv" || _tnead_status=$?
     rm -rf "$_tnead_dir"
     return "$_tnead_status"
 }

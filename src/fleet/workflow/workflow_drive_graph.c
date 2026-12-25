@@ -59,13 +59,14 @@ long wdr_find(const struct wdr_run *run, const char *id) {
 
 /* Dependencies split as the shell splits with IFS=",": a trailing comma ends
  * the list instead of naming an empty dependency; "-" names none. */
-static void resolve_deps(struct wdr_run *run, struct wdr_step *step) {
+static int resolve_deps(struct wdr_run *run, struct wdr_step *step) {
     const char *cursor = step->needs;
     char name[256];
-    step->dep_count = 0;
-    while (*cursor && step->dep_count < WDR_MAX_DEPS) {
+    size_t capacity = 0;
+    while (*cursor) {
         size_t length = strcspn(cursor, ",");
         long index;
+        if (grow((void **)&step->deps, &capacity, step->dep_count, sizeof(*step->deps))) return -1;
         if (length >= sizeof(name)) length = sizeof(name) - 1;
         memcpy(name, cursor, length); name[length] = '\0';
         index = !strcmp(name, "-") ? DEP_SKIP : wdr_find(run, name);
@@ -73,6 +74,7 @@ static void resolve_deps(struct wdr_run *run, struct wdr_step *step) {
         cursor += strcspn(cursor, ",");
         if (*cursor == ',') cursor++;
     }
+    return 0;
 }
 
 static int parse(struct wdr_run *run) {
@@ -91,7 +93,7 @@ static int parse(struct wdr_run *run) {
         line = next;
     }
     run->task_ids = task_ids; run->task_count = task_count;
-    for (i = 0; i < run->count && !status; i++) resolve_deps(run, &run->steps[i]);
+    for (i = 0; i < run->count && !status; i++) status = resolve_deps(run, &run->steps[i]);
     return status;
 }
 
@@ -104,6 +106,7 @@ int wdr_load(struct wdr_run *run, const char *dir) {
 }
 
 void wdr_free(struct wdr_run *run) {
+    for (size_t i = 0; i < run->count; i++) free(run->steps[i].deps);
     free(run->graph); free(run->steps); free(run->policies); free(run->children); free(run->task_ids);
     memset(run, 0, sizeof(*run));
 }

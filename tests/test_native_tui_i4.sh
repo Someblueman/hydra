@@ -19,7 +19,8 @@ runs_done="$repo_root/tests/fixtures/tui/workflow-runs.tsv"
 . "$(dirname "$0")/helpers.sh"
 
 cleanup() { rm -rf "$test_root"; }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 contains() {
     if grep -Fq "$1" "$2"; then assert_success 0 "$3"; else assert_success 1 "$3"; fi

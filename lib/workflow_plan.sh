@@ -250,13 +250,19 @@ workflow_plan_secret_path() {
 # as untracked files, so `hydra land` keeps the worker head instead of
 # removing them, and the review lists them as uncommitted work.
 workflow_plan_withhold() {
-    _wph_list="$(git -C "$1" -c core.quotepath=false diff --cached --name-only --diff-filter=A)" || return 1
+    # NUL-separated, so git quotes no name; a newline inside a name travels as
+    # the byte 001. A renamed file counts as new under its new name.
+    git -C "$1" diff --cached --name-only --no-renames --diff-filter=A -z > "$2/.staged" || return 1
+    _wph_list="$(tr '\n\000' '\001\n' < "$2/.staged")" || return 1
+    rm -f "$2/.staged"
     _wph_held=''
-    while IFS= read -r _wph_path; do
-        [ -n "$_wph_path" ] || continue
+    while IFS= read -r _wph_name; do
+        [ -n "$_wph_name" ] || continue
+        _wph_path="$(printf '%s.' "$_wph_name" | tr '\001' '\n')"
+        _wph_path="${_wph_path%.}"
         workflow_plan_secret_path "$_wph_path" || continue
-        git -C "$1" rm --cached -q -- "$_wph_path" >/dev/null || return 1
-        _wph_held="$_wph_held$_wph_path
+        git -C "$1" --literal-pathspecs rm --cached -q -- "$_wph_path" >/dev/null || return 1
+        _wph_held="$_wph_held$(printf '%s' "$_wph_name" | tr '\001' '?')
 "
     done <<EOF
 $_wph_list

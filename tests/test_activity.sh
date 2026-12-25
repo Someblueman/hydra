@@ -17,7 +17,8 @@ for library in output locks identity state_v2 events lifecycle activity; do
 done
 
 cleanup() { rm -rf "$test_root"; }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 test_git_repo "$repo"
 git -C "$repo" commit --allow-empty -qm fixture

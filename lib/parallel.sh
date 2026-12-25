@@ -151,11 +151,41 @@ parallel_changed_files() {
     _pcf_worktree="$1"
     _pcf_base="$2"
     [ -d "$_pcf_worktree" ] || return 1
-    {
-        git -C "$_pcf_worktree" diff --name-only "$_pcf_base" --
-        git -C "$_pcf_worktree" ls-files --others --exclude-standard
-    } | LC_ALL=C sort -u
+    _pcf_changed="$(git -C "$_pcf_worktree" diff --name-only "$_pcf_base" --)" || return 1
+    _pcf_untracked="$(git -C "$_pcf_worktree" ls-files --others --exclude-standard)" || return 1
+    printf '%s\n%s\n' "$_pcf_changed" "$_pcf_untracked" | sed '/^$/d' | LC_ALL=C sort -u
 }
+
+# Identify the content of a worktree: the tree a commit of all its tracked
+# and untracked, not ignored files would have. Works on a private index and
+# object store, so the repository is only read. The index keeps its time, by
+# which git knows entries that may have changed since. A tree names only the
+# commit of a submodule, so the content of each checked out one is added.
+# Usage: parallel_worktree_hash <worktree>
+parallel_worktree_hash() (
+    cd "$1" || exit 1
+    _pwh_index="$(git rev-parse --git-path index)" && _pwh_objects="$(git rev-parse --git-path objects)" || exit 1
+    case "$_pwh_objects" in /*) ;; *) _pwh_objects="$(pwd)/$_pwh_objects" ;; esac
+    _pwh_tmp="$(mktemp -d "${TMPDIR:-/tmp}/hydra-worktree.XXXXXX")" || exit 1
+    trap 'rm -rf "$_pwh_tmp"' EXIT
+    mkdir "$_pwh_tmp/objects" || exit 1
+    [ ! -f "$_pwh_index" ] || cp -p "$_pwh_index" "$_pwh_tmp/index" || exit 1
+    export GIT_INDEX_FILE="$_pwh_tmp/index" GIT_OBJECT_DIRECTORY="$_pwh_tmp/objects" \
+        GIT_ALTERNATE_OBJECT_DIRECTORIES="$_pwh_objects"
+    git add -A >/dev/null 2>&1 && _pwh_tree="$(git write-tree)" && \
+        git -c core.quotePath=false ls-files -s > "$_pwh_tmp/files" || exit 1
+    unset GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+    sed -n 's/^160000 [^	]*	//p' "$_pwh_tmp/files" > "$_pwh_tmp/submodules" || exit 1
+    printf '%s\n' "$_pwh_tree" > "$_pwh_tmp/hashes"
+    while IFS= read -r _pwh_path; do
+        # Git quotes a name with a control character, a quote or a backslash.
+        case "$_pwh_path" in \"*) exit 1 ;; esac
+        [ -e "$_pwh_path/.git" ] || continue
+        parallel_worktree_hash "./$_pwh_path" >> "$_pwh_tmp/hashes" || exit 1
+    done < "$_pwh_tmp/submodules"
+    if [ "$(wc -l < "$_pwh_tmp/hashes")" -eq 1 ]; then printf '%s\n' "$_pwh_tree"
+    else git hash-object --stdin < "$_pwh_tmp/hashes"; fi
+)
 
 parallel_scope_access() {
     _psa_path="$1"
@@ -185,7 +215,8 @@ parallel_scope_rows() {
     parallel_head_load "$_psr_branch" || return 1
     _psr_rules="$(cat "$LIFECYCLE_HEAD_DIR/scopes" 2>/dev/null || true)"
     [ -n "$_psr_rules" ] || return 2
-    parallel_changed_files "$PARALLEL_WORKTREE" "$PARALLEL_BASE_REF" | while IFS= read -r _psr_path; do
+    _psr_paths="$(parallel_changed_files "$PARALLEL_WORKTREE" "$PARALLEL_BASE_REF")" || return 1
+    printf '%s\n' "$_psr_paths" | while IFS= read -r _psr_path; do
         [ -n "$_psr_path" ] || continue
         _psr_access="$(parallel_scope_access "$_psr_path" "$_psr_rules")"
         printf '%s\t%s\n' "$_psr_access" "$_psr_path"
@@ -262,8 +293,11 @@ parallel_collision_rows() {
     [ "$_pcol_left_head" != "$_pcol_right_head" ] || return 1
 
     _pcol_tmp="$(mktemp -d)" || return 1
-    parallel_changed_files "$_pcol_left_worktree" "$_pcol_left_base" > "$_pcol_tmp/left"
-    parallel_changed_files "$_pcol_right_worktree" "$_pcol_right_base" > "$_pcol_tmp/right"
+    if ! parallel_changed_files "$_pcol_left_worktree" "$_pcol_left_base" > "$_pcol_tmp/left" ||
+        ! parallel_changed_files "$_pcol_right_worktree" "$_pcol_right_base" > "$_pcol_tmp/right"; then
+        rm -rf "$_pcol_tmp"
+        return 1
+    fi
     parallel_collision_claim_rows "$_pcol_left_head" "$_pcol_right_head"
     comm -12 "$_pcol_tmp/left" "$_pcol_tmp/right" | while IFS= read -r _pcol_path; do
         [ -n "$_pcol_path" ] || continue
@@ -273,10 +307,11 @@ parallel_collision_rows() {
         _pcol_left_file="$_pcol_tmp/merge/left"
         _pcol_right_file="$_pcol_tmp/merge/right"
         git -C "$_pcol_left_worktree" show "$_pcol_left_base:$_pcol_path" > "$_pcol_base_file" 2>/dev/null || : > "$_pcol_base_file"
+        # A file deleted in a worktree merges as an empty one.
+        : > "$_pcol_left_file"
+        : > "$_pcol_right_file"
         [ ! -f "$_pcol_left_worktree/$_pcol_path" ] || cp "$_pcol_left_worktree/$_pcol_path" "$_pcol_left_file"
-        [ -f "$_pcol_left_file" ] || : > "$_pcol_left_file"
         [ ! -f "$_pcol_right_worktree/$_pcol_path" ] || cp "$_pcol_right_worktree/$_pcol_path" "$_pcol_right_file"
-        [ -f "$_pcol_right_file" ] || : > "$_pcol_right_file"
         cmp -s "$_pcol_left_file" "$_pcol_right_file" && continue
         # The status is the number of conflicts, or 255 for a file git cannot
         # merge, such as a binary: neither merges by itself.
@@ -436,11 +471,16 @@ parallel_gate_run() {
     shift 2
     parallel_validate_name "$_pgr_name" || return 1
     [ $# -gt 0 ] || return 1
+    # The recorded argv holds one argument per line.
+    for _pgr_arg in "$@"; do
+        case "$_pgr_arg" in *'
+'*) echo "Error: a gate argument cannot contain a newline; put a multi-line command in a script" >&2; return 1 ;; esac
+    done
     parallel_head_load "$_pgr_branch" || return 1
     [ -d "$PARALLEL_WORKTREE" ] || return 1
     _pgr_gate="$LIFECYCLE_HEAD_DIR/gates/$_pgr_name"
     _pgr_head_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || return 1
-    _pgr_worktree_hash="$(git -C "$PARALLEL_WORKTREE" status --porcelain=v1 | hydra_hash)" || return 1
+    _pgr_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || return 1
     _pgr_lock="gate_${LIFECYCLE_HEAD_ID}_${_pgr_name}"
     acquire_lock "$_pgr_lock" "parallel verification gate" "$LIFECYCLE_HEAD_ID" || return 1
     hydra_private_mkdir "$_pgr_gate/runs" || { release_lock "$_pgr_lock"; return 1; }
@@ -463,11 +503,7 @@ parallel_gate_run() {
     head -c "$_pgr_max" "$_pgr_tmp/stdout.raw" > "$_pgr_tmp/stdout"
     head -c "$_pgr_max" "$_pgr_tmp/stderr.raw" > "$_pgr_tmp/stderr"
     rm -f "$_pgr_tmp/stdout.raw" "$_pgr_tmp/stderr.raw"
-    for _pgr_arg in "$@"; do
-        case "$_pgr_arg" in *'
-'*) rm -rf "$_pgr_tmp"; release_lock "$_pgr_lock"; return 1 ;; esac
-        printf '%s\n' "$_pgr_arg" >> "$_pgr_tmp/argv"
-    done
+    printf '%s\n' "$@" > "$_pgr_tmp/argv"
     if ! state_v2_write_scalar "$_pgr_tmp/run-id" "$_pgr_run" || \
        ! state_v2_write_scalar "$_pgr_tmp/status" "$_pgr_status" || \
        ! state_v2_write_scalar "$_pgr_tmp/head-commit" "$_pgr_head_commit" || \
@@ -505,7 +541,7 @@ parallel_gate_approve() {
         release_lock "$_pga_lock"
         return 1
     }
-    _pga_worktree_hash="$(git -C "$PARALLEL_WORKTREE" status --porcelain=v1 | hydra_hash)" || {
+    _pga_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || {
         release_lock "$_pga_lock"
         return 1
     }

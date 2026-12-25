@@ -65,7 +65,7 @@ struct native_setup {
     struct setup_envelope *current, *incoming, *sweep_result, *held;
     time_t job_started;
     /* recommended: the agents screen's recommended row (0 for none). */
-    size_t handoff_argc, selected, recommended, scroll, record_count;
+    size_t handoff_argc, selected, recommended, scroll, scroll_limit, record_count;
     struct setup_capture job, sweep;
     struct setup_field fields[SETUP_FORM_FIELDS];
     struct setup_modal modal;
@@ -78,7 +78,7 @@ struct native_setup {
      * cannot run on the host; Enter continues anyway. replacing: an edited
      * setup's record is being removed; once it is, setup starts again with
      * the form's values. */
-    bool open, more, sweep_pending, agents_offered, paused, held_valid, replacing;
+    bool open, sweep_pending, agents_offered, paused, held_valid, replacing;
     char typed[16];
     /* Running step, and the terminal hand-off step with its exact argv
      * (without --json). */

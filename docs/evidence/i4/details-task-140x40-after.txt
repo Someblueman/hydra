@@ -11,10 +11,10 @@ FRAME 1 140x40
                                               each confirmed against a fresh observation.          Workspace    /work/project              
                                                                                                    State        needs approval · owner     
                                                                                                                 recorded                   
-                                                                                                   Observation  fresh · receiver           
-                                                                                                                observed 2026-10-17T10:00  
-                                                                                                                :00Z · confirmed           
-                                                                                                                2026-10-17T10:00:00Z       
+                                                                                                   Observation  fresh · receiver observed  
+                                                                                                                2026-10-17T10:00:00Z ·     
+                                                                                                                confirmed 2026-10-17T10:0  
+                                                                                                                0:00Z                      
                                                                                                    Connection   reachable · fresh · 3s     
                                                                                                                 old                        
                                                                                                    Confirmed    2026-10-17T10:00:00Z       
@@ -23,14 +23,14 @@ FRAME 1 140x40
                                                                                                    Next         decide                     
                                                                                                    Result       unavailable ·              
                                                                                                                 verification unavailable   
-                                                                                                   Cancel       - · scope - · requested    
-                                                                                                                -                          
+                                                                                                   Cancel       - · scope - · requested -  
                                                                                                                                            
                                                                                                    IDENTITY                                
                                                                                                    Request      req-1                      
                                                                                                    Spec         0123456789abcdef012345678  
                                                                                                                 9abcdef0123456789abcdef01  
                                                                                                                 23456789abcdef             
+                                                                                                                                           
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

@@ -27,7 +27,8 @@ if [ "$transport" = controlled ]; then
     run="$(sed -n '1p' "$fixture/run.out")"
     run_dir="$(t3_run_dir "$run")"
     [ "$(cat "$run_dir/state")" = waiting-remote ]
-    [ "$(t3_acceptances a)" = 1 ] && [ "$(t3_acceptances b)" = 0 ]
+    [ "$(t3_acceptances a)" = 1 ]
+    [ "$(t3_acceptances b)" = 0 ]
     lost_id="$(t3_task_id "$fixture/control/lost-response")"
     [ -n "$lost_id" ]
     cp "$run_dir/steps/produce/attempt-1/remote/dispatch.json" "$fixture/produce-dispatch"
@@ -81,7 +82,8 @@ cmp "$fixture/expected" "$run_dir/steps/compose/attempt-1/artifacts/result"
 (cd "$fixture/source" && "$root/bin/hydra" workflow plan result "$run") > "$fixture/plan-result.json"
 grep -q '"ok":true' "$fixture/plan-result.json"
 # Every execution has a distinct identity accepted on its placed host.
-[ "$(t3_acceptances a)" = 2 ] && [ "$(t3_acceptances b)" = 2 ]
+[ "$(t3_acceptances a)" = 2 ]
+[ "$(t3_acceptances b)" = 2 ]
 : > "$fixture/task-ids"
 for placement in produce:a inspect:b compose:a verify:b; do
     step="${placement%%:*}" host="${placement#*:}"
@@ -114,7 +116,8 @@ stale_run="$(sed -n '1p' "$fixture/stale.out")"
 stale_dir="$(t3_run_dir "$stale_run")"
 [ "$(cat "$stale_dir/state")" = recovery-required ] || { cat "$stale_dir/state" "$fixture/stale.err" >&2; exit 1; }
 [ ! -d "$stale_dir/steps/inspect/attempt-1" ]
-[ "$(t3_acceptances a)" = 3 ] && [ "$(t3_acceptances b)" = 2 ]
+[ "$(t3_acceptances a)" = 3 ]
+[ "$(t3_acceptances b)" = 2 ]
 [ ! -e "$fixture/control/stale-result" ]
 # Run 3: a result whose digest does not match its bytes is malformed.
 : > "$fixture/control/bad-result"
@@ -126,6 +129,7 @@ bad_dir="$(t3_run_dir "$bad_run")"
 [ "$(cat "$bad_dir/state")" = recovery-required ]
 [ "$(cat "$bad_dir/steps/produce/attempt-1/exit-code")" = 76 ]
 [ ! -d "$bad_dir/steps/inspect/attempt-1" ]
-[ "$(t3_acceptances a)" = 4 ] && [ "$(t3_acceptances b)" = 2 ]
+[ "$(t3_acceptances a)" = 4 ]
+[ "$(t3_acceptances b)" = 2 ]
 printf 'T3 (controlled): lost acknowledgment reconciled to one acceptance; stale and malformed results blocked dependents\n'
 fi

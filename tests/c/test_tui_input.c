@@ -10,6 +10,8 @@
 #include "../../src/tui/attention.h"
 #include "../../src/tui/inbox.h"
 #include "../../src/kettle/testing.h"
+#include <sys/stat.h>
+#include <time.h>
 
 struct fixture { struct app *app; struct kt_test *test; };
 
@@ -338,6 +340,73 @@ static bool dialogs_default_to_cancel(struct fixture *f) {
     return ok;
 }
 
+/* Names are cut and wrapped by the columns they take, never inside a
+ * character. */
+static bool text_fits_columns(struct fixture *f) {
+    static const char wide[] = "\xe7\x95\x8c\xe7\x95\x8c\xe7\x95\x8c\xe7\x95\x8c";
+    char out[64];
+    bool ok;
+    fit_text(f->app, wide, 6, out, sizeof(out));
+    ok = kt_text_width(out) <= 6 && strstr(out, "\xe2\x80\xa6");
+    fit_path(f->app, "/srv/\xe7\x95\x8c\xe7\x95\x8c\xe7\x95\x8c\xe7\x95\x8c/project", 14, out, sizeof(out));
+    ok = ok && kt_text_width(out) <= 14 && strstr(out, "project");
+    ok = ok && wrap_chunk(wide, strlen(wide), 5) == 6 && wrap_length("\xc3\xa9\xc3\xa9\xc3\xa9", 2) == 4;
+    return ok && wrap_chunk("one two three", 13, 9) == 7 && wrap_length(wide, 1) == 3;
+}
+
+/* ctrl+r also asks for the remote hosts, whatever the retry delay says. */
+static bool refresh_reads_remote(struct fixture *f) {
+    f->app->remote_next = time(NULL) + 1000;
+    type(f, "\x12");
+    return f->app->remote_next < time(NULL) + 500 && !strcmp(f->app->notice, "Reading everything again");
+}
+
+static size_t lines_with(const char *path, const char *text) {
+    char line[256];
+    size_t n = 0;
+    FILE *in = fopen(path, "r");
+    while (in && fgets(line, sizeof(line), in)) n += strstr(line, text) != NULL;
+    if (in) fclose(in);
+    return n;
+}
+
+/* Every mark reaches the store when the client ends, also the ones behind a
+ * listing and the ones queued while another command runs. */
+static bool marks_survive_quit(struct fixture *f) {
+    enum { MARKS = 33 };
+    char directory[] = "/tmp/hydra-marks-XXXXXX", script[64], log[64];
+    struct app *app = f->app;
+    struct native_attention *view = calloc(1U, sizeof(*view));
+    FILE *out;
+    size_t i, marks;
+    if (!view || !mkdtemp(directory)) { free(view); return false; }
+    snprintf(script, sizeof(script), "%s/hydra", directory); snprintf(log, sizeof(log), "%s/log", directory);
+    out = fopen(script, "w");
+    if (!out) { free(view); return false; }
+    fprintf(out, "#!/bin/sh\necho \"$3 $4\" >> '%s'\nprintf 'HYDRA_ATTENTION_SEEN\\t1\\nEND\\t0\\n'\n", log);
+    fclose(out);
+    (void)chmod(script, 0700);
+    native_attention_destroy(app);
+    app->attention = view; app->hydra = script;
+    view->count = MARKS;
+    for (i = 0; i < MARKS; i++) {
+        view->items[i].unseen = true;
+        copy_text(view->items[i].kind, sizeof(view->items[i].kind), "result");
+        snprintf(view->items[i].identity, sizeof(view->items[i].identity), "%064zu", i);
+        snprintf(view->items[i].revision, sizeof(view->items[i].revision), "%064zu", i);
+    }
+    /* The first mark's command runs while the others wait for it. */
+    attention_toggle_seen(app, 0);
+    native_attention_tick(app, false);
+    for (i = 1; i < MARKS; i++) attention_toggle_seen(app, i);
+    native_attention_destroy(app);
+    marks = lines_with(log, "mark ");
+    app->hydra = "/nonexistent/hydra";
+    (void)remove(log); (void)remove(script); (void)remove(directory);
+    if (marks != MARKS) printf("  %zu of %d marks\n", marks, (int)MARKS);
+    return marks == MARKS;
+}
+
 int main(void) {
     static const struct { bool (*run)(struct fixture *); const char *name; } cases[] = {
         {chords_without_agent, "chords are held, named when unbound and case-sensitive with no agent attached"},
@@ -350,6 +419,9 @@ int main(void) {
         {dialogs_default_to_cancel, "a question defaults to Cancel and Esc closes a form without submitting"},
         {plan_keys_say_why, "a plan key that cannot open its published plan says why instead of doing nothing"},
         {plan_key_on_list_says_where, "a plan key pressed with the list focused says which pane takes it"},
+        {text_fits_columns, "names are cut and wrapped by columns, never inside a character"},
+        {refresh_reads_remote, "ctrl+r reads the remote hosts again too"},
+        {marks_survive_quit, "marks queued behind a running command all reach the seen store"},
         {frames_are_few, "a burst of keys is one frame; a resize erases nothing"},
         {oversized_paste, "oversized paste stays inert until its terminator, across stalls"},
         {oversized_csi, "oversized CSI stays inert until its terminator"}

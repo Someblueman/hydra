@@ -280,6 +280,9 @@ static void borders(void) {
     CHECK(cell(COLUMNS - 1, ROWS - 2)->glyph == 0x2500);
     CHECK(cell(COLUMNS - 2, ROWS - 1)->glyph == 0x2502);
     CHECK(cell(COLUMNS - 1, ROWS - 1)->glyph == ' ');
+    /* A box that starts on the row below the canvas draws nothing. */
+    kt_box(&canvas, (struct kt_rect){3, ROWS, 5, 4}, &kt_border_light, KT_BORDER);
+    CHECK(cell(3, ROWS - 1)->glyph == ' ');
     kt_box(&canvas, (struct kt_rect){3, 3, 0, 4}, &kt_border_light, KT_BORDER);
     kt_box(&canvas, (struct kt_rect){3, 3, 4, 0}, &kt_border_light, KT_BORDER);
     kt_box(&canvas, (struct kt_rect){3, 3, 4, 2}, NULL, KT_BORDER);

@@ -902,6 +902,22 @@ static void test_release_and_reclaim(void) {
     kt_test_free(t);
 }
 
+/* A paste left open when the terminal is handed over is not the start of the
+ * next one, and what follows is keys again. */
+static void test_paste_dropped_by_hand_off(void) {
+    struct recorder r;
+    struct kt_options options = {0};
+    struct kt_test *t;
+    options.bracketed_paste = true;
+    t = start(&r, &options);
+    kt_test_type(t, "\033[200~lost");
+    kt_test_signal(t, SIGTSTP);
+    r.log[0] = '\0';
+    kt_test_type(t, "x\033[200~kept\033[201~");
+    CHECK(!strcmp(r.log, "K:x P:4:kept "));
+    kt_test_free(t);
+}
+
 static long live_blocks;
 static void *counting_resize(void *context, void *pointer, size_t size) {
     (void)context;
@@ -971,6 +987,7 @@ static void headless(void) {
     test_pump();
     test_pump_inside_update();
     test_release_and_reclaim();
+    test_paste_dropped_by_hand_off();
     test_allocator();
     puts("program (headless): frames, input, timers, signals, commands, processes and the pump passed");
 }
@@ -1049,6 +1066,7 @@ enum { PROBE_SPAWN = 70, PROBE_CANCEL, PROBE_QUIT, PROBE_GUARD, PROBE_KICK, PROB
 struct probe {
     struct kt_spawn spawn, left;
     long cancel_ms, quit_ms, kick_ms, tick_ms;
+    const char *quit_after[2];   /* the quit waits until these files hold a line */
     int pipe_fds[2];
     bool watch, hangup;
     uint64_t id, started, first_tick, last_tick;
@@ -1082,11 +1100,21 @@ static void probe_init(void *model, struct kt_cmds *cmds) {
     if (probe->spawn.argv) probe->id = kt_cmd_spawn(cmds, PROBE_SPAWN, &probe->spawn);
     if (probe->left.argv) (void)kt_cmd_spawn(cmds, PROBE_LEFT, &probe->left);
     if (probe->cancel_ms) (void)kt_cmd_timer(cmds, PROBE_CANCEL, (uint64_t)probe->cancel_ms, 0);
-    if (probe->quit_ms) (void)kt_cmd_timer(cmds, PROBE_QUIT, (uint64_t)probe->quit_ms, 0);
+    if (probe->quit_ms) (void)kt_cmd_timer(cmds, PROBE_QUIT, (uint64_t)probe->quit_ms, probe->quit_after[0] ? 20 : 0);
     if (probe->kick_ms) (void)kt_cmd_timer(cmds, PROBE_KICK, (uint64_t)probe->kick_ms, 0);
     if (probe->tick_ms) (void)kt_cmd_timer(cmds, PROBE_TICK, (uint64_t)probe->tick_ms, (uint64_t)probe->tick_ms);
     if (probe->watch) (void)kt_cmd_watch(cmds, 0, probe->pipe_fds[0], POLLIN);
     (void)kt_cmd_timer(cmds, PROBE_GUARD, 20000, 0);
+}
+
+static bool has_line(const char *path) {
+    char text[32] = "";
+    FILE *file = path ? fopen(path, "r") : NULL;
+    if (!path) return true;
+    if (!file) return false;
+    if (!fgets(text, sizeof(text), file)) text[0] = '\0';
+    fclose(file);
+    return strchr(text, '\n') != NULL;
 }
 
 static void probe_kick(const struct probe *probe) {
@@ -1096,7 +1124,7 @@ static void probe_kick(const struct probe *probe) {
 
 static void probe_timer(struct probe *probe, const struct kt_msg *msg, struct kt_cmds *cmds) {
     if (msg->tag == PROBE_CANCEL) kt_cmd_cancel(cmds, probe->id);
-    if (msg->tag == PROBE_QUIT) kt_cmd_quit(cmds, 5);
+    if (msg->tag == PROBE_QUIT && has_line(probe->quit_after[0]) && has_line(probe->quit_after[1])) kt_cmd_quit(cmds, 5);
     if (msg->tag == PROBE_GUARD) kt_cmd_quit(cmds, 99);
     if (msg->tag == PROBE_KICK) probe_kick(probe);
     if (msg->tag != PROBE_TICK) return;
@@ -1234,11 +1262,12 @@ static void test_real_truncation(void) {
     CHECK(probe.result.status == 0);
 }
 
+/* The budgets leave a slow machine time to start the shell. */
 static void test_real_budget(void) {
     char *argv[] = {"sh", "-c", "sleep 30 & echo $!; wait", NULL};
     char *stubborn[] = {"sh", "-c", "trap '' TERM; echo ready; while :; do sleep 1; done", NULL};
     struct probe probe = probe_for(argv);
-    probe.spawn.budget_ms = 150; probe.spawn.grace_ms = 2000;
+    probe.spawn.budget_ms = 1000; probe.spawn.grace_ms = 2000;
     CHECK(probe_run(&probe) == 0);
     CHECK(probe.reports == 1);
     CHECK(probe.result.timed_out);
@@ -1250,7 +1279,7 @@ static void test_real_budget(void) {
     CHECK(process_ended(atol(probe.output)));
     /* A child that ignores SIGTERM is killed after the grace period. */
     probe = probe_for(stubborn);
-    probe.spawn.budget_ms = 150; probe.spawn.grace_ms = 100;
+    probe.spawn.budget_ms = 1000; probe.spawn.grace_ms = 100;
     CHECK(probe_run(&probe) == 0);
     CHECK(probe.result.timed_out);
     CHECK(probe.result.status == 128 + SIGKILL);
@@ -1294,7 +1323,8 @@ static void test_real_exit_with_children(void) {
     snprintf(owned_path, sizeof(owned_path), "%s/owned", directory);
     snprintf(left_path, sizeof(left_path), "%s/left", directory);
     probe.left.argv = left; probe.left.on_exit = KT_SPAWN_LEAVE;
-    probe.quit_ms = 300;
+    probe.quit_ms = 20;
+    probe.quit_after[0] = owned_path; probe.quit_after[1] = left_path;
     CHECK(probe_run(&probe) == 5);
     owned_pid = pid_from(owned_path); left_pid = pid_from(left_path);
     CHECK(owned_pid > 1);

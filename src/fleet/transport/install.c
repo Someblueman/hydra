@@ -97,11 +97,17 @@ static json_object *synced(json_object *result, const char *parent) {
     json_object_put(result);
     return f_error("fleet-bootstrap", "outcome_unknown", "the installation is in place but its directory could not be synced to disk; run the same install again to confirm it");
 }
+/* The directory that holds DEST, which is "/" for a top-level prefix. */
+static int install_parent(const char *dest, char parent[F_PATH]) {
+    char *slash;
+    if (f_copy(parent, F_PATH, dest) || !(slash = strrchr(parent, '/'))) return -1;
+    slash[slash == parent] = '\0';
+    return 0;
+}
 json_object *f_install(json_object *package, const char *digest, const char *prefix) {
     char dest[F_PATH], parent[F_PATH], stage[F_PATH] = ""; struct stat st; json_object *result = NULL;
     if (!package_valid(package, digest) || destination(digest, prefix, dest)) goto done;
-    if (f_copy(parent, sizeof(parent), dest) || !strrchr(parent, '/')) goto done;
-    *strrchr(parent, '/') = '\0';
+    if (install_parent(dest, parent)) goto done;
     if (!lstat(dest, &st)) return synced(f_install_check(package, digest, prefix), parent);
     if (f_mkdirs(parent) || snprintf(stage, sizeof(stage), "%s/.install.XXXXXX", parent) >= (int)sizeof(stage) || !mkdtemp(stage)) { stage[0] = '\0'; goto done; }
     if (write_files(f_field(package, "files"), stage) || !qualify_stage(stage)) goto done;

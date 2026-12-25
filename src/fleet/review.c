@@ -45,13 +45,11 @@ static bool selected_name(const char *input, char out[32])
 static bool review_paths(struct review_context *ctx, const char *project, const char *run, const char *step,
                          const char *attempt, const char *revision)
 {
-    const char *root = getenv("HYDRA_STATE_V2_ROOT");
     /* A run-level failure has no step: its review reads the run's records. */
     if (!f_name(project) || !f_name(run) || (!plan_id(step) && strcmp(step, "-")) ||
         !selected_name(attempt, ctx->selected_attempt) || !task_hex(revision, 64))
         return false;
-    if (root ? f_copy(ctx->root, sizeof(ctx->root), root)
-             : f_path(ctx->root, sizeof(ctx->root), f_home, "state/v2"))
+    if (f_copy(ctx->root, sizeof(ctx->root), f_state_root()))
         return false;
     return snprintf(ctx->run, sizeof(ctx->run), "%s/projects/%s/workflows/runs/%s", ctx->root, project, run) <
                (int)sizeof(ctx->run) &&

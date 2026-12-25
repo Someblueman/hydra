@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     int result = information_command(argc, argv);
     if (result < 0) result = statistics_command(argc, argv);
     if (result < 0) result = data_command(argc, argv);
-    if (result >= 0) return result;
+    if (result >= 0) return fflush(stdout) || ferror(stdout) ? 1 : result;
     usage(stderr);
     return 2;
 }

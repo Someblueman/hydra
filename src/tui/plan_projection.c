@@ -69,6 +69,13 @@ static void native_plan_failed(struct native_plan *p, FILE *input) {
     else native_plan_message(p,summary && plan_failure_summary(text,summary,NATIVE_PLAN_TEXT+1) ? summary : text);
     free(text); free(summary);
 }
+/* Loads changed files again; message is for a draft that loaded, while one
+ * that did not says why itself. */
+static void plan_reload(struct app *app, const char *message) {
+    struct native_plan *p=app->plan;
+    (void)native_plan_load(app,p->path,p->policy);
+    if (p->state==PLAN_DRAFT) native_plan_message(p,message);
+}
 void native_plan_tick(struct app *app, bool watch) {
     struct native_plan *p=app->plan;
     if (!p) return;
@@ -78,8 +85,7 @@ void native_plan_tick(struct app *app, bool watch) {
         if (!input) {
             p->state=PLAN_UNAVAILABLE; native_plan_message(p,"No complete compiler response. The read failed or timed out; no execution occurred.");
         } else if (native_plan_changed(p)) {
-            (void)native_plan_load(app,p->path,p->policy);
-            native_plan_message(p,"Draft or policy changed during validation. This is a new revision; press V to validate it.");
+            plan_reload(app,"Draft or policy changed during validation. This is a new revision; press V to validate it.");
         } else if (!success) {
             native_plan_failed(p,input);
         } else if (!p->projecting) {
@@ -93,8 +99,7 @@ void native_plan_tick(struct app *app, bool watch) {
         if (input) fclose(input);
     }
     if (watch && !p->job.pid && p->path[0] && native_plan_changed(p)) {
-        (void)native_plan_load(app,p->path,p->policy);
-        if (p->state==PLAN_DRAFT) native_plan_message(p,"Draft or policy changed. Previous approval is invalid; press V to validate this revision.");
+        plan_reload(app,"Draft or policy changed. Previous approval is invalid; press V to validate this revision.");
     }
     plan_actions_tick(app);
 }

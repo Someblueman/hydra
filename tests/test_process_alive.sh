@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
 # shellcheck disable=SC1091
-. "$root/lib/workflow_runtime.sh"
+. "$root/lib/locks.sh"
 
 base="$(test_mktemp_dir)"
 trap 'test_stop_processes_naming "$base"; rm -rf "$base"' EXIT
@@ -18,11 +18,11 @@ echo "Testing workflow process liveness..."
 
 sleep 30 &
 running=$!
-workflow_pid_alive "$running"
+process_alive "$running"
 assert_success $? "a running process is alive"
 kill "$running"
 wait "$running" 2>/dev/null
-workflow_pid_alive "$running"
+process_alive "$running"
 assert_failure $? "a reaped process is not alive"
 
 # The parent replaces itself with a sleep that never waits, so its exited
@@ -43,7 +43,7 @@ case "$(ps -o stat= -p "$zombie" 2>/dev/null)" in
     *Z*)
         kill -0 "$zombie" 2>/dev/null
         assert_success $? "the fixture zombie still answers kill -0"
-        workflow_pid_alive "$zombie"
+        process_alive "$zombie"
         assert_failure $? "an unreaped zombie is not alive"
         ;;
     *) echo "SKIP zombie liveness: this platform's ps does not report the zombie state" ;;
@@ -51,9 +51,9 @@ esac
 kill "$parent" 2>/dev/null
 wait "$parent" 2>/dev/null
 
-workflow_pid_alive ""
+process_alive ""
 assert_failure $? "an empty PID is not alive"
-workflow_pid_alive "12x"
+process_alive "12x"
 assert_failure $? "a malformed PID is not alive"
 
 test_summary

@@ -31,8 +31,8 @@ static void agents_of(struct hosts_machine *m, char *text) {
     char *line, *save = NULL;
     m->agent_count = 0;
     for (line = strtok_r(text, "\n", &save); line && m->agent_count < HOSTS_AGENTS; line = strtok_r(NULL, "\n", &save)) {
-        char name[32], available[16];
-        if (sscanf(line, "%31s %15s", name, available) != 2 || !strcmp(name, "PROFILE") || !strcmp(name, "none")) continue;
+        char name[sizeof(m->agents[0].name)], available[16];
+        if (sscanf(line, "%64s %15s", name, available) != 2 || !strcmp(name, "PROFILE") || !strcmp(name, "none")) continue;
         copy_text(m->agents[m->agent_count].name, sizeof(m->agents[0].name), name);
         m->agents[m->agent_count++].available = !strcmp(available, "yes");
     }
@@ -62,7 +62,7 @@ static void read_start(struct app *app, struct hosts_machine *m) {
 
 void hosts_machine_tick(struct app *app) {
     struct hosts_machine *m = app->hosts ? &app->hosts->machine : NULL;
-    if (!m) return;
+    if (!m || app->fleet) return;
     if (m->job.active) {
         if (!setup_capture_step(&m->job)) return;
         read_finish(m);

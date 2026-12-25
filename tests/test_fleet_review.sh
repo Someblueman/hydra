@@ -71,9 +71,17 @@ load_selection() {
     IFS="$tab" read -r tag source kind reason project host task_id run step attempt head instance request binding revision identity freshness route navigable label detail < "$1"
 }
 load_selection "$fixture/selected.tsv"
-[ "$tag" = ITEM ] && [ "$source" = 'fleet overview' ] && [ "$route" = task-result ] && [ "$navigable" = 1 ] && [ "$label" = - ] && [ "$detail" = - ]
-[ "$reason" = result_ready ] && [ "$freshness" = fresh ]
-[ "$project" = - ] && [ "$head" = - ] && [ "$instance" = - ]
+[ "$tag" = ITEM ]
+[ "$source" = 'fleet overview' ]
+[ "$route" = task-result ]
+[ "$navigable" = 1 ]
+[ "$label" = - ]
+[ "$detail" = - ]
+[ "$reason" = result_ready ]
+[ "$freshness" = fresh ]
+[ "$project" = - ]
+[ "$head" = - ]
+[ "$instance" = - ]
 review() {
     action="$1"; shift
     "$root/bin/hydra" fleet "$action" "$kind" "$project" "$host" "$task_id" "$run" "$step" "$attempt" "$head" "$instance" "$request" "$binding" "$revision" "$identity" "$@"

@@ -119,9 +119,9 @@ static bool next_argv(struct app *app, const struct native_setup *s, struct setu
     return true;
 }
 
-static void refuse(struct native_setup *s) {
+static void refuse(struct native_setup *s, const char *code) {
     s->current->ok = false;
-    copy_text(s->current->code, sizeof(s->current->code), "refused_command");
+    copy_text(s->current->code, sizeof(s->current->code), code);
     s->current->message[0] = s->current->recovery[0] = '\0';
     s->screen = SETUP_SCREEN_ERROR;
 }
@@ -143,7 +143,7 @@ static bool handoff_prepare(struct native_setup *s) {
 static void handoff_start(struct app *app, struct native_setup *s) {
     struct setup_argv a = {{NULL}, 0};
     size_t i;
-    if (!s->handoff_argc) { refuse(s); return; }
+    if (!s->handoff_argc) { refuse(s, "refused_command"); return; }
     argv_add(&a, app->hydra);
     for (i = 1; i < s->handoff_argc; i++) argv_add(&a, s->handoff[i]);
     s->handoff_exit = setup_terminal_handoff(app, a.argv, s->handoff_step);
@@ -157,6 +157,7 @@ static void no_result(struct native_setup *s, int exit_status) {
     memcpy(e, s->current, sizeof(*e));
     e->parsed = true; e->ok = false; e->complete = false; e->exit_status = exit_status;
     e->argc = e->plan_count = e->requirement_count = e->agent_count = 0;
+    e->plan_cut = false;
     e->plan_sha256[0] = e->fingerprint[0] = e->next_step[0] = e->recovery[0] = '\0';
     copy_text(e->code, sizeof(e->code), "no_result");
     if (exit_status == 124) copy_text(e->message, sizeof(e->message), "The setup command did not finish before its deadline and was stopped.");
@@ -181,7 +182,7 @@ static void show(const struct app *app, struct native_setup *s) {
     s->recommended = s->screen == SETUP_SCREEN_AGENTS ? recommended_row(app, s) : 0;
     s->selected = s->recommended;
     s->modal.screen = SETUP_SCREEN_NONE;
-    if (s->screen == SETUP_SCREEN_HANDOFF && !handoff_prepare(s)) refuse(s);
+    if (s->screen == SETUP_SCREEN_HANDOFF && !handoff_prepare(s)) refuse(s, "refused_command");
 }
 
 /* Continues after an approved or handed-off step finished. A bounded number
@@ -487,12 +488,13 @@ static void submit_form(struct app *app, struct native_setup *s) {
 
 static void approve(struct app *app, struct native_setup *s) {
     struct setup_argv a = {{NULL}, 0};
+    if (s->current->plan_cut) { refuse(s, "plan_too_long"); return; }
     if (setup_step_needs_terminal(s->current->next_step)) {
         if (handoff_prepare(s)) handoff_start(app, s);
-        else refuse(s);
+        else refuse(s, "refused_command");
         return;
     }
-    if (!next_argv(app, s, &a, true)) { refuse(s); return; }
+    if (!next_argv(app, s, &a, true)) { refuse(s, "refused_command"); return; }
     if (!strcmp(s->current->plan_kind, "remove")) (void)job_start(s, SETUP_JOB_REMOVE, &a, "remove");
     else (void)job_start(s, SETUP_JOB_APPROVED, &a, s->current->next_step);
 }
@@ -631,7 +633,7 @@ static void move(struct native_setup *s, int direction) {
         return;
     }
     if (direction < 0 && s->scroll) s->scroll--;
-    else if (direction > 0 && s->more) s->scroll++;
+    else if (direction > 0 && s->scroll < s->scroll_limit) s->scroll++;
 }
 
 static void page(struct app *app, struct native_setup *s, int direction) {
@@ -640,7 +642,7 @@ static void page(struct app *app, struct native_setup *s, int direction) {
         /* Arrows choose an action here; pages scroll the inventory below. */
         while (rows-- > 0) {
             if (direction < 0 && s->scroll) s->scroll--;
-            else if (direction > 0 && s->more) s->scroll++;
+            else if (direction > 0 && s->scroll < s->scroll_limit) s->scroll++;
         }
         return;
     }

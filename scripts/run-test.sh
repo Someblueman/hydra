@@ -18,6 +18,9 @@ scripts=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 . "$scripts/test-env.sh"
 test_env_directory=$(mktemp -d "${TMPDIR:-/tmp}/hydra-test-env.XXXXXX")
 trap 'rm -rf "$test_env_directory"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 test_env_apply "$scripts" "$test_env_directory"
 mkdir -p "$directory"
 log="$directory/$name.log"

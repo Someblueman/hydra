@@ -248,13 +248,16 @@ static void steps(struct out *o, json_object *rows)
     }
 }
 
-static void file_totals(json_object *files, long long *added, long long *deleted)
+static long long total(json_object *changes, const char *key)
 {
-    for (size_t i = 0; i < rr_length(files); i++) {
-        json_object *row = json_object_array_get_idx(files, i);
-        *added += strtoll(text(row, "added", "0"), NULL, 10);
-        *deleted += strtoll(text(row, "deleted", "0"), NULL, 10);
-    }
+    return json_object_get_int64(f_field(changes, key));
+}
+
+/* The lists are bounded: say how much of the change they leave out. */
+static void omitted(struct out *o, size_t shown, long long all, const char *what)
+{
+    if (all > (long long)shown)
+        say(o, "  ... %lld more %s not listed", all - (long long)shown, what);
 }
 
 static void commits(struct out *o, json_object *rows)
@@ -298,7 +301,7 @@ static void moved(struct out *o, json_object *changes)
 static void changes(struct out *o, json_object *changes)
 {
     json_object *files = f_field(changes, "files"), *rows = f_field(changes, "commits");
-    long long added = 0, deleted = 0;
+    long long commit_count = total(changes, "commit_count"), file_count = total(changes, "file_count");
     const bool verified = f_string(changes, "verified_commit") != NULL;
     say(o, "");
     if (strcmp(text(changes, "state", ""), "observed")) {
@@ -306,18 +309,20 @@ static void changes(struct out *o, json_object *changes)
         say(o, "  %s", text(changes, "state", "unavailable"));
         return;
     }
-    file_totals(files, &added, &deleted);
-    say(o, "CHANGES ON %s  (%zu commit%s, %zu file%s, +%lld -%lld; the %s)", text(changes, "branch", "?"),
-        rr_length(rows), rr_length(rows) == 1 ? "" : "s", rr_length(files), rr_length(files) == 1 ? "" : "s", added, deleted,
+    say(o, "CHANGES ON %s  (%lld commit%s, %lld file%s, +%lld -%lld; the %s)", text(changes, "branch", "?"),
+        commit_count, commit_count == 1 ? "" : "s", file_count, file_count == 1 ? "" : "s",
+        total(changes, "lines_added"), total(changes, "lines_deleted"),
         verified ? "commit the checks ran on" : "branch as it is now");
     say(o, "  Base %.12s -> %s %.12s", text(changes, "base", "?"), verified ? "verified commit" : "tip", text(changes, verified ? "verified_commit" : "tip", "?"));
     moved(o, changes);
     commits(o, rows);
+    omitted(o, rr_length(rows), commit_count, "commits");
     uncommitted(o, changes);
     for (size_t i = 0; i < rr_length(files); i++) {
         json_object *row = json_object_array_get_idx(files, i);
         say(o, "  file  +%-5s -%-5s %s", text(row, "added", "?"), text(row, "deleted", "?"), text(row, "path", "?"));
     }
+    omitted(o, rr_length(files), file_count, "files");
     if (!f_string(changes, "diff"))
         return;
     say(o, "");

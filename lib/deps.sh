@@ -56,60 +56,27 @@ validate_deps_spec() {
     return 0
 }
 
-# Module-level visited tracker for circular dependency detection
-_DEPS_VISITED=""
-
-# Helper for circular dependency checking (module scope)
-# Usage: _check_circular_helper <deps_spec>
-# Uses module-level _DEPS_VISITED variable
-# Returns: 0 if no cycle, 1 if cycle detected
-_check_circular_helper() {
-    current_deps="$1"
-
-    remaining="$current_deps"
-    while [ -n "$remaining" ]; do
-        dep="${remaining%%,*}"
-        if [ "$dep" = "$remaining" ]; then
-            remaining=""
-        else
-            remaining="${remaining#*,}"
-        fi
-
-        [ -z "$dep" ] && continue
-        dep="${dep%%:*}"
-
-        case "$_DEPS_VISITED" in
-            *",$dep,"*)
-                echo "Error: Circular dependency detected: '$dep' already in chain" >&2
-                return 1
-                ;;
-        esac
-
-        _DEPS_VISITED="${_DEPS_VISITED}${dep},"
-
-        next_deps="$(get_deps_for_branch "$dep" 2>/dev/null || true)"
-        if [ -n "$next_deps" ] && [ "$next_deps" != "-" ]; then
-            _check_circular_helper "$next_deps" || return 1
-        fi
-    done
-
-    return 0
-}
-
-# Check for circular dependencies
+# Check for circular dependencies: whether the branch can be reached from its
+# own dependencies.
 # Usage: check_circular_deps <branch> <deps_spec>
 # Returns: 0 if no cycle, 1 if cycle detected (prints error)
 check_circular_deps() {
-    target="$1"
-    deps_spec="$2"
-
-    if [ -z "$deps_spec" ]; then
-        return 0
-    fi
-
-    _DEPS_VISITED=",$target,"
-
-    _check_circular_helper "$deps_spec"
+    _ccd_queue="$2"
+    _ccd_visited=","
+    while [ -n "$_ccd_queue" ]; do
+        _ccd_dep="${_ccd_queue%%,*}"
+        case "$_ccd_queue" in *,*) _ccd_queue="${_ccd_queue#*,}" ;; *) _ccd_queue="" ;; esac
+        _ccd_dep="${_ccd_dep%%:*}"
+        [ -n "$_ccd_dep" ] || continue
+        if [ "$_ccd_dep" = "$1" ]; then
+            echo "Error: Circular dependency detected: '$1' would wait for itself" >&2
+            return 1
+        fi
+        case "$_ccd_visited" in *",$_ccd_dep,"*) continue ;; esac
+        _ccd_visited="$_ccd_visited$_ccd_dep,"
+        _ccd_next="$(get_deps_for_branch "$_ccd_dep" 2>/dev/null || true)"
+        case "$_ccd_next" in ''|-) ;; *) _ccd_queue="$_ccd_next${_ccd_queue:+,}$_ccd_queue" ;; esac
+    done
 }
 
 # =============================================================================

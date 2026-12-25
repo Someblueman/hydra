@@ -49,15 +49,15 @@ static int verify_entry(json_object *entry, json_object *graph, int parallelism,
     return 0;
 }
 static int history_read(FILE *stream, json_object *graph, int parallelism, const char *graph_sha, struct history *history) {
-    char line[16384];
+    /* An entry lists every step's state, so its length follows the graph. */
+    char *line = NULL; size_t capacity = 0; int status = 0;
     memset(history->digest, '0', 64); history->digest[64] = '\0';
-    while (fgets(line, sizeof(line), stream)) {
-        json_object *entry;
-        if (!strchr(line, '\n') || history->count >= 1000000 || !(entry = f_parse(line))) return -1;
-        int status = verify_entry(entry, graph, parallelism, graph_sha, history); json_object_put(entry);
-        if (status) return -1;
+    while (!status && getline(&line, &capacity, stream) >= 0) {
+        json_object *entry = strchr(line, '\n') && history->count < 1000000 ? f_parse(line) : NULL;
+        status = entry ? verify_entry(entry, graph, parallelism, graph_sha, history) : -1; json_object_put(entry);
     }
-    return ferror(stream) ? -1 : 0;
+    free(line);
+    return status || ferror(stream) ? -1 : 0;
 }
 static int append(FILE *stream, json_object *observations, const char *choice, int parallelism, const char *graph_sha, struct history *history) {
     json_object *entry = json_object_new_object(); char digest[65], *line = NULL; const char *text; size_t length; int status = -1;

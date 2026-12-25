@@ -32,7 +32,7 @@ integration_verified_cancel() {
     [ "$_ivca_state" = assembling ] || return 1
     state_v2_write_scalar "$_ivca_dir/cancel-requested" "$(date +%s)"
     _ivca_owner="$(sed -n '1p' "$_ivca_dir/owner-pid" 2>/dev/null || true)"
-    if integration_pid_alive "$_ivca_owner"; then
+    if process_alive "$_ivca_owner"; then
         kill -TERM "$_ivca_owner" 2>/dev/null || true
     fi
     _ivca_wait=0
@@ -50,25 +50,25 @@ integration_verified_resume() {
     _ivrs_state="$(sed -n '1p' "$_ivrs_dir/state")"
     if [ "$_ivrs_state" = assembling ]; then
         _ivrs_owner="$(sed -n '1p' "$_ivrs_dir/owner-pid" 2>/dev/null || true)"
-        if integration_pid_alive "$_ivrs_owner"; then
+        if process_alive "$_ivrs_owner"; then
             echo "Error: integration owner is still active" >&2
             return 1
         fi
         _ivrs_child="$(sed -n '1p' "$_ivrs_dir/active-child" 2>/dev/null || true)"
-        if integration_pid_alive "$_ivrs_child"; then
+        if process_alive "$_ivrs_child"; then
             operations_signal_tree "$_ivrs_child" TERM
             _ivrs_wait=0
-            while integration_pid_alive "$_ivrs_child" && [ "$_ivrs_wait" -lt 50 ]; do
+            while process_alive "$_ivrs_child" && [ "$_ivrs_wait" -lt 50 ]; do
                 sleep 0.1
                 _ivrs_wait=$((_ivrs_wait + 1))
             done
-            integration_pid_alive "$_ivrs_child" && operations_signal_tree "$_ivrs_child" KILL
+            process_alive "$_ivrs_child" && operations_signal_tree "$_ivrs_child" KILL
             _ivrs_wait=0
-            while integration_pid_alive "$_ivrs_child" && [ "$_ivrs_wait" -lt 50 ]; do
+            while process_alive "$_ivrs_child" && [ "$_ivrs_wait" -lt 50 ]; do
                 sleep 0.1
                 _ivrs_wait=$((_ivrs_wait + 1))
             done
-            if integration_pid_alive "$_ivrs_child"; then
+            if process_alive "$_ivrs_child"; then
                 echo "Error: residual integration child is still active" >&2
                 return 1
             fi
@@ -90,7 +90,7 @@ integration_verified_resume() {
     _ivrs_last="$(sed -n '1p' "$_ivrs_dir/last-result-commit")"
     if [ "$(git rev-parse "$_ivrs_target_ref" 2>/dev/null || true)" != "$_ivrs_target" ] || \
        [ "$(git -C "$_ivrs_worktree" rev-parse HEAD 2>/dev/null || true)" != "$_ivrs_last" ] || \
-       [ -n "$(git -C "$_ivrs_worktree" status --porcelain=v1 2>/dev/null || true)" ]; then
+       integration_worktree_dirty "$_ivrs_worktree"; then
         release_lock "$_ivrs_lock"
         echo "Error: integration target or worktree binding is stale; target unchanged" >&2
         return 1
@@ -150,7 +150,7 @@ integration_verified_promote() {
        [ "$(git hash-object "$_ivpr_dir/gates.argv" 2>/dev/null || true)" != "$(sed -n '1p' "$_ivpr_dir/gates-hash" 2>/dev/null || true)" ] || \
        [ "$(git rev-parse "$_ivpr_target_ref" 2>/dev/null || true)" != "$_ivpr_old" ] || \
        [ "$(git -C "$_ivpr_worktree" rev-parse HEAD 2>/dev/null || true)" != "$_ivpr_result" ] || \
-       [ -n "$(git -C "$_ivpr_worktree" status --porcelain=v1 2>/dev/null || true)" ]; then
+       integration_worktree_dirty "$_ivpr_worktree"; then
         release_lock "$_ivpr_lock"
         echo "Error: approval, verification, or target binding is stale; target unchanged" >&2
         return 1

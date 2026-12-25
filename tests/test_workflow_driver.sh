@@ -26,7 +26,8 @@ cleanup() {
     (cd "$repo" 2>/dev/null && "$HYDRA_BIN" kill driver-head --force >/dev/null 2>&1) || true
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 # The recorded order of transitions without timestamps: "type step detail".
 event_trace() {

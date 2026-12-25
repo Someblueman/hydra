@@ -48,7 +48,7 @@ static void plan_confirm_execution(struct app *app) {
 void native_plan_execute(struct app *app) {
     struct native_plan *p=app->plan;
     if (p && p->digest[0] && !strcmp(p->digest,p->launched_digest) && !native_plan_launch_failed(p))
-        copy_text(app->notice,sizeof(app->notice),p->launched_run[0] ? "This revision was already submitted. Open C to inspect its recorded run." :
+        copy_text(app->notice,sizeof(app->notice),p->launched_run[0] ? "This revision was already submitted. The Run page shows its recorded run." :
             "This revision was already submitted; its launch has not recorded a run yet. No automatic retry.");
     else if (p && p->state==PLAN_RETURNED)
         copy_text(app->notice,sizeof(app->notice),"This revision was returned for changes; nothing runs until the agent publishes a revision.");

@@ -236,7 +236,7 @@ spawn_admitted() {
         echo "Error: Environment setup failed" >&2
         if [ -z "${HYDRA_SETUP_CONTINUE:-}" ]; then
             # Clean up worktree and abort
-            delete_worktree "$worktree_path" 2>/dev/null || true
+            delete_worktree "$worktree_path" force || true
             release_lock "$project_worktree_lock"
             return 1
         fi
@@ -358,15 +358,9 @@ spawn_start_session() {
         _load_lib template
         merged_cfg="$(apply_template "$template" "$worktree_path" "$repo_root" "$branch" "$session")" || return 1
         if [ -n "$merged_cfg" ] && [ -f "$merged_cfg" ]; then
-            # Extract layout/ai_tool from template if not already specified by CLI
-            if [ "$layout" = "default" ]; then
-                tpl_layout="$(get_template_field "$merged_cfg" "layout")"
-                [ -n "$tpl_layout" ] && layout="$tpl_layout"
-            fi
-            if [ -z "$ai_tool" ]; then
-                tpl_ai="$(get_template_field "$merged_cfg" "ai_tool")"
-                [ -n "$tpl_ai" ] && ai_tool="$tpl_ai"
-            fi
+            # Windows the configuration describes replace the layout.
+            yaml_config_records "$merged_cfg" | grep -q '^WIN' ||
+                apply_custom_layout_or_default "$layout" "$session" "$worktree_path" "$repo_root"
             if ! apply_yaml_config "$merged_cfg" "$session" "$worktree_path" "$repo_root" user-template; then
                 rm -f "$merged_cfg"
                 return 1

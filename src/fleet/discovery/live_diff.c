@@ -101,8 +101,11 @@ void hd_live_diff(json_object *report, json_object *previous) {
     json_object *added = json_object_new_array(), *removed = json_object_new_array(), *changed = json_object_new_array();
     json_object *prior = previous ? f_field(previous, "records") : NULL;
     json_object_object_add(report, "cache", previous ? summary(previous) : NULL);
-    if (prior) { compare(records, prior, added, changed); removed_names(records, prior, removed); }
-    else {
+    /* A source that was not read says nothing about the hosts seen before. */
+    const char *status = f_string(report, "status");
+    bool observed = status && strcmp(status, "unavailable") && strcmp(status, "revoked");
+    if (prior && observed) { compare(records, prior, added, changed); removed_names(records, prior, removed); }
+    else if (!prior) {
         json_object_object_add(diff, "first_observation", json_object_new_boolean(true));
         for (size_t i = 0; i < json_object_array_length(records); i++)
             json_object_array_add(added, json_object_new_string(f_string(json_object_array_get_idx(records, i), "name")));

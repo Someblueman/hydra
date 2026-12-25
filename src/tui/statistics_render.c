@@ -331,6 +331,11 @@ static void status_text(struct app *app, const char *page, char *text, size_t si
 static bool fresh_text(struct app *app, bool headless, char *out, size_t size) {
     const struct statistics_view *v = app->statistics;
     char when[40];
+    /* A fleet's pages are drawn from the head snapshot, not from a sample. */
+    if (app->fleet) {
+        (void)snapshot_freshness(app->snapshot_at, app->snapshot_stale, headless, out, size);
+        return app->snapshot_stale;
+    }
     if (v->stale && v->model) {
         stats_time(v->model->observed, true, when, sizeof(when));
         (void)snprintf(out, size, "STALE: last statistics from %s", when);

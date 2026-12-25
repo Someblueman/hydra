@@ -19,7 +19,7 @@ apply_layout() {
             # Two panes: editor (left 70%) and terminal (right 30%)
             tmux kill-pane -a -t 0 2>/dev/null || true
             # Ensure new pane inherits the current pane's path
-            tmux split-window -h -p 30 -c "#{pane_current_path}"
+            tmux_split_percent 30 -h -c "#{pane_current_path}"
             tmux select-pane -t 0
             ;;
             
@@ -27,9 +27,9 @@ apply_layout() {
             # Three panes: editor (top-left), terminal (top-right), logs (bottom)
             tmux kill-pane -a -t 0 2>/dev/null || true
             # Right pane inherits current pane's path
-            tmux split-window -h -p 30 -c "#{pane_current_path}"
+            tmux_split_percent 30 -h -c "#{pane_current_path}"
             # Split the right pane vertically; ensure it inherits that pane's path
-            tmux split-window -v -p 30 -t 1 -c "#{pane_current_path}"
+            tmux_split_percent 30 -v -t 1 -c "#{pane_current_path}"
             tmux select-pane -t 0
             ;;
             

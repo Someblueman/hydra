@@ -10,6 +10,10 @@ mkdir -p "$repo"
 # Hydra refuses a group-writable home; the caller's umask may be 002.
 (umask 077; mkdir -p "$HYDRA_HOME")
 unset TMUX TMUX_PANE HYDRA_HEAD_ID HYDRA_INSTANCE_ID
+# The cleanup stops this server: it must never be the developer's own.
+TMUX_TMPDIR="$test_root/tmux"
+export TMUX_TMPDIR
+mkdir -p "$TMUX_TMPDIR"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
 for library in output locks identity state_v2 events workflow_sessions; do
@@ -22,7 +26,8 @@ cleanup() {
     cd / 2>/dev/null || true
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 test_git_repo "$repo"
 git -C "$repo" commit --allow-empty -qm fixture

@@ -194,7 +194,7 @@ EOF
         if [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
             # Interactive mode - ask for confirmation
             printf "\nKill all %d hydra heads? [y/N] " "$count"
-            read -r response
+            read -r response || response=""
             case "$response" in
                 [yY][eE][sS]|[yY])
                     ;;

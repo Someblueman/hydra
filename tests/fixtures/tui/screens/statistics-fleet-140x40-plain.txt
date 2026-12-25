@@ -37,5 +37,5 @@ FRAME 1 140x40
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            
-  ◌ loading   Hosts · latest fleet response · all hosts                                                                                    
+  ● live   Hosts · latest fleet response · all hosts                                                                                       
  ↑/↓ select • enter evidence • / filter • ! needs you only • 0 reset filters • : commands • esc back • ? help • q quit                     

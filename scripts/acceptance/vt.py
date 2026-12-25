@@ -215,7 +215,9 @@ class Screen:
             self.x = 0
             self._linefeed()
         elif c == "c":
+            metrics, now_ns = self.metrics, self.now_ns
             self.__init__(self.cols, self.rows)  # RIS: full reset
+            self.metrics, self.now_ns = metrics, now_ns  # the measurement goes on
             self.metrics["full_clears"] += 1
         elif c == "=" or c == ">":
             return

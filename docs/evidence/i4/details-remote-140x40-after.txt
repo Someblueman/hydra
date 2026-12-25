@@ -11,8 +11,8 @@ FRAME 1 140x40
                                                                                                    Project      /srv/archive               
                                                                                                    Status       stale · desired running    
                                                                                                    Observation  stale, 300s old            
-                                                                                                   Connection   reachable · stale ·        
-                                                                                                                300s old                   
+                                                                                                   Connection   reachable · stale · 300s   
+                                                                                                                old                        
                                                                                                    Confirmed    2026-10-17T09:55:00Z       
                                                                                                    Agent        not observed               
                                                                                                    Liveness     unobserved: a remote head  

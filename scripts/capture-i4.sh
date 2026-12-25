@@ -13,7 +13,10 @@ mkdir -p "$out" || exit 1
 enter="$(printf '\r')"
 tab="$(printf '\t')"
 work="$(mktemp -d "${TMPDIR:-/tmp}/hydra-i4-capture.XXXXXX")" || exit 1
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 # A readable local log for the full-log view: the fixture names a path that
 # exists only here, so the review fixture is rewritten with this path (the
 # review-log and review-reference-preview captures therefore name it).

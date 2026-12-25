@@ -69,11 +69,14 @@ static void view_cost(json_object *value) {
 }
 
 /* Observed evidence wins; configuration is labelled as such, never merged. */
+const char *agent_receipt_setting(json_object *receipt, const char *configured) {
+    const char *observed = f_string(receipt, !strcmp(configured, "model") ? "observed_model" : "observed_reasoning_effort");
+    return observed ? observed : f_string(f_field(f_field(receipt, "configuration"), configured), "value");
+}
 static void view_setting(json_object *receipt, const char *observed, const char *configured) {
-    json_object *entry = f_field(f_field(receipt, "configuration"), configured);
-    if (f_string(receipt, observed)) { view_field(f_string(receipt, observed)); fputs("\tobserved\t", stdout); }
-    else if (f_string(entry, "value")) { view_field(f_string(entry, "value")); fputs("\tconfigured\t", stdout); }
-    else fputs("-\t-\t", stdout);
+    const char *value = agent_receipt_setting(receipt, configured);
+    if (!value) { fputs("-\t-\t", stdout); return; }
+    view_field(value); fputs(f_string(receipt, observed) ? "\tobserved\t" : "\tconfigured\t", stdout);
 }
 
 static json_object *receipt_view(const char *path) {

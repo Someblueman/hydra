@@ -18,7 +18,8 @@ cleanup() {
     done
     rm -rf "$test_root"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+test_exit_on_signals
 
 mkdir -p "$repo"
 cd "$repo" || exit 1

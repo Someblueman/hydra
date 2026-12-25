@@ -290,6 +290,17 @@ atomic_replace() {
     mv "$_ar_tmp" "$_ar_dest"
 }
 
+# True while a process runs. Usage: process_alive <pid>
+process_alive() {
+    case "$1" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$1" 2>/dev/null || return 1
+    # A killed worker whose parent died stays a zombie until init reaps it,
+    # which some container inits do late or never; it still answers kill -0
+    # but runs nothing, so recovery must not wait on it. An unreadable state
+    # keeps the process counted as alive.
+    case "$(ps -o stat= -p "$1" 2>/dev/null)" in *Z*) return 1 ;; esac
+}
+
 # Return success only for a lock owned by a dead process on this host.
 # Usage: lock_dir_is_stale <lock-directory>
 lock_dir_is_stale() {
@@ -303,7 +314,7 @@ lock_dir_is_stale() {
     _ldis_host="$_LOCK_HOST_NAME"
     case "$_ldis_pid" in ''|*[!0-9]*) return 1 ;; esac
     [ "$_ldis_owner_host" = "$_ldis_host" ] || return 1
-    ! kill -0 "$_ldis_pid" 2>/dev/null
+    ! process_alive "$_ldis_pid"
 }
 
 # True when another live process on this host has announced that it is
@@ -314,10 +325,7 @@ lock_breaker_active() {
         [ "$_lba_claim" != "$2" ] || continue
         [ -f "$_lba_claim" ] || continue
         _lba_pid="${_lba_claim##*.breaking.}"
-        case "$_lba_pid" in ''|*[!0-9]*) continue ;; esac
-        if kill -0 "$_lba_pid" 2>/dev/null; then
-            return 0
-        fi
+        if process_alive "$_lba_pid"; then return 0; fi
     done
     return 1
 }

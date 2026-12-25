@@ -16,14 +16,19 @@
 static size_t page_lines(struct app *app, struct kt_rect r, size_t *scroll, void (*draw)(struct app *)) {
     struct kt_canvas saved = app->frame, view;
     int x = app->content_x, width = app->content_width, line = app->line, limit = app->limit, tone = app->tone;
-    size_t total;
+    size_t total, asked;
     if (r.width < 1 || r.height < 1 || !kt_canvas_view(&view, &saved, r)) return 0;
     app->frame = view;
     app->content_x = 0; app->content_width = r.width;
-    app->line = -(int)(*scroll > 100000U ? 100000U : *scroll); app->limit = r.height + 100000;
-    draw(app);
-    total = (size_t)(app->line + (int)*scroll);
-    if (*scroll + (size_t)r.height > total) *scroll = total > (size_t)r.height ? total - (size_t)r.height : 0U;
+    if (*scroll > 100000U) *scroll = 100000U;
+    do {
+        asked = *scroll;
+        app->line = -(int)asked; app->limit = r.height + 100000;
+        draw(app);
+        total = (size_t)(app->line + (int)asked);
+        if (asked + (size_t)r.height > total) *scroll = total > (size_t)r.height ? total - (size_t)r.height : 0U;
+        if (*scroll != asked) kt_clear(&app->frame, KT_BASE);
+    } while (*scroll != asked);
     app->frame = saved;
     app->content_x = x; app->content_width = width; app->line = line; app->limit = limit; app->tone = tone;
     return total;

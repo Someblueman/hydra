@@ -103,7 +103,7 @@ static void launch_observe(struct app *app, struct native_plan *p) {
     valid=launch_status(app,p,input);
     if (input) fclose(input);
     if (!valid) copy_text(app->notice,sizeof(app->notice),p->launched_run[0] ?
-        "Launch owner observation unavailable; recorded run retained. Inspect C for execution evidence." :
+        "Launch owner observation unavailable; recorded run retained. The Run page shows its evidence." :
         "Launch observation unavailable; execution outcome unknown. No automatic retry.");
 }
 

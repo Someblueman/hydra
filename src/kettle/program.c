@@ -370,7 +370,17 @@ static void terminal_release(struct kt_program *p) {
     (void)p->backend->raw(p->context, false);
 }
 
+/* Bytes read before the terminal was lent, and a sequence or a paste they
+ * left open, are not input for what follows. */
+static void input_forget(struct kt_program *p) {
+    p->input_at = p->input_length = p->paste_length = 0;
+    p->pasting = p->paste_truncated = false;
+    p->escape_at = KT_NEVER;
+    kt_input_init(&p->decoder);
+}
+
 static void terminal_reclaim(struct kt_program *p) {
+    input_forget(p);
     if (!p->backend->raw(p->context, true)) kt_program_fail(p);
 }
 
@@ -382,12 +392,31 @@ static void exec_run(struct kt_program *p, const struct kt_cmd *cmd) {
     (void)kt_program_push(p, &msg, NULL);
 }
 
+static void resized(struct kt_program *p, bool first) {
+    struct kt_msg msg = kt_program_message(KT_MSG_RESIZE, 0);
+    int columns = p->terminal_columns ? p->terminal_columns : 80;
+    int rows = p->terminal_rows ? p->terminal_rows : 24;
+    (void)p->backend->size(p->context, &columns, &rows);
+    if (!kt_frame_resize(p, columns, rows)) { kt_program_fail(p); return; }
+    msg.u.resize.columns = p->canvas.width; msg.u.resize.rows = p->canvas.height;
+    if (first) (void)queue_insert(p, 0, &msg, NULL);
+    else (void)kt_program_push(p, &msg, NULL);
+}
+
+/* A stopped process is not told of a new terminal size. */
+static void resized_meanwhile(struct kt_program *p) {
+    int columns = p->canvas.width, rows = p->canvas.height;
+    (void)p->backend->size(p->context, &columns, &rows);
+    if (columns != p->canvas.width || rows != p->canvas.height) resized(p, false);
+}
+
 static void suspend(struct kt_program *p) {
     struct kt_msg msg = kt_program_message(KT_MSG_RESUME, 0);
     terminal_release(p);
     p->backend->suspend(p->context);
     terminal_reclaim(p);
     (void)kt_program_push(p, &msg, NULL);
+    resized_meanwhile(p);
 }
 
 static void quit(struct kt_program *p, int status) {
@@ -429,17 +458,6 @@ static void perform(struct kt_program *p) {
 
 /* ---- gathering ---------------------------------------------------------- */
 
-static void resized(struct kt_program *p, bool first) {
-    struct kt_msg msg = kt_program_message(KT_MSG_RESIZE, 0);
-    int columns = p->terminal_columns ? p->terminal_columns : 80;
-    int rows = p->terminal_rows ? p->terminal_rows : 24;
-    (void)p->backend->size(p->context, &columns, &rows);
-    if (!kt_frame_resize(p, columns, rows)) { kt_program_fail(p); return; }
-    msg.u.resize.columns = p->canvas.width; msg.u.resize.rows = p->canvas.height;
-    if (first) (void)queue_insert(p, 0, &msg, NULL);
-    else (void)kt_program_push(p, &msg, NULL);
-}
-
 /* A process that was stopped behind the runtime's back finds the terminal in
  * whatever state the shell left it. */
 static void continued(struct kt_program *p) {
@@ -447,6 +465,7 @@ static void continued(struct kt_program *p) {
     terminal_reclaim(p);
     kt_frame_reassert(p);
     (void)kt_program_push(p, &msg, NULL);
+    resized_meanwhile(p);
 }
 
 static void signals_take(struct kt_program *p, unsigned signals) {
@@ -696,15 +715,11 @@ bool kt_program_release(struct kt_program *p) {
     return true;
 }
 
-/* Bytes read before the terminal was lent, and a sequence they left open, are
- * not input for what follows. Signals that arrived meanwhile are gathered at
+/* Signals that arrived meanwhile are gathered at
  * once, so one that ends the program does so before a frame is drawn. */
 bool kt_program_reclaim(struct kt_program *p) {
     if (!p || !p->begun || !p->released) return false;
     p->released = false;
-    p->input_at = p->input_length = 0;
-    p->escape_at = KT_NEVER;
-    kt_input_init(&p->decoder);
     terminal_reclaim(p);
     if (p->running) (void)collect(p, 0);
     return p->running;

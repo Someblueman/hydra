@@ -83,6 +83,16 @@ tmux_shell_quote() {
     printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
+# Split a pane, giving the new one a percentage of the space.
+# Usage: tmux_split_percent <percent> <split-window options...>
+# tmux 3.4 fails `-p` in a session no client has attached to ("size missing");
+# tmux 3.0 does not know a percentage for `-l`.
+tmux_split_percent() {
+    _tsp_percent="$1"
+    shift
+    tmux split-window -l "$_tsp_percent%" "$@" 2>/dev/null || tmux split-window -p "$_tsp_percent" "$@"
+}
+
 # Exact-match form of a tmux target that names a session.
 # Usage: tmux_exact_target <session>[:<window>[.<pane>]]
 # tmux resolves a bare `-t name` by exact name, then by unique prefix, then as

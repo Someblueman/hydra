@@ -31,10 +31,12 @@ static void pen_pair(struct pen *p, const char *label, const char *value, struct
     int label_width = app->content_width < 70 ? 14 : 20, width = app->content_width - 2 - label_width;
     const char *rest = value[0] ? value : "-";
     char line[1024];
+    bool first = true;
     if (width < 8) width = 8;
     do {
         size_t take = wrap_length(rest, width);
-        if (p->row >= p->skip && app->line < p->bottom && rest == value) column(app, 2, label_width, KT_MUTED, label);
+        if (p->row >= p->skip && app->line < p->bottom && first) column(app, 2, label_width, KT_MUTED, label);
+        first = false;
         snprintf(line, sizeof(line), "%.*s", (int)(take < sizeof(line) ? take : sizeof(line) - 1), rest);
         pen_line(p, 2 + label_width, tone, line);
         rest += take;

@@ -12,11 +12,10 @@
  * the rarer parts of a drive stay shell processes ("hooks"). */
 
 #define WDR_VALUE 4096
-#define WDR_MAX_DEPS 128
 
 struct wdr_step {
     char *id, *kind, *needs, *retry, *idem;
-    int deps[WDR_MAX_DEPS];
+    int *deps;
     size_t dep_count;
     char state[64];
     char scratch[64];

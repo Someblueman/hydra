@@ -61,8 +61,8 @@ schedule_event() {
 }
 
 # Parse `--every` into SCHEDULE_INTERVAL (seconds), SCHEDULE_UNIT and
-# SCHEDULE_COUNT. Units must divide their parent so host timers can express
-# the same cadence exactly.
+# SCHEDULE_COUNT. Minutes and hours must divide their parent so host timers can
+# express the same cadence exactly; days have a daily timer (schedule_timer.sh).
 schedule_parse_every() {
     case "$1" in
         *[!0-9mhd]*|''|[!1-9]*) return 1 ;;

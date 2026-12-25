@@ -246,9 +246,9 @@ cmd_pool_complete() {
     _cpco_token="" _cpco_by="" _cpco_outcome="" _cpco_run=-
     while [ $# -gt 0 ]; do
         case "$1" in
-            --token) [ -n "${2:-}" ] || return 1; _cpco_token="$2"; shift 2 ;;
-            --by) [ -n "${2:-}" ] || return 1; _cpco_by="$2"; shift 2 ;;
-            --outcome) [ -n "${2:-}" ] || return 1; _cpco_outcome="$2"; shift 2 ;;
+            --token) [ -n "${2:-}" ] || cli_invalid pool "$1 requires a value" || return 1; _cpco_token="$2"; shift 2 ;;
+            --by) [ -n "${2:-}" ] || cli_invalid pool "$1 requires a value" || return 1; _cpco_by="$2"; shift 2 ;;
+            --outcome) [ -n "${2:-}" ] || cli_invalid pool "$1 requires a value" || return 1; _cpco_outcome="$2"; shift 2 ;;
             --run) hydra_valid_id "${2:-}" || { cli_error pool invalid_input "--run requires a workflow run ID" "copy the ID printed by hydra workflow run"; return 1; }; _cpco_run="$2"; shift 2 ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;
         esac
@@ -326,7 +326,7 @@ cmd_pool_run() {
     _cpr_worker="$(hostname 2>/dev/null || echo host)-$$" _cpr_max=0 _cpr_lease="$(pool_read "$_cpr_dir/lease-seconds")"
     while [ $# -gt 0 ]; do
         case "$1" in
-            --worker) [ -n "${2:-}" ] || return 1; _cpr_worker="$2"; shift 2 ;;
+            --worker) [ -n "${2:-}" ] || cli_invalid pool "$1 requires a value" || return 1; _cpr_worker="$2"; shift 2 ;;
             --max) cmd_pool_number_option "$1" "${2:-}" 1 1024 || return 1; _cpr_max="$2"; shift 2 ;;
             --lease) cmd_pool_number_option "$1" "${2:-}" 1 86400 || return 1; _cpr_lease="$2"; shift 2 ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;

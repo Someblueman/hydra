@@ -1,6 +1,13 @@
 #!/bin/sh
 # Hydra command handlers
 
+# Usage: session_ops_number <option> [value]...
+session_ops_number() {
+    case "${2:-}" in
+        ''|*[!0-9]*) echo "Error: $1 requires a whole number" >&2; return 1 ;;
+    esac
+}
+
 cmd_tail() {
     # Watch output from a session's pane
     lines=50
@@ -10,9 +17,9 @@ cmd_tail() {
     while [ $# -gt 0 ]; do
         case "$1" in
             -n|--lines)
-                shift
-                lines="$1"
-                shift
+                session_ops_number "$@" || return 1
+                lines="$2"
+                shift 2
                 ;;
             -f|--follow)
                 follow=true
@@ -200,14 +207,14 @@ cmd_wait_idle() {
     while [ $# -gt 0 ]; do
         case "$1" in
             -s|--seconds)
-                shift
-                idle_seconds="$1"
-                shift
+                session_ops_number "$@" || return 1
+                idle_seconds="$2"
+                shift 2
                 ;;
             -t|--timeout)
-                shift
-                timeout_seconds="$1"
-                shift
+                session_ops_number "$@" || return 1
+                timeout_seconds="$2"
+                shift 2
                 ;;
             -g|--group)
                 shift

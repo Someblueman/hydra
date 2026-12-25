@@ -112,10 +112,11 @@ run_setup_commands() {
 
         echo "[setup] ($_current/$_total) $_cmd" >&2
 
+        # The loop reads the command list on stdin, so a command must not.
         # Stream output while a sidecar scalar preserves the command exit code.
         _statusfile="$(mktemp)"
         (if cd "$_wt" && sh -c "$_cmd"; then _setup_rc=0; else _setup_rc=$?; fi; \
-            printf '%s\n' "$_setup_rc" > "$_statusfile") 2>&1 | \
+            printf '%s\n' "$_setup_rc" > "$_statusfile") 2>&1 < /dev/null | \
             sed 's/^/[setup]   /' >&2
         _exit_code="$(sed -n '1p' "$_statusfile" 2>/dev/null || echo 1)"
         rm -f "$_statusfile"
@@ -207,7 +208,7 @@ apply_custom_layout_or_default() {
 
     confdir="$(locate_config_dir "$wt" "$repo" 2>/dev/null || true)"
     if [ -n "$confdir" ] && [ -f "$confdir/hooks/layout" ]; then
-        case "$confdir" in
+        case "$confdir/hooks/layout" in
             "$HYDRA_HOME"/*)
                 HYDRA_SESSION="$target_session" HYDRA_WORKTREE="$wt" sh "$confdir/hooks/layout" || true
                 return 0
@@ -229,13 +230,13 @@ apply_custom_layout_or_default() {
             ;;
         dev)
             tmux kill-pane -a -t "$(tmux_exact_target "$target_session:0.0")" 2>/dev/null || true
-            tmux split-window -t "$(tmux_exact_target "$target_session:0.0")" -h -p 30 -c "$wt"
+            tmux_split_percent 30 -t "$(tmux_exact_target "$target_session:0.0")" -h -c "$wt"
             tmux select-pane -t "$(tmux_exact_target "$target_session:0.0")"
             ;;
         full)
             tmux kill-pane -a -t "$(tmux_exact_target "$target_session:0.0")" 2>/dev/null || true
-            tmux split-window -t "$(tmux_exact_target "$target_session:0.0")" -h -p 30 -c "$wt"
-            tmux split-window -t "$(tmux_exact_target "$target_session:0.1")" -v -p 30 -c "$wt"
+            tmux_split_percent 30 -t "$(tmux_exact_target "$target_session:0.0")" -h -c "$wt"
+            tmux_split_percent 30 -t "$(tmux_exact_target "$target_session:0.1")" -v -c "$wt"
             tmux select-pane -t "$(tmux_exact_target "$target_session:0.0")"
             ;;
         *)
@@ -285,7 +286,7 @@ run_startup_commands() {
     # Read and send each non-empty, non-comment line
     while IFS= read -r line || [ -n "$line" ]; do
         # Trim leading/trailing whitespace
-        trimmed="$(printf '%s' "$line" | sed 's/^\s*//;s/\s*$//')"
+        trimmed="$(printf '%s' "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
         # Skip blank and comment lines
         [ -z "$trimmed" ] && continue
         case "$trimmed" in

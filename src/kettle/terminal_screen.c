@@ -7,7 +7,7 @@ struct kt_screen *kt_term_screen(struct kt_terminal_model *t) {
 
 struct kt_cell kt_term_blank(const struct kt_terminal_model *t) {
     struct kt_cell cell = t->pen;
-    cell.glyph = ' '; cell.width = 1; cell.combining_count = 0;
+    cell.glyph = ' '; cell.width = 1; cell.combining_count = 0; cell.attributes = 0;
     memset(cell.combining, 0, sizeof(cell.combining));
     return cell;
 }
@@ -114,10 +114,13 @@ void kt_term_glyph(struct kt_terminal_model *t, uint32_t cp) {
     if (width == 2 && s->x == c->width - 1) { cp = ' '; width = 1; }
     cell = &c->cells[(size_t)s->y * (size_t)c->stride + (size_t)s->x];
     if (t->insert) {
-        if (!cell->width && s->x > 0) cell[-1] = kt_term_blank(t);
+        int x;
+        if (!cell->width && s->x > 0) cell[-1] = cell[0] = kt_term_blank(t);
         memmove(cell + width, cell, (size_t)(c->width - s->x - width) * sizeof(*cell));
         if (c->cells[(size_t)s->y * (size_t)c->stride + (size_t)c->width - 1].width == 2)
             c->cells[(size_t)s->y * (size_t)c->stride + (size_t)c->width - 1] = kt_term_blank(t);
+        /* A wide character that moved is no longer the one here. */
+        for (x = 0; x < width; x++) cell[x] = kt_term_blank(t);
     }
     kt_put(c, s->x, s->y, cp, kt_cell_style(&t->pen));
     s->x += width;

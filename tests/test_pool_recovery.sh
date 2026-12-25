@@ -221,6 +221,23 @@ assert_equal cancelled "$(sed -n '1p' "$slow_dir/tasks/linger/state")" "the work
 # task's own end.
 WAIT_FOR_TIMEOUT=30 wait_for "the workflow run to end cancelled" state_is "$slow_run_dir/state" cancelled
 assert_equal cancelled "$(sed -n '1p' "$slow_run_dir/state")" "cancellation reached the workflow run through hydra workflow cancel"
+
+echo "Testing workers that stopped between two writes..."
+"$HYDRA_BIN" pool create torn --max-outstanding 1 >/dev/null
+for id in done-one half-claimed; do "$HYDRA_BIN" pool add torn --exec rec-head --id "$id" -- true >/dev/null; done
+"$HYDRA_BIN" pool seal torn >/dev/null
+torn_dir="$(pool_path torn)"
+"$HYDRA_BIN" pool claim torn --worker w >/dev/null
+rm -r "$torn_dir/tasks/done-one/claim"
+printf 'succeeded\n' > "$torn_dir/tasks/done-one/attempt-1/outcome"
+printf 'worker\n' > "$torn_dir/tasks/done-one/attempt-1/source"
+mkdir "$torn_dir/tasks/half-claimed/claim"
+printf 'old\n' > "$torn_dir/tasks/half-claimed/claim/token"
+out="$("$HYDRA_BIN" pool claim torn --worker w2 --json)"
+assert_equal succeeded "$(sed -n '1p' "$torn_dir/tasks/done-one/state")" "a recorded outcome survives a worker that stopped while completing"
+token="$(json_field "$out" token)"
+"$HYDRA_BIN" pool complete torn half-claimed --token "$token" --outcome succeeded >/dev/null
+assert_success $? "a claim left by a stopped worker does not spoil the next one"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies after pool execution"
 

@@ -433,6 +433,24 @@ static bool closes(uint32_t id, int result) {
     }
 }
 
+static bool switch_tab(struct model *m, const struct kt_msg *msg, struct kt_cmds *cmds) {
+    if (kt_tabs_update(&m->tabs, msg, cmds) == KT_TABS_IGNORED) return false;
+    focus_page(m);
+    return true;
+}
+
+/* The palette lists two components' bindings, whose action numbers overlap:
+ * a tab command goes to the tabs as the key it is bound to. */
+static void run_command(struct model *m, const struct kt_binding *b, struct kt_cmds *cmds) {
+    struct kt_msg msg;
+    if (b < m->tabs.keys || b >= m->tabs.keys + KT_TABS_ACTIONS) { perform(m, b->action, cmds); return; }
+    memset(&msg, 0, sizeof(msg));
+    msg.type = KT_MSG_KEY;
+    msg.u.event.type = KT_KEY;
+    msg.u.event.key = b->chords[0].keys[0].key; msg.u.event.mods = b->chords[0].keys[0].mods;
+    (void)switch_tab(m, &msg, cmds);
+}
+
 static void modal_result(struct model *m, struct kt_cmds *cmds) {
     size_t head = selected_head(m);
     int result = m->modals.result;
@@ -445,7 +463,7 @@ static void modal_result(struct model *m, struct kt_cmds *cmds) {
         toast(m, cmds, KT_TOAST_SUCCESS, "Created %s", kt_textinput_value(&m->task_name));
     if (m->modals.id == MODAL_PALETTE && result == KT_PALETTE_CHOSEN) {
         kt_modals_pop(&m->modals);
-        perform(m, kt_palette_chosen(&m->palette)->action, cmds);
+        run_command(m, kt_palette_chosen(&m->palette), cmds);
         return;
     }
     kt_modals_pop(&m->modals);
@@ -482,12 +500,6 @@ static bool app_update(struct model *m, const struct kt_msg *msg, struct kt_cmds
     match = kt_keymap_feed(&map, &m->chord, app_scope(m), &msg->u.event, &b);
     if (match == KT_KEY_ACTION) perform(m, b->action, cmds);
     return match != KT_KEY_UNBOUND;
-}
-
-static bool switch_tab(struct model *m, const struct kt_msg *msg, struct kt_cmds *cmds) {
-    if (kt_tabs_update(&m->tabs, msg, cmds) == KT_TABS_IGNORED) return false;
-    focus_page(m);
-    return true;
 }
 
 /* Keys that type nothing (tab, shift+tab) go to the tabs before the page,
@@ -609,7 +621,7 @@ static int print(void) {
     size_t i;
     int row;
     paint.profile = kt_profile_detect(variable, NULL, isatty(STDOUT_FILENO) != 0);
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < THEMES; i++) {
         model_init(&model);
         place_all(&model, 100, 30);
         refresh_help(&model);

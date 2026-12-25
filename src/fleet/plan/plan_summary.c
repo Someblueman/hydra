@@ -2,6 +2,7 @@
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
 #include "fleet/task/task.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,22 +22,13 @@ static json_object *step_kind(json_object *step, const char **kind) {
     else *kind = value ? value : "step";
     return args;
 }
-/* One argument as the summary shows it, after a space unless it is the
- * first; the length snprintf reports. */
-static int command_arg(char *out, size_t size, const char *arg, bool first) {
-    const char *gap = first ? "" : " ";
-    if (!strncmp(arg, PLAN_INPUT_PREFIX, strlen(PLAN_INPUT_PREFIX)))
-        return snprintf(out, size, "%s<script %s>", gap, arg + strlen(PLAN_INPUT_PREFIX));
-    return snprintf(out, size, "%s%s", gap, arg);
-}
-
-static void command_line(json_object *argv, char *out, size_t size) {
-    size_t used = 0;
-    out[0] = '\0';
-    for (size_t i = 0; i < json_object_array_length(argv) && used + 1 < size; i++) {
-        int n = command_arg(out + used, size - used, f_text(json_object_array_get_idx(argv, i)), !i);
-        if (n < 0) break;
-        used += (size_t)n;
+/* The whole command, however long: the reader approves what it says. */
+static void command_line(json_object *argv, FILE *out) {
+    for (size_t i = 0; i < json_object_array_length(argv); i++) {
+        const char *arg = f_text(json_object_array_get_idx(argv, i)), *gap = i ? " " : "";
+        if (!strncmp(arg, PLAN_INPUT_PREFIX, strlen(PLAN_INPUT_PREFIX)))
+            fprintf(out, "%s<script %s>", gap, arg + strlen(PLAN_INPUT_PREFIX));
+        else fprintf(out, "%s%s", gap, arg);
     }
 }
 static json_object *step_checks(json_object *plan, const char *step) {
@@ -56,21 +48,26 @@ static bool headless(json_object *args) {
     const char *mode = f_string(args, "terminal_mode");
     return mode && !strcmp(mode, "headless");
 }
-static void command_text(char *text, size_t size, json_object *args, const char *head, int64_t limit) {
-    char command[1024];
-    command_line(f_field(args, "argv"), command, sizeof(command));
-    (void)snprintf(text, size, "Runs %s on %s, for at most %lld minute%s", command, head ? head : "the checkout", (long long)limit, limit == 1 ? "" : "s");
+static void command_text(json_object *row, json_object *args, const char *head, int64_t limit) {
+    char *text = NULL; size_t size = 0;
+    FILE *out = open_memstream(&text, &size);
+    if (!out) return;
+    fputs("Runs ", out);
+    command_line(f_field(args, "argv"), out);
+    fprintf(out, " on %s, for at most %lld minute%s", head ? head : "the checkout", (long long)limit, limit == 1 ? "" : "s");
+    if (!fclose(out)) f_string_add(row, "text", text);
+    free(text);
 }
 static void step_text(json_object *row, const char *kind, json_object *args, json_object *steps) {
-    char text[1400];
+    char text[512];
     const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
     int64_t limit = minutes(json_object_get_int64(f_field(args, "timeout")));
+    if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
         (void)f_format(text, sizeof(text), "The %s agent works on %s, for at most %lld minute%s%s", f_string(args, "profile"), head,
                        (long long)limit, limit == 1 ? "" : "s", plan_spawns(steps, head) ? "; then Hydra commits what it changed" : "");
-    else if (!strcmp(kind, "command")) command_text(text, sizeof(text), args, head, limit);
     else (void)f_format(text, sizeof(text), "A %s step", kind);
     f_string_add(row, "text", text);
 }
@@ -96,7 +93,8 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
 }
 static json_object *summary_steps(json_object *compiled) {
     json_object *steps = f_field(f_field(compiled, "plan"), "steps"), *rows = json_object_new_array();
-    for (size_t i = 0; i < json_object_array_length(steps); i++) json_object_array_add(rows, summary_step(compiled, json_object_array_get_idx(steps, i)));
+    size_t order[PLAN_STEPS], count = plan_order(steps, order);
+    for (size_t i = 0; i < count; i++) json_object_array_add(rows, summary_step(compiled, json_object_array_get_idx(steps, order[i])));
     return rows;
 }
 static json_object *summary_done(json_object *plan) {

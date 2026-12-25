@@ -151,6 +151,10 @@ static void dialogs(void) {
     CHECK(has(kt_test_screen(test), "Work") && has(kt_test_screen(test), "pgup/pgdn"));
     escape(test);
     CHECK(model.modals.count == 0 && !has(kt_test_screen(test), "Keyboard"));
+    /* A tab command of the palette changes the tab, not the application. */
+    kt_test_type(test, ":next tab\r");
+    CHECK(model.modals.count == 0 && model.tabs.active == 1);
+    kt_test_type(test, "1");
     /* The palette: a command by name, run as if its key were pressed. */
     kt_test_type(test, ":them");
     CHECK(has(kt_test_screen(test), "Commands") && has(kt_test_screen(test), "theme"));

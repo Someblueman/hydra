@@ -107,11 +107,13 @@ static int record_list(struct rt_inventory *inventory, const char *root, const c
 done:
     closedir(dir); return result;
 }
-static int project_directory(const char *home) {
-    /* Validate every ancestor, including an empty projects directory. */
-    int root = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW), fd = root;
-    const char *const parts[] = {"state", "v2", "projects", NULL};
-    for (size_t i = 0; fd >= 0 && parts[i]; i++) {
+static int project_directory(const char *home, bool moved) {
+    /* Validate every ancestor, including an empty projects directory. A state
+     * root outside the home starts at that root. */
+    const char *const parts[] = {"state", "v2", "projects", NULL}; struct stat st;
+    int fd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (moved && fd >= 0 && (fstat(fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022))) { close(fd); errno = EACCES; return -1; }
+    for (size_t i = moved ? 2 : 0; fd >= 0 && parts[i]; i++) {
         int child = task_owned_directory(fd, parts[i], false); close(fd); fd = child;
     }
     return fd;
@@ -128,8 +130,8 @@ static int scan_project(struct rt_inventory *inventory, int parent, const char *
     if (snprintf(path, sizeof(path), "%s/%s/workflows/runs", projects, name) >= (int)sizeof(path)) return -1;
     return record_list(inventory, path, name, false);
 }
-static int scan_projects(struct rt_inventory *inventory, const char *home, const char *projects) {
-    struct dirent *entry; int fd = project_directory(home);
+static int scan_projects(struct rt_inventory *inventory, const char *home, bool moved, const char *projects) {
+    struct dirent *entry; int fd = project_directory(home, moved);
     if (fd < 0) return errno == ENOENT ? 0 : -1;
     DIR *dir = fdopendir(fd); if (!dir) { close(fd); return -1; }
     while ((entry = readdir(dir))) {
@@ -163,10 +165,12 @@ static void protect_references(struct rt_inventory *inventory) {
     }
 }
 int rt_scan(struct rt_inventory *inventory) {
-    char home[F_PATH], tasks[F_PATH], projects[F_PATH];
-    if (!realpath(f_home, home) || task_store_root(tasks) ||
-        snprintf(projects, sizeof(projects), "%s/state/v2/projects", home) >= (int)sizeof(projects) ||
-        record_list(inventory, tasks, "", true) || scan_projects(inventory, home, projects)) return -1;
+    char home[F_PATH], tasks[F_PATH], projects[F_PATH]; const char *root = getenv("HYDRA_STATE_V2_ROOT");
+    bool moved = root && *root;
+    if (task_store_root(tasks) || record_list(inventory, tasks, "", true)) return -1;
+    if (!realpath(moved ? root : f_home, home)) { if (!moved || errno != ENOENT) return -1; }
+    else if (snprintf(projects, sizeof(projects), "%s%s/projects", home, moved ? "" : "/state/v2") >= (int)sizeof(projects) ||
+             scan_projects(inventory, home, moved, projects)) return -1;
     protect_references(inventory); return 0;
 }
 void rt_release(struct rt_inventory *inventory) {

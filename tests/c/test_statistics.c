@@ -99,6 +99,8 @@ static void usage_rows(struct hs_model *m) {
 
 /* Unknown steps, duplicates, schema 3 and malformed counts are refused. */
 static void usage_malformed(struct hs_model *m) {
+    /* The longest profile name. */
+    assert(load(USAGE_HEAD "U\trun_a\timplement\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\t-\t-\t-\t1\t1\t1\t-\nZ\t1\t2\n", m));
     assert(!load(USAGE_HEAD "U\trun_a\tmissing\tcodex\t-\t-\t-\t1\t1\t1\t-\nZ\t1\t2\n", m));
     assert(!load(USAGE_HEAD "U\trun_a\timplement\tcodex\t-\t-\t-\t1\t1\t1\t-\nU\trun_a\timplement\tcodex\t-\t-\t-\t1\t1\t1\t-\nZ\t1\t2\n", m));
     assert(!load(USAGE_HEAD "U\trun_a\timplement\tcodex\t-\t-\t-\tmany\t1\t1\t-\nZ\t1\t2\n", m));

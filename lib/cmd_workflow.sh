@@ -245,7 +245,8 @@ cmd_workflow() {
         cancel)
             [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "cancel requires a run ID" "run hydra workflow --help"; return 1; }
             hydra_valid_id "$2" || { cli_error workflow invalid_run_id "invalid workflow run ID: $2" "use a run ID reported by hydra workflow run"; return 1; }
-            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"; [ -d "$_cw_dir" ] || return 1
+            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"
+            [ -d "$_cw_dir" ] || { cli_error workflow run_not_found "workflow run not found: $2" "use a recorded run ID"; return 1; }
             _cw_state="$(sed -n '1p' "$_cw_dir/state")"
             case "$_cw_state" in running|waiting-approval|waiting-remote) ;; *) cli_error workflow not_running "workflow run is already terminal: $_cw_state" "inspect it with hydra workflow status $2"; return 1 ;; esac
             _cw_owner="$(sed -n '1p' "$_cw_dir/owner-pid" 2>/dev/null || true)"
@@ -278,7 +279,7 @@ cmd_workflow() {
             _cw_dir="$_cw_runs/$2"
             [ -d "$_cw_dir" ] || { cli_error workflow run_not_found "workflow run not found" "use a recorded run ID"; return 1; }
             if [ "$_cw_action" = requests ]; then
-                [ "$#" -eq 2 ] || { [ "$#" -eq 3 ] && [ "$3" = --json ]; } || return 1
+                [ "$#" -eq 2 ] || { [ "$#" -eq 3 ] && [ "$3" = --json ]; } || cli_invalid workflow "requests takes a run ID and optionally --json" || return 1
                 workflow_approval_list "$_cw_dir" "${3:-}"
             else
                 [ "$#" -eq 4 ] || { [ "$#" -eq 6 ] && [ "$5" = --by ]; } || { cli_error workflow invalid_arguments "decide requires a request ID and approve or reject" "run hydra workflow --help"; return 1; }
@@ -292,7 +293,8 @@ cmd_workflow() {
         resume)
             [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "resume requires a run ID" "run hydra workflow --help"; return 1; }
             hydra_valid_id "$2" || { cli_error workflow invalid_run_id "invalid workflow run ID: $2" "use a run ID reported by hydra workflow run"; return 1; }
-            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"; [ -d "$_cw_dir" ] || return 1
+            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"
+            [ -d "$_cw_dir" ] || { cli_error workflow run_not_found "workflow run not found: $2" "use a recorded run ID"; return 1; }
             _cw_owner="$(sed -n '1p' "$_cw_dir/owner-pid" 2>/dev/null || true)"; _cw_state="$(sed -n '1p' "$_cw_dir/state")"
             case "$_cw_state" in succeeded|failed|cancelled) return 0 ;; esac
             if [ "$_cw_state" = running ] && workflow_run_owner_active "$_cw_dir"; then cli_error workflow already_running "workflow owner is still active" "wait or cancel the run"; return 1; fi

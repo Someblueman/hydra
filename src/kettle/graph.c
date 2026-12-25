@@ -63,6 +63,28 @@ static uint32_t node_glyph(const struct kt_border_glyphs *g, int x, int y) {
     return y == 0 || y == 3 ? g->top : ' ';
 }
 
+enum { NODE_TEXT = 18 };
+
+/* One line of a box, laid out in full and then copied where it shows: a box
+ * panned partly out of the area keeps its text in place. */
+static void node_text(struct kt_canvas *c, struct kt_rect r, int64_t x, int64_t y, const char *text, struct kt_style style) {
+    struct kt_cell cells[NODE_TEXT];
+    struct kt_canvas line;
+    int64_t left = r.x > 0 ? r.x : 0, right = (int64_t)r.x + r.width, bottom = (int64_t)r.y + r.height;
+    int i;
+    if (!text || y < r.y || y < 0 || y >= bottom || y >= c->height || !kt_init(&line, cells, NODE_TEXT, NODE_TEXT, 1, c->unicode)) return;
+    kt_clear(&line, style);
+    (void)kt_text_aligned(&line, (struct kt_rect){0, 0, NODE_TEXT, 1}, text, KT_ALIGN_LEFT, style);
+    if (right > c->width) right = c->width;
+    for (i = 0; i < NODE_TEXT; i++) {
+        int64_t at = x + i;
+        bool halved = (!cells[i].width && at == left) || (cells[i].width == 2 && at + 1 == right);
+        if (at < left || at >= right) continue;
+        if (halved) kt_put(c, (int)at, (int)y, ' ', style);
+        else c->cells[(size_t)y * (size_t)c->stride + (size_t)at] = cells[i];
+    }
+}
+
 void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes,
               size_t node_count, const struct kt_edge *edges, size_t edge_count,
               const struct kt_graph_layout *layout, int pan_x, int pan_y, size_t selected) {
@@ -102,11 +124,7 @@ void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes
         struct kt_style tone = i == selected ? KT_SELECTED : nodes[i].style;
         for (y = 0; y < 4; y++) for (x = 0; x < 22; x++)
             point(c, r, nx + x, ny + y, node_glyph(g, x, y), tone);
-        for (y = 1; y <= 2; y++) {
-            const unsigned char *label = (const unsigned char *)(y == 1 ? nodes[i].label : nodes[i].detail);
-            if (!label) continue;
-            for (x = 0; x < 18 && label[x]; x++)
-                point(c, r, nx + x + 2, ny + y, label[x] >= 32 && label[x] <= 126 ? label[x] : '?', tone);
-        }
+        node_text(c, r, nx + 2, ny + 1, nodes[i].label, tone);
+        node_text(c, r, nx + 2, ny + 2, nodes[i].detail, tone);
     }
 }

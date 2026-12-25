@@ -91,8 +91,8 @@ for heads in "$@"; do
     shell_p95="$(nearest_rank "$shell_runs" 95)"
     native_p95="$(nearest_rank "$native_runs" 95)"
     if [ "$native_p95" -lt "$shell_p95" ]; then useful=true; else useful=false; fi
-    printf '{"schema_version":1,"benchmark":"snapshot","os":"%s","arch":"%s","heads":%s,"runs":%s,"shell":{"cold_ms":%s,"p50_ms":%s,"p95_ms":%s},"native":{"cold_ms":%s,"p50_ms":%s,"p95_ms":%s},"subprocess_count":"not-instrumented","rss":"not-measured-one-shot","native_faster":%s}\n' \
+    printf '{"schema_version":1,"benchmark":"snapshot","os":"%s","arch":"%s","heads":%s,"runs":%s,"shell":{"p50_ms":%s,"p95_ms":%s},"native":{"p50_ms":%s,"p95_ms":%s},"subprocess_count":"not-instrumented","rss":"not-measured-one-shot","native_faster":%s}\n' \
         "$(uname -s)" "$(uname -m)" "$heads" "$runs" \
-        "$(sed -n '1p' "$shell_runs")" "$(nearest_rank "$shell_runs" 50)" "$shell_p95" \
-        "$(sed -n '1p' "$native_runs")" "$(nearest_rank "$native_runs" 50)" "$native_p95" "$useful"
+        "$(nearest_rank "$shell_runs" 50)" "$shell_p95" \
+        "$(nearest_rank "$native_runs" 50)" "$native_p95" "$useful"
 done

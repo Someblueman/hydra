@@ -261,7 +261,8 @@ pool_seal() {
 # dead on this host (the shared lock protocol's evidence).
 pool_claim_stale() {
     _pcs_claim="$1"
-    [ -d "$_pcs_claim" ] || return 1
+    # A worker that stopped while it completed the task left no claim.
+    [ -d "$_pcs_claim" ] || return 0
     _pcs_expires="$(pool_read "$_pcs_claim/expires-at")"
     case "$_pcs_expires" in ''|*[!0-9]*) return 0 ;; esac
     [ "$(date +%s)" -gt "$_pcs_expires" ] && return 0
@@ -301,7 +302,8 @@ pool_task_after_failure() {
     fi
 }
 
-# A stale claim is resolved from recorded evidence only. A workflow run the
+# A stale claim is resolved from recorded evidence only. An outcome the worker
+# recorded before it stopped stands. A workflow run the
 # attempt started is authoritative when it reached a terminal state; anything
 # else is an unknown outcome: idempotent tasks with budget are re-queued, all
 # others wait for an explicit operator decision. Nothing is replayed here.
@@ -310,7 +312,9 @@ pool_task_resolve_stale() {
     _prs_td="$_prs_dir/tasks/$_prs_task"
     _prs_attempt="$_prs_td/attempt-$(pool_read "$_prs_td/attempts")"
     _prs_outcome=unknown _prs_source=unknown
-    if _prs_run="$(pool_task_run_id "$_prs_td" "$_prs_attempt")"; then
+    if [ "$(pool_read "$_prs_attempt/source")" = worker ]; then
+        _prs_outcome="$(pool_read "$_prs_attempt/outcome")" _prs_source=worker
+    elif _prs_run="$(pool_task_run_id "$_prs_td" "$_prs_attempt")"; then
         pool_write "$_prs_attempt/run-id" "$_prs_run" || return 1
         case "$(pool_read "$POOL_PROJECT_DIR/workflows/runs/$_prs_run/state")" in
             succeeded) _prs_outcome=succeeded _prs_source=workflow-record ;;
@@ -394,7 +398,8 @@ pool_claim() {
     _pcl_now="$(date +%s)"
     [ "$_pcl_pid" != - ] || _pcl_pid=""
     _pcl_host="$(hostname 2>/dev/null || uname -n 2>/dev/null || echo unknown)"
-    rm -rf "$_pcl_td/claim.tmp"
+    # A worker that stopped while it claimed this ready task can have left either.
+    rm -rf "$_pcl_td/claim.tmp" "$_pcl_td/claim"
     hydra_private_mkdir "$_pcl_td/claim.tmp" "$_pcl_td/attempt-$_pcl_attempt" || return 1
     if ! pool_write "$_pcl_td/claim.tmp/pid" "$_pcl_pid" ||
         ! pool_write "$_pcl_td/claim.tmp/host" "$_pcl_host" ||

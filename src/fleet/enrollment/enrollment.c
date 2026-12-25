@@ -66,7 +66,7 @@ json_object *enrollment_cli(int argc, char **argv) {
         /* Output is always the JSON envelope; --json is accepted as on discover. */
         if (!strcmp(argv[i], "--json")) { i--; continue; }
         if (i + 1 >= argc || !option_value(&options, argv[i], argv[i + 1]))
-            return f_error("fleet-enrollment", "invalid_input", "invalid, repeated, or missing option; select at most 16 candidates");
+            return f_error("fleet-enrollment", "invalid_input", "invalid, repeated, or missing option; select at most 100 candidates");
     }
     if (!strcmp(argv[0], "review")) return enrollment_review(&options);
     if (!strcmp(argv[0], "apply")) return enrollment_apply(&options);

@@ -113,7 +113,7 @@ void native_plan_returned(struct native_plan *p) {
     char text[512];
     p->state=PLAN_RETURNED; p->digest[0]='\0'; p->graph.run_count=0; p->graph.node_count=0; p->selected=0;
     snprintf(text,sizeof(text),"Returned for changes at revision %u. This draft cannot be validated or executed. "
-        "Hydra shows the agent's next published revision here; A opens the conversation.",p->revision);
+        "Hydra shows the agent's next published revision here; a opens the conversation.",p->revision);
     native_plan_message(p,text);
 }
 
@@ -141,7 +141,7 @@ bool native_plan_load(struct app *app, const char *path, const char *policy) {
     p->revision++; p->graph.run_count=0; p->graph.node_count=0; p->selected=0; p->objective[0]='\0';
     if (!a || !b) {
         p->state=PLAN_INVALID;
-        native_plan_message(p,"Draft or policy unavailable. Each must be a regular file of at most 256 KiB. Press I to choose files again.");
+        native_plan_message(p,"Draft or policy unavailable. Each must be a regular file of at most 256 KiB. Press : and choose Import plan files to pick others.");
         return false;
     }
     if (returned) { native_plan_returned(p); return true; }

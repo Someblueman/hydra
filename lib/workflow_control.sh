@@ -16,11 +16,11 @@ workflow_control() (
     # The log is private; resumed steps keep the user's umask.
     umask "$_wct_user_umask"
     printf '\n%s: %s run=%s request=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_wct_action" "$_wct_run" "$_wct_request"
+    # A trap, not a status test: under `||` the shell would ignore set -e inside
+    # the command.
+    trap 'printf "Control finished: exit %s\n" "$?"' EXIT
     case "$_wct_action" in
         resume|cancel) cmd_workflow "$_wct_action" "$_wct_run" ;;
         approve|reject) cmd_workflow decide "$_wct_run" "$_wct_request" "$_wct_action" --by workspace ;;
     esac
-    _wct_exit=$?
-    printf 'Control finished: exit %s\n' "$_wct_exit"
-    exit "$_wct_exit"
 )

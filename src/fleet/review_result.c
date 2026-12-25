@@ -1,4 +1,5 @@
 #include "fleet/review_result.h"
+#include "fleet/agent/agent.h"
 #include "fleet/plan/plan.h"
 #include "fleet/review_contract.h"
 #include "fleet/support/files.h"
@@ -142,8 +143,8 @@ json_object *review_attempt_agent(const char *project, const char *attempt, char
     usage = f_field(record, "usage");
     copy_text_field(out, "profile", f_string(record, "profile"));
     copy_text_field(out, "executable_version", f_string(f_field(record, "probe"), "executable_version"));
-    copy_text_field(out, "model", f_string(record, "model"));
-    copy_text_field(out, "effort", f_string(record, "effort"));
+    copy_text_field(out, "model", agent_receipt_setting(record, "model"));
+    copy_text_field(out, "effort", agent_receipt_setting(record, "reasoning_effort"));
     copy_text_field(out, "state", f_string(record, "state"));
     copy_count(out, "tokens_in", usage, "input_tokens");
     copy_count(out, "tokens_cached", usage, "cached_input_tokens");
@@ -516,6 +517,29 @@ static json_object *file_rows(const char *repo, const char *range)
     return rows;
 }
 
+/* The rows above are bounded; these totals cover the whole range. */
+static void change_totals(json_object *out, const char *repo, const char *range)
+{
+    char *count_args[] = {"rev-list", "--count", (char *)range, NULL};
+    char *stat_args[] = {"diff", "--no-ext-diff", "--shortstat", (char *)range, NULL};
+    char *commits = git_text(repo, count_args, 64), *stat = git_text(repo, stat_args, 256), *part, *save = NULL;
+    long long files = 0, added = 0, deleted = 0;
+    for (part = stat ? strtok_r(stat, ",", &save) : NULL; part; part = strtok_r(NULL, ",", &save)) {
+        long long value = strtoll(part, NULL, 10);
+        if (strstr(part, " file")) files = value;
+        else if (strstr(part, " insertion")) added = value;
+        else if (strstr(part, " deletion")) deleted = value;
+    }
+    if (commits) f_int_add(out, "commit_count", strtoll(commits, NULL, 10));
+    if (stat) {
+        f_int_add(out, "file_count", files);
+        f_int_add(out, "lines_added", added);
+        f_int_add(out, "lines_deleted", deleted);
+    }
+    free(commits);
+    free(stat);
+}
+
 static void diff_text(json_object *out, const char *repo, const char *range)
 {
     char *args[] = {"diff", "--no-color", "--no-ext-diff", (char *)range, NULL};
@@ -631,6 +655,7 @@ static json_object *review_changes(const struct rr *r)
     bind_verified(r, out, branch, base, tip, range, sizeof(range));
     json_object_object_add(out, "commits", commit_rows(r->repo, range, step_finished(r)));
     json_object_object_add(out, "files", file_rows(r->repo, range));
+    change_totals(out, r->repo, range);
     diff_text(out, r->repo, range);
     worktree_state(out, head);
     free(base);

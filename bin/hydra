@@ -5,9 +5,19 @@
 set -eu
 
 # Global variables
-# Ensure HOME is set to actual user home directory
+# A missing HOME is looked up where the shell can (bash asks the password
+# database). Without one, only an explicit HYDRA_HOME says where state lives.
 if [ -z "${HOME:-}" ] || [ ! -d "${HOME:-}" ]; then
-    HOME="$(cd ~ && pwd)"
+    if _hydra_home="$(unset HOME; cd ~ 2>/dev/null && pwd)"; then
+        HOME="$_hydra_home"
+    elif [ -n "${HYDRA_HOME:-}" ]; then
+        HOME="${HOME:-/nonexistent}"
+    else
+        echo "Error: HOME is not an existing directory: '${HOME:-}'" >&2
+        echo "Next: set HOME, or set HYDRA_HOME to a directory for Hydra's state" >&2
+        exit 1
+    fi
+    export HOME
 fi
 HYDRA_HOME="${HYDRA_HOME:-$HOME/.hydra}"
 HYDRA_VERSION="5.0.1"

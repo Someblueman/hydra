@@ -64,7 +64,7 @@ case "$mode" in
         # This writer finds the owner $4 dead. Before it acts on that, another
         # writer breaks the stale lock and takes it.
         stale_owner="$4"
-        workflow_pid_alive() {
+        process_alive() {
             case "$1" in ''|*[!0-9]*) return 1 ;; esac
             if [ "$1" = "$stale_owner" ] && [ ! -f "$base/judged" ]; then
                 : > "$base/judged"

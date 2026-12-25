@@ -34,7 +34,7 @@ done:
 int task_result_evidence(json_object *files, const char *directory, json_object *state, json_object *heads, const char *scratch) {
     const char *project = f_string(state, "execution_project_id"), *run = f_string(state, "run_id");
     char root[F_PATH], relative[F_PATH]; size_t remaining = TASK_FILE_LIMIT, i;
-    if (!f_name(project) || !f_name(run) || snprintf(root, sizeof(root), "%s/state/v2/projects/%s", f_home, project) >= (int)sizeof(root)) return -1;
+    if (!f_name(project) || !f_name(run) || snprintf(root, sizeof(root), "%s/projects/%s", f_state_root(), project) >= (int)sizeof(root)) return -1;
     if (!strcmp(f_string(state, "work_kind"), "exec")) {
         if (task_result_files(files, directory, "provenance.json", scratch, &remaining)) return -1;
         /* Interrupted attempts need not have a completed JSON response. */

@@ -27,6 +27,9 @@ json_object *plan_read(const char *path);
 json_object *plan_proposal_copy(const char *input, const char *output, const char *assets);
 /* Copies one bounded UTF-8 text asset without following a final symlink. */
 json_object *plan_proposal_asset(const char *name, const char *file, const char *directory);
+/* The bytes of an open regular UTF-8 text file of at most 64 KiB without NUL
+ * bytes, or NULL; closes the descriptor. */
+json_object *plan_text_file(int fd);
 /* Well-formed UTF-8 without NUL bytes. */
 bool plan_utf8(const char *text, size_t length);
 /* Loads the assets referenced by plan data inputs from directory (may be NULL)
@@ -44,6 +47,7 @@ bool plan_json_unique(const char *text);
 json_object *plan_canonical(json_object *value);
 void plan_error(json_object *errors, const char *path, const char *code, const char *message);
 /* A failed planning command envelope whose recovery is the next step for that command. */
+#define PLAN_RECOVERY "inspect the compiled artifact, source, inputs, head availability and verification; compile and accept fresh scope when bindings change"
 json_object *plan_failure(const char *command, const char *code, const char *message, const char *recovery);
 void plan_obligation_error(json_object *errors, const char *path, const char *code,
                            const char *message, const char *obligation,
