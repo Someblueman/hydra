@@ -27,33 +27,7 @@ for node in produce consume; do
 JSON
 done
 mkdir -p "$fixture/flow"
-cat > "$fixture/flow/data.json" <<'JSON'
-{"schema_version":1,"inputs":{"producer-recipe":{"path":"produce.json","type":"object","max_bytes":4096},"consumer-recipe":{"path":"consume.json","type":"object","max_bytes":4096}},"steps":{"produce":{"inputs":{"recipe":{"input":"producer-recipe"}},"outputs":{"result":{"path":"result.txt","type":"file","max_bytes":4096}}},"consume":{"inputs":{"recipe":{"input":"consumer-recipe"},"previous":{"step":"produce","output":"result"}},"outputs":{"result":{"path":"result.txt","type":"file","max_bytes":4096}}}}}
-JSON
-cat > "$fixture/flow/workflow.yml" <<'YAML'
-version: 1
-id: headless-handoff
-data: data.json
-parallelism: 2
-resources:
-  disk_mb: 1
-  max_heads: 2
-steps:
-  - id: produce
-    kind: task
-    needs: []
-    retry: 0
-    idempotent: false
-    args:
-      task_input: recipe
-  - id: consume
-    kind: task
-    needs: [produce]
-    retry: 0
-    idempotent: false
-    args:
-      task_input: recipe
-YAML
+cp "$root/tests/fixtures/task-handoff/data.json" "$root/tests/fixtures/task-handoff/workflow.yml" "$fixture/flow/"
 before_flow="$(acceptances)"
 (cd "$fixture/source" && "$root/bin/hydra" workflow validate "$fixture/flow/workflow.yml") > "$fixture/flow/validation"
 flow_code=0

@@ -185,6 +185,7 @@ record_tty sign-in-failed.json sign-in ovh --agent claude --json
 rm -f "$work/login-fails"
 record status-sign-failed.json 0 setup status ovh --json
 record_tty sign-in-done.json sign-in ovh --agent claude --json
+rm -f "$out_dir/install-done.json" "$out_dir/sign-in-done.json"
 record status-signed.json 0 setup status ovh --json
 record done.json 0 setup ovh --json
 record status-done.json 0 setup status ovh --json

@@ -21,7 +21,6 @@ setup_env() {
 
 teardown_env() {
     tmux kill-session -t feature-x 2>/dev/null || true
-    tmux kill-session -t feature-y 2>/dev/null || true
     cd "$original_dir" || exit 1
     [ -n "$test_dir" ] && rm -rf "$test_dir"
 }
@@ -31,7 +30,6 @@ echo "Testing per-head AI persistence and display..."
 setup_env
 
 "$HYDRA_BIN" spawn feature-x --no-agent >/dev/null
-"$HYDRA_BIN" spawn feature-y --no-agent >/dev/null
 project_id="$(sed -n '1p' .git/hydra/project-id)"
 feature_x_dir="$(find "$HYDRA_HOME/state/v2/projects/$project_id/heads" -type f -name branch -exec sh -c '[ "$(sed -n "1p" "$1")" = feature-x ] && dirname "$1"' sh {} \;)"
 printf 'aider\n' > "$feature_x_dir/profile"

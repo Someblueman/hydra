@@ -128,8 +128,6 @@ new_case() {
     mkdir -p "$case_dir/run" && printf 'run_lock_test\n' > "$case_dir/run/run-id"
     : > "$case_dir/hold"
 }
-# The PID of a process that cannot be running (see test_dead_pid).
-dead_pid() { test_dead_pid; }
 # A lock as a writer leaves it when it dies: the directory, its claim and
 # the owner record $2 (none without it).
 stale_lock() {
@@ -183,7 +181,7 @@ timed_write "$late_owner" after.event; late_owner_writer=$!
 # may be about to rename the lock away and take it, so a second writer leaves
 # the lock alone. The announcement of a dead process does not count.
 new_case announced; announced="$case_dir"
-stale_lock "$announced" "$(dead_pid)"
+stale_lock "$announced" "$(test_dead_pid)"
 sleep 60 &
 breaker=$!
 : > "$announced/run/.events.lock.breaking.$breaker"
@@ -195,7 +193,7 @@ breaker_killer=$!
 # faster one broke the lock and took it. It must not delete the faster one's
 # lock: both would then append with the same sequence number.
 new_case late-breaker; late_breaker="$case_dir"
-late_dead="$(dead_pid)"
+late_dead="$(test_dead_pid)"
 stale_lock "$late_breaker" "$late_dead"
 sh "$base/writer.sh" late-breaker "$late_breaker/run" "$late_breaker" "$late_dead" &
 late_writer=$!
@@ -218,7 +216,7 @@ assert_equal '' "$(lock_entries "$late_breaker")" 'two breakers leave nothing of
 
 # Many writers find one stale lock at the same moment.
 new_case contention; contention="$case_dir"
-stale_lock "$contention" "$(dead_pid)"
+stale_lock "$contention" "$(test_dead_pid)"
 contention_writers=''
 for contention_writer in 1 2 3 4 5 6; do
     sh "$base/writer.sh" write "$contention/run" "$contention" "writer$contention_writer.event" &

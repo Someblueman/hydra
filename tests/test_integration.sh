@@ -138,20 +138,17 @@ test_list_command_empty() {
 test_status_command() {
     echo "Testing hydra status command..."
     
+    setup_test_env
+    test_dir="$TEST_DIR"
     output="$("$HYDRA_BIN" status 2>&1)"
     exit_code=$?
-    
     assert_success "$exit_code" "hydra status should succeed"
     assert_contains "$output" "Hydra Status" "Status output should contain status header"
-
     # tmux is probed whenever it is on PATH, even with no heads recorded
     if command -v tmux >/dev/null 2>&1; then
-        setup_test_env
-        test_dir="$TEST_DIR"
-        output="$("$HYDRA_BIN" status 2>&1)"
         assert_contains "$output" "tmux Version: tmux" "status reports the installed tmux version with no heads"
-        cleanup_test_env "$test_dir"
     fi
+    cleanup_test_env "$test_dir"
 }
 
 # Test hydra doctor command

@@ -7,45 +7,11 @@
 # interval.
 set -u
 
-test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
-repo="$test_root/repo"
-export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1 HYDRA_SKIP_AI=1
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
-hydra="$root/bin/hydra"
-mkdir -p "$repo"
-# Hydra refuses a group-writable home; the caller's umask may be 002.
-(umask 077; mkdir -p "$HYDRA_HOME")
-unset TMUX TMUX_PANE HYDRA_HEAD_ID HYDRA_INSTANCE_ID
 # shellcheck source=/dev/null
-. "$root/tests/helpers.sh"
-for library in output locks identity state_v2 events workflow_sessions; do
-    # shellcheck source=/dev/null
-    . "$root/lib/$library.sh"
-done
+. "$root/tests/session_fixture.sh"
+: "${test_root:?}" "${hydra:?}" "${project:?}" "${project_dir:?}" "${summaries:?}" "${tab:?}"
 
-cleanup() {
-    tmux kill-server 2>/dev/null || true
-    cd / 2>/dev/null || true
-    rm -rf "$test_root"
-}
-trap cleanup EXIT HUP INT TERM
-
-test_git_repo "$repo"
-git -C "$repo" commit --allow-empty -qm fixture
-cd "$repo" || exit 1
-"$hydra" init --no-agent --trust >/dev/null || exit 1
-project="$(hydra_get_project_id)"
-project_dir="$(state_v2_project_dir "$project")"
-summaries="$project_dir/sessions"
-tab="$(printf '\t')"
-
-head_of() { state_v2_find_head_by_branch "$project" "$1"; }
-head_dir_of() { state_v2_head_dir "$project" "$(head_of "$1")"; }
-instance_of() { sed -n '1p' "$(head_dir_of "$1")/current-instance"; }
-activity() {
-    printf '{"schema_version":1,"instance_id":"%s","kind":"activity","state":"%s","since":%s}\n' \
-        "$(instance_of "$1")" "$2" "$(($(date +%s) - ${3:-0}))" | "$hydra" adapter activity "$1" >/dev/null 2>&1
-}
 # Observer coverage that ended long ago: nothing can extend it now.
 coverage_closed() {
     printf 'HYDRA_ACTIVITY_COVERAGE\t1\t0\n%s\t%s\n' $(($1 - 600)) $(($1 - 300)) > "$project_dir/activity/coverage"

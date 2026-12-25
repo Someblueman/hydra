@@ -170,7 +170,6 @@ case "${1:-}:${2:-}" in
         printf 'Landed %s\n' "${2:-}"
         ;;
     gate:approve)
-        if [ -n "${HYDRA_TEST_GATE_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_GATE_ARGV"; fi
         printf 'Gate approved\n'
         ;;
     gc:*)

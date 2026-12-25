@@ -55,21 +55,7 @@ grep -q '^tmux new-session' "$fixture/tmux-refused"
 mkdir -p "$fixture/bin" "$fixture/transport" "$fixture/source" "$fixture/receiver"
 HYDRA_TEST_TRANSPORT="$fixture/transport" HYDRA_TEST_RECEIVER_PATH="$receiver_path"
 export HYDRA_TEST_TRANSPORT HYDRA_TEST_RECEIVER_PATH
-cat > "$fixture/bin/ssh" <<'SSH'
-#!/bin/sh
-set -eu
-while [ "$#" -gt 2 ]; do shift; done
-if [ -f "$HYDRA_TEST_TRANSPORT/offline" ]; then exit 255; fi
-request="$(mktemp "$HYDRA_TEST_TRANSPORT/request.XXXXXX")"
-trap 'rm -f "$request"' 0
-cat > "$request"
-if [ -f "$HYDRA_TEST_TRANSPORT/lose-ack" ] && grep -Eq '"operation":"(submit|start|cancel)"' "$request"; then
-    env PATH="$HYDRA_TEST_RECEIVER_PATH" /bin/sh -c "$2" < "$request" > "$HYDRA_TEST_TRANSPORT/lost-response"
-    rm "$HYDRA_TEST_TRANSPORT/lose-ack"
-    exit 255
-fi
-exec env PATH="$HYDRA_TEST_RECEIVER_PATH" /bin/sh -c "$2" < "$request"
-SSH
+cp "$root/tests/fixtures/task-ssh.sh" "$fixture/bin/ssh"
 chmod +x "$fixture/bin/ssh"
 PATH="$fixture/bin:$PATH"
 export PATH
