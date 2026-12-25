@@ -19,7 +19,7 @@ static bool copy(char *out, size_t capacity, const char *s) {
     memcpy(out, s, n + 1); return true;
 }
 
-static bool id(const char *s) {
+bool hs_id(const char *s) {
     size_t i, n = strlen(s);
     if (!n || n >= 80) return false;
     for (i = 0; i < n; i++) if (!((s[i] >= 'a' && s[i] <= 'z') ||
@@ -27,7 +27,7 @@ static bool id(const char *s) {
     return true;
 }
 
-static uint64_t iso_time(const char *s) {
+uint64_t hs_iso_time(const char *s) {
     static const unsigned months[] = {31,28,31,30,31,30,31,31,30,31,30,31};
     unsigned values[6] = {0}, widths[] = {4,2,2,2,2,2}, i, j, pos = 0, year, days;
     const char separators[] = "--T::Z";
@@ -97,7 +97,7 @@ static bool parse_step(struct hs_model *m, char **f) {
     struct hs_step *s;
     size_t i, run = find_run(m, f[1]);
     uint64_t value;
-    if (run == m->run_count || m->step_count == HS_STEPS || !id(f[2])) return false;
+    if (run == m->run_count || m->step_count == HS_STEPS || !hs_id(f[2])) return false;
     for (i = 0; i < m->step_count; i++) if (m->steps[i].run == run && !strcmp(m->steps[i].id, f[2])) return false;
     s = &m->steps[m->step_count++]; s->run = run;
     if (!copy(s->id, sizeof(s->id), f[2]) || !copy(s->kind, sizeof(s->kind), f[3]) ||
@@ -135,12 +135,12 @@ static bool parse_usage(struct hs_model *m, char **f) {
 static bool parse_run(struct hs_model *m, char **f) {
     struct hs_run *r;
     size_t i;
-    if (m->run_count == HS_RUNS || !id(f[1])) return false;
+    if (m->run_count == HS_RUNS || !hs_id(f[1])) return false;
     for (i = 0; i < m->run_count; i++) if (!strcmp(m->runs[i].id, f[1])) return false;
     r = &m->runs[m->run_count++];
     if (!copy(r->id, sizeof(r->id), f[1]) || !copy(r->name, sizeof(r->name), f[2]) ||
         !copy(r->state, sizeof(r->state), f[3]) || !copy(r->project, sizeof(r->project), f[4])) return false;
-    r->created = iso_time(f[5]);
+    r->created = hs_iso_time(f[5]);
     if (r->created > m->observed) r->created = 0;
     if (strcmp(f[6], "partial") && strcmp(f[6], "complete")) return false;
     r->partial = !strcmp(f[6], "partial");
@@ -180,7 +180,7 @@ static bool session_kind(struct hs_session *s, const char *mode, const char *sta
 static bool parse_session(struct hs_model *m, char **f) {
     struct hs_session *s;
     size_t i;
-    if (m->session_count == HS_SESSIONS || !id(f[1]) || !id(f[2])) return false;
+    if (m->session_count == HS_SESSIONS || !hs_id(f[1]) || !hs_id(f[2])) return false;
     for (i = 0; i < m->session_count; i++) if (!strcmp(m->sessions[i].instance, f[2])) return false;
     s = &m->sessions[m->session_count++];
     if (!copy(s->head, sizeof(s->head), f[1]) || !copy(s->instance, sizeof(s->instance), f[2]) ||

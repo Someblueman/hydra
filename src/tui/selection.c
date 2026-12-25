@@ -1,9 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
-static bool contains_folded(const char *text, const char *search) {
+bool text_matches(const char *text, const char *search) {
     size_t length = strlen(search);
     if (length == 0U) return true;
     while (*text != '\0') {
@@ -12,14 +8,11 @@ static bool contains_folded(const char *text, const char *search) {
     }
     return false;
 }
-bool text_matches(const char *text, const char *search) {
-    return contains_folded(text, search);
-}
 bool head_matches(const struct head *head, const char *search) {
     if (search[0] == '\0') return true;
-    return contains_folded(head->branch, search) || contains_folded(head->session, search) ||
-           contains_folded(head->group, search) || contains_folded(head->profile, search) ||
-           contains_folded(head->remote_host, search) || contains_folded(head->remote_project, search);
+    return text_matches(head->branch, search) || text_matches(head->session, search) ||
+           text_matches(head->group, search) || text_matches(head->profile, search) ||
+           text_matches(head->remote_host, search) || text_matches(head->remote_project, search);
 }
 struct head *selected_head(struct app *app) {
     /* A selected run or remote task row in Work or Overview is not a head. */
@@ -46,7 +39,7 @@ void retarget_selection(struct app *app) {
 static bool move_workspace_selection(struct app *app, int direction) {
     switch (app->view) {
         case 8: statistics_move(app, direction); return true;
-        case 7: outline_move(app, direction, false); work_selection_changed(app); return true;
+        case 7: outline_move(app, direction); work_selection_changed(app); return true;
         case 6: hosts_move(app, direction); return true;
         default: return false;
     }
@@ -107,6 +100,13 @@ void select_all_visible(struct app *app) {
         }
     }
 }
+size_t run_index(const struct app *app, const char *run) {
+    size_t i;
+    for (i = 0; app->workflows && run && i < app->workflows->run_count; i++)
+        if (!strcmp(app->workflows->runs[i].id, run)) return i;
+    return SIZE_MAX;
+}
+
 const struct head *head_for_branch(const struct app *app, const char *branch) {
     size_t index;
     for (index = 0U; index < app->model.head_count; index++) {

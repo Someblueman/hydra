@@ -1,8 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
+#include "onboarding.h"
 #include "plan_diagnostics.h"
 static bool native_plan_accept(struct native_plan *p, FILE *input) {
     struct workflow_model *graph=calloc(1,sizeof(*graph));
@@ -23,8 +20,7 @@ static bool native_plan_accept(struct native_plan *p, FILE *input) {
             header=true; continue;
         }
         if (!metadata && count==4 && !strcmp(fields[0],"P")) {
-            if (strlen(fields[1])!=64 || !workflow_id(fields[2])) goto done;
-            for (i=0;i<64;i++) if (!strchr("0123456789abcdef",fields[1][i])) goto done;
+            if (!onb_hex_digest(fields[1]) || !hs_id(fields[2])) goto done;
             copy_text(digest,sizeof(digest),fields[1]); copy_text(objective,sizeof(objective),fields[3]);
             copy_text(graph->runs[0].id,sizeof(graph->runs[0].id),fields[2]);
             copy_text(graph->runs[0].name,sizeof(graph->runs[0].name),fields[2]);
@@ -32,7 +28,7 @@ static bool native_plan_accept(struct native_plan *p, FILE *input) {
             graph->run_count=1; metadata=true;
         } else if (metadata && !lines && count==5 && !strcmp(fields[0],"N")) {
             struct workflow_node *node;
-            if (graph->node_count>=64 || !workflow_id(fields[1]) || strlen(fields[1])>=65 ||
+            if (graph->node_count>=64 || !hs_id(fields[1]) || strlen(fields[1])>=65 ||
                 strlen(fields[2])>=32 || strlen(fields[3])>=40 || !fields[4][0] || strlen(fields[4])>=1024) goto done;
             for (i=0;i<graph->node_count;i++) if (!strcmp(graph->nodes[i].id,fields[1])) goto done;
             node=&graph->nodes[graph->node_count++];
@@ -82,9 +78,7 @@ void native_plan_tick(struct app *app, bool watch) {
         if (!input) {
             p->state=PLAN_UNAVAILABLE; native_plan_message(p,"No complete compiler response. The read failed or timed out; no execution occurred.");
         } else if (native_plan_changed(p)) {
-            char path[4096],policy[4096];
-            copy_text(path,sizeof(path),p->path); copy_text(policy,sizeof(policy),p->policy);
-            (void)native_plan_load(app,path,policy);
+            (void)native_plan_load(app,p->path,p->policy);
             native_plan_message(p,"Draft or policy changed during validation. This is a new revision; press V to validate it.");
         } else if (!success) {
             native_plan_failed(p,input);
@@ -99,9 +93,7 @@ void native_plan_tick(struct app *app, bool watch) {
         if (input) fclose(input);
     }
     if (watch && !p->job.pid && p->path[0] && native_plan_changed(p)) {
-        char path[4096],policy[4096];
-        copy_text(path,sizeof(path),p->path); copy_text(policy,sizeof(policy),p->policy);
-        (void)native_plan_load(app,path,policy);
+        (void)native_plan_load(app,p->path,p->policy);
         if (p->state==PLAN_DRAFT) native_plan_message(p,"Draft or policy changed. Previous approval is invalid; press V to validate this revision.");
     }
     plan_actions_tick(app);

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "wake.h"
 #include <poll.h>
@@ -23,18 +19,14 @@ const char *native_agent_name(const struct head *h) {
 }
 
 /* The exact instance on the exact host and project; local rows have no host. */
-static bool terminal_is_head(const struct app *app, const struct head *h, const struct native_terminal *t) {
-    (void)app;
+static bool terminal_is_head(const struct head *h, const struct native_terminal *t) {
     return !strcmp(h->head_id,t->head) && !strcmp(h->instance,t->instance) &&
         !strcmp(h->remote_host,t->remote_host) && !strcmp(h->remote_project,t->remote_project);
 }
 
-/* Names the agent and what Hydra observes about its session. Output activity,
- * a live tmux session and a reported outcome cannot establish whether an
- * interactive agent is waiting for a decision, so the label never claims one. */
-static const struct head *terminal_head(const struct app *app, const struct native_terminal *t) {
+const struct head *terminal_head(const struct app *app, const struct native_terminal *t) {
     size_t i;
-    for (i=0;i<app->model.head_count;i++) if (terminal_is_head(app,&app->model.heads[i],t)) return &app->model.heads[i];
+    for (i=0;i<app->model.head_count;i++) if (terminal_is_head(&app->model.heads[i],t)) return &app->model.heads[i];
     return NULL;
 }
 
@@ -46,6 +38,9 @@ static const char *recorded_outcome(const struct head *h) {
     return NULL;
 }
 
+/* Names the agent and what Hydra observes about its session. Output activity,
+ * a live tmux session and a reported outcome cannot establish whether an
+ * interactive agent is waiting for a decision, so the label never claims one. */
 void native_terminal_attention(struct app *app, const struct native_terminal *t, char *out, size_t size) {
     const struct head *h=terminal_head(app,t);
     const char *outcome;
@@ -57,13 +52,8 @@ void native_terminal_attention(struct app *app, const struct native_terminal *t,
 }
 
 struct native_terminal *native_terminal_for_head(struct app *app, const struct head *h) {
-    size_t i;
-    if (!app->terminals || !h) return NULL;
-    for (i=0;i<NATIVE_TERMINALS;i++) {
-        struct native_terminal *t=&app->terminals->slots[i];
-        if (t->screen && !t->client.finished && !t->client.eof && terminal_is_head(app,h,t)) return t;
-    }
-    return NULL;
+    struct native_terminal *t=native_terminal_any_for_head(app,h);
+    return t && !t->client.finished && !t->client.eof ? t : NULL;
 }
 
 struct native_terminal *native_terminal_any_for_head(struct app *app, const struct head *h) {
@@ -71,7 +61,7 @@ struct native_terminal *native_terminal_any_for_head(struct app *app, const stru
     if (!app->terminals || !h) return NULL;
     for (i = 0; i < NATIVE_TERMINALS; i++) {
         struct native_terminal *t = &app->terminals->slots[i];
-        if (t->screen && terminal_is_head(app, h, t)) return t;
+        if (t->screen && terminal_is_head(h, t)) return t;
     }
     return NULL;
 }
@@ -187,7 +177,7 @@ static size_t terminal_slot(struct app *app, const struct head *h) {
     for (i = 0; i < NATIVE_TERMINALS; i++) {
         struct native_terminal *t = &app->terminals->slots[i];
         if (!t->screen && available == NATIVE_TERMINALS) available = i;
-        if (t->screen && terminal_is_head(app, h, t)) {
+        if (t->screen && terminal_is_head(h, t)) {
             app->terminals->selected = i;
             if (!t->client.finished && !t->client.eof) return i;
             native_terminal_close(t); return i;
@@ -227,8 +217,7 @@ static bool attachment_argv(const struct app *app, const struct head *h,
 
 /* A recorded local interactive head whose tmux session is gone, and that is
  * not being torn down: opening it restarts its terminal. */
-bool head_terminal_gone(const struct app *app, const struct head *h) {
-    (void)app;
+bool head_terminal_gone(const struct head *h) {
     return h && !head_remote(h) && !head_headless(h) && h->head_id[0] && h->instance[0] && strcmp(h->instance, "-") &&
         !strcmp(h->liveness, "stopped") && strcmp(h->desired, "stopping") && strcmp(h->desired, "stopped");
 }
@@ -259,7 +248,7 @@ static bool terminal_restore(struct app *app, const struct head *h) {
 /* The user opening the selected head: a gone terminal is restarted first. */
 bool native_terminal_attach(struct app *app) {
     const struct head *h = selected_head(app);
-    if (head_terminal_gone(app, h)) return terminal_restore(app, h);
+    if (head_terminal_gone(h)) return terminal_restore(app, h);
     return native_terminal_attach_head(app, h);
 }
 
@@ -271,7 +260,7 @@ bool native_terminal_attach_head(struct app *app, const struct head *h) {
     if (h && head_headless(h)) {
         copy_text(app->notice,sizeof(app->notice),"Headless head: it has no terminal to attach; its step output is in the conversation"); return false;
     }
-    if (head_terminal_gone(app, h)) {
+    if (head_terminal_gone(h)) {
         copy_text(app->notice,sizeof(app->notice),"The terminal is gone; open the head from Work (a) to restart it"); return false;
     }
     if (!h || !h->head_id[0] || !h->instance[0] || !strcmp(h->instance,"-") ||
@@ -371,12 +360,6 @@ bool native_terminal_deliver(struct app *app, struct native_terminal *t, const c
     return true;
 }
 
-static long outbox_elapsed(const struct timespec *since) {
-    struct timespec now;
-    (void)clock_gettime(CLOCK_MONOTONIC,&now);
-    return (long)(now.tv_sec-since->tv_sec)*1000L+(now.tv_nsec-since->tv_nsec)/1000000L;
-}
-
 static void outbox_shift(struct native_terminal *t) {
     free(t->outbox[0]);
     memmove(t->outbox,t->outbox+1,(t->outbox_count-1)*sizeof(t->outbox[0]));
@@ -388,7 +371,7 @@ static void outbox_shift(struct native_terminal *t) {
  * framed exactly as a user's paste is forwarded, and a submitted entry sends
  * Enter separately so the agent never mistakes it for pasted text. */
 static void outbox_step(struct app *app, struct native_terminal *t) {
-    if (!t->outbox_count || !t->received || t->client.finished || t->client.eof || outbox_elapsed(&t->outbox_at)<300) return;
+    if (!t->outbox_count || !t->received || t->client.finished || t->client.eof || elapsed_ms(&t->outbox_at)<300) return;
     if (t->enter_pending) {
         native_terminal_send(app,t,"\r",1);
         t->enter_pending=false; outbox_shift(t);

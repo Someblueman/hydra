@@ -14,7 +14,7 @@
 
 /* ---- text ---------------------------------------------------------------- */
 
-const char *stats_range(const struct statistics_view *v) {
+static const char *stats_range(const struct statistics_view *v) {
     return v->filter.days == 1 ? "24 hours" : v->filter.days == 7 ? "7 days" : "all recorded";
 }
 
@@ -40,7 +40,9 @@ static const char *all_text(const struct app *app) {
     return statistics_sessions_shown(app) ? "all heads" : "all workflows";
 }
 
-void stats_scope(const struct app *app, bool location, char *out, size_t size) {
+/* What the filters cover: "all recorded · all heads" and the like; with
+ * location, the location filter as well (the strip shows it as a chip). */
+static void stats_scope(const struct app *app, bool location, char *out, size_t size) {
     const struct statistics_view *v = app->statistics;
     const char *sep = dot(app);
     (void)snprintf(out, size, "%s%s%.60s", app->fleet ? "latest fleet response" : stats_range(v), sep,
@@ -64,7 +66,6 @@ bool stats_evidence_focused(const struct app *app) {
 /* At 30 rows and more a blank row follows the strip and each block; the
  * tiles need 100 columns, the charts 34 rows as well. */
 void stats_layout(const struct app *app, const struct kt_canvas *c, int notes, bool data, struct stats_frame *f) {
-    (void)app;
     memset(f, 0, sizeof(*f));
     f->width = c->width - 2;
     f->strip = 2;
@@ -108,21 +109,13 @@ void stats_rule(struct kt_canvas *c, struct kt_rect r, const char *title, const 
     kt_text(c, (struct kt_rect){r.x + r.width - length - 2, r.y, length, 1}, note, KT_MUTED);
 }
 
-static void strip_hit(struct app *app, int x, int y, int width, size_t item) {
-    size_t n = app->hit_count;
-    if (n == MAX_HEADS) return;
-    app->hit_rows[n] = y + 1; app->hit_bottom[n] = y + 1;
-    app->hit_left[n] = x + 1; app->hit_right[n] = x + width;
-    app->hit_items[n] = item; app->hit_count++;
-}
-
 /* One word of the strip, with a blank on each side; returns where the next
  * goes. */
 static int strip_word(struct app *app, struct kt_canvas *c, int x, int y, const char *word, bool shown, size_t hit) {
     int width = kt_text_width(word);
     kt_fill(c, (struct kt_rect){x - 1, y, width + 2, 1}, KT_BASE);
     kt_text(c, (struct kt_rect){x, y, width, 1}, word, shown ? KT_STRONG : KT_MUTED);
-    if (hit) strip_hit(app, x, y, width, hit);
+    if (hit) record_hit(app, (struct kt_rect){x, y, width, 1}, hit);
     return x + width + 1;
 }
 
@@ -238,14 +231,6 @@ static size_t list_columns(const struct stats_list *l, int width, struct kt_tabl
     return n;
 }
 
-static void row_hit(struct app *app, struct kt_rect line, size_t item) {
-    size_t n = app->hit_count;
-    if (n == MAX_HEADS) return;
-    app->hit_rows[n] = line.y + 1; app->hit_bottom[n] = line.y + 1;
-    app->hit_left[n] = line.x + 1; app->hit_right[n] = line.x + line.width;
-    app->hit_items[n] = item; app->hit_count++;
-}
-
 /* The filter's text marked where it occurs in each row's first column. */
 static void mark_match(struct kt_canvas *c, struct kt_rect part, const char *text, const char *query) {
     size_t length = strlen(query), i;
@@ -269,7 +254,7 @@ static void list_rows(struct app *app, struct kt_canvas *c, const struct kt_tabl
     kt_table_columns(t, (struct kt_rect){body.x, body.y - 1, body.width, body.height + 1}, parts);
     for (row = t->top; row < t->count && (int)(row - t->top) < body.height; row++) {
         struct kt_rect line = {body.x, body.y + (int)(row - t->top), body.width, 1};
-        row_hit(app, line, row);
+        record_hit(app, line, row);
         if (row == t->selected && !c->unicode)
             kt_put(c, line.x, line.y, '>', t->focused ? t->style.bar : t->style.bar_unfocused);
         k->list->cell(k->list->context, row, k->ids[0], k->text, sizeof(k->text), &color);
@@ -351,11 +336,13 @@ static bool fresh_text(struct app *app, bool headless, char *out, size_t size) {
         (void)snprintf(out, size, "STALE: last statistics from %s", when);
     } else if (v->stale) copy_text(out, size, "STALE: no statistics yet");
     else if (!v->model) copy_text(out, size, "Waiting for the first snapshot");
-    else (void)snapshot_freshness(app, v->received, false, headless, out, size);
+    else (void)snapshot_freshness(v->received, false, headless, out, size);
     return v->stale || (v->model && v->model->warnings);
 }
 
-void stats_status(struct app *app, struct kt_canvas *c, const char *page, bool headless) {
+/* The status line: the freshness chip, then an error, a notice, the
+ * sample's warning or what the page covers. */
+static void stats_status(struct app *app, struct kt_canvas *c, const char *page, bool headless) {
     char fresh[96], text[400], status[512];
     bool warn = fresh_text(app, headless, fresh, sizeof(fresh)), word;
     status_text(app, page, text, sizeof(text));
@@ -366,18 +353,13 @@ void stats_status(struct app *app, struct kt_canvas *c, const char *page, bool h
     chrome_footer(app, c, status, warn ? KT_WARNING : KT_MUTED);
 }
 
-bool stats_begin(struct app *app, bool headless, struct kt_canvas *c) {
-    if (!statistics_init(app) || !frame_begin(app, headless)) return false;
+static bool stats_begin(struct app *app, struct kt_canvas *c) {
+    if (!statistics_init(app) || !frame_begin(app)) return false;
     *c = app->frame;
     if (c->width < 19 || c->height < 6) return false;
     statistics_visible(app);
-    chrome_header(app, c, true);
+    chrome_header(app, c);
     return true;
-}
-
-void stats_finish(struct app *app, struct kt_canvas *c, const char *page, unsigned frame, bool headless) {
-    stats_status(app, c, page, headless);
-    frame_end(app, frame, headless);
 }
 
 /* ---- the runs page ------------------------------------------------------- */
@@ -581,13 +563,14 @@ static void stats_loading(struct app *app, struct kt_canvas *c) {
 bool render_statistics(struct app *app, unsigned frame, bool headless) {
     struct kt_canvas c;
     const char *page = "Workflow runs";
-    if (!native_workspace_init(app) || !stats_begin(app, headless, &c)) return false;
+    if (!native_workspace_init(app) || !stats_begin(app, &c)) return false;
     if (app->fleet) { stats_fleet_page(app, &c); page = "Hosts"; }
     else if (!app->statistics->model) { stats_loading(app, &c); page = "Stats"; }
     else if (statistics_sessions_shown(app)) { stats_sessions_page(app, &c); page = "Head sessions"; }
     else if (statistics_cohorts_shown(app)) { stats_cohorts_page(app, &c); page = "Remote cohorts"; }
     else stats_runs_page(app, &c);
-    stats_finish(app, &c, page, frame, headless);
+    stats_status(app, &c, page, headless);
+    frame_end(app, frame, headless);
     return true;
 }
 

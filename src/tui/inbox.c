@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
@@ -36,18 +32,15 @@ static bool child_path(char *out, size_t size, const char *directory, const char
     return length >= 0 && (size_t)length < size;
 }
 
-static bool child_file(const char *directory, const char *name, struct stat *st) {
+static bool child_file(const char *directory, const char *name) {
     char path[SOURCE_TEXT + 160];
-    struct stat ignored;
-    if (!child_path(path, sizeof(path), directory, name)) return false;
-    return stat(path, st ? st : &ignored) == 0;
+    return child_path(path, sizeof(path), directory, name) && access(path, F_OK) == 0;
 }
 
 static bool gate_name(const char *name) {
     return name[0] && name[0] != '.' && strlen(name) < 64U && strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == strlen(name);
 }
 
-/* The gates under a head that are not approved yet, by name. */
 static void add_gate(struct native_inbox *in, const struct head *h, const char *name) {
     if (in->gate_count >= INBOX_GATES) return;
     copy_text(in->gates[in->gate_count].branch, sizeof(in->gates[0].branch), h->branch);
@@ -67,22 +60,11 @@ static void head_gates(struct native_inbox *in, const struct head *h) {
     while ((entry = readdir(stream)) != NULL && in->gate_count < INBOX_GATES) {
         if (!gate_name(entry->d_name)) continue;
         if (!child_path(gate, sizeof(gate), directory, entry->d_name)) continue;
-        if (!is_directory_path(gate) || child_file(gate, "approved-at", NULL)) continue;
+        if (!is_directory_path(gate) || child_file(gate, "approved-at")) continue;
         add_gate(in, h, entry->d_name);
     }
     closedir(stream);
     if (in->gate_count == before) add_gate(in, h, "");
-}
-
-/* Seconds since the epoch of an ISO-8601 UTC time such as
- * 2026-11-14T08:00:00Z; -1 when it is not one. */
-static long long utc_seconds(const char *text) {
-    int y, mo, d, h, mi, s;
-    long long days;
-    if (sscanf(text, "%4d-%2d-%2dT%2d:%2d:%2d", &y, &mo, &d, &h, &mi, &s) != 6 || mo < 1 || mo > 12) return -1;
-    y -= mo <= 2;
-    days = 365LL * y + y / 4 - y / 100 + y / 400 + (153LL * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1 - 719468LL;
-    return days * 86400LL + h * 3600LL + mi * 60LL + s;
 }
 
 /* A run this head's plan launched at or after the draft was published. */
@@ -91,7 +73,7 @@ static bool plan_launched(const struct app *app, const struct head *h, time_t pu
     for (i = 0; app->workflows && i < app->workflows->run_count; i++) {
         const struct workflow_run *r = &app->workflows->runs[i];
         if (strcmp(r->planning, h->branch)) continue;
-        if (utc_seconds(r->created) >= (long long)published) return true;
+        if (hs_iso_time(r->created) >= (uint64_t)published) return true;
     }
     return false;
 }
@@ -145,7 +127,7 @@ static void add_attention(struct native_inbox *in, const struct app *app, enum i
  * Hydra cannot read. Heads of a run report through the run. */
 static bool agent_listed(const struct app *app, const struct head *h) {
     if (app->fleet || head_remote(h) || head_headless(h)) return false;
-    if (head_terminal_gone(app, h)) return true;
+    if (head_terminal_gone(h)) return true;
     return !strcmp(display_status(h), "UNAVAILABLE");
 }
 
@@ -240,8 +222,6 @@ static void entry_key(const struct app *app, const struct native_inbox *in, size
     }
 }
 
-/* The selected row: the item named by the selection, else the row at its
- * old place (the next item takes a vanished one's place), else the first. */
 /* An item nobody marked seen: attention items carry their marker. */
 static bool row_unseen(const struct app *app, const struct native_inbox *in, size_t row) {
     const struct inbox_entry *e;
@@ -263,6 +243,8 @@ static void settle_default(struct app *app, struct native_inbox *in) {
     else entry_key(app, in, in->rows[first], in->selected, sizeof(in->selected));
 }
 
+/* The selected row: the item named by the selection, else the row at its
+ * old place (the next item takes a vanished one's place), else the first. */
 static void settle(struct app *app, struct native_inbox *in) {
     char key[sizeof(in->selected)];
     size_t i, fallback = SIZE_MAX;
@@ -280,13 +262,12 @@ static void settle(struct app *app, struct native_inbox *in) {
     entry_key(app, in, in->rows[fallback], in->selected, sizeof(in->selected));
 }
 
-static void sync_review(struct app *app, struct native_inbox *in) {
+static void sync_review(struct app *app) {
     const struct inbox_entry *e = inbox_selected(app);
     struct native_review_identity id;
     if (!e || e->kind != INBOX_ATTENTION || app->view != 9) { native_review_sync(app, NULL, false); return; }
     attention_review_identity(&app->attention->items[e->index], &id);
     native_review_sync(app, &id, app->attention->have_good && !app->attention->stale);
-    (void)in;
 }
 
 void inbox_build(struct app *app) {
@@ -297,7 +278,7 @@ void inbox_build(struct app *app) {
     add_sources(in, app);
     build_rows(in);
     settle(app, in);
-    sync_review(app, in);
+    sync_review(app);
 }
 
 /* Headless fixtures: the exact review of the selected item, read from a
@@ -370,13 +351,6 @@ static const struct attention_item *selected_item(struct app *app) {
     return e && e->kind == INBOX_ATTENTION ? &app->attention->items[e->index] : NULL;
 }
 
-static size_t run_index(const struct app *app, const char *run) {
-    size_t i;
-    for (i = 0; app->workflows && run && i < app->workflows->run_count; i++)
-        if (!strcmp(app->workflows->runs[i].id, run)) return i;
-    return SIZE_MAX;
-}
-
 static bool run_open(const struct app *app, const char *run) {
     size_t i = run_index(app, run);
     const char *state;
@@ -386,10 +360,10 @@ static bool run_open(const struct app *app, const char *run) {
 }
 
 /* The head that planned a run, by branch; NULL when it is not listed. */
-static struct head *planning_head(struct app *app, const char *run) {
+static const struct head *planning_head(struct app *app, const char *run) {
     size_t i = run_index(app, run);
     if (i == SIZE_MAX || !app->workflows->runs[i].planning[0]) return NULL;
-    return native_plan_head(app, app->workflows->runs[i].planning);
+    return head_for_branch(app, app->workflows->runs[i].planning);
 }
 
 static const struct head *entry_head(struct app *app, const struct inbox_entry *e) {
@@ -437,7 +411,7 @@ static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key
     case INBOX_PLAN: return action == KEY_INBOX_APPROVE || action == KEY_INBOX_RETURN || action == KEY_INBOX_GOTO;
     case INBOX_HEAD:
         if (action == KEY_INBOX_CHECK) return r != NULL;
-        return action == KEY_INBOX_GOTO || (action == KEY_INBOX_RESUME && head_terminal_gone(app, &app->model.heads[e->index]));
+        return action == KEY_INBOX_GOTO || (action == KEY_INBOX_RESUME && head_terminal_gone(&app->model.heads[e->index]));
     case INBOX_RECOVERY:
         if (action == KEY_INBOX_REMOVE) return !strcmp(r->kind, "orphan-worktree") && !app->fleet;
         return action == KEY_INBOX_CHECK && r->action[0] && !user_finding(r);
@@ -529,23 +503,12 @@ static void seen_entry(struct app *app) {
     inbox_build(app);
 }
 
-/* An exact copy of what the decision is about, held across the question. */
-struct decision { char identity[ATTENTION_DIGEST], revision[ATTENTION_DIGEST], run[ATTENTION_TEXT], step[ATTENTION_TEXT];
-                  char request[ATTENTION_TEXT], task[ATTENTION_TEXT], host[ATTENTION_TEXT]; };
-
-static void decision_copy(const struct attention_item *item, struct decision *d) {
-    copy_text(d->identity, sizeof(d->identity), item->identity); copy_text(d->revision, sizeof(d->revision), item->revision);
-    copy_text(d->run, sizeof(d->run), item->run); copy_text(d->step, sizeof(d->step), item->step);
-    copy_text(d->request, sizeof(d->request), item->request); copy_text(d->task, sizeof(d->task), item->task);
-    copy_text(d->host, sizeof(d->host), item->host);
-}
-
 /* A request on another machine: decided through its host's receiver. */
 static bool remote_item(const struct app *app, const struct attention_item *item) {
     return app->fleet || (attention_present(item->host) && strcmp(item->host, "local") && attention_present(item->task));
 }
 
-static const struct task_observation *fleet_task(const struct app *app, const struct decision *d) {
+static const struct task_observation *fleet_task(const struct app *app, const struct attention_item *d) {
     size_t i;
     for (i = 0; i < app->model.task_count; i++)
         if (!strcmp(app->model.tasks[i].host, d->host) && !strcmp(app->model.tasks[i].task_id, d->task)) return &app->model.tasks[i];
@@ -554,7 +517,7 @@ static const struct task_observation *fleet_task(const struct app *app, const st
 
 /* Why a remote request cannot be decided now: its task is not observed, or
  * not freshly, or no longer waits on this request. NULL when it can. */
-static const char *remote_refusal(const struct app *app, const struct decision *d, bool approve) {
+static const char *remote_refusal(const struct app *app, const struct attention_item *d, bool approve) {
     const struct task_observation *task = fleet_task(app, d);
     const char *reason;
     if (!task) return "its task is not in the latest observation of that host";
@@ -563,7 +526,7 @@ static const char *remote_refusal(const struct app *app, const struct decision *
     return NULL;
 }
 
-static bool decision_send(struct app *app, const struct decision *d, bool remote, const char *action) {
+static bool decision_send(struct app *app, const struct attention_item *d, bool remote, const char *action) {
     struct task_observation task;
     const struct task_observation *found;
     if (!remote) return native_control_submit(app, d->run, action, d->request);
@@ -572,7 +535,7 @@ static bool decision_send(struct app *app, const struct decision *d, bool remote
     return native_fleet_control_submit(app, &task, action, d->request, task.spec_sha256);
 }
 
-static void decision_body(const struct decision *d, bool remote, bool approve, char *body, size_t size) {
+static void decision_body(const struct attention_item *d, bool remote, bool approve, char *body, size_t size) {
     const char *effect = approve ? "continues: the waiting step may run" : "fails at this step and stops";
     if (remote) snprintf(body, size, "%s %s on %s?\n\nTask %s %s.\n\nRequest %s. The host's receiver acts on exactly "
                          "this task, request and specification; if any of them changes before you confirm, nothing is sent.",
@@ -586,12 +549,12 @@ static void decision_body(const struct decision *d, bool remote, bool approve, c
  * and nothing is sent when it changed or the list went stale meanwhile. A
  * remote request is decided only on a fresh observation of its task. */
 static void decide(struct app *app, const struct attention_item *item, bool approve) {
-    struct decision d;
+    /* An exact copy of what the decision is about, held across the question. */
+    struct attention_item d = *item;
     char body[1024];
     const char *refusal;
     bool remote = remote_item(app, item);
     if (refuse_stale(app)) return;
-    decision_copy(item, &d);
     if (remote && (refusal = remote_refusal(app, &d, approve)) != NULL) {
         snprintf(body, sizeof(body), "Not decided on %.60s: %.300s", d.host, refusal);
         toast(app, KT_TOAST_ERROR, body);
@@ -685,7 +648,7 @@ static void resume_entry(struct app *app, const struct inbox_entry *e) {
 static void return_entry(struct app *app, const struct inbox_entry *e) {
     char branch[TEXT], run[ATTENTION_TEXT], what[ATTENTION_TEXT * 2];
     const struct attention_item *item;
-    struct head *h;
+    const struct head *h;
     if (e->kind == INBOX_PLAN) {
         copy_text(branch, sizeof(branch), app->inbox->plans[e->index].branch);
         plan_action_return_published(app, branch);

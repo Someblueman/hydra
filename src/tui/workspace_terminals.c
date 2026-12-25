@@ -1,13 +1,9 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Which attached client each conversation pane shows. One pane shows the
  * selected head's client; S splits it into two agents side by side, each
  * bound to a client slot. Cached clients keep their terminal state, and a
  * session is painted in at most one pane, so it receives one terminal size. */
-int native_workspace_agent_index(struct native_workspace *w, int pane) {
+static int native_workspace_agent_index(struct native_workspace *w, int pane) {
     int first = w->agents.first;
     if (first) return pane >= first && pane <= first + 1 ? pane - first : -1;
     return pane == WORK_PANE_CONVERSATION ? 0 : -1;
@@ -30,18 +26,15 @@ struct native_terminal *native_workspace_terminal(struct app *app, int pane) {
 /* A focused agent pane selects its head, so the list follows the agent. */
 void native_workspace_sync_terminal(struct app *app) {
     struct native_terminal *t;
-    size_t head;
+    const struct head *head;
     if (!app->workspace || !app->workspace->agents.first) return;
     t = native_workspace_terminal(app, app->workspace->layout.focus);
     if (!t || !t->screen) return;
     app->terminals->selected = (size_t)(t - app->terminals->slots);
-    for (head = 0; head < app->model.head_count; head++)
-        if (!strcmp(app->model.heads[head].head_id, t->head) && !strcmp(app->model.heads[head].instance, t->instance) &&
-            !strcmp(app->model.heads[head].remote_host, t->remote_host) &&
-            !strcmp(app->model.heads[head].remote_project, t->remote_project)) {
-            app->run_row = app->task_row = false;
-            app->selected = head; break;
-        }
+    if ((head = terminal_head(app, t)) != NULL) {
+        app->run_row = app->task_row = false;
+        app->selected = (size_t)(head - app->model.heads);
+    }
 }
 
 /* An attachment shows in the conversation; with focus, keys go to it. A

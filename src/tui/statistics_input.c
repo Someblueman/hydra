@@ -29,9 +29,8 @@ void statistics_toggle(struct app *app) {
  * includes it. */
 static bool statistics_graph_open(struct app *app) {
     struct statistics_view *v = app->statistics;
-    size_t i;
-    for (i=0;i<app->workflows->run_count;i++) if (!strcmp(app->workflows->runs[i].id,v->selected_id)) break;
-    if (i == app->workflows->run_count) return false;
+    size_t i = run_index(app, v->selected_id);
+    if (i == SIZE_MAX) return false;
     app->workflow_run=i; app->workflow_node=0; app->graph_x=app->graph_y=0; app->graph_follow=true;
     app->run_row=true; app->task_row=false; run_set_expanded(app,i,true);
     work_open(app,WORK_RUN); v->graph_open=true;
@@ -83,7 +82,8 @@ static void statistics_head(struct app *app) {
     if (!head_matches(&app->model.heads[i], app->search)) app->search[0] = '\0';
     app->run_row = false; app->selected = i;
     detail = v->detail;
-    enter_view(app, 1);
+    enter_view(app, 7);
+    work_set_page(app, WORK_DETAILS);
     v->detail = detail; v->head_open = true;
 }
 
@@ -280,21 +280,13 @@ void statistics_perform(struct app *app, enum key_action action) {
 }
 
 /* Esc on Stats: clear the typed filter, give the keys back to the list,
- * close the evidence, then return to where Stats was opened from. Esc in a
- * view a jump opened comes back to Stats. */
-static bool stats_back(struct app *app) {
+ * close the evidence, then return to where Stats was opened from. */
+bool statistics_back(struct app *app) {
     struct statistics_view *v = app->statistics;
-    if (app->help) app->help = false;
-    else if (v->filter.query[0]) { v->filter.query[0] = '\0'; statistics_visible(app); }
+    if (!v || app->view != 8) return false;
+    if (v->filter.query[0]) { v->filter.query[0] = '\0'; statistics_visible(app); }
     else if (v->detail && v->evidence_focus && stats_side(app)) v->evidence_focus = false;
     else if (v->detail) { v->detail = false; v->evidence_focus = false; }
     else app->view = v->back_view;
     return true;
-}
-
-bool statistics_back(struct app *app) {
-    struct statistics_view *v = app->statistics;
-    if (!v) return false;
-    if (app->view == 8) return stats_back(app);
-    return false;
 }

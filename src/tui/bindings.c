@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "../kettle/components.h"
 #include "attention.h"
@@ -214,7 +210,7 @@ bool key_dispatch(struct app *app, const struct kt_event *e) {
 /* ---- footer and help ----------------------------------------------------- */
 
 /* The table with every binding that does not apply now taken out of scope. */
-static void applying(const struct app *app, struct kt_binding *rows) {
+uint32_t key_applying(const struct app *app, struct kt_binding rows[KEY_ACTIONS]) {
     size_t i;
     memcpy(rows, native_keys((struct app *)app)->bindings, sizeof(struct kt_binding) * KEY_ACTIONS);
     for (i = KEY_VIEW_ACTIONS; i < KEY_ACTIONS; i++)
@@ -229,10 +225,6 @@ static void applying(const struct app *app, struct kt_binding *rows) {
     rows[KEY_STATS_GRAPH].label = statistics_graph_label(app);
     rows[KEY_STATS_PAGE_PREVIOUS].label = rows[KEY_STATS_PAGE_NEXT].label = statistics_page_label(app);
     native_onboarding_labels(app, rows);
-}
-
-uint32_t key_applying(const struct app *app, struct kt_binding rows[KEY_ACTIONS]) {
-    applying(app, rows);
     return key_chains[key_chain(app)] & ~(uint32_t)KEY_SCOPE_TERMINAL;
 }
 
@@ -246,9 +238,8 @@ void key_footer(struct app *app, struct kt_canvas *canvas, struct kt_rect area) 
     struct kt_binding rows[KEY_ACTIONS];
     struct kt_help_source source;
     struct kt_help_style s = hint_style();
-    applying(app, rows);
     source.bindings = rows; source.count = KEY_ACTIONS;
-    source.scope = key_chains[key_chain(app)] & ~(uint32_t)KEY_SCOPE_TERMINAL;
+    source.scope = key_applying(app, rows);
     (void)kt_help_line(canvas, area, &source, 1, NULL, NULL, &s);
 }
 
@@ -285,9 +276,8 @@ int key_help(struct app *app, struct kt_canvas *canvas, struct kt_rect area, int
     bool open = app->help, result = app->result_open;
     int height;
     app->help = false; app->result_open = false;
-    applying(app, rows);
     sources[0].bindings = rows; sources[0].count = KEY_ACTIONS;
-    sources[0].scope = key_chains[key_chain(app)] & ~(uint32_t)KEY_SCOPE_TERMINAL;
+    sources[0].scope = key_applying(app, rows);
     sources[1] = sources[0]; sources[1].scope = KEY_SCOPE_TERMINAL;
     app->help = open; app->result_open = result;
     kt_help_init(&help);

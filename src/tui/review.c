@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 
 #define REVIEW_LIMIT (1024U * 1024U)
@@ -215,11 +211,6 @@ static bool accept_document(struct native_review *review, FILE *input)
     return true;
 }
 
-static void complete_review(struct native_review *review)
-{
-    (void)accept_document(review, native_capture_take(&review->job));
-}
-
 static struct native_review *review_state(struct app *app)
 {
     if (!app->review) {
@@ -244,7 +235,7 @@ void native_review_tick(struct app *app)
 {
     struct native_review *review = app->review;
     if (!review || !review->job.pid || !native_capture_step(&review->job)) return;
-    if (!review->opening) { complete_review(review); return; }
+    if (!review->opening) { (void)accept_document(review, native_capture_take(&review->job)); return; }
     {
         bool success; FILE *input = native_capture_result(&review->job, &success);
         if (input) fclose(input);

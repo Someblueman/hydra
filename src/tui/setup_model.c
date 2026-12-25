@@ -1,19 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
 #include "setup_model.h"
 #include "setup_json.h"
+#include "text.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define SETUP_TOKENS 8192
-
-static void copy_field(char *out, size_t size, const char *text) {
-    size_t n = strlen(text);
-    if (!size) return;
-    if (n >= size) n = size - 1;
-    memcpy(out, text, n); out[n] = '\0';
-}
 
 static void read_text(const struct sj_doc *d, int token, const char *path, char *out, size_t size) {
     (void)sj_path_text(d, token, path, out, size);
@@ -31,7 +25,7 @@ static void parse_steps(struct setup_envelope *e, const struct sj_doc *d, int da
         read_text(d, row, "detail", s->detail, sizeof(s->detail));
         read_text(d, row, "error.code", s->error_code, sizeof(s->error_code));
         read_text(d, row, "error.message", s->error_message, sizeof(s->error_message));
-        if (!s->status[0]) copy_field(s->status, sizeof(s->status), "pending");
+        if (!s->status[0]) copy_text(s->status, sizeof(s->status), "pending");
         e->step_count++;
     }
 }
@@ -39,7 +33,6 @@ static void parse_steps(struct setup_envelope *e, const struct sj_doc *d, int da
 static void parse_next(struct setup_envelope *e, const struct sj_doc *d, int data) {
     int next = sj_find(d, data, "next"), argv = sj_find(d, next, "argv"), word, i;
     read_text(d, next, "step", e->next_step, sizeof(e->next_step));
-    read_text(d, next, "approval_sha256", e->approval, sizeof(e->approval));
     for (i = 0; (word = sj_item(d, argv, i)) >= 0; i++) {
         /* An argv that does not fit exactly is not offered at all. */
         if (e->argc >= SETUP_ARG_MAX || !sj_text(d, word, e->argv[e->argc], SETUP_ARG_TEXT)) { e->argc = 0; return; }
@@ -64,10 +57,10 @@ static void join_items(const struct sj_doc *d, int array, char *out, size_t size
 
 /* One displayed plan row: arrays are joined, null reads "none". */
 static void plan_value(struct setup_row *row, const struct sj_doc *d, int value, const char *path) {
-    copy_field(row->key, sizeof(row->key), path);
+    copy_text(row->key, sizeof(row->key), path);
     if (sj_type_of(d, value) == SJ_ARRAY) join_items(d, value, row->value, sizeof(row->value));
     else if (!sj_text(d, value, row->value, sizeof(row->value)) && sj_type_of(d, value) == SJ_NULL)
-        copy_field(row->value, sizeof(row->value), "none");
+        copy_text(row->value, sizeof(row->value), "none");
 }
 
 static void flatten(struct setup_envelope *e, const struct sj_doc *d, int object, const char *prefix, int depth) {
@@ -106,7 +99,7 @@ static void parse_requirement(struct setup_requirement *r, const struct sj_doc *
         read_text(d, item, "detail", r->detail, sizeof(r->detail));
         (void)first_text(d, item, commands, r->command, sizeof(r->command));
     }
-    if (!r->status[0]) copy_field(r->status, sizeof(r->status), missing ? "missing" : "ok");
+    if (!r->status[0]) copy_text(r->status, sizeof(r->status), missing ? "missing" : "ok");
     r->blocking = blocking >= 0 ? sj_true(d, blocking) : missing;
 }
 
@@ -151,7 +144,6 @@ static void parse_choices(struct setup_envelope *e, const struct sj_doc *d, int 
     for (i = 0; (item = sj_item(d, list, i)) >= 0 && e->choice_count < SETUP_CHOICE_MAX; i++) {
         struct setup_choice *c = &e->choices[e->choice_count];
         read_text(d, item, "agent", c->agent, sizeof(c->agent));
-        read_text(d, item, "status", c->status, sizeof(c->status));
         c->install = sj_type_of(d, sj_find(d, item, "install_argv")) == SJ_ARRAY;
         if (c->agent[0] && !setup_name_problem(c->agent)) e->choice_count++;
     }
@@ -189,7 +181,7 @@ static void parse_error(struct setup_envelope *e, const struct sj_doc *d) {
     read_text(d, 0, "error.code", e->code, sizeof(e->code));
     read_text(d, 0, "error.message", e->message, sizeof(e->message));
     read_text(d, 0, "error.recovery", e->recovery, sizeof(e->recovery));
-    if (!e->ok && !e->code[0]) copy_field(e->code, sizeof(e->code), "unknown_error");
+    if (!e->ok && !e->code[0]) copy_text(e->code, sizeof(e->code), "unknown_error");
 }
 
 int setup_envelope_parse(struct setup_envelope *e, const char *text, size_t length, int exit_status) {
@@ -286,7 +278,6 @@ static const struct { const char *code; struct setup_explanation text; } explana
     {"tty_required", {"This step needs your terminal", "The provider asks questions or opens a browser link, so Hydra hands this terminal to it and returns when it finishes.", "Enter hands over the terminal"}},
     {"cancelled", {"The step was interrupted", "Setup stopped before this step finished. Continuing resumes from the recorded state.", "Enter continues"}},
     {"version_mismatch", {"The remote runs a different Hydra version", "Remote setup needs the same Hydra version on both machines. Continuing provisions a matching runtime alongside any other installs.", "Enter continues"}},
-    {"not_implemented", {"This step is not available in this Hydra build", "The setup step is not implemented in this version yet. Nothing was changed.", NULL}},
     {"invalid_input", {"Hydra rejected the setup request", "A name, destination or option was not accepted.", NULL}},
     {"no_result", {"Hydra returned no readable result", "The setup command ended without a result Hydra could read, so its outcome is unknown. Checking status is read-only.", "Enter checks status"}},
     {"refused_command", {"Hydra refused an unexpected next command", "The setup result named a next command that is not a remote setup step for this host, so the control centre did not run it.", NULL}},
@@ -310,10 +301,10 @@ void setup_step_label(const char *id, char *out, size_t size) {
     };
     const char *agent = strchr(id, ':');
     size_t i;
-    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (!strcmp(id, names[i][0])) { copy_field(out, size, names[i][1]); return; }
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (!strcmp(id, names[i][0])) { copy_text(out, size, names[i][1]); return; }
     if (agent && !strncmp(id, "install_agent:", 14)) snprintf(out, size, "Install %s", agent + 1);
     else if (agent && !strncmp(id, "sign_in:", 8)) snprintf(out, size, "Sign in to %s", agent + 1);
-    else copy_field(out, size, id);
+    else copy_text(out, size, id);
 }
 
 /* What a running child is doing, as a present-tense phrase ("" is the
@@ -327,7 +318,7 @@ void setup_running_label(const char *id, char *out, size_t size) {
     };
     const char *agent = strchr(id, ':');
     size_t i;
-    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (!strcmp(id, names[i][0])) { copy_field(out, size, names[i][1]); return; }
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (!strcmp(id, names[i][0])) { copy_text(out, size, names[i][1]); return; }
     if (agent && !strncmp(id, "install_agent:", 14)) snprintf(out, size, "Preparing to install %s", agent + 1);
     else if (agent && !strncmp(id, "sign_in:", 8)) snprintf(out, size, "Checking the %s sign-in", agent + 1);
     else setup_step_label(id, out, size);
@@ -400,22 +391,10 @@ const struct setup_step *setup_open_step(const struct setup_envelope *e) {
     return NULL;
 }
 
-void setup_summary(const struct setup_envelope *e, char *out, size_t size) {
-    const struct setup_step *open;
-    char label[96];
-    if (!e->parsed) { copy_field(out, size, "status unavailable"); return; }
-    if (!e->ok) { snprintf(out, size, "status unavailable: %s", e->code); return; }
-    open = setup_open_step(e);
-    if (!open) { copy_field(out, size, "set up"); return; }
-    setup_step_label(open->id, label, sizeof(label));
-    if (!strcmp(open->status, "pending")) snprintf(out, size, "next: %s", label);
-    else snprintf(out, size, "%s: %s", label, setup_status_label(open->status));
-}
-
 void setup_listed_summary(const struct setup_listed *l, char *out, size_t size) {
     char label[96];
     if (l->error[0]) { snprintf(out, size, "status unavailable: %s", l->error); return; }
-    if (l->complete || l->upgrade[0]) { copy_field(out, size, l->complete ? "set up" : l->upgrade); return; }
+    if (l->complete || l->upgrade[0]) { copy_text(out, size, l->complete ? "set up" : l->upgrade); return; }
     setup_step_label(l->next_step[0] ? l->next_step : "setup", label, sizeof(label));
     if (!strcmp(l->status, "pending")) snprintf(out, size, "next: %s", label);
     else snprintf(out, size, "%s: %s", label, setup_status_label(l->status));
@@ -504,7 +483,6 @@ bool setup_config_expand(const char *path, const char *home, char *out, size_t s
 const char *setup_config_problem(const char *path) {
     if (!path[0]) return NULL;
     if (path[0] != '/') return "The SSH config file must be an absolute path or ~/... (or leave it empty)";
-    if (strlen(path) >= 1024) return "The SSH config path is too long";
     return NULL;
 }
 

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "wake.h"
 #include <poll.h>
@@ -40,13 +36,6 @@ static int action_spawn(char *const argv[], pid_t *pid, int *fd) {
     if (result) close(pipes[0]);
     else *fd = pipes[0];
     return result;
-}
-
-static long action_elapsed(const struct timespec *started) {
-    struct timespec now;
-    (void)clock_gettime(CLOCK_MONOTONIC, &now);
-    return (long)(now.tv_sec - started->tv_sec) * 1000L +
-           (long)(now.tv_nsec - started->tv_nsec) / 1000000L;
 }
 
 /* Retain an unusually slow-to-die child for nonblocking reap on later UI ticks.
@@ -106,7 +95,7 @@ static bool action_reaped(struct action_capture *p) {
 }
 
 static bool action_step(struct app *app, struct action_capture *p, long budget_ms) {
-    long elapsed = action_elapsed(&p->started);
+    long elapsed = elapsed_ms(&p->started);
     if (!p->failure && (elapsed >= budget_ms || terminal_stopped())) p->failure = 124;
     if (!p->failure && !p->eof) action_drain(p);
     if (p->failure) action_stop(p, elapsed);

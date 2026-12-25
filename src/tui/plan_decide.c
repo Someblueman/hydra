@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "plan_summary.h"
 /* The two review decisions on a validated or failed proposal: execute the exact
@@ -14,8 +10,6 @@ static size_t plan_spawns(const struct native_plan *p) {
     return spawns;
 }
 
-/* Shows the short digest, policy and consequences, then passes the full digest
- * of this displayed revision. Launch still refuses a changed draft or policy. */
 /* The execution approval: one question, its policy and consequences. */
 static bool plan_execute_confirmed(struct app *app, const char *const lines[], size_t count) {
     char body[2048]="";
@@ -24,6 +18,8 @@ static bool plan_execute_confirmed(struct app *app, const char *const lines[], s
     return dialog_confirm(app,"Execute plan",body,"Execute",false);
 }
 
+/* Shows the short digest, policy and consequences, then passes the full digest
+ * of this displayed revision. Launch still refuses a changed draft or policy. */
 static void plan_confirm_execution(struct app *app) {
     struct native_plan *p=app->plan;
     struct plan_summary summary;
@@ -85,10 +81,7 @@ static bool plan_can_return(struct app *app) {
     return !refusal;
 }
 
-/* Records the return through the CLI, clears this revision's validation and
- * types the feedback into the agent's conversation. The user presses Enter
- * there: the text is theirs to review before the agent acts on it. */
-static bool plan_feedback_form(struct app *app, const char *body, char *feedback, size_t size) {
+bool plan_feedback_form(struct app *app, const char *body, char *feedback, size_t size) {
     struct kt_textinput input;
     struct kt_field field;
     kt_textinput_init(&input,feedback,size);
@@ -97,10 +90,13 @@ static bool plan_feedback_form(struct app *app, const char *body, char *feedback
     return dialog_form_body(app,"Request changes",body,&field,1)==0 && feedback[0];
 }
 
+/* Records the return through the CLI, clears this revision's validation and
+ * types the feedback into the agent's conversation. The user presses Enter
+ * there: the text is theirs to review before the agent acts on it. */
 void native_plan_request_changes(struct app *app) {
     char feedback[2048]="", output[4096], branch[TEXT], prompt[TEXT+96], text[4096];
     unsigned revision;
-    struct head *head;
+    const struct head *head;
     if (!plan_can_return(app)) return;
     copy_text(branch,sizeof(branch),app->plan->proposal_head);
     revision=app->plan->revision;
@@ -115,7 +111,7 @@ void native_plan_request_changes(struct app *app) {
     if (run_captured(app,argv,output,sizeof(output),5000L)) { show_result(app,"Changes were not recorded",output); return; }
     plan_feedback_text(app->plan,feedback,text,sizeof(text));
     native_plan_returned(app->plan);
-    head=native_plan_head(app,branch);
+    head=head_for_branch(app,branch);
     if (head && native_plan_converse(app,head,text,false,true))
         notice_set(app, "Returned. Feedback typed into %.100s's conversation; review it and press Enter to send.",branch);
     else notice_set(app, "Returned. Feedback saved in %.100s's planning/feedback; its conversation could not be opened.",branch);

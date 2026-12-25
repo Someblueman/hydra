@@ -1,18 +1,7 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Hydra-authored messages typed into the planning agent's conversation. The
  * agent reads its terminal, not Hydra's inbox, so interactive heads receive
  * text as input. Typing text is not evidence that the agent acted on it. */
-
-struct head *native_plan_head(struct app *app, const char *branch) {
-    size_t i;
-    if (!branch[0]) return NULL;
-    for (i=0;i<app->model.head_count;i++) if (!strcmp(app->model.heads[i].branch,branch)) return &app->model.heads[i];
-    return NULL;
-}
 
 /* Attaches the head's conversation when needed and queues the text. Focus
  * moves the user into that pane in the conversation layout. */
@@ -91,8 +80,7 @@ void native_plan_notices_tick(struct app *app) {
     struct native_plan *p=app->plan;
     size_t r,i;
     if (!p || !p->launched_run[0] || !app->workflows || app->workflow_stale) return;
-    for (r=0;r<app->workflows->run_count && strcmp(app->workflows->runs[r].id,p->launched_run);r++) {}
-    if (r==app->workflows->run_count) return;
+    if ((r=run_index(app,p->launched_run))==SIZE_MAX) return;
     for (i=0;i<app->workflows->node_count;i++)
         if (app->workflows->nodes[i].run==r) notify_step(app,&app->workflows->nodes[i],p->launched_run);
     {

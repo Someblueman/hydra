@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Work's actions from the binding table: talking to the selected agent,
  * moving through the list, the panes and the pages, scrolling, the planning
@@ -64,9 +60,9 @@ static void plan_key(struct app *app, enum key_action action) {
     bool ready = work_head_plan_ready(app, h);
     if (h) copy_text(branch, sizeof(branch), h->branch);
     switch (action) {
-    case KEY_PLAN_PROPOSAL: plan_action_load_proposal(app); break;
-    case KEY_PLAN_VALIDATE: plan_action_validate(app); break;
-    case KEY_PLAN_RETURN: if (ready) plan_action_return_published(app, branch); else plan_action_request_changes(app); break;
+    case KEY_PLAN_PROPOSAL: native_plan_proposal(app); break;
+    case KEY_PLAN_VALIDATE: native_plan_validate(app); break;
+    case KEY_PLAN_RETURN: if (ready) plan_action_return_published(app, branch); else native_plan_request_changes(app); break;
     case KEY_PLAN_EXECUTE: if (ready) plan_action_approve_published(app, branch); else plan_action_approve(app); break;
     case KEY_PLAN_LAND: if (work_land_worker(app, worker, sizeof(worker))) work_land(app); break;
     case KEY_PLAN_REVIEW: if (run) plan_action_review(app, run); break;
@@ -87,7 +83,7 @@ void work_land(struct app *app) {
 }
 
 static void list_move(struct app *app, int direction) {
-    outline_move(app, direction, false);
+    outline_move(app, direction);
     work_selection_changed(app);
 }
 
@@ -129,11 +125,10 @@ static void run_control(struct app *app, enum key_action action) {
 }
 
 bool work_perform(struct app *app, enum key_action action) {
-    static const char graph_keys[] = {'k', 'j', 'h', 'l', 'K', 'J', '\r'};
     if (app->view != 7 || !native_workspace_init(app)) return false;
     if (pane_perform(app, action) || list_perform(app, action)) return true;
     if (action >= KEY_PLAN_PROPOSAL && action <= KEY_PLAN_STATUS) plan_key(app, action);
-    else if (action >= KEY_FLOW_UP && action <= KEY_FLOW_FOLLOW) (void)workflow_key(app, graph_keys[action - KEY_FLOW_UP]);
+    else if (action >= KEY_FLOW_UP && action <= KEY_FLOW_FOLLOW) workflow_key(app, action);
     else if (action >= KEY_RUN_APPROVE && action <= KEY_RUN_CANCEL) run_control(app, action);
     else return false;
     return true;
@@ -218,8 +213,6 @@ static bool select_row(struct app *app, int x, int y) {
     return false;
 }
 
-/* A click selects a row, a page or focuses a pane; the wheel scrolls the
- * pane under the pointer; the dividers drag. A click never changes work. */
 /* A press or wheel turn on a pane focuses it: a press on a list row selects
  * the row, the wheel moves the list or scrolls the pane. */
 static void pane_press(struct app *app, unsigned button, int x, int y) {
@@ -231,6 +224,8 @@ static void pane_press(struct app *app, unsigned button, int x, int y) {
     else scroll(app, button == 64 ? -3 : 3);
 }
 
+/* A click selects a row, a page or focuses a pane; the wheel scrolls the
+ * pane under the pointer; the dividers drag. A click never changes work. */
 void work_mouse(struct app *app, unsigned button, int x, int y, bool release) {
     struct native_workspace *w = app->workspace;
     if (!w) return;

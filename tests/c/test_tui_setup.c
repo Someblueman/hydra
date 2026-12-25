@@ -791,20 +791,20 @@ static void freshness_cases(struct app *app) {
     time_t now = time(NULL);
     bool fleet = app->fleet;
     app->fleet = false;
-    check(kt_style_equal(snapshot_freshness(app, now - 1, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
+    check(kt_style_equal(snapshot_freshness(now - 1, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
           "a current snapshot is Live, without a restarting age");
-    check(kt_style_equal(snapshot_freshness(app, now - 4, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
+    check(kt_style_equal(snapshot_freshness(now - 4, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
           "two refresh intervals are still Live");
-    check(kt_style_equal(snapshot_freshness(app, now - 9, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 9s ago"),
+    check(kt_style_equal(snapshot_freshness(now - 9, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 9s ago"),
           "an overdue refresh shows the age counting up");
-    check(kt_style_equal(snapshot_freshness(app, now - 12, true, false, text, sizeof(text)), KT_WARNING) &&
+    check(kt_style_equal(snapshot_freshness(now - 12, true, false, text, sizeof(text)), KT_WARNING) &&
           !strcmp(text, "STALE: last good snapshot, updated 12s ago"), "a failed refresh shows STALE with the age");
-    check(kt_style_equal(snapshot_freshness(app, 0, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Waiting for the first snapshot"),
+    check(kt_style_equal(snapshot_freshness(0, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Waiting for the first snapshot"),
           "before the first snapshot nothing claims to be live");
-    check(kt_style_equal(snapshot_freshness(app, now - 60, false, true, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
+    check(kt_style_equal(snapshot_freshness(now - 60, false, true, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
           "headless fixtures render deterministically");
     app->fleet = true;
-    check(kt_style_equal(snapshot_freshness(app, now - 6, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 6s ago"),
+    check(kt_style_equal(snapshot_freshness(now - 6, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 6s ago"),
           "the compatibility entry keeps the local snapshot's own cadence");
     app->fleet = fleet;
     /* The remote observation has its own age: one request may take the

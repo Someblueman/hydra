@@ -1,4 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
 #include "internal.h"
 #include "onboarding_flow.h"
 /* Headless onboarding (H5): the view opened on recorded envelopes for the

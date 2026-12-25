@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Execution location is an attribute of every row and one filter over the
  * same views: all work, local work, remote work, or one host. The filter

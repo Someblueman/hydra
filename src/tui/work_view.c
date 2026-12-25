@@ -1,15 +1,9 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Drawing Work: each pane starts with a titled rule (accent while it has
  * focus) and has no box; a pane with pages shows them as a strip in its
  * rule. The status line says what the selection is doing, or that keys go
  * to the agent; the footer is generated from the focused scope chain. */
 
-/* A pane's titled rule: the title (accent while the pane has focus), the
- * line, and a muted note at its right end. */
 /* The note at the end of a rule whose title takes used columns; left out
  * when the two would meet. */
 static void rule_note(struct app *app, struct kt_rect r, int used, const char *note) {
@@ -21,6 +15,8 @@ static void rule_note(struct app *app, struct kt_rect r, int used, const char *n
     kt_text(&app->frame, (struct kt_rect){r.x + r.width - length - 1, r.y, length, 1}, note, KT_MUTED);
 }
 
+/* A pane's titled rule: the title (accent while the pane has focus), the
+ * line, and a muted note at its right end. */
 void work_rule(struct app *app, struct kt_rect r, const char *title, bool focused, const char *note) {
     if (r.width < 4 || r.height < 1) return;
     pane_rule_styled(&app->frame, (struct kt_rect){r.x, r.y, r.width, 1}, title, focused);
@@ -36,8 +32,6 @@ static bool strip_page(struct app *app, int page, int shown, bool only_shown) {
     return work_page_available(app, page) && (!only_shown || page == shown);
 }
 
-/* A rule whose title is the strip of the pages that apply: the shown page
- * bold (accent with focus), the others muted. */
 /* The strip's text for a rule width; false when only the shown page (or,
  * narrower still, no page: *shown becomes -1) leaves room for the note. */
 static bool strip_text(struct app *app, int first, int *shown, const char *note, int width, char *strip, size_t size) {
@@ -51,6 +45,8 @@ static bool strip_text(struct app *app, int first, int *shown, const char *note,
     return false;
 }
 
+/* A rule whose title is the strip of the pages that apply: the shown page
+ * bold (accent with focus), the others muted. */
 static void pages_rule(struct app *app, struct kt_rect r, bool shared, int shown, bool focused, const char *note) {
     char strip[64];
     int x = r.x, page, first = shared ? WORK_CONVERSATION : WORK_DETAILS;
@@ -106,10 +102,8 @@ static void draw_pane(struct app *app, int pane) {
     if (pane == WORK_PANE_LIST) work_list_draw(app, r, focused);
     else if (pane == WORK_PANE_CONVERSATION) draw_main(app, r, focused);
     else if (pane == WORK_PANE_SIDE) draw_side(app, r, focused);
-    else if (w->agents.first && pane >= w->agents.first && pane <= w->agents.first + 1) {
-        size_t slot = w->agents.slots[pane - w->agents.first];
-        work_agent_draw(app, r, app->terminals && slot < NATIVE_TERMINALS ? &app->terminals->slots[slot] : NULL, focused);
-    }
+    else if (w->agents.first && pane >= w->agents.first && pane <= w->agents.first + 1) 
+        work_agent_draw(app, r, native_workspace_terminal(app, pane), focused);
 }
 
 /* Nothing in the project yet: what a head is and the three ways forward. */
@@ -153,7 +147,7 @@ static void typing_status(struct app *app, char *out, size_t size, bool headless
     const struct head *h = selected_head(app);
     char leave[64] = "Ctrl-]", fresh[96];
     (void)key_text(app, KEY_TERMINAL_LEAVE, leave, sizeof(leave));
-    (void)snapshot_freshness(app, app->snapshot_at, false, headless, fresh, sizeof(fresh));
+    (void)snapshot_freshness(app->snapshot_at, false, headless, fresh, sizeof(fresh));
     if (app->notice[0]) snprintf(out, size, "%s%s%s", fresh, dot(app), app->notice);
     else snprintf(out, size, "%s%sEvery key goes to %.40s in %.120s except %s and Hydra's chords", fresh, dot(app),
                   h ? native_agent_name(h) : "the agent", h ? h->branch : "its head", leave);
@@ -183,7 +177,7 @@ static void frame_selection(struct app *app, struct native_workspace *w) {
     if (w->run_auto && app->run_row && app->model.head_count) { app->run_row = false; w->run_auto = false; }
     retarget_selection(app);
     if (!app->run_row && !selected_head(app) && !selected_task(app)) {
-        outline_move(app, 1, false);
+        outline_move(app, 1);
         w->run_auto = app->run_row;
     }
     if (w->chosen == WORK_RUN && !w->chosen_for[0] && !work_page_available(app, WORK_RUN) && overview_run(app) != SIZE_MAX) {
@@ -209,7 +203,7 @@ bool work_render(struct app *app, unsigned frame, bool headless) {
     struct kt_rect area;
     int top, i;
     bool typing, tight;
-    if (!native_workspace_init(app) || !frame_begin(app, headless)) return false;
+    if (!native_workspace_init(app) || !frame_begin(app)) return false;
     w = app->workspace; c = &app->frame;
     frame_selection(app, w);
     work_frame_mode(app);
@@ -218,7 +212,7 @@ bool work_render(struct app *app, unsigned frame, bool headless) {
      * rule says where keys go, the footer how to leave. */
     typing = native_terminal_focused(app);
     tight = typing && c->height < 12;
-    chrome_header(app, c, top > 1);
+    chrome_header(app, c);
     area = (struct kt_rect){1, top, c->width - 2, c->height - top - (tight ? 1 : 2)};
     work_page_hits_clear(app);
     if (work_empty(app)) draw_empty(app, area);

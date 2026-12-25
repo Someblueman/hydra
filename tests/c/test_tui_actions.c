@@ -17,7 +17,7 @@ static int timeout_case(struct app *app, const char *script, const char *name) {
     int status, child_status;
     (void)clock_gettime(CLOCK_MONOTONIC, &started);
     status = run_captured(app, argv, out, sizeof(out), 50L);
-    long elapsed = action_elapsed(&started);
+    long elapsed = elapsed_ms(&started);
     int failures = check(status == 124 && elapsed < 2000 && strstr(out, "outcome unknown"), name);
     failures += check(!app->action_pid && waitpid(-1, &child_status, WNOHANG) == -1 && errno == ECHILD,
                       "timed-out action leader is reaped");
@@ -148,7 +148,7 @@ static pid_t hold_started(const char *path) {
     struct timespec started;
     long pid = 0;
     (void)clock_gettime(CLOCK_MONOTONIC, &started);
-    while (pid <= 0 && action_elapsed(&started) < HOLD_BOUND_MS) {
+    while (pid <= 0 && elapsed_ms(&started) < HOLD_BOUND_MS) {
         FILE *file = fopen(path, "r");
         if (file && (fscanf(file, "%ld", &pid) != 1 || fgetc(file) != '\n')) pid = 0;
         if (file) fclose(file);
@@ -174,12 +174,12 @@ static int hold_case(char *self, bool destroy, const char *name) {
     if (fd >= 0 && native_capture_start(&capture, argv, destroy ? 60000L : 100L)) {
         holder = hold_started(path);
         (void)clock_gettime(CLOCK_MONOTONIC, &started);
-        while (!destroy && !native_capture_step(&capture) && action_elapsed(&started) < HOLD_MS + 5000L)
+        while (!destroy && !native_capture_step(&capture) && elapsed_ms(&started) < HOLD_MS + 5000L)
             (void)nanosleep(&pause, NULL);
         ended = destroy || (capture.reaped && capture.failed);
         native_capture_destroy(&capture);
     }
-    failed = check(holder > 0 && ended && action_elapsed(&started) < HOLD_BOUND_MS, name);
+    failed = check(holder > 0 && ended && elapsed_ms(&started) < HOLD_BOUND_MS, name);
     failed += check(holder > 0 && kill(holder, 0) == 0, "the descendant that left the session is not signalled");
     if (holder > 0) (void)kill(holder, SIGKILL);
     if (fd >= 0) (void)unlink(path);
@@ -201,13 +201,13 @@ static int shared_grace_case(void) {
         if (!native_capture_start(all[i], argv, 60000L)) return check(false, "resistant captures start");
     }
     (void)clock_gettime(CLOCK_MONOTONIC, &started);
-    while (ready < RESISTANT && action_elapsed(&started) < HOLD_BOUND_MS) {
+    while (ready < RESISTANT && elapsed_ms(&started) < HOLD_BOUND_MS) {
         for (i = ready = 0; i < RESISTANT; i++) { (void)native_capture_step(all[i]); ready += captures[i].bytes > 0; }
         (void)nanosleep(&pause, NULL);
     }
     (void)clock_gettime(CLOCK_MONOTONIC, &started);
     native_captures_destroy(all, RESISTANT);
-    elapsed = action_elapsed(&started);
+    elapsed = elapsed_ms(&started);
     if (ready < RESISTANT || elapsed < 700 || elapsed >= 2400) printf("  %zu ready, destroyed in %ld ms\n", ready, elapsed);
     return check(ready == RESISTANT && elapsed >= 700 && elapsed < 2400,
                  "captures destroyed together share one grace period");

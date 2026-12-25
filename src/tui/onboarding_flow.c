@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "onboarding_flow.h"
 #include <dirent.h>
@@ -197,7 +193,7 @@ static void job_finish(struct app *app, struct native_onboarding *s) {
     bool cancelled = s->job.cancelled, parsed;
     char *text = setup_capture_finish(&s->job, &length, &exit_status);
     char path[ONB_PATH];
-    s->job_kind = ONB_JOB_NONE; s->exit_status = exit_status;
+    s->job_kind = ONB_JOB_NONE;
     copy_text(path, sizeof(path), s->argv.count > 1 ? s->argv.words[s->argv.count - 2] : "");
     if (cancelled) {
         free(text);
@@ -343,15 +339,21 @@ static void submit_review(struct app *app, struct native_onboarding *s) {
     (void)job_start(app, s, ONB_JOB_REVIEW);
 }
 
+/* Reviewed hosts that are neither enrolled nor revoked: what an apply runs on. */
+static size_t open_hosts(const struct onb_intent *in) {
+    size_t i, open = 0;
+    for (i = 0; i < in->host_count; i++) if (strcmp(in->hosts[i].status, "enrolled") && strcmp(in->hosts[i].status, "revoked")) open++;
+    return open;
+}
+
 /* a on the intent: the confirmation names the intent, its full digest and
  * the exact command, and defaults to Cancel; the command then runs exactly
  * as displayed, or not at all. */
 static void apply_confirm(struct app *app, struct native_onboarding *s) {
     const struct onb_intent *in = &s->model->intent;
     char body[ONB_PATH + 512], digest[72], path[ONB_PATH];
-    size_t i, open = 0;
+    size_t open = open_hosts(in);
     if (!in->loaded || !onb_hex_digest(in->digest)) { notice(s, "No reviewed intent is loaded"); return; }
-    for (i = 0; i < in->host_count; i++) if (strcmp(in->hosts[i].status, "enrolled") && strcmp(in->hosts[i].status, "revoked")) open++;
     if (!open) { notice(s, "Every reviewed host is enrolled or revoked; there is nothing to apply"); return; }
     copy_text(digest, sizeof(digest), in->digest); copy_text(path, sizeof(path), in->path);
     snprintf(body, sizeof(body), "Enroll the %zu host%s this intent reviewed?\n\nIntent digest %s\n\nRuns: hydra fleet enroll apply "
@@ -375,11 +377,10 @@ static void open_export(struct app *app, struct native_onboarding *s) {
     counts_notice(s, "Loaded");
 }
 
-static void filter_prompt(struct app *app, struct native_onboarding *s, char *field, size_t size, const char *prompt) {
+static void filter_prompt(struct app *app, char *field, size_t size, const char *prompt) {
     char text[128];
     if (prompt_text(app, prompt, text, sizeof(text))) return;
     copy_text(field, size, text);
-    s->selected = 0; s->scroll = 0;
 }
 
 static void clear_filters(struct native_onboarding *s) {
@@ -404,8 +405,8 @@ static void filter_action(struct app *app, struct native_onboarding *s, enum key
     case KEY_ONB_STATE: s->filter.typed = (s->filter.typed + 2) % (ONB_TYPED_COUNT + 1) - 1; break;
     case KEY_ONB_SOURCE: onb_next_source(s->model, s->filter.source, sizeof(s->filter.source)); break;
     case KEY_ONB_PLATFORM: onb_next_platform(s->model, s->filter.platform, sizeof(s->filter.platform)); break;
-    case KEY_ONB_LABEL: filter_prompt(app, s, s->filter.label, sizeof(s->filter.label), "Show candidates with a label containing: "); break;
-    case KEY_ONB_SEARCH: filter_prompt(app, s, s->filter.search, sizeof(s->filter.search), "Search candidates (name, target, ID): "); break;
+    case KEY_ONB_LABEL: filter_prompt(app, s->filter.label, sizeof(s->filter.label), "Show candidates with a label containing: "); break;
+    case KEY_ONB_SEARCH: filter_prompt(app, s->filter.search, sizeof(s->filter.search), "Search candidates (name, target, ID): "); break;
     default: clear_filters(s); return;
     }
     s->selected = 0; s->scroll = 0;
@@ -477,13 +478,6 @@ enum key_chain_id native_onboarding_chain(const struct app *app) {
     case ONB_SCREEN_SELECT: case ONB_SCREEN_REVIEW: return KEY_CHAIN_ONBOARDING_FORM;
     default: return KEY_CHAIN_ONBOARDING_PAGE;
     }
-}
-
-/* Reviewed hosts that are neither enrolled nor revoked: what a apply runs on. */
-static size_t open_hosts(const struct onb_intent *in) {
-    size_t i, open = 0;
-    for (i = 0; i < in->host_count; i++) if (strcmp(in->hosts[i].status, "enrolled") && strcmp(in->hosts[i].status, "revoked")) open++;
-    return open;
 }
 
 /* Quitting waits for a command that runs on its own screen to finish or be
@@ -561,8 +555,6 @@ bool native_onboarding_perform(struct app *app, enum key_action action) {
  * Escape and the keys that are not text go to the binding table. */
 bool native_onboarding_text(struct app *app, const struct kt_event *e) {
     struct native_onboarding *s = app->onboarding;
-    if (!s || !s->open || app->view != 6) return false;
-    if (e->type == KT_MOUSE || e->type == KT_PASTE_BEGIN || e->type == KT_PASTE_END) return true;
     if (e->type == KT_PASTE) { if (text_screen(s)) onb_form_insert(s, e); return true; }
     return text_screen(s) && e->key != KT_KEY_ESCAPE && onb_form_key(s, e);
 }

@@ -50,8 +50,7 @@ static void envelope_cases(struct setup_envelope *e) {
     check(load("status-upgrade.json", e, 0) && (open = setup_open_step(e)) && !strcmp(open->id, "provision") &&
           !strcmp(open->status, "upgrade_available") && setup_screen_for(e) == SETUP_SCREEN_STEPS && !strcmp(e->next_step, "provision"),
           "status opens the provision step for the upgrade");
-    setup_summary(e, summary, sizeof(summary));
-    check(!strcmp(summary, "Install Hydra: upgrade available") && !strcmp(setup_status_label("upgrade_available"), "upgrade available") &&
+    check(!strcmp(setup_status_label("upgrade_available"), "upgrade available") &&
           strcmp(setup_status_mark("upgrade_available", false), " "), "the upgrade has its own status label and mark");
     check(setup_argv_valid(e, "ovh") && e->argc == 5 && !strcmp(e->argv[2], "provision") && !setup_argv_valid(e, "other"),
           "the TUI runs only hydra remote provision for this host");

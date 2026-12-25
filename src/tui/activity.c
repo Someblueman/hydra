@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "snapshot.h"
 #include "store.h"
@@ -71,12 +67,6 @@ struct native_activity {
     size_t count;
     struct activity_head heads[MAX_HEADS];
 };
-
-static long child_elapsed_ms(const struct activity_child *child) {
-    struct timespec now;
-    (void)clock_gettime(CLOCK_MONOTONIC, &now);
-    return (long)(now.tv_sec - child->started.tv_sec) * 1000L + (long)(now.tv_nsec - child->started.tv_nsec) / 1000000L;
-}
 
 /* Local heads with a terminal of their own and a current instance. */
 static bool observable(const struct app *app, const struct head *h) {
@@ -226,7 +216,7 @@ static int child_poll(struct activity_child *child) {
     pid_t result;
     if (!child->pid) return -1;
     result = waitpid(child->pid, &status, WNOHANG);
-    if (result == 0 && child_elapsed_ms(child) >= ACTIVITY_CHILD_BUDGET_MS) {
+    if (result == 0 && elapsed_ms(&child->started) >= ACTIVITY_CHILD_BUDGET_MS) {
         (void)kill(-child->pid, SIGKILL); (void)kill(child->pid, SIGKILL);
         do { result = waitpid(child->pid, &status, 0); } while (result < 0 && errno == EINTR);
         status = -1;

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
@@ -34,7 +30,6 @@ bool native_workspace_init(struct app *app) {
     (void)kt_workspace_split(&w->layout, 2, KT_COLUMNS, 999);
     w->layout.focus = WORK_PANE_LIST;
     w->chosen = -1;
-    w->theme = app->theme;
     /* Keys replayed before the first frame see the frame they will get. */
     frame_sizes(app, w);
     app->workspace = w;
@@ -70,7 +65,7 @@ size_t work_run(const struct app *app) {
 
 /* A plan for the selected head: the one loaded for it, one its agent
  * published (Inbox lists it as Plan ready), or a run it launched. */
-bool work_head_plan(const struct app *app, const struct head *h) {
+static bool work_head_plan(const struct app *app, const struct head *h) {
     size_t i, index;
     if (!h || head_remote(h) || app->fleet) return false;
     if (app->plan && (!app->plan->proposal_head[0] || !strcmp(app->plan->proposal_head, h->branch))) return true;

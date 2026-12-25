@@ -1,17 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Strict, bounded read model. Dependency semantics remain recorded evidence. */
-bool workflow_id(const char *s) {
-    size_t i;
-    if (!s[0] || strlen(s) > 79) return false;
-    for (i = 0; s[i]; i++) if (!((s[i] >= 'a' && s[i] <= 'z') ||
-        (s[i] >= '0' && s[i] <= '9') || s[i] == '_' || s[i] == '-')) return false;
-    return true;
-}
-
 size_t workflow_nodes(const struct workflow_model *m, size_t run, size_t *indices) {
     size_t i, n = 0;
     for (i = 0; i < m->node_count; i++) if (m->nodes[i].run == run) {
@@ -74,7 +62,7 @@ static size_t workflow_run_index(const struct workflow_model *m, const char *id)
 /* W id name state [kind planning-branch planning-head created completed digest] */
 static int workflow_run_record(struct workflow_model *m, char **f, size_t count) {
     struct workflow_run *r;
-    if (m->run_count == WF_RUNS || !workflow_id(f[1]) || strlen(f[2]) >= 80 || strlen(f[3]) >= 40 ||
+    if (m->run_count == WF_RUNS || !hs_id(f[1]) || strlen(f[2]) >= 80 || strlen(f[3]) >= 40 ||
         workflow_run_index(m, f[1]) < m->run_count) return -1;
     r = &m->runs[m->run_count];
     memset(r, 0, sizeof(*r)); r->completed = -1;
@@ -97,7 +85,7 @@ static bool workflow_node_duplicate(const struct workflow_model *m, size_t run, 
 static int workflow_node_record(struct workflow_model *m, char **f, size_t count) {
     struct workflow_node *n;
     size_t run = workflow_run_index(m, f[1]);
-    if (run == m->run_count || m->node_count == WF_NODES || !workflow_id(f[2]) ||
+    if (run == m->run_count || m->node_count == WF_NODES || !hs_id(f[2]) ||
         strlen(f[2]) >= 65 || strlen(f[3]) >= 32 || strlen(f[4]) >= 40 ||
         strlen(f[6]) >= 1024 || !f[6][0] || workflow_node_duplicate(m, run, f[2])) return -1;
     n = &m->nodes[m->node_count];
@@ -149,7 +137,7 @@ static int workflow_exec_record(struct workflow_model *m, char **f) {
 static int workflow_head_record(struct workflow_model *m, char **f) {
     struct workflow_head *h;
     size_t run = workflow_run_index(m, f[1]);
-    if (run == m->run_count || m->head_count == WF_HEADS || !f[2][0] || !workflow_id(f[3])) return -1;
+    if (run == m->run_count || m->head_count == WF_HEADS || !f[2][0] || !hs_id(f[3])) return -1;
     h = &m->heads[m->head_count];
     memset(h, 0, sizeof(*h)); h->run = run;
     if (!workflow_text(h->branch, sizeof(h->branch), f[2]) || !workflow_text(h->step, sizeof(h->step), f[3]) ||
@@ -208,7 +196,6 @@ int accept_workflows(struct app *app, FILE *input) {
     if (!input || !next || load_workflows(input, next)) {
         if (input) fclose(input);
         free(next); app->workflow_stale = true;
-        copy_text(app->workflow_error, sizeof(app->workflow_error), "Workflow data unavailable or invalid; retained graph is stale");
         return -1;
     }
     fclose(input);
@@ -226,7 +213,7 @@ int accept_workflows(struct app *app, FILE *input) {
         } else app->workflow_node = 0;
     }
     free(app->workflows); app->workflows = next;
-    app->workflow_stale = false; app->workflow_error[0] = '\0';
+    app->workflow_stale = false;
     app->workflow_at = time(NULL);
     return 0;
 }
@@ -236,7 +223,7 @@ int load_workflow_fixture(struct app *app, const char *fixture) {
     return accept_workflows(app, fopen(fixture, "r"));
 }
 
-void workflow_move(struct app *app, int direction) {
+static void workflow_move(struct app *app, int direction) {
     size_t indices[KT_GRAPH_MAX_NODES], n;
     if (!app->workflows) return;
     n = workflow_nodes(app->workflows, app->workflow_run, indices);
@@ -254,14 +241,12 @@ static int pan(int at, int step, int limit) {
 
 /* The Run page's graph keys: j/k select a step, h/l and J/K pan (the graph
  * stops following the selection), Enter recentres on the selected step. */
-bool workflow_key(struct app *app, char key) {
-    switch (key) {
-    case 'j': case 'k': workflow_move(app, key == 'j' ? 1 : -1); return true;
-    case 'h': case 'l': app->graph_x = pan(app->graph_x, key == 'l' ? 8 : -8, 3500); break;
-    case 'J': case 'K': app->graph_y = pan(app->graph_y, key == 'J' ? 4 : -4, 650); break;
-    case '\r': case '\n': app->graph_follow = true; return true;
-    default: return false;
+void workflow_key(struct app *app, enum key_action action) {
+    switch (action) {
+    case KEY_FLOW_UP: case KEY_FLOW_DOWN: workflow_move(app, action == KEY_FLOW_DOWN ? 1 : -1); return;
+    case KEY_FLOW_LEFT: case KEY_FLOW_RIGHT: app->graph_x = pan(app->graph_x, action == KEY_FLOW_RIGHT ? 8 : -8, 3500); break;
+    case KEY_FLOW_PAN_UP: case KEY_FLOW_PAN_DOWN: app->graph_y = pan(app->graph_y, action == KEY_FLOW_PAN_DOWN ? 4 : -4, 650); break;
+    default: app->graph_follow = true; return;
     }
     app->graph_follow = false;
-    return true;
 }

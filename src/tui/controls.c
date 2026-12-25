@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* A bounded set of detached CLI owners; no lifecycle engine in the UI. */
 static const char *control_outcome(int status, bool fleet) {

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Facts for a head's Details page that come from what the control centre
  * already holds rather than from its snapshot rows: the objective the head

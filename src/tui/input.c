@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "fleet_budget.h"
 #include "attention.h"
@@ -28,59 +24,31 @@ static void enter_view_refresh(struct app *app, int view) {
     if (view == 6) hosts_opened(app);
 }
 
-/* The views of earlier versions are pages of Work now: Details and
- * Coordination the Details page, Overview and Workflows the Run page;
- * Recovery is Inbox. */
-static int view_page(int *view) {
-    static const int pages[] = {-1, WORK_DETAILS, WORK_DETAILS, -1, WORK_RUN, WORK_RUN};
-    int page;
-    if (*view == 3) { *view = 9; return -1; }
-    if (*view < 0 || *view > 5) return -1;
-    page = pages[*view];
-    *view = 7;
-    return page;
-}
-
 /* Screen changes go through here so refreshes and stale flags stay consistent. */
 void enter_view(struct app *app, int view) {
-    int page = view_page(&view);
     if (view < 6 || view > 9) return;
     if (view != app->view) work_selection_notice_clear(app);
     if (view == 8) { if (app->view != 8) statistics_toggle(app); return; }
     if (app->view == 8 && app->statistics) app->statistics->detail = false;
-    if (view != app->view) app->previous_view = app->view;
     app->view = view;
     app->diagnostics = false; app->help = false; app->result_open = false;
     enter_view_refresh(app, view);
-    if (page >= 0) {
-        if (page == WORK_RUN && !work_page_available(app, WORK_RUN) && overview_run(app) != SIZE_MAX) { app->run_row = true; app->workflow_run = overview_run(app); }
-        work_set_page(app, page);
-    }
 }
 
-/* The four screens in tab order: Work, Inbox, Hosts, Stats. */
-static const int screens[] = {7, 9, 6, 8};
-
-size_t tab_order(const struct app *app, int *views) {
-    size_t i;
-    (void)app;
-    for (i = 0; i < 4; i++) views[i] = screens[i];
-    return 4;
-}
+const int tab_views[TABS] = {7, 9, 6, 8};
 
 void enter_screen(struct app *app, int index) {
-    if (index < 0 || index >= 4) return;
+    if (index < 0 || index >= TABS) return;
     app->jump_back = 0;
-    enter_view(app, screens[index]);
+    enter_view(app, tab_views[index]);
 }
 
 void select_tab(struct app *app, int direction) {
-    int views[12];
-    size_t count = tab_order(app, views), i, current = 0;
-    for (i = 0; i < count; i++) if (views[i] == app->view) current = i;
-    if (direction > 0) current = (current + 1) % count;
-    else if (direction < 0) current = (current + count - 1) % count;
-    enter_view(app, views[current]);
+    int i, current = 0;
+    for (i = 0; i < TABS; i++) if (tab_views[i] == app->view) current = i;
+    if (direction > 0) current = (current + 1) % TABS;
+    else if (direction < 0) current = (current + TABS - 1) % TABS;
+    enter_view(app, tab_views[current]);
 }
 
 /* Esc after a screen's own steps: back to the screen a jump came from (o
@@ -248,7 +216,7 @@ static void remove_or_interrupt(struct app *app) {
     const struct head *head = selected_head(app);
     if (head && head_remote(head)) { fleet_action(app); return; }
     if (selected_task(app)) { work_selection_notice(app, "Remote task: X cancels it through its receiver; x applies to heads"); return; }
-    remove_key_action(app);
+    remove_heads_action(app);
 }
 
 /* r: a fresh observation of the selected remote item's host. */

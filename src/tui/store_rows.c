@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "store.h"
+#include "text.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -45,10 +46,6 @@ static void path_child(char *out, size_t size, const char *directory, const char
     store_path(out, size, "%s/%s", directory, name);
 }
 
-static void text_copy(char *out, size_t size, const char *value) {
-    (void)snprintf(out, size, "%s", value);
-}
-
 static bool is_directory(const char *path) {
     struct stat info;
     return path[0] && stat(path, &info) == 0 && S_ISDIR(info.st_mode);
@@ -66,7 +63,7 @@ static bool has_bytes(const char *path) {
 
 /* The first line of a file, as `sed -n 1p` hands it to a shell variable.
  * False when the file cannot be read; out is then empty. */
-static bool first_line(const char *path, char *out, size_t size) {
+bool store_first_line(const char *path, char *out, size_t size) {
     char bytes[STORE_PATH];
     size_t used = 0, i;
     ssize_t length;
@@ -83,14 +80,10 @@ static bool first_line(const char *path, char *out, size_t size) {
     return true;
 }
 
-bool store_first_line(const char *path, char *out, size_t size) {
-    return first_line(path, out, size);
-}
-
 static void first_line_at(const char *directory, const char *name, char *out, size_t size) {
     char path[STORE_PATH];
     path_join(path, sizeof(path), directory, name);
-    (void)first_line(path, out, size);
+    (void)store_first_line(path, out, size);
 }
 
 /* Tabs, carriage returns and newlines would break a row: they become spaces. */
@@ -246,14 +239,12 @@ static struct store_cache_entry *cache_entry(struct store_cache *cache, const ch
 
 /* An event log is read again only after it changed. */
 static void count_events(struct store_cache *cache, const char *path, unsigned *lines, unsigned *signals) {
-    struct store_stamp now, kept;
+    struct store_stamp now;
     struct store_cache_entry *entry = cache && store_stamp(path, &now) ? cache_entry(cache, path) : NULL;
     if (!entry) { count_lines(path, "\"type\":\"signal.", lines, signals); return; }
-    kept = (struct store_stamp){entry->device, entry->inode, entry->size, entry->seconds, entry->nanoseconds};
-    if (!store_stamp_equal(&now, &kept)) {
+    if (!store_stamp_equal(&now, &entry->stamp)) {
         count_lines(path, "\"type\":\"signal.", &entry->lines, &entry->matching);
-        entry->device = now.device; entry->inode = now.inode; entry->size = now.size;
-        entry->seconds = now.seconds; entry->nanoseconds = now.nanoseconds;
+        entry->stamp = now;
     }
     *lines = entry->lines; *signals = entry->matching;
 }
@@ -301,11 +292,11 @@ struct head_files {
 static bool line_get(struct cached_line *c, const char *path, char *out, size_t size) {
     if (!c->state) {
         char text[STORE_TEXT];
-        bool ok = first_line(path, text, sizeof(text));
-        if (!(c->text = strdup(text))) { text_copy(out, size, text); return ok; }
+        bool ok = store_first_line(path, text, sizeof(text));
+        if (!(c->text = strdup(text))) { copy_text(out, size, text); return ok; }
         c->state = ok ? 1 : 2;
     }
-    text_copy(out, size, c->text);
+    copy_text(out, size, c->text);
     return c->state == 1;
 }
 
@@ -350,7 +341,7 @@ static void mode_load(const char *path, struct mode_file *m) {
     file = m->regular ? fdopen(fd, "rb") : NULL;
     if (!file) {
         close(fd);
-        m->first_ok = first_line(path, m->first, sizeof(m->first));
+        m->first_ok = store_first_line(path, m->first, sizeof(m->first));
         return;
     }
     m->first_ok = true;
@@ -371,28 +362,19 @@ static bool head_line(struct head_files *f, const char *directory, enum head_fie
     return line_get(&f->line[field], path, out, size);
 }
 
-static const struct mode_file *head_mode(struct head_files *f, const char *directory) {
+static const struct mode_file *mode_at(struct mode_file *m, const char *directory) {
     char path[STORE_PATH];
-    if (!f->mode.read) {
+    if (!m->read) {
         path_join(path, sizeof(path), directory, "/terminal-mode");
-        mode_load(path, &f->mode);
+        mode_load(path, m);
     }
-    return &f->mode;
+    return m;
 }
 
 static bool instance_line(struct head_files *f, const char *directory, enum instance_field field, char *out, size_t size) {
     char path[STORE_PATH];
     path_join(path, sizeof(path), directory, instance_field_names[field]);
     return line_get(&f->instance_line[field], path, out, size);
-}
-
-static const struct mode_file *instance_mode(struct head_files *f, const char *directory) {
-    char path[STORE_PATH];
-    if (!f->instance_mode.read) {
-        path_join(path, sizeof(path), directory, "/terminal-mode");
-        mode_load(path, &f->instance_mode);
-    }
-    return &f->instance_mode;
 }
 
 /* ---- the project and its head directories -------------------------------- */
@@ -498,10 +480,10 @@ static void reader_locate(struct reader *r) {
     char path[STORE_PATH], id[STORE_TEXT] = "";
     if (w->common[0]) {
         path_join(path, sizeof(path), w->common, "/hydra/project-id");
-        if (is_file(path)) (void)first_line(path, id, sizeof(id));
+        if (is_file(path)) (void)store_first_line(path, id, sizeof(id));
     }
     if (store_valid_id(id)) {
-        text_copy(r->project, sizeof(r->project), id);
+        copy_text(r->project, sizeof(r->project), id);
         store_path(r->project_dir, sizeof(r->project_dir), "%s/projects/%s", w->state_root, id);
     }
     path_join(r->heads_dir, sizeof(r->heads_dir), r->project_dir, "/heads");
@@ -547,7 +529,7 @@ static size_t branch_directory(const struct reader *r, const char *branch) {
 
 static void dash_field(struct head_files *f, const char *directory, enum head_field field, char *out, size_t size) {
     (void)head_line(f, directory, field, out, size);
-    if (!out[0]) text_copy(out, size, "-");
+    if (!out[0]) copy_text(out, size, "-");
 }
 
 /* An active head's record as one line: branch session profile group
@@ -576,11 +558,11 @@ static void head_bind(const struct reader *r, struct store_head *h, const char *
     char first[STORE_TEXT], recorded[STORE_TEXT];
     (void)snprintf(first, sizeof(first), "%.*s", (int)strcspn(record + strspn(record, " "), " "),
                    record + strspn(record, " "));
-    text_copy(h->mode, sizeof(h->mode), "interactive");
+    copy_text(h->mode, sizeof(h->mode), "interactive");
     {
         size_t at = branch_directory(r, first);
         if (at == NO_HEAD) return;
-        text_copy(h->head_id, sizeof(h->head_id), r->names[at]);
+        copy_text(h->head_id, sizeof(h->head_id), r->names[at]);
         if (r->project[0] && store_valid_id(h->head_id))
             store_path(h->head_dir, sizeof(h->head_dir), "%s/projects/%s/heads/%s", r->where->state_root, r->project, h->head_id);
         if (!h->head_dir[0]) return;
@@ -588,7 +570,7 @@ static void head_bind(const struct reader *r, struct store_head *h, const char *
     }
     (void)head_line(*f, h->head_dir, F_BRANCH, recorded, sizeof(recorded));
     if (strcmp(recorded, h->branch)) { h->head_id[0] = '\0'; h->head_dir[0] = '\0'; return; }
-    if (!strcmp(head_mode(*f, h->head_dir)->first, "headless")) text_copy(h->mode, sizeof(h->mode), "headless");
+    if (!strcmp(mode_at(&(*f)->mode, h->head_dir)->first, "headless")) copy_text(h->mode, sizeof(h->mode), "headless");
 }
 
 static bool all_digits(const char *text, size_t length) {
@@ -607,7 +589,7 @@ static void agent_exit(const char *directory, char *out, size_t size) {
     space = strchr(line, ' ');
     status = space ? (size_t)(space - line) : 0U;
     if (!space || status > 3U || !all_digits(line, status) || !all_digits(space + 1, strlen(space + 1))) {
-        text_copy(out, size, "-");
+        copy_text(out, size, "-");
         return;
     }
     (void)snprintf(out, size, "%.*s", (int)status, line);
@@ -617,13 +599,13 @@ static void agent_exit(const char *directory, char *out, size_t size) {
 static void head_instance(struct store_head *h, struct head_files *f) {
     char directory[STORE_PATH], value[STORE_TEXT];
     (void)head_line(f, h->head_dir, F_CURRENT, h->instance, sizeof(h->instance));
-    if (!head_line(f, h->head_dir, F_DESIRED, h->desired, sizeof(h->desired))) text_copy(h->desired, sizeof(h->desired), "unavailable");
-    if (head_line(f, h->head_dir, F_PROFILE, value, sizeof(value))) text_copy(h->profile, sizeof(h->profile), value);
+    if (!head_line(f, h->head_dir, F_DESIRED, h->desired, sizeof(h->desired))) copy_text(h->desired, sizeof(h->desired), "unavailable");
+    if (head_line(f, h->head_dir, F_PROFILE, value, sizeof(value))) copy_text(h->profile, sizeof(h->profile), value);
     store_path(directory, sizeof(directory), "%s/instances/%s", h->head_dir, h->instance);
     if (!is_directory(directory)) return;
     (void)instance_line(f, directory, I_DECLARED, h->declared, sizeof(h->declared));
-    if (!instance_line(f, directory, I_OBSERVED, h->observed, sizeof(h->observed))) text_copy(h->observed, sizeof(h->observed), "unavailable");
-    if (!instance_line(f, directory, I_CONFIDENCE, h->confidence, sizeof(h->confidence))) text_copy(h->confidence, sizeof(h->confidence), "unavailable");
+    if (!instance_line(f, directory, I_OBSERVED, h->observed, sizeof(h->observed))) copy_text(h->observed, sizeof(h->observed), "unavailable");
+    if (!instance_line(f, directory, I_CONFIDENCE, h->confidence, sizeof(h->confidence))) copy_text(h->confidence, sizeof(h->confidence), "unavailable");
     agent_exit(directory, h->agent_exit, sizeof(h->agent_exit));
 }
 
@@ -678,7 +660,7 @@ static void head_counts(const struct reader *r, struct store_head *h) {
     h->resources = head_resources(r, h->head_id);
     h->queue = queue_entries(r->queue_dir, h->branch);
     first_line_at(h->head_dir, "/worktree", path, sizeof(path));
-    if (is_directory(path)) text_copy(h->worktree, sizeof(h->worktree), path);
+    if (is_directory(path)) copy_text(h->worktree, sizeof(h->worktree), path);
 }
 
 /* ---- agent profiles ----------------------------------------------------- */
@@ -716,23 +698,23 @@ static const char *builtin_confidence(const char *name) {
 /* One recorded field of a profile; "unavailable" when it has none. */
 static void profile_field(const char *home, const char *name, const char *field, char *out, size_t size) {
     char path[STORE_PATH];
-    text_copy(out, size, "unavailable");
+    copy_text(out, size, "unavailable");
     if (!profile_named(name) || profile_file(home, name, "adapter.json")) return;
     if (profile_file(home, name, "executable")) {
         if (!profile_file(home, name, field)) return;
         store_path(path, sizeof(path), "%s/profiles/%s/%s", home, name, field);
-        (void)first_line(path, out, size);
+        (void)store_first_line(path, out, size);
     } else if (profile_builtin(name)) {
-        text_copy(out, size, !strcmp(field, "adapter") ? "none" : builtin_confidence(name));
+        copy_text(out, size, !strcmp(field, "adapter") ? "none" : builtin_confidence(name));
     }
 }
 
 static void head_adapter(const struct reader *r, struct store_head *h) {
     const char *home = r->where->home;
-    text_copy(h->adapter_source, sizeof(h->adapter_source), "hydra capabilities --json");
+    copy_text(h->adapter_source, sizeof(h->adapter_source), "hydra capabilities --json");
     if (!strcmp(h->profile, "-") || !strcmp(h->profile, "none")) {
-        text_copy(h->adapter, sizeof(h->adapter), "none");
-        text_copy(h->adapter_confidence, sizeof(h->adapter_confidence), "exact");
+        copy_text(h->adapter, sizeof(h->adapter), "none");
+        copy_text(h->adapter_confidence, sizeof(h->adapter_confidence), "exact");
     } else if (profile_exists(home, h->profile)) {
         profile_field(home, h->profile, "adapter", h->adapter, sizeof(h->adapter));
         profile_field(home, h->profile, "confidence", h->adapter_confidence, sizeof(h->adapter_confidence));
@@ -740,8 +722,8 @@ static void head_adapter(const struct reader *r, struct store_head *h) {
             store_path(h->adapter_source, sizeof(h->adapter_source), "%s/profiles/%s", home, h->profile);
         make_safe(h->adapter); make_safe(h->adapter_confidence); make_safe(h->adapter_source);
     } else {
-        text_copy(h->adapter, sizeof(h->adapter), "unavailable");
-        text_copy(h->adapter_confidence, sizeof(h->adapter_confidence), "unavailable");
+        copy_text(h->adapter, sizeof(h->adapter), "unavailable");
+        copy_text(h->adapter_confidence, sizeof(h->adapter_confidence), "unavailable");
     }
 }
 
@@ -752,27 +734,27 @@ static void head_read(const struct reader *r, const char *state_source, char *re
     struct head_files local, *files = &local;
     memset(&local, 0, sizeof(local));
     memset(h, 0, sizeof(*h));
-    text_copy(whole, sizeof(whole), record);
+    copy_text(whole, sizeof(whole), record);
     second_field(whole, h->live_key, sizeof(h->live_key));
     (void)split_words(record, words, 7, &rest);
-    text_copy(h->branch, sizeof(h->branch), words[0]);
-    text_copy(h->session, sizeof(h->session), words[1]);
-    text_copy(h->profile, sizeof(h->profile), words[2][0] ? words[2] : "-");
-    text_copy(h->group, sizeof(h->group), words[3]);
-    text_copy(h->pr, sizeof(h->pr), words[6]);
+    copy_text(h->branch, sizeof(h->branch), words[0]);
+    copy_text(h->session, sizeof(h->session), words[1]);
+    copy_text(h->profile, sizeof(h->profile), words[2][0] ? words[2] : "-");
+    copy_text(h->group, sizeof(h->group), words[3]);
+    copy_text(h->pr, sizeof(h->pr), words[6]);
     h->extra = rest[0] != '\0';
-    text_copy(h->observed, sizeof(h->observed), "unavailable");
-    text_copy(h->confidence, sizeof(h->confidence), "unavailable");
-    text_copy(h->desired, sizeof(h->desired), "unavailable");
-    text_copy(h->agent_exit, sizeof(h->agent_exit), "-");
-    text_copy(h->source, sizeof(h->source), state_source);
+    copy_text(h->observed, sizeof(h->observed), "unavailable");
+    copy_text(h->confidence, sizeof(h->confidence), "unavailable");
+    copy_text(h->desired, sizeof(h->desired), "unavailable");
+    copy_text(h->agent_exit, sizeof(h->agent_exit), "-");
+    copy_text(h->source, sizeof(h->source), state_source);
     /* A head bound to no directory reads the paths its empty directory
      * names, once each, through a scratch set of records. */
     head_bind(r, h, whole, &files);
     if (h->head_id[0]) {
         head_instance(h, files);
         head_counts(r, h);
-        text_copy(h->source, sizeof(h->source), h->head_dir);
+        copy_text(h->source, sizeof(h->source), h->head_dir);
         make_safe(h->source);
     }
     files_clear(&local);
@@ -787,7 +769,7 @@ static bool mode_valid(const struct mode_file *m) {
 }
 
 static void mode_recorded(const struct mode_file *m, char *out, size_t size) {
-    text_copy(out, size, m->has_bytes ? m->first : "interactive");
+    copy_text(out, size, m->has_bytes ? m->first : "interactive");
 }
 
 /* A session of "-" belongs to headless records, and only to them. */
@@ -803,7 +785,7 @@ static bool head_fields_valid(struct head_files *f, const char *directory, const
     if (!store_valid_id(id) || strcmp(value, id)) return false;
     (void)head_line(f, directory, F_SESSION, session, sizeof(session));
     if (!branch[0] || !session[0]) return false;
-    return mode_valid(head_mode(f, directory)) && session_fits(mode, session);
+    return mode_valid(mode_at(&f->mode, directory)) && session_fits(mode, session);
 }
 
 static bool instance_fields_valid(struct head_files *f, const char *directory, const char *instance, const char *mode) {
@@ -812,7 +794,7 @@ static bool instance_fields_valid(struct head_files *f, const char *directory, c
     store_path(instance_dir, sizeof(instance_dir), "%s/instances/%s", directory, instance);
     if (!store_valid_id(instance) || !is_directory(instance_dir)) return false;
     (void)instance_line(f, instance_dir, I_ID, value, sizeof(value));
-    file = instance_mode(f, instance_dir);
+    file = mode_at(&f->instance_mode, instance_dir);
     if (strcmp(value, instance) || !mode_valid(file)) return false;
     mode_recorded(file, recorded, sizeof(recorded));
     (void)instance_line(f, instance_dir, I_SESSION, value, sizeof(value));
@@ -828,9 +810,9 @@ static void invalid_heads(const struct reader *r, struct text *out) {
         path_child(directory, sizeof(directory), r->heads_dir, r->names[i]);
         (void)head_line(f, directory, F_BRANCH, branch, sizeof(branch));
         (void)head_line(f, directory, F_CURRENT, instance, sizeof(instance));
-        mode_recorded(head_mode(f, directory), mode, sizeof(mode));
+        mode_recorded(mode_at(&f->mode, directory), mode, sizeof(mode));
         if (head_fields_valid(f, directory, r->names[i], branch, mode) && instance_fields_valid(f, directory, instance, mode)) continue;
-        if (!branch[0]) text_copy(branch, sizeof(branch), r->names[i]);
+        if (!branch[0]) copy_text(branch, sizeof(branch), r->names[i]);
         make_safe(branch); make_safe(directory);
         text_add(out, "R\tmalformed-state\t%s\t%s\texact\thydra state verify\n", branch, directory);
     }
@@ -861,7 +843,7 @@ static void lock_visit(const char *path, const char *name, const struct stat *in
     char safe[STORE_PATH];
     size_t length = strlen(name);
     if (!S_ISDIR(info->st_mode) || length < 5U || strcmp(name + length - 5U, ".lock") || !lock_stale(w->where, path)) return;
-    text_copy(safe, sizeof(safe), path);
+    copy_text(safe, sizeof(safe), path);
     make_safe(safe);
     text_add(w->out, "R\tstale-lock\t%s\t%s\texact\thydra doctor\n", name, safe);
 }
@@ -879,7 +861,7 @@ static void parent_of(const char *path, char *out, size_t size) {
     while (length > 1U && path[length - 1U] == '/') length--;
     while (length && path[length - 1U] != '/') length--;
     while (length > 1U && path[length - 1U] == '/') length--;
-    if (!length) { text_copy(out, size, "."); return; }
+    if (!length) { copy_text(out, size, "."); return; }
     (void)snprintf(out, size, "%.*s", (int)length, path);
 }
 
@@ -970,7 +952,7 @@ void store_runs(const struct store_location *where, struct store_runs *runs) {
     memset(runs, 0, sizeof(*runs));
     r.where = where;
     reader_locate(&r);
-    text_copy(runs->project, sizeof(runs->project), r.project);
+    copy_text(runs->project, sizeof(runs->project), r.project);
     runs->settled = true;
     runs->graphs = runs->records = 1469598103934665603ULL;
     if (!r.project[0]) return;
@@ -986,7 +968,7 @@ static void read_notifications(const struct reader *r, struct store_snapshot *s)
     size_t capacity = 0;
     /* Outside a repository the file is named by an empty directory. */
     if (r->where->common[0]) path_join(s->notification_source, sizeof(s->notification_source), r->where->common, "/hydra/notifications");
-    else text_copy(s->notification_source, sizeof(s->notification_source), "/notifications");
+    else copy_text(s->notification_source, sizeof(s->notification_source), "/notifications");
     file = has_bytes(s->notification_source) ? fopen(s->notification_source, "rb") : NULL;
     while (file && getline(&line, &capacity, file) >= 0) {
         char *save = NULL, *word;
@@ -1034,7 +1016,7 @@ bool store_read(const struct store_location *where, struct store_cache *cache, s
     memset(snapshot, 0, sizeof(*snapshot));
     r.where = where; r.cache = cache;
     reader_locate(&r);
-    text_copy(snapshot->state_source, sizeof(snapshot->state_source), r.project_dir);
+    copy_text(snapshot->state_source, sizeof(snapshot->state_source), r.project_dir);
     make_safe(snapshot->state_source);
     read_notifications(&r, snapshot);
     ok = reader_list(&r) && read_heads(&r, snapshot);

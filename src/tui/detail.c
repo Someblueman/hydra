@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Details of one head. A headless head is described by the steps that run
  * on it (agent, model, tokens, live output), never as a terminal that is
@@ -129,17 +125,16 @@ static void detail_step(struct app *app, const struct head *head) {
     labelled(app, "Duration", duration, KT_BASE);
 }
 
-/* The plan a planning head launched, instead of gate counts. */
-static void detail_plan(struct app *app, const struct head *head) {
+void launched_runs(struct app *app, const struct head *head, size_t limit, const char *heading, int label) {
     size_t run, index = (size_t)(head - app->model.heads), shown = 0;
     char text[1024];
-    for (run = app->workflows ? app->workflows->run_count : 0; run-- > 0 && shown < 2;) {
+    for (run = app->workflows ? app->workflows->run_count : 0; run-- > 0 && shown < limit;) {
         if (run_owner_head(app, run) != index) continue;
-        if (!shown++) section(app, "PLAN");
+        if (!shown++) section(app, heading);
         plan_approval_text(app, run, text, sizeof(text));
-        labelled(app, "Plan", text, run_needs_attention(app, run) ? KT_WARNING : KT_BASE);
+        labelled_at(app, label, "Plan", text, run_needs_attention(app, run) ? KT_WARNING : KT_BASE);
         run_next_text(app, run, text, sizeof(text));
-        labelled(app, "Next", text, KT_BASE);
+        labelled_at(app, label, "Next", text, KT_BASE);
     }
 }
 
@@ -181,9 +176,8 @@ static void detail_checks(struct app *app, const struct head *head) {
 }
 
 /* Where the head works: this machine and its worktree. */
-static void detail_where(struct app *app, const struct head *head) {
+static void detail_where(struct app *app) {
     char where[SOURCE_TEXT + 64], path[SOURCE_TEXT];
-    (void)head;
     if (!app->links || !app->links->root[0]) { labelled(app, "Where", "this machine", KT_BASE); return; }
     fit_path(app, app->links->root, app->content_width > 30 ? (size_t)app->content_width - 27U : 8U, path, sizeof(path));
     snprintf(where, sizeof(where), "this machine%s%s", dot(app), path);
@@ -249,9 +243,10 @@ void render_head_detail(struct app *app) {
     if (head_remote(head)) { remote_detail(app, head); return; }
     detail_attention(app, head);
     detail_identity(app, head);
-    detail_where(app, head);
+    detail_where(app);
     detail_step(app, head);
-    detail_plan(app, head);
+    /* The plan a planning head launched, instead of gate counts. */
+    launched_runs(app, head, 2, "PLAN", DETAIL_LABEL);
     detail_changes(app, head);
     detail_checks(app, head);
 }

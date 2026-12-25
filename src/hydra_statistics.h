@@ -151,6 +151,11 @@ void hs_metric_summarize(const struct hs_model *m, const struct hs_filter *filte
 /* Stable machine projection over the validated, bounded model. */
 bool hs_write_metrics_json(FILE *out, const struct hs_model *m,
                            const struct hs_filter *filter);
+/* 1 to 79 lower-case letters, digits, '_' and '-'. */
+bool hs_id(const char *s);
+/* Seconds since the epoch of a time such as 2026-11-14T08:00:00Z; 0 when it
+ * is not one. */
+uint64_t hs_iso_time(const char *s);
 void hs_json_string(FILE *out, const char *value);
 void hs_write_cohorts_json(FILE *out, const struct hs_model *m, const struct hs_filter *filter);
 void hs_write_telemetry_json(FILE *out, const struct hs_summary *summary);

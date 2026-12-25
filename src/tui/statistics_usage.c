@@ -20,26 +20,27 @@ static void cost_text(uint64_t micro, bool known, char *out, size_t size) {
     else if (snprintf(out, size, "cost $%.4f", (double)micro / 1e6) >= (int)size) copy_text(out, size, "cost ?");
 }
 
-void statistics_tokens(const struct hs_usage *u, char *out, size_t size) {
+static void statistics_tokens(const struct hs_usage *u, bool compact, char *out, size_t size) {
     char in[24], cached[24], output[24];
     if (!u->recorded) { copy_text(out, size, "no agent receipt"); return; }
     statistics_count(u->counts[HS_TOKENS_IN], u->known[HS_TOKENS_IN], in, sizeof(in));
     statistics_count(u->counts[HS_TOKENS_CACHED], u->known[HS_TOKENS_CACHED], cached, sizeof(cached));
     statistics_count(u->counts[HS_TOKENS_OUT], u->known[HS_TOKENS_OUT], output, sizeof(output));
-    if (snprintf(out, size, "in %s / cached %s / out %s", in, cached, output) >= (int)size) out[size - 1] = '\0';
+    if (compact) (void)snprintf(out, size, "%s/%s/%s", in, cached, output);
+    else (void)snprintf(out, size, "in %s / cached %s / out %s", in, cached, output);
 }
 
 /* Scope totals add only the counts that were reported; the known/total pair
  * says how many agent steps contributed, so a partial sum is never passed
  * off as complete. */
-void statistics_scope_tokens(const struct hs_summary *s, char *out, size_t size) {
+static void statistics_scope_tokens(const struct hs_summary *s, char *out, size_t size) {
     char in[24], cached[24], output[24];
     if (!s->agent_steps) { copy_text(out, size, "no agent steps in scope"); return; }
     statistics_count(s->usage[HS_TOKENS_IN], s->usage_known[HS_TOKENS_IN] > 0, in, sizeof(in));
     statistics_count(s->usage[HS_TOKENS_CACHED], s->usage_known[HS_TOKENS_CACHED] > 0, cached, sizeof(cached));
     statistics_count(s->usage[HS_TOKENS_OUT], s->usage_known[HS_TOKENS_OUT] > 0, output, sizeof(output));
-    if (snprintf(out, size, "tokens in %s / cached %s / out %s from %zu/%zu agent steps", in, cached, output,
-                 s->usage_known[HS_TOKENS_IN], s->agent_steps) >= (int)size) out[size - 1] = '\0';
+    (void)snprintf(out, size, "tokens in %s / cached %s / out %s from %zu/%zu agent steps", in, cached, output,
+                 s->usage_known[HS_TOKENS_IN], s->agent_steps);
 }
 
 /* Word-wraps text into at most rows lines of width cells; returns rows used. */
@@ -70,27 +71,20 @@ void statistics_run_tokens(const struct hs_model *m, size_t run, char *out, size
     if (!totals.agent_steps) return;
     statistics_count(totals.usage[HS_TOKENS_IN], totals.usage_known[HS_TOKENS_IN] > 0, in, sizeof(in));
     statistics_count(totals.usage[HS_TOKENS_OUT], totals.usage_known[HS_TOKENS_OUT] > 0, output, sizeof(output));
-    if (snprintf(out, size, "%s in / %s out", in, output) >= (int)size) out[size - 1] = '\0';
+    (void)snprintf(out, size, "%s in / %s out", in, output);
 }
 
 /* One line per step in the run detail: agent and tokens, or why there are
  * none. Narrow tables use the compact in/cached/out form. */
-void statistics_step_agent(const struct hs_step *s, bool compact, char *out, size_t size) {
-    char tokens[96], in[24], cached[24], output[24];
+static void statistics_step_agent(const struct hs_step *s, bool compact, char *out, size_t size) {
+    char tokens[96];
     const struct hs_usage *u = &s->usage;
     if (!u->recorded) {
         copy_text(out, size, strcmp(s->kind, "exec") ? "" : "no agent receipt");
         return;
     }
-    statistics_tokens(u, tokens, sizeof(tokens));
-    if (compact) {
-        statistics_count(u->counts[HS_TOKENS_IN], u->known[HS_TOKENS_IN], in, sizeof(in));
-        statistics_count(u->counts[HS_TOKENS_CACHED], u->known[HS_TOKENS_CACHED], cached, sizeof(cached));
-        statistics_count(u->counts[HS_TOKENS_OUT], u->known[HS_TOKENS_OUT], output, sizeof(output));
-        if (snprintf(tokens, sizeof(tokens), "%s/%s/%s", in, cached, output) >= (int)sizeof(tokens)) tokens[sizeof(tokens) - 1] = '\0';
-    }
-    if (snprintf(out, size, "%s  %s", u->profile[0] ? u->profile : "agent unknown", tokens) >= (int)size)
-        out[size - 1] = '\0';
+    statistics_tokens(u, compact, tokens, sizeof(tokens));
+    (void)snprintf(out, size, "%s  %s", u->profile[0] ? u->profile : "agent unknown", tokens);
 }
 
 /* The expanded block for the first visible step of the selected run. */
@@ -107,12 +101,11 @@ void statistics_step_detail(struct kt_canvas *c, struct kt_rect r, const struct 
             strcmp(s->kind, "exec") ? "Not an agent step: no tokens apply." : "No agent receipt was recorded for this step.");
         return;
     }
-    statistics_tokens(u, tokens, sizeof(tokens));
+    statistics_tokens(u, false, tokens, sizeof(tokens));
     cost_text(u->counts[HS_COST_MICROUSD], u->known[HS_COST_MICROUSD], cost, sizeof(cost));
-    if (snprintf(text, sizeof(text), "Agent %s, version %s, model %s, effort %s.",
+    (void)snprintf(text, sizeof(text), "Agent %s, version %s, model %s, effort %s.",
                  u->profile[0] ? u->profile : "unknown", u->version[0] ? u->version : "not recorded",
-                 u->model[0] ? u->model : "not recorded", u->effort[0] ? u->effort : "not recorded") >= (int)sizeof(text))
-        text[sizeof(text) - 1] = '\0';
+                 u->model[0] ? u->model : "not recorded", u->effort[0] ? u->effort : "not recorded");
     row += statistics_wrap(c, r.x, row, r.width, r.height - 2, KT_BASE, text);
     canvas_text(c, r.x, row, r.width, KT_BASE, "Tokens %s; %s.", tokens, cost);
 }

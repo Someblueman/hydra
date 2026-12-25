@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* One workspace across local and remote execution (U11). The composed model
  * is built from two observations that arrive separately: the local snapshot
@@ -220,7 +216,6 @@ void remote_counts(const struct app *app, struct remote_counts *n) {
     memset(n, 0, sizeof(*n));
     for (i = 0; i < app->model.head_count; i++) if (head_remote(&app->model.heads[i])) {
         n->heads++;
-        if (app->model.heads[i].retained) n->retained++;
     }
     n->tasks = app->model.task_count;
     n->hosts = app->model.host_count;

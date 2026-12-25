@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Wrapped documents share painting and clamp scroll when their length changes. */
 static void native_workspace_text(struct kt_canvas *c, const char *text, size_t length, size_t *scroll) {
@@ -37,8 +33,7 @@ void native_workspace_evidence_text(struct app *app, struct kt_canvas *c, size_t
     const char *state="unavailable";
     size_t i;
     if (!e || !e->run[0]) { kt_text(c,(struct kt_rect){0,0,c->width,1},"No selected recorded run",KT_WARNING); return; }
-    if (app->workflows) for (i=0;i<app->workflows->run_count;i++)
-        if (!strcmp(app->workflows->runs[i].id,e->run)) { state=app->workflows->runs[i].state; break; }
+    if ((i=run_index(app,e->run))!=SIZE_MAX) state=app->workflows->runs[i].state;
     canvas_text(c,0,0,c->width,e->stale || e->verdict==3 ? KT_WARNING : KT_STRONG,"%s / %s%s / %s",
         e->stale ? "STALE EVIDENCE" : !e->text ? "LOADING EVIDENCE" : e->verdict==2 ? "VERIFIED ARTIFACTS" :
         e->verdict==3 ? "ARTIFACTS REFUSED" : c->width<60 ? "OBSERVED" : "OBSERVED EVIDENCE",
@@ -52,11 +47,9 @@ void native_workspace_evidence_text(struct app *app, struct kt_canvas *c, size_t
  * its steps show their live states instead. */
 static const struct workflow_model *launched_run(const struct app *app, size_t *run) {
     const struct native_plan *p=app->plan;
-    size_t i;
-    if (!p || !p->launched_run[0] || strcmp(p->digest,p->launched_digest) || !app->workflows) return NULL;
-    for (i=0;i<app->workflows->run_count;i++)
-        if (!strcmp(app->workflows->runs[i].id,p->launched_run)) { *run=i; return app->workflows; }
-    return NULL;
+    if (!p || !p->launched_run[0] || strcmp(p->digest,p->launched_digest)) return NULL;
+    *run=run_index(app,p->launched_run);
+    return *run==SIZE_MAX ? NULL : app->workflows;
 }
 static const char *live_state(const struct workflow_model *live, size_t run, const struct workflow_node *node) {
     size_t i;
@@ -73,29 +66,19 @@ static void graph_nodes(const struct workflow_model *m, const size_t *indices, s
         nodes[i]=(struct kt_node){node->id,state,!strcmp(state,"failed") ? KT_WARNING : KT_BASE};
     }
 }
-/* The graph a pane draws: the plan's compiled preview, or the selected workflow run. */
-static struct workflow_model *graph_source(struct app *app, bool planning, size_t *run, size_t **selected) {
-    *run=planning ? 0 : app->workflow_run;
-    *selected=&app->workflow_node;
-    if (!planning) return app->workflows;
-    if (!app->plan) return NULL;
-    *selected=&app->plan->selected;
-    return &app->plan->graph;
-}
-void native_workspace_graph(struct app *app, struct kt_canvas *c, bool planning) {
-    size_t run, indices[KT_GRAPH_MAX_NODES], n,count,live_run=0, *selected;
-    struct workflow_model *m=graph_source(app,planning,&run,&selected);
-    const struct workflow_model *live=planning ? launched_run(app,&live_run) : NULL;
+void native_workspace_graph(struct app *app, struct kt_canvas *c) {
+    size_t indices[KT_GRAPH_MAX_NODES], n,count,live_run=0, *selected=&app->plan->selected;
+    const struct workflow_model *m=&app->plan->graph;
+    const struct workflow_model *live=launched_run(app,&live_run);
     struct kt_edge edges[KT_GRAPH_MAX_EDGES];
     struct kt_node nodes[KT_GRAPH_MAX_NODES];
     struct kt_graph_layout layout;
     int sx,sy;
-    if (!m || !m->run_count) { kt_text(c,(struct kt_rect){0,0,c->width,1},planning ? "Validate a draft to inspect dependencies" : "No recorded run",KT_WARNING); return; }
-    if (run>=m->run_count) run=0;
-    n=workflow_nodes(m,run,indices);
+    if (!m->run_count) { kt_text(c,(struct kt_rect){0,0,c->width,1},"Validate a draft to inspect dependencies",KT_WARNING); return; }
+    n=workflow_nodes(m,0,indices);
     if (!n || !workflow_edges(m,indices,n,edges,&count) || !kt_graph_layout(edges,count,n,&layout)) return;
     if (*selected>=n) *selected=0;
-    canvas_text(c,0,0,c->width,KT_STRONG,"%s / %s",m->runs[run].name,live ? live->runs[live_run].state : m->runs[run].state);
+    canvas_text(c,0,0,c->width,KT_STRONG,"%s / %s",m->runs[0].name,live ? live->runs[live_run].state : m->runs[0].state);
     if (c->width<26 || c->height<7) {
         const struct workflow_node *node=&m->nodes[indices[*selected]];
         canvas_text(c,0,1,c->width,KT_BASE,"%zu/%zu %s [%s]",*selected+1,n,node->id,live_state(live,live_run,node));

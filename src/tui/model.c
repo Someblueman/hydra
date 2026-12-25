@@ -1,9 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
 #include "internal.h"
-#include "text.h"
-#include <stdlib.h>
-#include <string.h>
-#include <sys/types.h>
 
 size_t split_fields(char *line, char **fields, size_t capacity) {
     size_t count = 0U;
@@ -69,7 +64,6 @@ static int head_record(struct model *model, size_t count, char **fields, char *e
         return -1;
     }
     head = &model->heads[model->head_count++];
-    memset(head, 0, sizeof(*head));
     copy_text(head->branch, sizeof(head->branch), fields[1]);
     copy_text(head->session, sizeof(head->session), fields[2]);
     copy_text(head->profile, sizeof(head->profile), fields[3]);
@@ -219,7 +213,6 @@ static void recovery_record(struct model *model, char **fields) {
     struct recovery *recovery;
     if (model->recovery_count >= MAX_RECOVERY) return;
     recovery = &model->recovery[model->recovery_count++];
-    memset(recovery, 0, sizeof(*recovery));
     copy_text(recovery->kind, sizeof(recovery->kind), fields[1]);
     copy_text(recovery->label, sizeof(recovery->label), fields[2]);
     copy_text(recovery->source, sizeof(recovery->source), fields[3]);
@@ -256,7 +249,6 @@ static int fleet_record_line(struct model *model, const struct stream_state *sta
 
 static int local_record_line(struct model *model, size_t count, char **fields, char *error, size_t error_size) {
     if (count >= 30U && count <= 32U && !strcmp(fields[0], "H")) return head_record(model, count, fields, error, error_size);
-    if (count == 6U && !strcmp(fields[0], "R")) { recovery_record(model, fields); return 0; }
     return 1;
 }
 

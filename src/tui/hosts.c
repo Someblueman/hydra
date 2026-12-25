@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "onboarding_flow.h"
 /* Hosts on screen and its keys. From 90 columns the list (44 columns from
@@ -11,7 +7,6 @@
  * its steps and the current step; its form and approvals are modals. The
  * list's rule carries the page strip, Hosts and Onboarding. */
 
-#define FAINT KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0)
 #define ACCENT KT_STYLE(KT_COLOR_ACCENT, KT_COLOR_SURFACE, 0)
 #define HEADING KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, KT_BOLD)
 #define SIDE_BY_SIDE 90
@@ -173,14 +168,6 @@ static size_t kind_count(const struct host_row *rows, size_t count, enum host_ro
     return n;
 }
 
-static void record_hit(struct app *app, const struct pane *p, int y, size_t row) {
-    if (app->hit_count >= MAX_HEADS) return;
-    app->hit_rows[app->hit_count] = app->hit_bottom[app->hit_count] = y + 1;
-    app->hit_left[app->hit_count] = p->x + 1;
-    app->hit_right[app->hit_count] = p->x + p->width;
-    app->hit_items[app->hit_count++] = row;
-}
-
 static void draw_heading(struct app *app, const struct pane *p, int y, const char *name, size_t count) {
     char text[24];
     int width = kt_text_width(name);
@@ -285,7 +272,7 @@ static void draw_list(struct app *app, const struct pane *p, const struct host_r
         if (shown[i] == ROW_SETTING_UP) { draw_heading(app, p, y, "Setting up", kind_count(rows, count, HOST_ROW_SETUP)); continue; }
         row_text(app, &rows[shown[i]], &t);
         draw_row(app, p, y, &t, shown[i] == app->host_selected, name_width);
-        record_hit(app, p, y, shown[i]);
+        record_hit(app, (struct kt_rect){p->x, y, p->width, 1}, shown[i]);
     }
 }
 

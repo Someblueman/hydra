@@ -66,13 +66,6 @@ void stats_list_view(struct app *app, struct kt_canvas *c, struct kt_rect area, 
  * every row filtered out. */
 void stats_empty(struct app *app, struct kt_canvas *c, struct kt_rect area, const char *title, size_t recorded,
                  const char *nothing, const char *how);
-/* The status line: the freshness chip, then an error, a notice, the
- * sample's warning or what the page covers. */
-void stats_status(struct app *app, struct kt_canvas *c, const char *page, bool headless);
-/* What the filters cover: "all recorded · all heads" and the like; with
- * location, the location filter as well (the strip shows it as a chip). */
-void stats_scope(const struct app *app, bool location, char *out, size_t size);
-const char *stats_range(const struct statistics_view *v);
 void stats_time(uint64_t epoch, bool known, char *out, size_t size);
 void stats_seconds(uint64_t seconds, bool known, char *out, size_t size);
 void stats_percent(uint64_t part, uint64_t whole, char *out, size_t size);
@@ -80,9 +73,6 @@ void stats_percent(uint64_t part, uint64_t whole, char *out, size_t size);
  * focused beside it. */
 bool stats_evidence_focused(const struct app *app);
 bool stats_side(const struct app *app);
-/* Both pages' frames end the same way. */
-void stats_finish(struct app *app, struct kt_canvas *c, const char *page, unsigned frame, bool headless);
-bool stats_begin(struct app *app, bool headless, struct kt_canvas *c);
 
 /* The pages this sample has: head sessions from schema 6, runs, and
  * cohorts when a step ran as a remote task. Returns how many. */

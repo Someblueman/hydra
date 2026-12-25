@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Model parsing, adapter refresh, and pane preview. */
 
 void copy_text(char *dst, size_t size, const char *src) {
     size_t length = 0U;

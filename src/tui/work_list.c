@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Work's list: one outline at every width. Heads the user started, the runs
  * they launched indented under them with the heads each run created, remote
@@ -10,8 +6,6 @@
  * words; every glyph has its word in the Details page and the header of the
  * conversation, so no meaning rests on the glyph or its colour alone. */
 
-#define DANGER KT_STYLE(KT_COLOR_DANGER, KT_COLOR_SURFACE, 0)
-#define FAINT KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0)
 
 struct glyph { const char *utf8, *ascii; };
 static const struct glyph glyphs[] = {
@@ -74,7 +68,7 @@ static const char *task_glyph(const struct app *app, const struct task_observati
     return glyph(app, !strcmp(t->state, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(t->state, "running") ? KT_SUCCESS : FAINT);
 }
 
-const char *work_loading_glyph(const struct app *app) { return app->ascii ? glyphs[G_LOADING].ascii : glyphs[G_LOADING].utf8; }
+static const char *work_loading_glyph(const struct app *app) { return app->ascii ? glyphs[G_LOADING].ascii : glyphs[G_LOADING].utf8; }
 
 /* "3/4": steps done of the run's steps. */
 static void run_steps_text(const struct app *app, size_t run, char *out, size_t size) {
@@ -157,21 +151,14 @@ static bool row_marked(const struct app *app, const struct outline_row *row) {
     return row->kind == OUTLINE_HEAD && marked_index(app, app->model.heads[row->head].branch) < app->marked_count;
 }
 
-/* A column's text within width, cut with an ellipsis like the name. */
-static void cell_text(struct app *app, int x, int y, int width, const char *text, struct kt_style tone) {
-    char cell[TEXT + 96];
-    if (width < 1) return;
-    fit_text(app, text, (size_t)width, cell, sizeof(cell));
-    kt_text(&app->frame, (struct kt_rect){x, y, width, 1}, cell, tone);
-}
-
 /* The right-hand columns of a row: agent (or step count), WHERE, status. */
 static void row_cells(struct app *app, struct kt_rect r, int y, const struct outline_row *row, const struct row_text *t,
                       const struct row_columns *k, bool lit) {
     struct kt_canvas *c = &app->frame;
     struct kt_style fill = KT_SELECTED;
-    if (k->agent >= 0) cell_text(app, r.x + k->agent, y, r.width - k->agent, t->agent, lit ? fill : KT_MUTED);
-    if (k->where >= 0 && row->kind != OUTLINE_RUN) cell_text(app, r.x + k->where, y, 11, t->where, lit ? fill : KT_MUTED);
+    if (k->agent >= 0) kt_text_aligned(c, (struct kt_rect){r.x + k->agent, y, r.width - k->agent, 1}, t->agent, KT_ALIGN_LEFT, lit ? fill : KT_MUTED);
+    if (k->where >= 0 && row->kind != OUTLINE_RUN)
+        kt_text_aligned(c, (struct kt_rect){r.x + k->where, y, 11, 1}, t->where, KT_ALIGN_LEFT, lit ? fill : KT_MUTED);
     if (k->status >= 0) kt_text_aligned(c, (struct kt_rect){r.x + k->status, y, r.width - k->status, 1}, t->status, KT_ALIGN_RIGHT,
                                         lit ? fill : t->tone);
 }
@@ -192,7 +179,6 @@ static void draw_row(struct app *app, struct kt_rect r, int y, const struct outl
     struct row_text t;
     bool lit = focused && selected;
     struct kt_style base;
-    char cell[TEXT + 96];
     int x = r.x + 1 + row->depth * 2, room;
     row_text(app, row, &t);
     base = lit ? KT_SELECTED : t.muted || row->kind == OUTLINE_RETIRED ? KT_MUTED : KT_BASE;
@@ -200,19 +186,17 @@ static void draw_row(struct app *app, struct kt_rect r, int y, const struct outl
     if (selected) kt_text(c, (struct kt_rect){r.x, y, 1, 1}, app->ascii ? ">" : "\xe2\x96\x8c", lit ? KT_SELECTED : FAINT);
     x = row_marks(app, x, y, row, &t, lit);
     room = k->name - (x - r.x);
-    fit_text(app, t.name, room > 1 ? (size_t)(room - 1) : 1U, cell, sizeof(cell));
-    kt_text(c, (struct kt_rect){x, y, room, 1}, cell, lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, KT_BOLD) : base);
+    kt_text_aligned(c, (struct kt_rect){x, y, room > 1 ? room - 1 : room, 1}, t.name, KT_ALIGN_LEFT,
+                    lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, KT_BOLD) : base);
     row_cells(app, r, y, row, &t, k, lit);
 }
 
 static void record_row(struct app *app, struct kt_rect r, int y, const struct outline_row *row) {
     size_t item;
-    if (app->hit_count >= MAX_HEADS || row->kind == OUTLINE_RETIRED) return;
+    if (row->kind == OUTLINE_RETIRED) return;
     item = row->kind == OUTLINE_RUN ? MAX_HEADS + 1U + row->run :
         row->kind == OUTLINE_TASK ? MAX_HEADS + 1U + WF_RUNS + row->record : row->head;
-    app->hit_rows[app->hit_count] = app->hit_bottom[app->hit_count] = y + 1;
-    app->hit_left[app->hit_count] = r.x + 1; app->hit_right[app->hit_count] = r.x + r.width;
-    app->hit_items[app->hit_count++] = item;
+    record_hit(app, (struct kt_rect){r.x, y, r.width, 1}, item);
 }
 
 /* ---- the pane ------------------------------------------------------------- */

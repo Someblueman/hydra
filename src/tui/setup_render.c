@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "setup_flow.h"
 /* Remote setup in the Hosts detail pane: the steps, and the current step's
@@ -22,20 +18,6 @@ static void pen_emit(struct pen *p, int indent, struct kt_style tone, const char
     app->line++;
 }
 
-/* Bytes of text that fit in width columns, preferring to break at a space. */
-static size_t wrap_length(const char *text, size_t length, int width) {
-    size_t i = 0, cut = 0;
-    int columns = 0;
-    while (i < length && columns < width) {
-        if (text[i] == ' ') cut = i;
-        i++;
-        while (i < length && ((unsigned char)text[i] & 0xc0) == 0x80) i++;
-        columns++;
-    }
-    if (i >= length) return length;
-    return cut > 0 ? cut : i;
-}
-
 /* A label column and a value wrapped with a hanging indent under itself;
  * an empty label wraps plain text at x. */
 struct hanging { int x, width; const char *label; struct kt_style label_tone; };
@@ -45,7 +27,7 @@ static void pen_hanging(struct pen *p, const struct hanging *h, const char *valu
     const char *rest = value;
     if (width < 8) width = 8;
     do {
-        size_t take = wrap_length(rest, strlen(rest), width);
+        size_t take = wrap_length(rest, width);
         if (p->row >= p->skip && p->app->line < p->bottom && rest == value && h->label[0])
             column(p->app, h->x, h->width, h->label_tone, h->label);
         pen_emit(p, h->x + h->width, tone, rest, take);

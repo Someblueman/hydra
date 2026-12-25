@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Work is organised by what the user started. A head a workflow run created
  * with a spawn step belongs to that run, and a run launched from a planning
@@ -134,10 +130,7 @@ void work_counts(const struct app *app, struct work_counts *n) {
     for (i = 0; i < app->model.head_count; i++) work_count_head(app, &app->model.heads[i], n);
     if (!app->workflows) return;
     for (i = 0; i < app->workflows->run_count; i++) {
-        const char *state = app->workflows->runs[i].state;
-        if (!strcmp(state, "running") || !strcmp(state, "waiting-approval")) n->runs_active++;
         if (run_needs_attention(app, i)) n->attention++;
-        n->runs++;
     }
 }
 
@@ -269,30 +262,25 @@ void outline_select(struct app *app, const struct outline_row *row) {
     }
 }
 
-static bool outline_skip(const struct outline_row *row, bool heads_only) {
-    return row->kind == OUTLINE_RETIRED || (heads_only && row->kind != OUTLINE_HEAD);
-}
-
 /* The next selectable row from position in direction, or count. */
-static size_t outline_next(const struct outline_row *rows, size_t count, size_t position, int direction, bool heads_only) {
+static size_t outline_next(const struct outline_row *rows, size_t count, size_t position, int direction) {
     size_t next = position;
     if (position == count) {
-        for (next = 0; next < count && outline_skip(&rows[next], heads_only); next++) { }
+        for (next = 0; next < count && rows[next].kind == OUTLINE_RETIRED; next++) { }
         return next;
     }
     do {
         if (direction < 0 ? next == 0 : next + 1 >= count) return count;
         next = direction < 0 ? next - 1 : next + 1;
-    } while (outline_skip(&rows[next], heads_only));
+    } while (rows[next].kind == OUTLINE_RETIRED);
     return next;
 }
 
-/* Moves between selectable rows; retired heads are shown but not selected,
- * and views about one head (details) move between heads only. */
-void outline_move(struct app *app, int direction, bool heads_only) {
+/* Moves between selectable rows; retired heads are shown but not selected. */
+void outline_move(struct app *app, int direction) {
     static struct outline_row rows[OUTLINE_ROWS];
     size_t count = outline_build(app, rows, OUTLINE_ROWS);
-    size_t next = outline_next(rows, count, outline_position(app, rows, count), direction, heads_only);
+    size_t next = outline_next(rows, count, outline_position(app, rows, count), direction);
     if (next < count) outline_select(app, &rows[next]);
 }
 

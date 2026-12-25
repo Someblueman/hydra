@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
@@ -12,8 +8,6 @@
  * named in its rule; Summary says what waits, what each choice does and the
  * keys that act on it. */
 
-#define DANGER KT_STYLE(KT_COLOR_DANGER, KT_COLOR_SURFACE, 0)
-#define FAINT KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0)
 #define INFO KT_STYLE(KT_COLOR_INFO, KT_COLOR_SURFACE, 0)
 #define WIDE_INBOX 100
 
@@ -37,7 +31,7 @@ const char *inbox_glyph(const struct app *app, const struct inbox_entry *e, stru
     case INBOX_ATTENTION: return attention_glyph(app, &app->attention->items[e->index], tone);
     case INBOX_GATE: case INBOX_PLAN: *tone = KT_WARNING; return glyph(app, "\xe2\x97\x90", "~");
     case INBOX_HEAD:
-        if (head_terminal_gone(app, &app->model.heads[e->index])) { *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!"); }
+        if (head_terminal_gone(&app->model.heads[e->index])) { *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!"); }
         *tone = KT_MUTED; return "?";
     case INBOX_RECOVERY: *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!");
     case INBOX_LAND: *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+");
@@ -97,7 +91,7 @@ static const char *repair_hint(const struct recovery *r) {
 }
 
 static void head_lines(const struct app *app, const struct head *h, char *title, size_t size, char *line, size_t line_size) {
-    if (head_terminal_gone(app, h)) {
+    if (head_terminal_gone(h)) {
         snprintf(title, size, "Terminal stopped: %s", h->branch);
         snprintf(line, line_size, "worktree and files kept%sR restarts it", dot(app));
         return;
@@ -162,15 +156,6 @@ struct pane { int x, y, width, bottom, body; bool focused; };
 
 static int row_height(size_t row) { return row < INBOX_ENTRIES ? 2 : 1; }
 
-static void record_hit(struct app *app, const struct pane *p, int y, int height, size_t row) {
-    if (app->hit_count >= MAX_HEADS) return;
-    app->hit_rows[app->hit_count] = y + 1;
-    app->hit_bottom[app->hit_count] = y + height;
-    app->hit_left[app->hit_count] = p->x + 1;
-    app->hit_right[app->hit_count] = p->x + p->width;
-    app->hit_items[app->hit_count++] = row;
-}
-
 static void draw_heading(struct app *app, const struct pane *p, int y, enum inbox_section section) {
     char count[24];
     const char *name = inbox_section_name(section);
@@ -216,7 +201,7 @@ static void draw_row(struct app *app, const struct pane *p, int y, size_t at) {
     if (row == INBOX_ROW_GROUP) draw_group(app, p, y, selected);
     else if (row >= INBOX_ROW_HEADING(INBOX_SECTIONS - 1)) draw_heading(app, p, y, (enum inbox_section)(INBOX_ROW_HEADING(0) - row));
     else draw_entry(app, p, y, row, selected);
-    if (row < INBOX_ENTRIES || row == INBOX_ROW_GROUP) record_hit(app, p, y, row_height(row), at);
+    if (row < INBOX_ENTRIES || row == INBOX_ROW_GROUP) record_hit(app, (struct kt_rect){p->x, y, p->width, row_height(row)}, at);
 }
 
 /* Rows scroll by whole items, keeping the selection in view. */
@@ -443,7 +428,7 @@ static void land_summary(struct app *app, const struct inbox_entry *e) {
 static void head_summary(struct app *app, const struct head *h) {
     char text[1024];
     heading(app, "What happened");
-    if (head_terminal_gone(app, h))
+    if (head_terminal_gone(h))
         snprintf(text, sizeof(text), "The terminal session for %.200s is no longer running. Its worktree and files are kept; "
                  "nothing was removed from the repository. R restarts its terminal and agent in the same worktree "
                  "(hydra resume --terminal); o opens the head in Work.", h->branch);
@@ -568,10 +553,8 @@ static void technical_page(struct app *app, const struct inbox_entry *e) {
 
 static void review_page(struct app *app, bool references) {
     if (native_review_render(app, references)) return;
-    style(app, TONE_MUTED);
     paragraph(app, references ? "r reads the exact review; its references, and the logs of its checks, are listed here."
               : "r reads the exact review of this item: what it produced or why it failed, and how it was checked.", KT_MUTED);
-    style(app, TONE_BASE);
 }
 
 static void draw_detail(struct app *app, const struct pane *p) {

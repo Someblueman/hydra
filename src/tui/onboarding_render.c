@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "onboarding_flow.h"
 /* Onboarding screens. Values come from the CLI envelopes; the fixed
@@ -29,18 +25,6 @@ static void pen_line(struct pen *p, int indent, struct kt_style tone, const char
     column(app, indent, app->content_width - indent, tone, text);
     app->line++;
 }
-static size_t wrap_length(const char *text, size_t length, int width) {
-    size_t i = 0, cut = 0;
-    int columns = 0;
-    while (i < length && columns < width) {
-        if (text[i] == ' ') cut = i;
-        i++;
-        while (i < length && ((unsigned char)text[i] & 0xc0) == 0x80) i++;
-        columns++;
-    }
-    if (i >= length) return length;
-    return cut > 0 ? cut : i;
-}
 /* label in a fixed column, value wrapped with a hanging indent. */
 static void pen_pair(struct pen *p, const char *label, const char *value, struct kt_style tone) {
     struct app *app = p->app;
@@ -49,7 +33,7 @@ static void pen_pair(struct pen *p, const char *label, const char *value, struct
     char line[1024];
     if (width < 8) width = 8;
     do {
-        size_t take = wrap_length(rest, strlen(rest), width);
+        size_t take = wrap_length(rest, width);
         if (p->row >= p->skip && app->line < p->bottom && rest == value) column(app, 2, label_width, KT_MUTED, label);
         snprintf(line, sizeof(line), "%.*s", (int)(take < sizeof(line) ? take : sizeof(line) - 1), rest);
         pen_line(p, 2 + label_width, tone, line);
@@ -62,7 +46,7 @@ static void pen_text(struct pen *p, const char *text, struct kt_style tone) {
     char line[1024];
     int width = p->app->content_width;
     do {
-        size_t take = wrap_length(rest, strlen(rest), width);
+        size_t take = wrap_length(rest, width);
         snprintf(line, sizeof(line), "%.*s", (int)(take < sizeof(line) ? take : sizeof(line) - 1), rest);
         pen_line(p, 0, tone, line);
         rest += take;
