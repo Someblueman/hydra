@@ -94,8 +94,7 @@ tmux has-session -t "$branch" 2>/dev/null
 assert_success $? "tmux session exists for the first head"
 
 wt_path="$(hydra path "$branch")"
-[ -d "$wt_path" ]
-assert_success $? "stored identity-scoped worktree path exists"
+assert_test "stored identity-scoped worktree path exists" -d "$wt_path"
 project_id="$(sed -n '1p' "$(git rev-parse --git-common-dir)/hydra/project-id")"
 head_id="$(basename "$wt_path")"
 head_dir="$HYDRA_HOME/state/v2/projects/$project_id/heads/$head_id"
@@ -109,11 +108,9 @@ assert_success $? "hydra kill should clean up the first head"
 tmux has-session -t "$branch" 2>/dev/null
 assert_failure $? "tmux session is gone after kill"
 
-[ -d "$wt_path" ]
-assert_failure $? "worktree is gone after kill"
+assert_test "worktree is gone after kill" ! -d "$wt_path"
 
-[ "$(sed -n '1p' "$head_dir/desired-state")" != stopped ]
-assert_failure $? "durable state marks the first head stopped"
+assert_test "durable state marks the first head stopped" "$(sed -n '1p' "$head_dir/desired-state")" = stopped
 
 # HYDRA_SKIP_SETUP suppresses setup commands but must not bypass trust for the
 # rest of repository-controlled YAML.

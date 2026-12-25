@@ -57,8 +57,8 @@ scope_status=$?
 assert_failure "$scope_status" "scope check rejects read-only changes"
 case "$scope_output" in *'writable'*'src/shared.txt'*) scope_writable=1 ;; *) scope_writable=0 ;; esac
 case "$scope_output" in *'read-only'*'docs/readme.md'*'Scope violations: 1'*) scope_readonly=1 ;; *) scope_readonly=0 ;; esac
-[ "$scope_writable" -eq 1 ] && [ "$scope_readonly" -eq 1 ]
-assert_success $? "scope output distinguishes writable and read-only paths"
+if [ "$scope_writable" -eq 1 ] && [ "$scope_readonly" -eq 1 ]; then status=0; else status=1; fi
+assert_success "$status" "scope output distinguishes writable and read-only paths"
 
 expiry=$(($(date +%s) + 3600))
 left_claim_output="$("$HYDRA_BIN" claim add parallel-left --path 'src/*' --access write --reason implementation --expires-at "$expiry")"
@@ -93,8 +93,8 @@ assert_success "$left_resource_status" "left resource profile allocates under co
 assert_success "$right_resource_status" "right resource profile allocates under contention"
 left_port="$("$HYDRA_BIN" resource status parallel-left | awk -F '\t' '$1 == "port" { print $3 }')"
 right_port="$("$HYDRA_BIN" resource status parallel-right | awk -F '\t' '$1 == "port" { print $3 }')"
-[ -n "$left_port" ] && [ -n "$right_port" ] && [ "$left_port" != "$right_port" ]
-assert_success $? "concurrent resource allocations are unique"
+if [ -n "$left_port" ] && [ -n "$right_port" ] && [ "$left_port" != "$right_port" ]; then status=0; else status=1; fi
+assert_success "$status" "concurrent resource allocations are unique"
 resource_env="$("$HYDRA_BIN" resource env parallel-left)"
 case "$resource_env" in *"HYDRA_PORT_HTTP=$left_port"*'COMPOSE_PROJECT_NAME=hydra-left'*'HYDRA_DATABASE=db-left'*) assert_success 0 "resource profile exports ports, compose, and database values" ;; *) assert_success 1 "resource profile exports ports, compose, and database values" ;; esac
 

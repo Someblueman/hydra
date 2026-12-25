@@ -30,13 +30,11 @@ test_issue_branch_cleanup() {
     expected_worktree="$(cd "$repo_root" && "$HYDRA_BIN" path "$test_branch")"
     
     # Check that worktree was created
-    [ -d "$expected_worktree" ]
-    assert_success $? "Worktree directory was created at expected location"
+    assert_test "Worktree directory was created at expected location" -d "$expected_worktree"
     
     # Check that branch exists in worktree list
     worktree_exists="$(git -C "$repo_root" worktree list | grep -c "$test_branch" || true)"
-    [ "$worktree_exists" -gt 0 ]
-    assert_success $? "Branch appears in git worktree list"
+    assert_test "Branch appears in git worktree list" "$worktree_exists" -gt 0
     
     # Now kill the branch
     echo "  Killing test branch '$test_branch'..."
@@ -47,13 +45,11 @@ test_issue_branch_cleanup() {
     assert_success "$exit_code" "hydra kill should succeed"
     
     # Verify worktree was removed
-    [ ! -d "$expected_worktree" ]
-    assert_success $? "Worktree directory was successfully removed"
+    assert_test "Worktree directory was successfully removed" ! -d "$expected_worktree"
     
     # Verify branch is no longer in worktree list
     worktree_exists="$(git -C "$repo_root" worktree list | grep -c "$test_branch" || true)"
-    [ "$worktree_exists" -eq 0 ]
-    assert_success $? "Branch no longer appears in git worktree list"
+    assert_test "Branch no longer appears in git worktree list" "$worktree_exists" -eq 0
     
     # Verify the durable head is no longer active
     ! (cd "$repo_root" && "$HYDRA_BIN" list --json | grep -Fq "\"branch\": \"$test_branch\"")

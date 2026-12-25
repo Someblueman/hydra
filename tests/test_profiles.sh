@@ -64,8 +64,7 @@ assert_success $? "generated task launch command executes"
 assert_equal 1 "$(sed -n '1p' "$fake_output")" "task is delivered as one argument"
 actual_payload="$(sed '1d' "$fake_output")"
 assert_equal "$task_payload" "$actual_payload" "task bytes survive shell-safe injection"
-[ ! -e "$test_root/should-not-exist" ]
-assert_success $? "task content cannot inject a shell command"
+assert_test "task content cannot inject a shell command" ! -e "$test_root/should-not-exist"
 
 planned_task_file="$test_root/planned task"
 planned_launch="$(profile_launch_command fixture "$planned_task_file" "")"

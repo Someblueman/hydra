@@ -156,8 +156,7 @@ grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
 assert_failure $? "no HYDRA_ export is typed with send-keys"
 grep -q '^new-session .* -e HYDRA_HEAD_ID=' "$BOOTSTRAP_LOG"
 assert_success $? "tmux 3.2+ receives the environment at new-session"
-[ -x "$head_dir/instances/$instance_id/launcher" ]
-assert_success $? "instance records its launcher"
+assert_test "instance records its launcher" -x "$head_dir/instances/$instance_id/launcher"
 "$HYDRA_BIN" provenance plain | grep -q "^  launcher: $head_dir/instances/$instance_id/launcher\$"
 assert_success $? "provenance lists the launcher path"
 "$HYDRA_BIN" provenance plain | grep -q "^  worktree: $worktree\$"
@@ -183,8 +182,7 @@ assert_equal "cwd=$agent_worktree" "$(sed -n '7p' "$FAKE_AGENT_OUT")" "agent sta
 # The agent writes its record just before exec, so wait for the exec itself.
 wait_for agent:0.0 pane_runs agent:0.0 cat
 assert_equal cat "$(pane_command agent:0.0)" "the agent is the pane's foreground process"
-[ -e "$agent_dir/instances/$agent_instance/agent-exit" ]
-assert_failure $? "a running agent has no exit record"
+assert_test "a running agent has no exit record" ! -e "$agent_dir/instances/$agent_instance/agent-exit"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q fakeagent
 assert_failure $? "the agent command is not typed with send-keys"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
@@ -235,14 +233,12 @@ assert_success $? "shell-only head tears down"
 "$HYDRA_BIN" resume plain >/dev/null 2>&1
 assert_success $? "shell-only head resumes"
 resumed_instance="$(sed -n '1p' "$head_dir/current-instance")"
-[ "$resumed_instance" != "$instance_id" ]
-assert_success $? "resume creates a new instance"
+assert_test "resume creates a new instance" "$resumed_instance" != "$instance_id"
 assert_equal "HYDRA_INSTANCE_ID=$resumed_instance" "$(tmux show-environment -t plain HYDRA_INSTANCE_ID 2>/dev/null)" "resumed session environment carries the new instance id"
 assert_equal "$resumed_instance" "$(pane_value plain HYDRA_INSTANCE_ID)" "resumed shell inherits the new instance id"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
 assert_failure $? "resume types no HYDRA_ export"
-[ -x "$head_dir/instances/$resumed_instance/launcher" ]
-assert_success $? "resumed instance records its own launcher"
+assert_test "resumed instance records its own launcher" -x "$head_dir/instances/$resumed_instance/launcher"
 
 # --- typed YAML startup commands keep their order ----------------------------
 mkdir -p .hydra

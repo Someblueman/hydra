@@ -139,8 +139,7 @@ case "$(sed -n '1p' "$wait_json_file")" in
     *) assert_success 1 "instance-change wait failure uses JSON v1" ;;
 esac
 new_instance="$(sed -n '1p' "$head_dir/current-instance")"
-[ "$new_instance" != "$old_instance" ]
-assert_success $? "resume creates a new instance"
+assert_test "resume creates a new instance" "$new_instance" != "$old_instance"
 assert_equal "$new_instance" "$(sed -n '1p' "$head_dir/instances/$old_instance/superseded-by")" "old instance retains successor history"
 
 printf '{"schema_version":1,"instance_id":"%s","kind":"outcome","status":"done"}\n' "$old_instance" | \
@@ -161,8 +160,7 @@ teardown_output="$("$HYDRA_BIN" kill lifecycle-test 2>&1)"
 assert_success $? "resumed head tears down"
 assert_contains "$teardown_output" "skipped untrusted repository hook" "changed hook content invalidates trust"
 assert_equal "$hook_lines_before" "$(wc -l < "$HOOK_LOG" | tr -d ' ')" "untrusted teardown hooks do not execute"
-[ ! -f "$head_dir/transcripts/$new_instance.txt" ]
-assert_success $? "default teardown persists no transcript"
+assert_test "default teardown persists no transcript" ! -f "$head_dir/transcripts/$new_instance.txt"
 
 stable_instance="$(sed -n '1p' "$head_dir/current-instance")"
 stable_ended="$(sed -n '1p' "$head_dir/instances/$stable_instance/ended-at" 2>/dev/null || true)"

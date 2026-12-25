@@ -201,8 +201,7 @@ EOF
     write_session_launcher "$_wsl_dir/launcher" "$_wsl_dir/worktree" "feature/it's" fixture repo-name \
         "$_wsl_agent" "HYDRA_HEAD_ID=head_1" "HYDRA_BRANCH=feature/it's" "HYDRA_WORKTREE=$_wsl_dir/worktree"
     assert_success $? "write_session_launcher writes the launcher"
-    [ -x "$_wsl_dir/launcher" ]
-    assert_success $? "launcher is executable"
+    assert_test "launcher is executable" -x "$_wsl_dir/launcher"
     grep -Fqx "HYDRA_BRANCH='feature/it'\\''s'" "$_wsl_dir/launcher"
     assert_success $? "launcher quotes head values for sh"
     grep -Fqx "export HYDRA_HEAD_ID HYDRA_BRANCH HYDRA_WORKTREE" "$_wsl_dir/launcher"
@@ -246,8 +245,8 @@ EOF
     assert_equal 5 "${_wsl_record%% *}" "the exit record holds the agent's status"
     _wsl_time="${_wsl_record#* }"
     case "$_wsl_time" in ''|*[!0-9]*) _wsl_time=0 ;; esac
-    [ "$_wsl_time" -ge "$_wsl_before" ] && [ "$_wsl_time" -le "$_wsl_after" ]
-    assert_success $? "the exit record holds when the agent exited"
+    if [ "$_wsl_time" -ge "$_wsl_before" ] && [ "$_wsl_time" -le "$_wsl_after" ]; then status=0; else status=1; fi
+    assert_success "$status" "the exit record holds when the agent exited"
     assert_equal "agent-exit" "$(ls -A "$_wsl_dir/state/instances/instance_1")" "no temporary file is left beside the record"
     assert_contains "$_wsl_out" "Hydra: agent fixture exited with status 5; this pane is now a shell for head feature/rec." "a recording launcher still reports the exit in the pane"
 

@@ -121,8 +121,7 @@ slow_started="$(date +%s)"
 slow_out="$(PATH="$test_root/du-slow:$PATH" HYDRA_WORKTREE_SIZE_TIMEOUT=1 "$HYDRA_BIN" doctor 2>&1)"
 slow_elapsed=$(($(date +%s) - slow_started))
 contains "size unknown" "$slow_out" "a size measurement past its budget is unknown"
-[ "$slow_elapsed" -lt 20 ]
-assert_success $? "a stalled size measurement does not stall doctor"
+assert_test "a stalled size measurement does not stall doctor" "$slow_elapsed" -lt 20
 
 cleanup_out="$("$HYDRA_BIN" cleanup 2>&1)"
 assert_success $? "noninteractive cleanup succeeds"
@@ -137,8 +136,7 @@ done
 auto_out="$("$HYDRA_BIN" cleanup --auto 2>&1)"
 contains "Leftover worktrees were not removed" "$auto_out" "doctor --fix cleanup reports without removing"
 for _path in "$clean_path" "$dirty_path" "$user_sibling" "$user_legacy" "$user_in_root" "$live_path"; do
-    [ -d "$_path" ]
-    assert_success $? "cleanup leaves $(basename "$_path") in place"
+    assert_test "cleanup leaves $(basename "$_path") in place" -d "$_path"
 done
 
 # The rows the control centre asks the CLI for while a leftover could exist.

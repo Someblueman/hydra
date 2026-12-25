@@ -491,8 +491,7 @@ HYDRA_TUI_TIMEOUT_SECONDS=1 HYDRA_TUI_BIN="$test_root/native-hanging" \
     "$repo_root/bin/hydra" tui --capabilities --json > "$test_root/hanging-capabilities.json"
 _timeout_elapsed=$(($(date +%s) - _timeout_started))
 contains '"native":false' "$test_root/hanging-capabilities.json" "hung native qualification is reported as unavailable"
-[ "$_timeout_elapsed" -lt 4 ]
-assert_success $? "native qualification is bounded"
+assert_test "native qualification is bounded" "$_timeout_elapsed" -lt 4
 
 printf '#!/bin/sh\necho "Hydra TUI 1.9.0 protocol 2"\n' > "$test_root/native-skew"
 chmod +x "$test_root/native-skew"

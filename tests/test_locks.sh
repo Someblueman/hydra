@@ -27,8 +27,7 @@ test_try_lock() {
     try_lock "test_lock_1"
     assert_success $? "try_lock should succeed acquiring new lock"
 
-    [ -d "$HYDRA_HOME/locks/test_lock_1.lock" ]
-    assert_success $? "Lock directory should exist after try_lock"
+    assert_test "Lock directory should exist after try_lock" -d "$HYDRA_HOME/locks/test_lock_1.lock"
 
     assert_equal "$$" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/pid")" "lock records owner PID"
     assert_equal "test_lock_1" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/operation")" "lock records operation"
@@ -146,8 +145,8 @@ test_acquire_lock_keeps_owned_locks() {
     plant_lock no-host "$dead_pid" ""
     acquire_lock no-host
     assert_failure $? "acquire_lock refuses a lock without a host record"
-    [ -d "$HYDRA_HOME/locks/no-owner.lock" ] && [ -d "$HYDRA_HOME/locks/no-host.lock" ]
-    assert_success $? "locks with an incomplete owner record are kept"
+    if [ -d "$HYDRA_HOME/locks/no-owner.lock" ] && [ -d "$HYDRA_HOME/locks/no-host.lock" ]; then status=0; else status=1; fi
+    assert_success "$status" "locks with an incomplete owner record are kept"
 
     # Another live process has announced that it is breaking this lock: it
     # may be about to delete it, so this caller must not.
@@ -199,8 +198,7 @@ test_acquire_lock_records_its_holder() {
     sub_status=$?
     read -r recorded_pid own_pid < "$test_home/sub-holder.pids"
     assert_equal "$own_pid" "$recorded_pid" "in a subshell the holder is the subshell"
-    [ "$recorded_pid" != "$$" ]
-    assert_success $? "the subshell's lock does not name the top-level shell"
+    assert_test "the subshell's lock does not name the top-level shell" "$recorded_pid" != "$$"
     assert_success "$sub_status" "a subshell releases its own lock, and no other process of the command does (exit $sub_status)"
 
     # try_lock reserves a name for the whole command: a lock taken in a command

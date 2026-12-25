@@ -46,8 +46,8 @@ assert_contains "$out" "Creating worktree for branch 'hooks-test'" "spawn starte
 assert_contains "$out" "Session 'hooks-test' created successfully" "spawn completed"
 
 # Verify hooks side-effects
-[ -f "$HYDRA_HOME/pre.txt" ]; assert_success $? "pre-spawn hook executed"
-[ -f "$HYDRA_HOME/post.txt" ]; assert_success $? "post-spawn hook executed"
+assert_test "pre-spawn hook executed" -f "$HYDRA_HOME/pre.txt"
+assert_test "post-spawn hook executed" -f "$HYDRA_HOME/post.txt"
 wait_for "the startup command" test -f "$HYDRA_HOME/startup.txt"; assert_success $? "startup command executed in the session"
 
 teardown

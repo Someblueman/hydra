@@ -158,7 +158,7 @@ assert_equal "664" "$(test_file_mode "$outside/file")" "repair does not follow a
 assert_equal "664" "$(test_file_mode "$outside/dir/file")" "repair does not follow a directory link"
 assert_equal "775" "$(test_file_mode "$outside/dir")" "repair leaves a linked directory unchanged"
 assert_equal "662" "$(test_file_mode "$HYDRA_HOME/shared-pipe")" "repair leaves entries that are not files or directories"
-[ -p "$HYDRA_HOME/shared-pipe" ]; assert_success $? "the pipe is still a pipe"
+assert_test "the pipe is still a pipe" -p "$HYDRA_HOME/shared-pipe"
 
 rm -f "$HYDRA_HOME/shared-pipe" "$HYDRA_HOME/link-file" "$HYDRA_HOME/link-dir"
 assert_equal "" "$(writable "$HYDRA_HOME")" "no writable state remains after repair"

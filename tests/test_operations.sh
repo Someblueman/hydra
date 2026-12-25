@@ -48,8 +48,8 @@ broadcast_output="$("$HYDRA_BIN" broadcast --pane 0.0 'printf delivered')"
 assert_success $? "broadcast to an existing pane succeeds"
 assert_contains "$broadcast_output" 'Sent to 1 session(s)' "broadcast counts confirmed sends"
 
-test -s "$provenance_dir/task-hash" && test "$(sed -n '1p' "$provenance_dir/task-bytes")" -gt 0
-assert_success $? "spawn records task hash and byte count provenance"
+if test -s "$provenance_dir/task-hash" && test "$(sed -n '1p' "$provenance_dir/task-bytes")" -gt 0; then status=0; else status=1; fi
+assert_success "$status" "spawn records task hash and byte count provenance"
 grep -R "Secret task text" "$provenance_dir" >/dev/null 2>&1
 assert_failure $? "provenance excludes task content"
 assert_equal none "$(sed -n '1p' "$head_dir/instances/$instance_id/resolved-profile")" "instance provenance records resolved profile"
@@ -100,8 +100,8 @@ grep -q '"type":"exec.completed"' "$head_dir/events/events.jsonl"
 assert_success $? "exec records a distinct non-steering event"
 declared_after="$(sed -n '1p' "$head_dir/instances/$instance_id/declared-outcome" 2>/dev/null || true)"
 observed_after="$(sed -n '1p' "$head_dir/instances/$instance_id/observed-status" 2>/dev/null || true)"
-[ "$declared_before" = "$declared_after" ] && [ "$observed_before" = "$observed_after" ]
-assert_success $? "exec does not mutate agent lifecycle channels"
+if [ "$declared_before" = "$declared_after" ] && [ "$observed_before" = "$observed_after" ]; then status=0; else status=1; fi
+assert_success "$status" "exec does not mutate agent lifecycle channels"
 
 group_json="$("$HYDRA_BIN" exec --group release --jobs 2 --timeout 5 --json -- printf '%s' group-ok)"
 case "$group_json" in *'"branch":"operations-test"'*'"stdout":"group-ok"'*) assert_success 0 "exec selects a named group" ;; *) assert_success 1 "exec selects a named group" ;; esac
@@ -166,8 +166,8 @@ assert_contains "$drain_json" '"exit_code":124' "incomplete output records timeo
 grep -q 'descendant termination is unconfirmed' "$test_root/drain-error"
 assert_success $? "incomplete output explains retained ownership"
 incomplete_file="$(find "$HYDRA_HOME/state/v2/projects/$project_id/exec" -name output-incomplete | head -1)"
-[ -n "$incomplete_file" ] && [ -s "$(dirname "$incomplete_file")/admission-unknown.json" ] && [ ! -e "$(dirname "$incomplete_file")/admission-release.json" ]
-assert_success $? "incomplete capture retains unknown admission instead of confirming release"
+if [ -n "$incomplete_file" ] && [ -s "$(dirname "$incomplete_file")/admission-unknown.json" ] && [ ! -e "$(dirname "$incomplete_file")/admission-release.json" ]; then status=0; else status=1; fi
+assert_success "$status" "incomplete capture retains unknown admission instead of confirming release"
 # Only this fixture knows and owns the escaped child; production must not guess.
 kill "$(cat "$child_pid_file")" 2>/dev/null || true
 

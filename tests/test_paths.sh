@@ -29,8 +29,8 @@ test_normalize_path() {
     result="$(normalize_path "/tmp")"
     assert_success $? "normalize_path should succeed with existing path"
 
-    [ "$result" = "/tmp" ] || [ "$result" = "/private/tmp" ]
-    assert_success $? "normalize_path should normalize existing path"
+    if [ "$result" = "/tmp" ] || [ "$result" = "/private/tmp" ]; then status=0; else status=1; fi
+    assert_success "$status" "normalize_path should normalize existing path"
 
     result="$(normalize_path "/non/existent/path")"
     assert_success $? "normalize_path should succeed with non-existent path"

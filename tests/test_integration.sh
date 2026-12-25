@@ -84,8 +84,7 @@ test_help_command() {
     assert_contains "$output" "hydra help" "bare hydra points at the full command list"
     assert_not_contains "$output" "Environment:" "bare hydra prints the short usage, not the full reference"
     short_lines="$(printf '%s\n' "$output" | wc -l | tr -d ' ')"
-    [ "$short_lines" -le 25 ]
-    assert_success $? "short usage fits one screen ($short_lines lines)"
+    assert_test "short usage fits one screen ($short_lines lines)" "$short_lines" -le 25
     assert_contains "$("$HYDRA_BIN" help 2>&1)" "Environment:" "hydra help still prints the full reference"
 
     command_help_status=0

@@ -76,14 +76,14 @@ done
 
 # Check pane counts
 ed_panes="$(tmux list-panes -t "$target_ed" 2>/dev/null | wc -l | tr -d ' ')"
-[ "$ed_panes" -ge 2 ]; assert_success $? "editor window has 2 panes"
+assert_test "editor window has 2 panes" "$ed_panes" -ge 2
 # Determine index of yaml-server window
 srv_idx="$(tmux list-windows -t yaml-test -F '#{window_index} #{window_name}' 2>/dev/null | awk '$2=="yaml-server"{print $1; exit}')"
 [ -z "$srv_idx" ] && srv_idx=1
 target_srv="yaml-test:$srv_idx"
 
 srv_panes="$(tmux list-panes -t "$target_srv" 2>/dev/null | wc -l | tr -d ' ')"
-[ "$srv_panes" -ge 2 ]; assert_success $? "server window has >=2 panes"
+assert_test "server window has >=2 panes" "$srv_panes" -ge 2
 
 # Check window layout tag set
 val="$(tmux show-window-options -v -t "$target_ed" @hydra_layout 2>/dev/null || true)"

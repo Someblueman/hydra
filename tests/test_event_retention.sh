@@ -142,8 +142,7 @@ cp "$test_root/foreign-events" "$event_file"
 assert_failure $? "foreign current stream cannot be archived with a local identity"
 cmp "$test_root/foreign-events" "$event_file"
 assert_success $? "foreign stream remains available for reconciliation"
-[ ! -e "$HYDRA_HOME/locks/$event_lock.lock" ]
-assert_success $? "foreign stream rejection releases the event lock"
+assert_test "foreign stream rejection releases the event lock" ! -e "$HYDRA_HOME/locks/$event_lock.lock"
 restore_archive
 event_emit "$project" "$head" "$instance" lifecycle.nested hydra local '{"sequence":999}' >/dev/null
 assert_success $? "nested payload sequence is permitted"

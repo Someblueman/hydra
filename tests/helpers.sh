@@ -54,6 +54,14 @@ assert_failure() {
     fi
 }
 
+# assert_test MESSAGE EXPRESSION...: the expression is one that test accepts.
+assert_test() {
+    _at_message="$1"
+    shift
+    test "$@"
+    assert_success "$?" "$_at_message"
+}
+
 # assert_contains TEXT NEEDLE MESSAGE; the needle is a fixed string.
 assert_contains() {
     case "$1" in

@@ -136,8 +136,7 @@ assert_failure $? "version-skewed native artifact is rejected"
 assert_equal "$installed_hash" "$(file_hash "$prefix/libexec/hydra/hydra-core")" "handshake failure preserves installed core"
 
 HOME="$home" PREFIX="$prefix" sh "$repo_root/uninstall.sh" --purge >/dev/null 2>&1
-[ ! -e "$prefix/libexec/hydra" ]
-assert_success $? "uninstall removes native helper and metadata"
+assert_test "uninstall removes native helper and metadata" ! -e "$prefix/libexec/hydra"
 
 source_prefix="$test_root/source-prefix"
 source_home="$test_root/source-home"

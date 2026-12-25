@@ -41,8 +41,7 @@ assert_success $? "repository B initializes"
 
 project_a="$(sed -n '1p' "$repo_a/.git/hydra/project-id")"
 project_b="$(sed -n '1p' "$repo_b/.git/hydra/project-id")"
-[ "$project_a" != "$project_b" ]
-assert_success $? "repositories receive distinct project identities"
+assert_test "repositories receive distinct project identities" "$project_a" != "$project_b"
 
 run_hydra "$repo_a" spawn shared-branch --no-agent --prompt 'task A' >/dev/null 2>&1
 assert_success $? "repository A spawns shared branch"
@@ -53,13 +52,13 @@ head_dir_a="$(find "$hydra_home/state/v2/projects/$project_a/heads" -maxdepth 1 
 head_dir_b="$(find "$hydra_home/state/v2/projects/$project_b/heads" -maxdepth 1 -type d -name 'head_*' | sed -n '1p')"
 session_a="$(sed -n '1p' "$head_dir_a/session")"
 session_b="$(sed -n '1p' "$head_dir_b/session")"
-[ -n "$session_a" ] && [ -n "$session_b" ] && [ "$session_a" != "$session_b" ]
-assert_success $? "same branch label has distinct live session identity"
+if [ -n "$session_a" ] && [ -n "$session_b" ] && [ "$session_a" != "$session_b" ]; then status=0; else status=1; fi
+assert_success "$status" "same branch label has distinct live session identity"
 
 path_a="$(run_hydra "$repo_a" path shared-branch)"
 path_b="$(run_hydra "$repo_b" path shared-branch)"
-[ "$path_a" != "$path_b" ] && [ -d "$path_a" ] && [ -d "$path_b" ]
-assert_success $? "same branch label has distinct stored worktree paths"
+if [ "$path_a" != "$path_b" ] && [ -d "$path_a" ] && [ -d "$path_b" ]; then status=0; else status=1; fi
+assert_success "$status" "same branch label has distinct stored worktree paths"
 
 head_a="$(basename "$path_a")"
 head_b="$(basename "$path_b")"
