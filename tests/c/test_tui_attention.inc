@@ -195,6 +195,7 @@ static void test_attention_failure(const char *tui, const char *hydra, const cha
     setenv("HYDRA_ATTENTION_FIXTURE", path, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open failure attention terminal")) goto cleanup;
     result(wait_for_raw(&session), "failure attention terminal enters raw mode");
+    (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     result(wait_for_markers(&session, "Failed 1", "Check failed: plan-x", 3000), "a failed check is listed under Failed, named by its plan");
     result(wait_for_markers(&session, "step repo-check", "req-a, req-b", 1000), "the failure names its step and the requirements it decides");
@@ -275,6 +276,7 @@ static void test_inbox_decisions(const char *tui, const char *hydra, const char 
     setenv("HYDRA_TEST_CONTROL_ARGV", argv_path, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open Inbox decision terminal")) goto cleanup;
     (void)wait_for_raw(&session);
+    (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     result(wait_for_markers(&session, "Approve S-1: T-1", "Request     request-1", 3000), "the 2 tab opens Inbox on the approval and its request");
     write_input(session.master, "Y", 1U);
@@ -315,6 +317,7 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     setenv("HYDRA_TEST_RESUME_ARGV", argv_path, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open Inbox restart terminal")) goto cleanup;
     (void)wait_for_raw(&session);
+    (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     (void)wait_for_marker(&session, "Terminal stopped: feature-stale", 3000);
     for (i = 0; i < 8 && !wait_for_marker(&session, "R Restart terminal", 300); i++) { drain_output(&session); write_input(session.master, "j", 1U); }
