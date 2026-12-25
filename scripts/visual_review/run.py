@@ -36,7 +36,7 @@ import lint  # noqa: E402
 import render  # noqa: E402
 import report  # noqa: E402
 from driver import Driver  # noqa: E402
-from usability.journey import run as run_command, tree  # noqa: E402
+from usability.journey import install as install_checkout, run as run_command, tree  # noqa: E402
 
 ROOT = HERE.parent.parent
 SIZES = ((80, 24), (140, 40))
@@ -142,9 +142,7 @@ def install(output: Path) -> Path:
     prefix = output / "installed"
     if prefix.exists():
         shutil.rmtree(prefix)
-    env = {**os.environ, "PREFIX": str(prefix), "HYDRA_INSTALL_CORE": "required",
-           "HYDRA_INSTALL_TUI": "required", "HYDRA_INSTALL_FLEET": "required", "DESTDIR": ""}
-    (output / "install.log").write_text(run_command(["sh", "install.sh"], ROOT, env))
+    install_checkout(ROOT, output, prefix)
     return prefix
 
 

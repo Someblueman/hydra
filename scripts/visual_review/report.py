@@ -38,10 +38,6 @@ def load_screen(directory: Path, identifier: str) -> dict | None:
     return json.loads(path.read_text())
 
 
-def same_cells(a: dict, b: dict) -> bool:
-    return a["cells"] == b["cells"]
-
-
 def write(output: Path, manifest: dict, findings: dict, baseline: Path | None) -> None:
     renders = output / "renders"
     renders.mkdir(exist_ok=True)
@@ -136,7 +132,7 @@ def write(output: Path, manifest: dict, findings: dict, baseline: Path | None) -
                     verdict = '<div class="tag changed">no baseline capture</div>'
                     body = f"<div class=pair><div>{verdict}</div><div><div class=tag>after</div>{current}</div></div>"
                 else:
-                    same = same_cells(before, screen)
+                    same = before["cells"] == screen["cells"]
                     tag = '<div class="tag same">before (identical)</div>' if same else '<div class="tag changed">before (differs)</div>'
                     body = (f"<div class=pair><div>{tag}{render.to_html(before, no_colour)}</div>"
                             f"<div><div class=tag>after</div>{current}</div></div>")

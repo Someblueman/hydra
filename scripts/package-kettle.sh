@@ -21,21 +21,8 @@ cp "$_package_root/scripts/kettle.mk" "$_package_dest/Makefile"
 # The guide is source-relative in Hydra, but the exported copy is rooted above
 # src/kettle. Rewrite only its local pointers for the exported layout.
 sed \
-    -e 's|(kettle\.h)|(src/kettle/kettle.h)|g' \
-    -e 's|(workspace\.h)|(src/kettle/workspace.h)|g' \
-    -e 's|(style\.h)|(src/kettle/style.h)|g' \
-    -e 's|(layout\.h)|(src/kettle/layout.h)|g' \
-    -e 's|(terminal\.h)|(src/kettle/terminal.h)|g' \
-    -e 's|(input\.h)|(src/kettle/input.h)|g' \
-    -e 's|(keymap\.h)|(src/kettle/keymap.h)|g' \
-    -e 's|(components\.h)|(src/kettle/components.h)|g' \
-    -e 's|(TERMINAL\.md)|(src/kettle/TERMINAL.md)|g' \
-    -e 's|(posix\.h)|(src/kettle/posix.h)|g' \
-    -e 's|(program\.h)|(src/kettle/program.h)|g' \
-    -e 's|(testing\.h)|(src/kettle/testing.h)|g' \
-    -e 's|(pty_posix\.h)|(src/kettle/pty_posix.h)|g' \
+    -e 's|(\([A-Za-z_-]*\.[a-z]*\))|(src/kettle/\1)|g' \
     -e 's|(\.\./\.\./LICENSE)|(LICENSE)|g' \
-    -e 's|(UNICODE-LICENSE\.txt)|(src/kettle/UNICODE-LICENSE.txt)|g' \
     "$_package_root/src/kettle/STANDALONE.md" > "$_package_dest/README.md"
 cp "$_package_root"/examples/workspace*.c "$_package_root/examples/workspace_demo.h" "$_package_root/examples/kettle.c" \
     "$_package_root/examples/counter.c" "$_package_root/examples/counter_test.c" \

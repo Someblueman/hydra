@@ -19,8 +19,7 @@
       "class": "question",
       "note": "A waiting state the local route does not model; the pending request keeps the item explicit as unknown rather than a question.",
       "mutations": [{"op": "write", "path": "steps/approval/state", "text": "waiting-question\n"}],
-      "expected": [{"kind": "unknown", "step": "approval"}, {"kind": "result", "step": "produce"}],
-      "question_classified": false
+      "expected": [{"kind": "unknown", "step": "approval"}, {"kind": "result", "step": "produce"}]
     },
     {
       "id": "question-without-request",

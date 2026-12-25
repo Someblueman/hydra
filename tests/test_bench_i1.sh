@@ -8,7 +8,6 @@ if [ -z "${HYDRA_ITEM10_BUILD:-}" ]; then
 fi
 BUILD=$HYDRA_ITEM10_BUILD
 SOURCE=${HYDRA_ITEM10_SOURCE:-$ROOT}
-MANIFEST=${HYDRA_ITEM10_SOURCE_MANIFEST:-}
 if [ ! -x "$BUILD/test-tui-pty" ] || [ ! -x "$BUILD/hydra-fleet" ]; then
     echo 'SKIP item10 public/PTY gates: make test-bench-i1 builds the required native helpers'
     exit 0
@@ -16,9 +15,6 @@ fi
 OUT=${HYDRA_ITEM10_TEST_OUTPUT:-$(mktemp -d "${TMPDIR:-/tmp}/hydra-item10-check.XXXXXX")}
 mkdir -p "$OUT"
 benchmark() {
-    if [ -n "$MANIFEST" ]; then
-        set -- --source-manifest "$MANIFEST" "$@"
-    fi
     python3 "$ROOT/scripts/bench-i1.py" --source "$SOURCE" "$@"
 }
 "$BUILD/test-tui-pty" --item10-semantic-controls > "$OUT/semantic-controls.json"

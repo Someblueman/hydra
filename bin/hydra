@@ -38,12 +38,7 @@ case "$HYDRA_BIN_PATH" in
     */*) HYDRA_BIN_DIR="${HYDRA_BIN_PATH%/*}"; [ -n "$HYDRA_BIN_DIR" ] || HYDRA_BIN_DIR=/ ;;
     *) HYDRA_BIN_DIR=. ;;
 esac
-if HYDRA_BIN_DIR="$(cd "$HYDRA_BIN_DIR" 2>/dev/null && pwd)"; then
-    : # Successfully got absolute path
-else
-    # Fallback to dirname if cd fails
-    HYDRA_BIN_DIR="$(dirname "$HYDRA_BIN_PATH")"
-fi
+HYDRA_BIN_DIR="$(cd "$HYDRA_BIN_DIR" && pwd)" || exit 1
 HYDRA_BIN_PATH="$HYDRA_BIN_DIR/${HYDRA_BIN_PATH##*/}"
 
 # Library discovery: HYDRA_ROOT, source ../lib, PREFIX ../lib/hydra

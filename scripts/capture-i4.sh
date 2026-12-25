@@ -56,7 +56,6 @@ shot attention-unavailable --attention-fixture "$work/attention-broken.tsv" --vi
 shot attention-loading --view inbox
 shota review-failure --keys j --review-fixture "$f/review-failure.tsv"
 shota review-result --keys jj --review-fixture "$f/review-result.tsv"
-shota review-result-changes --keys jj --review-fixture "$f/review-result.tsv" --keys nnnnn
 shota review-references --keys jj --review-fixture "$f/review-result.tsv" --keys "]"
 shota review-reference-preview --keys jj --review-fixture "$work/review-result-log.tsv" --keys "]$enter"
 shota review-identity --keys jj --review-fixture "$f/review-result.tsv" --keys "]]"
@@ -77,9 +76,6 @@ shot inbox-land --workflow-fixture "$f/workflow-runs.tsv" --attention-fixture "$
 shot overview-run --workflow-fixture "$f/workflow-runs.tsv" --view overview
 shot overview-run-live --workflow-fixture "$f/workflow-runs-running.tsv" --view overview
 shot overview-empty-run --view overview
-shot workflows --workflow-fixture "$f/workflow-runs.tsv" --view overview
-shot work-plan --workflow-fixture "$f/workflow-runs.tsv" --view work
-shot workspace --workflow-fixture "$f/workflow-runs.tsv" --view work
 shot workspace-enter --workflow-fixture "$f/workflow-runs.tsv" --view work --keys "$tab$enter"
 shot workspace-monitor --workflow-fixture "$f/workflow-runs.tsv" --view work --keys C
 shotf statistics "$f/native-v2.tsv" --statistics-fixture "$f/statistics-v4.tsv" --view stats

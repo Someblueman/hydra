@@ -12,7 +12,7 @@ import shutil
 import time
 from pathlib import Path
 
-from usability.journey import Journey, tree
+from usability.journey import Journey, footer, tree
 
 
 def planning_prepare(j: Journey) -> None:
@@ -38,11 +38,6 @@ def planning_prepare(j: Journey) -> None:
         "--prompt-mode",
         "task-file",
     )
-
-
-def footer(screen: str) -> str:
-    rows = screen.rstrip("\n").splitlines()
-    return rows[-1] if rows else ""
 
 
 def plan_page(j: Journey, *texts: str) -> str:
@@ -71,8 +66,7 @@ def talk(j: Journey, request: str, reply: str) -> None:
     j.leave_agent()
 
 
-def planning_converse(j: Journey, task: str, agent: str = "journey-provider",
-                      objective: str = "Deliver a checked report") -> None:
+def planning_converse(j: Journey, task: str) -> None:
     """Open the control centre, start a planning conversation from the
     new-task form and converse to a published proposal, which the Plan page
     shows as ready without any key; nothing executes. Entering the control
@@ -84,7 +78,7 @@ def planning_converse(j: Journey, task: str, agent: str = "journey-provider",
     j.check(tree(j.repo) == before and j.command("git", "status", "--porcelain") == status,
             "Entering Hydra leaves the repository's files and git status unchanged")
     j.check('"branch"' not in j.cli("list", "--json"), "Entering Hydra creates no execution resources")
-    j.new_task(task, agent, objective)
+    j.new_task(task, "journey-provider", "Deliver a checked report")
     j.see("ready to discuss")
     j.attached = True
     j.keys(b"draft\r")
@@ -166,4 +160,3 @@ def planning(j: Journey) -> None:
     delivery = json.loads(j.cli("workflow", "plan", "result", states[0].parent.name))
     assert delivery["ok"], "Independent delivery verification failed"
     j.see_all("RUN RECORDED", "succeeded")
-

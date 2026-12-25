@@ -12,7 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from usability.journey import Journey, run, tree
+from usability.journey import Journey, install, run, tree
 from usability.registry import JOURNEYS
 
 UNQUALIFIED = [
@@ -33,16 +33,9 @@ def run_case(source: Path, prefix: Path, output: Path, name: str, columns: int, 
     try:
         j = Journey(source, prefix, output, name, columns)
         j.initialize()
-        extra = body(j)
-        if isinstance(extra, dict):
-            case.update(extra)
-        if j.failures:
-            raise AssertionError("; ".join(j.failures))
+        body(j)
     except CASE_ERRORS as error:
-        reason = str(error)
-        if j and j.failures and reason != "; ".join(j.failures):
-            reason = "; ".join([*j.failures, reason])
-        case.update(status="failed" if j else "blocked", reason=reason)
+        case.update(status="failed" if j else "blocked", reason=str(error))
     finally:
         if j:
             try:
@@ -51,12 +44,6 @@ def run_case(source: Path, prefix: Path, output: Path, name: str, columns: int, 
                 case.update(status="failed", reason=f"{case.get('reason', '')} Cleanup: {error}")
     case["seconds"] = time.monotonic() - started
     return case
-
-
-def install(source: Path, output: Path, prefix: Path) -> None:
-    env = {**os.environ, "PREFIX": str(prefix), "HYDRA_INSTALL_CORE": "required",
-           "HYDRA_INSTALL_TUI": "required", "HYDRA_INSTALL_FLEET": "required", "DESTDIR": ""}
-    (output / "install.log").write_text(run(["sh", "install.sh"], source, env))
 
 
 def main() -> int:

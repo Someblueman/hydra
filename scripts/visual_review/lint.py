@@ -189,8 +189,6 @@ class Lint:
                 fg, bg, attrs = s.colours(x, y)
                 if s.theme == "nocolor":
                     break
-                if attrs & 16 and s.theme == "terminal":
-                    return
                 if bg and bg == selected["bg"] and fg == selected["fg"]:
                     return
         if s.cursor["visible"] and s.cursor["x"] < s.columns - 1:

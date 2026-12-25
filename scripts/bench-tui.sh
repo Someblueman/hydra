@@ -51,14 +51,6 @@ if [ "$(locale charmap 2>/dev/null || true)" != UTF-8 ]; then
     export LC_ALL
 fi
 
-now_ms() {
-    if command -v perl >/dev/null 2>&1; then
-        perl -MTime::HiRes=time -e 'printf "%.0f\n", time * 1000'
-    else
-        printf '%s000\n' "$(date +%s)"
-    fi
-}
-
 export HYDRA_HOME="$bench_home"
 export HYDRA_TUI_BIN="$build_dir/hydra-tui"
 export HYDRA_REAL_TMUX="$real_tmux"
@@ -68,18 +60,9 @@ export PATH
 
 HYDRA_LIB_DIR="$repo_root/lib"
 export HYDRA_LIB_DIR
-# shellcheck source=../lib/output.sh
+# shellcheck source=bench-common.sh
 # shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck source=../lib/locks.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck source=../lib/identity.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck source=../lib/state_v2.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
+. "$repo_root/scripts/bench-common.sh"
 
 project_id="$(cd "$bench_repo" && hydra_ensure_project_id)"
 state_v2_init_project "$project_id" "$bench_repo"

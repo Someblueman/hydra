@@ -225,9 +225,7 @@ def measure(args: argparse.Namespace, fixture: Fixture, report: dict[str, Any]) 
                 client.visible("keys go to the agent", deadline_ns=deadline_ns)
                 await_attachment_count(fixture, index + 1, deadline_ns)
         if fixture.mode == "interactive":
-            server = fixture.command(
-                ["tmux", "-S", str(fixture.socket), "display-message", "-p", "#{pid}"]
-            ).stdout.strip()
+            server = fixture.tmux("display-message", "-p", "#{pid}").stdout.strip()
             roots[int(server)] = "tmux-server"
         terminal_clients = fixture.terminal_clients()
         if len(terminal_clients) != (args.clients if args.preview == "open" else 0):
@@ -328,7 +326,6 @@ def main() -> int:
     parser.add_argument(
         "--source", type=Path, default=Path(__file__).resolve().parent.parent
     )
-    parser.add_argument("--source-manifest", type=Path)
     parser.add_argument("--build", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--observer", type=Path)
@@ -367,7 +364,7 @@ def main() -> int:
     if args.mode == "headless" and args.preview == "open":
         parser.error("headless stdin attachment and terminal preview are unsupported")
     args.output.mkdir(parents=True)
-    hashes = identities(args.source, args.build, args.observer, args.source_manifest)
+    hashes = identities(args.source, args.build, args.observer)
     report: dict[str, Any] = {
         "schema_version": 3,
         "stage": args.stage,
@@ -388,7 +385,7 @@ def main() -> int:
         },
         "seed": 104729,
         "hashes_before": hashes,
-        "source_provenance": runtime_provenance(args.source, args.source_manifest),
+        "source_provenance": runtime_provenance(args.source),
         "clock": vars(time.get_clock_info("monotonic")),
         "load_before": os.getloadavg(),
     }
@@ -406,9 +403,7 @@ def main() -> int:
         report["error"] = repr(error)
     finally:
         report["cleanup"] = fixture.cleanup()
-        report["hashes_after"] = identities(
-            args.source, args.build, args.observer, args.source_manifest
-        )
+        report["hashes_after"] = identities(args.source, args.build, args.observer)
         report["hashes_unchanged"] = hashes == report["hashes_after"]
         report["load_after"] = os.getloadavg()
         report["measurement_phase_complete"] = (

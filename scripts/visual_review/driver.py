@@ -8,9 +8,9 @@ taken at any point is exactly what a terminal of that size would show.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
-
 import select
 import signal
 import struct
@@ -19,11 +19,6 @@ import tempfile
 import termios
 import time
 from pathlib import Path
-
-try:  # Python 3.11+ exposes fcntl constants through termios too.
-    import fcntl
-except ImportError:  # pragma: no cover - fcntl exists on every supported Unix
-    fcntl = None
 
 
 class Driver:
@@ -40,7 +35,7 @@ class Driver:
         self.columns, self.rows = columns, rows
         self.raw = bytearray()
         self.master, slave = os.openpty()
-        self._resize(slave, columns, rows)
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         self.process = subprocess.Popen(
             argv,
             cwd=cwd,
@@ -53,17 +48,6 @@ class Driver:
         )
         os.close(slave)
         self.last_read = time.monotonic()
-
-    def _resize(self, fd: int, columns: int, rows: int) -> None:
-        if fcntl is None:
-            return
-        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
-
-    def resize(self, columns: int, rows: int) -> None:
-        self.columns, self.rows = columns, rows
-        self._resize(self.master, columns, rows)
-        if self.process.poll() is None:
-            os.kill(self.process.pid, signal.SIGWINCH)
 
     def pump(self, seconds: float) -> int:
         """Read what the program wrote within the next ``seconds``."""
@@ -86,7 +70,11 @@ class Driver:
                 return got
             self.raw += chunk
             self.last_read = time.monotonic()
+            self.received()
             got += len(chunk)
+
+    def received(self) -> None:
+        """Called after each chunk of output; the demo recorder stamps it."""
 
     def send(self, data: bytes | str) -> None:
         if isinstance(data, str):

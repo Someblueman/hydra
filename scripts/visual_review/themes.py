@@ -49,10 +49,9 @@ def tones(theme: str) -> dict[str, dict]:
     def tone(fg: str, bg: str = "surface") -> dict:
         return {"fg": colour(theme, fg), "bg": colour(theme, bg)}
     return {
-        "base": tone("text"), "border": tone("border"), "title": tone("accent"),
+        "title": tone("accent"),
         "selected": tone("on_selection", "selection"), "warning": tone("warning"),
-        "strong": tone("text"), "success": tone("success"), "muted": tone("muted"),
-        "focus": tone("accent"),
+        "success": tone("success"), "muted": tone("muted"),
     }
 
 

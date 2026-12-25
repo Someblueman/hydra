@@ -15,8 +15,12 @@ import json
 import time
 
 from acceptance import vt
-from acceptance.harness import Case, case
+from acceptance.harness import Case
 from usability.journey import see_footer
+
+NAME = "u6-flicker"
+BULLETS = ("U6.a", "U6.b", "U6.c", "U6.d", "U6.e", "U6.f")
+COLUMNS = (80, 140)
 
 FRAME_GAP_NS = 5_000_000
 RECORDING_LIMIT = 2 * 1024 * 1024  # bytes retained per phase as evidence
@@ -114,7 +118,6 @@ def resize_window(j: Case, label: str, cols: int, rows: int) -> None:
     time.sleep(1.5)
 
 
-@case("u6-flicker", ("U6.a", "U6.b", "U6.c", "U6.d", "U6.e", "U6.f"), columns=(80, 140), seconds=120)
 def flicker(j: Case) -> None:
     j.cli("init", "--no-agent")
     j.cli("spawn", "alpha", "--no-agent")
