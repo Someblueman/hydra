@@ -30,7 +30,7 @@ workflow_plan_project_policy() {
     _wppp_dir="$(state_v2_project_dir "$_wppp_project")" || return 1
     _wppp_file="$_wppp_dir/plan-policy.json"
     if [ ! -f "$_wppp_file" ]; then
-        workflow_atomic_scalar "$_wppp_file" "$(workflow_plan_local_policy "")" || return 1
+        state_v2_write_scalar "$_wppp_file" "$(workflow_plan_local_policy "")" || return 1
     fi
     printf '%s\n' "$_wppp_file"
 }
@@ -45,7 +45,7 @@ workflow_plan_head_policy() {
         echo 'The project plan policy is unreadable; reset it with hydra plan policy --reset.' >&2
         return 1
     }
-    workflow_atomic_scalar "$2/policy.json" "$_wphp_policy"
+    state_v2_write_scalar "$2/policy.json" "$_wphp_policy"
 }
 
 # Usage: workflow_plan_diagnostics < envelope.json
@@ -127,7 +127,7 @@ workflow_plan_return() {
     _wpr_digest="$(_event_digest "$1/draft.json")" || return 1
     state_v2_write_text "$1/feedback" "$2
 " || return 1
-    workflow_atomic_scalar "$1/returned" "$_wpr_digest" || return 1
+    state_v2_write_scalar "$1/returned" "$_wpr_digest" || return 1
     printf 'Proposal %.12s for %s returned for changes. It cannot be validated or executed until the agent publishes a revision with hydra workflow plan propose.\n' "$_wpr_digest" "$3"
 }
 
@@ -227,7 +227,7 @@ EOF
             _wpp_revision="$(sed -n '1p' "$_wpp_dir/revision" 2>/dev/null || true)"
             case "$_wpp_revision" in ''|*[!0-9]*) _wpp_revision=0 ;; esac
             _wpp_revision=$((_wpp_revision + 1))
-            workflow_atomic_scalar "$_wpp_dir/revision" "$_wpp_revision" || exit 1
+            state_v2_write_scalar "$_wpp_dir/revision" "$_wpp_revision" || exit 1
             _wpp_saved="$_wpp_branch as revision $_wpp_revision"
             [ "$_wpp_asset_count" -eq 0 ] || _wpp_saved="$_wpp_saved with $_wpp_asset_count asset(s)"
             workflow_plan_proposal_check "$_wpp_dir" "$_wpp_tmp" "$_wpp_saved"

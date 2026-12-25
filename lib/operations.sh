@@ -255,7 +255,7 @@ provenance_capture_instance() {
         _pci_version=user-declared
     fi
     _pci_lock="state_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "$_pci_lock" "record instance provenance" "$LIFECYCLE_HEAD_ID" || return 1
+    acquire_lock "$_pci_lock" "record instance provenance" || return 1
     if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-profile" "${_pci_profile:-none}" || \
        ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/profile-executable" "${_pci_executable:-none}" || \
        ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/profile-version" "${_pci_version:-unavailable}" || \
@@ -273,7 +273,7 @@ provenance_capture_head() {
     _pch_task="$LIFECYCLE_HEAD_DIR/task"
     _pch_trust="$(project_config_hash 2>/dev/null || echo unavailable)"
     _pch_lock="state_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "$_pch_lock" "record head provenance" "$LIFECYCLE_HEAD_ID" || return 1
+    acquire_lock "$_pch_lock" "record head provenance" || return 1
     hydra_private_mkdir "$_pch_dir" || { release_lock "$_pch_lock"; return 1; }
     chmod 700 "$_pch_dir" 2>/dev/null || true
     if ! state_v2_write_scalar "$_pch_dir/hydra-version" "$HYDRA_VERSION" || \

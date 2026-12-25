@@ -423,16 +423,8 @@ cmd_capabilities() {
 
 cmd_path() {
     _cp_branch="${1:-$(git branch --show-current 2>/dev/null || true)}"
-    _cp_project="$(hydra_get_project_id)" || return 1
-    _cp_head="$(state_v2_find_head_by_branch "$_cp_project" "$_cp_branch")" || {
+    project_branch_worktree "$_cp_branch" || {
         echo "Error: no Hydra head for branch '$_cp_branch' in this project" >&2
         return 1
     }
-    _cp_dir="$(state_v2_head_dir "$_cp_project" "$_cp_head")" || return 1
-    _cp_stored="$(sed -n '1p' "$_cp_dir/worktree" 2>/dev/null || true)"
-    if [ -n "$_cp_stored" ]; then
-        printf '%s\n' "$_cp_stored"
-    else
-        project_worktree_path "$_cp_project" "$_cp_head"
-    fi
 }

@@ -275,7 +275,7 @@ event_repair_file() {
     hydra_valid_id "$_erf_project" || return 1
     hydra_valid_id "$_erf_head" || return 1
     _erf_lock="events_${_erf_project}_${_erf_head}"
-    acquire_lock "$_erf_lock" "event repair" "$_erf_head" || return 1
+    acquire_lock "$_erf_lock" "event repair" || return 1
     _event_repair_file_locked "$_erf_file"
     _erf_status=$?
     release_lock "$_erf_lock"

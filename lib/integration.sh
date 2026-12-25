@@ -60,7 +60,7 @@ integration_context_create() {
     _icc_pack="$(hydra_new_id pack "$_icc_head|context")" || return 1
     _icc_root="$PARALLEL_HEAD_DIR/context-packs"
     _icc_lock="context_${_icc_head}"
-    acquire_lock "$_icc_lock" "typed context pack" "$_icc_head" || return 1
+    acquire_lock "$_icc_lock" "typed context pack" || return 1
     hydra_private_mkdir "$_icc_root" || { release_lock "$_icc_lock"; return 1; }
     _icc_tmp="$(mktemp -d "$_icc_root/.pack.XXXXXX")" || {
         release_lock "$_icc_lock"; return 1;
@@ -207,8 +207,8 @@ integration_sync() {
     _is_worktree="$PARALLEL_WORKTREE"
     _is_integration_lock="integration_${PARALLEL_HEAD_ID}"
     _is_gate_lock="gate_${PARALLEL_HEAD_ID}_${_is_gate}"
-    acquire_lock "$_is_integration_lock" "sync operation" "$PARALLEL_HEAD_ID" || return 1
-    acquire_lock "$_is_gate_lock" "sync gate barrier" "$PARALLEL_HEAD_ID" || {
+    acquire_lock "$_is_integration_lock" "sync operation" || return 1
+    acquire_lock "$_is_gate_lock" "sync gate barrier" || {
         release_lock "$_is_integration_lock"
         return 1
     }
@@ -284,12 +284,12 @@ integration_land() {
     _il_integration_lock="integration_${PARALLEL_HEAD_ID}"
     _il_target_lock="integration_target_${LIFECYCLE_PROJECT_ID}"
     _il_gate_lock="gate_${PARALLEL_HEAD_ID}_${_il_gate}"
-    acquire_lock "$_il_integration_lock" "land source operation" "$PARALLEL_HEAD_ID" || return 1
-    acquire_lock "$_il_target_lock" "land target operation" "$PARALLEL_HEAD_ID" || {
+    acquire_lock "$_il_integration_lock" "land source operation" || return 1
+    acquire_lock "$_il_target_lock" "land target operation" || {
         release_lock "$_il_integration_lock"
         return 1
     }
-    acquire_lock "$_il_gate_lock" "land gate barrier" "$PARALLEL_HEAD_ID" || {
+    acquire_lock "$_il_gate_lock" "land gate barrier" || {
         integration_release_locks "$_il_target_lock" "$_il_integration_lock"
         return 1
     }

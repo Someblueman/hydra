@@ -12,8 +12,8 @@
 #include <unistd.h>
 
 /* Each helper writes what the shell function of the same purpose writes:
- * workflow_atomic_scalar (state_v2_write_scalar), hydra_private_mkdir,
- * hydra_private_touch, `sed -n 1p` reads and workflow_event. */
+ * state_v2_write_scalar, hydra_private_mkdir, hydra_private_touch,
+ * `sed -n 1p` reads and workflow_event. */
 
 int wdr_join(char *out, const char *dir, const char *name) { return f_path(out, F_PATH, dir, name); }
 

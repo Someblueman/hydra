@@ -47,27 +47,21 @@ state_v2_write_scalar() {
     _sv2ws_value="$2"
     case "$_sv2ws_value" in
         *'
-'*|*''*) echo "Error: scalar state values cannot contain newlines" >&2; return 1 ;;
+'*|*'
+'*) echo "Error: scalar state values cannot contain newlines" >&2; return 1 ;;
     esac
-    # mktemp_adjacent creates the temporary file private (0600).
-    _sv2ws_tmp="$(mktemp_adjacent "$_sv2ws_path")" || return 1
-    # A write that fails (full disk, quota, file size limit) leaves an empty
-    # or short temporary file; replacing the record with it would publish that
-    # as the new value and report success.
-    if ! printf '%s\n' "$_sv2ws_value" > "$_sv2ws_tmp"; then
-        rm -f "$_sv2ws_tmp"
-        return 1
-    fi
-    if ! atomic_replace "$_sv2ws_path" "$_sv2ws_tmp"; then
-        rm -f "$_sv2ws_tmp"
-        return 1
-    fi
+    state_v2_write_text "$_sv2ws_path" "$_sv2ws_value
+"
 }
 
 state_v2_write_text() {
     _sv2wt_path="$1"
     _sv2wt_value="$2"
+    # mktemp_adjacent creates the temporary file private (0600).
     _sv2wt_tmp="$(mktemp_adjacent "$_sv2wt_path")" || return 1
+    # A write that fails (full disk, quota, file size limit) leaves an empty
+    # or short temporary file; replacing the record with it would publish that
+    # as the new value and report success.
     if ! printf '%s' "$_sv2wt_value" > "$_sv2wt_tmp"; then
         rm -f "$_sv2wt_tmp"
         return 1
@@ -447,12 +441,14 @@ state_v2_backup() {
     printf '%s\n' "$_sv2b_dir"
 }
 
+# Release the locks named in a file, one per line, and remove the file.
 _state_v2_release_locks_file() {
     _sv2rl_file="$1"
     [ -f "$_sv2rl_file" ] || return 0
     while IFS= read -r _sv2rl_name; do
         [ -z "$_sv2rl_name" ] || release_lock "$_sv2rl_name"
     done < "$_sv2rl_file"
+    rm -f "$_sv2rl_file"
 }
 
 state_v2_rollback() {
@@ -470,9 +466,6 @@ state_v2_rollback() {
     # "map", a copy of the Hydra 1.x session map that no release since 2.0
     # reads, or the marker "map.absent"; neither is used.
     _sv2r_guard="$HYDRA_HOME/state"
-    if [ -z "$HYDRA_HOME" ] || [ "$_sv2r_guard" = "/state" ]; then
-        return 1
-    fi
 
     _sv2r_locks="$(mktemp)" || return 1
     if ! acquire_lock state_rollback "state rollback barrier"; then
@@ -486,13 +479,11 @@ state_v2_rollback() {
         _sv2r_project="$(basename "$_sv2r_project_dir")"
         hydra_valid_id "$_sv2r_project" || {
             _state_v2_release_locks_file "$_sv2r_locks"
-            rm -f "$_sv2r_locks"
             return 1
         }
         for _sv2r_lock in "project_${_sv2r_project}" "state_${_sv2r_project}"; do
             if ! acquire_lock "$_sv2r_lock" "state rollback barrier"; then
                 _state_v2_release_locks_file "$_sv2r_locks"
-                rm -f "$_sv2r_locks"
                 echo "Error: state rollback requires idle state writers" >&2
                 return 1
             fi
@@ -505,7 +496,6 @@ state_v2_rollback() {
             _sv2r_lock="events_${_sv2r_project}_${_sv2r_head}"
             if ! acquire_lock "$_sv2r_lock" "state rollback barrier"; then
                 _state_v2_release_locks_file "$_sv2r_locks"
-                rm -f "$_sv2r_locks"
                 echo "Error: state rollback requires idle event writers" >&2
                 return 1
             fi
@@ -515,35 +505,28 @@ state_v2_rollback() {
 
     _sv2r_stage="$(mktemp -d "$HYDRA_HOME/.state-rollback.XXXXXX")" || {
         _state_v2_release_locks_file "$_sv2r_locks"
-        rm -f "$_sv2r_locks"
         return 1
     }
-    if [ -d "$_sv2r_backup/state" ]; then
-        cp -R "$_sv2r_backup/state" "$_sv2r_stage/restored-state" || {
-            rm -rf "$_sv2r_stage"
-            _state_v2_release_locks_file "$_sv2r_locks"
-            rm -f "$_sv2r_locks"
-            return 1
-        }
-    fi
+    cp -R "$_sv2r_backup/state" "$_sv2r_stage/restored-state" || {
+        rm -rf "$_sv2r_stage"
+        _state_v2_release_locks_file "$_sv2r_locks"
+        return 1
+    }
 
     if [ -d "$_sv2r_guard" ]; then
         mv "$_sv2r_guard" "$_sv2r_stage/previous-state" || {
             rm -rf "$_sv2r_stage"
             _state_v2_release_locks_file "$_sv2r_locks"
-            rm -f "$_sv2r_locks"
             return 1
         }
     fi
-    if [ -d "$_sv2r_stage/restored-state" ] && ! mv "$_sv2r_stage/restored-state" "$_sv2r_guard"; then
+    if ! mv "$_sv2r_stage/restored-state" "$_sv2r_guard"; then
         [ ! -d "$_sv2r_stage/previous-state" ] || mv "$_sv2r_stage/previous-state" "$_sv2r_guard"
         rm -rf "$_sv2r_stage"
         _state_v2_release_locks_file "$_sv2r_locks"
-        rm -f "$_sv2r_locks"
         return 1
     fi
     rm -rf "$_sv2r_stage"
     _state_v2_release_locks_file "$_sv2r_locks"
-    rm -f "$_sv2r_locks"
     echo "Rolled back state from $_sv2r_backup"
 }

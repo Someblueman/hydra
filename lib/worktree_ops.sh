@@ -17,11 +17,6 @@ worktree_du_rows() {
     done
 }
 
-# Physical form of an existing directory, or the path unchanged.
-worktree_physical_path() {
-    (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
-}
-
 # Recorded head worktree paths, as stored and in physical form, one per line.
 worktree_recorded_head_paths() {
     for _wrhp_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
@@ -224,7 +219,7 @@ worktree_gc_stopped_rows() {
         [ -d "$_wgsr_head" ] || continue
         [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" = stopped ] || continue
         _wgsr_lock="head_$(basename "$_wgsr_head")"
-        acquire_lock "$_wgsr_lock" "stopped worktree GC" "$(basename "$_wgsr_head")" || return 1
+        acquire_lock "$_wgsr_lock" "stopped worktree GC" || return 1
         if [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" != stopped ]; then
             release_lock "$_wgsr_lock"
             continue
@@ -264,8 +259,8 @@ worktree_gc_archive_rows() {
         _wgar_head_id="$(basename "$_wgar_head")"
         _wgar_context_lock="context_${_wgar_head_id}"
         _wgar_integration_lock="integration_${_wgar_head_id}"
-        acquire_lock "$_wgar_context_lock" "context archive GC" "$_wgar_head_id" || return 1
-        acquire_lock "$_wgar_integration_lock" "integration archive GC" "$_wgar_head_id" || {
+        acquire_lock "$_wgar_context_lock" "context archive GC" || return 1
+        acquire_lock "$_wgar_integration_lock" "integration archive GC" || {
             release_lock "$_wgar_context_lock"
             return 1
         }
@@ -326,7 +321,7 @@ worktree_doctor_move() {
     _wdm_target="$_wdm_parent/$(basename "$_wdm_target")"
     [ ! -e "$_wdm_target" ] || return 1
     _wdm_lock="head_${PARALLEL_HEAD_ID}"
-    acquire_lock "$_wdm_lock" "worktree path move" "$PARALLEL_HEAD_ID" || return 1
+    acquire_lock "$_wdm_lock" "worktree path move" || return 1
     _wdm_session="$(sed -n '1p' "$PARALLEL_HEAD_DIR/session")"
     if tmux_session_exists "$_wdm_session"; then
         echo "Error: stop the tmux session before moving its worktree" >&2
@@ -378,7 +373,7 @@ worktree_doctor_repair() {
             printf 'would-repair\t%s\n' "$_wdr_path"
         else
             _wdr_lock="head_$(basename "$_wdr_head")"
-            acquire_lock "$_wdr_lock" "worktree repair" "$(basename "$_wdr_head")" || return 1
+            acquire_lock "$_wdr_lock" "worktree repair" || return 1
             git -C "$_wdr_repo" worktree repair "$_wdr_path" || {
                 release_lock "$_wdr_lock"
                 return 1

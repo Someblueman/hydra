@@ -49,8 +49,8 @@ workflow_retire_sealed() {
 
 # Usage: workflow_retire_record <run-dir> <spawn-step> <state> <detail> <event>
 workflow_retire_record() {
-    workflow_atomic_scalar "$1/retirement/$2/detail" "$4" &&
-        workflow_atomic_scalar "$1/retirement/$2/state" "$3" || return 1
+    state_v2_write_scalar "$1/retirement/$2/detail" "$4" &&
+        state_v2_write_scalar "$1/retirement/$2/state" "$3" || return 1
     workflow_event "$1" "$2" "$5" "$4" || true
 }
 

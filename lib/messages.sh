@@ -13,21 +13,13 @@
 # Usage: get_message_dir <branch>
 # Returns: Path to message directory on stdout
 get_message_dir() {
-    branch="$1"
-    if [ -z "$branch" ]; then
-        return 1
-    fi
-    _gmd_project="$(hydra_get_project_id 2>/dev/null)" || return 1
-    _gmd_head="$(state_v2_find_head_by_branch "$_gmd_project" "$branch" 2>/dev/null)" || return 1
-    _gmd_head_dir="$(state_v2_head_dir "$_gmd_project" "$_gmd_head")" || return 1
-    printf '%s/messages\n' "$_gmd_head_dir"
+    [ -n "$1" ] && _state_load_head_dir "$1" || return 1
+    printf '%s/messages\n' "$STATE_HEAD_DIR"
 }
 
 get_message_lock() {
-    _gml_branch="$1"
-    _gml_project="$(hydra_get_project_id 2>/dev/null)" || return 1
-    _gml_head="$(state_v2_find_head_by_branch "$_gml_project" "$_gml_branch" 2>/dev/null)" || return 1
-    printf 'messages_%s_%s\n' "$_gml_project" "$_gml_head"
+    _state_load_head_dir "$1" || return 1
+    printf 'messages_%s_%s\n' "$STATE_PROJECT_ID" "$STATE_V2_HEAD_ID"
 }
 
 # Ensure message directories exist for a branch
