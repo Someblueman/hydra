@@ -58,4 +58,43 @@ emit_probe 16 > src/probe.c
 printf 'src/probe.c\tprobe\t16\nsrc/probe.c\tprobe\t16\n' > baseline.tsv
 if check; then echo 'duplicate baseline was accepted' >&2; exit 1; fi
 grep -q 'Invalid complexity baseline record' check.log
-printf 'C quality gate: threshold, new/increased functions, line movement, empty/duplicate baselines, missing sources and compiler errors passed\n'
+
+# In a repository a clean analysis is reused until the source, a header it
+# includes or a flag changes; a failed one never is. The stand-in tool logs
+# each analysis it is asked for.
+git init -q
+printf 'src/probe.c\tprobe\t16\n' > baseline.tsv
+cat > counted-tidy << 'EOF'
+#!/bin/sh
+[ "${1:-}" = --version ] || echo run >> "$COUNTED_RUNS"
+exec "$COUNTED_TOOL" "$@"
+EOF
+chmod +x counted-tidy
+COUNTED_TOOL="$tool" COUNTED_RUNS="$fixture/runs"
+export COUNTED_TOOL COUNTED_RUNS
+: > runs
+analyses() {
+    sh "$root/scripts/quality-c.sh" baseline.tsv ./counted-tidy src/probe.c -- -std=c99 "$@" > check.log 2>&1 || return 1
+    grep -c . runs || true
+}
+printf '#define PROBE 1\n' > src/probe.h
+{ printf '#include "probe.h"\n'; emit_probe 16; } > src/probe.c
+[ "$(analyses)" -eq 1 ]
+[ "$(analyses)" -eq 1 ] || { echo 'an unchanged source was analysed again' >&2; exit 1; }
+grep -q '1 advisory functions' check.log
+printf '#define PROBE 2 /* NOLINT */\n' > src/probe.h
+[ "$(analyses)" -eq 2 ] || { echo 'a changed header did not repeat the analysis' >&2; exit 1; }
+[ "$(analyses -DOTHER)" -eq 3 ] || { echo 'a changed flag did not repeat the analysis' >&2; exit 1; }
+# A header only the analyser's compiler includes counts as well.
+printf 'int probe_other;\n' > src/other.h
+{ printf '#include "probe.h"\n#ifdef __clang__\n#include "other.h"\n#endif\n'; emit_probe 16; } > src/probe.c
+[ "$(analyses)" -eq 4 ]
+printf 'long probe_other;\n' > src/other.h
+[ "$(analyses)" -eq 5 ] || { echo 'a changed clang-only header did not repeat the analysis' >&2; exit 1; }
+{ printf '#include "probe.h"\n'; emit_probe 17; } > src/probe.c
+if analyses > /dev/null || analyses > /dev/null; then echo 'a kept analysis hid increased complexity' >&2; exit 1; fi
+printf 'malformed C\n' > src/probe.c
+: > runs
+if analyses > /dev/null || analyses > /dev/null; then echo 'compiler failure was accepted' >&2; exit 1; fi
+[ "$(grep -c . runs)" -eq 2 ] || { echo 'a failed analysis was kept' >&2; exit 1; }
+printf 'C quality gate: threshold, new/increased functions, line movement, empty/duplicate baselines, missing sources, compiler errors and reuse of unchanged analyses passed\n'
