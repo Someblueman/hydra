@@ -212,7 +212,6 @@ src/tui/remote.c	retarget_after_accept	21
 src/tui/remote_text.c	host_state_text	18
 src/tui/remote_text.c	remote_observation_text	18
 src/tui/review.c	render_lead	31
-src/tui/selection.c	move_selection	19
 src/tui/statistics_cohorts.c	statistics_remote_text	16
 src/tui/statistics_model.c	statistics_runs_visible	34
 src/tui/terminals.c	native_terminal_attach	21

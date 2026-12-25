@@ -787,7 +787,7 @@ the action that does its job now, as in `line 12: statistics.page was removed;
 use statistics.page-previous and statistics.page-next (and 3 more removed
 actions; --print-keys lists the current ones)`; the file's other lines apply.
 The old screen letters (`view.workspace`, `view.attention`, `view.hosts`,
-`view.stats`) are current names. Native mutations execute
+`view.stats`) are gone too. Native mutations execute
 the public shell CLI with explicit argv and never write Hydra state directly. Native
 attention consumes `hydra tui --attention-data` (internal), which merges `workflow
 attention-data` with `fleet attention-data` (when remote aliases are registered)
