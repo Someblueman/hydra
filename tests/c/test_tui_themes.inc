@@ -75,8 +75,8 @@ static void test_themes(const char *tui, const char *hydra, const char *fake_bin
     /* The first cell is painted from a reset; after it only the difference
      * from the rendition in effect is written, here both colours of a
      * selection. */
-    result(wait_for_markers(&session, "\033[?1049h\033[H\033[2J", "\033[1;1H\033[0;38;5;252;48;5;234m", 2000) &&
-           wait_for_marker(&session, "\033[38;5;16;48;5;117m", 2000),
+    result(wait_for_marker_capture(&session, "\033[38;5;16;48;5;117m", 2000, output, &used) &&
+           strstr(output, "\033[?1049h\033[H\033[2J") && strstr(output, "\033[1;1H\033[0;38;5;252;48;5;234m"),
            "dark startup paints background and contrasting emphasis");
     (void)wait_for_model(&session);
     result(theme_switch(&session, "\033[0;38;5;16;48;5;255m", "Theme: light"),
@@ -102,6 +102,7 @@ static void test_themes(const char *tui, const char *hydra, const char *fake_bin
     mouse_input(&session, "k");
     result(wait_for_selected(&session, "feature-live", 1000), "NO_COLOR retains the selection bar with a configured theme");
     drain_output(&session);
+    output[0] = '\0'; used = 0U;
     mouse_input(&session, "t");
     result(wait_for_marker_capture(&session, "Theme: light (NO_COLOR)", 1000, output, &used), "NO_COLOR remains authoritative when cycling themes");
     result(!strstr(output, "38;5;") && !strstr(output, "48;5;"),

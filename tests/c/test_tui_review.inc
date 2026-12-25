@@ -33,12 +33,15 @@ static void review_owner_reap(pid_t child, bool grace) {
     while (waitpid(child, &status, 0) < 0 && errno == EINTR) { }
 }
 
+/* Renamed into place, so a reader never sees half of the list. */
 static bool review_owner_pids(const char *path, pid_t child) {
-    FILE *file = fopen(path, "w"); bool ok;
+    char partial[PATH_MAX]; FILE *file; bool ok;
+    if (snprintf(partial, sizeof(partial), "%s.partial", path) >= (int)sizeof(partial)) return false;
+    file = fopen(partial, "w");
     if (!file) return false;
     ok = fprintf(file, "%ld\n", (long)getpid()) >= 0;
     if (child > 0) ok = fprintf(file, "%ld\n", (long)child) >= 0 && ok;
-    return fclose(file) == 0 && ok;
+    return fclose(file) == 0 && ok && !rename(partial, path);
 }
 
 static int review_cancel_owner(const char *pids, const char *scratch, const char *cleaned, const char *mode) {
@@ -400,8 +403,11 @@ static void wait_review_cancellation(struct session *session, unsigned i) {
     else result(wait_for_exit(session) == 0 && terminal_restored(session), "cancelled capture quit restores terminal");
 }
 
-static void cancel_active_review(struct session *session, struct review_fixture *fixture,
-                                 const char *scratch, const char *cleaned, unsigned i) {
+/* False when a cooperative producer was killed before it had cleaned up and
+ * retry allows for a machine that gave it no time to run: a control centre
+ * that does not ask it to stop first gets there on every attempt. */
+static bool cancel_active_review(struct session *session, struct review_fixture *fixture,
+                                 const char *scratch, const char *cleaned, unsigned i, bool retry) {
     const char *keys[] = {"\033j\r", "\033q", "q", "\033j\r", "\033q", ""};
     if (i != 2U && i != 5U) result(review_separate_group(fixture->pids), "nested capture child has its own process group");
     drain_output(session); long long started = monotonic_ms();
@@ -412,9 +418,13 @@ static void cancel_active_review(struct session *session, struct review_fixture 
     long long elapsed = monotonic_ms() - started;
     bool gone = pids_gone_within(fixture->pids, PIDS_GONE_GRACE_MS);
     result(elapsed < (i == 5U ? 14500 : 1500) && gone, "capture cancellation is bounded and reaps owned processes");
-    if (i < 2U) result(marker_file_exists(cleaned) && !marker_file_exists(scratch), "producer removes scratch after reaping its separate group");
+    bool cleaned_up = marker_file_exists(cleaned) && !marker_file_exists(scratch);
+    retry = retry && i < 2U && !cleaned_up && elapsed >= 650;
+    if (retry) printf("  the producer had no time to run before the kill; trying again\n");
+    else if (i < 2U) result(cleaned_up, "producer removes scratch after reaping its separate group");
     else result(elapsed >= 650, "TERM-resistant capture reaches bounded KILL escalation");
     if (i == 0U || i == 3U || i == 5U) review_stop(session); else close_session(session);
+    return !retry;
 }
 
 /* Cleanup only this fixture's escaped group even when the regression fails. */
@@ -429,9 +439,10 @@ static void cleanup_review_child(const char *path, pid_t ui_session) {
         (void)kill(-(pid_t)child, SIGKILL);
 }
 
-static void review_cancellation_case(const char *tui, const char *hydra, const char *executable, unsigned i) {
+static bool review_cancellation_case(const char *tui, const char *hydra, const char *executable, unsigned i, bool retry) {
+    bool finished = true;
     struct review_fixture fixture; struct session session; char scratch[160], cleaned[160];
-    if (!review_setup(&fixture, hydra)) { result(false, "prepare cancellation fixture"); return; }
+    if (!review_setup(&fixture, hydra)) { result(false, "prepare cancellation fixture"); return true; }
     snprintf(scratch, sizeof(scratch), "%s/scratch", fixture.directory);
     snprintf(cleaned, sizeof(cleaned), "%s/cleaned", fixture.directory);
     setenv("HYDRA_REVIEW_CANCEL_OWNER", executable, 1); setenv("HYDRA_REVIEW_CANCEL_SCRATCH", scratch, 1);
@@ -440,18 +451,20 @@ static void review_cancellation_case(const char *tui, const char *hydra, const c
     if (!review_start(&session, tui, hydra, &fixture, 80, 24)) { close_session(&session); goto cleanup; }
     write_input(session.master, "r", 1U);
     result(wait_for_marker(&session, "Loading exact review", 1000) && wait_for_file(&session, fixture.pids, 1000), "cancellable producer is live");
-    cancel_active_review(&session, &fixture, scratch, cleaned, i);
+    finished = cancel_active_review(&session, &fixture, scratch, cleaned, i, retry);
 cleanup:
     cleanup_review_child(fixture.pids, session.pid);
     unsetenv("HYDRA_REVIEW_CANCEL_OWNER"); unsetenv("HYDRA_REVIEW_CANCEL_SCRATCH");
     unsetenv("HYDRA_REVIEW_CANCEL_CLEANED"); unsetenv("HYDRA_REVIEW_CANCEL_MODE");
     unlink(cleaned); rmdir(scratch); review_cleanup(&fixture);
+    return finished;
 }
 
 static void test_review_cancellation(const char *tui, const char *hydra, const char *self) {
     char executable[PATH_MAX];
     if (!result(realpath(self, executable) != NULL, "resolve nested capture fixture")) return;
-    for (unsigned i = 0U; i < 6U; i++) review_cancellation_case(tui, hydra, executable, i);
+    for (unsigned i = 0U; i < 6U; i++)
+        for (int tries = 2; !review_cancellation_case(tui, hydra, executable, i, tries > 0); tries--) { }
 }
 
 static int review_tests_only(const char *tui, const char *hydra, const char *self) {

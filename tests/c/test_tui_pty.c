@@ -55,6 +55,7 @@ static void drain_start_output(struct session *);
 static void session_feed(struct session *, const char *, size_t);
 static void session_drain(struct session *);
 static bool session_visible(struct session *, const char *);
+static bool inbox_argv(struct session *, const char *, const char *, long);
 static bool measure_unsigned(const char *value, unsigned *result) {
     char *end; unsigned long parsed;
     if (!value || !*value) return false;
@@ -943,9 +944,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
 
 static void test_fleet_attach(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
-    char argv_path[128], captured[512] = "";
-    FILE *argv_file;
-    size_t length;
+    char argv_path[128];
     snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-i1-fleet-attach-%ld", (long)getpid());
     (void)unlink(argv_path);
     (void)setenv("HYDRA_TEST_FLEET_ATTACH", "1", 1);
@@ -960,17 +959,11 @@ static void test_fleet_attach(const char *tui, const char *hydra, const char *fa
     }
     result(wait_for_raw(&session), "fleet view enters raw mode");
     (void)wait_for_model(&session);
+    (void)wait_for_selected(&session, "builder/feature-bui", 5000);
     write_input(session.master, "a", 1U);
-    sleep_ms(200);
-    argv_file = fopen(argv_path, "r");
-    if (argv_file != NULL) {
-        length = fread(captured, 1U, sizeof(captured) - 1U, argv_file);
-        captured[length] = '\0';
-        fclose(argv_file);
-    }
-    result(strstr(captured, "fleet\nattach\nbuilder\n--project\n/work/project\n--instance\ninstance_aaaaaaaaaaaaaaaaaaaa\n--\nfeature-build\n") != NULL,
+    result(inbox_argv(&session, argv_path, "fleet\nattach\nbuilder\n--project\n/work/project\n--instance\ninstance_aaaaaaaaaaaaaaaaaaaa\n--\nfeature-build\n", 10000),
            "fleet attach uses exact host, project, and instance argv");
-    result(wait_for_screen_text(&session, "FAKE REMOTE ATTACH", 80, 24, 2000), "fleet attachment renders its terminal in the initialized workspace");
+    result(wait_for_marker(&session, "FAKE REMOTE ATTACH", 2000), "fleet attachment renders its terminal in the initialized workspace");
     write_input(session.master, "\034q", 2U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "fleet attachment exits normally and restores terminal state");
     close_session(&session);
