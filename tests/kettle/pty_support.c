@@ -229,6 +229,13 @@ bool kt_match(struct kt_session *s, const char *pattern, char groups[][256], siz
     regfree(&r);
     return status == 0;
 }
+bool kt_unmet(struct kt_session *s, bool met, double deadline, const char *file, int line,
+              const char *message) {
+    if (met) return false;
+    if (kt_now() >= deadline) kt_fail(file, line, message);
+    kt_pump(s, .05);
+    return true;
+}
 void kt_until_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count,
                     double timeout) {
     double end = wait_end(timeout);
