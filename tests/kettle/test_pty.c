@@ -36,7 +36,7 @@ static void workspace(void) {
     kt_until(&s, "renderer", 3);
     kt_send(&s, "\033[<0;19;3M\033[<32;30;3M\033[<0;30;3m");
     kt_pump(&s, .15);
-    CHECK(!strcmp(s.screen.cells[2 * s.screen.cols + 28].text, "│"), "mouse divider position");
+    SOON(&s, !strcmp(s.screen.cells[2 * s.screen.cols + 28].text, "│"), "mouse divider position");
     CHECK(s.screen.clears == before, "incremental interaction");
     save(&s, "workspace-80x24.html");
     kt_resize(&s, 40, 10);

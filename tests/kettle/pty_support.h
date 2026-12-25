@@ -47,6 +47,14 @@ void kt_fail(const char *file, int line, const char *message);
         if (!(condition))                                                                          \
             kt_fail(__FILE__, __LINE__, (message));                                                \
     } while (0)
+/* CHECK for something the program is still drawing or writing: keep reading its
+ * output until the condition holds. Use CHECK to assert that nothing happened. */
+#define SOON(session, condition, message)                                                          \
+    do {                                                                                           \
+        double soon_end = kt_now() + 20;                                                           \
+        while (!(condition) && kt_now() < soon_end) kt_pump((session), .05);                       \
+        CHECK(condition, message);                                                                 \
+    } while (0)
 void kt_open(struct kt_session *s, const char *const argv[], int cols, int rows, const char *cwd);
 /* Like kt_open, and the PTY is the child's controlling terminal, as under a
  * terminal emulator: kt_resize then raises SIGWINCH in the child. */

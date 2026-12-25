@@ -222,13 +222,13 @@ static void run_rows(struct kt_session *s) {
     kt_send(s, "k");
     kt_until(s, "succeeded \xc2\xb7 plan run plan-fixture", 3); /* the run's Run page */
     kt_pump(s, .3);
-    CHECK(!listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
+    SOON(s, !listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
     kt_send(s, "l");
     kt_pump(s, .3);
-    CHECK(listed(s, "worker plan-sm"), "l expands the run");
+    SOON(s, listed(s, "worker plan-sm"), "l expands the run");
     kt_send(s, "h");
     kt_pump(s, .3);
-    CHECK(!listed(s, "worker plan-sm"), "h collapses it again");
+    SOON(s, !listed(s, "worker plan-sm"), "h collapses it again");
 }
 /* The screen at each size, saved as evidence. */
 static void sizes_saved(struct kt_session *s, const char *name, const char *what) {

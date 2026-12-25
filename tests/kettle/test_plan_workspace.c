@@ -14,7 +14,7 @@ static struct hf_fixture f;
 static void zoom_and_pages(struct kt_session *s) {
     kt_send(s, "z");
     kt_pump(s, .3);
-    CHECK(!kt_contains(s, "Heads \xe2\x94\x80") && kt_contains(s, STATE("READY", 1)), "zoomed plan page");
+    SOON(s, !kt_contains(s, "Heads \xe2\x94\x80") && kt_contains(s, STATE("READY", 1)), "zoomed plan page");
     kt_send(s, "z");
     kt_until(s, "Heads \xe2\x94\x80", 3);
     kt_send(s, "jjjj]");

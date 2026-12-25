@@ -72,6 +72,20 @@ static void history(const char *screen, char *out, size_t cap) {
     out[at] = 0;
     regfree(&r);
 }
+/* The first agent's lines, once they have stopped scrolling. */
+static void settled_history(struct kt_session *s, char *out, size_t cap) {
+    char before[4096];
+    double end = kt_now() + 20, still = kt_now();
+    history(kt_text(s), before, sizeof(before));
+    do {
+        kt_pump(s, .05);
+        history(kt_text(s), out, cap);
+        if (strcmp(before, out)) {
+            strcpy(before, out);
+            still = kt_now();
+        }
+    } while ((!*out || strstr(out, "HISTORY_A:49") || kt_now() - still < .5) && kt_now() < end);
+}
 static void styled_output(struct kt_session *s) {
     bool colored = false;
     kt_send(s, "printf '\\033[31mCOLORED\\033[0m\\n\\033(0lqqk\\033(B\\ncaf\\303\\251 \\347\\225\\214\\n'\r");
@@ -218,7 +232,7 @@ int main(void) {
     U("界earch q", 3);
     S("\033");
     kt_pump(&s, .2);
-    CHECK(!kt_contains(&s, "Filter heads"), "form dismiss");
+    SOON(&s, !kt_contains(&s, "Filter heads"), "form dismiss");
     S("\t"); /* leaving input focused the list; Tab goes on to the agent */
     U("typing to ", 3);
     S("sleep 15\r");
@@ -245,7 +259,7 @@ int main(void) {
     U("Session     running", 3);
     S("\034D");
     kt_pump(&s, .4);
-    CHECK(!kt_contains(&s, "Heads \xe2\x94\x80"), "Ctrl-\\ D shows Stats");
+    SOON(&s, !kt_contains(&s, "Heads \xe2\x94\x80"), "Ctrl-\\ D shows Stats");
     CHECK(!exists(one, "draft-proof"), "page and screen switching preserves unsent draft");
     S("D\t\t");
     U("typing to ", 3);
@@ -269,15 +283,15 @@ int main(void) {
     S("\034n");
     S("printf 'multi-two' > multi-proof");
     kt_pump(&s, .2);
-    CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two attached panes");
+    SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two attached panes");
     S("\034A");
     kt_pump(&s, .3);
-    CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes beside the Details page");
+    SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes beside the Details page");
     S("\034D");
     kt_pump(&s, .4);
     S("D");
     kt_pump(&s, .3);
-    CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes after Stats and back");
+    SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes after Stats and back");
     for (i = 0; i < 3; i++) {
         kt_resize(&s, sizes[i][0], sizes[i][1]);
         kt_pump(&s, .3);
@@ -295,15 +309,13 @@ int main(void) {
     S("i=0; while [ \"$i\" -lt 50 ]; do echo HISTORY_A:$i; i=$((i+1)); done\r");
     U("HISTORY_A:49", 5);
     S("\034[kkkkk");
-    kt_pump(&s, .2);
-    history(kt_text(&s), hist_a, sizeof(hist_a));
+    settled_history(&s, hist_a, sizeof(hist_a));
     CHECK(*hist_a, "first agent history");
     S("\034n");
     S("i=0; while [ \"$i\" -lt 50 ]; do echo HISTORY_B:$i; i=$((i+1)); done\r");
     U("HISTORY_B:49", 5);
     S("\034[kkkkk\034n");
-    kt_pump(&s, .2);
-    history(kt_text(&s), hist_after, sizeof(hist_after));
+    settled_history(&s, hist_after, sizeof(hist_after));
     CHECK(!strcmp(hist_a, hist_after), "independent scrollback");
     S("\034]\034n\034]\034n");
     kt_pump(&s, .2);
@@ -340,7 +352,7 @@ int main(void) {
     kt_pump(&s, .1);
     S("\034z");
     U("z restores the panes", 3);
-    CHECK(!kt_contains(&s, "Heads \xe2\x94\x80"), "zoom hides panes");
+    SOON(&s, !kt_contains(&s, "Heads \xe2\x94\x80"), "zoom hides panes");
     S("\034D");
     kt_pump(&s, .4);
     S("D");

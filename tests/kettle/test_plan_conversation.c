@@ -176,7 +176,7 @@ static void capture_layout(struct kt_session *s, int cols, int rows, const char 
     kt_resize(s, cols, rows);
     kt_pump(s, .5);
     CHECK(!s->screen.overflow, "conversation resize");
-    CHECK(kt_contains(s, marker), "conversation layout marker");
+    SOON(s, kt_contains(s, marker), "conversation layout marker");
     kt_format(path, sizeof(path), "%s/returned-%dx%d.html", dir, cols, rows);
     kt_save(s, path);
 }

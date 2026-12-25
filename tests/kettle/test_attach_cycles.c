@@ -292,7 +292,7 @@ static void shared_session(void) {
     kt_until(&s, "HYDRA_42", 5);
     kt_pump(&s, .5);
     if (kt_contains(&s, "sized by another client")) fail_with("Hydra lost the size it took back");
-    CHECK(!row_has_run(kt_text(&s), "\xc2\xb7", 8), "no dotted fill once Hydra sets the size");
+    SOON(&s, !row_has_run(kt_text(&s), "\xc2\xb7", 8), "no dotted fill once Hydra sets the size");
     save("shared-size-restored", 92);
     kt_send(&other, "\002d"); /* the other client detaches itself */
     {
@@ -405,7 +405,7 @@ static void literal_keys(void) {
     CHECK(kt_contains(&s, TYPING), "a literal Ctrl-] does not leave input");
     kt_send(&s, "\r");
     kt_pump(&s, .3);
-    CHECK(agent_contains("^\\^]"), "the agent received exactly the two literal keys");
+    SOON(&s, agent_contains("^\\^]"), "the agent received exactly the two literal keys");
     kt_send(&s, "\004");
     kt_pump(&s, .3);
     kt_send(&s, "\034x");

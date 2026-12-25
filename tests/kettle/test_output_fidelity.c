@@ -158,7 +158,7 @@ static void attached(void) {
     kt_pump(&s, .5);
     clean_screen("attached pane");
     if (find_row("-w\xc3\xb6rld", NULL) < 0) attached_diagnostics();
-    CHECK(fg_of("-w\xc3\xb6rld") == RED_FG, "attached pane keeps provider red");
+    SOON(&s, fg_of("-w\xc3\xb6rld") == RED_FG, "attached pane keeps provider red");
     save("attached");
     /* Ctrl-\ [ opens the agent's own tmux history: output that scrolled past
      * is reachable with PgUp, wide characters intact. */

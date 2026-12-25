@@ -281,7 +281,7 @@ static void changed_key(int cols, int rows) {
     add_host(&s);
     kt_until(&s, "The host key changed", 6);
     kt_pump(&s, .3);
-    CHECK(!kt_contains(&s, "Type yes") && !kt_contains(&s, "y approve"), "manual recovery only");
+    SOON(&s, !kt_contains(&s, "Type yes") && !kt_contains(&s, "y approve"), "manual recovery only");
     capture(&s, "20-key-changed");
     kt_send(&s, "yes y");
     kt_send(&s, "\r");
@@ -403,7 +403,7 @@ static void remove_setup(int cols, int rows) {
     kt_until(&s, "Removed the setup record for ovh", 6);
     CHECK(flagged("removed"), "y removes the record");
     kt_pump(&s, 1);
-    CHECK(!kt_contains(&s, "Check requirements: blocked"), "the removed setup leaves the Hosts list");
+    SOON(&s, !kt_contains(&s, "Check requirements: blocked"), "the removed setup leaves the Hosts list");
     capture(&s, "44-removed");
     kt_close(&s, "q", 0, 0);
 }

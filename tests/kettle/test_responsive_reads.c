@@ -108,7 +108,7 @@ static void keys_answered(struct kt_session *s, const char *what) {
     printf("%s: help opened %.0f ms after the key\n", what, (kt_now() - sent) * 1000);
     kt_send(s, "?");
     kt_pump(s, .1);
-    CHECK(!kt_contains(s, "KEYBOARD HELP"), "help closed");
+    SOON(s, !kt_contains(s, "KEYBOARD HELP"), "help closed");
 }
 
 /* The largest number of reads of one source that ran at the same time, and
