@@ -124,6 +124,20 @@ assert_success "$status" "an unchanged dirty worktree can be approved"
 printf 'other\n' > "$work/untracked"
 hydra gate approve dirty --name check --by tester
 assert_failure "$status" "nor after an untracked file changed"
+git init -q "$base/library"
+printf 'one\n' > "$base/library/code"
+git -C "$base/library" add code
+git -C "$base/library" -c user.name=t -c user.email=t@example.invalid commit -q -m library
+git -C "$work" -c protocol.file.allow=always submodule --quiet add "$base/library" library
+hydra gate run dirty --name check -- true
+hydra gate approve dirty --name check --by tester
+assert_success "$status" "a worktree with an unchanged submodule can be approved"
+printf 'two\n' > "$work/library/code"
+hydra gate approve dirty --name check --by tester
+assert_failure "$status" "nor after a file in a submodule changed"
+git -C "$work" submodule --quiet deinit -f library
+git -C "$work" rm -q -f --cached library .gitmodules
+rm -rf "$work/library" "$work/.gitmodules"
 hydra gate run dirty --name lines -- sh -c "touch '$base/ran'
 true"
 assert_failure "$status" "a gate argument with a newline is refused"

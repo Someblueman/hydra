@@ -24,7 +24,7 @@ struct wa_run {
     char           *workflow, *planning, *created;
     bool            succeeded, live;
 };
-struct wa_entry { char id[96]; time_t changed; };
+struct wa_entry { char id[96]; time_t changed; bool live; };
 struct wa {
     json_object    *items;
     const char     *project;
@@ -609,6 +609,12 @@ same_text(const char *a, const char *b)
 {
     return (!a && !b) || (a && b && !strcmp(a, b));
 }
+/* A run that still goes or waits: whatever has not reached a final state. */
+static bool
+state_live(const char *state)
+{
+    return state && strcmp(state, "succeeded") && strcmp(state, "failed") && strcmp(state, "cancelled");
+}
 static void
 index_run(struct wa *w, const char *run, const char *rd)
 {
@@ -623,7 +629,7 @@ index_run(struct wa *w, const char *run, const char *rd)
     r->created = created_at(rd);
     state = scalar_at(rd, "state");
     r->succeeded = state && !strcmp(state, "succeeded");
-    r->live = state && !r->succeeded && strcmp(state, "failed") && strcmp(state, "cancelled");
+    r->live = state_live(state);
     free(state);
 }
 static void
@@ -833,18 +839,20 @@ attention_open(struct wa *w, const char *project, char runs[F_PATH], DIR **dir)
         return f_error("workflow attention", "not_initialized", "workflow run storage is unavailable");
     return NULL;
 }
-/* The run directories in runs, the last changed first. */
+/* The run directories in runs, live ones first, then the last changed: the
+ * bound on the index leaves out old finished runs. */
 static int
 later_change(const void *left, const void *right)
 {
     const struct wa_entry *a = left, *b = right;
+    if (a->live != b->live) return a->live ? -1 : 1;
     if (a->changed != b->changed) return a->changed < b->changed ? 1 : -1;
     return strcmp(a->id, b->id);
 }
 static struct wa_entry *
 attention_entries(const char *runs, DIR *dir, size_t *count)
 {
-    char p[F_PATH]; struct dirent *e; struct stat st;
+    char p[F_PATH], *state; struct dirent *e; struct stat st;
     struct wa_entry *entries = NULL; size_t capacity = 0;
     while ((e = readdir(dir))) {
         if (!id(e->d_name, "run_") || strlen(e->d_name) >= sizeof(entries->id) ||
@@ -855,6 +863,9 @@ attention_entries(const char *runs, DIR *dir, size_t *count)
             entries = grown;
         }
         (void)f_copy(entries[*count].id, sizeof(entries->id), e->d_name);
+        state = scalar_at(p, "state");
+        entries[*count].live = state_live(state);
+        free(state);
         entries[(*count)++].changed = st.st_mtime;
     }
     if (*count) qsort(entries, *count, sizeof(*entries), later_change);

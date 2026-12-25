@@ -159,7 +159,8 @@ parallel_changed_files() {
 # Identify the content of a worktree: the tree a commit of all its tracked
 # and untracked, not ignored files would have. Works on a private index and
 # object store, so the repository is only read. The index keeps its time, by
-# which git knows entries that may have changed since.
+# which git knows entries that may have changed since. A tree names only the
+# commit of a submodule, so the content of each checked out one is added.
 # Usage: parallel_worktree_hash <worktree>
 parallel_worktree_hash() (
     cd "$1" || exit 1
@@ -171,7 +172,19 @@ parallel_worktree_hash() (
     [ ! -f "$_pwh_index" ] || cp -p "$_pwh_index" "$_pwh_tmp/index" || exit 1
     export GIT_INDEX_FILE="$_pwh_tmp/index" GIT_OBJECT_DIRECTORY="$_pwh_tmp/objects" \
         GIT_ALTERNATE_OBJECT_DIRECTORIES="$_pwh_objects"
-    git add -A >/dev/null 2>&1 && git write-tree
+    git add -A >/dev/null 2>&1 && _pwh_tree="$(git write-tree)" && \
+        git -c core.quotePath=false ls-files -s > "$_pwh_tmp/files" || exit 1
+    unset GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+    sed -n 's/^160000 [^	]*	//p' "$_pwh_tmp/files" > "$_pwh_tmp/submodules" || exit 1
+    printf '%s\n' "$_pwh_tree" > "$_pwh_tmp/hashes"
+    while IFS= read -r _pwh_path; do
+        # Git quotes a name with a control character, a quote or a backslash.
+        case "$_pwh_path" in \"*) exit 1 ;; esac
+        [ -e "$_pwh_path/.git" ] || continue
+        parallel_worktree_hash "./$_pwh_path" >> "$_pwh_tmp/hashes" || exit 1
+    done < "$_pwh_tmp/submodules"
+    if [ "$(wc -l < "$_pwh_tmp/hashes")" -eq 1 ]; then printf '%s\n' "$_pwh_tree"
+    else git hash-object --stdin < "$_pwh_tmp/hashes"; fi
 )
 
 parallel_scope_access() {
