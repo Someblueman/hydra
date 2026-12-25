@@ -34,6 +34,20 @@ bool task_owner_active(const char *directory) {
     else (void)flock(fd, LOCK_UN);
     close(fd); return active;
 }
+static bool in_progress(json_object *state) {
+    const char *name = f_string(state, "state"), *sealed = f_string(state, "result_state");
+    return (name && (!strcmp(name, "starting") || !strcmp(name, "running"))) || (sealed && !strcmp(sealed, "sealing"));
+}
+json_object *task_read_state(const char *directory, bool *abandoned) {
+    json_object *state = task_read_record(directory, "state.json");
+    *abandoned = in_progress(state) && !task_owner_active(directory);
+    if (!*abandoned) return state;
+    /* The owner writes its last state before it releases the lock, so what is
+     * recorded now is final unless a new owner has started. */
+    json_object_put(state); state = task_read_record(directory, "state.json");
+    *abandoned = in_progress(state) && !task_owner_active(directory);
+    return state;
+}
 static int detach(const char *directory, json_object *package, json_object *state, int owner, bool resume) {
     pid_t child = fork(); int status;
     if (child < 0) return -1;

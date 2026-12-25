@@ -3,8 +3,12 @@
 #include "fleet/support/process.h"
 #include "fleet/task/task.h"
 #include <assert.h>
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 const char *f_home, *f_hydra;
@@ -65,9 +69,55 @@ static void exact_source(const char *dir) {
     inspected = task_inspect(package); assert(!json_object_get_boolean(f_field(inspected, "ok"))); json_object_put(inspected);
     json_object_put(response); json_object_put(spec);
 }
+static void record(const char *directory, const char *text) {
+    json_object *state = f_parse(text);
+    assert(state && !task_write_json(directory, "state.json", state, true)); json_object_put(state);
+}
+#define RUNNING "{\"schema_version\":1,\"state\":\"running\",\"launch_intent\":\"started\",\"run_id\":\"run_1\"}"
+#define SEALING "{\"schema_version\":1,\"state\":\"succeeded\",\"launch_intent\":\"started\",\"run_id\":\"run_1\",\"exit_status\":0,\"result_state\":\"sealing\"}"
+#define READY "{\"schema_version\":1,\"state\":\"succeeded\",\"launch_intent\":\"started\",\"run_id\":\"run_1\",\"exit_status\":0,\"result_state\":\"ready\"}"
+/* The result is ready; nothing read on the way there may call the task lost. */
+static bool finished(const char *id) {
+    json_object *response = task_status(id), *runtime = f_field(f_field(response, "data"), "runtime");
+    const char *state = f_string(runtime, "state"), *sealed = f_string(runtime, "result_state"); bool ready;
+    assert(state && strcmp(state, "outcome_unknown")); assert(!sealed || strcmp(sealed, "unknown"));
+    ready = sealed && !strcmp(sealed, "ready"); json_object_put(response); return ready;
+}
+static void owner(const char *directory, const char *lock, int started) {
+    int fd = open(lock, O_RDWR | O_CREAT, 0600);
+    assert(fd >= 0 && !flock(fd, LOCK_EX)); record(directory, RUNNING);
+    assert(write(started, "x", 1) == 1);
+    record(directory, SEALING); record(directory, READY); _exit(0);
+}
+static void end_under_read(const char *id, const char *directory, const char *lock) {
+    int started[2], status; char byte; pid_t child;
+    assert(!pipe(started)); child = fork(); assert(child >= 0);
+    if (!child) owner(directory, lock, started[1]);
+    assert(read(started[0], &byte, 1) == 1);
+    while (!finished(id)) { }
+    assert(waitpid(child, &status, 0) == child && !status); close(started[0]); close(started[1]);
+}
+static void lost(const char *id, const char *field, const char *expected) {
+    json_object *response = task_status(id);
+    assert(!strcmp(f_string(f_field(f_field(response, "data"), "runtime"), field), expected)); json_object_put(response);
+}
+/* A task that ends while its status is being read has ended; only one whose
+ * owner is gone and left it unfinished has an unknown outcome. */
+static void ending_task(void) {
+    char root[F_PATH], directory[F_PATH], lock[F_PATH], id[70]; json_object *accepted; int round;
+    memcpy(id, "task_", 5); memset(id + 5, 'a', 64); id[69] = '\0';
+    assert(!task_store_root(root) && !f_path(directory, sizeof(directory), root, id) && !mkdir(directory, 0700));
+    assert(!f_path(lock, sizeof(lock), directory, "owner.lock"));
+    accepted = f_parse("{\"schema_version\":1,\"project\":\"/p\",\"project_id\":\"p\",\"submission_key\":\"k\",\"accepted_at\":1}");
+    f_string_add(accepted, "task_id", id); f_string_add(accepted, "spec_sha256", id + 5);
+    assert(!task_write_json(directory, "acceptance.json", accepted, true)); json_object_put(accepted);
+    for (round = 0; round < 400; round++) end_under_read(id, directory, lock);
+    record(directory, RUNNING); lost(id, "state", "outcome_unknown");
+    record(directory, SEALING); lost(id, "result_state", "unknown");
+}
 int main(void) {
     char dir[] = "/tmp/hydra-task-unit.XXXXXX";
     assert(mkdtemp(dir)); f_home = dir; f_hydra = "hydra";
-    validation(); exact_source(dir); assert(!f_remove_tree(dir));
-    puts("Task specification bounds and independently fetched exact-source bundle passed"); return 0;
+    validation(); exact_source(dir); ending_task(); assert(!f_remove_tree(dir));
+    puts("Task specification bounds and independently fetched exact-source bundle passed; a task that ends under a status read is not reported lost"); return 0;
 }

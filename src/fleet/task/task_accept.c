@@ -15,7 +15,8 @@
 static bool task_id(const char *id) { return id && !strncmp(id, "task_", 5) && task_hex(id + 5, 64); }
 /* generation 0 skips the assignment-generation comparison (reads). */
 static json_object *receipt(const char *directory, const char *id, const char *digest, int generation) {
-    json_object *accepted = task_read_record(directory, "acceptance.json"), *state = task_read_record(directory, "state.json"), *result = NULL;
+    json_object *accepted = task_read_record(directory, "acceptance.json"), *result = NULL;
+    bool abandoned; json_object *state = task_read_state(directory, &abandoned);
     const char *stored_id = f_string(accepted, "task_id"), *stored_digest = f_string(accepted, "spec_sha256");
     const char *current = f_string(state, "state");
     if (!f_number_is(accepted, "schema_version", 1) || !stored_id || strcmp(stored_id, id) || !task_hex(stored_digest, 64) ||
@@ -32,11 +33,11 @@ static json_object *receipt(const char *directory, const char *id, const char *d
             goto done;
         }
     }
-    if ((!strcmp(current, "starting") || !strcmp(current, "running")) && !task_owner_active(directory)) {
+    if (abandoned && (!strcmp(current, "starting") || !strcmp(current, "running"))) {
         f_string_add(state, "recorded_state", current); f_string_add(state, "state", "outcome_unknown");
         f_string_add(state, "failure", "owner_unavailable");
     }
-    if (f_string(state, "result_state") && !strcmp(f_string(state, "result_state"), "sealing") && !task_owner_active(directory)) {
+    if (abandoned && f_string(state, "result_state") && !strcmp(f_string(state, "result_state"), "sealing")) {
         f_string_add(state, "result_state", "unknown"); f_string_add(state, "result_error", "owner_unavailable");
     }
     task_cancel_view(directory, stored_digest, state);

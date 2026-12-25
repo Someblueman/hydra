@@ -49,6 +49,9 @@ json_object *task_approval(const char *id, json_object *request);
 int task_workspace(const char *directory, json_object *state);
 bool task_no_agent_workers(json_object *state);
 bool task_owner_active(const char *directory);
+/* state.json. *abandoned: it records work in progress and no owner is left to
+ * finish it. An owner that ends between the two reads is not abandonment. */
+json_object *task_read_state(const char *directory, bool *abandoned);
 bool task_runtime_valid(json_object *state);
 void task_execute(const char *directory, json_object *package, json_object *state, bool resume);
 /* Owner-side resource probe around the execution phase (telemetry block 1). */
