@@ -547,8 +547,11 @@ static bool wait_for_model(struct session *session) {
      * once the first snapshot is drawn. */
     long long deadline = monotonic_ms() + 12000;
     while (monotonic_ms() < deadline) {
-        if (wait_for_marker(session, " heads \xc2\xb7", 100) || wait_for_marker(session, " head \xc2\xb7", 1) ||
-            wait_for_marker(session, "1 head ", 1) || wait_for_marker(session, " heads ", 1)) return true;
+        if (!wait_for_marker(session, " heads \xc2\xb7", 100) && !wait_for_marker(session, " head \xc2\xb7", 1) &&
+            !wait_for_marker(session, "1 head ", 1) && !wait_for_marker(session, " heads ", 1)) continue;
+        /* The frame before the first snapshot counts "0 heads" too. */
+        if (!session->screen || !session_visible(session, " 0 heads") || session_visible(session, "Nothing here yet")) return true;
+        session_drain(session); sleep_ms(10);
     }
     return false;
 }

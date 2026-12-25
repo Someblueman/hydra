@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   control centre could block on its first frame and never start it ("early quit observes
   a live capture owner"). `test_attached_pty.c` looked for output that an
   open form covered whenever the shell prompt was short. These and other fixed waits now wait for the screen or
-  the file itself. `test_schedule.sh` no longer starts just before a 15-minute slot ends.
+  the file itself. `test_tui_pty.c` took the "0 heads" of the first frame for the
+  list and pressed keys before there was a head to select. `test_schedule.sh` no longer starts just before a 15-minute slot ends.
 - The multi-pane case of `tests/test_dashboard.sh` worked out what to expect after the
   panes had moved, and so passed only when panes had been left behind; it now expects two
   panes from every head.
