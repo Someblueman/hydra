@@ -246,7 +246,7 @@ int main(int argc, char **argv) {
   char *hydra_init[] = {f.hydra, "init", "--no-agent", "--trust", NULL};
   free(call(hydra_init, 0, NULL));
   json_object *result = NULL, *stage1 = run_plan(1, "stage1-plan.json",
-                                                 "stage1-policy.json", &result);
+                                                 "policy.json", &result);
   char plan[F_PATH];
   precompile_gates(f_string(stage1, "run_id"), result, plan);
   json_object_put(result);

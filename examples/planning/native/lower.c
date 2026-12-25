@@ -172,7 +172,6 @@ json_object *precompile_lower(const struct manifest *manifest, bool staged) {
     char compose_head[32], check_head[32];
     if (!plan) return NULL;
     compose = compose_command(manifest, staged);
-    if (!compose) { json_object_put(plan); return NULL; }
     steps = f_field(plan, "steps"); needs = strings(staged ? "spawn-compose" : NULL, NULL);
     member_steps(plan, manifest, prefix, needs);
     if (!staged) json_object_array_add(needs, json_object_new_string("spawn-compose"));

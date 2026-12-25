@@ -389,7 +389,6 @@ package-core: build-core
 package-tui: build-tui
 	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/package-native.sh tui
 
-# Clean temporary files
 clean:
 	@echo "Cleaning temporary files..."
 	@find . -name "*~" -o -name "*.swp" -o -name ".*.swp" | xargs rm -f
@@ -516,8 +515,8 @@ $(BUILD_DIR)/hydra-fleet: $(BUILD_DIR)/fleet/main.o $(BUILD_DIR)/libhydra-fleet.
 build-plan-precompile: $(BUILD_DIR)/plan-precompile
 
 # Shared native precompiler for the finite planning examples; not installed.
-PLAN_PRECOMPILE_SOURCES = examples/planning/native/precompile.c examples/planning/native/lower.c examples/planning/native/staged.c
-$(BUILD_DIR)/plan-precompile: $(PLAN_PRECOMPILE_SOURCES) examples/planning/native/precompile.h $(BUILD_DIR)/libhydra-fleet.a
+PLAN_PRECOMPILE_SOURCES = examples/planning/native/precompile.c examples/planning/native/lower.c examples/planning/native/staged.c examples/planning/native/example_support.c
+$(BUILD_DIR)/plan-precompile: $(PLAN_PRECOMPILE_SOURCES) examples/planning/native/precompile.h examples/planning/native/example.h $(BUILD_DIR)/libhydra-fleet.a
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(PLAN_PRECOMPILE_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
 
 .PHONY: build-plan-example

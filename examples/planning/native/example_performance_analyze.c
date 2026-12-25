@@ -1,6 +1,5 @@
 #include "example_performance.h"
 #include <errno.h>
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,12 +7,10 @@ static int compare(const void *left, const void *right) {
     double a = *(const double *)left, b = *(const double *)right;
     return (a > b) - (a < b);
 }
-static double median(const double *values, size_t count) {
+static double median(const double values[10]) {
     double copy[10];
-    if (count != 10)
-        return NAN;
     memcpy(copy, values, sizeof copy);
-    qsort(copy, count, sizeof *copy, compare);
+    qsort(copy, 10, sizeof *copy, compare);
     return (copy[4] + copy[5]) / 2.0;
 }
 static bool trial_value(json_object *row, double *value) {
@@ -69,7 +66,7 @@ static json_object *summary(double values[10]) {
             max = values[i];
     json_object *result = json_object_new_object();
     json_object_object_add(result, "n", json_object_new_int(10));
-    json_object_object_add(result, "median_ns", json_object_new_double(median(values, 10)));
+    json_object_object_add(result, "median_ns", json_object_new_double(median(values)));
     json_object_object_add(result, "p95_ns", json_object_new_int64((int64_t)max));
     return result;
 }
@@ -83,10 +80,10 @@ static json_object *uncertainty(double values[2][10], bool *established) {
         double selected[10];
         for (size_t j = 0; j < 10; j++)
             selected[j] = ratios[(size_t)(perf_random(&rng) * 10)];
-        draws[i] = median(selected, 10);
+        draws[i] = median(selected);
     }
     qsort(draws, 10000, sizeof *draws, compare);
-    double estimate = median(ratios, 10);
+    double estimate = median(ratios);
     *established = estimate <= -.10 && draws[9499] < 0;
     json_object *result = f_parse("{\"method\":\"paired bootstrap median relative "
                                   "change\",\"seed\":1729,\"resamples\":10000,\"interval\":\"90% "

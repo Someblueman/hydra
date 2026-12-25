@@ -1,5 +1,4 @@
 #include "example_research.h"
-#include <limits.h>
 
 /* Checker has its own arrival-ordered pending queue and ready queue. It does
  * not call the producer's selection or metric implementation. */

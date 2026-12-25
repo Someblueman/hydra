@@ -54,8 +54,7 @@ void demo_draw(struct kt_canvas *c, const struct demo *d) {
         }
         for (row = 2; row < view.height - 1; row++) {
             size_t index = p->scroll + (size_t)row - 2;
-            if (i == 1) snprintf(text, sizeof(text), "%s %s %zu", index % 3 == 0 ? "▸" : " └", index % 3 == 0 ? "project" : "agent", index);
-            else if (i == 3) snprintf(text, sizeof(text), "%04zu  composed / café / 界 / é", index);
+            if (i == 3) snprintf(text, sizeof(text), "%04zu  composed / café / 界 / é", index);
             else if (d->model) {
                 switch (index) {
                 case 0: snprintf(text, sizeof(text), "Child PID: %ld", (long)d->child.pid); break;

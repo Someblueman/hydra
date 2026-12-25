@@ -12,8 +12,11 @@ char *ex_read(const char *path, size_t limit, size_t *size);
 json_object *ex_json(const char *path, size_t limit);
 int ex_path(char path[F_PATH], const char *environment, const char *name);
 json_object *ex_input(const char *name);
-int ex_hash(const void *bytes, size_t size, char digest[65]);
-int ex_digest(json_object *value, bool slash_escape, char digest[65]);
+void ex_digest(json_object *value, bool slash_escape, char digest[65]);
+/* Decode one CSV field in place. Preserve quoted commas, newlines and doubled
+ * quotes; return the delimiter separately because decoding overwrites it.
+ * NULL for a malformed field. */
+char *ex_csv_field(char **cursor, int *delimiter);
 int ex_write(const char *name, json_object *value);
 bool ex_equal(json_object *a, json_object *b);
 bool ex_text(json_object *object, const char *key, const char *text);
