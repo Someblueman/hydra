@@ -514,7 +514,8 @@ static void v2_evidence(json_object *task, json_object *state, const char *direc
 }
 
 static json_object *build_observation(const char *id, const char *directory, int64_t now) {
-    json_object *accepted = task_read_record(directory, "acceptance.json"), *state = task_read_record(directory, "state.json");
+    json_object *accepted = task_read_record(directory, "acceptance.json");
+    bool abandoned; json_object *state = task_read_state(directory, &abandoned);
     char path[F_PATH]; json_object *package = NULL, *spec = NULL, *task = NULL, *steps;
     const char *host, *project, *workspace, *kind, *digest;
     if (!accepted || !f_number_is(accepted, "schema_version", 1) ||
@@ -525,8 +526,7 @@ static json_object *build_observation(const char *id, const char *directory, int
         !task_runtime_valid(state) || f_path(path, sizeof(path), directory, "package.json") || !private_regular(path) ||
         !(package = f_read_json(path, TASK_PACKAGE_LIMIT)) ||
         !f_string(package, "spec_sha256") || strcmp(f_string(package, "spec_sha256"), digest)) goto bad;
-    if ((f_string(state, "state") && (!strcmp(f_string(state, "state"), "starting") || !strcmp(f_string(state, "state"), "running"))) &&
-        !task_owner_active(directory)) {
+    if (abandoned && (!strcmp(f_string(state, "state"), "starting") || !strcmp(f_string(state, "state"), "running"))) {
         f_string_add(state, "recorded_state", f_string(state, "state")); f_string_add(state, "state", "outcome_unknown");
         f_string_add(state, "failure", "owner_unavailable");
     }
