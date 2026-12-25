@@ -19,6 +19,17 @@ print_info() {
     echo "  [INFO] $1"
 }
 
+# Ask a yes/no question. No answer, as at the end of input, means no.
+# Usage: confirm <question>
+confirm() {
+    printf '%s [y/N] ' "$1"
+    read -r _confirm_answer || _confirm_answer=""
+    case "$_confirm_answer" in
+        [yY][eE][sS]|[yY]) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # =============================================================================
 # JSON Output Helpers
 # =============================================================================

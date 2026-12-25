@@ -169,16 +169,8 @@ EOF
         # Check if we're in interactive mode
         if [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
             # Interactive mode - ask for confirmation
-            printf "\nKill all %d hydra heads? [y/N] " "$count"
-            read -r response || response=""
-            case "$response" in
-                [yY][eE][sS]|[yY])
-                    ;;
-                *)
-                    echo "Aborted"
-                    return 0
-                    ;;
-            esac
+            echo ""
+            confirm "Kill all $count hydra heads?" || { echo "Aborted"; return 0; }
         else
             # Non-interactive mode without force - fail safe
             echo "Error: Cannot kill all sessions in non-interactive mode without --force" >&2

@@ -18,6 +18,14 @@
 #   HYDRA_SKIP_SETUP=1      Skip all setup commands
 #   HYDRA_SETUP_CONTINUE=1  Continue spawn even if setup fails
 
+# True for a file in the user's own HYDRA_HOME, or in a repository whose exact
+# .hydra content was trusted on this host.
+# Usage: _hooks_trusted <entry of the config directory>
+_hooks_trusted() {
+    case "$1" in "$HYDRA_HOME"/*) return 0 ;; esac
+    project_is_trusted "$(dirname "$(dirname "$1")")"
+}
+
 # Parse setup commands from YAML config file
 # Usage: parse_setup_commands <config_path>
 # Returns: One command per line on stdout
@@ -47,42 +55,18 @@ run_setup_commands() {
     _wt="$1"
     _repo="$2"
 
-    # Locate YAML config
-    _cfgpath=""
-    # Check worktree first
-    if [ -n "$_wt" ] && [ -f "$_wt/.hydra/config.yml" ]; then
-        _cfgpath="$_wt/.hydra/config.yml"
-    elif [ -n "$_wt" ] && [ -f "$_wt/.hydra/config.yaml" ]; then
-        _cfgpath="$_wt/.hydra/config.yaml"
-    # Then repo root
-    elif [ -n "$_repo" ] && [ -f "$_repo/.hydra/config.yml" ]; then
-        _cfgpath="$_repo/.hydra/config.yml"
-    elif [ -n "$_repo" ] && [ -f "$_repo/.hydra/config.yaml" ]; then
-        _cfgpath="$_repo/.hydra/config.yaml"
-    # Then HYDRA_HOME
-    elif [ -n "${HYDRA_HOME:-}" ] && [ -f "$HYDRA_HOME/config.yml" ]; then
-        _cfgpath="$HYDRA_HOME/config.yml"
-    elif [ -n "${HYDRA_HOME:-}" ] && [ -f "$HYDRA_HOME/config.yaml" ]; then
-        _cfgpath="$HYDRA_HOME/config.yaml"
-    fi
-
+    _cfgpath="$(locate_yaml_config "$_wt" "$_repo" || true)"
     if [ -z "$_cfgpath" ]; then
         return 0
     fi
 
     # Repository-controlled commands are inert until the exact config content
     # has been trusted on this host. User-owned HYDRA_HOME config remains active.
-    case "$_cfgpath" in
-        "$HYDRA_HOME"/*) ;;
-        *)
-            _cfgroot="$(dirname "$(dirname "$_cfgpath")")"
-            if command -v project_is_trusted >/dev/null 2>&1 && ! project_is_trusted "$_cfgroot"; then
-                echo "Error: repository setup config is not trusted or changed" >&2
-                echo "Next: review .hydra/config.yml and run 'hydra init --trust'" >&2
-                return 1
-            fi
-            ;;
-    esac
+    if ! _hooks_trusted "$_cfgpath"; then
+        echo "Error: repository setup config is not trusted or changed" >&2
+        echo "Next: review .hydra/config.yml and run 'hydra init --trust'" >&2
+        return 1
+    fi
 
     # Skipping setup suppresses commands, not the repository trust boundary.
     if [ -n "${HYDRA_SKIP_SETUP:-}" ]; then
@@ -182,15 +166,10 @@ run_hook() {
     fi
     hook="$confdir/hooks/$name"
     if [ -f "$hook" ]; then
-        case "$hook" in
-            "$HYDRA_HOME"/*) ;;
-            *)
-                if command -v project_is_trusted >/dev/null 2>&1 && ! project_is_trusted "$(dirname "$confdir")"; then
-                    echo "Warning: skipped untrusted repository hook '$name'" >&2
-                    return 0
-                fi
-                ;;
-        esac
+        if ! _hooks_trusted "$confdir/hooks"; then
+            echo "Warning: skipped untrusted repository hook '$name'" >&2
+            return 0
+        fi
         HYDRA_SESSION="$hook_session" HYDRA_WORKTREE="$wt" HYDRA_BRANCH="$branch" \
             HYDRA_PROJECT_ID="${LIFECYCLE_PROJECT_ID:-${project_id:-}}" \
             HYDRA_HEAD_ID="${LIFECYCLE_HEAD_ID:-${head_id:-}}" \
@@ -208,40 +187,16 @@ apply_custom_layout_or_default() {
 
     confdir="$(locate_config_dir "$wt" "$repo" 2>/dev/null || true)"
     if [ -n "$confdir" ] && [ -f "$confdir/hooks/layout" ]; then
-        case "$confdir/hooks/layout" in
-            "$HYDRA_HOME"/*)
-                HYDRA_SESSION="$target_session" HYDRA_WORKTREE="$wt" sh "$confdir/hooks/layout" || true
-                return 0
-                ;;
-            *)
-                if command -v project_is_trusted >/dev/null 2>&1 && ! project_is_trusted "$(dirname "$confdir")"; then
-                    echo "Warning: skipped untrusted repository layout hook" >&2
-                else
-                    HYDRA_SESSION="$target_session" HYDRA_WORKTREE="$wt" sh "$confdir/hooks/layout" || true
-                    return 0
-                fi
-                ;;
-        esac
+        if _hooks_trusted "$confdir/hooks"; then
+            HYDRA_SESSION="$target_session" HYDRA_WORKTREE="$wt" sh "$confdir/hooks/layout" || true
+            return 0
+        fi
+        echo "Warning: skipped untrusted repository layout hook" >&2
     fi
-    # Fallback to built-in layouts: split panes anchored to worktree path
+    # Fallback to built-in layouts: split panes anchored to worktree path.
+    # For "default", create_session has already made the one pane.
     case "$layout" in
-        default)
-            # Single pane; create_session already starts at worktree
-            ;;
-        dev)
-            tmux kill-pane -a -t "$(tmux_exact_target "$target_session:0.0")" 2>/dev/null || true
-            tmux_split_percent 30 -t "$(tmux_exact_target "$target_session:0.0")" -h -c "$wt"
-            tmux select-pane -t "$(tmux_exact_target "$target_session:0.0")"
-            ;;
-        full)
-            tmux kill-pane -a -t "$(tmux_exact_target "$target_session:0.0")" 2>/dev/null || true
-            tmux_split_percent 30 -t "$(tmux_exact_target "$target_session:0.0")" -h -c "$wt"
-            tmux_split_percent 30 -t "$(tmux_exact_target "$target_session:0.1")" -v -c "$wt"
-            tmux select-pane -t "$(tmux_exact_target "$target_session:0.0")"
-            ;;
-        *)
-            :
-            ;;
+        dev|full) tmux_apply_panes "$layout" "$(tmux_exact_target "$target_session:0.")" "$wt" ;;
     esac
 }
 
@@ -255,15 +210,10 @@ resolve_startup_file() {
     [ -n "$_rsf_confdir" ] || return 1
     _rsf_file="$_rsf_confdir/startup"
     [ -f "$_rsf_file" ] || return 1
-    case "$_rsf_file" in
-        "$HYDRA_HOME"/*) ;;
-        *)
-            if command -v project_is_trusted >/dev/null 2>&1 && ! project_is_trusted "$(dirname "$(dirname "$_rsf_file")")"; then
-                echo "Warning: skipped untrusted repository startup commands" >&2
-                return 1
-            fi
-            ;;
-    esac
+    if ! _hooks_trusted "$_rsf_file"; then
+        echo "Warning: skipped untrusted repository startup commands" >&2
+        return 1
+    fi
     STARTUP_FILE="$_rsf_file"
 }
 

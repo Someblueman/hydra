@@ -358,44 +358,31 @@ _cmd_resume_instance() {
         return 1
     }
     if [ "$_cr_terminal_mode" = headless ]; then
-        event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.resumed hydra local \
-            "{\"previous_instance_id\":\"$_cr_old_instance\",\"profile\":\"$(json_escape "$_cr_profile")\",\"terminal_mode\":\"headless\"}" >/dev/null || {
+        _cr_event_mode=',"terminal_mode":"headless"' _cr_observed=idle _cr_where=headlessly
+    else
+        # The head environment and the resume recipe reach the pane through the
+        # session environment and the generated launcher; nothing is typed.
+        _cr_repo_root="$(sed -n '1p' "$(state_v2_project_dir "$LIFECYCLE_PROJECT_ID")/repo-root" 2>/dev/null || true)"
+        [ -n "$_cr_repo_root" ] || _cr_repo_root="$(get_repo_root 2>/dev/null || printf '%s' "$_cr_worktree")"
+        if ! create_head_session "$_cr_session" "$LIFECYCLE_INSTANCE_DIR/launcher" "$_cr_recipe" \
+            "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" "$_cr_branch" \
+            "$_cr_worktree" "$LIFECYCLE_HEAD_DIR" "$_cr_profile" "$_cr_repo_root"; then
             _cmd_resume_abort "$_cr_branch" "$_cr_session"
             return 1
-        }
-        lifecycle_set_observed "$_cr_branch" idle hydra exact || {
-            _cmd_resume_abort "$_cr_branch" "$_cr_session"
-            return 1
-        }
-        lifecycle_commit_new_instance || echo "Warning: could not remove resume rollback metadata" >&2
-        lifecycle_summarise_sessions "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID"
-        echo "Resumed $_cr_branch headlessly (instance $LIFECYCLE_INSTANCE_ID)"
-        return 0
+        fi
+        release_lock "$_cr_session" 2>/dev/null || true
+        # Read by admission_head after this callback returns.
+        # shellcheck disable=SC2034
+        HEAD_ADMISSION_EFFECTS=1
+        _cr_event_mode='' _cr_observed=running _cr_where="in $_cr_session"
     fi
-    # The head environment and the resume recipe reach the pane through the
-    # session environment and the generated launcher; nothing is typed.
-    _cr_repo_root="$(sed -n '1p' "$(state_v2_project_dir "$LIFECYCLE_PROJECT_ID")/repo-root" 2>/dev/null || true)"
-    [ -n "$_cr_repo_root" ] || _cr_repo_root="$(get_repo_root 2>/dev/null || printf '%s' "$_cr_worktree")"
-    if ! create_head_session "$_cr_session" "$LIFECYCLE_INSTANCE_DIR/launcher" "$_cr_recipe" \
-        "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" "$_cr_branch" \
-        "$_cr_worktree" "$LIFECYCLE_HEAD_DIR" "$_cr_profile" "$_cr_repo_root"; then
+    if ! event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.resumed hydra local \
+        "{\"previous_instance_id\":\"$_cr_old_instance\",\"profile\":\"$(json_escape "$_cr_profile")\"$_cr_event_mode}" >/dev/null ||
+        ! lifecycle_set_observed "$_cr_branch" "$_cr_observed" hydra exact; then
         _cmd_resume_abort "$_cr_branch" "$_cr_session"
         return 1
     fi
-    release_lock "$_cr_session" 2>/dev/null || true
-    # Read by admission_head after this callback returns.
-    # shellcheck disable=SC2034
-    HEAD_ADMISSION_EFFECTS=1
-    event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.resumed hydra local \
-        "{\"previous_instance_id\":\"$_cr_old_instance\",\"profile\":\"$(json_escape "$_cr_profile")\"}" >/dev/null || {
-        _cmd_resume_abort "$_cr_branch" "$_cr_session"
-        return 1
-    }
-    lifecycle_set_observed "$_cr_branch" running hydra exact || {
-        _cmd_resume_abort "$_cr_branch" "$_cr_session"
-        return 1
-    }
     lifecycle_commit_new_instance || echo "Warning: could not remove resume rollback metadata" >&2
     lifecycle_summarise_sessions "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID"
-    echo "Resumed $_cr_branch in $_cr_session (instance $LIFECYCLE_INSTANCE_ID)"
+    echo "Resumed $_cr_branch $_cr_where (instance $LIFECYCLE_INSTANCE_ID)"
 }

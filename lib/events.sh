@@ -34,45 +34,24 @@ event_line_valid() {
     printf '%s\n' "$_elv_line" | grep -F '"instance_id":"instance_' >/dev/null || return 1
 }
 
+# Each line is a bounded schema-v1 envelope (event_line_valid's rules), and the
+# lines are numbered one after the other. One pass, so that it stays quick on a
+# log of any length.
 event_verify_file() {
-    _evf_file="$1"
-    [ -f "$_evf_file" ] || { echo "events: missing $_evf_file" >&2; return 1; }
-    _evf_line_no=0
-    _evf_expected=""
-    while IFS= read -r _evf_line || [ -n "$_evf_line" ]; do
-        _evf_line_no=$((_evf_line_no + 1))
-        if ! event_line_valid "$_evf_line"; then
-            echo "events: malformed record at line $_evf_line_no" >&2
-            return 1
-        fi
-        _evf_sequence="$(printf '%s\n' "$_evf_line" | _event_sequence)"
-        if [ -z "$_evf_expected" ]; then
-            _evf_expected="$_evf_sequence"
-        fi
-        [ "$_evf_sequence" = "$_evf_expected" ] || {
-            echo "events: unexpected sequence at line $_evf_line_no" >&2
-            return 1
-        }
-        _evf_expected=$((_evf_expected + 1))
-    done < "$_evf_file"
-}
-
-# event_verify_file's rules in one pass, for callers that must stay quick on a
-# log of any length: each line a bounded schema-v1 envelope, numbered one
-# after the other.
-_event_stream_valid() {
+    [ -f "$1" ] || { echo "events: missing $1" >&2; return 1; }
     LC_ALL=C awk -v max="$HYDRA_EVENT_MAX_BYTES" '
+        function refuse(what) { print "events: " what " at line " NR; exit 1 }
         {
-            if ($0 == "" || length($0) > max + 0 || substr($0, 1, 1) != "{" || substr($0, length($0)) != "}") exit 1
-            if (!match($0, /"sequence":[0-9]+[,}]/)) exit 1
+            if ($0 == "" || length($0) > max + 0 || substr($0, 1, 1) != "{" || substr($0, length($0)) != "}" ||
+                !match($0, /"sequence":[0-9]+[,}]/)) refuse("malformed record")
             sequence = substr($0, RSTART + 11, RLENGTH - 12)
-            if (sequence !~ /^[1-9][0-9]*$/ || length(sequence) > 10 || sequence + 0 > 4294967294) exit 1
-            if (!index($0, "\"schema_version\":1") || !index($0, "\"event_id\":\"evt_") ||
+            if (sequence !~ /^[1-9][0-9]*$/ || length(sequence) > 10 || sequence + 0 > 4294967294 ||
+                !index($0, "\"schema_version\":1") || !index($0, "\"event_id\":\"evt_") ||
                 !index($0, "\"project_id\":\"project_") || !index($0, "\"head_id\":\"head_") ||
-                !index($0, "\"instance_id\":\"instance_")) exit 1
-            if (NR > 1 && sequence + 0 != expected) exit 1
+                !index($0, "\"instance_id\":\"instance_")) refuse("malformed record")
+            if (NR > 1 && sequence + 0 != expected) refuse("unexpected sequence")
             expected = sequence + 1
-        }' "$1"
+        }' "$1" >&2
 }
 
 event_emit() {
@@ -193,7 +172,7 @@ event_drop_prefix_locked() {
     [ ! -L "$_edp_file" ] || return 1
     [ -f "$_edp_file" ] || return 0
     [ -s "$_edp_file" ] || { rm -f "$_edp_file"; return 0; }
-    _event_stream_valid "$_edp_file" || return 1
+    event_verify_file "$_edp_file" 2>/dev/null || return 1
     _edp_last="$(tail -n 1 "$_edp_file" | _event_sequence)"
     _event_uint "$_edp_last" 4294967293 || return 1
     [ "$(head -n 1 "$_edp_file" | _event_sequence)" -le "$_edp_through" ] || return 0

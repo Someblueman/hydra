@@ -15,24 +15,10 @@ apply_layout() {
             tmux select-layout even-horizontal
             ;;
             
-        dev)
-            # Two panes: editor (left 70%) and terminal (right 30%)
-            tmux kill-pane -a -t 0 2>/dev/null || true
-            # Ensure new pane inherits the current pane's path
-            tmux_split_percent 30 -h -c "#{pane_current_path}"
-            tmux select-pane -t 0
+        dev|full)
+            tmux_apply_panes "$layout" "" "#{pane_current_path}"
             ;;
-            
-        full)
-            # Three panes: editor (top-left), terminal (top-right), logs (bottom)
-            tmux kill-pane -a -t 0 2>/dev/null || true
-            # Right pane inherits current pane's path
-            tmux_split_percent 30 -h -c "#{pane_current_path}"
-            # Split the right pane vertically; ensure it inherits that pane's path
-            tmux_split_percent 30 -v -t 1 -c "#{pane_current_path}"
-            tmux select-pane -t 0
-            ;;
-            
+
         *)
             echo "Error: Unknown layout '$layout'" >&2
             echo "Available layouts: default, dev, full" >&2

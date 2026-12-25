@@ -173,7 +173,7 @@ _load_libs_for_cmd() {
             _load_libs output state tmux locks identity state_v2 messages cmd_group cmd_messages
             ;;
         pr|template)
-            _load_libs locks state identity state_v2 github template cmd_github
+            _load_libs output locks state identity state_v2 github template cmd_github
             ;;
         tail|broadcast|wait-idle)
             _load_libs locks state tmux identity state_v2 cmd_session_ops

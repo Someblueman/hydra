@@ -231,16 +231,7 @@ check_worktree_removable() {
         fi
         if [ -z "${HYDRA_NONINTERACTIVE:-}" ] && [ -z "${CI:-}" ]; then
             echo "Warning: Worktree has untracked files" >&2
-            printf "Continue anyway? [y/N] "
-            read -r response || response=""
-            case "$response" in
-                [yY][eE][sS]|[yY])
-                    ;;
-                *)
-                    echo "Aborted" >&2
-                    return 1
-                    ;;
-            esac
+            confirm "Continue anyway?" || { echo "Aborted" >&2; return 1; }
         else
             echo "Warning: Worktree has untracked files (proceeding in non-interactive mode)" >&2
         fi

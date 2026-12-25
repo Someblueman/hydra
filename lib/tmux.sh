@@ -93,6 +93,16 @@ tmux_split_percent() {
     tmux split-window -l "$_tsp_percent%" "$@" 2>/dev/null || tmux split-window -p "$_tsp_percent" "$@"
 }
 
+# Reduce a window to its first pane, then split it into a built-in layout:
+# "dev" is two columns (70% and 30%), "full" also splits the right one.
+# Usage: tmux_apply_panes <dev|full> <pane target up to the index> <cwd>
+tmux_apply_panes() {
+    tmux kill-pane -a -t "${2}0" 2>/dev/null || true
+    tmux_split_percent 30 -t "${2}0" -h -c "$3"
+    [ "$1" != full ] || tmux_split_percent 30 -t "${2}1" -v -c "$3"
+    tmux select-pane -t "${2}0"
+}
+
 # Exact-match form of a tmux target that names a session.
 # Usage: tmux_exact_target <session>[:<window>[.<pane>]]
 # tmux resolves a bare `-t name` by exact name, then by unique prefix, then as
