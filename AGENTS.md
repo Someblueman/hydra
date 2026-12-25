@@ -34,6 +34,10 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
 - Lint: `make lint` — runs ShellCheck (`--shell=sh --severity=style`) plus `dash -n`
   syntax checks on every shell file, `ruff check` (rules in `ruff.toml`) on every
   Python file and `actionlint` on `.github/workflows/*.yml` (`scripts/lint-extra.sh`).
+  Shell files are checked in parallel, and one that already passed is skipped until
+  it, the tools or `scripts/lint-shell.sh` change (passes are recorded in the git
+  common directory, `hydra-lint/`, for every worktree). `HYDRA_LINT_NO_CACHE=1`
+  checks every file.
 - Test: `make test` — runs with `sh` every `tests/test_*.sh` that is not listed in
   `SHELL_TEST_EXCLUDES` in `scripts/shell-tests.mk`; other targets such as
   `test-fleet`, `test-parity` and `test-tui` run the excluded files. Passing runs still print
@@ -64,6 +68,12 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
   plugins (tmux-continuum restoring saved sessions) never run in a test server.
   Add a new PTY program to `PTY_NAMES` in `scripts/native-tests.mk`; it then runs
   as `make pty-case-<name>`.
+  A new native test binary started from a `Makefile` recipe needs `$(TEST_ENV)`.
+- Waiting for CI: `sh scripts/ci-wait.sh [<commit>]` returns as soon as one job
+  fails, with that job's name, link and last log lines (exit 1), when every run of the
+  commit has passed (exit 0), or after nine minutes with the runs unfinished (exit 3:
+  run it again). Prefer it to `gh run watch` or a `sleep` loop: both wait for the
+  whole run, and most failed runs show their first failure long before they end.
 - Native warnings: `make -j4 check-opt-levels` compiles every `src/**/*.c` at `-O0`,
   `-Og`, `-O1`, `-O2`, `-O3` and `-Os` with warnings as errors and lists every
   failing site; the ordinary build only shows what `-O2` warns about.

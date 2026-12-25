@@ -229,6 +229,27 @@ for tty_case in branch all group; do
     assert_success $? "TTY preview ran rather than aborting: $tty_case"
 done
 
+# The prompt about untracked files reads the user's answer, not the next head.
+"$HYDRA_BIN" group preview-clean 'bad name' > "$test_root/preview" 2>&1
+assert_failure $? "a group name with a space is refused"
+"$HYDRA_BIN" spawn bad-group --no-agent -g 'bad name' > "$test_root/preview" 2>&1
+assert_failure $? "spawn refuses the same group name"
+grep -Fq "Invalid group name 'bad name'" "$test_root/preview"
+assert_success $? "spawn says the group name is invalid"
+if [ -z "$(head_dir bad-group)" ]; then assert_success 0 "no head is created for an invalid group"; else assert_success 1 "no head is created for an invalid group"; fi
+for prompt_case in group all; do
+    for prompt_head in prompt-one prompt-two prompt-three; do
+        "$HYDRA_BIN" spawn "$prompt_head" --no-agent -g prompt-group >/dev/null
+        printf 'x\n' > "$("$HYDRA_BIN" path "$prompt_head")/untracked"
+    done
+    case "$prompt_case" in group) set -- -g prompt-group ;; all) set -- --all ;; esac
+    awk 'BEGIN { for (i = 0; i < 20; i++) print "y" }' |
+        (unset HYDRA_NONINTERACTIVE CI; "$HYDRA_BIN" kill "$@" --force) > "$test_root/preview" 2>&1
+    for prompt_head in prompt-one prompt-two prompt-three; do
+        assert_equal stopped "$(sed -n '1p' "$(head_dir "$prompt_head" | tail -n 1)/desired-state")" "kill of $prompt_case with untracked files removes $prompt_head"
+    done
+done
+
 echo "================================="
 echo "Test Results:"
 echo "Total:  $test_count"

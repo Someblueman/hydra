@@ -239,10 +239,14 @@ cmd_kill() {
         fi
 
         echo "Killing $count sessions in group '$kill_group'..."
-        echo "$mappings" | while IFS=' ' read -r b _s _a _g; do
+        # The list is on descriptor 3, so a prompt inside the loop reads the
+        # user's answer and not the next head.
+        while IFS=' ' read -r b _s _a _g <&3; do
             echo "  Killing $b..."
-            kill_single_head "$b" "$_s" 2>/dev/null || true
-        done
+            kill_single_head "$b" "$_s" || true
+        done 3<<EOF
+$mappings
+EOF
         echo "Done"
         return 0
     fi

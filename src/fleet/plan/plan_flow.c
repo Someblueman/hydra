@@ -177,7 +177,12 @@ json_object *plan_verified_commit_cli(int argc, char **argv) {
     return result;
 }
 
-static void print_line(void *context, const char *line) { (void)context; puts(line); }
+static void print_line(void *context, const char *line) {
+    char *text = strdup(line);
+    (void)context;
+    if (!text) return;
+    plan_clean(text, false); puts(text); free(text);
+}
 
 /* review-text <run-dir> <project-dir> [--json]: the result review of a plan run. */
 json_object *plan_review_text_cli(int argc, char **argv) {

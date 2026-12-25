@@ -218,7 +218,21 @@ state_update_field() {
     _unlock_head_state
 }
 
-set_group() { state_update_field "$1" group "${2:--}"; }
+# Group names are one word of the state row and of shell patterns.
+group_name_valid() {
+    case "$1" in
+        ''|*[!a-zA-Z0-9_-]*)
+            echo "Error: Invalid group name '$1' (use alphanumeric, dash, underscore)" >&2
+            return 1
+            ;;
+    esac
+}
+
+# An empty name clears the group.
+set_group() {
+    [ -z "${2:-}" ] || group_name_valid "$2" || return 1
+    state_update_field "$1" group "${2:--}"
+}
 set_pr_for_branch() { state_update_field "$1" pr "${2:--}"; }
 
 generate_session_name() {

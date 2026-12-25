@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Plan text written by an agent can no longer hide itself from the person approving it.
+  `hydra plan show`, `approve` and `review` and `workflow plan show` replace terminal
+  control bytes and text-direction marks with `?`, and a line break inside a one-line
+  field with a space.
+- A revocation record that exists but cannot be read (wrong mode or owner, damaged
+  content) blocks its identity instead of being ignored, and `fleet revoke list` shows
+  it as `unreadable` with its path.
+
 ### Changed
 - The test suite runs its independent cases side by side. The programs of `make
   test-tui-pty`, `test-attached-pty` and `test-plan-workspace` run `PTY_JOBS` (8) at a
@@ -44,6 +53,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The multi-pane case of `tests/test_dashboard.sh` worked out what to expect after the
   panes had moved, and so passed only when panes had been left behind; it now expects two
   panes from every head.
+- The control centre's account of a draft plan no longer leaves out long instructions,
+  arguments and write paths; text that does not fit ends in how much is missing.
+- `fleet task submit --placement auto`: a submitter killed after sending a task no
+  longer sends the same key to a second host when it is run again.
+- A workflow run that waits for approval or remote work is no longer recorded as
+  succeeded when the event log cannot be written, and a run with a step in an unknown
+  state ends as `recovery-required`.
+- The workflow driver no longer spins, fills `events.jsonl` and ignores SIGTERM when a
+  step's state cannot be written; it tries again on the next poll.
+- `hydra pr` works again (`parameter not set`), and it and `spawn --pr-new` record the PR
+  number when the branch has to be pushed first.
+- `hydra regenerate` works again (`provenance_capture_instance: not found`).
+- The bash completion script loads again (a missing `fi`).
+- `hydra group <branch> <name>` and `spawn --group` refuse the names `group create`
+  refuses; a name with a space used to break `list --json`.
+- `q` in `hydra dashboard` returns the panes to their sessions. A pane that cannot be
+  returned keeps running in the dashboard session, which is then kept, instead of being
+  killed with it.
+- `integrate` refuses a run or group with a candidate that is not ready instead of
+  integrating only the candidates before it.
+- `kill --all` and `kill --group` read the answer to the untracked-files question from the
+  user, not from the list of heads, and `kill --group` shows its errors.
+- `hydra collision` reports files with several conflicts and files git cannot merge, no
+  longer reports files that merge cleanly, and prints only the path.
+- `uninstall.sh --purge` treats a data directory with a space in its path as one path. It
+  used to delete the directories its words named.
 
 ## [5.0.1] - 2026-11-26
 

@@ -124,6 +124,24 @@ assert_no_file "$prefix1/lib/hydra" "uninstall.sh removes the library directory"
 
 rm -rf "$home1" "$prefix1"
 
+# --- purge with spaces in the paths ---
+# Each data directory is one path: nothing its words name is touched.
+echo "Testing uninstall --purge with spaces in the paths..."
+spaced="$(test_mktemp_dir)"
+mkdir -p "$spaced/my home/.hydra" "$spaced/my data/hydra" "$spaced/my" "$spaced/data/hydra" "$spaced/prefix"
+printf 'keep\n' > "$spaced/my/keep"
+(
+    unset SUDO_USER
+    cd "$spaced" || exit 1
+    HOME="$spaced/my home" HYDRA_HOME="$spaced/my data/hydra" PREFIX="$spaced/prefix" sh "$REPO_ROOT/uninstall.sh" --purge
+) >/dev/null 2>&1
+assert_success $? "uninstall --purge accepts paths with spaces"
+assert_no_file "$spaced/my home/.hydra" "purge removes the data in a home with a space"
+assert_no_file "$spaced/my data/hydra" "purge removes a HYDRA_HOME with a space"
+assert_file "$spaced/my/keep" "purge leaves the directory named by the first word"
+assert_equal yes "$([ -d "$spaced/data/hydra" ] && echo yes)" "purge leaves the relative path named by the second word"
+rm -rf "$spaced"
+
 # --- make install / make uninstall ---
 echo "Testing make install to a writable PREFIX..."
 home2="$(test_mktemp_dir)"

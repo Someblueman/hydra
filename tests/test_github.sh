@@ -219,6 +219,34 @@ test_parse_json_value() {
     fi
 }
 
+# create_pr_for_branch prints the PR number and nothing else, although git
+# push reports its tracking branch on stdout.
+test_create_pr_for_branch() {
+    echo "Testing create_pr_for_branch..."
+    fake_bin="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
+    cat > "$fake_bin/git" <<'EOF'
+#!/bin/sh
+case "$1" in push) echo "branch 'topic' set up to track 'origin/topic'." ;; esac
+EOF
+    cat > "$fake_bin/gh" <<'EOF'
+#!/bin/sh
+case "$1 $2" in "pr create") echo "https://github.com/acme/app/pull/42" ;; esac
+EOF
+    chmod +x "$fake_bin/git" "$fake_bin/gh"
+    for draft in "" --draft; do
+        tests=$((tests + 1))
+        # shellcheck disable=SC2086 # Without --draft there is no second argument.
+        result="$(PATH="$fake_bin:$PATH"; set -u; create_pr_for_branch topic $draft 2>/dev/null)" || result="failed: $result"
+        if [ "$result" = 42 ]; then
+            echo "  [PASS]Prints only the PR number (${draft:-no option})"
+            passed=$((passed + 1))
+        else
+            echo "  [FAIL]Expected 42 (${draft:-no option}), got '$result'"
+        fi
+    done
+    rm -rf "$fake_bin"
+}
+
 # Run all tests
 echo "Running GitHub integration tests..."
 echo "=================================="
@@ -236,6 +264,7 @@ echo ""
 test_parse_json_value
 echo ""
 
+test_create_pr_for_branch
 echo ""
 
 # Summary

@@ -18,7 +18,7 @@ create_dashboard_session() {
     # Check if dashboard already exists
     if tmux_session_exists "$DASHBOARD_SESSION"; then
         echo "Error: Dashboard session already exists" >&2
-        echo "Use 'tmux kill-session -t $DASHBOARD_SESSION' to clean up" >&2
+        echo "Use 'hydra dashboard-exit' to restore its panes and close it" >&2
         return 1
     fi
     
@@ -30,15 +30,12 @@ create_dashboard_session() {
         return 0
     fi
 
-    # Build a safe command to exit dashboard without relying on PATH
-    exit_cmd=""
-    if [ -n "${HYDRA_LIB_DIR:-}" ] && [ -f "$HYDRA_LIB_DIR/dashboard.sh" ]; then
-        exit_cmd="TMUX=\$TMUX . \"$HYDRA_LIB_DIR/dashboard.sh\" && cmd_dashboard_exit"
-    elif [ -n "${HYDRA_BIN_CMD:-}" ] && [ -x "$HYDRA_BIN_CMD" ]; then
-        exit_cmd="\"$HYDRA_BIN_CMD\" dashboard-exit"
-    else
-        exit_cmd="hydra dashboard-exit"
-    fi
+    # q runs the whole command, not this file alone: restoring panes needs the
+    # other libraries. tmux runs it with its own environment and directory, so
+    # the project directory and HYDRA_HOME travel with it.
+    exit_cmd="cd $(tmux_shell_quote "$(pwd)") && HYDRA_HOME=$(tmux_shell_quote "$HYDRA_HOME") $(tmux_shell_quote "${HYDRA_BIN_CMD:-hydra}") dashboard-exit"
+    # tmux reads the command inside double quotes and expands "#" formats.
+    exit_cmd="$(printf '%s' "$exit_cmd" | sed 's/[\\"$]/\\&/g; s/#/##/g')"
 
     # Set up dashboard keybinding to exit - only works when in dashboard session
     tmux bind-key -T root q if-shell '[ "#{session_name}" = "hydra-dashboard" ]' \
@@ -223,67 +220,74 @@ arrange_dashboard_layout() {
     return 0
 }
 
-# Restore all panes to their original sessions
+# Move one collected pane back to its session: to the window it came from, or
+# to a window of its own when that one is gone or has no room.
+# Usage: restore_pane <pane_id> <session> <window_id>
+restore_pane() {
+    tmux_session_exists "$2" || return 1
+    tmux join-pane -d -s "$1" -t "$(tmux_exact_target "$2:$3")" 2>/dev/null && return 0
+    tmux break-pane -d -s "$1" -t "$(tmux_exact_target "$2")" 2>/dev/null
+}
+
+# Restore all panes to their original sessions. Panes that could not be moved
+# stay in the restoration map.
 # Usage: restore_panes
 # Returns: 0 on success, 1 on failure
 restore_panes() {
     if [ ! -f "$DASHBOARD_RESTORE_MAP" ]; then
         return 0
     fi
-    
+
     restored=0
     failed=0
-    
+    unrestored=""
+
     while IFS=' ' read -r pane_id session window_id branch; do
-        # Check if original session still exists
-        if ! tmux_session_exists "$session"; then
-            echo "Warning: Original session '$session' no longer exists" >&2
-            failed=$((failed + 1))
-            continue
-        fi
-        
-        # Move pane back to original session
-        if tmux join-pane -s "$pane_id" -t "$(tmux_exact_target "$session:$window_id")" 2>/dev/null; then
+        # A pane whose process ended while it was collected has nothing to restore
+        tmux list-panes -a -F '#{pane_id}' 2>/dev/null | grep -Fqx -- "$pane_id" || continue
+        if restore_pane "$pane_id" "$session" "$window_id"; then
             restored=$((restored + 1))
         else
-            echo "Warning: Failed to restore pane for branch '$branch'" >&2
+            echo "Warning: Failed to restore pane for branch '$branch' to session '$session'" >&2
             failed=$((failed + 1))
+            unrestored="$unrestored$pane_id $session $window_id $branch
+"
         fi
     done < "$DASHBOARD_RESTORE_MAP"
-    
-    # Clean up restoration map
-    rm -f "$DASHBOARD_RESTORE_MAP"
-    
+
     if [ "$restored" -gt 0 ]; then
         echo "Restored $restored panes to original sessions"
     fi
-    
+
     if [ "$failed" -gt 0 ]; then
+        printf '%s' "$unrestored" > "$DASHBOARD_RESTORE_MAP"
         echo "Warning: Failed to restore $failed panes" >&2
         return 1
     fi
-    
+
+    rm -f "$DASHBOARD_RESTORE_MAP"
     return 0
 }
 
 # Clean up dashboard session and restore panes
 # Usage: cleanup_dashboard
-# Returns: 0 on success, 1 on failure
+# Returns: 0 on success, 1 when panes are left, and the dashboard with them
 cleanup_dashboard() {
-    # Restore panes first
-    restore_panes
-    
+    # Killing the session would end the processes in the panes still there
+    if ! restore_panes; then
+        echo "The dashboard session '$DASHBOARD_SESSION' is kept because those panes are still running in it" >&2
+        echo "Next: finish or close them there, then run 'hydra dashboard-exit'" >&2
+        return 1
+    fi
+
     # Kill dashboard session
     if tmux_session_exists "$DASHBOARD_SESSION"; then
         tmux kill-session -t "$(tmux_exact_target "$DASHBOARD_SESSION")" 2>/dev/null || true
     fi
-    
+
     # Clean up the q key binding
     tmux unbind-key -T root q 2>/dev/null || true
-    
-    # Clean up any remaining files
-    rm -f "$DASHBOARD_RESTORE_MAP"
-    
+
     return 0
 }
 
@@ -405,7 +409,7 @@ EOF
 # Returns: 0 on success, 1 on failure  
 cmd_dashboard_exit() {
     echo "Exiting dashboard and restoring panes..."
-    cleanup_dashboard
+    cleanup_dashboard || return 1
     
     # Try to switch back to a regular session if possible
     if state_has_heads; then
