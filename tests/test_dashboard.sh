@@ -108,6 +108,10 @@ setup_test_repo() {
 
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/dashboard_cases.sh"
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/dashboard_exit_cases.sh"
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/helpers.sh"
 
 # Cleanup test environment
 cleanup_test_env() {
@@ -217,6 +221,12 @@ main() {
     fi
     if [ "$test_failed" -eq 0 ]; then
         test_multi_pane_collection_env || test_failed=1
+    fi
+    if [ "$test_failed" -eq 0 ]; then
+        test_dashboard_quit_key || test_failed=1
+    fi
+    if [ "$test_failed" -eq 0 ]; then
+        test_dashboard_keeps_unrestored_panes || test_failed=1
     fi
     
     # Report results

@@ -45,6 +45,7 @@ _hydra_completion() {
     fi
     if [[ ${COMP_WORDS[1]:-} == fleet && ${COMP_WORDS[2]:-} == placement && $COMP_CWORD -ge 4 ]]; then
         COMPREPLY=($(compgen -W "--json --timeout" -- "${cur}")); return 0
+    fi
     if [[ ${COMP_WORDS[1]:-} == pool && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
             create) COMPREPLY=($(compgen -W "--max-tasks --max-outstanding --max-expansions --max-artifact-bytes --max-repair-rounds --lease --retry --json" -- "${cur}")); return 0 ;;

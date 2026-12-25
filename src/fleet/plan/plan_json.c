@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/sha256.h"
@@ -136,6 +137,48 @@ void plan_obligation_error(json_object *errors, const char *path, const char *co
     if (counterexample) f_string_add(entry, "counterexample", counterexample);
     json_object_array_add(errors, entry);
 }
+/* The length of a sequence at text that a terminal acts on instead of showing:
+ * a control byte, an encoded C1 control, or a mark that reorders the line. */
+static size_t unprintable(const unsigned char *text) {
+    if (text[0] < 32 || text[0] == 127) return 1;
+    if (text[0] == 0xC2 && text[1] >= 0x80 && text[1] < 0xA0) return 2;
+    if (text[0] != 0xE2) return 0;
+    if (text[1] == 0x80 && text[2] >= 0xAA && text[2] <= 0xAE) return 3;
+    return text[1] == 0x81 && text[2] >= 0xA6 && text[2] <= 0xA9 ? 3 : 0;
+}
+void plan_clean(char *text, bool lines) {
+    while (*text) {
+        size_t length = unprintable((const unsigned char *)text);
+        if (!length) { text++; continue; }
+        if (*text == '\n' || *text == '\t' || *text == '\r') { if (*text != '\n' || !lines) *text = ' '; }
+        else memset(text, '?', length);
+        text += length;
+    }
+}
+static json_object *printable_string(const char *text, bool lines) {
+    char *copy = strdup(text); json_object *value;
+    if (!copy) return json_object_new_string("?");
+    plan_clean(copy, lines);
+    value = json_object_new_string(copy); free(copy); return value;
+}
+/* Fields whose printing indents or prefixes every line of their text. */
+static bool line_field(const char *key) {
+    return !strcmp(key, "objective") || !strcmp(key, "instructions") || !strcmp(key, "questions") || !strcmp(key, "scripts");
+}
+static json_object *printable(json_object *value, bool lines) {
+    json_object *out;
+    if (json_object_is_type(value, json_type_string)) return printable_string(f_text(value), lines);
+    if (json_object_is_type(value, json_type_array)) {
+        out = json_object_new_array();
+        for (size_t i = 0; i < json_object_array_length(value); i++) json_object_array_add(out, printable(json_object_array_get_idx(value, i), lines));
+        return out;
+    }
+    if (!json_object_is_type(value, json_type_object)) return json_object_get(value);
+    out = json_object_new_object();
+    json_object_object_foreach(value, key, member) json_object_object_add(out, key, printable(member, lines || line_field(key)));
+    return out;
+}
+json_object *plan_printable(json_object *value) { return printable(value, false); }
 bool plan_text(json_object *value) { const char *s = f_text(value); return s && *s && strlen(s) <= 8192; }
 bool plan_list(json_object *value, size_t minimum, size_t maximum) {
     return json_object_is_type(value, json_type_array) && json_object_array_length(value) >= minimum && json_object_array_length(value) <= maximum;

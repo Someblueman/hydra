@@ -61,6 +61,26 @@ static void test_diff(void) {
     assert(json_object_get_boolean(f_field(f_field(report, "diff"), "first_observation")) && !f_field(report, "cache"));
     json_object_put(report);
 }
+/* A record that is there and cannot be used still blocks, and is listed. */
+static void revocation_unusable(const char *path) {
+    json_object *result = revocation_list("transport"), *row = json_object_array_get_idx(result, 0);
+    assert(revocation_blocked("transport", "unit") && !revocation_blocked("transport", "other"));
+    assert(json_object_array_length(result) == 1 && json_object_get_boolean(f_field(row, "unreadable")) && !strcmp(f_string(row, "record"), path));
+    json_object_put(result);
+    result = revocation_error("fleet", "transport", "unit");
+    assert(!strcmp(f_string(f_field(result, "error"), "code"), "revoked") && !strcmp(f_string(f_field(result, "data"), "record"), path));
+    json_object_put(result);
+    result = revocation_find_key("SHA256:none"); assert(result); json_object_put(result);
+}
+static void test_revocation_unusable(void) {
+    char path[F_PATH], file[128], digest[65], *text; json_object *id = json_object_new_string("unit");
+    assert(!enrollment_hash(id, digest)); json_object_put(id);
+    assert(!f_format(file, sizeof(file), "fleet/revocations/transport/%s.json", digest) && !f_path(path, sizeof(path), f_home, file));
+    assert((text = f_read(path, 65536)) && !chmod(path, 0640)); revocation_unusable(path);
+    assert(!chmod(path, 0600) && !f_write(path, "{", 1, true)); revocation_unusable(path);
+    assert(!f_write(path, text, strlen(text), true) && !revocation_find_key("SHA256:none"));
+    free(text);
+}
 static void test_revocation_identity(void) {
     char out[REVOCATION_ID]; json_object *result, *record;
     assert(revocation_normalize("candidate", "build", out) && !strcmp(out, "cand_6275696c64"));
@@ -83,6 +103,7 @@ static void test_revocation_identity(void) {
     result = revocation_list(NULL);
     assert(json_object_array_length(result) == 1); json_object_put(result);
     assert(!revocation_find_key("SHA256:none"));
+    test_revocation_unusable();
 }
 /* enrollment_hash is the digest of the file enrollment_write stores. Records
  * carry it, other hosts compare it and revocation records are named by it,

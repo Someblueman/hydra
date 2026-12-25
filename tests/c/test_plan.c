@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
@@ -430,13 +431,14 @@ static void missing_member_cases(const char *root) {
     json_object_object_del(f_field(f_field(f_field(plan, "data"), "steps"), "compose"), "inputs");
     expect_cli(root, plan, policy, NULL, "missing_repair_context"); json_object_put(plan); json_object_put(policy);
 }
+#include "test_plan_text.inc"
 int main(void) {
     char root[] = "/tmp/hydra-plan-unit.XXXXXX";
     assert(mkdtemp(root)); f_home = root; f_hydra = "hydra";
     terminal_cases(); graph_cases(); spawned_scope_cases(); distributed_graph_cases();
     repair_policy_cases(); check_ownership_cases(); obligation_cases(); parse_cases(root); report_cases(); structured_report_cases();
     bundle_cases(root); missing_member_cases(root); simple_lowering_cases(); command_check_cases(); sha256_cases();
-    canonical_write_cases(root); reach_order_cases();
+    canonical_write_cases(root); reach_order_cases(); printed_text_cases();
     source_case("/nonexistent/hydra-plan-source", "/nonexistent/hydra-plan-source", "missing_directory");
     { char real[F_PATH]; assert(realpath(root, real)); source_case(root, real, "not_repository"); }
     assert(!f_remove_tree(root));

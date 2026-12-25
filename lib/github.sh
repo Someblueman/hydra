@@ -330,7 +330,7 @@ create_pr_for_branch() {
     branch="$1"
     is_draft=""
 
-    if [ "$2" = "--draft" ]; then
+    if [ "${2:-}" = "--draft" ]; then
         is_draft="--draft"
     fi
 
@@ -347,7 +347,8 @@ create_pr_for_branch() {
     # Push branch first if not pushed
     if ! git ls-remote --heads origin "$branch" 2>/dev/null | grep -q "$branch"; then
         echo "Pushing branch to origin..." >&2
-        git push -u origin "$branch" || {
+        # git prints its tracking line on stdout, which carries only the PR number.
+        git push -u origin "$branch" >&2 || {
             echo "Error: Failed to push branch to origin" >&2
             return 1
         }

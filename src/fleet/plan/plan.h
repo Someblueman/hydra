@@ -50,6 +50,13 @@ void plan_obligation_error(json_object *errors, const char *path, const char *co
 bool plan_id(const char *text);
 bool plan_list(json_object *value, size_t minimum, size_t maximum);
 bool plan_text(json_object *value);
+/* Plan text is written by an agent and read by the person who approves it, so
+ * nothing in it may move the cursor or hide other text. plan_clean replaces
+ * such bytes in place, keeping the length; newlines stay only with lines.
+ * plan_printable is a copy to print from (caller-owned), where only the fields
+ * printed as blocks keep their newlines. */
+void plan_clean(char *text, bool lines);
+json_object *plan_printable(json_object *value);
 bool plan_has(json_object *array, const char *text);
 int plan_index(json_object *steps, const char *id);
 int plan_validate(json_object *plan, json_object *policy, json_object *errors);

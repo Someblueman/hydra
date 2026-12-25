@@ -15,7 +15,7 @@ export HYDRA_NO_SWITCH=1
 . "$(dirname "$0")/helpers.sh"
 
 cleanup() {
-    for _tvi_session in verified-one verified-two conflict-one conflict-two; do
+    for _tvi_session in verified-one verified-two conflict-one conflict-two conflict-late; do
         tmux kill-session -t "$_tvi_session" 2>/dev/null || true
     done
     if [ -d "$repo/.git" ]; then
@@ -158,6 +158,14 @@ target_now="$(git rev-parse conflict-target)"
 "$HYDRA_BIN" integrate conflicts --base "$base_commit" --target conflict-target --execute >/dev/null 2>&1
 assert_failure $? "observed conflict stops execution"
 assert_equal "$target_now" "$(git rev-parse conflict-target)" "observed conflict preserves target"
+
+# A run or group is integrated whole: one candidate that is not ready stops
+# it, also when the ones before it are.
+"$HYDRA_BIN" spawn conflict-late --group conflicts --no-agent >/dev/null
+partial="$("$HYDRA_BIN" integrate conflicts --base "$base_commit" --target main --dry-run 2>&1)"
+assert_failure $? "a group with an unfinished candidate is not previewed"
+printf '%s\n' "$partial" | grep -q "candidate 'conflict-late' is not completed"
+assert_success $? "the unfinished candidate is named"
 
 echo "============================================"
 echo "Test Results:"

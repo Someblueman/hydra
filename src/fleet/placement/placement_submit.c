@@ -84,12 +84,27 @@ static void set_assignment(json_object *record, json_object *generation, const c
     json_object_object_add(generation, "bound_spec_sha256", digest ? json_object_new_string(digest) : json_object_new_null());
     json_object_object_add(record, "bound_spec_sha256", digest ? json_object_new_string(digest) : json_object_new_null());
 }
-/* One durable dispatch: the attempt is recorded in flight before the request
- * leaves, so a crash leaves an uncertain attempt rather than an unrecorded one. */
+/* The generation's assignment before a dispatch, put back when the receiver
+ * definitively holds nothing. */
+struct assignment { char host[128], reservation[32], digest[65]; };
+static void assignment_save(json_object *generation, struct assignment *saved) {
+    const char *host = f_string(generation, "host"), *reservation = f_string(generation, "reservation"), *digest = f_string(generation, "bound_spec_sha256");
+    f_copy(saved->host, sizeof(saved->host), host ? host : "");
+    f_copy(saved->reservation, sizeof(saved->reservation), reservation ? reservation : "none");
+    f_copy(saved->digest, sizeof(saved->digest), digest ? digest : "");
+}
+static void assignment_restore(json_object *record, json_object *generation, const struct assignment *saved) {
+    set_assignment(record, generation, saved->host[0] ? saved->host : NULL, saved->reservation, saved->digest[0] ? saved->digest : NULL);
+}
+/* One durable dispatch: the attempt is recorded in flight and its host as the
+ * assigned one before the request leaves. A submitter that dies before the
+ * reply leaves an uncertain assignment, which the next submission of the key
+ * reconciles with that host only. */
 static json_object *dispatch(json_object *record, json_object *generation, json_object *round, json_object *package, const char *host,
                              const char *key, const char *trust, unsigned seconds, const char **outcome) {
     json_object *attempts = f_field(round, "attempts"), *attempt = json_object_new_object(), *bound, *response; const char *code, *digest;
-    f_string_add(attempt, "host", host); f_string_add(attempt, "outcome", "in_flight");
+    struct assignment before;
+    f_string_add(attempt, "host", host); host = f_string(attempt, "host"); f_string_add(attempt, "outcome", "in_flight");
     json_object_object_add(attempt, "receiver_record", json_object_new_boolean(false));
     json_object_object_add(attempt, "requested_at", json_object_new_int64((int64_t)time(NULL)));
     json_object_array_add(attempts, attempt);
@@ -98,7 +113,14 @@ static json_object *dispatch(json_object *record, json_object *generation, json_
      * request, and set_assignment still needs it then. */
     digest = f_string(bound, "spec_sha256"); f_string_add(attempt, "spec_sha256", digest);
     if (digest) digest = f_string(attempt, "spec_sha256");
-    if (placement_record_write(record)) { json_object_put(bound); f_string_add(attempt, "outcome", "error"); *outcome = "error"; return f_error("fleet-task-submit", "io_failed", "cannot record the placement attempt durably; nothing was sent"); }
+    assignment_save(generation, &before);
+    set_assignment(record, generation, host, "unknown", digest);
+    json_object_object_add(attempt, "receiver_record", json_object_new_boolean(true));
+    if (placement_record_write(record)) {
+        json_object_put(bound); f_string_add(attempt, "outcome", "error"); *outcome = "error";
+        json_object_object_add(attempt, "receiver_record", json_object_new_boolean(false)); assignment_restore(record, generation, &before);
+        return f_error("fleet-task-submit", "io_failed", "cannot record the placement attempt durably; nothing was sent");
+    }
     response = task_remote_submit(host, bound, key, trust ? digest : NULL, json_object_get_int(f_field(generation, "generation")), seconds);
     json_object_put(bound);
     *outcome = classify(response, &code);
@@ -106,10 +128,10 @@ static json_object *dispatch(json_object *record, json_object *generation, json_
     if (code) f_string_add(attempt, "code", code);
     if (json_object_get_boolean(f_field(response, "ok"))) {
         const char *state = f_string(f_field(f_field(response, "data"), "runtime"), "state");
-        json_object_object_add(attempt, "receiver_record", json_object_new_boolean(true));
         if (state) f_string_add(attempt, "task_state", state);
-    } else if (!strcmp(*outcome, "unknown")) json_object_object_add(attempt, "receiver_record", json_object_new_boolean(true));
+    } else if (strcmp(*outcome, "unknown")) json_object_object_add(attempt, "receiver_record", json_object_new_boolean(false));
     if (!strcmp(*outcome, "accepted") || !strcmp(*outcome, "unknown")) set_assignment(record, generation, host, *outcome, digest);
+    else assignment_restore(record, generation, &before);
     return response;
 }
 static json_object *new_round(json_object *generation, const char *mode, json_object *excluded, json_object *separation, int64_t now) {

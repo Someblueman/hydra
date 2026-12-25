@@ -109,7 +109,9 @@ static int schedule(struct wdr_run *run, long active) {
 static const char *final_state(struct wdr_run *run) {
     if (wdr_count(run, "recovery-required", NULL) > 0) return "recovery-required";
     if (wdr_count(run, "failed", NULL) > 0) return "failed";
-    return wdr_cancel_requested(run) ? "cancelled" : "succeeded";
+    if (wdr_cancel_requested(run)) return "cancelled";
+    /* A step in any other state has no result, so neither has the run. */
+    return wdr_count(run, "succeeded cancelled", NULL) == (long)run->count ? "succeeded" : "recovery-required";
 }
 
 /* The terminal state: published first, then its event; retiring verifier

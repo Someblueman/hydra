@@ -13,13 +13,7 @@ cmd_group_create() {
     group_name="$1"
     shift
 
-    # Validate group name (alphanumeric, dash, underscore only)
-    case "$group_name" in
-        *[!a-zA-Z0-9_-]*)
-            echo "Error: Invalid group name '$group_name' (use alphanumeric, dash, underscore)" >&2
-            return 1
-            ;;
-    esac
+    group_name_valid "$group_name" || return 1
 
     succeeded=0
     failed=0

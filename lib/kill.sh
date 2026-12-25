@@ -244,8 +244,9 @@ EOF
     succeeded=0
     failed=0
 
-    # Process each mapping
-    while IFS=' ' read -r branch session _ai _group _ts; do
+    # Process each mapping. The list is on descriptor 3, so a prompt inside the
+    # loop reads the user's answer and not the next head.
+    while IFS=' ' read -r branch session _ai _group _ts <&3; do
         if [ -z "$branch" ] || [ -z "$session" ]; then
             continue
         fi
@@ -264,7 +265,7 @@ EOF
         else
             failed=$((failed + 1))
         fi
-    done <<EOF
+    done 3<<EOF
 $mappings
 EOF
 

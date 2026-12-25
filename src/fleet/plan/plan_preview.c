@@ -160,24 +160,35 @@ static void preview_source(json_object *compiled, const char *digest, FILE *out)
         f_string(source, "root"), f_string(source, "commit"), f_string(source, "sha256"), PLAN_COMPILER, digest);
 }
 
-int plan_preview(json_object *compiled, FILE *out) {
-    json_object *plan = f_field(compiled, "plan"), *errors = json_object_new_array();
-    json_object *env = f_field(plan, "envelope");
+static int preview_write(json_object *compiled, FILE *out) {
+    json_object *plan = f_field(compiled, "plan"), *errors = json_object_new_array(), *shown = NULL;
     char digest[65];
     int status = -1;
     if (!preview_valid(compiled, plan, errors, digest)) goto done;
-    preview_header(plan, compiled, env, out);
+    shown = plan_printable(plan);
+    preview_header(shown, compiled, f_field(shown, "envelope"), out);
     preview_work(compiled, plan, out);
-    preview_deliverables(f_field(plan, "deliverables"), out);
-    preview_requirements(plan, out);
-    preview_obligations(plan, out);
+    preview_deliverables(f_field(shown, "deliverables"), out);
+    preview_requirements(shown, out);
+    preview_obligations(shown, out);
     preview_source(compiled, digest, out);
     if (!preview_inputs(compiled, out)) goto done;
     fprintf(out, "%s\n", "Run requires --accept with this exact digest. Policy is bound in the artifact.");
     fprintf(out, "%s\n", "Write scopes are declarations, not OS isolation. Coverage and structural obligation reachability are not proof that the objective is semantically satisfied.");
     status = ferror(out) ? -1 : 0;
 done:
-    json_object_put(errors); return status;
+    json_object_put(shown); json_object_put(errors); return status;
+}
+/* The whole preview is cleaned again on its way out, for the recipes, paths
+ * and script text read from the compiled plan itself. */
+int plan_preview(json_object *compiled, FILE *out) {
+    char *text = NULL; size_t size = 0; FILE *body = open_memstream(&text, &size);
+    int status;
+    if (!body) return -1;
+    status = preview_write(compiled, body);
+    if (fclose(body)) status = -1;
+    if (!status) { plan_clean(text, true); if (fputs(text, out) < 0) status = -1; }
+    free(text); return status;
 }
 
 /* A read-only projection for the dependency-free native UI. The full preview

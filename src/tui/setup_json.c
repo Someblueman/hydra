@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "setup_json.h"
+#include <stdlib.h>
 #include <string.h>
 
 /* A small recursive-descent indexer: values are recorded as token ranges and
@@ -251,6 +252,18 @@ bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size) {
     else for (size_t i = t->start; i < t->end; i++) put_byte(&o, (unsigned char)doc->text[i]);
     out[o.used] = '\0';
     return !o.truncated;
+}
+
+char *sj_text_dup(const struct sj_doc *doc, int token) {
+    enum sj_type type = sj_type_of(doc, token);
+    size_t size;
+    char *text;
+    if (type == SJ_NONE || type == SJ_OBJECT || type == SJ_ARRAY || type == SJ_NULL) return NULL;
+    /* Decoding never lengthens the text; the rest is put_codepoint's margin. */
+    size = doc->tokens[token].end - doc->tokens[token].start + 8U;
+    text = malloc(size);
+    if (text && !sj_text(doc, token, text, size)) { free(text); return NULL; }
+    return text;
 }
 
 bool sj_path_text(const struct sj_doc *doc, int token, const char *path, char *out, size_t size) {

@@ -78,7 +78,11 @@ integration_verified_select() {
             *) echo "Error: candidate '$_ivs_branch' is not completed" >&2; exit 1 ;;
         esac
         printf '%s\t%s\t%s\t%s\n' "$_ivs_head" "$_ivs_branch" "$_ivs_commit" "$(sed -n '1p' "$_ivs_dir/base-ref")"
-    done > "$_ivs_output"
+    done > "$_ivs_output" || {
+        # The rows written so far are not the whole selection.
+        echo "Error: run or group '$_ivs_selector' has a candidate that is not ready; nothing was selected" >&2
+        return 1
+    }
     [ -s "$_ivs_output" ] || {
         echo "Error: run or group '$_ivs_selector' has no completed candidates" >&2
         return 1

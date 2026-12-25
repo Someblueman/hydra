@@ -1149,7 +1149,10 @@ the source's cached snapshot summary, or the aliases mapped to a project.
 `fleet-revoke-list` returns `data.{revocation_schema_version 1, count,
 revocations[]}`. Blocked operations fail with code `revoked` and `data` holding the
 record's `{scope, id, reason, revoked_at, revoked_by}`; `fleet list` reports a
-revoked alias as a row with that error. Revocation records are decisions, not
+revoked alias as a row with that error. A record that exists but cannot be used (not
+a regular file, not 0600 and owned by the user, or not valid) blocks like the decision
+it may hold: it is listed, and returned as `data`, as `{scope, id, reason, unreadable:
+true, record: PATH}`, with `id` null in the list. Revocation records are decisions, not
 remote state: they cancel nothing, uninstall nothing and never modify
 `known_hosts` or an alias record.
 
@@ -1220,7 +1223,9 @@ placement replay` re-derives every automatic round's candidates and decision fro
 its recorded observations, excluded and separation hosts, `decided_at` and the
 recorded policy and reports `identical: true` or `replay_mismatch`. Successful
 `--placement` submissions add `data.placement {task_id, generation,
-assigned_host, reservation, bound_spec_sha256, mode, record_directory}`. Result
+assigned_host, reservation, bound_spec_sha256, mode, record_directory}`. Each attempt
+is written before its request leaves, as `in_flight` with `receiver_record: true`,
+its host assigned and the reservation `unknown`; the reply replaces them. Result
 collection refuses a snapshot whose receipt generation or host differs from the
 record (`stale_generation`). The fence covers Hydra's records only: external side
 effects need their own idempotency contract, and no deadline or lease expiry

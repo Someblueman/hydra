@@ -169,6 +169,7 @@ $_csp_mode$_csp_tab$2"
 
 cmd_spawn() {
     spawn_parse_options "$@" || return $?
+    [ -z "$group" ] || group_name_valid "$group" || return 1
     # Handle GitHub issue mode
     if [ -n "$issue_num" ]; then
         if [ -n "$branch" ]; then
@@ -416,12 +417,11 @@ $_csp_instructions"
         if [ -n "$pr_new" ]; then
             _load_lib github
             echo "Creating draft PR for branch '$branch'..." >&2
-            new_pr="$(create_pr_for_branch "$branch" --draft 2>&1)" || {
-                echo "Warning: Failed to create PR: $new_pr" >&2
-            }
-            if [ -n "$new_pr" ] && echo "$new_pr" | grep -q '^[0-9]*$'; then
+            if new_pr="$(create_pr_for_branch "$branch" --draft)"; then
                 set_pr_for_branch "$branch" "$new_pr"
                 echo "Created draft PR #$new_pr" >&2
+            else
+                echo "Warning: Failed to create PR; the head was still created" >&2
             fi
         fi
 

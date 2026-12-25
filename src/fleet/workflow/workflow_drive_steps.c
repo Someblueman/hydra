@@ -183,28 +183,37 @@ static size_t queued_decisions(struct wdr_run *run, long *decisions) {
     return count;
 }
 
-static void record_ready(struct wdr_run *run, size_t step) {
+/* False when the state could not be written: the step is still queued. */
+static bool record_ready(struct wdr_run *run, size_t step) {
     char attempts[64];
     wdr_step_line(run, step, "attempts", attempts, sizeof(attempts));
     if (same(attempts, "0")) {
         char path[F_PATH];
         if (!wdr_step_path(path, run, step, "initial-ready-at")) (void)wdr_scalar_long(path, now());
     }
-    (void)wdr_step_scalar(run, step, "state", "ready");
+    if (wdr_step_scalar(run, step, "state", "ready")) return false;
     (void)wdr_event(run, run->steps[step].id, "step.ready", "");
+    return true;
 }
 
-/* workflow_refresh_states */
+static bool record_cancelled(struct wdr_run *run, size_t step) {
+    if (wdr_step_scalar(run, step, "state", "cancelled")) return false;
+    (void)wdr_event(run, run->steps[step].id, "step.cancelled", "dependency_failed");
+    return true;
+}
+
+/* workflow_refresh_states: the decisions are read back from disk until none is
+ * left, so a round with one that could not be recorded is the last; the next
+ * poll decides again. */
 void wdr_refresh(struct wdr_run *run) {
     long *decisions = calloc(run->count + 1, sizeof(*decisions));
     size_t count, i;
+    bool recorded = true;
     if (!decisions) return;
-    while ((count = queued_decisions(run, decisions)) > 0) {
-        for (i = 0; i < count; i++) {
-            if (decisions[i] >= 0) { record_ready(run, (size_t)decisions[i]); continue; }
-            (void)wdr_step_scalar(run, (size_t)(-decisions[i] - 1), "state", "cancelled");
-            (void)wdr_event(run, run->steps[-decisions[i] - 1].id, "step.cancelled", "dependency_failed");
-        }
+    while (recorded && (count = queued_decisions(run, decisions)) > 0) {
+        for (i = 0; i < count; i++)
+            if (!(decisions[i] >= 0 ? record_ready(run, (size_t)decisions[i]) : record_cancelled(run, (size_t)(-decisions[i] - 1))))
+                recorded = false;
     }
     free(decisions);
 }
@@ -393,7 +402,9 @@ bool wdr_waiting_state(struct wdr_run *run) {
     }
     state = remote ? "waiting-remote" : "waiting-approval";
     (void)wdr_run_scalar(run, "state", state);
-    return wdr_event(run, NULL, remote ? "run.waiting_remote" : "run.waiting_approval", "") == 0;
+    /* The run waits whether or not the event log could take the event. */
+    (void)wdr_event(run, NULL, remote ? "run.waiting_remote" : "run.waiting_approval", "");
+    return true;
 }
 
 static bool repository_root(struct wdr_run *run) {
