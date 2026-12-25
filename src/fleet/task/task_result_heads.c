@@ -7,13 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
-static char *scalar(const char *root, const char *name) {
-    char path[F_PATH], *text;
-    if (f_path(path, sizeof(path), root, name) || !(text = f_read(path, F_PATH))) return NULL;
-    text[strcspn(text, "\r\n")] = '\0'; return text;
-}
 static json_object *head(const char *directory, const char *root, const char *id, const char *scratch) {
     char state[F_PATH], allowed[F_PATH], canonical[F_PATH], ref[160];
     char *workspace = NULL, *branch = NULL, *instance = NULL; json_object *result = NULL;
@@ -21,7 +15,7 @@ static json_object *head(const char *directory, const char *root, const char *id
     char *commit[] = {"rev-parse", "HEAD", NULL}, *dirty[] = {"status", "--porcelain=v1", "--untracked-files=all", NULL};
     char *fetch[] = {"fetch", "--no-tags", "--no-write-fetch-head", NULL, NULL, NULL};
     if (!f_name(id) || strncmp(id, "head_", 5) || f_path(state, sizeof(state), root, id) || lstat(state, &st) || !S_ISDIR(st.st_mode)) goto done;
-    workspace = scalar(state, "worktree"); branch = scalar(state, "branch"); instance = scalar(state, "current-instance");
+    workspace = f_read_line(state, "worktree", F_PATH); branch = f_read_line(state, "branch", F_PATH); instance = f_read_line(state, "current-instance", F_PATH);
     if (!workspace || !branch || !*branch || !f_name(instance) || strncmp(instance, "instance_", 9) ||
         f_path(allowed, sizeof(allowed), directory, "heads") || !realpath(workspace, canonical) ||
         strncmp(canonical, allowed, strlen(allowed)) || canonical[strlen(allowed)] != '/' || task_git(canonical, commit, &cap)) goto done;

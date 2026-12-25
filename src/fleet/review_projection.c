@@ -17,17 +17,9 @@
 struct projection { char *text; size_t used, lines, refs, previews; bool failed; };
 static void local_preview(json_object *row, const char *path);
 
-static const char *value(json_object *object, const char *key)
-{
-    const char *text = f_string(object, key);
-    return text && *text ? text : "-";
-}
 static bool safe_field(const char *text, size_t limit)
 {
-    const unsigned char *p = (const unsigned char *)text;
-    if (!text || !*text || strlen(text) > limit) return false;
-    for (; *p; p++) if (*p < 32U || *p == 127U) return false;
-    return true;
+    return text && *text && f_safe_text(text, limit + 1U);
 }
 static bool selection_valid(json_object *selection)
 {
@@ -69,16 +61,16 @@ static bool header(struct projection *out, json_object *selection)
 {
     static const char *const fields[] = {"source", "project_id", "host", "task_id", "run_id", "step_id", "attempt_id", "head_id", "current_instance", "request_id"};
     const char *binding = f_string(selection, "binding"); size_t i;
-    if (!binding || !*binding) binding = value(selection, "spec_sha256");
+    if (!binding || !*binding) binding = f_text_or_dash(selection, "spec_sha256");
     if (!safe_field(binding, 64U) || !task_hex(f_string(selection, "revision_sha256"), 64U) ||
         !task_hex(f_string(selection, "identity_sha256"), 64U)) return false;
     append(out, "HYDRA_REVIEW\t1");
     for (i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
-        const char *text = value(selection, fields[i]);
+        const char *text = f_text_or_dash(selection, fields[i]);
         if (!safe_field(text, 127U)) return false;
         append(out, "\t%s", text);
     }
-    append(out, "\t%s\t%s\t%s\n", binding, value(selection, "revision_sha256"), value(selection, "identity_sha256"));
+    append(out, "\t%s\t%s\t%s\n", binding, f_text_or_dash(selection, "revision_sha256"), f_text_or_dash(selection, "identity_sha256"));
     return true;
 }
 static void human_line(struct projection *out, const char *tag, const char *prefix, const char *line)
@@ -130,7 +122,7 @@ static void human_value(struct projection *out, const char *prefix, json_object 
 }
 static bool reference(struct projection *out, json_object *row, size_t index)
 {
-    const char *kind = value(row, "kind"), *state = value(row, "state"), *locator = value(row, "locator");
+    const char *kind = f_text_or_dash(row, "kind"), *state = f_text_or_dash(row, "state"), *locator = f_text_or_dash(row, "locator");
     if ((strcmp(kind, "transcript") && strcmp(kind, "log") && strcmp(kind, "pr")) ||
         (strcmp(state, "available") && strcmp(state, "inaccessible") && strcmp(state, "supplied-unopened")) || !safe_field(locator, 4095U)) return false;
     append(out, "REF\t%s\t%s\t%s\n", kind, state, locator); out->refs++;

@@ -12,9 +12,8 @@ static bool selected(const char *name) {
         "status", "agent.json", "head-commit", "worktree-hash", "argv-hash", "branch", "complete", "latest-run", "latest-status",
         "latest-head-commit", "latest-worktree-hash", "approved-by", "approved-at", "approval-reason", "resolved.yml", "definition-hash", "data.json", "data-hash", "inputs.json", "outputs.json",
         "failure-class", "retry-at", "decision-source", "request-id", "step-id", "binding.tsv", "binding-hash",
-        "head", "name", "message", "expires-at", "action", "source", "principal-uid", "actor-label", "decided-at", NULL}; size_t i;
-    for (i = 0; names[i]; i++) if (!strcmp(name, names[i])) return true;
-    return false;
+        "head", "name", "message", "expires-at", "action", "source", "principal-uid", "actor-label", "decided-at", NULL};
+    return f_listed(names, name);
 }
 static int walk(json_object *files, const char *root, const char *relative, const char *scratch, size_t *remaining, unsigned depth) {
     char path[F_PATH]; struct stat st; DIR *dir; struct dirent *entry; int status = -1;

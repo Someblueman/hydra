@@ -63,34 +63,28 @@ static void setup(void) {
   events(false);
 }
 static json_object *read_metrics(void) {
-  char *args[] = {(char *)fleet, "workflow-task", "metrics", root, NULL};
+  char *args[] = {(char *)fleet, "workflow-task", "metrics-tsv", root, NULL};
   struct f_capture c = nt_run(args);
-  json_object *v = nt_output(&c, 0), *data = nt_clone(f_field(v, "data"));
-  json_object_put(v);
-  f_capture_free(&c);
-  args[2] = "metrics-tsv";
-  c = nt_run(args);
-  assert(!c.status);
+  json_object *data = json_object_new_object();
   char *save, *line = strtok_r(c.out, "\n", &save);
-  size_t rows = 0;
+  assert(!c.status);
   while (line) {
     char name[128], state[32], sum[64], extra;
     long long eligible, known;
     assert(sscanf(line, "%127s %31s %lld %lld %63s %c", name, state, &eligible,
                   &known, sum, &extra) == 5);
-    json_object *m = f_field(data, name);
-    assert(m && !strcmp(f_string(m, "state"), state));
-    assert(json_object_get_int64(f_field(m, "eligible")) == eligible &&
-           json_object_get_int64(f_field(m, "known")) == known);
-    if (!strcmp(sum, "-"))
-      assert(!f_field(m, "sum"));
-    else
-      assert(json_object_get_int64(f_field(m, "sum")) ==
-             strtoll(sum, NULL, 10));
-    rows++;
+    json_object *m = json_object_new_object();
+    f_string_add(m, "state", state);
+    json_object_object_add(m, "eligible", json_object_new_int64(eligible));
+    json_object_object_add(m, "known", json_object_new_int64(known));
+    json_object_object_add(m, "sum",
+                           strcmp(sum, "-")
+                               ? json_object_new_int64(strtoll(sum, NULL, 10))
+                               : NULL);
+    json_object_object_add(data, name, m);
     line = strtok_r(NULL, "\n", &save);
   }
-  assert(rows == 3);
+  assert(json_object_object_length(data) == 3);
   f_capture_free(&c);
   return data;
 }
@@ -135,7 +129,7 @@ static int run_onto(int fd, const char *home, char *const argv[], char *err,
     assert(errno == EINTR);
   return status;
 }
-#define OUTPUT_COMMANDS 4
+#define OUTPUT_COMMANDS 3
 struct output_commands {
   char home[sizeof "/tmp/hydra-native-output-XXXXXX"];
   char **commands[OUTPUT_COMMANDS];
@@ -195,16 +189,15 @@ static void output_full_device(const struct output_commands *o) {
   close(sink);
 }
 /* Output that cannot be written fails the command on every path out of
- * main: a JSON envelope, the early --version line, raw TSV and a
- * workflow-task envelope. A reader that closed the pipe gets a failure
- * without a message; a full device gets a failure that names the reason. */
+ * main: a JSON envelope, the early --version line and raw TSV. A reader that
+ * closed the pipe gets a failure without a message; a full device gets a
+ * failure that names the reason. */
 static void output_failures(void) {
   char *list[] = {(char *)fleet, "fleet", "list", NULL},
        *version[] = {(char *)fleet, "--version", NULL},
-       *tsv[] = {(char *)fleet, "workflow-task", "metrics-tsv", root, NULL},
-       *json[] = {(char *)fleet, "workflow-task", "metrics", root, NULL};
+       *tsv[] = {(char *)fleet, "workflow-task", "metrics-tsv", root, NULL};
   struct output_commands o = {"/tmp/hydra-native-output-XXXXXX",
-                              {list, version, tsv, json}, version};
+                              {list, version, tsv}, version};
   assert(mkdtemp(o.home));
   output_discarded(&o);
   output_closed_pipe(&o);

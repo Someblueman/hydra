@@ -11,13 +11,7 @@
 #include <unistd.h>
 
 static bool has_capability(json_object *handshake, const char *required) {
-    json_object *caps = f_field(handshake, "capabilities"); size_t i;
-    if (!required || !json_object_is_type(caps, json_type_array)) return false;
-    for (i = 0; i < json_object_array_length(caps); i++) {
-        const char *cap = f_text(json_object_array_get_idx(caps, i));
-        if (cap && !strcmp(cap, required)) return true;
-    }
-    return false;
+    return f_json_listed(f_field(handshake, "capabilities"), required);
 }
 static json_object *request(const struct f_remote *remote, const char *action, json_object *host, unsigned seconds) {
     json_object *req = json_object_new_object(), *result;
@@ -125,7 +119,7 @@ static const char *preflight(json_object *host, struct f_remote *remote, json_ob
 }
 static bool set_phase(json_object *row, const char *phase, json_object *progress, const char *path) {
     f_string_add(row, "phase", phase); f_string_add(row, "status", "outcome_unknown");
-    return enrollment_write(path, progress) == 0;
+    return enrollment_write(path, progress, true) == 0;
 }
 static const char *install_package(json_object *host, struct f_remote *remote, json_object *row, json_object *progress, const char *path, unsigned seconds) {
     const char *package = f_string(host, "package"), *phase = f_string(row, "phase"); json_object *reply; bool ok;
@@ -181,7 +175,7 @@ json_object *enrollment_host_apply(json_object *host, json_object *row, json_obj
     if (!status) status = alias_check(host, &remote, true);
     if (!status) { f_string_add(row, "phase", "complete"); status = "enrolled"; }
     f_string_add(row, "status", status);
-    if (!strcmp(status, "state_unavailable") || enrollment_write(path, progress))
+    if (!strcmp(status, "state_unavailable") || enrollment_write(path, progress, true))
         return f_error("fleet-enrollment", "state_unavailable", "progress could not be saved; remote outcome must be reconciled before any retry");
     return NULL;
 }

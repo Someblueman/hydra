@@ -15,33 +15,10 @@
  * bytes are embedded in the compiled artifact and bound by its digest. Nothing
  * here reads or writes the source checkout. */
 
-static size_t utf8_length(unsigned char lead, unsigned char *low, unsigned char *high) {
-    *low = 0x80; *high = 0xBF;
-    if (lead >= 0xC2 && lead <= 0xDF) return 2;
-    if (lead >= 0xE0 && lead <= 0xEF) {
-        if (lead == 0xE0) *low = 0xA0;
-        if (lead == 0xED) *high = 0x9F;
-        return 3;
-    }
-    if (lead >= 0xF0 && lead <= 0xF4) {
-        if (lead == 0xF0) *low = 0x90;
-        if (lead == 0xF4) *high = 0x8F;
-        return 4;
-    }
-    return 0;
-}
-static size_t utf8_sequence(const unsigned char *text, size_t available) {
-    unsigned char low, high; size_t length, i;
-    if (text[0] && text[0] < 0x80) return 1;
-    length = utf8_length(text[0], &low, &high);
-    if (!length || length > available || text[1] < low || text[1] > high) return 0;
-    for (i = 2; i < length; i++) if (text[i] < 0x80 || text[i] > 0xBF) return 0;
-    return length;
-}
 bool plan_utf8(const char *text, size_t length) {
     size_t at = 0;
     while (at < length) {
-        size_t step = utf8_sequence((const unsigned char *)text + at, length - at);
+        size_t step = text[at] ? f_utf8_sequence((const unsigned char *)text + at, length - at) : 0;
         if (!step) return false;
         at += step;
     }

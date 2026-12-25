@@ -1,4 +1,5 @@
 #include "fleet/enrollment/receiver.h"
+#include "fleet/enrollment/enrollment.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/transport/server.h"
@@ -37,11 +38,6 @@ json_object *enrollment_preflight(json_object *request) {
     f_string_add(data, "hydra", f_hydra); f_capture_free(&cap); return f_success("fleet-enrollment-preflight", data);
 }
 
-static int save_record(const char *path, json_object *record, bool replace) {
-    const char *text = json_object_to_json_string_ext(record, JSON_C_TO_STRING_PLAIN);
-    return f_write(path, text, strlen(text), replace) ? -1 : 0;
-}
-
 static json_object *reconcile(const char *path, json_object *binding) {
     json_object *record = f_read_json(path, F_LIMIT), *result = NULL;
     const char *state = f_string(record, "state");
@@ -73,13 +69,13 @@ json_object *enrollment_apply_request(json_object *request, char **argv, unsigne
     json_object_object_add(record, "request", json_object_get(binding));
     /* Atomic create is the sole claim. Once present, even owner death never
      * permits another caller to repeat a possibly completed mutation. */
-    if (save_record(path, record, false)) {
+    if (enrollment_write(path, record, false)) {
         result = reconcile(path, binding);
     } else {
         result = f_run_hydra(argv, seconds);
         f_string_add(record, "state", "completed");
         json_object_object_add(record, "result", json_object_get(result));
-        if (save_record(path, record, true)) {
+        if (enrollment_write(path, record, true)) {
             json_object_put(result);
             result = f_error("fleet-enrollment", "outcome_unknown", "mutation returned but its result could not be recorded durably");
         }

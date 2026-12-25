@@ -37,6 +37,8 @@ const char *f_transport_code(const struct f_capture *cap);
 void f_ssh_reason(const char *err, char *out, size_t size);
 /* First "Server host key: ... SHA256:..." fingerprint in an ssh -v log;
  * caller-owned, NULL when absent. */
+/* The first SHA256: fingerprint after marker in ssh output, or "". */
+void f_fingerprint_after(const char *text, const char *marker, char out[256]);
 char *f_peer_from_log(const char *text);
 char *f_peer_fingerprint(struct f_remote *remote, unsigned seconds);
 void f_peer_close(struct f_remote *remote);

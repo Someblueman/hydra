@@ -87,20 +87,6 @@ json_object *setup_recipes_builtin(void) {
     return document;
 }
 
-/* 0 absent, 1 read into *text, -1 unsafe or unreadable. */
-static int private_read(const char *path, char **text) {
-    struct stat st; int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); ssize_t n;
-    *text = NULL;
-    if (fd < 0) return errno == ENOENT ? 0 : -1;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077) ||
-        st.st_size <= 0 || st.st_size > (off_t)AGENT_RECIPES_LIMIT || !(*text = malloc((size_t)st.st_size + 1))) {
-        close(fd); return -1;
-    }
-    n = read(fd, *text, (size_t)st.st_size); close(fd);
-    if (n != (ssize_t)st.st_size || memchr(*text, 0, (size_t)n)) { free(*text); *text = NULL; return -1; }
-    (*text)[n] = '\0';
-    return 1;
-}
 static bool document_valid(json_object *document) {
     static const char *const keys[] = {"schema", "schema_version", "recipes", NULL};
     json_object *list = f_field(document, "recipes"); const char *schema = f_string(document, "schema"); size_t i;
@@ -114,8 +100,8 @@ static json_object *local_document(int *status) {
     char path[F_PATH], *text = NULL; json_object *document;
     *status = 0;
     if (f_path(path, sizeof(path), f_home, "fleet/agent-recipes.json")) { *status = -1; return NULL; }
-    *status = private_read(path, &text);
-    if (*status <= 0) return NULL;
+    *status = setup_private_read(path, AGENT_RECIPES_LIMIT, &text);
+    if (*status) { if (*status > 0) *status = 0; return NULL; }
     document = f_parse(text); free(text);
     if (document_valid(document)) return document;
     json_object_put(document); *status = -1; return NULL;

@@ -1,4 +1,5 @@
 #include "fleet/setup/setup.h"
+#include "fleet/enrollment/enrollment.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
@@ -98,9 +99,6 @@ static bool parse_arguments(struct setup_options *o, int argc, char **argv, int 
     }
     return o->count >= 1 || o->spec->kind == K_LIST;
 }
-static bool hex_digest(const char *value) {
-    return strlen(value) == 64 && strspn(value, "0123456789abcdef") == 64;
-}
 static bool fingerprint_text(const char *value) {
     size_t length = strlen(value);
     return !strncmp(value, "SHA256:", 7) && length > 7 && length < 256 &&
@@ -121,7 +119,7 @@ static const char *validate_values(const struct setup_options *o) {
     static const struct { int option; bool (*valid)(const char *); const char *message; } rules[] = {
         {OPT_SSH_CONFIG, absolute_text, "--ssh-config requires an absolute path"},
         {OPT_FINGERPRINT, fingerprint_text, "--fingerprint requires SHA256:BASE64"},
-        {OPT_APPROVE, hex_digest, "--approve requires the 64-digit plan_sha256"},
+        {OPT_APPROVE, enrollment_digest, "--approve requires the 64-digit plan_sha256"},
         {OPT_RECORD, record_text, "--record requires EXECUTABLE=/absolute/path"},
         {OPT_AGENT, agent_text, "--agent requires an agent name"},
         {OPT_BINARY, binary_text, "--binary path is too long"},
@@ -180,34 +178,23 @@ static const char *open_step(struct setup_ctx *ctx, struct step_list *list, bool
     }
     return NULL;
 }
-static const char *first_open_step(struct setup_ctx *ctx, struct step_list *list) { return open_step(ctx, list, false); }
 bool setup_recorded_complete(struct setup_ctx *ctx) {
     struct step_list list;
     return !open_step(ctx, &list, true);
 }
 bool setup_first_open(struct setup_ctx *ctx, char step[80]) {
-    struct step_list list; const char *open = first_open_step(ctx, &list);
+    struct step_list list; const char *open = open_step(ctx, &list, false);
     return open && !f_copy(step, 80, open);
-}
-static void add_words(json_object *argv, const char *const *words) {
-    for (; *words; words++) json_object_array_add(argv, json_object_new_string(*words));
 }
 static json_object *step_argv(const struct setup_ctx *ctx, const char *step) {
     const char *agent = strchr(step, ':'), *word = "setup";
-    json_object *argv = json_object_new_array();
-    const char *const prefix[] = {"hydra", "remote", NULL};
     if (!strcmp(step, "host_key")) word = "trust-key";
     else if (!strcmp(step, "preflight") || !strcmp(step, "provision") || !strcmp(step, "agents")) word = step;
     else if (agent) word = !strncmp(step, "sign_in:", 8) ? "sign-in" : "install-agent";
-    add_words(argv, prefix);
-    json_object_array_add(argv, json_object_new_string(word));
-    json_object_array_add(argv, json_object_new_string(ctx->name));
-    if (agent) { const char *const flag[] = {"--agent", agent + 1, NULL}; add_words(argv, flag); }
-    if (ctx->json) json_object_array_add(argv, json_object_new_string("--json"));
-    return argv;
+    { const char *const words[] = {word, ctx->name, NULL}; return setup_argv(ctx, words, agent ? "--agent" : NULL, agent ? agent + 1 : NULL); }
 }
 json_object *setup_next_json(struct setup_ctx *ctx) {
-    struct step_list list; const char *step = first_open_step(ctx, &list);
+    struct step_list list; const char *step = open_step(ctx, &list, false);
     json_object *next;
     if (!step) return NULL;
     next = json_object_new_object();
@@ -321,7 +308,7 @@ static void announce(const struct setup_ctx *ctx, const char *step) {
 static json_object *guided(struct setup_ctx *ctx, const char *approve) {
     struct step_list list; const char *step; json_object *result, *data;
     char current[80];
-    while ((step = first_open_step(ctx, &list))) {
+    while ((step = open_step(ctx, &list, false))) {
         if (f_stopped) return cancelled(ctx);
         f_copy(current, sizeof(current), step);
         announce(ctx, current);
@@ -428,7 +415,6 @@ json_object *setup_cli(int argc, char **argv) {
         return f_success("remote-setup-help", data);
     }
     if ((result = parse(&options, argc, argv))) return result;
-    if (!options.spec) return usage_error("remote-setup", "unknown setup command");
     if (options.spec->kind == K_LIST) return setup_list(options.json);
     ctx.command = options.spec->command;
     result = open_context(&ctx, &options);
@@ -444,9 +430,6 @@ json_object *setup_cli(int argc, char **argv) {
 }
 
 /* ---- Output and exit status ---- */
-static void print_safe(const char *text) {
-    for (; text && *text; text++) fputc((unsigned char)*text < 0x20 || *text == 0x7f ? '?' : *text, stderr);
-}
 static const char *status_mark(const char *status) {
     static const char *const marks[][2] = {
         {"done", "\xe2\x9c\x93"}, {"skipped", "-"}, {"failed", "\xe2\x9c\x97"}, {"outcome_unknown", "?"},
@@ -463,7 +446,7 @@ static void print_steps(json_object *steps) {
         if (f_copy(label, sizeof(label), f_string(row, "id"))) continue;
         for (p = label; *p; p++) if (*p == '_') *p = ' ';
         fprintf(stderr, "%s %-22s ", status_mark(f_string(row, "status")), label);
-        print_safe(f_string(row, "detail")[0] ? f_string(row, "detail") : f_string(row, "status"));
+        setup_print_safe(f_string(row, "detail")[0] ? f_string(row, "detail") : f_string(row, "status"));
         fputc('\n', stderr);
     }
 }
@@ -478,21 +461,21 @@ static void print_next(json_object *next) {
         const char *word = f_text(json_object_array_get_idx(argv, i)); char *quoted;
         if (!word) continue;
         quoted = shell_plain(word) ? NULL : f_quote(word);
-        fputc(' ', stderr); print_safe(quoted ? quoted : word); free(quoted);
+        fputc(' ', stderr); setup_print_safe(quoted ? quoted : word); free(quoted);
     }
     fputc('\n', stderr);
 }
 static void print_error(json_object *error, json_object *data) {
-    fputs("error: ", stderr); print_safe(f_string(error, "message"));
-    fputs(" (", stderr); print_safe(f_string(error, "code")); fputs(")\n  ", stderr);
-    print_safe(f_string(error, "recovery")); fputc('\n', stderr);
-    if (f_string(data, "plan_sha256")) { fputs("plan sha256: ", stderr); print_safe(f_string(data, "plan_sha256")); fputc('\n', stderr); }
+    fputs("error: ", stderr); setup_print_safe(f_string(error, "message"));
+    fputs(" (", stderr); setup_print_safe(f_string(error, "code")); fputs(")\n  ", stderr);
+    setup_print_safe(f_string(error, "recovery")); fputc('\n', stderr);
+    if (f_string(data, "plan_sha256")) { fputs("plan sha256: ", stderr); setup_print_safe(f_string(data, "plan_sha256")); fputc('\n', stderr); }
 }
 static void print_removed(json_object *data) {
     json_object *left = f_field(data, "remote_left"); size_t i;
-    print_safe(f_string(data, "summary")); fputc('\n', stderr);
+    setup_print_safe(f_string(data, "summary")); fputc('\n', stderr);
     for (i = 0; i < json_object_array_length(left); i++) {
-        fputs("  still on the remote: ", stderr); print_safe(f_text(json_object_array_get_idx(left, i))); fputc('\n', stderr);
+        fputs("  still on the remote: ", stderr); setup_print_safe(f_text(json_object_array_get_idx(left, i))); fputc('\n', stderr);
     }
 }
 static void print_setups(json_object *setups) {
@@ -506,7 +489,7 @@ static void print_setups(json_object *setups) {
         f_copy(name, sizeof(name), f_string(row, "name")); f_copy(where, sizeof(where), destination ? destination : "-");
         f_copy(status, sizeof(status), f_string(row, "status"));
         fprintf(stderr, "%-20s %-32s %-18s ", name, where, status);
-        print_safe(next ? next : f_string(f_field(row, "error"), "code") ? f_string(f_field(row, "error"), "code") : "-");
+        setup_print_safe(next ? next : f_string(f_field(row, "error"), "code") ? f_string(f_field(row, "error"), "code") : "-");
         fputc('\n', stderr);
     }
 }
@@ -522,11 +505,11 @@ static void print_ready(json_object *data) {
     }
     fputs("remote setup complete", stderr);
     if (!name) { fputc('\n', stderr); return; }
-    fputs(": ", stderr); print_safe(name); fputs(" is ready\n", stderr);
+    fputs(": ", stderr); setup_print_safe(name); fputs(" is ready\n", stderr);
     fputs("next: start a head there, in a Git checkout on the host:\n  hydra fleet spawn ", stderr);
-    print_safe(name);
+    setup_print_safe(name);
     fputs(" --project /path/on/host -- BRANCH", stderr);
-    if (agent) { fputs(" --profile ", stderr); print_safe(agent); }
+    if (agent) { fputs(" --profile ", stderr); setup_print_safe(agent); }
     else fputs(" --no-agent", stderr);
     fputs("\n  then follow it with hydra tui (Work shows it beside local heads)\n", stderr);
 }
@@ -538,7 +521,7 @@ int setup_emit(json_object *result, bool json) {
     if (ok && json_object_get_boolean(f_field(data, "removed"))) print_removed(data);
     if (json_object_is_type(f_field(data, "steps"), json_type_array)) print_steps(f_field(data, "steps"));
     if (!ok) print_error(error, data);
-    else if (f_string(data, "usage")) { fputs("usage: ", stderr); print_safe(f_string(data, "usage")); fputc('\n', stderr); }
+    else if (f_string(data, "usage")) { fputs("usage: ", stderr); setup_print_safe(f_string(data, "usage")); fputc('\n', stderr); }
     if (f_field(data, "next")) print_next(f_field(data, "next"));
     else if (ok && f_field(data, "steps")) print_ready(data);
     fflush(stderr);

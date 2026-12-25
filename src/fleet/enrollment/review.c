@@ -109,7 +109,7 @@ json_object *enrollment_review(const struct enrollment_options *options) {
     }
     if (enrollment_hash(intent, hash)) goto invalid;
     f_string_add(intent, "intent_sha256", hash);
-    if (enrollment_write(options->output, intent)) goto invalid;
+    if (enrollment_write(options->output, intent, true)) goto invalid;
     result = f_success("fleet-enrollment-review", intent); json_object_put(qualification); return result;
 invalid:
     json_object_put(qualification); json_object_put(intent);

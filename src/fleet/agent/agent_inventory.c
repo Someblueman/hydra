@@ -8,13 +8,7 @@ static bool array(json_object *value) { return json_object_is_type(value, json_t
 
 bool agent_remote_capability(const struct f_remote *remote, const char *capability, unsigned seconds) {
     json_object *reply = f_observe(remote, "handshake", seconds), *caps = f_field(f_field(reply, "data"), "capabilities");
-    bool found = false; size_t i;
-    if (json_object_get_boolean(f_field(reply, "ok")) && array(caps)) {
-        for (i = 0; i < json_object_array_length(caps); i++) {
-            const char *cap = f_text(json_object_array_get_idx(caps, i));
-            if (cap && !strcmp(cap, capability)) found = true;
-        }
-    }
+    bool found = json_object_get_boolean(f_field(reply, "ok")) && f_json_listed(caps, capability);
     json_object_put(reply);
     return found;
 }

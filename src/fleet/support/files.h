@@ -7,6 +7,10 @@
 int f_path(char *dst, size_t size, const char *a, const char *b);
 int f_mkdirs(const char *path);
 char *f_read(const char *path, size_t limit);
+/* The first line of directory/name, a file of at most limit bytes; NULL when unreadable. */
+char *f_read_line(const char *directory, const char *name, size_t limit);
+/* Writes every byte, or returns -1 with errno set. */
+int f_write_all(int fd, const char *data, size_t size);
 /* The one durable write. The bytes go to a new private (0600) file beside
  * the destination; only when every byte is written, synced and the file is
  * closed is it renamed over the destination (replace) or linked into place

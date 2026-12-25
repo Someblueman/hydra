@@ -17,5 +17,22 @@ const char *f_text(json_object *value);
 const char *f_string(json_object *obj, const char *key);
 json_object *f_field(json_object *obj, const char *key);
 void f_string_add(json_object *obj, const char *key, const char *value);
+void f_int_add(json_object *obj, const char *key, int64_t value);
+/* These two store null for a NULL string and for a negative number. */
+void f_nullable_add(json_object *obj, const char *key, const char *value);
+void f_nullable_int_add(json_object *obj, const char *key, int64_t value);
+/* Shares from's member other as to's member key; null when it has none. */
+void f_copy_field(json_object *to, const char *key, json_object *from, const char *other);
+/* Whether a's member key and b's member other are the same string. */
+bool f_equal(json_object *a, const char *key, json_object *b, const char *other);
+/* Whether value is in a NULL-terminated list, or a string in a JSON array. */
+int f_string_order(const void *a, const void *b); /* qsort comparator for an array of char * */
+bool f_listed(const char *const names[], const char *value);
+bool f_json_listed(json_object *array, const char *value);
+/* Whether text is shorter than limit and has no control characters. */
+bool f_safe_text(const char *text, size_t limit);
+/* The bytes of the UTF-8 sequence at text (NUL is one); 0 when it is not
+ * well formed or cut off by the end of input. */
+size_t f_utf8_sequence(const unsigned char *text, size_t available);
 int f_emit(json_object *obj);
 #endif

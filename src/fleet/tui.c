@@ -5,12 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Fleet is a separate internal adapter. Control bytes cannot enter terminal rows. */
-static void field(const char *value) {
-    const unsigned char *p = (const unsigned char *)(value ? value : "");
-    for (; *p; p++) putchar(*p < 32 || *p == 127 ? '?' : *p);
-}
-
+/* Control bytes cannot enter terminal rows. */
 static void field_limit(const char *value, size_t limit) {
     const unsigned char *p = (const unsigned char *)(value ? value : "");
     size_t used = 0;
@@ -18,20 +13,11 @@ static void field_limit(const char *value, size_t limit) {
     for (; *p && used + 1 < limit; p++, used++) putchar(*p < 32 || *p == 127 ? '?' : *p);
 }
 
-static bool routable(const char *value, size_t limit) {
-    const unsigned char *p = (const unsigned char *)value;
-    if (!value || strlen(value) >= limit) return false;
-    for (; *p; p++) if (*p < 32 || *p == 127) return false;
-    return true;
-}
+static void field(const char *value) { field_limit(value, SIZE_MAX); }
 
 static const char *text_value(json_object *object, const char *key) {
     const char *value = f_string(object, key);
     return value && value[0] ? value : "-";
-}
-
-static const char *nested_text(json_object *object, const char *outer, const char *inner) {
-    return text_value(f_field(object, outer), inner);
 }
 
 static void json_token(json_object *object, const char *key, char buffer[40]) {
@@ -54,16 +40,12 @@ static json_object *host_find(json_object *hosts, const char *name) {
     return NULL;
 }
 
-static bool host_seen(json_object *hosts, const char *name) {
-    return host_find(hosts, name) != NULL;
-}
-
 static void head_records(json_object *heads, const char *name) {
     size_t j;
     for (j = 0; json_object_is_type(heads, json_type_array) && j < json_object_array_length(heads); j++) {
         json_object *head = json_object_array_get_idx(heads, j);
         const char *keys[] = {"project_path", "branch", "head_id", "current_instance", "desired_state", NULL}; size_t k;
-        if (!routable(name, 128) || !routable(f_string(head, "project_path"), 768) || !routable(f_string(head, "branch"), 256) || !routable(f_string(head, "head_id"), 256) || !routable(f_string(head, "current_instance"), 256)) {
+        if (!f_safe_text(name, 128) || !f_safe_text(f_string(head, "project_path"), 768) || !f_safe_text(f_string(head, "branch"), 256) || !f_safe_text(f_string(head, "head_id"), 256) || !f_safe_text(f_string(head, "current_instance"), 256)) {
             printf("R\tfleet\t"); field(name); puts("\thead exceeds TUI text bounds\tobserved\tuse CLI"); continue;
         }
         printf("F\t"); field(name);
@@ -97,7 +79,7 @@ static void task_record_line(json_object *data, json_object *task, const char *n
     json_object *steps = f_field(task, "steps"), *step = NULL, *waiting = f_field(task, "waiting"), *owner = f_field(task, "execution_owner");
     const char *step_id = text_value(task, "step_id"), *attempt_id = text_value(task, "attempt_id"), *profile = text_value(task, "agent_profile");
     char observed_at[40], confirmed[40]; size_t pending = 0;
-    if (!routable(name, 128)) return;
+    if (!f_safe_text(name, 128)) return;
     if (json_object_is_type(steps, json_type_array) && json_object_array_length(steps)) step = json_object_array_get_idx(steps, 0);
     if (!strcmp(step_id, "-")) step_id = text_value(step, "step_id");
     if (!strcmp(attempt_id, "-")) attempt_id = text_value(step, "attempt_id");
@@ -111,7 +93,7 @@ static void task_record_line(json_object *data, json_object *task, const char *n
     printf("\t"); field_limit(text_value(task, "execution_state"), 64); printf("\t"); field_limit(text_value(waiting, "reason"), 32);
     printf("\t"); field_limit(text_value(waiting, "detail"), 256); printf("\t"); field_limit(text_value(waiting, "next_action"), 256);
     printf("\t"); field_limit(observed_at, 40); printf("\t"); field_limit(confirmed, 40);
-    printf("\t"); field_limit(nested_text(data, "freshness", "state"), 32); printf("\t%zu", pending);
+    printf("\t"); field_limit(text_value(f_field(data, "freshness"), "state"), 32); printf("\t%zu", pending);
     printf("\t"); field_limit(text_value(f_field(task, "result_collection"), "state"), 32);
     printf("\t"); field_limit(text_value(f_field(task, "verification"), "state"), 32);
     printf("\t"); field_limit(text_value(task, "spec_sha256"), 65);
@@ -171,7 +153,7 @@ static int fleet_tui_v3(unsigned seconds, unsigned jobs) {
     }
     for (i = 0; json_object_is_type(observed_hosts, json_type_array) && i < json_object_array_length(observed_hosts); i++) {
         json_object *observed_host = json_object_array_get_idx(observed_hosts, i); const char *name = f_string(observed_host, "host");
-        if (!name || host_seen(list_hosts, name)) continue;
+        if (!name || host_find(list_hosts, name)) continue;
         host_record_v3(NULL, observed_host, NULL, name); task_records(observed_host, name); recovery_record(name, observed_host);
     }
     json_object_put(list_hosts); json_object_put(observed); return ferror(stdout) ? 1 : 0;

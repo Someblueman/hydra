@@ -162,20 +162,17 @@ done:
     json_object_put(binding); json_object_put(accepted); json_object_put(state); json_object_put(inspected); return result;
 }
 static json_object *task_read_operation(json_object *request, const char *operation) {
-    if ((!strcmp(operation, "requests") || !strcmp(operation, "decide")) && !f_field(request, "package") && !f_field(request, "submission_key") &&
-        (strcmp(operation, "requests") || !f_field(request, "trust_spec"))) return task_approval(f_string(request, "task_id"), request);
-    if (!strcmp(operation, "resume") && !f_field(request, "package") && !f_field(request, "submission_key"))
-        return task_resume(f_string(request, "task_id"), f_string(request, "trust_spec"));
-    if (!strcmp(operation, "logs") && !f_field(request, "package") && !f_field(request, "submission_key") && !f_field(request, "trust_spec"))
-        return task_logs(f_string(request, "task_id"), request);
-    if (!strcmp(operation, "result") && !f_field(request, "package") && !f_field(request, "submission_key") && !f_field(request, "trust_spec"))
-        return task_result(f_string(request, "task_id"));
-    if (!strcmp(operation, "cancel") && !f_field(request, "package") && !f_field(request, "submission_key") && !f_field(request, "trust_spec"))
-        return task_cancel(f_string(request, "task_id"));
-    if (!strcmp(operation, "observe") && !f_field(request, "package") && !f_field(request, "submission_key") && !f_field(request, "trust_spec"))
-        return task_observation(f_string(request, "task_id"), request);
-    if (!strcmp(operation, "withdraw") && !f_field(request, "package") && !f_field(request, "submission_key") && !f_field(request, "trust_spec"))
-        return task_withdraw(f_string(request, "task_id"));
+    const char *id = f_string(request, "task_id");
+    bool untrusted = !f_field(request, "trust_spec");
+    if (f_field(request, "package") || f_field(request, "submission_key")) return NULL;
+    if (!strcmp(operation, "decide") || (untrusted && !strcmp(operation, "requests"))) return task_approval(id, request);
+    if (!strcmp(operation, "resume")) return task_resume(id, f_string(request, "trust_spec"));
+    if (!untrusted) return NULL;
+    if (!strcmp(operation, "logs")) return task_logs(id, request);
+    if (!strcmp(operation, "result")) return task_result(id);
+    if (!strcmp(operation, "cancel")) return task_cancel(id);
+    if (!strcmp(operation, "observe")) return task_observation(id, request);
+    if (!strcmp(operation, "withdraw")) return task_withdraw(id);
     return NULL;
 }
 

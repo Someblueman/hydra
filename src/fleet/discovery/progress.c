@@ -163,7 +163,7 @@ done:
 int hd_progress_save(struct hd_progress *progress, json_object *rows) {
     if (!progress->record) return 0;
     json_object_object_add(progress->record, "candidates", json_object_get(rows));
-    return enrollment_write(progress->path, progress->record);
+    return enrollment_write(progress->path, progress->record, true);
 }
 void hd_progress_close(struct hd_progress *progress) {
     json_object_put(progress->record); progress->record = NULL;

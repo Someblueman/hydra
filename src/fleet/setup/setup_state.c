@@ -22,10 +22,7 @@ static const char *const base_steps[] = {
 };
 
 bool setup_status_valid(const char *status) {
-    size_t i;
-    if (!status) return false;
-    for (i = 0; statuses[i]; i++) if (!strcmp(status, statuses[i])) return true;
-    return false;
+    return f_listed(statuses, status);
 }
 static bool in_list(const char *value, size_t length, const char *const *list) {
     size_t i;
@@ -77,21 +74,20 @@ static int setup_lock(struct setup_ctx *ctx, const char *dir) {
     if (flock(ctx->lock_fd, LOCK_EX | LOCK_NB)) return errno == EWOULDBLOCK ? -2 : -1;
     return 0;
 }
-/* Reads the private state file: 0 read, 1 absent, -1 unsafe or unreadable. */
-static int state_read(const char *path, char **text) {
+int setup_private_read(const char *path, size_t limit, char **text) {
     struct stat st; int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     size_t size = 0; ssize_t n = 1;
     *text = NULL;
     if (fd < 0) return errno == ENOENT ? 1 : -1;
-    if (!private_file(fd) || fstat(fd, &st) || st.st_size < 0 || (size_t)st.st_size > SETUP_STATE_LIMIT ||
-        !(*text = malloc(SETUP_STATE_LIMIT + 1))) { close(fd); return -1; }
-    while (n > 0 && size <= SETUP_STATE_LIMIT) {
-        n = read(fd, *text + size, SETUP_STATE_LIMIT + 1 - size);
+    if (!private_file(fd) || fstat(fd, &st) || st.st_size < 0 || (size_t)st.st_size > limit ||
+        !(*text = malloc(limit + 1))) { close(fd); return -1; }
+    while (n > 0 && size <= limit) {
+        n = read(fd, *text + size, limit + 1 - size);
         if (n > 0) size += (size_t)n;
         else if (n < 0 && errno == EINTR) n = 1;
     }
     close(fd);
-    if (n < 0 || size > SETUP_STATE_LIMIT || memchr(*text, '\0', size)) { free(*text); *text = NULL; return -1; }
+    if (n < 0 || size > limit || memchr(*text, '\0', size)) { free(*text); *text = NULL; return -1; }
     (*text)[size] = '\0';
     return 0;
 }
@@ -180,7 +176,6 @@ static json_object *state_new(struct setup_ctx *ctx, const char *dest, const cha
     if (!(flags & SETUP_CREATE) || !dest)
         return open_error(ctx, "setup_not_started", "no setup state exists for this remote",
                           "start with hydra remote setup NAME [USER@]HOST");
-    if (flags & SETUP_READONLY) return open_error(ctx, "invalid_input", "cannot create read-only setup state", NULL);
     if (f_copy(ctx->remote.target, sizeof(ctx->remote.target), dest) ||
         f_copy(ctx->remote.ssh_config, sizeof(ctx->remote.ssh_config), ssh_config ? ssh_config : "") ||
         f_copy(ctx->remote.hydra, sizeof(ctx->remote.hydra), "hydra"))
@@ -196,7 +191,7 @@ static json_object *state_new(struct setup_ctx *ctx, const char *dest, const cha
     return NULL;
 }
 static json_object *state_load(struct setup_ctx *ctx, const char *dest, const char *ssh_config, unsigned flags) {
-    char *text = NULL; int read_status = state_read(ctx->path, &text);
+    char *text = NULL; int read_status = setup_private_read(ctx->path, SETUP_STATE_LIMIT, &text);
     if (read_status > 0) return state_new(ctx, dest, ssh_config, flags);
     ctx->state = read_status ? NULL : f_parse(text);
     free(text);

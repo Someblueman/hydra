@@ -13,11 +13,6 @@ static bool same_attempt(const char *run, const char *id, char attempt[F_PATH]) 
     return !plan_attempt_directory(run, id, attempt) && !wd_producer_directory(run, id, authoritative) &&
         !strcmp(attempt, authoritative);
 }
-static int bind_file(json_object *out, const char *directory, const char *name) {
-    char path[F_PATH], digest[65];
-    if (f_path(path, sizeof(path), directory, name) || f_hash(path, digest)) return -1;
-    f_string_add(out, name, digest); return 0;
-}
 static json_object *input_digests(const char *run, json_object *compiled, const char *id, const char *attempt) {
     char scratch[] = "/tmp/hydra-plan-reuse.XXXXXX", expected[F_PATH], actual[F_PATH], left[65], right[65];
     json_object *data = f_field(compiled, "data"), *out = json_object_new_object(); bool valid = false;
@@ -76,7 +71,7 @@ json_object *pr_snapshot(const char *run, json_object *compiled, const char *id)
     f_string_add(out, "task_binding_sha256", digest);
     if (plan_digest(rule, digest)) goto bad;
     f_string_add(out, "reuse_rule_sha256", digest);
-    for (size_t i = 0; receipts[i]; i++) if (bind_file(out, attempt, receipts[i])) goto bad;
+    for (size_t i = 0; receipts[i]; i++) if (wt_digest_field(out, attempt, receipts[i])) goto bad;
     goto done;
 bad:
     json_object_put(out); out = NULL;

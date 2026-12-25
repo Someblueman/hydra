@@ -202,7 +202,6 @@ static void view(json_object *data) {
     printf("Estimates: %s\nReplay: %s\n", f_string(f_field(record, "estimates"), "sha256") ? f_string(f_field(record, "estimates"), "sha256") : "none",
            f_string(f_field(data, "replay"), "status"));
 }
-static int name_compare(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 static json_object *list_command(const char *directory) {
     DIR *dir = opendir(directory); struct dirent *entry; char *names[1024]; size_t count = 0; json_object *rows = json_object_new_array();
     if (dir) {
@@ -212,7 +211,7 @@ static json_object *list_command(const char *directory) {
         }
         closedir(dir);
     }
-    qsort(names, count, sizeof(*names), name_compare);
+    qsort(names, count, sizeof(*names), f_string_order);
     for (size_t i = 0; i < count; i++) {
         char path[F_PATH]; json_object *data;
         if (names[i] && !f_path(path, sizeof(path), directory, names[i]) && (data = show_data(path, names[i]))) {

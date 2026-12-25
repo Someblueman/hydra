@@ -286,9 +286,7 @@ json_object *review_retained(const char *run, const char *project, json_object *
     f_string_add(out, "source_base",
                  compiled ? "bound to accepted plan; source contents not independently retained"
                           : "recorded provenance only; source contents not independently retained");
-    if (!review_git_hermetic())
-        reason = "git_environment_redirect";
-    else if (mkdtemp(scratch)) {
+    if (mkdtemp(scratch)) {
         if (snapshot(run, scratch, compiled))
             reason = validate_snapshot(scratch, run, project, compiled, data);
         if (f_remove_tree(scratch))

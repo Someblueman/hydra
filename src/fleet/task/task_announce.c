@@ -1,4 +1,3 @@
-#include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/task/task.h"
 #include <stdint.h>

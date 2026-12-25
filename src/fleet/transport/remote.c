@@ -179,13 +179,19 @@ void f_ssh_reason(const char *err, char *out, size_t size) {
         out[n++] = (unsigned char)best[i] < 0x20 || best[i] == 0x7f ? '?' : best[i];
     out[n] = '\0';
 }
-char *f_peer_from_log(const char *text) {
-    const char *start, *end;
-    if (!text || !(start = strstr(text, "Server host key: ")) || !(start = strstr(start, "SHA256:"))) return NULL;
+void f_fingerprint_after(const char *text, const char *marker, char out[256]) {
+    const char *start = text ? strstr(text, marker) : NULL, *end;
+    out[0] = '\0';
+    if (!start || !(start = strstr(start, "SHA256:"))) return;
     end = start + 7;
     while (*end && strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=", *end)) end++;
-    if (end == start + 7 || end - start >= 256) return NULL;
-    return strndup(start, (size_t)(end - start));
+    if (end == start + 7 || end - start >= 256) return;
+    memcpy(out, start, (size_t)(end - start)); out[end - start] = '\0';
+}
+char *f_peer_from_log(const char *text) {
+    char peer[256];
+    f_fingerprint_after(text, "Server host key: ", peer);
+    return peer[0] ? strdup(peer) : NULL;
 }
 static void response_peer(json_object *result, const struct f_remote *remote, const char *stderr_text) {
     json_object *data = f_field(result, "data"); char *log = NULL, *peer = NULL;

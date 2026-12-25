@@ -8,8 +8,8 @@
 #include "fleet/setup/setup.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/task/task.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -74,15 +74,13 @@ static json_object *plan_json(struct setup_ctx *ctx) {
 }
 /* NAME.json, then NAME.lock (still held), then the directory entry is synced. */
 static int delete_record(const struct setup_ctx *ctx) {
-    char lock[F_PATH], dir[F_PATH], *slash; size_t length = strlen(ctx->path); int fd, status;
+    char lock[F_PATH], dir[F_PATH], *slash; size_t length = strlen(ctx->path);
     if (length < 5 || f_copy(lock, sizeof(lock), ctx->path) || f_copy(dir, sizeof(dir), ctx->path)) return -1;
     memcpy(lock + length - 5, ".lock", 5);
     if ((unlink(ctx->path) && errno != ENOENT) || (unlink(lock) && errno != ENOENT)) return -1;
     if (!(slash = strrchr(dir, '/'))) return -1;
     *slash = '\0';
-    if ((fd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)) < 0) return -1;
-    status = fsync(fd); close(fd);
-    return status;
+    return task_sync_dir(dir);
 }
 static json_object *published(struct setup_ctx *ctx) {
     char recovery[800];

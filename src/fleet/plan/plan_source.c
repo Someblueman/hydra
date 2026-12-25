@@ -21,10 +21,6 @@ static void source_diagnostic(json_object *errors, const char *root, const char 
     f_string_add(entry, "condition", condition);
     f_string_add(entry, "recovery", recovery);
 }
-static int git_status(const char *root, char *const args[]) {
-    struct f_capture cap = {0}; int status = task_git(root, args, &cap);
-    f_capture_free(&cap); return status;
-}
 static char *join(const char *a, const char *b, const char *c) {
     size_t na = strlen(a), nb = strlen(b), nc = strlen(c); char *text = malloc(na + nb + nc + 1);
     if (!text) return NULL;
@@ -89,9 +85,9 @@ void plan_source_error(json_object *errors, const char *source) {
     if (!source || !realpath(source, root)) {
         source = source ? source : "(none)";
         simple_diagnostic(errors, source, "missing_directory", join("source directory ", source, " does not exist or cannot be resolved"), NULL);
-    } else if (git_status(root, repository)) {
+    } else if (task_git_ok(root, repository)) {
         simple_diagnostic(errors, root, "not_repository", join("source ", root, " is not a Git repository"), NULL);
-    } else if (git_status(root, commit)) {
+    } else if (task_git_ok(root, commit)) {
         simple_diagnostic(errors, root, "no_commit", join("source ", root, " has no commit to bind"),
             join("commit the project files in ", root, ", then validate again"));
     } else if (!tracked_changes(errors, root)) {

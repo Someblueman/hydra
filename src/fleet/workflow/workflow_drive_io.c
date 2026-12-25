@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_drive.h"
+#include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include <dirent.h>
 #include <errno.h>
@@ -46,20 +47,6 @@ int wdr_first_line(const char *path, char *out, size_t size) {
 bool wdr_exists(const char *path) { struct stat st; return stat(path, &st) == 0; }
 bool wdr_is_dir(const char *path) { struct stat st; return stat(path, &st) == 0 && S_ISDIR(st.st_mode); }
 
-/* Like mkdir -p, but only the components it creates are set to 0700. */
-int wdr_private_mkdirs(const char *dir) {
-    char parent[F_PATH]; char *slash;
-    if (wdr_is_dir(dir)) return 0;
-    if (f_copy(parent, sizeof(parent), dir)) return -1;
-    slash = strrchr(parent, '/');
-    if (slash && slash != parent) {
-        *slash = '\0';
-        if (wdr_private_mkdirs(parent)) return -1;
-    }
-    if (mkdir(dir, 0700) == 0) return chmod(dir, 0700);
-    return wdr_is_dir(dir) ? 0 : -1;
-}
-
 /* A missing file is created empty with mode 0600; an existing one is kept. */
 int wdr_private_touch(const char *path) {
     struct stat st; int fd;
@@ -68,16 +55,6 @@ int wdr_private_touch(const char *path) {
     if (fd < 0) return errno == EEXIST ? 0 : -1;
     if (fchmod(fd, 0600)) { close(fd); return -1; }
     return close(fd);
-}
-
-static int write_all(int fd, const char *data, size_t size) {
-    while (size) {
-        ssize_t n = write(fd, data, size);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return -1;
-        data += n; size -= (size_t)n;
-    }
-    return 0;
 }
 
 static int sync_dir(const char *dir) {
@@ -100,10 +77,10 @@ int wdr_scalar(const char *path, const char *value) {
     slash = strrchr(dir, '/');
     if (!slash) return -1;
     *slash = '\0';
-    if (wdr_private_mkdirs(dir) || wdr_join(tmp, dir, ".hydra-tmp.XXXXXX")) return -1;
+    if (f_mkdirs(dir) || wdr_join(tmp, dir, ".hydra-tmp.XXXXXX")) return -1;
     fd = mkstemp(tmp);
     if (fd < 0) return -1;
-    written = !write_all(fd, value, strlen(value)) && !write_all(fd, "\n", 1);
+    written = !f_write_all(fd, value, strlen(value)) && !f_write_all(fd, "\n", 1);
     (void)fchmod(fd, 0600);
     if (written && fsync(fd)) written = false;
     if (close(fd)) written = false;
@@ -144,7 +121,6 @@ bool wdr_run_has(const struct wdr_run *run, const char *name) {
     return !wdr_join(path, run->dir, name) && wdr_exists(path);
 }
 
-int wdr_remove_tree(const char *path) { return f_remove_tree(path); }
 
 /* Digits only, as the shell's `''|*[!0-9]*` guards accept. */
 bool wdr_number(const char *text, long *value) {
@@ -316,9 +292,9 @@ static bool break_event_lock(struct wdr_run *run, const char *lock, const struct
     if (fd < 0) return false;
     close(fd);
     if (!other_breaker(run, pid) && still_stale(run, lock, seen)) {
-        (void)wdr_remove_tree(grave);
+        (void)f_remove_tree(grave);
         broken = rename(lock, grave) == 0;
-        (void)wdr_remove_tree(grave);
+        (void)f_remove_tree(grave);
     }
     (void)unlink(claim);
     return broken;
@@ -334,12 +310,12 @@ static int record_event_owner(const char *lock, const char *owner_file) {
      * torn PID) or wait out OWNERLESS_POLLS: it lets the lock go instead. */
     fd = open(owner_file, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd >= 0) (void)fchmod(fd, 0600);
-    if (fd < 0 || write_all(fd, pid, strlen(pid))) {
+    if (fd < 0 || f_write_all(fd, pid, strlen(pid))) {
         if (fd >= 0) close(fd);
-        (void)wdr_remove_tree(lock);
+        (void)f_remove_tree(lock);
         return -1;
     }
-    if (close(fd)) { (void)wdr_remove_tree(lock); return -1; }
+    if (close(fd)) { (void)f_remove_tree(lock); return -1; }
     return 0;
 }
 
@@ -364,9 +340,7 @@ static bool notice_type(const char *type) {
     static const char *const types[] = {"run.created", "approval.requested", "step.failed", "step.recovery-required",
         "step.recovery_required", "run.succeeded", "run.failed", "run.cancelled", "run.recovery-required",
         "run.recovery_required", NULL};
-    size_t i;
-    for (i = 0; types[i]; i++) if (!strcmp(types[i], type)) return true;
-    return false;
+    return f_listed(types, type);
 }
 
 static size_t format_event(char *line, size_t size, const struct wdr_run *run, long sequence, const char *step,
@@ -406,7 +380,7 @@ int wdr_event(struct wdr_run *run, const char *step, const char *type, const cha
     /* The appended line is counted while no other writer can append. */
     if (status == 0 && run->events.counted) { run->events.size += (off_t)size; run->events.lines++; run->events.last = '\n'; }
     else run->events.counted = false;
-    (void)wdr_remove_tree(lock);
+    (void)f_remove_tree(lock);
     if (status == 0 && notice_type(type) && wdr_run_has(run, "planning-head"))
         (void)wdr_hook(run, NULL, 0, false, "notify", step ? step : "", type);
     return status;

@@ -1,5 +1,4 @@
 #include "fleet/support/files.h"
-#include "fleet/support/process.h"
 #include "fleet/fleet.h"
 #include <dirent.h>
 #include <ctype.h>
@@ -99,6 +98,11 @@ char *f_read(const char *path, size_t limit) {
     if (path) fclose(fp);
     return data;
 }
+char *f_read_line(const char *directory, const char *name, size_t limit) {
+    char path[F_PATH], *text;
+    if (f_path(path, sizeof(path), directory, name) || !(text = f_read(path, limit))) return NULL;
+    text[strcspn(text, "\r\n")] = '\0'; return text;
+}
 /* The temporary file: NAME, a dot and six characters, as mkstemp names it,
  * created new and private (0600) in the open directory. The characters only
  * have to differ between writers; O_EXCL decides. */
@@ -120,16 +124,19 @@ static int temp_create(int dir, const char *name, char temp[F_TEMP_NAME]) {
     }
     return -1;
 }
-int f_stage_at(int dir, const char *name, const char *data, size_t size, char temp[F_TEMP_NAME]) {
-    int fd = temp_create(dir, name, temp), saved;
-    if (fd < 0) { temp[0] = '\0'; return -1; }
+int f_write_all(int fd, const char *data, size_t size) {
     while (size) {
         ssize_t n = write(fd, data, size);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { if (!n) errno = EIO; goto failed; }
+        if (n <= 0) { if (!n) errno = EIO; return -1; }
         size -= (size_t)n; data += n;
     }
-    if (fsync(fd)) goto failed;
+    return 0;
+}
+int f_stage_at(int dir, const char *name, const char *data, size_t size, char temp[F_TEMP_NAME]) {
+    int fd = temp_create(dir, name, temp), saved;
+    if (fd < 0) { temp[0] = '\0'; return -1; }
+    if (f_write_all(fd, data, size) || fsync(fd)) goto failed;
     if (close(fd)) { fd = -1; goto failed; }
     return 0;
 failed:
@@ -175,14 +182,7 @@ int f_write(const char *path, const char *data, size_t size, bool replace) {
 int f_append(int fd, const char *data, size_t size, bool sync) {
     struct stat st; int saved;
     if (fstat(fd, &st)) return -1;
-    while (size) {
-        ssize_t n = write(fd, data, size);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { if (!n) errno = EIO; goto cut; }
-        size -= (size_t)n; data += n;
-    }
-    if (!sync || !fsync(fd)) return 0;
-cut:
+    if (!f_write_all(fd, data, size) && (!sync || !fsync(fd))) return 0;
     saved = errno; (void)!ftruncate(fd, st.st_size); errno = saved;
     return -1;
 }

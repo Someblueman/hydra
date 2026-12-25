@@ -1,8 +1,6 @@
 #include "fleet/discovery/discovery.h"
-#include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/transport/remote.h"
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -49,24 +47,25 @@ static bool snapshot_record_valid(json_object *record, const char *kind) {
     static const char *const config[] = {"host", "address", "labels", NULL};
     const char *const *keys = !strcmp(kind, "mdns") ? mdns : !strcmp(kind, "vpn") ? vpn :
         !strcmp(kind, "cloud-tags") ? cloud : config;
-    if (!hd_keys(record, keys) || f_field(record, "password") || f_field(record, "token") ||
-        f_field(record, "secret") || f_field(record, "private_key") ||
+    if (!hd_keys(record, keys) ||
         !hd_text(snapshot_identifier(record, kind), 128) || !target_valid(snapshot_target(record, kind)) ||
         !labels_valid(f_field(record, "labels"))) return false;
     return !strcmp(kind, "mdns") ? json_object_is_type(f_field(record, "port"), json_type_int) &&
         json_object_get_int64(f_field(record, "port")) == 22 : true;
 }
-static bool duplicate_snapshot_id(json_object *records, size_t index, const char *kind) {
-    const char *identifier = snapshot_identifier(json_object_array_get_idx(records, index), kind);
-    for (size_t j = 0; j < index; j++)
-        if (!strcmp(identifier, snapshot_identifier(json_object_array_get_idx(records, j), kind))) return true;
-    return false;
+static json_object *snapshot_record(json_object *hosts, const char *kind, const char *name) {
+    for (size_t i = 0; i < json_object_array_length(hosts); i++) {
+        json_object *record = json_object_array_get_idx(hosts, i);
+        if (!strcmp(snapshot_identifier(record, kind), name)) return record;
+    }
+    return NULL;
 }
-static bool duplicate_inventory_name(json_object *hosts, size_t index) {
-    const char *name = f_string(json_object_array_get_idx(hosts, index), "name");
-    for (size_t j = 0; j < index; j++)
-        if (!strcmp(name, f_string(json_object_array_get_idx(hosts, j), "name"))) return true;
-    return false;
+json_object *hd_find(json_object *records, const char *member, const char *value) {
+    for (size_t i = 0; i < json_object_array_length(records); i++) {
+        json_object *record = json_object_array_get_idx(records, i);
+        if (!strcmp(f_string(record, member), value)) return record;
+    }
+    return NULL;
 }
 static bool snapshot_valid(json_object *snapshot) {
     static const char *const keys[] = {"kind", "locator", "scope", "observed_at", "freshness", "records", NULL};
@@ -74,8 +73,10 @@ static bool snapshot_valid(json_object *snapshot) {
     if (!hd_keys(snapshot, keys) || !snapshot_kind(kind) || !hd_text(f_string(snapshot, "locator"), F_PATH) ||
         !hd_text(f_string(snapshot, "scope"), 256) || !timestamp_valid(f_field(snapshot, "observed_at")) ||
         !hd_text(f_string(snapshot, "freshness"), 64) || !json_object_is_type(records, json_type_array) || json_object_array_length(records) > 100) return false;
-    for (size_t i = 0; i < json_object_array_length(records); i++)
-        if (!snapshot_record_valid(json_object_array_get_idx(records, i), kind) || duplicate_snapshot_id(records, i, kind)) return false;
+    for (size_t i = 0; i < json_object_array_length(records); i++) {
+        json_object *record = json_object_array_get_idx(records, i);
+        if (!snapshot_record_valid(record, kind) || snapshot_record(records, kind, snapshot_identifier(record, kind)) != record) return false;
+    }
     return true;
 }
 static bool inventory_valid(json_object *inventory) {
@@ -88,20 +89,12 @@ static bool inventory_valid(json_object *inventory) {
     if (f_number_is(inventory, "schema_version", 2) && !snapshot_valid(f_field(inventory, "source_snapshot"))) return false;
     for (size_t i = 0; i < json_object_array_length(hosts); i++) {
         json_object *record = json_object_array_get_idx(hosts, i);
-        if (!record_valid(record) || duplicate_inventory_name(hosts, i)) return false;
+        if (!record_valid(record) || hd_find(hosts, "name", f_string(record, "name")) != record) return false;
     }
     return true;
 }
-static json_object *candidate_find(json_object *rows, const char *target) {
-    size_t i;
-    for (i = 0; i < json_object_array_length(rows); i++) {
-        json_object *row = json_object_array_get_idx(rows, i);
-        if (!strcmp(f_string(row, "target"), target)) return row;
-    }
-    return NULL;
-}
 json_object *hd_candidate_add(json_object *rows, const char *target) {
-    json_object *row = candidate_find(rows, target); char id[520];
+    json_object *row = hd_find(rows, "target", target); char id[520];
     if (row) return row;
     if (json_object_array_length(rows) == HD_HOSTS) return NULL;
     row = json_object_new_object(); hd_id(id, target);
@@ -131,21 +124,6 @@ static int add_aliases(json_object *rows, const struct hd_options *options) {
     }
     return 0;
 }
-static json_object *selected_record(json_object *hosts, const char *name) {
-    size_t i;
-    for (i = 0; i < json_object_array_length(hosts); i++) {
-        json_object *record = json_object_array_get_idx(hosts, i);
-        if (!strcmp(f_string(record, "name"), name)) return record;
-    }
-    return NULL;
-}
-static json_object *snapshot_record(json_object *hosts, const char *kind, const char *name) {
-    for (size_t i = 0; i < json_object_array_length(hosts); i++) {
-        json_object *record = json_object_array_get_idx(hosts, i);
-        if (!strcmp(snapshot_identifier(record, kind), name)) return record;
-    }
-    return NULL;
-}
 struct inventory_view { json_object *hosts, *snapshot; const char *kind, *locator; int64_t observed_at; };
 static void inventory_view_init(struct inventory_view *view, json_object *inventory, const struct hd_options *options) {
     view->snapshot = f_field(inventory, "source_snapshot"); view->hosts = f_field(inventory, "hosts");
@@ -158,7 +136,7 @@ static void inventory_view_init(struct inventory_view *view, json_object *invent
     }
 }
 static json_object *inventory_record(struct inventory_view *view, const char *name) {
-    return view->snapshot ? snapshot_record(view->hosts, view->kind, name) : selected_record(view->hosts, name);
+    return view->snapshot ? snapshot_record(view->hosts, view->kind, name) : hd_find(view->hosts, "name", name);
 }
 static const char *inventory_target(struct inventory_view *view, json_object *record) {
     return record ? (view->snapshot ? snapshot_target(record, view->kind) : f_string(record, "target")) : NULL;

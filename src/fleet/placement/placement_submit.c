@@ -21,11 +21,6 @@ static json_object *rebind(json_object *package, const char *host) {
     f_string_add(copy, "spec_sha256", hash);
     return copy;
 }
-static bool listed(const char *const names[], const char *value) {
-    size_t i;
-    for (i = 0; value && names[i]; i++) if (!strcmp(value, names[i])) return true;
-    return false;
-}
 /* Receiver admission is final: accepted, refused (definitive, reconsider the
  * next host), unknown (stay assigned for reconciliation) or error (stop). */
 static const char *classify(json_object *response, const char **code) {
@@ -34,12 +29,12 @@ static const char *classify(json_object *response, const char **code) {
     *code = NULL;
     if (json_object_get_boolean(f_field(response, "ok"))) {
         json_object *runtime = f_field(f_field(response, "data"), "runtime"); const char *state = f_string(runtime, "state"), *failure = f_string(runtime, "failure");
-        if (state && !strcmp(state, "failed") && listed(runtime_refusals, failure)) { *code = failure; return "refused"; }
+        if (state && !strcmp(state, "failed") && f_listed(runtime_refusals, failure)) { *code = failure; return "refused"; }
         return "accepted";
     }
     *code = f_string(f_field(response, "error"), "code");
     if (*code && !strcmp(*code, "outcome_unknown")) return "unknown";
-    return listed(refusals, *code) ? "refused" : "error";
+    return f_listed(refusals, *code) ? "refused" : "error";
 }
 static json_object *last_generation(json_object *record) {
     json_object *generations = f_field(record, "generations"); size_t n = json_object_array_length(generations);
@@ -155,14 +150,13 @@ static json_object *explicit_round(json_object *generation, const char *host, js
     json_object_object_add(round, "candidates", candidates); json_object_object_add(round, "decision", decision);
     return round;
 }
-static int compare_names(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 static json_object *auto_round(json_object *record, json_object *generation, json_object *separation, unsigned seconds, int64_t now) {
     json_object *names = f_remotes(), *excluded = hosts_with_records(record), *observations = json_object_new_array(), *round, *decision = NULL, *candidates;
     const char *sorted[PLACEMENT_HOSTS]; size_t i, count = json_object_array_length(names);
     const char *labels = f_string(f_field(record, "inputs"), "required_labels_key");
     if (count > PLACEMENT_HOSTS) { json_object_put(names); json_object_put(excluded); json_object_put(observations); return NULL; }
     for (i = 0; i < count; i++) sorted[i] = f_text(json_object_array_get_idx(names, i));
-    qsort(sorted, count, sizeof(sorted[0]), compare_names);
+    qsort(sorted, count, sizeof(sorted[0]), f_string_order);
     for (i = 0; i < count; i++) {
         bool drained = placement_drained(sorted[i]); size_t e; bool skip = false;
         for (e = 0; e < json_object_array_length(excluded); e++) if (!strcmp(f_text(json_object_array_get_idx(excluded, e)), sorted[i])) skip = true;

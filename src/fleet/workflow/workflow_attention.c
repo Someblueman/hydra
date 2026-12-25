@@ -33,26 +33,6 @@ struct wa {
     bool            partial, truncated;
     struct wa_run   index[WA_INDEX];
 };
-static json_object *canonical(json_object *value);
-static int key_order(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
-static json_object *canonical(json_object *value)
-{
-    json_object *copy;
-    if (!value) return NULL;
-    if (json_object_is_type(value, json_type_array)) {
-        size_t i; copy = json_object_new_array();
-        for (i = 0; i < json_object_array_length(value); i++) json_object_array_add(copy, canonical(json_object_array_get_idx(value, i)));
-        return copy;
-    }
-    if (!json_object_is_type(value, json_type_object)) return json_object_get(value);
-    { size_t i, n = json_object_object_length(value), used = 0; char **keys = calloc(n ? n : 1, sizeof(*keys));
-        if (!keys) return NULL;
-        json_object_object_foreach(value, key, child) { (void)child; keys[used++] = key; }
-        qsort(keys, used, sizeof(*keys), key_order); copy = json_object_new_object();
-        for (i = 0; i < used; i++) json_object_object_add(copy, keys[i], canonical(f_field(value, keys[i])));
-        free(keys); return copy;
-    }
-}
 
 static bool
 id(const char *s, const char *prefix)
@@ -302,7 +282,7 @@ add(struct wa *w, const char *kind, const char *reason, const char *run, const c
     nullable(rev, "current_instance", instance);
     nullable(rev, "request_id", request);
     nullable(rev, "binding", binding);
-    { json_object *stable = semantic ? canonical(semantic) : json_object_new_null();
+    { json_object *stable = semantic ? plan_canonical(semantic) : json_object_new_null();
         if (!stable && semantic) {
             json_object_put(o); json_object_put(rev); w->partial = true;
             return NULL;
@@ -320,10 +300,7 @@ static void
 unknown(struct wa *w, const char *reason, const char *run, const char *step, const char *attempt, const char *head, const char *instance, const char *request, const char *binding, json_object * semantic)
 {
     w->partial = true;
-    if (json_object_array_length(w->items) < WA_ITEMS)
-        add(w, "unknown", reason, run, step, attempt, head, instance, request, binding, "unknown", "inspect recorded workflow evidence", semantic, false);
-    else
-        w->truncated = true;
+    add(w, "unknown", reason, run, step, attempt, head, instance, request, binding, "unknown", "inspect recorded workflow evidence", semantic, false);
 }
 static int
 expiry(const char *s)
@@ -334,16 +311,6 @@ expiry(const char *s)
     if (!n)
         return 0;
     return n <= (int64_t) time(NULL) ? 1 : 0;
-}
-static bool
-same_file(json_object *a, json_object *b)
-{
-    const char *ad = f_string(a, "sha256"), *bd = f_string(b, "sha256");
-    const char *at = f_string(a, "type"), *bt = f_string(b, "type");
-    json_object *ab = f_field(a, "bytes"), *bb = f_field(b, "bytes");
-    return ad && bd && at && bt && !strcmp(ad, bd) && !strcmp(at, bt) &&
-        json_object_is_type(ab, json_type_int) && json_object_is_type(bb, json_type_int) &&
-        json_object_get_int64(ab) == json_object_get_int64(bb);
 }
 static bool
 receipt_ok(json_object *r, const char *attempt, json_object *declarations)
@@ -360,9 +327,8 @@ receipt_ok(json_object *r, const char *attempt, json_object *declarations)
         if (!f_name(name) || f_path(artifact_dir, sizeof(artifact_dir), attempt, "artifacts") || !directory(artifact_dir) ||
             f_path(path, sizeof(path), artifact_dir, name) || !(actual = wd_file(path, declaration)))
             return false;
-        if (!same_file(file, actual)) { json_object_put(actual); return false; }
+        if (!wd_same_file(file, actual)) { json_object_put(actual); return false; }
         json_object_put(actual);
-        (void)name;
     } return true;
 }
 static bool
@@ -410,7 +376,6 @@ request_open(struct wa_request *r, struct wa *w, const char *run, const char *rd
     }
     r->request_state = scalar_at(r->ap, "step-id");
     if (!r->request_state || strcmp(r->request_state, step)) {
-        free(r->request_state); r->request_state = NULL;
         unknown(w, "request_step_mismatch", run, step, NULL, NULL, NULL, r->rid, NULL, sem);
         return false;
     }
@@ -424,10 +389,8 @@ request_collect(struct wa_request *r, struct wa *w, const char *run, const char 
     if (!request_open(r, w, run, rd, step, sd, sem)) return false;
     r->state = scalar_at(sd, "state");
     r->request_state = scalar_at(r->ap, "state");
-    if (r->request_state && (!strcmp(r->request_state, "approve") || !strcmp(r->request_state, "reject")) && r->state && strcmp(r->state, "waiting-approval")) {
-        free(r->request_state); r->request_state = NULL;
+    if (r->request_state && (!strcmp(r->request_state, "approve") || !strcmp(r->request_state, "reject")) && r->state && strcmp(r->state, "waiting-approval"))
         return false;
-    }
     r->head = scalar_at(r->ap, "head");
     r->binding = scalar_at(r->ap, "binding-hash");
     r->expires = scalar_at(r->ap, "expires-at");
@@ -458,7 +421,6 @@ request_bind_and_emit(struct wa_request *r, struct wa *w, const char *run, const
         unknown(w, "approval_binding_unknown", run, step, r->aid, r->head, r->instance, r->rid, r->binding, sem);
         return;
     }
-    free(r->request_state); r->request_state = NULL;
     free(r->head); r->head = r->bound_head; r->bound_head = NULL;
     f_string_add(sem, "state", r->state); f_string_add(sem, "message", r->message ? r->message : "");
     f_string_add(sem, "expires_at", r->expires ? r->expires : ""); f_string_add(sem, "binding", r->binding);
@@ -497,9 +459,9 @@ result_emit(struct wa *w, const char *run, const char *step, const char *aid, co
 static void
 retained_scalar(const char *run, const char *name, json_object *sem)
 {
-    char path[F_PATH]; char *value;
-    if (snprintf(path, sizeof(path), "%s/%s", run, name) >= (int)sizeof(path)) return;
-    value = scalar(path); if (value) { f_string_add(sem, name, value); free(value); }
+    char *value = scalar_at(run, name);
+    if (value) f_string_add(sem, name, value);
+    free(value);
 }
 static void
 result_retained_bindings(const char *run, json_object *sem)
@@ -585,8 +547,7 @@ result_declared(const char *rd, const char *ap, const char *step)
 static void
 result(struct wa *w, const char *run, const char *rd, const char *step, const char *sd)
 {
-    char            p[F_PATH], ap[F_PATH], *attempt = NULL, *state = NULL, *aid,
-                   *retention = NULL;
+    char            p[F_PATH], ap[F_PATH], *attempt = NULL, *state = NULL, *aid;
     int64_t         n;
     json_object    *receipt = NULL, *sem = json_object_new_object(), *data = NULL;
     char           *head = NULL, *instance = NULL;
@@ -616,7 +577,6 @@ result(struct wa *w, const char *run, const char *rd, const char *step, const ch
     result_emit(w, run, step, aid, ap + strlen(rd) + 1, state, head, instance, receipt, sem);
 done:free(attempt);
     free(state);
-    free(retention);
     free(head);
     free(instance);
     json_object_put(receipt);
@@ -739,11 +699,7 @@ static void
 failure_evidence(const char *ap, json_object *sem)
 {
     static const char *const names[] = {"exit-code", "failure-class", "completed-at"};
-    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        char *text = scalar_at(ap, names[i]);
-        if (text) f_string_add(sem, names[i], text);
-        free(text);
-    }
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) retained_scalar(ap, names[i], sem);
 }
 static void
 failure_emit(struct wa *w, const char *run, const char *step, const char *aid, const char *reason,

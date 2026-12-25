@@ -26,10 +26,8 @@ static json_object *duration(const char *run, const char *id, long *attempts) {
     completed = scalar(attempt, "completed-at");
     if (completed < started) return NULL;
     *attempts = count;
-    json_object *range = json_object_new_array(); long seconds = completed - started;
-    json_object_array_add(range, json_object_new_int64((seconds > 0 ? seconds - 1 : 0) * 1000));
-    json_object_array_add(range, json_object_new_int64((seconds + 1) * 1000));
-    return range;
+    long seconds = completed - started;
+    return pi_range((seconds > 0 ? seconds - 1 : 0) * 1000, (seconds + 1) * 1000);
 }
 json_object *plan_observed(const char *run) {
     char path[F_PATH], digest[65], source[512], *id = NULL; json_object *compiled, *steps, *rows, *entry, *plans, *out = NULL;

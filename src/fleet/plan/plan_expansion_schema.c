@@ -7,19 +7,15 @@
  * steps, deliverables, requirements, checks, obligations and data of a
  * proposal are checked by the ordinary compiler once they are lowered. */
 
-static bool bound(json_object *o, const char *key, int64_t lo, int64_t hi) {
-    json_object *v = f_field(o, key); int64_t n = json_object_get_int64(v);
-    return json_object_is_type(v, json_type_int) && n >= lo && n <= hi;
-}
 /* policy.expansion: every bound is explicit; absent means expansions are not authorized. */
 bool plan_expansion_policy(json_object *policy, json_object *errors) {
     const char *const keys[] = {"max_nodes", "max_work_seconds", "max_artifact_bytes", "max_rounds", "max_repairs_per_claim", NULL};
     json_object *bounds = f_field(policy, "expansion");
     if (!bounds) return true;
     if (task_keys(bounds, keys) && json_object_object_length(bounds) == 5 &&
-        bound(bounds, "max_nodes", 1, 4 * PLAN_STEPS) && bound(bounds, "max_work_seconds", 1, 864000) &&
-        bound(bounds, "max_artifact_bytes", 1, 64 * TASK_FILE_LIMIT) && bound(bounds, "max_rounds", 1, PLAN_EXPANSION_ROUNDS) &&
-        bound(bounds, "max_repairs_per_claim", 0, 10)) return true;
+        plan_integer(bounds, "max_nodes", 1, 4 * PLAN_STEPS) && plan_integer(bounds, "max_work_seconds", 1, 864000) &&
+        plan_integer(bounds, "max_artifact_bytes", 1, 64 * TASK_FILE_LIMIT) && plan_integer(bounds, "max_rounds", 1, PLAN_EXPANSION_ROUNDS) &&
+        plan_integer(bounds, "max_repairs_per_claim", 0, 10)) return true;
     plan_error(errors, "expansion", "invalid_policy", "policy.expansion declares exactly max_nodes (1-256), max_work_seconds (1-864000), max_artifact_bytes (1-33554432), max_rounds (1-16) and max_repairs_per_claim (0-10)");
     return false;
 }

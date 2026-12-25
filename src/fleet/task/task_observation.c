@@ -36,27 +36,13 @@ static int task_order(const void *left, const void *right) {
     return strcmp(a ? a : "", b ? b : "");
 }
 
-static void nullable(json_object *object, const char *key, const char *value) {
-    if (value) f_string_add(object, key, value);
-    else json_object_object_add(object, key, json_object_new_null());
-}
-
 static bool task_id_valid(const char *id) {
     return id && !strncmp(id, "task_", 5) && task_hex(id + 5, 64);
 }
 
-static bool safe_text(const char *value, size_t limit) {
-    const unsigned char *p;
-    if (!value || strlen(value) >= limit) return false;
-    for (p = (const unsigned char *)value; *p; p++) if (*p < 32 || *p == 127) return false;
-    return true;
-}
-
 static char *scalar(const char *directory, const char *name) {
-    char path[F_PATH], *value;
-    if (f_path(path, sizeof(path), directory, name) || !(value = f_read(path, 256))) return NULL;
-    value[strcspn(value, "\r\n")] = '\0';
-    if (!safe_text(value, 128) || !value[0]) { free(value); return NULL; }
+    char *value = f_read_line(directory, name, 256);
+    if (value && (!f_safe_text(value, 128) || !value[0])) { free(value); return NULL; }
     return value;
 }
 
@@ -72,18 +58,13 @@ static void nullable_timestamp(json_object *object, const char *key, json_object
         json_object_object_add(object, key, json_object_new_null());
 }
 
-static void nullable_now(json_object *object, const char *key, int64_t now) {
-    if (now >= 0) json_object_object_add(object, key, json_object_new_int64(now));
-    else json_object_object_add(object, key, json_object_new_null());
-}
-
 static json_object *observation_timestamps(json_object *accepted, json_object *state, int64_t now) {
     json_object *times = json_object_new_object();
     nullable_timestamp(times, "accepted_at", f_field(accepted, "accepted_at"));
     nullable_timestamp(times, "started_at", f_field(state, "started_at"));
     nullable_timestamp(times, "resumed_at", f_field(state, "resumed_at"));
     nullable_timestamp(times, "finished_at", f_field(state, "finished_at"));
-    nullable_now(times, "receiver_observed_at", now);
+    f_nullable_int_add(times, "receiver_observed_at", now);
     return times;
 }
 
@@ -174,7 +155,7 @@ static json_object *owner(json_object *state) {
         owner_state = "recorded";
     else if (recorded && failure && !strcmp(failure, "owner_unavailable")) owner_state = "unavailable";
     f_string_add(result, "kind", "detached-owner"); f_string_add(result, "state", owner_state);
-    nullable(result, "recorded_state", recorded); nullable(result, "failure", failure);
+    f_nullable_add(result, "recorded_state", recorded); f_nullable_add(result, "failure", failure);
     return result;
 }
 
@@ -194,7 +175,7 @@ static int add_pending(json_object *task, const char *project, const char *run) 
         if (strcmp(request_state, "pending")) { free(request_state); free(step); continue; }
         request = json_object_new_object(); f_string_add(request, "request_id", entry->d_name); f_string_add(request, "step_id", step); f_string_add(request, "state", request_state);
         message = scalar(request_dir, "message"); expires = scalar(request_dir, "expires-at");
-        nullable(request, "message", message); nullable(request, "expires_at", expires);
+        f_nullable_add(request, "message", message); f_nullable_add(request, "expires_at", expires);
         json_object_array_add(requests, request); count++; free(request_state); free(step); free(message); free(expires);
     }
     closedir(dir); json_object_array_sort(requests, object_id_order);
@@ -203,7 +184,7 @@ static int add_pending(json_object *task, const char *project, const char *run) 
 
 static bool step_fields_valid(char **fields, size_t count, size_t total) {
     return count >= 10 && total < OBSERVATION_STEPS && f_name(fields[1]) &&
-        safe_text(fields[2], 64) && safe_text(fields[9], 128);
+        f_safe_text(fields[2], 64) && f_safe_text(fields[9], 128);
 }
 
 static void step_attempt(json_object *step, char attempt_id[128], const char *authoritative, const char *attempts) {
@@ -229,7 +210,7 @@ static int add_step(json_object *steps, const char *run_dir, char **fields, size
     step = json_object_new_object(); f_string_add(step, "step_id", fields[1]);
     f_string_add(step, "kind", fields[2]);
     profile = fields[9]; f_string_add(step, "agent_profile", strcmp(profile, "-") ? profile : "unavailable");
-    nullable(step, "state", state ? state : "unavailable");
+    f_nullable_add(step, "state", state ? state : "unavailable");
     step_attempt(step, attempt_id, authoritative, attempts);
     f_string_add(step, "waiting_reason", step_waiting_reason(state));
     json_object_array_add(steps, step); (*total)++;
@@ -245,7 +226,6 @@ static bool graph_paths(json_object *state, char run_dir[F_PATH], char graph_pat
 
 static int parse_steps(json_object *steps, const char *run_dir, char *graph) {
     char *line, *save = NULL; size_t total = 0;
-    save = NULL;
     for (line = strtok_r(graph, "\n", &save); line && total < OBSERVATION_STEPS; line = strtok_r(NULL, "\n", &save)) {
         char *fields[32], *cursor = line; size_t count = 0;
         while (count < sizeof(fields) / sizeof(fields[0]) && (fields[count] = strtok_r(cursor, "\t", &cursor))) count++;
@@ -262,13 +242,13 @@ static void add_unavailable_step(json_object *steps, json_object *state, const c
     f_string_add(step, "waiting_reason", "reconciliation"); json_object_array_add(steps, step);
 }
 
-static json_object *steps_for(json_object *state, const char *directory) {
+static json_object *steps_for(json_object *state) {
     const char *kind = f_string(state, "work_kind"); json_object *steps = json_object_new_array();
     char run_dir[F_PATH], graph_path[F_PATH], *graph = NULL;
     if (graph_paths(state, run_dir, graph_path) && (graph = f_read(graph_path, OBSERVATION_GRAPH_LIMIT)) && !parse_steps(steps, run_dir, graph)) {
         free(graph); return steps;
     }
-    free(graph); add_unavailable_step(steps, state, kind); (void)directory; return steps;
+    free(graph); add_unavailable_step(steps, state, kind); return steps;
 }
 
 static void current_step_identity(json_object *task, json_object *steps) {
@@ -280,8 +260,8 @@ static void current_step_identity(json_object *task, json_object *steps) {
                       !strcmp(state, "recovery-required"))) { selected = step; break; }
     }
     if (!selected && json_object_array_length(steps)) selected = json_object_array_get_idx(steps, json_object_array_length(steps) - 1);
-    nullable(task, "step_id", f_string(selected, "step_id"));
-    nullable(task, "attempt_id", f_string(selected, "attempt_id"));
+    f_nullable_add(task, "step_id", f_string(selected, "step_id"));
+    f_nullable_add(task, "attempt_id", f_string(selected, "attempt_id"));
     if (f_string(selected, "agent_profile") && strcmp(f_string(selected, "agent_profile"), "unavailable"))
         f_string_add(task, "agent_profile", f_string(selected, "agent_profile"));
 }
@@ -295,7 +275,7 @@ struct event_scan {
     bool reset, scan_truncated; size_t returned, bytes; off_t byte_offset, safe_offset;
 };
 
-static bool scan_event_line(struct event_scan *scan, char *line, off_t line_start) {
+static bool scan_event_line(struct event_scan *scan, char *line) {
     json_object *event = f_parse(line), *sequence = f_field(event, "sequence");
     if (!event || !json_object_is_type(event, json_type_object) || !f_number_is(event, "schema_version", 1) ||
         !json_object_is_type(sequence, json_type_int) || json_object_get_int64(sequence) < 1 || json_object_get_int64(sequence) > 4294967295U) {
@@ -310,7 +290,7 @@ static bool scan_event_line(struct event_scan *scan, char *line, off_t line_star
       if (value > scan->cursor && scan->returned < scan->wanted) { json_object_array_add(scan->events, event); scan->returned++; scan->delivered = value; }
       else json_object_put(event);
     }
-    (void)line_start; return scan->returned >= scan->wanted;
+    return scan->returned >= scan->wanted;
 }
 
 static void scan_event_stream(FILE *input, struct event_scan *scan) {
@@ -320,7 +300,7 @@ static void scan_event_stream(FILE *input, struct event_scan *scan) {
         if (!strchr(line, '\n') && !feof(input)) { scan->reset = true; break; }
         scan->bytes += strlen(line);
         if (scan->bytes > 262144U) { scan->scan_truncated = true; scan->safe_offset = line_start; break; }
-        if (scan_event_line(scan, line, line_start)) break;
+        if (scan_event_line(scan, line)) break;
     }
 }
 
@@ -369,12 +349,11 @@ static void event_observation(json_object *data, json_object *state, json_object
     json_object *stream = json_object_new_object(), *events = json_object_new_array();
     const char *project = f_string(state, "execution_project_id"), *run = f_string(state, "run_id");
     char path[F_PATH]; FILE *input = NULL; unsigned cursor = 0, wanted = 128;
-    bool gap = false, reset = false, available = false; off_t byte_offset = 0;
+    bool gap = false, reset = false; off_t byte_offset = 0;
     char generation[128] = ""; struct stat stream_stat; off_t next_byte_offset = 0, safe_offset = 0, reset_offset = 0;
     struct event_scan scan = {0};
     event_request_values(request, &cursor, &wanted, &byte_offset);
     if (!open_event_stream(project, run, path, &input, &stream_stat)) { unavailable_event_stream(data, stream, events, cursor); return; }
-    available = true;
     (void)snprintf(generation, sizeof(generation), "%llu:%llu", (unsigned long long)stream_stat.st_dev, (unsigned long long)stream_stat.st_ino);
     reset = prepare_event_input(request, generation, &stream_stat, input, byte_offset, &safe_offset, &reset_offset);
     scan.events = events; scan.cursor = cursor; scan.wanted = wanted; scan.byte_offset = byte_offset; scan.safe_offset = safe_offset; scan.reset = reset;
@@ -388,7 +367,7 @@ static void event_observation(json_object *data, json_object *state, json_object
     if (scan.first && cursor + 1U < scan.first) gap = true;
     if (reset || (f_field(request, "stream_id") && strcmp(f_text(f_field(request, "stream_id")), generation))) { json_object_put(events); events = json_object_new_array(); scan.delivered = cursor; next_byte_offset = reset_offset; }
     json_object_object_add(stream, "schema_version", json_object_new_int(1)); json_object_object_add(stream, "events", events);
-    json_object_object_add(stream, "available", json_object_new_boolean(available)); f_string_add(stream, "stream_id", generation);
+    json_object_object_add(stream, "available", json_object_new_boolean(true)); f_string_add(stream, "stream_id", generation);
     json_object_object_add(stream, "scan_truncated", json_object_new_boolean(scan.scan_truncated));
     json_object_object_add(stream, "next_byte_offset", json_object_new_int64((int64_t)next_byte_offset));
     json_object_object_add(stream, "oldest_cursor", json_object_new_int64(scan.first ? scan.first - 1U : cursor));
@@ -409,17 +388,9 @@ static unsigned step_attempt_count(const char *step_root) {
     free(text); return count;
 }
 
-static void add_missing_attempt(json_object *attempts, json_object *attempt, unsigned number) {
+static void add_absent_attempt(json_object *attempts, json_object *attempt, unsigned number, const char *retention) {
     char id[32]; (void)snprintf(id, sizeof(id), "attempt-%u", number); f_string_add(attempt, "attempt_id", id);
-    f_string_add(attempt, "retention", "missing"); json_object_object_add(attempt, "state", json_object_new_null());
-    json_object_object_add(attempt, "process_exit", json_object_new_null()); json_object_object_add(attempt, "completed_at", json_object_new_null());
-    json_object_object_add(attempt, "failure_class", json_object_new_null()); f_string_add(attempt, "result_collection", "unavailable"); f_string_add(attempt, "verification", "unavailable");
-    json_object_array_add(attempts, attempt);
-}
-
-static void add_unavailable_attempt(json_object *attempts, json_object *attempt, unsigned number) {
-    char id[32]; (void)snprintf(id, sizeof(id), "attempt-%u", number); f_string_add(attempt, "attempt_id", id);
-    f_string_add(attempt, "retention", "unavailable"); json_object_object_add(attempt, "state", json_object_new_null());
+    f_string_add(attempt, "retention", retention); json_object_object_add(attempt, "state", json_object_new_null());
     json_object_object_add(attempt, "process_exit", json_object_new_null()); json_object_object_add(attempt, "completed_at", json_object_new_null());
     json_object_object_add(attempt, "failure_class", json_object_new_null()); f_string_add(attempt, "result_collection", "unavailable"); f_string_add(attempt, "verification", "unavailable");
     json_object_array_add(attempts, attempt);
@@ -428,25 +399,25 @@ static void add_unavailable_attempt(json_object *attempts, json_object *attempt,
 static void add_one_attempt(json_object *attempts, const char *step_root, const char *step_id, unsigned number) {
     json_object *attempt = json_object_new_object(); char attempt_root[F_PATH] = "", *exit_status = NULL, *completed_at = NULL, *failure_class = NULL;
     f_string_add(attempt, "step_id", step_id ? step_id : "unavailable");
-    if (!step_root[0]) { add_unavailable_attempt(attempts, attempt, number); return; }
+    if (!step_root[0]) { add_absent_attempt(attempts, attempt, number, "unavailable"); return; }
     {
         int length = snprintf(attempt_root, sizeof(attempt_root), "%s/attempt-%u", step_root, number);
-        if (length < 0 || (size_t)length >= sizeof(attempt_root)) { add_unavailable_attempt(attempts, attempt, number); return; }
+        if (length < 0 || (size_t)length >= sizeof(attempt_root)) { add_absent_attempt(attempts, attempt, number, "unavailable"); return; }
     }
     {
         struct stat attempt_stat;
         if (lstat(attempt_root, &attempt_stat) || !S_ISDIR(attempt_stat.st_mode)) {
-            add_missing_attempt(attempts, attempt, number); return;
+            add_absent_attempt(attempts, attempt, number, "missing"); return;
         }
     }
     f_string_add(attempt, "retention", "retained");
     { char id[32]; (void)snprintf(id, sizeof(id), "attempt-%u", number); f_string_add(attempt, "attempt_id", id); }
-    if (step_root[0]) { exit_status = scalar(attempt_root, "exit-code"); completed_at = scalar(attempt_root, "completed-at"); failure_class = scalar(attempt_root, "failure-class"); }
+    exit_status = scalar(attempt_root, "exit-code"); completed_at = scalar(attempt_root, "completed-at"); failure_class = scalar(attempt_root, "failure-class");
     if (exit_status && !strcmp(exit_status, "0")) f_string_add(attempt, "state", "succeeded");
     else if (exit_status) f_string_add(attempt, "state", "failed");
     else if (completed_at) f_string_add(attempt, "state", "completed");
     else json_object_object_add(attempt, "state", json_object_new_null());
-    nullable(attempt, "process_exit", exit_status); nullable(attempt, "completed_at", completed_at); nullable(attempt, "failure_class", failure_class);
+    f_nullable_add(attempt, "process_exit", exit_status); f_nullable_add(attempt, "completed_at", completed_at); f_nullable_add(attempt, "failure_class", failure_class);
     f_string_add(attempt, "result_collection", "unavailable"); f_string_add(attempt, "verification", "unavailable");
     json_object_array_add(attempts, attempt); free(exit_status); free(completed_at); free(failure_class);
 }
@@ -494,14 +465,14 @@ static void add_provider_evidence(json_object *provider, const char *directory) 
 
 static void add_process_evidence(json_object *task, json_object *state) {
     json_object *process = json_object_new_object();
-    nullable(process, "state", f_string(state, "state"));
+    f_nullable_add(process, "state", f_string(state, "state"));
     if (f_field(state, "exit_status")) json_object_object_add(process, "exit_status", json_object_get(f_field(state, "exit_status"))); else json_object_object_add(process, "exit_status", json_object_new_null());
     json_object_object_add(task, "process_exit", process);
 }
 
 static void add_collection_evidence(json_object *task, json_object *state) {
     json_object *collection = json_object_new_object(); const char *result_state = f_string(state, "result_state");
-    f_string_add(collection, "state", result_state && !strcmp(result_state, "ready") ? "ready" : "unavailable"); nullable(collection, "error", f_string(state, "result_error")); json_object_object_add(task, "result_collection", collection);
+    f_string_add(collection, "state", result_state && !strcmp(result_state, "ready") ? "ready" : "unavailable"); f_nullable_add(collection, "error", f_string(state, "result_error")); json_object_object_add(task, "result_collection", collection);
 }
 
 static void v2_evidence(json_object *task, json_object *state, const char *directory, json_object *steps) {
@@ -535,21 +506,21 @@ static json_object *build_observation(const char *id, const char *directory, int
     if (!spec) goto bad;
     task = json_object_new_object(); f_string_add(task, "task_id", id);
     f_string_add(task, "spec_sha256", digest);
-    nullable(task, "cancellation", f_string(state, "cancellation"));
-    nullable(task, "cancellation_scope", f_string(state, "cancellation_scope"));
+    f_nullable_add(task, "cancellation", f_string(state, "cancellation"));
+    f_nullable_add(task, "cancellation_scope", f_string(state, "cancellation_scope"));
     json_object_object_add(task, "cancel_requested_at", f_field(state, "cancel_requested_at") ? json_object_get(f_field(state, "cancel_requested_at")) : json_object_new_null());
-    nullable(task, "run_id", f_string(state, "run_id"));
+    f_nullable_add(task, "run_id", f_string(state, "run_id"));
     json_object_object_add(task, "step_id", json_object_new_null());
     json_object_object_add(task, "attempt_id", json_object_new_null());
     host = f_string(spec, "host"); project = f_string(state, "execution_project_id"); workspace = f_string(state, "workspace"); kind = f_string(f_field(spec, "work"), "kind");
-    nullable(task, "assigned_host", host); nullable(task, "workspace", workspace);
+    f_nullable_add(task, "assigned_host", host); f_nullable_add(task, "workspace", workspace);
     f_string_add(task, "agent_profile", kind && !strcmp(kind, "exec") ? "none" : "unavailable");
     json_object_object_add(task, "execution_owner", owner(state));
     f_string_add(task, "execution_state", f_string(state, "state") ? f_string(state, "state") : "unavailable");
     json_object_object_add(task, "observation_timestamps", observation_timestamps(accepted, state, now));
     json_object_object_add(task, "effective_configuration", effective_configuration(spec));
     waiting(task, state, id);
-    steps = steps_for(state, directory); current_step_identity(task, steps); json_object_object_add(task, "steps", steps);
+    steps = steps_for(state); current_step_identity(task, steps); json_object_object_add(task, "steps", steps);
     add_pending(task, project, f_string(state, "run_id"));
     {
         json_object *contract = json_object_new_object(), *missing = json_object_new_array();
@@ -570,14 +541,14 @@ json_object *task_observation(const char *id, json_object *request) {
     if (retention_expired(directory)) return f_error("fleet-observation", "evidence_expired", "task observation evidence expired; inspect status for the original identity and expiry receipt");
     if (!(task = build_observation(id, directory, now))) return f_error("fleet-observation", "recovery_required", "receiver task records are missing, malformed, or no longer safe to inspect");
     state = task_read_record(directory, "state.json");
-    { json_object *data = json_object_new_object(); json_object_object_add(data, "snapshot_schema_version", json_object_new_int(1)); nullable_now(data, "receiver_observed_at", now); event_observation(data, state, request); json_object_object_add(data, "task", task); json_object_put(state); return f_success("fleet-observation", data); }
+    { json_object *data = json_object_new_object(); json_object_object_add(data, "snapshot_schema_version", json_object_new_int(1)); f_nullable_int_add(data, "receiver_observed_at", now); event_observation(data, state, request); json_object_object_add(data, "task", task); json_object_put(state); return f_success("fleet-observation", data); }
 }
 
 json_object *task_overview(void) {
     char root[F_PATH]; DIR *dir = NULL; struct dirent *entry; size_t count = 0, expired = 0; int64_t now = (int64_t)time(NULL);
     json_object *data = json_object_new_object(), *tasks = json_object_new_array();
     json_object_object_add(data, "snapshot_schema_version", json_object_new_int(1));
-    nullable_now(data, "receiver_observed_at", now);
+    f_nullable_int_add(data, "receiver_observed_at", now);
     json_object_object_add(data, "tasks", tasks);
     if (task_store_root(root) || !(dir = opendir(root))) { json_object_put(data); return f_error("fleet-overview", "io_failed", "receiver task storage is unavailable for observation"); }
     while ((entry = readdir(dir))) {

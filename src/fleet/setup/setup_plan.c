@@ -1,7 +1,7 @@
 #include "fleet/setup/setup.h"
-#include "fleet/auth/agent_auth.h"
-#include "fleet/support/files.h"
+#include "fleet/plan/plan.h"
 #include "fleet/support/json.h"
+#include "fleet/support/sha256.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -13,6 +13,16 @@ json_object *setup_error(const struct setup_ctx *ctx, const char *code, const ch
                  recovery ? recovery : "inspect hydra remote setup status NAME, then rerun the reported next command");
     if (data) json_object_object_add(result, "data", data);
     return result;
+}
+json_object *setup_finished(struct setup_ctx *ctx, const char *step, const char *status, json_object *detail) {
+    json_object *copy = NULL;
+    if (json_object_deep_copy(detail, &copy, NULL)) copy = NULL;
+    if (!copy || setup_state_step(ctx, step, status, detail)) {
+        json_object_put(copy);
+        return setup_error(ctx, "state_unavailable", "cannot record setup progress",
+                           "check $HYDRA_HOME/fleet/setup ownership and permissions, then rerun", NULL);
+    }
+    return f_success(ctx->command, copy);
 }
 static const char *reason_recovery(const char *reason, const char *fallback) {
     static const struct { const char *text, *recovery; } causes[] = {
@@ -50,35 +60,9 @@ bool setup_interactive(bool json) {
     return !json && isatty(STDIN_FILENO) && isatty(STDERR_FILENO) && !env_set("CI") && !env_set("HYDRA_NONINTERACTIVE");
 }
 
-static int compare_keys(const void *left, const void *right) {
-    return strcmp(*(const char *const *)left, *(const char *const *)right);
-}
-static json_object *canonical_copy(json_object *value);
-static json_object *canonical_object(json_object *value) {
-    size_t count = (size_t)json_object_object_length(value), n = 0, i;
-    const char **keys = malloc((count ? count : 1) * sizeof(*keys));
-    json_object *out;
-    if (!keys) return NULL;
-    json_object_object_foreach(value, key, child) { (void)child; if (n < count) keys[n++] = key; }
-    qsort(keys, n, sizeof(*keys), compare_keys);
-    out = json_object_new_object();
-    for (i = 0; i < n; i++) json_object_object_add(out, keys[i], canonical_copy(f_field(value, keys[i])));
-    free(keys);
-    return out;
-}
-/* Sorted deep copy; scalars are shared by reference. */
-static json_object *canonical_copy(json_object *value) {
-    json_object *out; size_t i;
-    if (json_object_is_type(value, json_type_object)) return canonical_object(value);
-    if (!json_object_is_type(value, json_type_array)) return json_object_get(value);
-    out = json_object_new_array();
-    for (i = 0; i < json_object_array_length(value); i++)
-        json_object_array_add(out, canonical_copy(json_object_array_get_idx(value, i)));
-    return out;
-}
 int setup_plan_hash(const struct setup_ctx *ctx, const char *kind, json_object *plan,
                     json_object **canonical, char digest[65]) {
-    json_object *copy = NULL, *sorted; int status;
+    json_object *copy = NULL, *sorted; const char *text;
     if (canonical) *canonical = NULL;
     if (!kind || !json_object_is_type(plan, json_type_object) || json_object_deep_copy(plan, &copy, NULL)) return -1;
     f_string_add(copy, "schema", "remote-setup-plan");
@@ -87,21 +71,20 @@ int setup_plan_hash(const struct setup_ctx *ctx, const char *kind, json_object *
     f_string_add(copy, "destination", ctx->remote.target);
     if (!f_field(copy, "peer_fingerprint") && ctx->remote.accepted_host_key[0])
         f_string_add(copy, "peer_fingerprint", ctx->remote.accepted_host_key);
-    sorted = canonical_copy(copy); json_object_put(copy);
+    sorted = plan_canonical(copy); json_object_put(copy);
     if (!sorted) return -1;
-    status = auth_hash(json_object_to_json_string_ext(sorted, JSON_C_TO_STRING_PLAIN), digest);
-    if (!status && canonical) *canonical = sorted;
+    text = json_object_to_json_string_ext(sorted, JSON_C_TO_STRING_PLAIN); f_sha256_text(text, strlen(text), digest);
+    if (canonical) *canonical = sorted;
     else json_object_put(sorted);
-    return status ? -1 : 0;
+    return 0;
 }
 
-static json_object *next_argv(const struct setup_ctx *ctx, const char *const *argv, const char *flag, const char *token) {
-    json_object *out = json_object_new_array(); size_t i;
+json_object *setup_argv(const struct setup_ctx *ctx, const char *const *words, const char *flag, const char *token) {
+    json_object *out = json_object_new_array();
     json_object_array_add(out, json_object_new_string("hydra"));
     json_object_array_add(out, json_object_new_string("remote"));
-    for (i = 0; argv[i]; i++) json_object_array_add(out, json_object_new_string(argv[i]));
-    json_object_array_add(out, json_object_new_string(flag));
-    json_object_array_add(out, json_object_new_string(token));
+    for (; *words; words++) json_object_array_add(out, json_object_new_string(*words));
+    if (flag) { json_object_array_add(out, json_object_new_string(flag)); json_object_array_add(out, json_object_new_string(token)); }
     if (ctx->json) json_object_array_add(out, json_object_new_string("--json"));
     return out;
 }
@@ -116,16 +99,15 @@ static json_object *approval_error(const struct setup_ctx *ctx, struct gate *gat
     json_object_object_add(data, "plan", gate->plan); gate->plan = NULL;
     f_string_add(data, "plan_sha256", gate->digest);
     f_string_add(next, "step", gate->step);
-    json_object_object_add(next, "argv", next_argv(ctx, gate->argv, gate->host_key ? "--fingerprint" : "--approve", gate->token));
+    json_object_object_add(next, "argv", setup_argv(ctx, gate->argv, gate->host_key ? "--fingerprint" : "--approve", gate->token));
     f_string_add(next, "approval_sha256", gate->digest);
     json_object_object_add(data, "next", next);
     return setup_error(ctx, code, message,
                        gate->host_key ? "compare the fingerprint with one obtained from the host out of band, then rerun next.argv"
                                       : "review data.plan, then rerun next.argv to approve exactly this plan", data);
 }
-/* Terminal-safe rendering of remote-influenced text. */
-static void print_safe(const char *text) {
-    for (; *text; text++) fputc((unsigned char)*text < 0x20 || *text == 0x7f ? '?' : *text, stderr);
+void setup_print_safe(const char *text) {
+    for (; text && *text; text++) fputc((unsigned char)*text < 0x20 || *text == 0x7f ? '?' : *text, stderr);
 }
 /* ---- The plan on a terminal ----
  * The same canonical plan the hash binds, as labelled rows: nested members
@@ -149,10 +131,8 @@ static const char *const plan_values[][3] = {
     {"source", "local", "LOCAL recipe from $HYDRA_HOME/fleet/agent-recipes.json"},
 };
 static bool plan_hidden(const char *key) {
-    static const char *const hidden[] = {"schema", "schema_version", "kind", "name", "destination"};
-    size_t i;
-    for (i = 0; i < sizeof(hidden) / sizeof(hidden[0]); i++) if (!strcmp(key, hidden[i])) return true;
-    return false;
+    static const char *const hidden[] = {"schema", "schema_version", "kind", "name", "destination", NULL};
+    return f_listed(hidden, key);
 }
 static const char *plan_label(const char *key) {
     size_t i;
@@ -168,7 +148,7 @@ static json_object *plan_member(json_object *plan, const char *path) {
     return plan_member(f_field(plan, head), dot + 1);
 }
 static void print_scalar(json_object *value) {
-    print_safe(json_object_is_type(value, json_type_string) ? json_object_get_string(value) : json_object_to_json_string(value));
+    setup_print_safe(json_object_is_type(value, json_type_string) ? json_object_get_string(value) : json_object_to_json_string(value));
 }
 static void print_list(json_object *value) {
     size_t i;
@@ -216,10 +196,10 @@ static void print_title(json_object *plan) {
     if (!kind || !name) { fputs("Review this remote setup plan:\n", stderr); return; }
     if (!strcmp(kind, "host_key")) fputs("Trust the host key of ", stderr);
     else if (!strcmp(kind, "provision")) fputs("Install Hydra on ", stderr);
-    else if (!strcmp(kind, "install_agent")) { fputs("Install ", stderr); print_safe(f_string(plan, "agent") ? f_string(plan, "agent") : "an agent"); fputs(" on ", stderr); }
+    else if (!strcmp(kind, "install_agent")) { fputs("Install ", stderr); setup_print_safe(f_string(plan, "agent") ? f_string(plan, "agent") : "an agent"); fputs(" on ", stderr); }
     else if (!strcmp(kind, "remove")) fputs("Remove the setup record of ", stderr);
     else { fputs("Review this plan for ", stderr); }
-    print_safe(name);
+    setup_print_safe(name);
     fputs(!strcmp(kind, "host_key") || !strcmp(kind, "remove") ? "?\n" : "\n", stderr);
 }
 /* How to read the presented key's fingerprint on the machine itself. */

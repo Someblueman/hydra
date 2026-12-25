@@ -2,13 +2,6 @@
 #include "fleet/plan/plan.h"
 #include <string.h>
 
-static json_object *record(json_object *array, const char *id) {
-    int i = plan_index(array, id); return i < 0 ? NULL : json_object_array_get_idx(array, (size_t)i);
-}
-static json_object *output(json_object *plan, const char *step, const char *name) {
-    if (!step || !name) return NULL;
-    return f_field(f_field(f_field(f_field(f_field(plan, "data"), "steps"), step), "outputs"), name);
-}
 static bool overlap(const char *a, const char *b) {
     size_t na = strlen(a), nb = strlen(b), n = na < nb ? na : nb;
     const char *ca = strchr(a, ':'), *cb = strchr(b, ':');
@@ -54,10 +47,10 @@ static void coverage(json_object *plan, json_object *errors) {
     json_object *deliverables = f_field(plan, "deliverables"), *requirements = f_field(plan, "requirements"), *checks = f_field(plan, "checks"), *steps = f_field(plan, "steps");
     size_t i, j;
     for (i = 0; i < json_object_array_length(deliverables); i++) {
-        json_object *d = json_object_array_get_idx(deliverables, i), *producer = record(steps, f_string(d, "step")); bool covered = false;
+        json_object *d = json_object_array_get_idx(deliverables, i), *producer = plan_find(steps, f_string(d, "step")); bool covered = false;
         const char *role = f_string(producer, "role");
         if (!plan_text(f_field(d, "description")) || !plan_id(f_string(d, "output")) || !delivery_role(plan, d, role) ||
-            !output(plan, f_string(d, "step"), f_string(d, "output")))
+            !plan_output(plan, f_string(d, "step"), f_string(d, "output")))
             plan_error(errors, "deliverables", "missing_composition", "each final deliverable needs a compose step, declared output and run-artifact destination");
         for (j = 0; j < json_object_array_length(requirements); j++) {
             const char *id = f_string(json_object_array_get_idx(requirements, j), "deliverable");
@@ -66,14 +59,14 @@ static void coverage(json_object *plan, json_object *errors) {
         if (!covered) plan_error(errors, "deliverables", "uncovered_deliverable", "each deliverable needs a requirement and check");
     }
     for (i = 0; i < json_object_array_length(checks); i++) {
-        json_object *c = json_object_array_get_idx(checks, i), *d = record(deliverables, f_string(c, "deliverable")), *step = record(steps, f_string(c, "step"));
+        json_object *c = json_object_array_get_idx(checks, i), *d = plan_find(deliverables, f_string(c, "deliverable")), *step = plan_find(steps, f_string(c, "step"));
         const char *method = f_string(c, "method"), *role = f_string(step, "role"), *input = f_string(c, "input");
         json_object *ref = input && f_string(c, "step") ? f_field(f_field(f_field(f_field(f_field(plan, "data"), "steps"), f_string(c, "step")), "inputs"), input) : NULL;
-        json_object *report = output(plan, f_string(c, "step"), f_string(c, "report"));
+        json_object *report = plan_output(plan, f_string(c, "step"), f_string(c, "report"));
         const char *producer = f_string(ref, "step"), *name = f_string(ref, "output");
         if (!known_method(plan, method))
             plan_error(errors, "checks", "unsupported_evaluation", "evaluation methods are executable, assessment and (schema 1) command; human judgment needs a separate authorized stage");
-        command_subject(plan, c, step, record(steps, producer), name, errors);
+        command_subject(plan, c, step, plan_find(steps, producer), name, errors);
         if (!d || !role || strcmp(role, "verify") || !plan_text(f_field(c, "definition")) || !plan_id(input) || !plan_id(f_string(c, "report")) ||
             !producer || !name || !f_string(d, "step") || !f_string(d, "output") || strcmp(producer, f_string(d, "step")) || strcmp(name, f_string(d, "output")) ||
             !f_string(report, "type") || strcmp(f_string(report, "type"), "object") ||
@@ -84,7 +77,7 @@ static void coverage(json_object *plan, json_object *errors) {
         check_ownership(requirements, f_string(c, "id"), errors);
     }
     for (i = 0; i < json_object_array_length(requirements); i++) {
-        json_object *r = json_object_array_get_idx(requirements, i), *d = record(deliverables, f_string(r, "deliverable")), *c = record(checks, f_string(r, "check"));
+        json_object *r = json_object_array_get_idx(requirements, i), *d = plan_find(deliverables, f_string(r, "deliverable")), *c = plan_find(checks, f_string(r, "check"));
         if (!plan_text(f_field(r, "criterion")) || !d || !c || !f_string(c, "deliverable") || strcmp(f_string(c, "deliverable"), f_string(d, "id")))
             plan_error(errors, "requirements", "uncovered_requirement", "every requirement needs an explicit criterion and a check for its final deliverable");
     }
@@ -97,7 +90,7 @@ static void write_conflicts(json_object *writes, json_object *other_writes, json
 }
 /* An inline prompt becomes a generated input during compilation. */
 static void profile_handoff(json_object *plan, json_object *s, json_object *errors) {
-    json_object *args = f_field(s, "args"), *decl = output(plan, f_string(s, "id"), f_string(args, "result_file"));
+    json_object *args = f_field(s, "args"), *decl = plan_output(plan, f_string(s, "id"), f_string(args, "result_file"));
     json_object *inputs = f_field(f_field(f_field(f_field(plan, "data"), "steps"), f_string(s, "id")), "inputs");
     bool prompt = f_field(args, "prompt") || f_field(inputs, f_string(args, "prompt_input"));
     if (!prompt || !f_string(decl, "path") || strcmp(f_string(decl, "path"), f_string(args, "result_file")))

@@ -9,10 +9,6 @@
  * are recomputed from the run records on every call, so two calls over
  * unchanged state print identical bytes and a changed artifact shows as such. */
 
-static json_object *record_row(json_object *compiled, const char *collection, const char *id) {
-    json_object *rows = f_field(f_field(compiled, "plan"), collection); int index = plan_index(rows, id);
-    return index < 0 ? NULL : json_object_array_get_idx(rows, (size_t)index);
-}
 /* intact when the dependency still passes with the recorded bytes. */
 static const char *dependency_status(const struct px_chain *chain, json_object *row) {
     int version = json_object_get_int(f_field(row, "version")); const char *id = f_string(row, "deliverable"), *status;
@@ -21,7 +17,7 @@ static const char *dependency_status(const struct px_chain *chain, json_object *
     v = &chain->versions[version];
     status = px_deliverable_status(v, id, NULL, NULL);
     if (strcmp(status, "pass")) return status;
-    d = record_row(v->compiled, "deliverables", id);
+    d = px_record(v->compiled, "deliverables", id);
     if (!(file = plan_artifact(v->compiled, v->run, f_string(d, "step"), f_string(d, "output"), path))) return "unknown";
     same = f_string(file, "sha256") && f_string(row, "sha256") && !strcmp(f_string(file, "sha256"), f_string(row, "sha256"));
     json_object_put(file); return same ? "intact" : "changed";
@@ -66,7 +62,7 @@ static json_object *version_row(const struct px_chain *chain, const struct px_ve
     json_object_object_add(out, "dependencies", v->compiled ? dependency_rows(chain, v) : json_object_new_array());
     return out;
 }
-static json_object *usage(int64_t used, int64_t max) {
+json_object *px_usage(int64_t used, int64_t max) {
     json_object *out = json_object_new_object();
     json_object_object_add(out, "used", json_object_new_int64(used)); json_object_object_add(out, "max", json_object_new_int64(max)); return out;
 }
@@ -79,11 +75,11 @@ static json_object *chain_bounds(const struct px_chain *chain) {
         nodes += (int64_t)json_object_array_length(f_field(plan, "steps")); work += px_work_seconds(plan);
         bytes += json_object_get_int64(f_field(f_field(plan, "envelope"), "artifact_bytes"));
     }
-    json_object_object_add(out, "max_nodes", usage(nodes, json_object_get_int64(f_field(policy, "max_nodes"))));
-    json_object_object_add(out, "max_work_seconds", usage(work, json_object_get_int64(f_field(policy, "max_work_seconds"))));
-    json_object_object_add(out, "max_artifact_bytes", usage(bytes, json_object_get_int64(f_field(policy, "max_artifact_bytes"))));
-    json_object_object_add(out, "max_rounds", usage((int64_t)chain->count - 1, json_object_get_int64(f_field(policy, "max_rounds"))));
-    json_object_object_add(out, "max_repairs_per_claim", usage(0, json_object_get_int64(f_field(policy, "max_repairs_per_claim"))));
+    json_object_object_add(out, "max_nodes", px_usage(nodes, json_object_get_int64(f_field(policy, "max_nodes"))));
+    json_object_object_add(out, "max_work_seconds", px_usage(work, json_object_get_int64(f_field(policy, "max_work_seconds"))));
+    json_object_object_add(out, "max_artifact_bytes", px_usage(bytes, json_object_get_int64(f_field(policy, "max_artifact_bytes"))));
+    json_object_object_add(out, "max_rounds", px_usage((int64_t)chain->count - 1, json_object_get_int64(f_field(policy, "max_rounds"))));
+    json_object_object_add(out, "max_repairs_per_claim", px_usage(0, json_object_get_int64(f_field(policy, "max_repairs_per_claim"))));
     json_object_object_del(f_field(out, "max_repairs_per_claim"), "used");
     return out;
 }

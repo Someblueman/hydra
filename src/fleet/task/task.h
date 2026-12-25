@@ -76,6 +76,8 @@ void task_cancel_view(const char *directory, const char *digest, json_object *st
 json_object *task_cancel(const char *id);
 json_object *task_logs(const char *id, json_object *request);
 int task_git(const char *directory, char *const args[], struct f_capture *cap);
+/* task_git, keeping only the exit status. */
+int task_git_ok(const char *directory, char *const args[]);
 int task_file_copy(const char *root, const char *relative, const char *destination);
 json_object *task_result(const char *id);
 json_object *task_result_heads(const char *directory, json_object *state, const char *scratch);

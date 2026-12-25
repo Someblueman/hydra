@@ -18,7 +18,6 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 const char *f_home, *f_hydra;
 static void stopped(int signal_number) { f_stopped = signal_number; }
 /* Guided remote setup commands own their human output and exit statuses. */

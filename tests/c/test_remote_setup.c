@@ -246,7 +246,8 @@ static void plan_hash_stability(struct setup_ctx *ctx) {
     assert(!setup_plan_hash(ctx, "provision", three, NULL, d3));
     assert(!setup_plan_hash(ctx, "install_agent", one, NULL, d4));
     assert(!strcmp(json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN), text));
-    assert(!auth_hash(text, expected) && !strcmp(d1, expected));
+    f_sha256_text(text, strlen(text), expected);
+    assert(!strcmp(d1, expected));
     assert(!strcmp(d1, d2) && strcmp(d1, d3) && strcmp(d1, d4));
     json_object_put(canonical); canonical = json_object_new_array();
     assert(setup_plan_hash(ctx, "provision", canonical, NULL, d4) == -1);
@@ -349,7 +350,7 @@ static json_object *alias_with_reply(struct setup_ctx *ctx, const char *reply) {
     assert(saved >= 0 && !pipe(fds));
     assert(write(fds[1], reply, strlen(reply)) == (ssize_t)strlen(reply));
     close(fds[1]); assert(dup2(fds[0], STDIN_FILENO) == STDIN_FILENO); close(fds[0]); clearerr(stdin);
-    result = setup_step_alias(ctx);
+    result = setup_step_alias_approved(ctx, NULL);
     assert(dup2(saved, STDIN_FILENO) == STDIN_FILENO); close(saved); clearerr(stdin);
     return result;
 }
@@ -376,7 +377,7 @@ static void upgrade_alias_gate(void) {
     ctx.interactive = true;
     expect_code(alias_with_reply(&ctx, "n\n"), "approval_declined");
     ctx.interactive = false;
-    result = setup_step_alias(&ctx);
+    result = setup_step_alias_approved(&ctx, NULL);
     hash = f_string(f_field(result, "data"), "plan_sha256");
     assert(!strcmp(f_string(f_field(result, "error"), "code"), "approval_required") && hash);
     assert(!strcmp(f_string(f_field(f_field(result, "data"), "plan"), "old_hydra"), "/old/bin/hydra"));

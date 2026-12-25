@@ -5,12 +5,7 @@
 #include <string.h>
 
 static bool has_capability(json_object *result, const char *required) {
-    json_object *caps = f_field(f_field(result, "data"), "capabilities"); size_t i;
-    for (i = 0; i < json_object_array_length(caps); i++) {
-        const char *cap = f_text(json_object_array_get_idx(caps, i));
-        if (cap && !strcmp(cap, required)) return true;
-    }
-    return false;
+    return f_json_listed(f_field(f_field(result, "data"), "capabilities"), required);
 }
 static void classify_key(json_object *result, json_object *candidate) {
     json_object *error = f_field(result, "error");

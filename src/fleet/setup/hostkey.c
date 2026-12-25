@@ -20,7 +20,6 @@ struct hostkey {
     char lookup[600];                           /* [host]:port or HostKeyAlias */
     char files[HOSTKEY_FILES][F_PATH];          /* user files first */
     size_t count;
-    bool hashed;
     char line[HOSTKEY_LINE];                    /* captured known_hosts line */
     char fingerprint[256], key_type[64];
 };
@@ -54,11 +53,9 @@ static int lookup_name(json_object *config, char lookup[600]) {
 }
 static int hostkey_config(const struct setup_ctx *ctx, struct hostkey *hk) {
     json_object *config = f_ssh_query_config(&ctx->remote, ctx->seconds);
-    const char *hash = f_string(config, "hashknownhosts");
     int status;
     memset(hk, 0, sizeof(*hk));
     status = config ? lookup_name(config, hk->lookup) : -1;
-    hk->hashed = hash && !strcmp(hash, "yes");
     add_files(hk, f_string(config, "userknownhostsfile"));
     add_files(hk, f_string(config, "globalknownhostsfile"));
     json_object_put(config);

@@ -1,7 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/auth/agent_auth.h"
-#include <stdlib.h>
 #include <string.h>
 
 bool auth_agent(const char *agent) {

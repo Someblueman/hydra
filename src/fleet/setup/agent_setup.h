@@ -33,6 +33,4 @@ json_object *setup_inventory(struct setup_ctx *ctx, json_object **error);
 int setup_agent_select(struct setup_ctx *ctx, const char *agent);
 /* Interactive y/N question on stderr/stdin. */
 bool setup_agent_confirm(const char *question);
-/* Terminal available for an interactive provider session over ssh -t. */
-bool setup_agent_tty(void);
 #endif

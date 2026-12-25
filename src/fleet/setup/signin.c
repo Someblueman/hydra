@@ -1,7 +1,6 @@
 #include "fleet/setup/agent_setup.h"
 #include "fleet/agent/agent.h"
 #include "fleet/auth/agent_auth.h"
-#include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
 #include <stdio.h>
@@ -100,14 +99,14 @@ static json_object *conclude(struct setup_ctx *ctx, const char *step, json_objec
     if (verdict == SIGNED_IN) return success(ctx, step, path, method);
     if (verdict == SIGNED_OUT)
         return failure(ctx, step, "provider reports signed out", path, "sign_in_failed", "the provider reports that the agent is not signed in", NULL);
-    if (setup_agent_tty() && setup_agent_confirm("Hydra cannot verify this sign-in on the remote. Did it complete?"))
+    if (setup_interactive(false) && setup_agent_confirm("Hydra cannot verify this sign-in on the remote. Did it complete?"))
         return success(ctx, step, path, "user confirmation");
     return failure(ctx, step, "sign-in not verified", path, "sign_in_unverified",
                    "Hydra cannot verify the sign-in and it was not confirmed", NULL);
 }
 static json_object *login(struct setup_ctx *ctx, const char *step, json_object *recipe, const char *path) {
     char command[F_PATH * 3]; int exit_status = -1; json_object *data, *progress; const char *text = hint(f_string(recipe, "agent"));
-    if (!setup_agent_tty())
+    if (!setup_interactive(false))
         return setup_error(ctx, "tty_required", "sign-in needs an interactive terminal",
                            "run hydra remote sign-in NAME --agent AGENT in a terminal without CI or HYDRA_NONINTERACTIVE", NULL);
     if (command_text(path, f_field(recipe, "login_args"), NULL, command, sizeof(command)))

@@ -196,12 +196,12 @@ static void durable_enroll_prepare(const char *home, struct durable_enroll *e) {
     assert(!f_path(e->progress, sizeof(e->progress), e->dir, "progress.json") && !f_path(e->marker, sizeof(e->marker), e->dir, "ran"));
     assert(snprintf(e->command, sizeof(e->command), ": > '%s'", e->marker) < (int)sizeof(e->command));
     e->argv[0] = (char *)"sh"; e->argv[1] = (char *)"-c"; e->argv[2] = e->command; e->argv[3] = NULL;
-    assert(!enrollment_write(e->progress, e->first));
+    assert(!enrollment_write(e->progress, e->first, true));
 }
 static json_object *durable_enroll_refused(struct durable_enroll *e) {
     struct durable_limit limit; json_object *refused; int written; size_t before = durable_entries(e->dir);
     durable_limit_on(&limit);
-    written = enrollment_write(e->progress, e->second);
+    written = enrollment_write(e->progress, e->second, true);
     refused = enrollment_apply_request(e->request, e->argv, 5);
     durable_limit_off(&limit);
 
@@ -219,7 +219,7 @@ static void durable_enroll_claimed(const char *home, struct durable_enroll *e) {
     assert(!unlink(e->marker));
     again = enrollment_apply_request(e->request, e->argv, 5);
     assert(json_object_equal(done, again) && access(e->marker, F_OK));
-    assert(!enrollment_write(e->progress, e->second));
+    assert(!enrollment_write(e->progress, e->second, true));
     durable_expect(e->progress, "{\"schema_version\":1,\"hosts\":[1]}");
     json_object_put(done); json_object_put(again);
 }

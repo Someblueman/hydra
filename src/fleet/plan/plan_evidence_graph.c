@@ -61,8 +61,8 @@ static void repair_contexts(json_object *plan, json_object *errors) {
             plan_error(errors, "data", "missing_repair_context", "repairable producers and composers require an input with repair: plan unless explicitly eligible for sealed-artifact reuse");
     }
 }
-int plan_evidence_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors) {
-    if (json_object_array_length(errors) || !f_number_is(plan, "schema_version", 2)) return 0;
+void plan_evidence_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors) {
+    if (json_object_array_length(errors) || !f_number_is(plan, "schema_version", 2)) return;
     json_object *deliverables = f_field(plan, "deliverables"); bool final = false;
     for (size_t i = 0; i < json_object_array_length(deliverables); i++) {
         json_object *delivery = json_object_array_get_idx(deliverables, i);
@@ -71,5 +71,4 @@ int plan_evidence_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], j
     }
     if (!final) plan_error(errors, "deliverables", "missing_final", "at least one composed final artifact is required");
     check_contexts(plan, errors); repair_contexts(plan, errors);
-    return json_object_array_length(errors) ? -1 : 0;
 }

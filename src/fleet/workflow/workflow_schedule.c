@@ -8,9 +8,8 @@
 #include <time.h>
 
 static bool state_valid(const char *state) {
-    const char *states[] = {"queued", "ready", "running", "retrying", "waiting-approval", "waiting-remote", "succeeded", "failed", "cancelled", "recovery-required"};
-    for (size_t i = 0; i < sizeof(states) / sizeof(states[0]); i++) if (state && !strcmp(state, states[i])) return true;
-    return false;
+    const char *states[] = {"queued", "ready", "running", "retrying", "waiting-approval", "waiting-remote", "succeeded", "failed", "cancelled", "recovery-required", NULL};
+    return f_listed(states, state);
 }
 static int record_time(const char *run, json_object *observations) {
     char path[F_PATH], *text, *end; long long deadline = 0; time_t now = time(NULL);

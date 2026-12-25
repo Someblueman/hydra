@@ -6,25 +6,8 @@
  * graph takes under supplied or recorded step ranges) and host placement
  * (declared hosts only). Every estimate-derived figure is a range or null;
  * hard budgets are copied from the envelope and never adjusted. */
-static json_object *range(int64_t low, int64_t high) {
-    json_object *out = json_object_new_array();
-    json_object_array_add(out, json_object_new_int64(low));
-    json_object_array_add(out, json_object_new_int64(high)); return out;
-}
 static json_object *step_range(json_object *estimates, const char *id, const char *metric) {
     return f_field(f_field(f_field(estimates, "steps"), id), metric);
-}
-/* Sum of a metric over the selected steps; null as soon as one is unknown. */
-static json_object *sum_selected(json_object *steps, json_object *estimates, const char *metric, const bool *selected) {
-    int64_t totals[2] = {0, 0};
-    for (size_t i = 0; i < json_object_array_length(steps); i++) {
-        json_object *values;
-        if (!selected[i]) continue;
-        values = step_range(estimates, f_string(json_object_array_get_idx(steps, i), "id"), metric);
-        if (!values) return NULL;
-        for (size_t k = 0; k < 2; k++) totals[k] += json_object_get_int64(json_object_array_get_idx(values, k));
-    }
-    return range(totals[0], totals[1]);
 }
 struct graph {
     size_t count, ordered, order[PLAN_STEPS];
@@ -94,7 +77,7 @@ static json_object *verified_path(json_object *steps, json_object *estimates, co
         if (!visit(steps, estimates, g, i, longest, best)) return NULL;
         any = any || g->check[i];
     }
-    return any ? range(best[0], best[1]) : NULL;
+    return any ? pi_range(best[0], best[1]) : NULL;
 }
 static const char *step_head(json_object *step) {
     json_object *args = f_field(step, "args");
@@ -148,8 +131,8 @@ static json_object *decomposition(json_object *plan, json_object *estimates, con
     json_object_object_add(effort, "checks", json_object_new_int64((int64_t)json_object_array_length(f_field(plan, "checks"))));
     json_object_object_add(effort, "obligations", json_object_new_int64((int64_t)(f_field(plan, "obligations") ? json_object_array_length(f_field(plan, "obligations")) : 0)));
     json_object_object_add(effort, "verify_steps", json_object_new_int64(verifies));
-    json_object_object_add(effort, "verify_milliseconds", estimates ? sum_selected(steps, estimates, "milliseconds", verify) : NULL);
-    json_object_object_add(effort, "verify_cost_microunits", estimates ? sum_selected(steps, estimates, "cost_microunits", verify) : NULL);
+    json_object_object_add(effort, "verify_milliseconds", estimates ? pi_sum(steps, estimates, "milliseconds", verify) : NULL);
+    json_object_object_add(effort, "verify_cost_microunits", estimates ? pi_sum(steps, estimates, "cost_microunits", verify) : NULL);
     json_object_object_add(out, "validation_effort", effort);
     json_object_object_add(out, "transfers", transfers(plan));
     json_object_object_add(out, "rework_risk", rework(plan));
@@ -172,7 +155,7 @@ static json_object *scheduling(json_object *compiled, json_object *estimates, co
     json_object_object_add(out, "total_work_milliseconds", json_object_get(f_field(metrics, "total_work_milliseconds")));
     json_object_object_add(out, "cost_microunits", json_object_get(f_field(metrics, "cost_microunits")));
     json_object_object_add(out, "time_to_verified_result_milliseconds", verified_path(steps, estimates, g));
-    json_object_object_add(out, "cost_to_verified_result_microunits", estimates ? sum_selected(steps, estimates, "cost_microunits", g->required) : NULL);
+    json_object_object_add(out, "cost_to_verified_result_microunits", estimates ? pi_sum(steps, estimates, "cost_microunits", g->required) : NULL);
     json_object_object_add(out, "estimate_budget_conflict", json_object_get(f_field(metrics, "estimate_budget_conflict")));
     json_object_object_add(out, "estimates", json_object_get(estimates));
     json_object_put(metrics);

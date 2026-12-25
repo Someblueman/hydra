@@ -10,7 +10,6 @@
  * done and the text of every script the plan carries. One JSON projection
  * (schema 1, documented in CONTRACTS.md) feeds both the text and the TUI. */
 
-static void add_int(json_object *object, const char *key, int64_t value) { json_object_object_add(object, key, json_object_new_int64(value)); }
 static int64_t minutes(int64_t seconds) { return (seconds + 59) / 60; }
 
 static json_object *step_kind(json_object *step, const char **kind) {
@@ -83,7 +82,7 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
     f_string_add(row, "id", f_string(step, "id")); f_string_add(row, "kind", kind);
     if (head) f_string_add(row, "head", head);
     json_object_object_add(row, "needs", json_object_get(f_field(step, "needs")));
-    if (f_field(args, "timeout")) add_int(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
+    if (f_field(args, "timeout")) f_int_add(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
     step_text(row, kind, args, f_field(plan, "steps"));
     if (!strcmp(kind, "agent")) {
         f_string_add(row, "profile", f_string(args, "profile"));
@@ -110,7 +109,6 @@ static json_object *summary_done(json_object *plan) {
     }
     return rows;
 }
-/* Checks whose verdict a plan's own command reports, and how. */
 static json_object *summary_checks(json_object *plan) {
     json_object *checks = f_field(plan, "checks"), *rows = json_object_new_array();
     for (size_t i = 0; i < json_object_array_length(checks); i++) {
@@ -127,10 +125,7 @@ static bool spawned_only(json_object *plan) {
     for (size_t i = 0; i < json_object_array_length(writes); i++) {
         const char *scope = f_text(json_object_array_get_idx(writes, i));
         const char *colon = scope ? strchr(scope, ':') : NULL;
-        char head[65];
-        if (!colon || strcmp(colon, ":*") || (size_t)(colon - scope) >= sizeof(head)) return false;
-        memcpy(head, scope, (size_t)(colon - scope)); head[colon - scope] = '\0';
-        if (!plan_spawns(f_field(plan, "steps"), head)) return false;
+        if (!colon || strcmp(colon, ":*") || !plan_scope_spawned(f_field(plan, "steps"), scope)) return false;
     }
     return true;
 }
@@ -148,15 +143,15 @@ static json_object *summary_changes(json_object *plan) {
 }
 static json_object *summary_limits(json_object *plan, json_object *policy) {
     json_object *env = f_field(plan, "envelope"), *allowed = f_field(policy, "envelope"), *out = json_object_new_object(), *granted = json_object_new_object();
-    add_int(out, "minutes", minutes(json_object_get_int64(f_field(env, "timeout_seconds"))));
-    add_int(out, "heads", json_object_get_int64(f_field(env, "max_heads")));
-    add_int(out, "parallel_steps", json_object_get_int64(f_field(env, "parallelism")));
-    add_int(out, "retries", 0); add_int(out, "repairs", json_object_get_int64(f_field(env, "repair_budget")));
+    f_int_add(out, "minutes", minutes(json_object_get_int64(f_field(env, "timeout_seconds"))));
+    f_int_add(out, "heads", json_object_get_int64(f_field(env, "max_heads")));
+    f_int_add(out, "parallel_steps", json_object_get_int64(f_field(env, "parallelism")));
+    f_int_add(out, "retries", 0); f_int_add(out, "repairs", json_object_get_int64(f_field(env, "repair_budget")));
     json_object_object_add(out, "tools", json_object_get(f_field(env, "tools")));
     json_object_object_add(granted, "tools", json_object_get(f_field(allowed, "tools")));
     json_object_object_add(granted, "writes", json_object_get(f_field(allowed, "writes")));
-    add_int(granted, "minutes", minutes(json_object_get_int64(f_field(allowed, "timeout_seconds"))));
-    add_int(granted, "heads", json_object_get_int64(f_field(allowed, "max_heads")));
+    f_int_add(granted, "minutes", minutes(json_object_get_int64(f_field(allowed, "timeout_seconds"))));
+    f_int_add(granted, "heads", json_object_get_int64(f_field(allowed, "max_heads")));
     json_object_object_add(out, "policy", granted);
     return out;
 }
@@ -183,7 +178,7 @@ json_object *plan_summary(json_object *compiled) {
     if (!f_number_is(compiled, "schema_version", 1) || !f_string(compiled, "compiler") || strcmp(f_string(compiled, "compiler"), PLAN_COMPILER) ||
         plan_validate(plan, f_field(compiled, "policy"), errors) || plan_digest(compiled, digest)) goto done;
     out = json_object_new_object();
-    add_int(out, "schema_version", 1);
+    f_int_add(out, "schema_version", 1);
     f_string_add(out, "plan", f_string(plan, "id")); f_string_add(out, "objective", f_string(plan, "objective"));
     f_string_add(out, "sha256", digest);
     json_object_object_add(out, "questions", json_object_get(f_field(plan, "questions")));

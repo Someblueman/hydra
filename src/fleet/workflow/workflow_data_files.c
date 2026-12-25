@@ -75,7 +75,7 @@ int wd_seal(json_object *manifest, const char *step, const char *attempt) {
     if (snapshot(declarations, source, NULL, attempt, "outputs.json")) return -1;
     return wc_rules(manifest, step, attempt, true);
 }
-static bool same_file(json_object *a, json_object *b) {
+bool wd_same_file(json_object *a, json_object *b) {
     const char *digest = f_string(a, "sha256"), *type = f_string(a, "type");
     return digest && type && f_string(b, "sha256") && f_string(b, "type") &&
         !strcmp(digest, f_string(b, "sha256")) && !strcmp(type, f_string(b, "type")) &&
@@ -87,7 +87,7 @@ static int receive(const char *source, const char *receipt_name, const char *nam
     char relative[128]; json_object *receipt = task_read_record(source, receipt_name), *file = NULL; int status = -1;
     if (!receipt || !f_number_is(receipt, "schema_version", 1) || snprintf(relative, sizeof(relative), "artifacts/%s", name) >= (int)sizeof(relative) ||
         task_file_copy(source, relative, destination) || !(file = wd_file(destination, declaration)) ||
-        !same_file(f_field(f_field(receipt, "files"), name), file)) goto done;
+        !wd_same_file(f_field(f_field(receipt, "files"), name), file)) goto done;
     status = 0;
 done:
     json_object_put(receipt); json_object_put(file); return status;

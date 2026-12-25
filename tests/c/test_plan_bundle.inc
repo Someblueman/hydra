@@ -127,6 +127,11 @@ static json_object *bundle_compile(json_object *plan, json_object *policy, const
     assert(compiled && !plan_digest(compiled, digest));
     json_object_put(errors); return compiled;
 }
+static bool admitted(json_object *compiled, const char *repo, const char *digest) {
+    json_object *errors = json_object_new_array();
+    bool ok = plan_admission(compiled, repo, digest, errors, NULL) == PLAN_ADMITTED;
+    json_object_put(errors); return ok;
+}
 static void materialized_bundle(json_object *compiled, const char *root) {
     char directory[F_PATH], path[F_PATH]; char *text;
     assert(!f_path(directory, sizeof(directory), root, "stage") && !mkdir(directory, 0700) && !plan_materialize(compiled, directory));
@@ -162,7 +167,7 @@ static void digest_cases(const char *root) {
     c = bundle_compile(plan, policy, repo, second, two); assert(strcmp(one, two));
     f_string_add(compose_args(plan), "prompt", "Write a different report.");
     d = bundle_compile(plan, policy, repo, first, prompt); assert(strcmp(one, prompt) && strcmp(two, prompt));
-    assert(!plan_admit(a, repo, one) && plan_admit(c, repo, one) && !plan_admit(c, repo, two));
+    assert(admitted(a, repo, one) && !admitted(c, repo, one) && admitted(c, repo, two));
     materialized_bundle(a, root); admission_cases(root, repo, a, one);
     legacy = bundle_compile(legacy_plan, legacy_policy, repo, NULL, legacy_digest); assert(!f_field(legacy, "assets"));
     json_object_put(a); json_object_put(b); json_object_put(c); json_object_put(d); json_object_put(legacy);

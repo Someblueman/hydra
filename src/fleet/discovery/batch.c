@@ -148,7 +148,7 @@ json_object *hd_batch(const struct hd_options *options, json_object *rows) {
     if (result) goto done;
     if (options->probe && qualify_batch(&progress, options, rows, config, &processed)) goto io_error;
     result = summary(options, rows, processed, failed || f_stopped);
-    if (options->progress && enrollment_write(options->progress, result)) {
+    if (options->progress && enrollment_write(options->progress, result, true)) {
         json_object_put(result); result = NULL; goto io_error;
     }
     goto done;

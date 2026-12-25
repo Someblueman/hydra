@@ -1,5 +1,4 @@
 #include "fleet/support/json.h"
-#include "fleet/support/files.h"
 #include "fleet/agent/agent.h"
 #include <errno.h>
 #include <fcntl.h>

@@ -35,13 +35,6 @@ static unsigned install_seconds(const struct setup_ctx *ctx) {
 static json_object *state_error(const struct setup_ctx *ctx) {
     return setup_error(ctx, "state_unavailable", "cannot record setup progress", "check $HYDRA_HOME/fleet/setup ownership and permissions, then rerun", NULL);
 }
-/* Records done with detail (taken) and returns a separate copy as data. */
-static json_object *finished(struct setup_ctx *ctx, json_object *detail) {
-    json_object *copy = NULL;
-    if (json_object_deep_copy(detail, &copy, NULL)) copy = NULL;
-    if (!copy || setup_state_step(ctx, "provision", "done", detail)) { json_object_put(copy); return state_error(ctx); }
-    return f_success(ctx->command, copy);
-}
 static json_object *copy_detail(struct setup_ctx *ctx) {
     json_object *copy = NULL, *detail = setup_state_detail(ctx, "provision");
     if (!detail || json_object_deep_copy(detail, &copy, NULL)) return json_object_new_object();
@@ -108,7 +101,7 @@ static json_object *reuse_existing(struct setup_ctx *ctx) {
         return NULL;
     }
     snprintf(summary, sizeof(summary), "reusing Hydra %s at %s", F_VERSION, path);
-    return finished(ctx, reused_detail(summary, path, "existing"));
+    return setup_finished(ctx, "provision", "done", reused_detail(summary, path, "existing"));
 }
 
 /* ---- Package ---- */
@@ -152,7 +145,7 @@ static json_object *reuse_pin(struct setup_ctx *ctx, const struct provision *p) 
     if (!json_object_get_boolean(f_field(reply, "ok")) || !exact_version(ctx)) { json_object_put(reply); return NULL; }
     json_object_put(reply);
     snprintf(summary, sizeof(summary), "reusing pinned Hydra %s at %s", F_VERSION, p->prefix);
-    return finished(ctx, reused_detail(summary, ctx->remote.hydra, "pin"));
+    return setup_finished(ctx, "provision", "done", reused_detail(summary, ctx->remote.hydra, "pin"));
 }
 
 /* ---- Runtime upgrade ---- */
@@ -208,7 +201,7 @@ static json_object *finish_upgrade(struct setup_ctx *ctx, json_object *result) {
     if (!json_object_get_boolean(f_field(result, "ok")) || strcmp(setup_state_status(ctx, "provision"), "done") ||
         !f_field(setup_state_detail(ctx, "provision"), "upgrade")) return result;
     for (round = 0; round < 2 && setup_first_open(ctx, step) && (!strcmp(step, "verify") || !strcmp(step, "alias")); round++) {
-        next = !strcmp(step, "verify") ? setup_step_verify(ctx) : setup_step_alias(ctx);
+        next = !strcmp(step, "verify") ? setup_step_verify(ctx) : setup_step_alias_approved(ctx, NULL);
         if (!json_object_get_boolean(f_field(next, "ok"))) { json_object_put(result); return next; }
         json_object_put(next);
     }
@@ -269,7 +262,7 @@ static json_object *complete(struct setup_ctx *ctx) {
         snprintf(summary + used, sizeof(summary) - (size_t)used, "; Hydra %s stays at %s", f_string(upgrade, "from_version"), previous ? previous : "its path");
     f_string_add(detail, "summary", summary); f_string_add(detail, "hydra", ctx->remote.hydra);
     f_string_add(detail, "hydra_version", F_VERSION);
-    return finished(ctx, detail);
+    return setup_finished(ctx, "provision", "done", detail);
 }
 static json_object *outcome(struct setup_ctx *ctx, json_object *reply) {
     const char *code = f_string(f_field(reply, "error"), "code"); json_object *error;

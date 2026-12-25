@@ -3,7 +3,6 @@
 #include "fleet/support/files.h"
 #include "fleet/task/task.h"
 #include <errno.h>
-#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -53,9 +52,8 @@ static json_object *replay(const char *task_id) {
     return f_success("fleet-placement-replay", data);
 }
 static bool uncertain_code(const char *code) {
-    const char *codes[] = {"outcome_unknown", "timeout", "offline", "cancelled", "invalid_response", "remote_failed", "output_limit", NULL}; size_t i;
-    for (i = 0; code && codes[i]; i++) if (!strcmp(code, codes[i])) return true;
-    return false;
+    const char *codes[] = {"outcome_unknown", "timeout", "offline", "cancelled", "invalid_response", "remote_failed", "output_limit", NULL};
+    return f_listed(codes, code);
 }
 /* Rebalancing accepted-not-started work: the old receiver records the
  * withdrawal durably before the submitter may open a new generation. A lost

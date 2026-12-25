@@ -158,18 +158,10 @@ json_object *f_aggregate(const char *action, unsigned seconds, unsigned jobs) {
     return aggregate_result(&a);
 }
 
-static void add_nullable(json_object *object, const char *key, const char *value) {
-    if (value) f_string_add(object, key, value);
-    else json_object_object_add(object, key, json_object_new_null());
-}
-
 static bool bounded_text(json_object *object, const char *key, size_t limit, bool nullable_value) {
     json_object *value = f_field(object, key); const char *text = f_text(value);
-    const unsigned char *p;
     if (nullable_value && json_object_is_type(value, json_type_null)) return true;
-    if (!text || strlen(text) >= limit) return false;
-    for (p = (const unsigned char *)text; *p; p++) if (*p < 32 || *p == 127) return false;
-    return true;
+    return f_safe_text(text, limit);
 }
 
 static bool observation_time(json_object *object, const char *key) {
@@ -203,9 +195,7 @@ static bool pending_requests_valid(json_object *pending) {
 
 static bool observation_reason_valid(const char *reason) {
     static const char *const reasons[] = {"admission", "dependency", "authentication", "approval", "reconciliation", "none", NULL};
-    size_t i;
-    for (i = 0; reasons[i]; i++) if (!strcmp(reason, reasons[i])) return true;
-    return false;
+    return f_listed(reasons, reason);
 }
 
 static bool observation_owner_valid(json_object *owner) {
@@ -332,19 +322,14 @@ static const char *failure_state(const char *code) {
 }
 
 static void connection(json_object *data, const char *state, const char *code) {
-    json_object *value = json_object_new_object(); f_string_add(value, "state", state); add_nullable(value, "error", code); json_object_object_add(data, "connection", value);
-}
-
-static void nullable_int(json_object *object, const char *key, int64_t value) {
-    if (value >= 0) json_object_object_add(object, key, json_object_new_int64(value));
-    else json_object_object_add(object, key, json_object_new_null());
+    json_object *value = json_object_new_object(); f_string_add(value, "state", state); f_nullable_add(value, "error", code); json_object_object_add(data, "connection", value);
 }
 
 static void freshness(json_object *data, int64_t confirmed, int64_t now, bool stale) {
     json_object *value = json_object_new_object(); int64_t age = -1;
     if (confirmed >= 0 && now >= confirmed && now - confirmed <= 31536000LL) age = now - confirmed;
-    f_string_add(value, "state", age >= 0 ? (stale ? "stale" : "fresh") : "unknown"); nullable_int(value, "age_seconds", age);
-    json_object_object_add(data, "freshness", value); nullable_int(data, "last_confirmed_at", confirmed);
+    f_string_add(value, "state", age >= 0 ? (stale ? "stale" : "fresh") : "unknown"); f_nullable_int_add(value, "age_seconds", age);
+    json_object_object_add(data, "freshness", value); f_nullable_int_add(data, "last_confirmed_at", confirmed);
 }
 
 static json_object *decorate(json_object *row, const struct f_remote *remote, int64_t now) {

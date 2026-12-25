@@ -1,4 +1,5 @@
 #include "fleet/review_result.h"
+#include "fleet/plan/plan.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,12 +11,6 @@ struct out {
     void (*emit)(void *context, const char *line);
     void *context;
 };
-
-/* Length of an optional array; anything else counts as empty. */
-static size_t rr_length(json_object *array)
-{
-    return json_object_is_type(array, json_type_array) ? json_object_array_length(array) : 0U;
-}
 
 static void say(struct out *o, const char *format, ...)
 {
@@ -152,19 +147,10 @@ static void requirements(struct out *o, json_object *rows)
 static void argv_text(json_object *row, char *out, size_t size)
 {
     json_object *argv = f_field(row, "argv");
-    size_t used = 0;
-    out[0] = 0;
-    if (!json_object_is_type(argv, json_type_array)) {
+    if (json_object_is_type(argv, json_type_array))
+        plan_argv_text(argv, out, size);
+    else
         (void)snprintf(out, size, "%s", text(row, "command", "not recorded"));
-        return;
-    }
-    for (size_t i = 0; i < rr_length(argv) && used < size; i++) {
-        const char *word = f_text(json_object_array_get_idx(argv, i));
-        int written = snprintf(out + used, size - used, "%s%s", i ? " " : "", word ? word : "?");
-        if (written < 0)
-            break;
-        used += (size_t)written;
-    }
 }
 
 static void marker_line(struct out *o, long long pass, long long fail, long long ok, long long not_ok)
@@ -313,6 +299,7 @@ static void changes(struct out *o, json_object *changes)
 {
     json_object *files = f_field(changes, "files"), *rows = f_field(changes, "commits");
     long long added = 0, deleted = 0;
+    const bool verified = f_string(changes, "verified_commit") != NULL;
     say(o, "");
     if (strcmp(text(changes, "state", ""), "observed")) {
         say(o, "CHANGES ON %s", text(changes, "branch", "the worker branch"));
@@ -320,15 +307,10 @@ static void changes(struct out *o, json_object *changes)
         return;
     }
     file_totals(files, &added, &deleted);
-    if (f_string(changes, "verified_commit")) {
-        say(o, "CHANGES ON %s  (%zu commit%s, %zu file%s, +%lld -%lld; the commit the checks ran on)", text(changes, "branch", "?"),
-            rr_length(rows), rr_length(rows) == 1 ? "" : "s", rr_length(files), rr_length(files) == 1 ? "" : "s", added, deleted);
-        say(o, "  Base %.12s -> verified commit %.12s", text(changes, "base", "?"), text(changes, "verified_commit", "?"));
-    } else {
-        say(o, "CHANGES ON %s  (%zu commit%s, %zu file%s, +%lld -%lld; the branch as it is now)", text(changes, "branch", "?"),
-            rr_length(rows), rr_length(rows) == 1 ? "" : "s", rr_length(files), rr_length(files) == 1 ? "" : "s", added, deleted);
-        say(o, "  Base %.12s -> tip %.12s", text(changes, "base", "?"), text(changes, "tip", "?"));
-    }
+    say(o, "CHANGES ON %s  (%zu commit%s, %zu file%s, +%lld -%lld; the %s)", text(changes, "branch", "?"),
+        rr_length(rows), rr_length(rows) == 1 ? "" : "s", rr_length(files), rr_length(files) == 1 ? "" : "s", added, deleted,
+        verified ? "commit the checks ran on" : "branch as it is now");
+    say(o, "  Base %.12s -> %s %.12s", text(changes, "base", "?"), verified ? "verified commit" : "tip", text(changes, verified ? "verified_commit" : "tip", "?"));
     moved(o, changes);
     commits(o, rows);
     uncommitted(o, changes);

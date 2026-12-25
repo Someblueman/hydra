@@ -28,23 +28,18 @@ static int observation(struct agent_stream *stream, const char *status) {
     }
     f_capture_free(&cap); return result ? -1 : 0;
 }
-static long long now_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000L;
-}
 /* Records the pending status unless the shell already accepted it in this run.
  * Status observations are heuristic, so a failure only delays the next attempt
  * and is kept for the receipt; while the provider runs, a changed current
  * instance still stops it. The final attempt ignores the retry interval. */
 static void observation_flush(struct agent_stream *stream, bool final) {
     if (!stream->pending_status[0] || !strcmp(stream->pending_status, stream->recorded_status) || f_stopped) return;
-    if (!final && now_ms() < stream->retry_at) return;
+    if (!final && f_milliseconds() < stream->retry_at) return;
     if (!observation(stream, stream->pending_status)) {
         memcpy(stream->recorded_status, stream->pending_status, sizeof(stream->recorded_status));
         return;
     }
-    stream->retry_at = now_ms() + AGENT_OBSERVATION_RETRY_MS;
+    stream->retry_at = f_milliseconds() + AGENT_OBSERVATION_RETRY_MS;
     if (!final && !f_stopped) (void)agent_stop(stream);
 }
 static void observe_status(struct agent_stream *stream, const char *status) {

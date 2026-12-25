@@ -11,16 +11,6 @@
  * keeps the status apply recorded (`outcome_unknown` is never resolved by
  * reading), and a binding revoked since review shows as `revoked`, as apply
  * would mark it before any connection. */
-static bool intent_shape(json_object *intent) {
-    char actual[65]; const char *digest = f_string(intent, "intent_sha256");
-    json_object *hosts = f_field(intent, "hosts"), *copy = NULL; bool valid;
-    if (!enrollment_digest(digest) || !f_number_is(intent, "schema_version", 2) || !json_object_is_type(hosts, json_type_array) ||
-        !json_object_array_length(hosts) || json_object_array_length(hosts) > ENROLL_HOSTS) return false;
-    if (json_object_deep_copy(intent, &copy, NULL)) return false;
-    json_object_object_del(copy, "intent_sha256");
-    valid = !enrollment_hash(copy, actual) && !strcmp(actual, digest);
-    json_object_put(copy); return valid;
-}
 static json_object *progress_row(json_object *progress, size_t index, const char *alias) {
     json_object *rows = f_field(progress, "hosts"), *row;
     if (!json_object_is_type(rows, json_type_array) || index >= json_object_array_length(rows)) return NULL;
@@ -56,7 +46,7 @@ json_object *enrollment_status(const struct enrollment_options *options) {
         options->sha256 || options->prefix || options->confirm)
         return f_error("fleet-enrollment-status", "invalid_input", "status reads only --input INTENT");
     intent = f_read_json(options->input, F_LIMIT);
-    if (!intent_shape(intent)) { json_object_put(intent); return f_error("fleet-enrollment-status", "invalid_intent", "the input is not a complete reviewed enrollment intent; create a fresh review"); }
+    if (!enrollment_intent_valid(intent)) { json_object_put(intent); return f_error("fleet-enrollment-status", "invalid_intent", "the input is not a complete reviewed enrollment intent; create a fresh review"); }
     digest = f_string(intent, "intent_sha256");
     if (f_path(directory, sizeof(directory), f_home, "fleet/enrollment") || snprintf(path, sizeof(path), "%s/%s.json", directory, digest) >= (int)sizeof(path)) {
         json_object_put(intent); return f_error("fleet-enrollment-status", "state_unavailable", "enrollment progress path exceeds limits");

@@ -36,9 +36,6 @@ static json_object *texts(const char *first, const char *second) {
     if (second) json_object_array_add(array, json_object_new_string(second));
     return array;
 }
-static void add_int(json_object *object, const char *key, int64_t value) {
-    json_object_object_add(object, key, json_object_new_int64(value));
-}
 static bool is_letter(char c) { return c >= 'a' && c <= 'z'; }
 static bool is_alnum(char c) { return is_letter(c) || (c >= '0' && c <= '9'); }
 
@@ -183,11 +180,11 @@ static json_object *lowered_envelope(struct simple *s, int64_t seconds) {
     (void)snprintf(worker, sizeof(worker), "%s:*", s->worker);
     json_object_object_add(env, "hosts", texts("local", NULL)); json_object_object_add(env, "tools", tools);
     json_object_object_add(env, "effects", texts("execute", "worktree")); json_object_object_add(env, "writes", texts(worker, NULL));
-    add_int(env, "parallelism", 1); add_int(env, "timeout_seconds", seconds);
-    add_int(env, "artifact_bytes", f_field(allowed, "artifact_bytes") ? json_object_get_int64(f_field(allowed, "artifact_bytes")) : 1048576);
-    add_int(env, "max_heads", 1);
-    add_int(env, "disk_mb", f_field(allowed, "disk_mb") ? json_object_get_int64(f_field(allowed, "disk_mb")) : 1024);
-    add_int(env, "retry_budget", 0); add_int(env, "repair_budget", 0);
+    f_int_add(env, "parallelism", 1); f_int_add(env, "timeout_seconds", seconds);
+    f_int_add(env, "artifact_bytes", f_field(allowed, "artifact_bytes") ? json_object_get_int64(f_field(allowed, "artifact_bytes")) : 1048576);
+    f_int_add(env, "max_heads", 1);
+    f_int_add(env, "disk_mb", f_field(allowed, "disk_mb") ? json_object_get_int64(f_field(allowed, "disk_mb")) : 1024);
+    f_int_add(env, "retry_budget", 0); f_int_add(env, "repair_budget", 0);
     return env;
 }
 static json_object *lowered_needs(struct simple *s, size_t i) {
@@ -221,18 +218,18 @@ static json_object *lowered_step(struct simple *s, size_t i, int64_t *seconds) {
         f_string_add(args, "profile", f_string(draft, "profile") ? f_string(draft, "profile") : s->profile);
         f_string_add(args, "prompt", f_string(draft, "agent")); f_string_add(args, "result_file", "summary");
     } else json_object_object_add(args, "argv", json_object_get(f_field(draft, "run")));
-    add_int(args, "timeout", timeout); *seconds += timeout;
+    f_int_add(args, "timeout", timeout); *seconds += timeout;
     json_object_object_add(step, "args", args);
     return step;
 }
 static json_object *output(const char *type, const char *path, int64_t bytes) {
     json_object *declaration = json_object_new_object();
-    f_string_add(declaration, "type", type); f_string_add(declaration, "path", path); add_int(declaration, "max_bytes", bytes);
+    f_string_add(declaration, "type", type); f_string_add(declaration, "path", path); f_int_add(declaration, "max_bytes", bytes);
     return declaration;
 }
 static json_object *lowered_data(struct simple *s) {
     json_object *data = json_object_new_object(), *steps = json_object_new_object();
-    add_int(data, "schema_version", 1); json_object_object_add(data, "inputs", json_object_new_object());
+    f_int_add(data, "schema_version", 1); json_object_object_add(data, "inputs", json_object_new_object());
     for (size_t i = 0; i < s->count; i++) {
         json_object *row = json_object_new_object(), *outputs = json_object_new_object();
         const char *id = f_string(json_object_array_get_idx(s->steps, i), "id");
@@ -254,14 +251,6 @@ static json_object *lowered_data(struct simple *s) {
     json_object_object_add(data, "steps", steps);
     return data;
 }
-static void join_argv(json_object *argv, char *out, size_t size) {
-    size_t used = 0; out[0] = '\0';
-    for (size_t k = 0; k < json_object_array_length(argv) && used < size; k++) {
-        int n = snprintf(out + used, size - used, "%s%s", k ? " " : "", f_text(json_object_array_get_idx(argv, k)));
-        if (n < 0) break;
-        used += (size_t)n;
-    }
-}
 /* Deliverables are the commits checks examine; each check reports on one. */
 static void lowered_acceptance(struct simple *s, json_object *plan) {
     json_object *deliverables = json_object_new_array(), *checks = json_object_new_array(), *requirements = json_object_new_array();
@@ -277,7 +266,7 @@ static void lowered_acceptance(struct simple *s, json_object *plan) {
         }
         if (!s->check[i]) continue;
         json_object *c = json_object_new_object();
-        join_argv(f_field(step, "run"), command, sizeof(command));
+        plan_argv_text(f_field(step, "run"), command, sizeof(command));
         (void)snprintf(text, sizeof(text), "%s exits 0 on the worker's commit", command);
         f_string_add(c, "id", f_string(step, "id")); f_string_add(c, "method", "command"); f_string_add(c, "definition", text);
         f_string_add(c, "step", f_string(step, "id")); f_string_add(c, "input", "subject"); f_string_add(c, "report", "report");
@@ -312,7 +301,7 @@ static json_object *optional_list(json_object *draft, const char *key) {
 static json_object *lowered_plan(struct simple *s) {
     json_object *plan = json_object_new_object(), *steps = json_object_new_array();
     int64_t seconds = 0;
-    add_int(plan, "schema_version", 1); f_string_add(plan, "id", s->id);
+    f_int_add(plan, "schema_version", 1); f_string_add(plan, "id", s->id);
     json_object_object_add(plan, "objective", json_object_get(f_field(s->draft, "objective")));
     json_object_object_add(plan, "context", optional_list(s->draft, "context"));
     json_object_object_add(plan, "assumptions", json_object_new_array());

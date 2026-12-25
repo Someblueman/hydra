@@ -16,7 +16,6 @@
 
 struct wdr_step {
     char *id, *kind, *needs, *retry, *idem;
-    bool task;
     int deps[WDR_MAX_DEPS];
     size_t dep_count;
     char state[64];
@@ -37,7 +36,6 @@ struct wdr_run {
     size_t count;
     struct wdr_policy *policies;
     size_t policy_count;
-    bool has_tasks;
     char **task_ids;
     size_t task_count;
     long parallelism;
@@ -54,7 +52,6 @@ int wdr_step_path(char *out, const struct wdr_run *run, size_t step, const char 
 int wdr_first_line(const char *path, char *out, size_t size);
 bool wdr_exists(const char *path);
 bool wdr_is_dir(const char *path);
-int wdr_private_mkdirs(const char *dir);
 int wdr_private_touch(const char *path);
 int wdr_scalar(const char *path, const char *value);
 int wdr_scalar_long(const char *path, long value);
@@ -66,7 +63,6 @@ bool wdr_run_has(const struct wdr_run *run, const char *name);
 int wdr_event(struct wdr_run *run, const char *step, const char *type, const char *detail);
 bool wdr_number(const char *text, long *value);
 long wdr_shell_number(const char *text);
-int wdr_remove_tree(const char *path);
 
 /* workflow_drive_proc.c: signals, children, hooks and process liveness. */
 int wdr_signals_init(void);
@@ -92,8 +88,8 @@ long wdr_find(const struct wdr_run *run, const char *id);
 
 /* workflow_drive_steps.c: transitions of steps, as the shell records them. */
 int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code);
-int wdr_recover(struct wdr_run *run);
-int wdr_retry_ready(struct wdr_run *run);
+void wdr_recover(struct wdr_run *run);
+void wdr_retry_ready(struct wdr_run *run);
 void wdr_refresh(struct wdr_run *run);
 int wdr_start_step(struct wdr_run *run, size_t step);
 int wdr_task_start(struct wdr_run *run, size_t step);

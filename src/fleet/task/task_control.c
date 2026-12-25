@@ -62,10 +62,8 @@ int task_control_open(struct task_control *control, const char *directory, const
     return task_sync_dir(directory);
 }
 static char *scalar(const char *directory, const char *name) {
-    char path[F_PATH], *value;
-    if (f_path(path, sizeof(path), directory, name) || !(value = f_read(path, 128))) return NULL;
-    value[strcspn(value, "\r\n")] = '\0';
-    if (!f_name(value)) { free(value); return NULL; }
+    char *value = f_read_line(directory, name, 128);
+    if (value && !f_name(value)) { free(value); return NULL; }
     return value;
 }
 /* Plain terminal heads are not executing agents. Other profiles need independent

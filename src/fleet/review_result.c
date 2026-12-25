@@ -27,8 +27,7 @@ struct rr {
     char repo[F_PATH];
 };
 
-/* Length of an optional array; anything else counts as empty. */
-static size_t rr_length(json_object *array)
+size_t rr_length(json_object *array)
 {
     return json_object_is_type(array, json_type_array) ? json_object_array_length(array) : 0U;
 }
@@ -62,11 +61,6 @@ static char *bounded_text(const char *path, size_t limit, size_t *total)
     return text;
 }
 
-static void add_int(json_object *out, const char *key, long long number)
-{
-    json_object_object_add(out, key, json_object_new_int64(number));
-}
-
 static bool epoch_at(const char *directory, const char *name, long long *out)
 {
     char *text = review_scalar(directory, name), *end = NULL;
@@ -75,17 +69,6 @@ static bool epoch_at(const char *directory, const char *name, long long *out)
         *out = strtoll(text, &end, 10);
     free(text);
     return ok && *out > 0;
-}
-
-static json_object *plan_step(const struct rr *r, const char *id)
-{
-    json_object *steps = f_field(r->plan, "steps");
-    for (size_t i = 0; id && i < rr_length(steps); i++) {
-        json_object *step = json_object_array_get_idx(steps, i);
-        if (!strcmp(f_string(step, "id") ? f_string(step, "id") : "", id))
-            return step;
-    }
-    return NULL;
 }
 
 /* The exec run that a workflow attempt delegated to, from its recorded
@@ -195,8 +178,8 @@ static void step_timing(json_object *row, const char *run, const char *id, const
     }
     if (attempt && epoch_at(directory, "started-at", &started) && epoch_at(attempt, "completed-at", &completed) &&
         completed >= started) {
-        add_int(row, "seconds", completed - started);
-        add_int(row, "completed_at", completed);
+        f_int_add(row, "seconds", completed - started);
+        f_int_add(row, "completed_at", completed);
     }
 }
 
@@ -240,7 +223,7 @@ static json_object *deliverable_row(const struct rr *r, json_object *d)
     f_string_add(row, "state", sealed ? "verified" : text ? "recorded_unverified" : "unavailable");
     if (text) {
         f_string_add(row, "text", text);
-        add_int(row, "bytes", (long long)total);
+        f_int_add(row, "bytes", (long long)total);
         json_object_object_add(row, "truncated", json_object_new_boolean(total > RR_TEXT));
     }
     free(text);
@@ -270,14 +253,6 @@ static json_object *check_report(const struct rr *r, json_object *check, bool *v
     return f_read_json(path, 64U * 1024U);
 }
 
-static bool listed(json_object *array, const char *value)
-{
-    for (size_t i = 0; value && i < rr_length(array); i++)
-        if (f_text(json_object_array_get_idx(array, i)) && !strcmp(f_text(json_object_array_get_idx(array, i)), value))
-            return true;
-    return false;
-}
-
 /* A check step that failed without sealing its report has still decided:
  * its requirement failed, and nothing about it is pending. */
 static bool check_step_failed(const struct rr *r, json_object *check)
@@ -293,28 +268,16 @@ static bool check_step_failed(const struct rr *r, json_object *check)
     return failed;
 }
 
-static json_object *requirement_check(const struct rr *r, json_object *requirement)
-{
-    json_object *checks = f_field(r->plan, "checks");
-    const char *id = f_string(requirement, "check");
-    for (size_t i = 0; id && i < rr_length(checks); i++) {
-        json_object *check = json_object_array_get_idx(checks, i);
-        if (f_string(check, "id") && !strcmp(f_string(check, "id"), id))
-            return check;
-    }
-    return NULL;
-}
-
 static const char *requirement_state(const struct rr *r, json_object *requirement)
 {
-    json_object *check = requirement_check(r, requirement), *report;
+    json_object *check = plan_find(f_field(r->plan, "checks"), f_string(requirement, "check")), *report;
     const char *state = "not_reported";
     bool verified = false;
     report = check ? check_report(r, check, &verified) : NULL;
     if (!report)
         return check_step_failed(r, check) ? "fail" : r->delivery ? "not_reported" : "pending";
     if (verified)
-        state = listed(f_field(report, "requirements"), f_string(requirement, "id")) ? "pass" : "not_reported";
+        state = f_json_listed(f_field(report, "requirements"), f_string(requirement, "id")) ? "pass" : "not_reported";
     else if (f_string(report, "verdict") && !strcmp(f_string(report, "verdict"), "fail"))
         state = "fail";
     else
@@ -362,7 +325,7 @@ static void count_marker(json_object *counts, const char *line)
                       : !strncmp(line, "ok ", 3)                            ? "ok"
                                                                             : NULL;
     if (key)
-        add_int(counts, key, json_object_get_int64(f_field(counts, key)) + 1);
+        f_int_add(counts, key, json_object_get_int64(f_field(counts, key)) + 1);
 }
 
 /* A bounded, filtered view of a check's output: marker counts plus lines that
@@ -413,14 +376,14 @@ static void check_log(json_object *row, const struct rr *r, const char *attempt)
     if (!log[0] || !(text = bounded_text(log, RR_LOG, &total)))
         return;
     f_string_add(row, "log", log);
-    add_int(row, "log_bytes", (long long)total);
+    f_int_add(row, "log_bytes", (long long)total);
     json_object_object_add(row, "summary", log_summary(text));
     free(text);
 }
 
 static json_object *check_row(const struct rr *r, json_object *check)
 {
-    json_object *row = json_object_new_object(), *step = plan_step(r, f_string(check, "step")), *report;
+    json_object *row = json_object_new_object(), *step = plan_find(f_field(r->plan, "steps"), f_string(check, "step")), *report;
     char attempt[F_PATH];
     bool verified = false, has_attempt = attempt_dir(r, f_string(check, "step"), attempt);
     copy_text_field(row, "id", f_string(check, "id"));
@@ -521,7 +484,7 @@ static json_object *commit_rows(const char *repo, const char *range, long long f
         f_string_add(row, "commit", fields[0]);
         f_string_add(row, "author", fields[2]);
         f_string_add(row, "subject", fields[3]);
-        add_int(row, "time", strtoll(fields[1], NULL, 10));
+        f_int_add(row, "time", strtoll(fields[1], NULL, 10));
         json_object_object_add(row, "after_step",
                                json_object_new_boolean(finished > 0 && strtoll(fields[1], NULL, 10) > finished));
         json_object_array_add(rows, row);
@@ -610,7 +573,7 @@ static const char *changes_branch(const struct rr *r)
 {
     json_object *items = f_field(r->plan, "deliverables");
     json_object *first = rr_length(items) ? json_object_array_get_idx(items, 0) : NULL;
-    json_object *step = plan_step(r, f_string(first, "step"));
+    json_object *step = plan_find(f_field(r->plan, "steps"), f_string(first, "step"));
     return f_string(f_field(step, "args"), "head");
 }
 

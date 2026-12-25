@@ -51,7 +51,7 @@ static bool decimal(char *text, uint64_t maximum, uint64_t *value) {
     }
     *value = total; return true;
 }
-static bool scalar_number(const char *directory, const char *name, uint64_t maximum, uint64_t *value) {
+bool wt_scalar_number(const char *directory, const char *name, uint64_t maximum, uint64_t *value) {
     char *text = read_record(directory, name, 32); bool valid = false;
     if (text) {
         size_t n = strlen(text);
@@ -104,7 +104,7 @@ static bool step_metrics(const char *run, const char *id, struct metrics *metric
     child = task_owned_directory(root, id, false); close(root);
     if (child < 0) return false;
     close(child);
-    if (!scalar_number(step, "attempts", METRIC_ATTEMPTS, &count) || count > METRIC_ATTEMPTS - metrics->attempts) return false;
+    if (!wt_scalar_number(step, "attempts", METRIC_ATTEMPTS, &count) || count > METRIC_ATTEMPTS - metrics->attempts) return false;
     metrics->attempts += (unsigned)count;
     for (unsigned attempt = 1; attempt <= count; attempt++) attempt_metrics(step, attempt, metrics);
     return true;
@@ -157,14 +157,6 @@ static const char *metric_state(const struct metric *metric) {
     if (metric->known != metric->eligible) return metric->known ? "partial" : "unknown";
     return "known";
 }
-static json_object *metric_view(const struct metric *metric) {
-    json_object *out = json_object_new_object();
-    f_string_add(out, "state", metric_state(metric));
-    json_object_object_add(out, "eligible", json_object_new_int64(metric->eligible));
-    json_object_object_add(out, "known", json_object_new_int64(metric->known));
-    json_object_object_add(out, "sum", !strcmp(metric_state(metric), "known") ? json_object_new_int64(metric->sum) : NULL);
-    return out;
-}
 static struct metrics collect(const char *run) {
     struct metrics metrics = {0}; struct stat st; char path[F_PATH];
     if (lstat(run, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0022) ||
@@ -173,13 +165,6 @@ static struct metrics collect(const char *run) {
         return metrics;
     }
     task_metrics(run, &metrics); manual_metrics(run, &metrics.manual); return metrics;
-}
-json_object *wt_metrics(const char *run) {
-    struct metrics metrics = collect(run); json_object *out = json_object_new_object();
-    json_object_object_add(out, "unknown_receiver_outcomes", metric_view(&metrics.receiver));
-    json_object_object_add(out, "recorded_operator_actions", metric_view(&metrics.manual));
-    json_object_object_add(out, "transport_stdio_bytes", metric_view(&metrics.transfer));
-    return f_success("workflow-task-metrics", out);
 }
 static void metric_tsv(const char *name, const struct metric *metric) {
     printf("%s\t%s\t%u\t%u\t", name, metric_state(metric), metric->eligible, metric->known);

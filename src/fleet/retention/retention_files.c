@@ -12,19 +12,15 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static bool listed(const char *name, const char *const list[]) {
-    for (size_t i = 0; list[i]; i++) if (!strcmp(name, list[i])) return true;
-    return false;
-}
 bool rt_payload(bool task, const char *relative) {
     const char *base = strrchr(relative, '/'); base = base ? base + 1 : relative;
     const char *const task_files[] = {"package.json", "result.json", "source.bundle", "stdout", "stderr", NULL};
     const char *const run_files[] = {"compiled.json", "tasks.json", "data.json", "inputs.json", "delivery.json", "events.jsonl", "schedule.jsonl", "workspace-controls.log", NULL};
     const char *const controls[] = {"state", "attempts", "authoritative-attempt", "initial-ready-at", "initial-started-at", "started-at", "completed-at", "exit-code", "worker-pid", "command-pid", "request-id", "cancel-reconciled", NULL};
-    if (task) return listed(relative, task_files) || !strncmp(relative, "inputs/", 7);
+    if (task) return f_listed(task_files, relative) || !strncmp(relative, "inputs/", 7);
     if (!strncmp(relative, "artifacts/", 10)) return true;
-    if (!strncmp(relative, "steps/", 6)) return !listed(base, controls) && strcmp(base, "owner.lock");
-    return listed(relative, run_files) || (!strchr(relative, '/') && !strncmp(relative, "repair-", 7) && strstr(relative, ".json"));
+    if (!strncmp(relative, "steps/", 6)) return !f_listed(controls, base) && strcmp(base, "owner.lock");
+    return f_listed(run_files, relative) || (!strchr(relative, '/') && !strncmp(relative, "repair-", 7) && strstr(relative, ".json"));
 }
 /* Return a private, link-free parent fd; caller closes it. */
 int rt_parent(int root, const char *relative, char name[256]) {
@@ -39,7 +35,6 @@ int rt_parent(int root, const char *relative, char name[256]) {
     if (f_copy(name, 256, part)) { close(fd); return -1; }
     return fd;
 }
-static int rt_hash_bytes(const char *bytes, size_t used, char digest[65]);
 int rt_hash_at(int directory, const char *name, char digest[65]) {
     struct stat st; char *bytes = NULL; size_t used = 0; int fd = -1, status = -1;
     fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
@@ -51,13 +46,10 @@ int rt_hash_at(int directory, const char *name, char digest[65]) {
         if (n <= 0) goto done;
         used += (size_t)n;
     }
-    status = rt_hash_bytes(bytes, used, digest);
+    f_sha256_text(bytes, used, digest); status = 0;
 done:
     if (fd >= 0) close(fd);
     free(bytes); return status;
-}
-static int rt_hash_bytes(const char *bytes, size_t used, char digest[65]) {
-    f_sha256_text(bytes, used, digest); return 0;
 }
 static void references(json_object *value, json_object *refs, unsigned depth);
 static void reference_object(json_object *value, json_object *refs, unsigned depth) {
@@ -86,7 +78,7 @@ static int scan_json(struct rt_record *record, const char *relative, const char 
     size_t n = strlen(name); char path[F_PATH]; json_object *object;
     if (n < 5 || strcmp(name + n - 5, ".json") || !strncmp(name, "retention", 9)) return 0;
     const char *const controls[] = {"receipt.json", "state.json", "acceptance.json", "dispatch.json", "compiled.json", "tasks.json", "data.json", "inputs.json", "delivery.json", NULL};
-    bool control = listed(name, controls);
+    bool control = f_listed(controls, name);
     if (size > F_LIMIT) return control ? -1 : 0;
     if (f_path(path, sizeof(path), record->path, relative)) return -1;
     char *bytes = f_read(path, F_LIMIT);

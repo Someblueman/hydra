@@ -105,7 +105,6 @@ static int log_directory(const char *id, json_object *runtime, json_object *requ
         dir = descend(dir, "exec"); dir = descend(dir, run); dir = descend(dir, head);
     } else {
         json_object *attempt = f_field(request, "attempt"); int64_t number = attempt ? json_object_get_int64(attempt) : 1;
-        if ((attempt && !json_object_is_type(attempt, json_type_int)) || number < 1 || number > 10000) { errno = EINVAL; return -1; }
         snprintf(path, sizeof(path), "attempt-%lld", (long long)number);
         f_string_add(log, "step", step); json_object_object_add(log, "attempt", json_object_new_int64(number));
         dir = log_project_directory(project);
@@ -127,7 +126,7 @@ json_object *task_logs(const char *id, json_object *request) {
     char *bytes = NULL, *hex = NULL, *preview = NULL;
     int dir = -1, fd = -1; struct stat st; ssize_t length = 0; size_t i; const char *digits = "0123456789abcdef";
     if (!json_object_get_boolean(f_field(response, "ok"))) return response;
-    if ((start && !json_object_is_type(start, json_type_int)) || (count && !json_object_is_type(count, json_type_int)) || offset < 0 || limit < 1 || !stream || (strcmp(stream, "stdout") && strcmp(stream, "stderr")) || !limit || limit > 65536 || offset > TASK_FILE_LIMIT) goto bad;
+    if ((start && !json_object_is_type(start, json_type_int)) || (count && !json_object_is_type(count, json_type_int)) || offset < 0 || limit < 1 || !stream || (strcmp(stream, "stdout") && strcmp(stream, "stderr")) || limit > 65536 || offset > TASK_FILE_LIMIT) goto bad;
     log = json_object_new_object(); f_string_add(log, "stream", stream);
     dir = log_directory(id, f_field(data, "runtime"), request, log);
     if (dir >= 0) fd = openat(dir, stream, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);

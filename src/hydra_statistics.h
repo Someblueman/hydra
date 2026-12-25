@@ -157,6 +157,7 @@ bool hs_id(const char *s);
  * is not one. */
 uint64_t hs_iso_time(const char *s);
 void hs_json_string(FILE *out, const char *value);
+const char *hs_coverage(size_t eligible, size_t known); /* unavailable, unknown, partial or known */
 void hs_write_cohorts_json(FILE *out, const struct hs_model *m, const struct hs_filter *filter);
 void hs_write_telemetry_json(FILE *out, const struct hs_summary *summary);
 void hs_write_remote_json(FILE *out, const struct hs_summary *summary);

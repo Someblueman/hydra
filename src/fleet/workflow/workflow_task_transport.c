@@ -10,7 +10,7 @@
 #include <unistd.h>
 #include <string.h>
 
-static bool nonnegative(json_object *object, const char *key, int64_t *out) {
+bool wt_nonnegative(json_object *object, const char *key, int64_t *out) {
     json_object *value = f_field(object, key);
     if (!json_object_is_type(value, json_type_int) || json_object_get_int64(value) < 0 ||
         json_object_get_uint64(value) > INT64_MAX) return false;
@@ -20,8 +20,8 @@ static bool transfer_read(const char *directory, struct wt_transfer *transfer) {
     const char *const keys[] = {"schema_version", "calls", "request_bytes", "response_bytes", "complete", NULL};
     json_object *record = wt_metric_record(directory, "transport-metrics.json", 16384);
     bool valid = task_keys(record, keys) && f_number_is(record, "schema_version", 1) &&
-        nonnegative(record, "calls", &transfer->calls) && transfer->calls > 0 &&
-        nonnegative(record, "request_bytes", &transfer->requests) && nonnegative(record, "response_bytes", &transfer->responses) &&
+        wt_nonnegative(record, "calls", &transfer->calls) && transfer->calls > 0 &&
+        wt_nonnegative(record, "request_bytes", &transfer->requests) && wt_nonnegative(record, "response_bytes", &transfer->responses) &&
         json_object_is_type(f_field(record, "complete"), json_type_boolean);
     if (valid) transfer->complete = json_object_get_boolean(f_field(record, "complete"));
     json_object_put(record); return valid;

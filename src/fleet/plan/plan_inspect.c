@@ -10,9 +10,6 @@ json_object *pi_read_compiled(const char *path, char digest[65]) {
     }
     json_object_put(errors); return compiled;
 }
-static bool same(json_object *left, json_object *right) {
-    return json_object_equal(left, right) != 0;
-}
 /* compare needs every inspected digest; evaluate accepts a partial file so one
  * recorded alternative can be compared with an unknown one. */
 /* The inspected artifact an estimates entry names, or NULL for a foreign digest. */
@@ -36,7 +33,7 @@ static bool estimate_file_valid(json_object *file, json_object *left, const char
     return true;
 }
 static void difference(json_object *out, const char *name, json_object *left, json_object *right) {
-    if (!same(left, right)) json_object_array_add(out, json_object_new_string(name));
+    if (!json_object_equal(left, right)) json_object_array_add(out, json_object_new_string(name));
 }
 json_object *pi_scope_differences(json_object *left, json_object *right) {
     json_object *out = json_object_new_array(), *lp = f_field(left, "plan"), *rp = f_field(right, "plan");
@@ -72,7 +69,7 @@ static bool less_range(json_object *left, json_object *right, bool strict) {
 }
 void pi_preference(json_object *data, bool matched, json_object *left, json_object *right) {
     const char *choice = "unresolved", *reason = "Estimates are missing, overlap, or trade time against cost; no deterministic preference is established.";
-    bool units = same(f_field(f_field(left, "estimates"), "cost_unit"), f_field(f_field(right, "estimates"), "cost_unit"));
+    bool units = json_object_equal(f_field(f_field(left, "estimates"), "cost_unit"), f_field(f_field(right, "estimates"), "cost_unit"));
     if (!matched) reason = "Scope, acceptance, source or policy differs; these are not matched admissible alternatives.";
     else if (!f_field(left, "estimates") || !f_field(right, "estimates")) reason = "Estimates are missing for at least one alternative; its time and cost stay unknown.";
     else if (!units) reason = "Cost units differ; costs cannot be compared.";

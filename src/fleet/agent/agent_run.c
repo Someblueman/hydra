@@ -187,7 +187,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     bool invoked = false; int status = 1, live_fd = -1; size_t steering_bytes = 0;
     if (run_request_parse(argc, argv, &request)) goto invalid;
     profile = agent_profile(request.profile);
-    if (!profile || !(prompt = prompt_read(request.prompt_path)) || !requires(profile, request.required) || agent_profile_hash(profile, hash)) goto invalid;
+    if (!profile || !(prompt = prompt_read(request.prompt_path)) || !requires(profile, request.required) || task_json_hash(profile, hash)) goto invalid;
     probe = agent_probe(profile);
     if (!json_object_get_boolean(f_field(f_field(probe, "probed"), "executable_available")) ||
         !json_object_get_boolean(f_field(f_field(probe, "probed"), "invocation_help"))) goto invalid;

@@ -16,7 +16,6 @@
 #define PLACEMENT_HOSTS 16
 #define PLACEMENT_SEPARATIONS 8
 #define PLACEMENT_RECORD_LIMIT (1024U * 1024U)
-#define PLACEMENT_GENERATION_MAX 1000000
 
 /* Policy knobs. The file is optional; an invalid file fails closed (NULL). */
 json_object *placement_policy_defaults(void);
