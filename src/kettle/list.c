@@ -209,14 +209,8 @@ static enum kt_list_result perform(struct kt_list *l, int action) {
 
 /* While a filter is typed, characters and pastes are its text; other keys
  * try the list's bindings first and then the text input's. */
-static enum kt_list_result filter_input(struct kt_list *l, const struct kt_msg *msg, bool *done) {
-    size_t before = kt_list_index(l);
-    enum kt_textinput_result r;
-    *done = true;
-    if (msg->type == KT_MSG_KEY && !kt_event_text(&msg->u.event)) { *done = false; return KT_LIST_IGNORED; }
-    if (msg->type != KT_MSG_KEY && msg->type != KT_MSG_PASTE) { *done = false; return KT_LIST_IGNORED; }
-    r = kt_textinput_update(&l->filter, msg, NULL);
-    return r == KT_TEXTINPUT_CHANGED ? filtered(l, before) : KT_LIST_HANDLED;
+static bool filter_text(const struct kt_msg *msg) {
+    return msg->type == KT_MSG_PASTE || (msg->type == KT_MSG_KEY && kt_event_text(&msg->u.event));
 }
 
 static enum kt_list_result editing_keys(struct kt_list *l, const struct kt_msg *msg) {
@@ -244,15 +238,11 @@ static enum kt_list_result mouse(struct kt_list *l, const struct kt_msg *msg) {
 }
 
 enum kt_list_result kt_list_update(struct kt_list *l, const struct kt_msg *msg, struct kt_cmds *cmds) {
-    enum kt_list_result result;
-    bool done = false, consumed;
+    bool consumed;
     int action;
     (void)cmds;
     if (msg->type == KT_MSG_MOUSE) return mouse(l, msg);
-    if (l->filtering) {
-        result = filter_input(l, msg, &done);
-        if (done) return result;
-    }
+    if (l->filtering && filter_text(msg)) return editing_keys(l, msg);
     action = kt_ui_action(l->keys, KT_LIST_ACTIONS, &l->chord, kt_list_scope(l), msg, &consumed);
     if (action >= 0) return perform(l, action);
     if (consumed) return KT_LIST_HANDLED;
@@ -269,10 +259,7 @@ uint32_t kt_list_scope(const struct kt_list *l) {
 }
 
 struct kt_keymap kt_list_keymap(struct kt_list *l) {
-    struct kt_keymap map;
-    map.bindings = l->keys;
-    map.count = KT_LIST_ACTIONS;
-    return map;
+    return (struct kt_keymap){l->keys, KT_LIST_ACTIONS};
 }
 
 /* ---- set up ------------------------------------------------------------- */

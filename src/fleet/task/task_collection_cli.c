@@ -1,7 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/task/task.h"
 #include "fleet/placement/placement.h"
-#include <stdlib.h>
 #include <string.h>
 
 /* Result admission: a placed task admits only its current generation and host. */

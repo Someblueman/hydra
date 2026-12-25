@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "onboarding.h"
 #include "setup_json.h"
@@ -72,7 +68,6 @@ static void revocation_at(const struct sj_doc *d, int token, struct onb_revocati
     text_at(d, token, "id", r->id, sizeof(r->id));
     text_at(d, token, "reason", r->reason, sizeof(r->reason));
     text_at(d, token, "revoked_by.user", r->user, sizeof(r->user));
-    text_at(d, token, "revoked_by.host", r->host, sizeof(r->host));
     r->revoked_at = number_at(d, token, "revoked_at");
 }
 
@@ -228,14 +223,10 @@ static void source_report(struct onb_model *m, const struct sj_doc *d, int token
 static void discovery(struct onb_model *m, const struct sj_doc *d, int data) {
     int rows = sj_find(d, data, "candidates"), sources = sj_find(d, data, "sources"), i, item;
     m->candidate_count = m->source_count = m->record_count = 0;
-    m->observed_at = number_at(d, data, "observed_at");
-    m->pending = number_at(d, data, "pending_count");
     m->remaining = number_at(d, data, "remaining_count");
-    m->processed = number_at(d, data, "processed_this_batch");
     m->revoked_count = number_at(d, data, "revoked_count");
     m->complete = true_at(d, data, "complete");
     m->partial = true_at(d, data, "partial_failure");
-    m->diff_requested = true_at(d, data, "diff_requested");
     text_at(d, data, "required_capability", m->capability, sizeof(m->capability));
     for (i = 0; rows >= 0 && (item = sj_item(d, rows, i)) >= 0 && m->candidate_count < ONB_CANDIDATES; i++)
         candidate(d, item, &m->candidates[m->candidate_count++]);
@@ -292,7 +283,6 @@ static void intent(struct onb_model *m, const struct sj_doc *d, int data, bool p
         in->reviewed_at = number_at(d, data, "reviewed_at");
         text_at(d, data, "intent", path, sizeof(path));
         if (path[0]) copy_text(in->path, sizeof(in->path), path);
-        text_at(d, data, "progress", in->progress_path, sizeof(in->progress_path));
         in->progress_recorded = true_at(d, data, "progress_recorded");
         in->loaded = true;
     }

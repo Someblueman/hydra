@@ -210,14 +210,6 @@ static void attribute_parameters(struct sgr *s, unsigned attrs) {
     for (bit = 0; bit < 5; bit++) if (attrs & (1U << bit)) parameter(s, codes[bit]);
 }
 
-/* Everything the target needs, from a clean slate. */
-static void from_reset(struct sgr *s, struct kt_style to) {
-    parameter(s, 0);
-    attribute_parameters(s, to.attrs);
-    if (to.fg != KT_DEFAULT) color_parameters(s, to.fg, true);
-    if (to.bg != KT_DEFAULT) color_parameters(s, to.bg, false);
-}
-
 /* Only what differs. Bold and dim share one "off" code, so dropping either
  * sets the survivor again. */
 static void from_style(struct sgr *s, struct kt_style from, struct kt_style to) {
@@ -232,6 +224,12 @@ static void from_style(struct sgr *s, struct kt_style from, struct kt_style to) 
     attribute_parameters(s, added);
     if (from.fg != to.fg) color_parameters(s, to.fg, true);
     if (from.bg != to.bg) color_parameters(s, to.bg, false);
+}
+
+/* Everything the target needs, from a clean slate. */
+static void from_reset(struct sgr *s, struct kt_style to) {
+    parameter(s, 0);
+    from_style(s, (struct kt_style){0, 0, 0}, to);
 }
 
 size_t kt_sgr(char out[KT_SGR_MAX], const struct kt_style *from, struct kt_style to) {

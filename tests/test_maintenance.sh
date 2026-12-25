@@ -2,30 +2,13 @@
 # Unit tests for lib/maintenance.sh
 # POSIX-compliant test framework
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_HOME="${TMPDIR:-/tmp}/hydra-maintenance-unused"
 
 HYDRA_LIB_DIR="$(cd "$(dirname "$0")/../lib" && pwd)"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/tmux.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/messages.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/maintenance.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/worktree_ops.sh"
+for library in locks output identity state_v2 tmux state messages maintenance worktree_ops; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
@@ -80,32 +63,14 @@ test_stale_locks_require_owner_evidence() {
     cleaned="$(clean_stale_locks)"
     assert_equal "1" "$cleaned" "clean_stale_locks removes only evidenced stale lock"
 
-    if [ -d "$HYDRA_HOME/locks/fresh.lock" ]; then
-        echo "[PASS] Fresh lock directory preserved"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Fresh lock directory preserved"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ -d "$HYDRA_HOME/locks/fresh.lock" ]
+    assert_success $? "Fresh lock directory preserved"
 
-    if [ -d "$HYDRA_HOME/locks/old.lock" ]; then
-        echo "[PASS] Aged metadata-free lock preserved"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Aged metadata-free lock preserved"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ -d "$HYDRA_HOME/locks/old.lock" ]
+    assert_success $? "Aged metadata-free lock preserved"
 
-    if [ ! -d "$HYDRA_HOME/locks/dead.lock" ]; then
-        echo "[PASS] Dead same-host lock removed"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Dead same-host lock removed"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ ! -d "$HYDRA_HOME/locks/dead.lock" ]
+    assert_success $? "Dead same-host lock removed"
 
     cleanup_env
 }
@@ -124,23 +89,11 @@ test_clean_dead_heads_cleans_messages() {
     result="$(clean_dead_heads)"
     assert_equal "1" "$result" "One dead head stopped"
 
-    if [ ! -f "$dead_messages/queue/1" ] && [ -f "$dead_messages/archive/1" ]; then
-        echo "[PASS] Dead-head messages archived"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Dead-head messages archived"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ ! -f "$dead_messages/queue/1" ] && [ -f "$dead_messages/archive/1" ]
+    assert_success $? "Dead-head messages archived"
 
-    if state_list_heads | grep -q '^live-branch '; then
-        echo "[PASS] Live head preserved"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Live head preserved"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    state_list_heads | grep -q '^live-branch '
+    assert_success $? "Live head preserved"
 
     cleanup_env
 }
@@ -167,16 +120,4 @@ echo "================================"
 test_stale_locks_require_owner_evidence
 test_clean_dead_heads_cleans_messages
 test_describe_orphan_worktree_is_plain_language
-echo "================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

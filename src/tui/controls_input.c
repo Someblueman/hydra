@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 static void control_body(const char *action, const char *run, const char *request, const char *step, char *body, size_t size) {
     if (!strcmp(action, "approve") || !strcmp(action, "reject"))

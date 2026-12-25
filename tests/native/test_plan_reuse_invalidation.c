@@ -1,35 +1,20 @@
 #include "accepted_fixture.h"
-static char hydra[F_PATH], source[F_PATH], fixture[F_PATH];
-static const char *fleet;
-static void path(char *out, const char *run, const char *name) {
-  nt_path(out, run, name);
-}
-static json_object *read_at(const char *run, const char *name) {
-  char p[F_PATH];
-  path(p, run, name);
-  json_object *v = f_read_json(p, 8000000);
-  assert(v);
-  return v;
-}
-static void write_at(const char *run, const char *name, json_object *v) {
-  char p[F_PATH];
-  path(p, run, name);
-  nt_json_write(p, v);
-}
+static char hydra[F_PATH], source[F_PATH], fixture[F_PATH],
+    fleet[F_PATH];
 static void rehash_record(const char *run, const char *name) {
   char p[F_PATH], digest[65];
-  json_object *v = read_at(run, "repair-2.json"), *e = f_field(v, "evidence"),
+  json_object *v = nt_read_at(run, "repair-2.json"), *e = f_field(v, "evidence"),
               *proof =
                   f_field(f_field(f_field(e, "reuse"), "steps"), "produce");
   char relative[F_PATH];
   assert(snprintf(relative, sizeof relative, "steps/produce/attempt-1/%s",
                   name) > 0);
-  path(p, run, relative);
+  nt_path(p, run, relative);
   assert(!f_hash(p, digest));
   f_string_add(proof, name, digest);
   af_hash_json(e, digest, true);
   f_string_add(v, "sha256", digest);
-  write_at(run, "repair-2.json", v);
+  nt_json_at(run, "repair-2.json", v);
   json_object_put(v);
 }
 static void run_result(const char *home, bool pass, bool changed_path) {
@@ -74,7 +59,7 @@ static void mutation(const char *run, size_t index) {
   char p[F_PATH], digest[65];
   json_object *v, *e;
   if (index == 0 || index == 2) {
-    path(p, run,
+    nt_path(p, run,
          index == 0 ? "steps/produce/attempt-1/inputs/environment"
                     : "steps/produce/attempt-1/inputs/recipe");
     FILE *f = fopen(p, "a");
@@ -82,29 +67,29 @@ static void mutation(const char *run, size_t index) {
     return;
   }
   if (index == 1) {
-    v = read_at(run, "steps/produce/attempt-1/inputs/environment");
+    v = nt_read_at(run, "steps/produce/attempt-1/inputs/environment");
     f_string_add(v, "scope", "tampered");
-    write_at(run, "steps/produce/attempt-1/inputs/environment", v);
+    nt_json_at(run, "steps/produce/attempt-1/inputs/environment", v);
     json_object_put(v);
     return;
   }
   if (index == 3) {
-    path(p, run, "plan-accepted");
+    nt_path(p, run, "plan-accepted");
     nt_write(
         p,
         "0000000000000000000000000000000000000000000000000000000000000000\n");
     return;
   }
   if (index == 4) {
-    v = read_at(run, "steps/produce/attempt-1/remote/receipt.json");
+    v = nt_read_at(run, "steps/produce/attempt-1/remote/receipt.json");
     f_string_add(v, "submission_key", "tampered");
-    write_at(run, "steps/produce/attempt-1/remote/receipt.json", v);
+    nt_json_at(run, "steps/produce/attempt-1/remote/receipt.json", v);
     json_object_put(v);
     rehash_record(run, "remote/receipt.json");
     return;
   }
   if (index == 5 || (index >= 7 && index <= 10)) {
-    v = read_at(run, "steps/produce/attempt-1/remote/result.json");
+    v = nt_read_at(run, "steps/produce/attempt-1/remote/result.json");
     json_object *result = f_field(v, "result"),
                 *receipt = f_field(result, "receipt");
     af_hash_json(result, digest, false);
@@ -124,18 +109,18 @@ static void mutation(const char *run, size_t index) {
     }
     af_hash_json(result, digest, false);
     f_string_add(v, "result_sha256", digest);
-    write_at(run, "steps/produce/attempt-1/remote/result.json", v);
+    nt_json_at(run, "steps/produce/attempt-1/remote/result.json", v);
     json_object_put(v);
     rehash_record(run, "remote/result.json");
     return;
   }
   if (index == 11) {
-    path(p, run, "steps/produce/state");
+    nt_path(p, run, "steps/produce/state");
     nt_write(p, "outcome_unknown\n");
     return;
   }
   if (index == 12 || index == 13) {
-    v = read_at(run, "compiled.json");
+    v = nt_read_at(run, "compiled.json");
     if (index == 12) {
       e = f_field(v, "plan");
       const char *old = f_string(e, "objective");
@@ -148,11 +133,11 @@ static void mutation(const char *run, size_t index) {
       f_string_add(
           f_field(v, "source"), "sha256",
           "0000000000000000000000000000000000000000000000000000000000000000");
-    write_at(run, "compiled.json", v);
+    nt_json_at(run, "compiled.json", v);
     json_object_put(v);
     return;
   }
-  v = read_at(run, "repair-2.json");
+  v = nt_read_at(run, "repair-2.json");
   e = f_field(v, "evidence");
   if (index == 6)
     json_object_object_add(e, "failures", json_object_new_array());
@@ -165,7 +150,7 @@ static void mutation(const char *run, size_t index) {
   }
   af_hash_json(e, digest, true);
   f_string_add(v, "sha256", digest);
-  write_at(run, "repair-2.json", v);
+  nt_json_at(run, "repair-2.json", v);
   json_object_put(v);
 }
 static void policy_controls(const char *home) {
@@ -173,12 +158,12 @@ static void policy_controls(const char *home) {
       temp[] = "/tmp/hydra-reuse-policy-XXXXXX";
   af_run_path(run, home);
   af_environment(run, home, fleet);
-  path(p, fixture, "plan.json");
+  nt_path(p, fixture, "plan.json");
   json_object *original = f_read_json(p, 8000000);
   assert(original);
-  path(policy, fixture, "policy.json");
+  nt_path(policy, fixture, "policy.json");
   assert(mkdtemp(temp));
-  path(p, temp, "plan.json");
+  nt_path(p, temp, "plan.json");
   const char *keys[][6] = {
       {"reuse_policy", "schema_version", NULL},
       {"reuse_policy", "mode", NULL},
@@ -233,28 +218,20 @@ static void policy_controls(const char *home) {
   puts("policy: baseline accepted, 9 unsupported declarations rejected");
 }
 int main(int argc, char **argv) {
-  char root[F_PATH], home[F_PATH], run[F_PATH], binary[F_PATH],
+  char root[F_PATH], home[F_PATH], run[F_PATH],
       scratch[] = "/tmp/hydra-plan-reuse-native-XXXXXX";
-  assert(argc == 2 || argc == 4);
+  assert(argc == 2);
   assert(getcwd(root, sizeof root));
-  path(hydra, root, "bin/hydra");
+  nt_path(hydra, root, "bin/hydra");
   if (argv[1][0] == '/')
     assert(!f_copy(fixture, sizeof fixture, argv[1]));
   else
-    path(fixture, root, argv[1]);
-  fleet = getenv("HYDRA_FLEET_BIN");
-  if (argc == 4) {
-    assert(!strcmp(argv[2], "--fleet-bin"));
-    fleet = argv[3];
-  }
-  if (!fleet) {
-    path(binary, root, "build/hydra-fleet");
-    fleet = binary;
-  }
-  path(home, fixture, "home");
-  path(source, fixture, "source");
+    nt_path(fixture, root, argv[1]);
+  nt_fleet(fleet, root);
+  nt_path(home, fixture, "home");
+  nt_path(source, fixture, "source");
   af_run_path(run, home);
-  json_object *v = read_at(run, "repair-2.json");
+  json_object *v = nt_read_at(run, "repair-2.json");
   char digest[65];
   af_hash_json(f_field(v, "evidence"), digest, true);
   assert(!strcmp(digest, f_string(v, "sha256")));
@@ -283,7 +260,7 @@ int main(int argc, char **argv) {
                          "dependency-removal"};
   for (size_t i = 0; i < 16; i++) {
     char copy[F_PATH];
-    path(copy, scratch, names[i]);
+    nt_path(copy, scratch, names[i]);
     nt_copy_tree(home, copy);
     af_run_path(run, copy);
     mutation(run, i);

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static bool integer(json_object *o, const char *key, int64_t lo, int64_t hi) {
+bool plan_integer(json_object *o, const char *key, int64_t lo, int64_t hi) {
     json_object *v = f_field(o, key); int64_t n = json_object_get_int64(v);
     return json_object_is_type(v, json_type_int) && n >= lo && n <= hi;
 }
@@ -48,13 +48,10 @@ bool plan_scope_permitted(json_object *allowed, const char *s) {
  * checkout or an existing head. */
 #define PLAN_SPAWNED_SCOPE "@spawned:*"
 bool plan_scope_spawned(json_object *steps, const char *s) {
-    const char *colon = s ? strchr(s, ':') : NULL; size_t i;
-    for (i = 0; colon && json_object_is_type(steps, json_type_array) && i < json_object_array_length(steps); i++) {
-        json_object *step = json_object_array_get_idx(steps, i); const char *kind = f_string(step, "kind");
-        const char *branch = f_string(f_field(step, "args"), "branch");
-        if (kind && !strcmp(kind, "spawn") && branch && strlen(branch) == (size_t)(colon - s) && !strncmp(branch, s, (size_t)(colon - s))) return true;
-    }
-    return false;
+    const char *colon = s ? strchr(s, ':') : NULL; char head[65];
+    if (!colon || (size_t)(colon - s) >= sizeof(head) || !json_object_is_type(steps, json_type_array)) return false;
+    memcpy(head, s, (size_t)(colon - s)); head[colon - s] = '\0';
+    return plan_spawns(steps, head);
 }
 static bool policy_write(json_object *allowed, json_object *steps, const char *s) {
     return plan_scope_permitted(allowed, s) || (plan_has(allowed, PLAN_SPAWNED_SCOPE) && plan_scope_spawned(steps, s));
@@ -71,9 +68,9 @@ static bool envelope(json_object *o, bool policy) {
     const char *const keys[] = {"hosts", "tools", "effects", "writes", "parallelism", "timeout_seconds", "artifact_bytes", "max_heads", "disk_mb", "retry_budget", "repair_budget", NULL};
     if (!task_keys(o, keys) || !strings(f_field(o, "hosts"), 1, false) || !strings(f_field(o, "tools"), 1, false) ||
         !strings(f_field(o, "effects"), 1, true) || !strings(f_field(o, "writes"), 0, false) ||
-        !integer(o, "parallelism", 1, 16) || !integer(o, "timeout_seconds", 1, 86400) ||
-        !integer(o, "artifact_bytes", 1, 64 * TASK_FILE_LIMIT) || !integer(o, "max_heads", 1, 64) ||
-        !integer(o, "disk_mb", 1, 1048576) || !f_number_is(o, "retry_budget", 0) || !integer(o, "repair_budget", 0, 10)) return false;
+        !plan_integer(o, "parallelism", 1, 16) || !plan_integer(o, "timeout_seconds", 1, 86400) ||
+        !plan_integer(o, "artifact_bytes", 1, 64 * TASK_FILE_LIMIT) || !plan_integer(o, "max_heads", 1, 64) ||
+        !plan_integer(o, "disk_mb", 1, 1048576) || !f_number_is(o, "retry_budget", 0) || !plan_integer(o, "repair_budget", 0, 10)) return false;
     return write_scopes(f_field(o, "writes"), policy);
 }
 /* An agent step names its prompt either as a declared input or inline; the
@@ -97,7 +94,7 @@ static bool exec_recipe(json_object *args, json_object *env, json_object *errors
     const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "timeout", NULL};
     json_object *argv = f_field(args, "argv");
     size_t i; char tool[128];
-    if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !integer(args, "timeout", 1, 86400)) goto invalid;
+    if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400)) goto invalid;
     if (argv) {
         if (!argv_recipe(args)) goto invalid;
         for (i = 0; i < json_object_array_length(argv); i++) if (!yaml_text(f_text(json_object_array_get_idx(argv, i)))) {
@@ -181,7 +178,7 @@ unauthorized:
 }
 static bool records(json_object *array, const char *path, const char *const keys[], json_object *errors) {
     size_t i;
-    if (!plan_list(array, 1, 64)) { plan_error(errors, path, "invalid_collection", "expected 1 to 64 records"); return false; }
+    if (!plan_list(array, 1, PLAN_REQUIREMENTS)) { plan_error(errors, path, "invalid_collection", "expected 1 to 64 records"); return false; }
     for (i = 0; i < json_object_array_length(array); i++) {
         json_object *row = json_object_array_get_idx(array, i); const char *id = f_string(row, "id");
         if (!task_keys(row, keys) || !plan_id(id) || plan_index(array, id) != (int)i) {

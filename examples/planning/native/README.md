@@ -15,11 +15,10 @@ Then generate its plan:
 HYDRA_BIN=/path/to/hydra/bin/hydra /path/to/hydra/build/plan-precompile staged manifest.json RUN_ID plan2.json
 ```
 
-This shared C/JSON-C helper replaces the two internal Python precompilers. It
-validates the same bounded manifest, checks the accepted stage-1 result when
-staging, and constructs an ordinary static plan. It uses the existing native JSON,
-process and hashing helpers. It is an example build target and is not installed
-as part of Hydra's runtime. No Python compatibility entrypoints remain.
+This shared C/JSON-C helper validates the same bounded manifest, checks the
+accepted stage-1 result when staging, and constructs an ordinary static plan. It
+uses the existing native JSON, process and hashing helpers. It is an example build
+target and is not installed as part of Hydra's runtime.
 
 Manifest mode requires the current example's `manifest.json`. Staged mode also
 accepts a manifest path from another directory, runs result lookup in that

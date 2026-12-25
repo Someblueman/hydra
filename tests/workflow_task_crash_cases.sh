@@ -24,16 +24,14 @@ if "$root/bin/hydra" workflow resume "$run" > "$fixture/concurrent.out" 2> "$fix
 fi
 owner="$(cat "$run_dir/owner-pid")"
 kill -KILL "$owner"
-if [ "${HYDRA_TEST_DAG_CRASH:-0}" = 2 ]; then
-    # Stop only the coordinator's observer; the accepted task remains remote.
-    worker="$(cat "$run_dir/steps/produce/worker-pid")"
-    observer="$(cat "$run_dir/steps/produce/command-pid")"
-    children="$(pgrep -P "$observer" || :)"
-    kill -KILL "$worker" "$observer" 2>/dev/null || :
-    printf '%s\n' "$children" | while IFS= read -r child; do
-        [ -z "$child" ] || kill -KILL "$child" 2>/dev/null || :
-    done
-fi
+# Stop only the coordinator's observer; the accepted task remains remote.
+worker="$(cat "$run_dir/steps/produce/worker-pid")"
+observer="$(cat "$run_dir/steps/produce/command-pid")"
+children="$(pgrep -P "$observer" || :)"
+kill -KILL "$worker" "$observer" 2>/dev/null || :
+printf '%s\n' "$children" | while IFS= read -r child; do
+    [ -z "$child" ] || kill -KILL "$child" 2>/dev/null || :
+done
 wait "$launcher" 2>/dev/null || :
 "$root/bin/hydra" workflow resume "$run" > "$fixture/recovery.out" 2> "$fixture/recovery.err" || run_code=$?
 [ "$run_code" = 0 ]

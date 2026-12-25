@@ -37,6 +37,12 @@ def run(argv: list[str], cwd: Path, env: dict[str, str]) -> str:
     return result.stdout.strip()
 
 
+def install(source: Path, output: Path, prefix: Path) -> None:
+    env = {**os.environ, "PREFIX": str(prefix), "HYDRA_INSTALL_CORE": "required",
+           "HYDRA_INSTALL_TUI": "required", "HYDRA_INSTALL_FLEET": "required", "DESTDIR": ""}
+    (output / "install.log").write_text(run(["sh", "install.sh"], source, env))
+
+
 def tree(repo: Path) -> dict[str, str]:
     return {
         str(p.relative_to(repo)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -76,7 +82,6 @@ class Journey:
         for key in ("HOME", "HYDRA_HOME", "TMUX_TMPDIR"):
             Path(self.env[key]).mkdir(mode=0o700)
         self.proof: list[dict] = []
-        self.failures: list[str] = []
         self.observer: Observer | None = None
         self.attached = False
         self.source, self.prefix, self.columns = source, prefix, columns
@@ -151,17 +156,6 @@ class Journey:
         )
         return screen
 
-    def see_any(self, *texts: str, timeout: float = 15) -> str:
-        """Wait for a screen showing at least one of several outcomes."""
-        assert self.observer
-        screen, receipt = self.observer._visible(
-            lambda screen, record: record["parser_complete"] and any(t in screen for t in texts),
-            time.monotonic_ns() + int(timeout * 1e9),
-            " or ".join(map(repr, texts)),
-        )
-        self.proof.append({"expect_any": texts, "snapshot": receipt["id"], "at_ns": time.monotonic_ns()})
-        return screen
-
     def screen(self) -> str:
         assert self.observer
         screen, receipt = self.observer.snapshot()
@@ -174,36 +168,6 @@ class Journey:
             {"check": message, "passed": bool(condition), "at_ns": time.monotonic_ns()}
         )
         assert condition, message
-
-    def expect(self, condition: bool, message: str) -> bool:
-        """A desired-behaviour check that does not block the rest of the
-        journey: it is recorded, and any failure still fails the journey."""
-        self.proof.append(
-            {"expect_check": message, "passed": bool(condition), "at_ns": time.monotonic_ns()}
-        )
-        if not condition:
-            self.failures.append(message)
-        return bool(condition)
-
-    def expect_see(self, text: str, message: str, timeout: float = 10) -> bool:
-        assert self.observer
-        try:
-            _, receipt = self.observer.visible(text, timeout)
-            self.proof.append({"expect": text, "snapshot": receipt["id"], "at_ns": time.monotonic_ns()})
-            return self.expect(True, message)
-        except TimeoutError:
-            return self.expect(False, f"{message} (not shown: {text!r})")
-
-    def until(self, predicate, timeout: float, message: str):
-        """Poll independent evidence (files, Git, CLI) within a deadline."""
-        deadline = time.monotonic() + timeout
-        while True:
-            value = predicate()
-            if value or time.monotonic() >= deadline:
-                break
-            time.sleep(0.1)
-        self.check(bool(value), message)
-        return value
 
     def keys(self, value: bytes) -> None:
         assert self.observer
@@ -220,10 +184,10 @@ class Journey:
                 names.append(fields[0])
         return [*names, "none"]
 
-    def new_task(self, name: str, agent: str, objective: str = "", direct: bool = False) -> str:
+    def new_task(self, name: str, agent: str, objective: str = "") -> str:
         """Fill the new-task form from its visible fields: the task, the agent
-        (moved to with Right, as the choice row lists them), the objective
-        and how the agent starts; Enter submits."""
+        (moved to with Right, as the choice row lists them) and the objective;
+        Enter submits."""
         self.keys(b"n")
         form = self.see_all("New task", "Agent", "Objective")
         choices = self.agent_choices()
@@ -232,14 +196,12 @@ class Journey:
         self.keys(b"\t" + RIGHT * choices.index(agent) + b"\t")
         if objective:
             self.keys(objective.encode())
-        if direct:
-            self.keys(b"\t" + RIGHT)
         self.keys(b"\r")
         return form
 
-    def attach_agent(self, key: bytes = b"a") -> str:
+    def attach_agent(self) -> str:
         """Talk to the selected head: its Conversation takes the keys."""
-        self.keys(key)
+        self.keys(b"a")
         screen = self.see(TYPING)
         self.attached = True
         return screen
@@ -256,10 +218,6 @@ class Journey:
             time.sleep(0.2)
             self.keys(b"\x1b")
             time.sleep(0.3)
-
-    def seed(self) -> None:
-        self.cli("init", "--no-agent")
-        self.cli("spawn", "sample", "--no-agent")
 
     def settle(self, timeout: float = 30) -> list[str]:
         """Wait for plan launch owners to record their exit: an owner keeps
@@ -332,55 +290,25 @@ def prose(screen: str) -> str:
     return " ".join(" ".join(lines).split())
 
 
-def sessions_of(j: Journey) -> list[str]:
-    """Terminal sessions on this journey's private tmux server (none is not an error)."""
-    listing = subprocess.run(["tmux", "list-sessions", "-F", "#{session_name}"],
-                             env=j.env, capture_output=True, text=True, timeout=10, check=False)
-    return listing.stdout.split() if listing.returncode == 0 else []
-
-
 def footer(screen: str) -> str:
     rows = screen.rstrip("\n").splitlines()
     return rows[-1] if rows else ""
 
 
-def see_footer(j: Journey, text: str, absent: str = "", timeout: float = 10) -> str:
-    """Wait for a settled screen whose footer offers ``text`` (and not ``absent``)."""
+def see_footer(j: Journey, text: str, timeout: float = 10) -> str:
+    """Wait for a settled screen whose footer offers ``text``."""
     assert j.observer
     screen, receipt = j.observer._visible(
-        lambda screen, record: record["parser_complete"] and text in footer(screen)
-        and not (absent and absent in footer(screen)),
+        lambda screen, record: record["parser_complete"] and text in footer(screen),
         time.monotonic_ns() + int(timeout * 1e9), f"footer {text!r}")
     j.proof.append({"expect_footer": text, "snapshot": receipt["id"], "at_ns": time.monotonic_ns()})
     return screen
-
-
-def page(j: Journey, key: bytes, *texts: str, presses: int = 5) -> str:
-    """Press a page key ([ or ]) until a page showing every text is up."""
-    for _ in range(presses):
-        try:
-            return j.see_all(*texts, timeout=1.5)
-        except TimeoutError:
-            j.keys(key)
-    return j.see_all(*texts)
 
 
 def selected(row: str) -> bool:
     """A list row with the selection bar in its first column ('>' without
     Unicode; a collapsed run's '>' sits further in)."""
     return row[1:2] in (">", "\u258c")
-
-
-def select(j: Journey, text: str, presses: int = 10) -> str:
-    """Move the focused list's selection to the row showing ``text``."""
-    for key in (b"k", b"j"):
-        for _ in range(presses):
-            time.sleep(0.3)
-            screen = j.screen()
-            if any(text in row and selected(row) for row in screen.splitlines()):
-                return screen
-            j.keys(key)
-    raise AssertionError(f"no list row showing {text!r} could be selected")
 
 
 def list_column(screen: str) -> list[str]:
@@ -392,24 +320,3 @@ def list_column(screen: str) -> list[str]:
         if match:
             return [r[:match.end()] for r in rows]
     return rows
-
-
-def column_prose(screen: str, anchor: str) -> str:
-    """Text of the pane that shows ``anchor`` on its left edge, rows rejoined:
-    every row from the anchor's column rightwards (panes have no borders)."""
-    for row in screen.splitlines():
-        x = row.find(anchor)
-        if x >= 0:
-            return " ".join(" ".join(r[x:] for r in screen.splitlines()).split())
-    return ""
-
-
-def see_column(j: Journey, anchor: str, *texts: str, timeout: float = 15) -> str:
-    """Wait for the pane whose left edge shows ``anchor`` to say every text."""
-    assert j.observer
-    screen, receipt = j.observer._visible(
-        lambda screen, record: record["parser_complete"]
-        and all(text in column_prose(screen, anchor) for text in texts),
-        time.monotonic_ns() + int(timeout * 1e9), f"{texts!r} beside {anchor!r}")
-    j.proof.append({"expect_column": [anchor, *texts], "snapshot": receipt["id"], "at_ns": time.monotonic_ns()})
-    return screen

@@ -128,7 +128,7 @@ static void valid_maps(void) {
     const char *shells[] = {"sh", "dash"};
     for (size_t s = 0; s < 2; s++) {
       argv[0] = (char *)shells[s];
-      outcome_status(argv, 0);
+      nt_status(argv, 0);
       char path[F_PATH];
       nt_path(path, f.outputs, "report.json");
       json_object *report = f_read_json(path, 1000000);
@@ -170,7 +170,7 @@ static void check_finding(void) {
     nt_json_write(subject, v);
     json_object_put(v);
     char *argv[] = {"./plan-example", "staged-check", "stage1", NULL};
-    outcome_status(argv, i ? 1 : 0);
+    nt_status(argv, i ? 1 : 0);
     v = f_read_json(report, 1000000);
     assert(!strcmp(f_string(v, "verdict"), i ? "fail" : "pass"));
     nt_equal(f_field(f_field(json_object_array_get_idx(
@@ -305,7 +305,7 @@ static void null_subjects(void) {
   char *stage2[] = {"./plan-example", "staged-check", NULL};
   char **commands[] = {stage1, stage2};
   for (size_t i = 0; i < 2; i++) {
-    outcome_status(commands[i], 1);
+    nt_status(commands[i], 1);
     nt_path(path, f.outputs, "check.json");
     json_object *report = f_read_json(path, 1000000);
     nt_equal(f_field(report, "schema_version"), "3");

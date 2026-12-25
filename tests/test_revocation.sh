@@ -10,11 +10,9 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=revocation}"
 export HYDRA_FLEET_BIN HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1
-test_count=0; pass_count=0; fail_count=0
 hydra="$root/bin/hydra"
 real_ssh="$(command -v ssh)"
 # ssh -G is answered by OpenSSH itself; any connection attempt is a failure.
@@ -152,5 +150,4 @@ out="$("$hydra" help)"
 case "$out" in *"revoke"*"discover"*|*"discover"*"revoke"*) help=yes ;; *) help=no ;; esac
 assert_equal yes "$help" "hydra help lists discover and revoke"
 
-echo "Tests: $test_count, Passed: $pass_count, Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

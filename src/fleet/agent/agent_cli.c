@@ -1,7 +1,7 @@
 #include "fleet/support/json.h"
+#include "fleet/task/task.h"
 #include "fleet/support/files.h"
 #include "fleet/agent/agent.h"
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -32,7 +32,7 @@ json_object *agent_profile_cli(int argc, char **argv) {
     }
     if (argc != 2 || (strcmp(argv[0], "contract") && strcmp(argv[0], "probe"))) goto invalid;
     profile = agent_profile(argv[1]);
-    if (!profile || agent_profile_hash(profile, digest)) goto invalid;
+    if (!profile || task_json_hash(profile, digest)) goto invalid;
     data = json_object_new_object(); f_string_add(data, "profile", argv[1]); f_string_add(data, "profile_sha256", digest);
     json_object_object_add(data, "contract", json_object_get(profile));
     if (!strcmp(argv[0], "probe")) json_object_object_add(data, "evidence", agent_probe(profile));

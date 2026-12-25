@@ -113,33 +113,7 @@ for node in produce consume; do
 {"schema_version":1,"host":"$dag_host","project":"$fixture/source","source":{"commit":"$commit"},"work":{"kind":"exec","argv":["sh","$node.sh"]},"inputs":$selected,"outputs":["result.txt"],"capabilities":["exec"],"completion":"command-exit","limits":{"transport_seconds":10,"queue_seconds":30,"startup_seconds":30,"execution_seconds":30,"cancellation_seconds":5,"log_bytes":4096,"artifact_bytes":4096}}
 JSON
 done
-cat > "$fixture/data.json" <<'JSON'
-{"schema_version":1,"inputs":{"producer-recipe":{"path":"produce.json","type":"object","max_bytes":4096},"consumer-recipe":{"path":"consume.json","type":"object","max_bytes":4096}},"steps":{"produce":{"inputs":{"recipe":{"input":"producer-recipe"}},"outputs":{"result":{"path":"result.txt","type":"file","max_bytes":4096}}},"consume":{"inputs":{"recipe":{"input":"consumer-recipe"},"previous":{"step":"produce","output":"result"}},"outputs":{"result":{"path":"result.txt","type":"file","max_bytes":4096}}}}}
-JSON
-cat > "$fixture/workflow.yml" <<'YAML'
-version: 1
-id: task-handoff
-data: data.json
-parallelism: 2
-resources:
-  disk_mb: 1
-  max_heads: 2
-steps:
-  - id: produce
-    kind: task
-    needs: []
-    retry: 0
-    idempotent: false
-    args:
-      task_input: recipe
-  - id: consume
-    kind: task
-    needs: [produce]
-    retry: 0
-    idempotent: false
-    args:
-      task_input: recipe
-YAML
+cp "$root/tests/fixtures/task-handoff/data.json" "$root/tests/fixtures/task-handoff/workflow.yml" "$fixture/"
 if [ "${HYDRA_TEST_DAG_SOURCE:-0}" = 1 ]; then printf '      source_step: produce\n' >> "$fixture/workflow.yml"; fi
 if [ "${HYDRA_TEST_DAG_PARALLELISM:-0}" = 1 ]; then
     sed 's/parallelism: 2/parallelism: 1/' "$fixture/workflow.yml" > "$fixture/serial.yml"

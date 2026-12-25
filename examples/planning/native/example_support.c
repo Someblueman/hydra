@@ -44,37 +44,39 @@ json_object *ex_input(const char *name) {
     char path[F_PATH];
     return ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", name) ? NULL : ex_json(path, F_LIMIT);
 }
-int ex_hash(const void *bytes, size_t size, char digest[65]) {
-    char *argv[] = {"shasum", "-a", "256", NULL};
-    struct f_capture cap = {0};
-    int status = -1;
-    if (f_run(argv, bytes, size, 30, &cap)) goto cleanup;
-    if (cap.status == 127) {
-        char *gnu[] = {"sha256sum", NULL};
-        f_capture_free(&cap);
-        if (f_run(gnu, bytes, size, 30, &cap)) goto cleanup;
-    }
-    if (!cap.status && cap.input_complete && cap.out && strlen(cap.out) >= 64 &&
-        strspn(cap.out, "0123456789abcdef") == 64) {
-        memcpy(digest, cap.out, 64); digest[64] = '\0'; status = 0;
-    }
-cleanup:
-    f_capture_free(&cap);
-    return status;
-}
-int ex_digest(json_object *value, bool slash_escape, char digest[65]) {
+void ex_digest(json_object *value, bool slash_escape, char digest[65]) {
     json_object *ordered = plan_canonical(value);
     const char *text = json_object_to_json_string_ext(ordered,
         JSON_C_TO_STRING_PLAIN | (slash_escape ? 0 : JSON_C_TO_STRING_NOSLASHESCAPE));
-    int status = text ? ex_hash(text, strlen(text), digest) : -1;
+    f_sha256_text(text, strlen(text), digest);
     json_object_put(ordered);
-    return status;
 }
 int ex_write(const char *name, json_object *value) {
     char path[F_PATH];
     const char *text = json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
     if (!text || ex_path(path, "HYDRA_WORKFLOW_OUTPUTS_DIR", name)) return -1;
     return f_write(path, text, strlen(text), true);
+}
+char *ex_csv_field(char **cursor, int *delimiter) {
+    char *start = *cursor, *read = start, *write = start;
+    bool quoted = *read == '"';
+    if (quoted) read++;
+    for (;;) {
+        if (quoted && *read == '"') {
+            read++;
+            if (*read == '"') { *write++ = *read++; continue; }
+            if (*read && *read != ',' && *read != '\r' && *read != '\n') return NULL;
+            break;
+        }
+        if (!*read) { if (quoted) return NULL; break; }
+        if (!quoted && (*read == ',' || *read == '\r' || *read == '\n')) break;
+        *write++ = *read++;
+    }
+    *delimiter = (unsigned char)*read;
+    if (*read == '\r' && read[1] == '\n') read++;
+    if (*read) read++;
+    *write = '\0'; *cursor = read;
+    return start;
 }
 bool ex_equal(json_object *a, json_object *b) {
     /* json_object_equal equates 1 and 1.0 on some JSON-C releases. The original
@@ -99,7 +101,7 @@ json_object *ex_strings(const char *const *values, size_t count) {
 int ex_observe(json_object *observations, const char *id, json_object *raw, bool slash_escape) {
     char hash[65];
     json_object *observation;
-    if (ex_digest(raw, slash_escape, hash)) return -1;
+    ex_digest(raw, slash_escape, hash);
     observation = json_object_new_object();
     f_string_add(observation, "id", id);
     json_object_object_add(observation, "raw", json_object_get(raw));
@@ -119,7 +121,8 @@ int ex_evidence(const char *output, const char *validator_key, const char *recip
     const char *verdict = passed ? "pass" : "fail";
     int status = 2;
     if (!validator || !recipe || ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "subject") ||
-        f_hash(path, subject_hash) || ex_digest(observations, slash_escape, raw_hash)) goto cleanup;
+        f_hash(path, subject_hash)) goto cleanup;
+    ex_digest(observations, slash_escape, raw_hash);
     cases = json_object_new_array(); records = json_object_new_array(); result = json_object_new_object();
     for (i = 0; i < count; i++)
         json_object_array_add(cases, json_object_get(f_field(json_object_array_get_idx(observations, i), "id")));

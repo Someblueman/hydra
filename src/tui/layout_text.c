@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Shared text layout for the detail-style views: labelled rows that wrap
  * under their value, names that end in an ellipsis instead of a cut word,
@@ -35,6 +31,19 @@ static size_t scalar_count(const char *text) {
     size_t n = 0U;
     for (; *text; text++) if (((unsigned char)*text & 0xC0U) != 0x80U) n++;
     return n;
+}
+
+size_t wrap_length(const char *text, int width) {
+    size_t i = 0, cut = 0, length = strlen(text);
+    int columns = 0;
+    while (i < length && columns < width) {
+        if (text[i] == ' ') cut = i;
+        i++;
+        while (i < length && ((unsigned char)text[i] & 0xc0) == 0x80) i++;
+        columns++;
+    }
+    if (i >= length) return length;
+    return cut > 0 ? cut : i;
 }
 
 /* text within width columns: whole, or its start and an ellipsis. */

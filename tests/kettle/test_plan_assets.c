@@ -2,10 +2,8 @@
 #include "hydra_fixture.h"
 #include <json-c/json.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 static struct hf_fixture f;
-#define U(marker, timeout) kt_until(&s, (marker), (timeout))
 /* The Plan page's state line: "READY · revision 1 · awaiting you". */
 #define STATE(word, n) word " \xc2\xb7 revision " #n
 /* The fixture plan's verifier becomes a proposal asset run as @input/verifier. */
@@ -29,7 +27,7 @@ static void asset_draft(const char *draft) {
 }
 int main(void) {
     struct kt_session s;
-    char directory[4096], draft[4096], policy[4096], asset[4096], path[4096], text[8192];
+    char directory[4096], draft[4096], policy[4096], asset[4096], path[4096];
     kt_init();
     hf_init(&f, "hydra-plan-assets", "repo", true, false);
     kt_format(directory, sizeof(directory), "%s/plan/assets", f.base);
@@ -45,13 +43,7 @@ int main(void) {
     hf_commit_init(&f);
     hf_open(&f, &s);
     U("No agent work in this project yet", 5);
-    kt_send(&s, ":import\r");
-    U("Draft JSON path", 3);
-    kt_send(&s, draft);
-    kt_send(&s, "\r");
-    U("Policy JSON path", 3);
-    kt_send(&s, policy);
-    kt_send(&s, "\r");
+    hf_import(&s, draft, policy);
     /* The import opens the Plan page with focus. */
     U(STATE("DRAFT", 1), 3);
     kt_send(&s, "V");
@@ -62,11 +54,9 @@ int main(void) {
     kt_send(&s, "V");
     U(STATE("READY", 2), 30);
     kt_close(&s, "q", 0, 0);
-    kt_format(text, sizeof(text),
-              "PASS plan assets: the draft's sibling assets compile into the revision and a changed asset "
-              "requires validation again (%s)",
-              f.base);
     hf_finish(&f);
-    puts(text);
+    printf("PASS plan assets: the draft's sibling assets compile into the revision and a changed asset "
+           "requires validation again (%s)\n",
+           f.base);
     return 0;
 }

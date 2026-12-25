@@ -1,35 +1,20 @@
 #!/bin/sh
 # Tests for YAML session configuration
 
-test_count=0
-pass_count=0
-fail_count=0
+# shellcheck source=./helpers.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
 
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 export HYDRA_SKIP_AI=1
 export HYDRA_NONINTERACTIVE=1
-
-assert_true() {
-    cond="$1"
-    msg="$2"
-    test_count=$((test_count + 1))
-    if eval "$cond"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $msg"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $msg"
-    fi
-}
 
 setup() {
     base_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" || exit 1
     repo_dir="$base_dir/repo"
     mkdir -p "$repo_dir"
     cd "$repo_dir" || exit 1
-    git init >/dev/null 2>&1
-    git config user.email test@example.com
-    git config user.name "Test User"
+    test_git_repo .
     echo hi > one.txt
     git add one.txt
     git commit -m init >/dev/null 2>&1
@@ -39,10 +24,6 @@ setup() {
 }
 
 teardown() {
-    # kill sessions created by this test
-    tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^yaml-' | while read -r s; do
-        tmux kill-session -t "$s" 2>/dev/null || true
-    done
     rm -rf "$base_dir"
 }
 
@@ -75,8 +56,8 @@ YAML
 "$HYDRA_BIN" spawn yaml-test >/dev/null 2>&1 || true
 
 # Check that windows were created
-assert_true "tmux list-windows -t yaml-test 2>/dev/null | grep -q 'yaml-editor'" "yaml-editor window created"
-assert_true "tmux list-windows -t yaml-test 2>/dev/null | grep -q 'yaml-server'" "yaml-server window created"
+tmux list-windows -t yaml-test 2>/dev/null | grep -q yaml-editor; assert_success $? "yaml-editor window created"
+tmux list-windows -t yaml-test 2>/dev/null | grep -q yaml-server; assert_success $? "yaml-server window created"
 
 # Determine index of yaml-editor window
 ed_idx="$(tmux list-windows -t yaml-test -F '#{window_index} #{window_name}' 2>/dev/null | awk '$2=="yaml-editor"{print $1; exit}')"
@@ -95,39 +76,28 @@ done
 
 # Check pane counts
 ed_panes="$(tmux list-panes -t "$target_ed" 2>/dev/null | wc -l | tr -d ' ')"
-assert_true "[ \"$ed_panes\" -ge 2 ]" "editor window has 2 panes"
+assert_test "editor window has 2 panes" "$ed_panes" -ge 2
 # Determine index of yaml-server window
 srv_idx="$(tmux list-windows -t yaml-test -F '#{window_index} #{window_name}' 2>/dev/null | awk '$2=="yaml-server"{print $1; exit}')"
 [ -z "$srv_idx" ] && srv_idx=1
 target_srv="yaml-test:$srv_idx"
 
 srv_panes="$(tmux list-panes -t "$target_srv" 2>/dev/null | wc -l | tr -d ' ')"
-assert_true "[ \"$srv_panes\" -ge 2 ]" "server window has >=2 panes"
+assert_test "server window has >=2 panes" "$srv_panes" -ge 2
 
 # Check window layout tag set
 val="$(tmux show-window-options -v -t "$target_ed" @hydra_layout 2>/dev/null || true)"
-assert_true "[ \"$val\" = \"even-horizontal\" ]" "per-window layout applied"
+assert_equal "even-horizontal" "$val" "per-window layout applied"
 
 # Check that YAML-defined env is present at the tmux session level
 sleep 0.2
 envval="$(tmux show-environment -t yaml-test FOO 2>/dev/null || true)"
-printf '%s' "$envval" | grep -q "FOO=bar" && pass_count=$((pass_count+1)) || fail_count=$((fail_count+1))
-test_count=$((test_count+1))
+assert_contains "$envval" "FOO=bar" "YAML env reaches the tmux session"
 
 # YAML guard: disable YAML and ensure no extra windows from config applied
 HYDRA_DISABLE_YAML=1 "$HYDRA_BIN" spawn yaml-guard >/dev/null 2>&1 || true
-assert_true "[ \"$(tmux list-windows -t yaml-guard 2>/dev/null | wc -l | tr -d ' ')\" -eq 1 ]" "YAML disabled guard results in single window"
+assert_equal 1 "$(tmux list-windows -t yaml-guard 2>/dev/null | wc -l | tr -d ' ')" "YAML disabled guard results in single window"
 
 teardown
 
-echo ""
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -gt 0 ]; then
-    exit 1
-else
-    exit 0
-fi
+test_summary

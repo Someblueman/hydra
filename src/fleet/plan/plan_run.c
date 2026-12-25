@@ -64,17 +64,6 @@ int plan_hooks(json_object *compiled, FILE *out) {
     return ferror(out) ? -1 : 0;
 }
 
-/* Whether step a needs step b, directly or through other steps. */
-static bool needs_step(json_object *steps, int a, int b, unsigned depth) {
-    json_object *needs = f_field(json_object_array_get_idx(steps, (size_t)a), "needs");
-    if (depth > PLAN_STEPS) return false;
-    for (size_t i = 0; i < json_object_array_length(needs); i++) {
-        int index = plan_index(steps, f_text(json_object_array_get_idx(needs, i)));
-        if (index == b || (index >= 0 && needs_step(steps, index, b, depth + 1))) return true;
-    }
-    return false;
-}
-
 /* A commit a succeeded step recorded in its authoritative attempt. */
 static bool recorded_commit(const char *run, const char *step, const char *name, char commit[65]) {
     char directory[F_PATH], path[F_PATH], *text = NULL;
@@ -91,11 +80,13 @@ static bool recorded_commit(const char *run, const char *step, const char *name,
 /* Every command that ran after the agent step on the same head must have
  * started and ended on that agent step's commit. */
 static bool commands_on(const char *run, json_object *steps, int agent, const char *branch, const char *commit) {
+    bool reach[PLAN_STEPS][PLAN_STEPS];
+    plan_reachability(steps, reach, NULL);
     for (size_t i = 0; i < json_object_array_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, i);
         const char *head = step_head(step), *id = f_string(step, "id");
         char before[65], after[65];
-        if (!argv_step(step) || !head || strcmp(head, branch) || !needs_step(steps, (int)i, agent, 0)) continue;
+        if (!argv_step(step) || !head || strcmp(head, branch) || !reach[i][agent]) continue;
         if (!recorded_commit(run, id, "head-commit", before)) continue;
         if (strcmp(before, commit) || !recorded_commit(run, id, "head-commit-after", after) || strcmp(after, commit)) return false;
     }
@@ -118,10 +109,6 @@ int plan_head_commit(const char *run, json_object *plan, const char *branch, cha
     return commands_on(run, steps, agent, branch, commit) ? 0 : -2;
 }
 
-static json_object *check_record(json_object *plan, const char *id) {
-    int index = plan_index(f_field(plan, "checks"), id);
-    return index < 0 ? NULL : json_object_array_get_idx(f_field(plan, "checks"), (size_t)index);
-}
 static json_object *owned_requirements(json_object *plan, const char *check) {
     json_object *requirements = f_field(plan, "requirements"), *ids = json_object_new_array();
     for (size_t i = 0; i < json_object_array_length(requirements); i++) {
@@ -131,13 +118,12 @@ static json_object *owned_requirements(json_object *plan, const char *check) {
     }
     return ids;
 }
-/* The command text for the evidence line, bounded. */
-static void command_text(json_object *step, char *out, size_t size) {
-    json_object *argv = f_field(f_field(step, "args"), "argv");
+void plan_argv_text(json_object *argv, char *out, size_t size) {
     size_t used = 0;
     out[0] = '\0';
-    for (size_t i = 0; i < json_object_array_length(argv) && used + 1 < size; i++) {
-        int n = snprintf(out + used, size - used, "%s%s", i ? " " : "", f_text(json_object_array_get_idx(argv, i)));
+    for (size_t i = 0; i < json_object_array_length(argv) && used < size; i++) {
+        const char *word = f_text(json_object_array_get_idx(argv, i));
+        int n = snprintf(out + used, size - used, "%s%s", i ? " " : "", word ? word : "?");
         if (n < 0) break;
         used += (size_t)n;
     }
@@ -165,7 +151,7 @@ static bool subject_commit(const char *attempt, const char *input, char commit[6
 static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject) {
     json_object *report = json_object_new_object();
     char command[1024], evidence[1200];
-    command_text(step, command, sizeof(command));
+    plan_argv_text(f_field(f_field(step, "args"), "argv"), command, sizeof(command));
     (void)snprintf(evidence, sizeof(evidence), "%s exited 0 on commit %s", command, commit);
     json_object_object_add(report, "schema_version", json_object_new_int(1));
     f_string_add(report, "verdict", "pass");
@@ -186,7 +172,7 @@ int plan_command_report(const char *run, const char *step, const char *attempt) 
     char path[F_PATH], input[F_PATH], commit[65], subject[65];
     const char *id = plan_command_check(plan, step), *file, *name;
     int status = -1, index = plan_index(f_field(plan, "steps"), step);
-    check = id ? check_record(plan, id) : NULL;
+    check = id ? plan_find(f_field(plan, "checks"), id) : NULL;
     name = f_string(check, "input");
     declaration = f_field(f_field(f_field(f_field(f_field(compiled, "data"), "steps"), step), "outputs"), f_string(check, "report"));
     file = f_string(declaration, "path");

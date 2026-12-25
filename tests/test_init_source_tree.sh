@@ -7,33 +7,16 @@ set -u
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 HYDRA_BIN="$root/bin/hydra"
 
 fixture="$(test_mktemp_dir)"
 trap 'tmux kill-session -t parsed-head 2>/dev/null || true; rm -rf "$fixture"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HOME="$fixture"
 export HYDRA_HOME="$fixture/home"
 export HYDRA_NONINTERACTIVE=1
 unset HYDRA_ROOT
 (umask 077; mkdir -p "$HYDRA_HOME")
-
-assert_contains() {
-    case "$1" in
-        *"$2"*) assert_success 0 "$3" ;;
-        *) assert_success 1 "$3"; echo "  Text does not contain: '$2'"; echo "  Actual: '$1'" ;;
-    esac
-}
-
-assert_not_contains() {
-    case "$1" in
-        *"$2"*) assert_success 1 "$3"; echo "  Text contains: '$2'"; echo "  Actual: '$1'" ;;
-        *) assert_success 0 "$3" ;;
-    esac
-}
 
 # Usage: assert_cond <message> <command...>
 assert_cond() {
@@ -45,9 +28,7 @@ assert_cond() {
 new_repo() {
     mkdir -p "$1"
     cd "$1" || exit 1
-    git init -q
-    git config user.name Test
-    git config user.email test@example.com
+    test_git_repo .
     printf 'base\n' > tracked.txt
     git add tracked.txt
     git commit -qm init
@@ -235,5 +216,4 @@ esac
 "$HYDRA_BIN" spawn shared-head --no-agent --dry-run >/dev/null 2>&1
 assert_success $? "the written template is trusted and inert"
 
-printf 'Tests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

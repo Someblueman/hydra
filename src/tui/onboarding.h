@@ -23,7 +23,7 @@
 
 struct onb_source_ref { char kind[32], locator[ONB_PATH], name[128], freshness[48], scope[128], client[48], labels[200]; long long observed_at, age_seconds; };
 struct onb_recorded { char fingerprint[160], source[120]; };
-struct onb_revocation { char scope[16], id[200], reason[200], user[64], host[64]; long long revoked_at; bool present; };
+struct onb_revocation { char scope[16], id[200], reason[200], user[64]; long long revoked_at; bool present; };
 /* One candidate of candidate schema 1 plus its enrollment row, if any. */
 struct onb_candidate {
     char candidate_id[80], target[256], status[32];
@@ -56,14 +56,14 @@ struct onb_host {
 };
 struct onb_intent {
     bool loaded, progress_recorded, partial;
-    char path[ONB_PATH], digest[72], progress_path[ONB_PATH]; long long reviewed_at;
+    char path[ONB_PATH], digest[72]; long long reviewed_at;
     struct onb_host hosts[ONB_HOSTS]; size_t host_count;
 };
 struct onb_envelope { bool parsed, ok; int exit_status; char command[48], code[48], message[320], recovery[480]; };
 struct onb_model {
     struct onb_envelope last;
     char export_path[ONB_PATH];
-    long long observed_at, pending, remaining, processed, revoked_count; bool complete, partial, diff_requested;
+    long long remaining, revoked_count; bool complete, partial;
     char capability[64];
     struct onb_candidate candidates[ONB_CANDIDATES]; size_t candidate_count;
     struct onb_source_report sources[ONB_SOURCES]; size_t source_count;
@@ -132,7 +132,6 @@ bool onb_apply_argv_valid(const struct onb_argv *a, const char *intent_path, con
  * only, whose --progress (qualify) lies under the onboarding directory. */
 bool onb_discover_argv_valid(const struct onb_argv *a, const char *directory);
 bool onb_hex_digest(const char *text);
-bool onb_digest_confirms(const char *typed, const char *digest);
 /* Simple validation shared with the forms; NULL or a message. */
 const char *onb_path_problem(const char *path, bool required);
 #endif

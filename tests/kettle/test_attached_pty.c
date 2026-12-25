@@ -1,9 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "hydra_fixture.h"
 #include "tui/fleet_budget.h"
-#include <errno.h>
 #include <regex.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,11 +10,6 @@
 #include <unistd.h>
 static struct hf_fixture f;
 static char evidence[4096];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define REFUSE(...) hf_run(&f, NULL, -2, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, timeout) kt_until(&s, (marker), (timeout))
 static void proof_path(char *out, size_t capacity, const char *dir, const char *name) {
     kt_format(out, capacity, "%s/%s", dir, name);
 }
@@ -35,11 +28,6 @@ static bool exists(const char *dir, const char *name) {
     char path[4096];
     proof_path(path, sizeof(path), dir, name);
     return kt_exists(path);
-}
-static void save(struct kt_session *s, const char *name, int cols, int rows) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/%s-%dx%d.html", evidence, name, cols, rows);
-    kt_save(s, path);
 }
 static void column(const char *line, int column, char *out, size_t capacity) {
     const char *p = line, *end;
@@ -95,7 +83,7 @@ static void styled_output(struct kt_session *s) {
         const struct kt_cell *cell = &s->screen.cells[i];
         if (!strcmp(cell->text, "C") && cell->fg == 0xcd3131) colored = true;
     }
-    save(s, "unicode-graphics-color", s->screen.cols, s->screen.rows);
+    kt_save_sized(s, evidence, "unicode-graphics-color");
     CHECK(colored, "ANSI red survives the tmux and native render path");
 }
 
@@ -298,7 +286,7 @@ int main(void) {
         CHECK(!s.screen.overflow, "two-agent resize");
         CHECK(!exists(one, "multi-proof") && !exists(two, "multi-proof"),
               "resize preserved drafts");
-        save(&s, "two-agents", sizes[i][0], sizes[i][1]);
+        kt_save_sized(&s, evidence, "two-agents");
     }
     CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two agents remain attached");
     S("\r");
@@ -362,7 +350,7 @@ int main(void) {
     CHECK(!exists(one, "zoom-proof"), "zoom retains draft");
     S("\r");
     proof(&s, one, "zoom-proof", "zoom-draft");
-    save(&s, "attached", 140, 40);
+    kt_save_sized(&s, evidence, "attached");
     for (i = 0; i < 3; i++) {
         int term_rows = 0, term_cols = 0;
         char dimensions[256];
@@ -381,7 +369,7 @@ int main(void) {
             CHECK(!kt_contains(&s, "Heads \xe2\x94\x80") && kt_contains(&s, "typing to "),
                   "compact conversation view");
         }
-        save(&s, "attached", sizes[i][0], sizes[i][1]);
+        kt_save_sized(&s, evidence, "attached");
     }
     kt_format(path, sizeof(path), "=%s", session);
     RUN("tmux", "detach-client", "-s", path);

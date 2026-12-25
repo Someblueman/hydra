@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static void send_child(struct demo *d, const void *bytes, size_t length) {
+void demo_send(struct demo *d, const void *bytes, size_t length) {
     if (!kt_pty_enqueue(&d->child, bytes, length))
         snprintf(d->notice, sizeof(d->notice), "Input not delivered: %s", d->child.finished ? "child exited" : "input queue full");
 }
@@ -16,7 +16,7 @@ static bool shell_mouse(struct demo *d, const struct kt_event *e) {
     if (e->button == 32 && d->model->mouse_mode == 1000) return true;
     d->workspace.focus = 3;
     length = snprintf(bytes, sizeof(bytes), "\033[<%u;%d;%d%c", e->button, e->x - r.x, e->y - r.y - 1, e->release ? 'm' : 'M');
-    if (length > 0 && (size_t)length < sizeof(bytes)) send_child(d, bytes, (size_t)length);
+    if (length > 0 && (size_t)length < sizeof(bytes)) demo_send(d, bytes, (size_t)length);
     return true;
 }
 
@@ -40,11 +40,6 @@ bool demo_handle(struct demo *d, const struct kt_event *e) {
         }
         return true;
     }
-    if (d->model && w->focus == 3 && e->type != KT_KEY) {
-        if (e->type == KT_PASTE || (d->model->bracketed_paste && (e->type == KT_PASTE_BEGIN || e->type == KT_PASTE_END)))
-            send_child(d, e->bytes, e->length);
-        return true;
-    }
     if (e->type != KT_KEY) return true;
     if (d->prefix) {
         d->prefix = false;
@@ -52,7 +47,7 @@ bool demo_handle(struct demo *d, const struct kt_event *e) {
         if (kt_event_is(e, KT_KEY_TAB, 0)) kt_workspace_focus_next(w, 1);
         else if (kt_event_is(e, '[', 0)) d->scrolling = true;
         else if (kt_event_is(e, ']', 0)) { d->scrolling = false; w->panes[3].scroll = 0; }
-        else if (kt_event_is(e, 'b', KT_MOD_CTRL) && d->model && w->focus == 3) send_child(d, e->bytes, e->length);
+        else if (kt_event_is(e, 'b', KT_MOD_CTRL) && d->model && w->focus == 3) demo_send(d, e->bytes, e->length);
         return true;
     }
     if (kt_event_is(e, 'b', KT_MOD_CTRL)) { d->prefix = true; return true; }
@@ -65,7 +60,7 @@ bool demo_handle(struct demo *d, const struct kt_event *e) {
             if (e->key == KT_KEY_LEFT) arrow = "\033OD";
         }
         w->panes[3].scroll = 0;
-        send_child(d, arrow ? arrow : e->bytes, arrow ? 3 : e->length);
+        demo_send(d, arrow ? arrow : e->bytes, arrow ? 3 : e->length);
         return true;
     }
     if (w->focus == 1) {

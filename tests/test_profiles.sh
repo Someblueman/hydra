@@ -1,9 +1,6 @@
 #!/bin/sh
 # Agent profile and safe task-injection tests.
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 HYDRA_HOME="$test_root/home"
 HYDRA_LIB_DIR="$(cd "$(dirname "$0")/../lib" && pwd)"
@@ -12,14 +9,10 @@ mkdir -p "$HYDRA_HOME"
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/profiles.sh"
+for library in locks identity state_v2 profiles; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 
 cleanup() {
     rm -rf "$test_root"
@@ -71,11 +64,7 @@ assert_success $? "generated task launch command executes"
 assert_equal 1 "$(sed -n '1p' "$fake_output")" "task is delivered as one argument"
 actual_payload="$(sed '1d' "$fake_output")"
 assert_equal "$task_payload" "$actual_payload" "task bytes survive shell-safe injection"
-if [ ! -e "$test_root/should-not-exist" ]; then
-    assert_success 0 "task content cannot inject a shell command"
-else
-    assert_success 1 "task content cannot inject a shell command"
-fi
+assert_test "task content cannot inject a shell command" ! -e "$test_root/should-not-exist"
 
 planned_task_file="$test_root/planned task"
 planned_launch="$(profile_launch_command fixture "$planned_task_file" "")"
@@ -132,9 +121,4 @@ case "$provider_id" in
     *) assert_success 1 "provider session ID is UUID-shaped" ;;
 esac
 
-echo "=============================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

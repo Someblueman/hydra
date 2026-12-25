@@ -87,10 +87,7 @@ static struct recorded_summary recorded_summary(const struct hs_model *model,
     return summary;
 }
 static const char *recorded_state(const struct recorded_summary *summary) {
-    if (summary->overflow) return "unknown";
-    if (!summary->eligible) return "unavailable";
-    if (!summary->known) return "unknown";
-    return summary->known == summary->eligible ? "known" : "partial";
+    return summary->overflow ? "unknown" : hs_coverage(summary->eligible, summary->known);
 }
 static void write_recorded_metric(FILE *out, const struct hs_model *model,
                                   const struct hs_filter *filter, int metric) {
@@ -122,15 +119,9 @@ static unsigned export_version(unsigned feed) {
     return feed >= 6 ? 4U : feed >= 5 ? 3U : feed >= 3 ? 2U : 1U;
 }
 
-static const char *sum_state(size_t eligible, size_t known) {
-    if (!eligible) return "unavailable";
-    if (!known) return "unknown";
-    return known == eligible ? "known" : "partial";
-}
-
 /* A sum over the sessions that reported it; never a number when none did. */
 static void write_session_sum(FILE *out, const char *name, size_t eligible, size_t known, uint64_t sum) {
-    fprintf(out, ",\"%s\":{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu,\"sum\":", name, sum_state(eligible, known), eligible, known);
+    fprintf(out, ",\"%s\":{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu,\"sum\":", name, hs_coverage(eligible, known), eligible, known);
     if (known) fprintf(out, "%llu}", (unsigned long long)sum);
     else fputs("null}", out);
 }
@@ -150,7 +141,7 @@ static void write_sessions(FILE *out, const struct hs_model *m, const struct hs_
     hs_session_summarize(m, filter, &s);
     observed = s.active_sum + s.quiet_sum;
     fprintf(out, ",\"sessions\":{\"scope\":\"head_sessions\",\"count\":%zu,\"open\":%zu,\"undated\":%zu", s.sessions, s.open, s.undated);
-    fprintf(out, ",\"length_seconds\":{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu", sum_state(s.sessions, s.length_known), s.sessions, s.length_known);
+    fprintf(out, ",\"length_seconds\":{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu", hs_coverage(s.sessions, s.length_known), s.sessions, s.length_known);
     if (s.length_known) fprintf(out, ",\"sum\":%llu,\"mean\":%llu,\"max\":%llu}", (unsigned long long)s.length_sum,
                                 (unsigned long long)(s.length_sum / s.length_known), (unsigned long long)s.length_max);
     else fputs(",\"sum\":null,\"mean\":null,\"max\":null}", out);
@@ -222,7 +213,6 @@ static void write_metric_delta(FILE *out, const struct hs_metric_summary *left,
 
 bool hs_write_metrics_json(FILE *out, const struct hs_model *m,
                            const struct hs_filter *filter) {
-    if (!out || !m || !filter) return false;
     return write_one(out, m, filter);
 }
 
@@ -231,7 +221,6 @@ bool hs_write_metrics_compare_json(FILE *out, const struct hs_model *left,
                                    const struct hs_filter *filter) {
     enum hs_metric metric;
     struct hs_summary lc, rc;
-    if (!out || !left || !right || !filter) return false;
     hs_summarize(left, filter, &lc); hs_summarize(right, filter, &rc);
     fprintf(out, "{\"schema_version\":%u,\"availability\":\"known\",\"left\":",
             export_version(left->schema_version > right->schema_version ? left->schema_version : right->schema_version));
@@ -288,7 +277,6 @@ static void write_text_cohort(FILE *out, const char *label, const struct hs_mode
 bool hs_write_metrics_compare_text(FILE *out, const struct hs_model *left,
                                    const struct hs_model *right,
                                    const struct hs_filter *filter) {
-    if (!out || !left || !right || !filter) return false;
     fputs("Saved workflow statistics comparison; delta is right minus left. No ranking or causal claim.\n", out);
     write_text_cohort(out, "left", left, filter); write_text_cohort(out, "right", right, filter);
     for (enum hs_metric metric = HS_QUEUE; metric < HS_METRICS; metric++) {

@@ -252,8 +252,8 @@ static const char *check_report(json_object **observation) {
     if (error)
         goto cleanup;
     CHECK(ex_equal(f_field(report, "limits"), limits), "measurement limitations");
-    CHECK(!ex_hash(raw, raw_size, raw_hash) &&
-              !ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "manifest") &&
+    f_sha256_text(raw, raw_size, raw_hash);
+    CHECK(!ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "manifest") &&
               !f_hash(path, manifest_hash),
           "measurement hashes");
     *observation = json_object_new_object();

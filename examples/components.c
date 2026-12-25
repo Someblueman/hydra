@@ -88,7 +88,6 @@ struct model {
     uint64_t job;
     size_t log_count;
     char toast[128];
-    int columns, rows_on_screen;
 };
 
 /* ---- the application's own keys ----------------------------------------- */
@@ -304,8 +303,6 @@ static struct layout layout_of(int columns, int rows) {
 static void place_all(struct model *m, int columns, int rows) {
     struct layout l = layout_of(columns, rows);
     struct kt_rect whole = kt_rect_inset(l.body, 1, 0, 0, 0);
-    m->columns = columns;
-    m->rows_on_screen = rows;
     kt_tabs_place(&m->tabs, l.tabs);
     kt_list_place(&m->list, l.left);
     kt_viewport_place(&m->detail, l.right);

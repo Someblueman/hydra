@@ -9,30 +9,6 @@
  * check and workflow-data records. It proves only that an obligation can reach
  * its declared evidence path. It does not inspect the truth of a criterion. */
 
-static json_object *record(json_object *array, const char *id) {
-    size_t i;
-    if (!id || !json_object_is_type(array, json_type_array)) return NULL;
-    for (i = 0; i < json_object_array_length(array); i++) {
-        json_object *row = json_object_array_get_idx(array, i);
-        if (f_string(row, "id") && !strcmp(f_string(row, "id"), id)) return row;
-    }
-    return NULL;
-}
-
-static json_object *step_output(json_object *plan, const char *step, const char *output) {
-    json_object *steps = f_field(f_field(plan, "data"), "steps");
-    return f_field(f_field(f_field(steps, step), "outputs"), output);
-}
-
-static int obligation_index(json_object *obligations, const char *id) {
-    size_t i;
-    if (!id || !json_object_is_type(obligations, json_type_array)) return -1;
-    for (i = 0; i < json_object_array_length(obligations); i++)
-        if (f_string(json_object_array_get_idx(obligations, i), "id") &&
-            !strcmp(f_string(json_object_array_get_idx(obligations, i), "id"), id)) return (int)i;
-    return -1;
-}
-
 static bool strings(json_object *array, size_t minimum, size_t maximum) {
     size_t i, j;
     if (!plan_list(array, minimum, maximum)) return false;
@@ -67,15 +43,13 @@ static bool same_text(const char *value, const char *declared) {
 
 static bool subject(json_object *plan, json_object *value, json_object *requirement,
                     json_object *deliverable) {
-    const char *const keys[] = {"deliverable", "step", "output", NULL};
     const char *delivery_id = f_string(value, "deliverable");
     const char *step = f_string(value, "step");
     const char *output = f_string(value, "output");
-    (void)plan;
-    if (!task_keys(value, keys) || !plan_id(delivery_id) || !plan_id(step) || !plan_id(output) ||
+    if (!plan_id(delivery_id) || !plan_id(step) || !plan_id(output) ||
         !deliverable || !same_text(delivery_id, f_string(requirement, "deliverable")) ||
         !same_text(step, f_string(deliverable, "step")) || !same_text(output, f_string(deliverable, "output"))) return false;
-    return step_output(plan, step, output) != NULL;
+    return plan_output(plan, step, output) != NULL;
 }
 
 static bool evidence_fields(json_object *value) {
@@ -120,7 +94,7 @@ static void mismatch(json_object *errors, const char *path, const char *id,
 static bool check_subject(json_object *plan, json_object *obligation, json_object *requirement,
                           json_object *check, json_object *errors, size_t index) {
     char path[128];
-    json_object *deliverable = record(f_field(plan, "deliverables"), f_string(requirement, "deliverable"));
+    json_object *deliverable = plan_find(f_field(plan, "deliverables"), f_string(requirement, "deliverable"));
     json_object *evaluation = f_field(obligation, "evaluation");
     json_object *subject_value = f_field(obligation, "subject");
     const char *id = f_string(obligation, "id");
@@ -128,7 +102,6 @@ static bool check_subject(json_object *plan, json_object *obligation, json_objec
     const char *check_id = f_string(evaluation, "check");
     const char *check_method = f_string(check, "method");
     const char *check_delivery = f_string(check, "deliverable");
-    (void)index;
     if (!subject(plan, subject_value, requirement, deliverable)) {
         snprintf(path, sizeof(path), "obligations[%zu].subject", index);
         mismatch(errors, path, id, "obligation subject is not the exact declared deliverable", f_string(requirement, "deliverable"), f_string(subject_value, "deliverable"));
@@ -147,9 +120,9 @@ static bool check_subject(json_object *plan, json_object *obligation, json_objec
     return true;
 }
 
-static bool obligation_shape_valid(json_object *obligation, json_object *envelope,
-                                   const char *const subject_keys[],
-                                   const char *const evaluation_keys[]) {
+static bool obligation_shape_valid(json_object *obligation, json_object *envelope) {
+    const char *const subject_keys[] = {"deliverable", "step", "output", NULL};
+    const char *const evaluation_keys[] = {"method", "check", NULL};
     json_object *subject_value = f_field(obligation, "subject");
     json_object *evaluation = f_field(obligation, "evaluation");
     if (!task_keys(subject_value, subject_keys)) return false;
@@ -166,9 +139,7 @@ static bool obligation_shape_valid(json_object *obligation, json_object *envelop
 
 static bool obligation_contract_valid(json_object *plan, json_object *obligation,
                                       json_object *envelope, json_object *errors,
-                                      const char *path, const char *id,
-                                      const char *const subject_keys[],
-                                      const char *const evaluation_keys[]) {
+                                      const char *path, const char *id) {
     bool valid = true;
     if (!intent_reference(plan, f_string(obligation, "intent_ref"))) {
         plan_obligation_error(errors, path, "invalid_intent_reference", "intent_ref must be objective or a declared context:<path>", id, f_string(obligation, "intent_ref"));
@@ -182,7 +153,7 @@ static bool obligation_contract_valid(json_object *plan, json_object *obligation
         plan_obligation_error(errors, path, "missing_required_evidence", "required_evidence must include subject_sha256, verdict and evidence report fields", id, "subject_sha256 + verdict + evidence");
         valid = false;
     }
-    if (!plan_text(f_field(obligation, "criterion")) || !obligation_shape_valid(obligation, envelope, subject_keys, evaluation_keys)) valid = false;
+    if (!plan_text(f_field(obligation, "criterion")) || !obligation_shape_valid(obligation, envelope)) valid = false;
     if (!valid)
         plan_obligation_error(errors, path, "invalid_obligation", "intent, exact subject, criterion, evaluation, evidence, environment, completion rule, limitations and optional domain are required", id, "all required fields must be explicit; unsupported completion rules are not inferred");
     return valid;
@@ -190,30 +161,29 @@ static bool obligation_contract_valid(json_object *plan, json_object *obligation
 
 static int validate_obligation_record(json_object *plan, json_object *obligations,
                                       json_object *requirements, json_object *envelope,
-                                      json_object *errors, bool *owned, size_t index,
-                                      const char *const obligation_keys[],
-                                      const char *const subject_keys[],
-                                      const char *const evaluation_keys[]) {
+                                      json_object *errors, bool *owned, size_t index) {
+    const char *const keys[] = {"id", "requirement", "intent_ref", "subject", "criterion",
+                                "evaluation", "required_evidence", "environment",
+                                "completion_rule", "limitations", "domain", NULL};
     json_object *obligation = json_object_array_get_idx(obligations, index);
     json_object *requirement, *check, *evaluation;
     const char *id = f_string(obligation, "id");
     const char *requirement_id = f_string(obligation, "requirement");
     char path[128]; int status = 0;
     snprintf(path, sizeof(path), "obligations[%zu]", index);
-    if (!task_keys(obligation, obligation_keys) || !plan_id(id) || obligation_index(obligations, id) != (int)index) {
+    if (!task_keys(obligation, keys) || !plan_id(id) || plan_index(obligations, id) != (int)index) {
         plan_obligation_error(errors, path, "invalid_obligation", "obligation has unknown fields, an invalid ID or a duplicate ID", id, "obligation IDs must be unique and bounded");
         return -1;
     }
-    requirement = record(requirements, requirement_id);
+    requirement = plan_find(requirements, requirement_id);
     if (!requirement) {
         plan_obligation_error(errors, path, "orphan_obligation", "obligation names no requirement", id, requirement_id ? requirement_id : "<missing requirement>");
         return -1;
     }
-    if (!owned) return -1;
     owned[(size_t)plan_index(requirements, requirement_id)] = true;
     evaluation = f_field(obligation, "evaluation");
-    check = record(f_field(plan, "checks"), f_string(evaluation, "check"));
-    if (!obligation_contract_valid(plan, obligation, envelope, errors, path, id, subject_keys, evaluation_keys)) return -1;
+    check = plan_find(f_field(plan, "checks"), f_string(evaluation, "check"));
+    if (!obligation_contract_valid(plan, obligation, envelope, errors, path, id)) return -1;
     if (!check_subject(plan, obligation, requirement, check, errors, index)) status = -1;
     if (!check) {
         snprintf(path, sizeof(path), "obligations[%zu].evaluation.check", index);
@@ -225,7 +195,6 @@ static int validate_obligation_record(json_object *plan, json_object *obligation
 
 static int validate_obligation_coverage(json_object *requirements, bool *owned, json_object *errors) {
     size_t i; int status = 0;
-    if (!owned) return -1;
     for (i = 0; i < json_object_array_length(requirements); i++) if (!owned[i]) {
         char path[128]; snprintf(path, sizeof(path), "requirements[%zu].obligations", i);
         plan_error(errors, path, "missing_obligation", "every requirement in an explicit obligation plan needs at least one distinct obligation");
@@ -235,58 +204,34 @@ static int validate_obligation_coverage(json_object *requirements, bool *owned, 
 }
 
 int plan_obligations_validate(json_object *plan, json_object *errors) {
-    const char *const keys[] = {"id", "requirement", "intent_ref", "subject", "criterion",
-                                "evaluation", "required_evidence", "environment",
-                                "completion_rule", "limitations", "domain", NULL};
-    const char *const subject_keys[] = {"deliverable", "step", "output", NULL};
-    const char *const evaluation_keys[] = {"method", "check", NULL};
     json_object *obligations = f_field(plan, "obligations"), *requirements = f_field(plan, "requirements");
     json_object *envelope = f_field(plan, "envelope");
-    size_t i; bool *owned = NULL; int status = 0;
+    size_t i; bool owned[PLAN_REQUIREMENTS] = {false}; int status = 0;
     if (!obligations) return 0; /* schema 1/2 legacy input: projection is derived only */
     if (!plan_list(obligations, 1, PLAN_OBLIGATIONS)) {
         plan_error(errors, "obligations", "invalid_collection", "explicit obligations must contain 1 to 256 records");
         return -1;
     }
-    owned = calloc(json_object_array_length(requirements), sizeof(*owned));
-    if (!owned && json_object_array_length(requirements)) {
-        plan_error(errors, "obligations", "allocation_failed", "obligation coverage could not be allocated");
-        return -1;
-    }
     for (i = 0; i < json_object_array_length(obligations); i++)
-        status |= validate_obligation_record(plan, obligations, requirements, envelope, errors, owned, i, keys, subject_keys, evaluation_keys);
+        status |= validate_obligation_record(plan, obligations, requirements, envelope, errors, owned, i);
     status |= validate_obligation_coverage(requirements, owned, errors);
-    free(owned);
     return status;
-}
-
-static bool consumes_subject(json_object *plan, json_object *check, json_object *subject_value) {
-    json_object *data = f_field(f_field(plan, "data"), "steps");
-    json_object *inputs = f_field(f_field(data, f_string(check, "step")), "inputs");
-    const char *step = f_string(subject_value, "step"), *output = f_string(subject_value, "output");
-    json_object_object_foreach(inputs, name, value) {
-        (void)name;
-        if (f_string(value, "step") && f_string(value, "output") && !strcmp(f_string(value, "step"), step) && !strcmp(f_string(value, "output"), output)) return true;
-    }
-    return false;
 }
 
 static bool obligation_path_valid(json_object *plan, json_object *obligation, json_object *steps,
                                   bool reach[PLAN_STEPS][PLAN_STEPS]) {
     json_object *evaluation = f_field(obligation, "evaluation");
-    json_object *check = record(f_field(plan, "checks"), f_string(evaluation, "check"));
-    json_object *subject_value = f_field(obligation, "subject");
+    json_object *check = plan_find(f_field(plan, "checks"), f_string(evaluation, "check"));
     int check_index = plan_index(steps, f_string(check, "step"));
-    int subject_index = plan_index(steps, f_string(subject_value, "step"));
-    if (!check || check_index < 0 || subject_index < 0) return false;
-    if (check_index == subject_index || !consumes_subject(plan, check, subject_value)) return false;
+    int subject_index = plan_index(steps, f_string(f_field(obligation, "subject"), "step"));
+    if (check_index < 0 || subject_index < 0 || check_index == subject_index) return false;
     return reach[check_index][subject_index];
 }
 
 static void report_obligation_path_error(json_object *plan, json_object *obligation,
                                          json_object *errors, size_t index) {
     json_object *evaluation = f_field(obligation, "evaluation");
-    json_object *check = record(f_field(plan, "checks"), f_string(evaluation, "check"));
+    json_object *check = plan_find(f_field(plan, "checks"), f_string(evaluation, "check"));
     json_object *subject_value = f_field(obligation, "subject");
     const char *check_step = f_string(check, "step");
     const char *subject_step = f_string(subject_value, "step");
@@ -296,16 +241,13 @@ static void report_obligation_path_error(json_object *plan, json_object *obligat
     plan_obligation_error(errors, path, "impossible_evaluation", "required evidence cannot evaluate the exact candidate on a reachable path", f_string(obligation, "id"), counterexample);
 }
 
-static int validate_obligation_paths(json_object *plan, json_object *obligations,
+static void validate_obligation_paths(json_object *plan, json_object *obligations,
                                      json_object *steps, bool reach[PLAN_STEPS][PLAN_STEPS],
                                      json_object *errors) {
-    size_t i; int status = 0;
+    size_t i;
     for (i = 0; i < json_object_array_length(obligations); i++)
-        if (!obligation_path_valid(plan, json_object_array_get_idx(obligations, i), steps, reach)) {
+        if (!obligation_path_valid(plan, json_object_array_get_idx(obligations, i), steps, reach))
             report_obligation_path_error(plan, json_object_array_get_idx(obligations, i), errors, i);
-            status = -1;
-        }
-    return status;
 }
 
 /* Evidence labels that name another obligation are explicit joins. They must
@@ -316,7 +258,7 @@ static void evidence_join_edges(json_object *obligations,
     for (i = 0; i < json_object_array_length(obligations); i++) {
         json_object *evidence = f_field(json_object_array_get_idx(obligations, i), "required_evidence");
         for (j = 0; j < json_object_array_length(evidence); j++) {
-            int target = obligation_index(obligations, f_text(json_object_array_get_idx(evidence, j)));
+            int target = plan_index(obligations, f_text(json_object_array_get_idx(evidence, j)));
             if (target >= 0) evidence_reach[i][(size_t)target] = true;
         }
     }
@@ -331,27 +273,24 @@ static void evidence_join_closure(json_object *obligations,
                 evidence_reach[i][j] = evidence_reach[i][j] || (evidence_reach[i][k] && evidence_reach[k][j]);
 }
 
-static int report_evidence_cycles(json_object *obligations,
+static void report_evidence_cycles(json_object *obligations,
                                   bool evidence_reach[PLAN_OBLIGATIONS][PLAN_OBLIGATIONS],
                                   json_object *errors) {
-    size_t i; int status = 0;
+    size_t i;
     for (i = 0; i < json_object_array_length(obligations); i++) if (evidence_reach[i][i]) {
         const char *id = f_string(json_object_array_get_idx(obligations, i), "id");
         plan_obligation_error(errors, "obligations.required_evidence", "circular_evidence", "required evidence joins form a cycle", id, id);
-        status = -1;
     }
-    return status;
 }
 
-int plan_obligations_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors) {
+void plan_obligations_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors) {
     json_object *obligations = f_field(plan, "obligations");
     bool evidence_reach[PLAN_OBLIGATIONS][PLAN_OBLIGATIONS] = {{false}};
-    if (!obligations || json_object_array_length(errors)) return 0;
+    if (!obligations || json_object_array_length(errors)) return;
     validate_obligation_paths(plan, obligations, f_field(plan, "steps"), reach, errors);
     evidence_join_edges(obligations, evidence_reach);
     evidence_join_closure(obligations, evidence_reach);
     report_evidence_cycles(obligations, evidence_reach, errors);
-    return json_object_array_length(errors) ? -1 : 0;
 }
 
 static void copy_or_null(json_object *out, const char *key, json_object *value) {
@@ -363,8 +302,8 @@ static const char *safe_text(const char *value) { return value ? value : "unknow
 
 static json_object *derived(json_object *plan, json_object *requirement) {
     json_object *out = json_object_new_object();
-    json_object *deliverable = record(f_field(plan, "deliverables"), f_string(requirement, "deliverable"));
-    json_object *check = record(f_field(plan, "checks"), f_string(requirement, "check"));
+    json_object *deliverable = plan_find(f_field(plan, "deliverables"), f_string(requirement, "deliverable"));
+    json_object *check = plan_find(f_field(plan, "checks"), f_string(requirement, "check"));
     json_object *subject = json_object_new_object(), *evaluation = json_object_new_object(), *environment_value = json_object_new_object();
     char id[128];
     snprintf(id, sizeof(id), "legacy_%s", safe_text(f_string(requirement, "id")));
@@ -426,7 +365,7 @@ json_object *plan_obligations_reviews(json_object *plan) {
     for (i = 0; i < json_object_array_length(obligations); i++) {
         json_object *obligation = json_object_array_get_idx(obligations, i), *evaluation = f_field(obligation, "evaluation");
         const char *domain = f_string(obligation, "domain"), *definition = NULL;
-        json_object *check = record(f_field(plan, "checks"), f_string(evaluation, "check"));
+        json_object *check = plan_find(f_field(plan, "checks"), f_string(evaluation, "check"));
         json_object *review;
         if (check) definition = f_string(check, "definition");
         if ((domain && strcmp(domain, "feature")) || contains_word(f_string(plan, "objective"), "performance") || contains_word(f_string(plan, "objective"), "latency") || contains_word(f_string(plan, "objective"), "throughput")) {

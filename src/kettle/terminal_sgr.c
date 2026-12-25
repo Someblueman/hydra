@@ -29,8 +29,8 @@ void kt_term_sgr(struct kt_terminal_model *t) {
             } else if (i + 4 < t->parameter_count && t->parameters[i+1] == 2 &&
                        t->parameters[i+2] < 256 && t->parameters[i+3] < 256 && t->parameters[i+4] < 256) {
                 color = KT_RGB(t->parameters[i+2], t->parameters[i+3], t->parameters[i+4]); i += 4;
-            } else { if (t->unsupported != UINT64_MAX) t->unsupported++; return; }
+            } else { t->unsupported++; return; }
             if (p == 38) t->pen.foreground = color; else t->pen.background = color;
-        } else if (t->unsupported != UINT64_MAX) t->unsupported++;
+        } else t->unsupported++;
     }
 }

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Details of remote work: a head on another host, or a receiver-owned task.
  * Every value names its observation and age; nothing here is a liveness

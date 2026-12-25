@@ -7,7 +7,6 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 e2e="$root/e2e"
 cleanup() {
     if [ -x "$e2e/bin/tmux" ]; then
@@ -19,8 +18,7 @@ cleanup() {
     rm -rf "$root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+test_exit_on_signals
 mkdir "$root/repo"
 cd "$root/repo" || exit 1
 git init -q && git config user.name Test && git config user.email test@example.invalid
@@ -260,7 +258,5 @@ grep -q '"type":"step.check_unbound"' "$runs/$moved_run/events.jsonl"
 assert_success $? 'the run records that the check was not bound to its commit'
 if [ ! -e "$runs/$moved_run/steps/check/attempt-1/outputs/report.json" ]; then check=0; else check=1; fi
 assert_success "$check" 'no report stands for the unbound check'
-for e2e_head in greet-work moved-work; do PATH="$e2e/bin:$PATH" "$HYDRA_BIN" kill "$e2e_head" --force >/dev/null 2>&1; done
 cd "$root" || exit 1
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

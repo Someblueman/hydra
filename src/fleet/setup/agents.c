@@ -17,17 +17,10 @@ static const struct { const char *profile, *executable; } known_agents[] = {
 #define INSTALL_EFFECT "runs on the remote as your user over ssh -t; no sudo; Hydra adds no symlinks and no PATH changes"
 
 /* ---- Small shared helpers ---- */
-static void print_safe(const char *text) {
-    for (; text && *text; text++) fputc((unsigned char)*text < 0x20 || *text == 0x7f ? '?' : *text, stderr);
-}
 static bool array(json_object *value) { return json_object_is_type(value, json_type_array); }
-static bool env_set(const char *name) { const char *value = getenv(name); return value && *value; }
-bool setup_agent_tty(void) {
-    return isatty(STDIN_FILENO) && isatty(STDERR_FILENO) && !env_set("CI") && !env_set("HYDRA_NONINTERACTIVE");
-}
 bool setup_agent_confirm(const char *question) {
     char line[32]; size_t n;
-    print_safe(question); fputs(" [y/N] ", stderr); fflush(stderr);
+    setup_print_safe(question); fputs(" [y/N] ", stderr); fflush(stderr);
     if (!fgets(line, sizeof(line), stdin)) return false;
     n = strcspn(line, "\r\n"); line[n] = '\0';
     return !strcmp(line, "y") || !strcmp(line, "Y") || !strcmp(line, "yes");
@@ -37,24 +30,6 @@ static const char *known_executable(const char *agent) {
     for (i = 0; known_agents[i].profile; i++) if (!strcmp(agent, known_agents[i].profile)) return known_agents[i].executable;
     return NULL;
 }
-static bool listed(json_object *list, const char *value) {
-    size_t i;
-    for (i = 0; array(list) && i < json_object_array_length(list); i++) {
-        const char *item = f_text(json_object_array_get_idx(list, i));
-        if (item && !strcmp(item, value)) return true;
-    }
-    return false;
-}
-/* Records status and detail, returning a separate copy as envelope data. */
-static json_object *finished(struct setup_ctx *ctx, const char *step, const char *status, json_object *detail) {
-    json_object *copy = NULL;
-    if (json_object_deep_copy(detail, &copy, NULL)) copy = NULL;
-    if (!copy || setup_state_step(ctx, step, status, detail)) {
-        json_object_put(copy);
-        return setup_error(ctx, "state_unavailable", "cannot record setup progress", NULL, NULL);
-    }
-    return f_success(ctx->command, copy);
-}
 /* Records a failed/blocked/outcome_unknown step, then returns the error. */
 static json_object *stopped(struct setup_ctx *ctx, const char *step, const char *status, const char *summary,
                             const char *code, const char *message, const char *recovery, json_object *data) {
@@ -63,30 +38,11 @@ static json_object *stopped(struct setup_ctx *ctx, const char *step, const char 
     (void)setup_state_step(ctx, step, status, detail);
     return setup_error(ctx, code, message, recovery, data);
 }
-static json_object *argv_json(const struct setup_ctx *ctx, const char *const *words) {
-    json_object *argv = json_object_new_array();
-    json_object_array_add(argv, json_object_new_string("hydra"));
-    json_object_array_add(argv, json_object_new_string("remote"));
-    for (; *words; words++) json_object_array_add(argv, json_object_new_string(*words));
-    if (ctx->json) json_object_array_add(argv, json_object_new_string("--json"));
-    return argv;
-}
 
 /* ---- Inventory ---- */
 static const char *candidate_path(json_object *item) {
-    const char *path = json_object_is_type(item, json_type_string) ? f_text(item) : f_string(item, "path");
+    const char *path = f_string(item, "path");
     return path && path[0] == '/' && strlen(path) < F_PATH ? path : NULL;
-}
-static bool directory_on_path(const char *path_env, const char *file) {
-    size_t length = (size_t)(strrchr(file, '/') - file);
-    const char *cursor = path_env;
-    while (cursor && *cursor) {
-        const char *end = strchr(cursor, ':');
-        size_t n = end ? (size_t)(end - cursor) : strlen(cursor);
-        if (n == length && !strncmp(cursor, file, n)) return true;
-        cursor = end ? end + 1 : NULL;
-    }
-    return false;
 }
 static void snapshot_candidate(json_object *candidates, const char *path, bool on_path) {
     json_object *candidate = json_object_new_object();
@@ -103,13 +59,13 @@ static const char *snapshot_status(const char *hit, size_t off_path) {
 /* One inventory row from the preflight's raw candidates (pre-2.9 receivers). */
 static json_object *snapshot_row(json_object *snapshot, const char *profile, const char *executable) {
     json_object *row = json_object_new_object(), *candidates = json_object_new_array(), *list = f_field(snapshot, "agents");
-    const char *path_env = f_string(snapshot, "path"), *hit = NULL; size_t i, off_path = 0;
+    const char *hit = NULL; size_t i, off_path = 0;
     for (i = 0; array(list) && i < json_object_array_length(list); i++) {
-        json_object *item = json_object_array_get_idx(list, i), *flag = f_field(item, "on_path");
+        json_object *item = json_object_array_get_idx(list, i);
         const char *path = candidate_path(item);
         bool on_path;
         if (!path || strcmp(strrchr(path, '/') + 1, executable)) continue;
-        on_path = json_object_is_type(flag, json_type_boolean) ? json_object_get_boolean(flag) : path_env && directory_on_path(path_env, path);
+        on_path = json_object_get_boolean(f_field(item, "on_path"));
         if (on_path && !hit) hit = path;
         else off_path++;
         snapshot_candidate(candidates, path, on_path);
@@ -165,13 +121,13 @@ static void print_row(const struct setup_ctx *ctx, json_object *row) {
     const char *profile = f_string(row, "profile"), *status = f_string(row, "status"), *where = agent_inventory_location(row);
     char name[24], state[24];
     fprintf(stderr, "  %-10s %-15s ", safe_copy(name, sizeof(name), profile), safe_copy(state, sizeof(state), status));
-    if (where) print_safe(where);
+    if (where) setup_print_safe(where);
     else if (profile && status && !strcmp(status, "missing") && has_recipe(ctx, profile)) fputs("(installer available)", stderr);
     fputc('\n', stderr);
 }
 static void print_inventory(const struct setup_ctx *ctx, json_object *inventory) {
     json_object *agents = f_field(inventory, "agents"); size_t i;
-    fputs("Agents on ", stderr); print_safe(ctx->name); fputs(" (", stderr); print_safe(f_string(inventory, "source")); fputs("):\n", stderr);
+    fputs("Agents on ", stderr); setup_print_safe(ctx->name); fputs(" (", stderr); setup_print_safe(f_string(inventory, "source")); fputs("):\n", stderr);
     for (i = 0; array(agents) && i < json_object_array_length(agents); i++) print_row(ctx, json_object_array_get_idx(agents, i));
 }
 static bool selectable(const struct setup_ctx *ctx, json_object *inventory, const char *agent) {
@@ -185,8 +141,8 @@ static void choose(struct setup_ctx *ctx, json_object *inventory, json_object *s
     fputs("Agents to install or sign in (names separated by spaces; Enter for none): ", stderr); fflush(stderr);
     if (!fgets(line, sizeof(line), stdin)) return;
     for (word = strtok_r(line, " ,\t\r\n", &save); word; word = strtok_r(NULL, " ,\t\r\n", &save)) {
-        if (!selectable(ctx, inventory, word)) { fputs("  ignored ", stderr); print_safe(word); fputs(": not installed and no installer recipe\n", stderr); continue; }
-        if (!listed(selected, word)) json_object_array_add(selected, json_object_new_string(word));
+        if (!selectable(ctx, inventory, word)) { fputs("  ignored ", stderr); setup_print_safe(word); fputs(": not installed and no installer recipe\n", stderr); continue; }
+        if (!f_json_listed(selected, word)) json_object_array_add(selected, json_object_new_string(word));
     }
 }
 static const char *summary_of(json_object *inventory, json_object *selected, char *out, size_t size) {
@@ -215,7 +171,7 @@ int setup_agent_select(struct setup_ctx *ctx, const char *agent) {
     if (!copy) copy = json_object_new_object();
     selected = f_field(copy, "selected");
     if (!array(selected)) { selected = json_object_new_array(); json_object_object_add(copy, "selected", selected); }
-    if (listed(selected, agent)) { json_object_put(copy); return 0; }
+    if (f_json_listed(selected, agent)) { json_object_put(copy); return 0; }
     json_object_array_add(selected, json_object_new_string(agent));
     return agents_store(ctx, copy);
 }
@@ -245,8 +201,8 @@ static json_object *choices(const struct setup_ctx *ctx, json_object *inventory)
         if (!has_recipe(ctx, agent)) continue;
         choice = json_object_new_object();
         f_string_add(choice, "agent", agent); f_string_add(choice, "status", status);
-        json_object_object_add(choice, "install_argv", status && !strcmp(status, "missing") ? argv_json(ctx, install) : NULL);
-        json_object_object_add(choice, "sign_in_argv", argv_json(ctx, sign_in));
+        json_object_object_add(choice, "install_argv", status && !strcmp(status, "missing") ? setup_argv(ctx, install, NULL, NULL) : NULL);
+        json_object_object_add(choice, "sign_in_argv", setup_argv(ctx, sign_in, NULL, NULL));
         json_object_array_add(list, choice);
     }
     return list;
@@ -280,19 +236,14 @@ static json_object *record_location(struct setup_ctx *ctx, const char *record) {
     return result;
 }
 json_object *setup_step_agents(struct setup_ctx *ctx, const char *record) {
-    json_object *error = NULL, *inventory, *detail, *copy = NULL;
+    json_object *error = NULL, *inventory, *result;
     if (record && (error = record_location(ctx, record))) return error;
     if (!(inventory = inventory_of(ctx, false, &error))) return error;
     if (!ctx->json) print_inventory(ctx, inventory);
-    detail = agents_detail(ctx, inventory);
-    if (json_object_deep_copy(detail, &copy, NULL)) copy = NULL;
-    if (!copy || setup_state_step(ctx, "agents", "done", detail)) {
-        json_object_put(copy); json_object_put(inventory);
-        return setup_error(ctx, "state_unavailable", "cannot record setup progress", NULL, NULL);
-    }
-    json_object_object_add(copy, "choices", choices(ctx, inventory));
+    result = setup_finished(ctx, "agents", "done", agents_detail(ctx, inventory));
+    if (json_object_get_boolean(f_field(result, "ok"))) json_object_object_add(f_field(result, "data"), "choices", choices(ctx, inventory));
     json_object_put(inventory);
-    return f_success(ctx->command, copy);
+    return result;
 }
 
 /* ---- Installers ---- */
@@ -319,7 +270,7 @@ static json_object *missing_tools(struct setup_ctx *ctx, json_object *recipe) {
     }
     free(quoted); missing = json_object_new_array();
     for (line = strtok_r(cap.out, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
-        if (listed(tools, line)) json_object_array_add(missing, json_object_new_string(line));
+        if (f_json_listed(tools, line)) json_object_array_add(missing, json_object_new_string(line));
     f_capture_free(&cap);
     return missing;
 }
@@ -364,7 +315,7 @@ static bool offer_record(struct setup_ctx *ctx, const char *executable, const ch
     snprintf(record, sizeof(record), "%s=%s", executable, path);
     error = record_location(ctx, record);
     if (!error) return true;
-    fputs("  not recorded: ", stderr); print_safe(f_string(f_field(error, "error"), "message")); fputc('\n', stderr);
+    fputs("  not recorded: ", stderr); setup_print_safe(f_string(f_field(error, "error"), "message")); fputc('\n', stderr);
     json_object_put(error);
     return false;
 }
@@ -373,7 +324,7 @@ static json_object *record_next(const struct setup_ctx *ctx, const char *executa
     json_object *next = json_object_new_object();
     snprintf(record, sizeof(record), "%s=%s", executable, path);
     f_string_add(next, "step", "agents");
-    json_object_object_add(next, "argv", argv_json(ctx, words));
+    json_object_object_add(next, "argv", setup_argv(ctx, words, NULL, NULL));
     json_object_object_add(next, "approval_sha256", NULL);
     return next;
 }
@@ -401,7 +352,7 @@ static bool record_planned(struct setup_ctx *ctx, json_object *recipe, const cha
     if (!in_planned_dir(ctx, recipe, path)) return false;
     snprintf(record, sizeof(record), "%s=%s", executable, path);
     if ((error = record_location(ctx, record))) { json_object_put(error); return false; }
-    if (ctx->interactive) { fputs("Recorded ", stderr); print_safe(executable); fputs(" at ", stderr); print_safe(path); fputs(", where the approved installer puts it.\n", stderr); }
+    if (ctx->interactive) { fputs("Recorded ", stderr); setup_print_safe(executable); fputs(" at ", stderr); setup_print_safe(path); fputs(", where the approved installer puts it.\n", stderr); }
     return true;
 }
 static json_object *installed(struct setup_ctx *ctx, const char *step, json_object *recipe, json_object *inventory, const char *path) {
@@ -415,7 +366,7 @@ static json_object *installed(struct setup_ctx *ctx, const char *step, json_obje
     f_string_add(detail, "executable", executable); f_string_add(detail, "path", path);
     json_object_object_add(detail, "installed_by_hydra", json_object_new_boolean(true));
     json_object_object_add(detail, "recorded", json_object_new_boolean(recorded || (status && !strcmp(status, "recorded"))));
-    result = finished(ctx, step, "done", detail);
+    result = setup_finished(ctx, step, "done", detail);
     agents_refresh(ctx, recorded ? NULL : inventory);
     if (off_path && !recorded && json_object_get_boolean(f_field(result, "ok")))
         json_object_object_add(f_field(result, "data"), "next", record_next(ctx, executable, path));
@@ -496,7 +447,7 @@ static json_object *already_present(struct setup_ctx *ctx, const char *step, jso
     snprintf(summary, sizeof(summary), "already present (%s)%s%s", f_string(row, "status"), path ? " at " : "", path ? path : "");
     f_string_add(detail, "summary", summary); f_string_add(detail, "path", path);
     json_object_object_add(detail, "installed_by_hydra", json_object_new_boolean(false));
-    return finished(ctx, step, "skipped", detail);
+    return setup_finished(ctx, step, "skipped", detail);
 }
 static json_object *install(struct setup_ctx *ctx, const char *step, json_object *recipe, const char *approve) {
     const char *status = setup_state_status(ctx, step), *row_status;

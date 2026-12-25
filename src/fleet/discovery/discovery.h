@@ -49,6 +49,8 @@ void hd_id(char id[520], const char *target);
  * ansible-inventory:FILE, dns-sd[:DOMAIN]. Acquire returns one report per
  * selector (NULL for an invalid selector); import adds the importable records
  * as candidates and marks matched --select names; public strips records. */
+/* The first record whose member equals value; every record has that member. */
+json_object *hd_find(json_object *records, const char *member, const char *value);
 json_object *hd_candidate_add(json_object *rows, const char *target);
 void hd_source_add(json_object *row, const char *kind, const char *locator, const char *name, int64_t observed, json_object *labels);
 bool hd_source_valid(const char *selector);
@@ -63,7 +65,7 @@ int hd_cache_write(json_object *report);
  * credentials_omitted; parsers take borrowed text and return a caller-owned
  * report. */
 json_object *hd_scan_ssh_config(const char *path);
-json_object *hd_parse_ssh_hosts(const char *text, const char *path, json_object *report, unsigned depth);
+json_object *hd_parse_ssh_hosts(const char *text, json_object *report, unsigned depth);
 json_object *hd_scan_ansible(const char *path);
 json_object *hd_parse_ansible(const char *text);
 json_object *hd_scan_dnssd(const char *domain, unsigned seconds);

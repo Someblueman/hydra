@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "setup_flow.h"
 /* The setup flow's modals over Hosts: the add-host form, the host key (a
@@ -63,20 +59,6 @@ static void value_text(const struct setup_row *row, char *out, size_t size) {
  * themselves, so the dialog's own wrapping leaves them as they are. */
 struct body { char *text; size_t size; int width, label; };
 
-/* Bytes of text that fit in width columns, preferring to break at a space. */
-static size_t fit(const char *text, int width) {
-    size_t i = 0, cut = 0, length = strlen(text);
-    int columns = 0;
-    while (i < length && columns < width) {
-        if (text[i] == ' ') cut = i;
-        i++;
-        while (i < length && ((unsigned char)text[i] & 0xc0) == 0x80) i++;
-        columns++;
-    }
-    if (i >= length) return length;
-    return cut > 0 ? cut : i;
-}
-
 static void body_text(struct body *b, const char *text) { text_append(b->text, b->size, "%s\n", text); }
 
 static void body_pair(struct body *b, const char *label, const char *value) {
@@ -85,7 +67,7 @@ static void body_pair(struct body *b, const char *label, const char *value) {
     bool first = true;
     if (width < 8) width = 8;
     do {
-        size_t take = fit(rest, width);
+        size_t take = wrap_length(rest, width);
         text_append(b->text, b->size, "%-*s%.*s\n", b->label, first ? label : "", (int)take, rest);
         first = false;
         rest += take;

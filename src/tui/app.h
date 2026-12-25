@@ -8,8 +8,6 @@
 #include <termios.h>
 #include <sys/types.h>
 #include <time.h>
-struct kt_program;
-struct kt_cmds;
 struct app;
 /* A helper that waits inside a key handler (a prompt, a confirmation, a
  * captured action) while the loop keeps running around it (loop.c). tick runs
@@ -24,22 +22,6 @@ struct modal {
 #define FAILED_ACTIONS 8
 /* The tag of the toasts' timers. */
 #define TOAST_TAG 0x746f617374ULL
-struct native_workspace;
-struct statistics_view;
-struct native_terminals;
-struct native_observations;
-struct native_plan;
-struct native_evidence;
-struct native_links;
-struct native_attention;
-struct native_review;
-struct native_inbox;
-struct native_setup;
-struct native_hosts;
-struct native_snapshot;
-struct native_activity;
-struct native_onboarding;
-struct transcript;
 
 /* When a host last answered, so rows retained after it stops answering can
  * say how old they are. */
@@ -102,7 +84,6 @@ struct app {
     int hit_rows[MAX_HEADS], hit_cols, hit_height, hit_view;
     int hit_left[MAX_HEADS], hit_right[MAX_HEADS], hit_bottom[MAX_HEADS];
     size_t hit_items[MAX_HEADS], hit_count;
-    bool hit_tabs;
     int rows, cols, line, limit;
     bool no_color, preview, help, running, fleet, diagnostics;
     bool ascii, snapshot_stale;
@@ -128,9 +109,6 @@ struct app {
      * stalled escape sequence is being dropped. clock_drawn: the frame shows
      * an age or elapsed time, so it is redrawn every second. */
     bool started, modal_dirty, sequence_tail, clock_drawn, clock_armed;
-    double queue_history[120];
-    bool history_valid[120];
-    size_t history_count;
     time_t snapshot_at;
     struct workflow_model *workflows;
     size_t workflow_run, workflow_node;
@@ -139,7 +117,6 @@ struct app {
     int graph_x, graph_y;
     bool workflow_stale, graph_follow;
     time_t workflow_at;
-    char workflow_error[TEXT];
     char marked[MAX_HEADS][TEXT];
     size_t marked_count;
     char current_session[TEXT];
@@ -175,7 +152,7 @@ struct app {
     struct kt_canvas *target;
     struct kt_cell *frame_cells;
     size_t frame_capacity;
-    int frame_theme, tone, previous_view;
+    int frame_theme, tone;
     int content_x, content_width;
     int tab_left[12], tab_right[12], tab_view[12];
     size_t tab_count;
@@ -185,7 +162,6 @@ struct app {
     size_t result_scroll;
     /* Rows of the help text scrolled off its top (render.c). */
     int help_scroll;
-    bool help_more;
     bool result_open;
 };
 #endif

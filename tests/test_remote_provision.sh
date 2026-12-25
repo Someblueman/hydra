@@ -12,8 +12,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-fleet or make test-one T=remote_provision}"
 [ -x "$fleet" ] || { echo 'Build the fleet helper before this test' >&2; exit 1; }
 # Helpers that go into packages: sanitizer builds exceed the package size
@@ -25,8 +24,6 @@ unset CI HYDRA_NONINTERACTIVE HYDRA_ROOT HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASS
 local_os="$(uname -s)" local_arch="$(uname -m)"
 platform="$(printf '%s' "$local_os" | tr '[:upper:]' '[:lower:]')"
 case "$local_arch" in arm64|aarch64) platform="$platform-aarch64" other="linux-x86_64" ;; *) platform="$platform-x86_64" other="linux-aarch64" ;; esac
-[ "$platform" != linux-x86_64 ] || other=linux-aarch64
-[ "$platform" != linux-aarch64 ] || other=linux-x86_64
 asset="hydra-fleet-$version-$platform"
 
 # The fake remote is this host with its own HOME and none of the local
@@ -80,20 +77,11 @@ PROVISION_SSH_LOG="$fixture/ssh.log" PROVISION_DROP="$fixture/drop" PROVISION_SE
 HYDRA_FLEET_BIN="$fleet" HYDRA_FLEET_ASSET_BASE="file://$fixture/assets" HYDRA_FLEET_ASSETS_FILE="$fixture/assets.tsv"
 export PATH PROVISION_REAL_SSH PROVISION_SSH_LOG PROVISION_DROP PROVISION_SERVE_FAIL HYDRA_FLEET_BIN HYDRA_FLEET_ASSET_BASE HYDRA_FLEET_ASSETS_FILE
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
-# run EXPECTED_STATUS OUTPUT_FILE ARGS...: hydra remote ARGS through bin/hydra.
-run() {
-    expected=$1 out=$2; shift 2
-    code=0
-    "$root/bin/hydra" remote "$@" > "$out" 2> "$out.err" < /dev/null || code=$?
-    [ "$code" -eq "$expected" ] || { cat "$out" "$out.err" >&2; fail "remote $* exited $code, expected $expected"; }
-}
-has() { grep -q -- "$2" "$1" || { cat "$1" >&2; fail "$1 lacks $2"; }; }
-lacks() { if grep -q -- "$2" "$1"; then cat "$1" >&2; fail "$1 unexpectedly has $2"; fi; }
-exact_mode() { [ -n "$(find "$1" -prune -perm "$2")" ]; }
+export remote_command="$root/bin/hydra"
+# shellcheck source=/dev/null
+. "$root/tests/remote_helpers.sh"
 plan_hash() { sed -n 's/.*"plan_sha256":"\([0-9a-f]*\)".*/\1/p' "$1"; }
 installs() { grep -c "install '" "$PROVISION_SSH_LOG" || true; }
-state() { printf '%s/fleet/setup/%s.json' "$HYDRA_HOME" "$1"; }
 private_dirs() {
     for dir in "$HYDRA_HOME" "$HYDRA_HOME/fleet" "$HYDRA_HOME/fleet/setup"; do
         [ -d "$dir" ] || mkdir -m 700 "$dir"
@@ -256,18 +244,16 @@ cases() {
     # The real preflight snapshot feeds provisioning (a macOS remote passes
     # preflight because this host's helper has its platform). The remote PATH
     # excludes any Hydra installed on this host so a fresh pin is planned.
-    if [ "$local_os" = Linux ] || [ "$local_os" = Darwin ]; then
-        PROVISION_REMOTE_PATH=/usr/bin:/bin; export PROVISION_REMOTE_PATH
-        private_dirs
-        mkdir -p "$fixture/remote-$mask-f"
-        printf '{"schema_version":1,"kind":"remote-setup","name":"p10","destination":"p10-host","ssh_config":"","steps":{"host_key":{"status":"done"}},"remote":{"target":"p10-host","ssh_config":"","hydra":"hydra","home":"","principal":"","project":"","accepted_host_key":"SHA256:fixture","multiplex":false}}' > "$(state p10)"
-        chmod 600 "$(state p10)"
-        PROVISION_REMOTE_HOME="$fixture/remote-$mask-f"; export PROVISION_REMOTE_HOME
-        run 0 "$out" preflight p10 --json
-        run 3 "$out" provision p10 --json; hash="$(plan_hash "$out")"
-        has "$out" "\"platform\":\"$platform\""
-        run 0 "$out" provision p10 --approve "$hash" --json; has "$out" '"id":"provision","status":"done"'
-    fi
+    PROVISION_REMOTE_PATH=/usr/bin:/bin; export PROVISION_REMOTE_PATH
+    private_dirs
+    mkdir -p "$fixture/remote-$mask-f"
+    printf '{"schema_version":1,"kind":"remote-setup","name":"p10","destination":"p10-host","ssh_config":"","steps":{"host_key":{"status":"done"}},"remote":{"target":"p10-host","ssh_config":"","hydra":"hydra","home":"","principal":"","project":"","accepted_host_key":"SHA256:fixture","multiplex":false}}' > "$(state p10)"
+    chmod 600 "$(state p10)"
+    PROVISION_REMOTE_HOME="$fixture/remote-$mask-f"; export PROVISION_REMOTE_HOME
+    run 0 "$out" preflight p10 --json
+    run 3 "$out" provision p10 --json; hash="$(plan_hash "$out")"
+    has "$out" "\"platform\":\"$platform\""
+    run 0 "$out" provision p10 --approve "$hash" --json; has "$out" '"id":"provision","status":"done"'
 }
 
 # seed_finished NAME REMOTE_HOME OLD_VERSION: a setup that finished under an

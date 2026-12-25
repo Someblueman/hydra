@@ -3,7 +3,6 @@
 #include "fleet/support/files.h"
 #include "fleet/task/task.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>

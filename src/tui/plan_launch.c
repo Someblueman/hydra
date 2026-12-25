@@ -1,13 +1,9 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Detached launch transport; all admission and execution remain in the CLI. */
 /* An agent proposal binds its launch to the exact planning head instance, so
  * run notices reach the conversation that proposed the plan and no other. */
 static void launch_planning(struct app *app, struct native_plan *p) {
-    const struct head *h=native_plan_head(app,p->proposal_head);
+    const struct head *h=head_for_branch(app,p->proposal_head);
     p->planning_head[0]=p->planning_instance[0]='\0';
     if (!h || !h->head_id[0] || !h->instance[0] || !strcmp(h->instance,"-")) return;
     copy_text(p->planning_head,sizeof(p->planning_head),h->head_id);
@@ -93,7 +89,7 @@ static bool launch_status(struct app *app, struct native_plan *p, FILE *input) {
         !fgets(line,sizeof(line),input) || !strchr(line,'\n') || !launch_failure(input,p)) return false;
     line[strcspn(line,"\n")]='\0';
     if (split_fields(line,fields,6)!=5 || strcmp(fields[0],"L") || strcmp(fields[1],p->launched_digest) ||
-        (strcmp(fields[3],"-") && (strlen(fields[3])>=65 || !workflow_id(fields[3])))) return false;
+        (strcmp(fields[3],"-") && (strlen(fields[3])>=65 || !hs_id(fields[3])))) return false;
     launch_record(app,p,fields);
     return true;
 }
@@ -113,16 +109,13 @@ static void launch_observe(struct app *app, struct native_plan *p) {
 
 void native_plan_launch_tick(struct app *app, bool watch) {
     struct native_plan *p=app->plan;
+    size_t run;
     if (!p) return;
     owner_reap(p);
     launch_observe(app,p);
     /* The workflow snapshot can arrive after the immutable finished receipt. */
-    if (p->follow_launched_run && app->workflows) {
-        size_t i;
-        for (i=0;i<app->workflows->run_count;i++)
-            if (!strcmp(app->workflows->runs[i].id,p->launched_run)) {
-                app->workflow_run=i; app->workflow_node=0; p->follow_launched_run=false; break;
-            }
+    if (p->follow_launched_run && (run=run_index(app,p->launched_run))!=SIZE_MAX) {
+        app->workflow_run=run; app->workflow_node=0; p->follow_launched_run=false;
     }
     native_plan_notices_tick(app);
     if (watch && !p->launch_job.pid && p->launched_digest[0] && strcmp(p->launch_state,"finished") && strcmp(p->launch_state,"failed")) {

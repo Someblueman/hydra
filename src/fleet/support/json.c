@@ -1,13 +1,9 @@
 #include "fleet/support/json.h"
 #include "fleet/fleet.h"
 #include <ctype.h>
-#include <errno.h>
-#include <fcntl.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 static bool finite_json(json_object *value) {
     size_t i;
@@ -41,6 +37,10 @@ static size_t utf8_scalar(const unsigned char *text, size_t available, unsigned 
         value = (value << 6) | (text[i] & 0x3Fu);
     }
     *scalar = value; return length;
+}
+size_t f_utf8_sequence(const unsigned char *text, size_t available) {
+    unsigned long scalar;
+    return text[0] < 0x80 ? 1 : utf8_scalar(text, available, &scalar);
 }
 static size_t put_escape(char *out, unsigned long scalar) {
     if (scalar < 0x10000) return (size_t)sprintf(out, "\\u%04lx", scalar);
@@ -134,6 +134,43 @@ const char *f_string(json_object *obj, const char *key) {
 }
 void f_string_add(json_object *obj, const char *key, const char *value) {
     json_object_object_add(obj, key, json_object_new_string(value ? value : ""));
+}
+void f_int_add(json_object *obj, const char *key, int64_t value) {
+    json_object_object_add(obj, key, json_object_new_int64(value));
+}
+void f_nullable_add(json_object *obj, const char *key, const char *value) {
+    if (value) f_string_add(obj, key, value);
+    else json_object_object_add(obj, key, json_object_new_null());
+}
+void f_nullable_int_add(json_object *obj, const char *key, int64_t value) {
+    if (value >= 0) f_int_add(obj, key, value);
+    else json_object_object_add(obj, key, json_object_new_null());
+}
+void f_copy_field(json_object *to, const char *key, json_object *from, const char *other) {
+    json_object *field = f_field(from, other);
+    json_object_object_add(to, key, field ? json_object_get(field) : json_object_new_null());
+}
+bool f_equal(json_object *a, const char *key, json_object *b, const char *other) {
+    const char *left = f_string(a, key), *right = f_string(b, other);
+    return left && right && !strcmp(left, right);
+}
+int f_string_order(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
+bool f_listed(const char *const names[], const char *value) {
+    for (size_t i = 0; value && names[i]; i++) if (!strcmp(value, names[i])) return true;
+    return false;
+}
+bool f_json_listed(json_object *array, const char *value) {
+    if (!value || !json_object_is_type(array, json_type_array)) return false;
+    for (size_t i = 0; i < json_object_array_length(array); i++) {
+        const char *item = f_text(json_object_array_get_idx(array, i));
+        if (item && !strcmp(item, value)) return true;
+    }
+    return false;
+}
+bool f_safe_text(const char *text, size_t limit) {
+    if (!text || strlen(text) >= limit) return false;
+    for (; *text; text++) if ((unsigned char)*text < 32 || *text == 127) return false;
+    return true;
 }
 json_object *f_success(const char *command, json_object *data) {
     json_object *obj = json_object_new_object();

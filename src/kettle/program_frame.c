@@ -229,8 +229,7 @@ static void frame_begin(struct kt_program *p, struct kt_frame *frame) {
     kt_clear(&p->canvas, KT_BASE);
     frame->canvas = p->canvas;
     frame->paint = p->paint;
-    frame->mouse = p->options.mouse >= KT_MOUSE_OFF && p->options.mouse <= KT_MOUSE_ALL
-                       ? p->options.mouse : KT_MOUSE_OFF;
+    kt_frame_mouse(frame, p->options.mouse);
 }
 
 bool kt_frame_render(struct kt_program *p) {

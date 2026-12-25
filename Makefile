@@ -59,10 +59,8 @@ endif
 PREFIX ?= /usr/local
 DESTDIR ?=
 
-# Default target
 all: lint
 
-# Lint all shell scripts for POSIX compliance
 lint:
 	@sh scripts/lint-shell.sh
 	@sh scripts/lint-extra.sh
@@ -163,21 +161,7 @@ $(BUILD_DIR)/kettle-workspace: examples/workspace.c examples/workspace_view.c ex
 -include $(KETTLE_LINKED_BINS:%=%.d) $(BUILD_DIR)/test-kettle-workspace.d
 
 test-kettle: $(KETTLE_TEST_BINS)
-	$(BUILD_DIR)/test-kettle
-	$(BUILD_DIR)/test-kettle-present
-	$(BUILD_DIR)/test-kettle-style
-	$(BUILD_DIR)/test-kettle-draw
-	$(BUILD_DIR)/test-kettle-workspace
-	$(BUILD_DIR)/test-kettle-unicode
-	$(BUILD_DIR)/test-kettle-terminal
-	$(BUILD_DIR)/test-kettle-input
-	$(BUILD_DIR)/test-kettle-keymap
-	$(BUILD_DIR)/test-kettle-program
-	$(BUILD_DIR)/test-kettle-counter
-	$(BUILD_DIR)/test-kettle-themes
-	$(BUILD_DIR)/test-kettle-components
-	$(BUILD_DIR)/test-kettle-widgets
-	$(BUILD_DIR)/test-kettle-components-example
+	@for test in $^; do echo "$$test"; "$$test" || exit 1; done
 
 test-program-pty pty-case-program-pty: $(BUILD_DIR)/kettle-program-fixture $(BUILD_DIR)/kettle-components
 test-program-pty: pty-case-program-pty
@@ -266,10 +250,6 @@ $(BUILD_DIR)/test-tui-input: tests/c/test_tui_input.c tests/c/tui_no_snapshot.c 
 $(BUILD_DIR)/test-tui-actions: tests/c/test_tui_actions.c src/tui/actions.c src/tui/action_capture.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/actions.o $(BUILD_DIR)/tui/action_capture.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
 
-.PHONY: test-tui-actions
-test-tui-actions: $(BUILD_DIR)/test-tui-actions
-	$(BUILD_DIR)/test-tui-actions
-
 # These two link only the named app objects, already compiled for hydra-tui.
 TUI_PLANNING_OBJECTS = $(addprefix $(BUILD_DIR)/tui/,task_name.o plan_diagnostics.o plan_summary.o plan_draft.o setup_json.o)
 $(BUILD_DIR)/test-tui-planning: tests/c/test_tui_planning.c $(TUI_PLANNING_OBJECTS)
@@ -280,17 +260,10 @@ $(BUILD_DIR)/test-tui-transcript: tests/c/test_tui_transcript.c $(BUILD_DIR)/tui
 
 -include $(BUILD_DIR)/test-tui-planning.d $(BUILD_DIR)/test-tui-transcript.d
 
-$(BUILD_DIR)/test-tui-setup: tests/c/test_tui_setup.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
-
-$(BUILD_DIR)/test-tui-keymap: tests/c/test_tui_keymap.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
-
-$(BUILD_DIR)/test-tui-setup-upgrade: tests/c/test_tui_setup_upgrade.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
-
-$(BUILD_DIR)/test-tui-onboarding: tests/c/test_tui_onboarding.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
+TUI_APP_TESTS = setup keymap setup-upgrade onboarding
+$(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui_$(subst -,_,$(n)).c))
+$(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
+	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
 TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap actions planning transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
@@ -299,9 +272,9 @@ test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-actions
 	$(BUILD_DIR)/test-tui-planning
 	$(BUILD_DIR)/test-tui-transcript
-	$(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup "$(abspath $(BUILD_DIR))/setup-screens"
+	$(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup
 	$(BUILD_DIR)/test-tui-setup-upgrade tests/fixtures/tui/setup
-	$(BUILD_DIR)/test-tui-onboarding tests/fixtures/tui/onboarding "$(abspath $(BUILD_DIR))/onboarding-screens"
+	$(BUILD_DIR)/test-tui-onboarding tests/fixtures/tui/onboarding
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui.sh
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui_i4.sh
 
@@ -310,7 +283,7 @@ test-tui: build-tui $(TUI_TEST_BINS)
 # case and the log of one that fails; every log stays in $(BUILD_DIR)/test-logs.
 TUI_PTY_PARTS = review screens failures endings workspace
 # Naming a group of cases (HYDRA_TEST_ONLY=layout and the like) runs that alone.
-ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_REVIEW_ONLY)$(HYDRA_TEST_REMOTE_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
+ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
 TUI_PTY_PARTS = selected
 endif
 REFRESH_COST_CASES = activity rationing workflow-reads slow-read cost
@@ -416,7 +389,6 @@ package-core: build-core
 package-tui: build-tui
 	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/package-native.sh tui
 
-# Clean temporary files
 clean:
 	@echo "Cleaning temporary files..."
 	@find . -name "*~" -o -name "*.swp" -o -name ".*.swp" | xargs rm -f
@@ -432,7 +404,6 @@ clean:
 install:
 	PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)" sh ./install.sh
 
-# Remove files installed to $(PREFIX)
 uninstall:
 	PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)" sh ./uninstall.sh
 
@@ -447,17 +418,11 @@ test-native-install: build-core build-tui
 smoke-onboarding:
 	@sh tests/test_onboarding.sh
 
-# Set up development environment
 dev-setup:
 	@echo "Setting up development environment..."
-	@if [ -f scripts/install-hooks.sh ]; then \
-		sh scripts/install-hooks.sh; \
-	else \
-		echo "Warning: scripts/install-hooks.sh not found"; \
-	fi
+	@sh scripts/install-hooks.sh
 	@echo "Development environment setup complete"
 
-# Display help
 help:
 	@echo "Hydra Makefile targets (outputs go to BUILD_DIR, default ./build):"
 	@echo "  make lint      - Run ShellCheck and dash syntax validation, ruff (Python) and actionlint (workflows)"
@@ -494,7 +459,6 @@ help:
 	@echo "  make package-core - Create a checksummed platform-qualified core artifact"
 	@echo "  make package-tui - Create a checksummed platform-qualified native TUI artifact"
 	@echo "  make build-fleet-static [ARCH=x86_64|aarch64] - Reproducible static Linux fleet helper (Docker)"
-	@echo "  make check-fleet-assets - Validate the pinned release/fleet-assets.tsv digests table"
 	@echo "  make smoke-onboarding - Throwaway-repo no-agent first-head smoke"
 	@echo "  make visual-review [VISUAL_REVIEW_FULL=1] [VISUAL_BASELINE=dir] - Capture, render and lint the native TUI screens into one contact sheet (focused: Work, Inbox, Hosts in dark and light; FULL adds every flow and no-colour)"
 	@echo "  make test-visual-lint - Run the bounded layout lint over the visual-review captures"
@@ -507,7 +471,7 @@ FLEET_SOURCES = $(filter src/fleet/%.c,$(NATIVE_SOURCES))
 FLEET_JSON_CFLAGS = $(shell pkg-config --cflags json-c)
 FLEET_JSON_LIB = $(shell pkg-config --variable=libdir json-c)/libjson-c.a
 
-.PHONY: build-fleet test-fleet test-workflow-contracts build-fleet-static check-fleet-assets
+.PHONY: build-fleet test-fleet test-workflow-contracts build-fleet-static
 build-fleet: $(BUILD_DIR)/hydra-fleet
 # Link flags for the helper only (the static release build passes -static).
 FLEET_LDFLAGS ?=
@@ -519,9 +483,6 @@ build-fleet-static:
 	sh scripts/build-fleet-static.sh "$(ARCH)" "$(abspath $(BUILD_DIR))/static"
 
 # Pinned release digests: header, row syntax, names and duplicates.
-check-fleet-assets:
-	@sh scripts/check-fleet-assets.sh release/fleet-assets.tsv
-
 .PHONY: build-test-fixture
 build-test-fixture: $(BUILD_DIR)/native-tests/fixture-json
 FIXTURE_JSON_SOURCES = $(filter-out tests/fixture/lock.c,$(wildcard tests/fixture/*.c))
@@ -554,8 +515,8 @@ $(BUILD_DIR)/hydra-fleet: $(BUILD_DIR)/fleet/main.o $(BUILD_DIR)/libhydra-fleet.
 build-plan-precompile: $(BUILD_DIR)/plan-precompile
 
 # Shared native precompiler for the finite planning examples; not installed.
-PLAN_PRECOMPILE_SOURCES = examples/planning/native/precompile.c examples/planning/native/lower.c examples/planning/native/staged.c
-$(BUILD_DIR)/plan-precompile: $(PLAN_PRECOMPILE_SOURCES) examples/planning/native/precompile.h $(BUILD_DIR)/libhydra-fleet.a
+PLAN_PRECOMPILE_SOURCES = examples/planning/native/precompile.c examples/planning/native/lower.c examples/planning/native/staged.c examples/planning/native/example_support.c
+$(BUILD_DIR)/plan-precompile: $(PLAN_PRECOMPILE_SOURCES) examples/planning/native/precompile.h examples/planning/native/example.h $(BUILD_DIR)/libhydra-fleet.a
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(PLAN_PRECOMPILE_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
 
 .PHONY: build-plan-example
@@ -564,21 +525,7 @@ PLAN_EXAMPLE_SOURCES = $(wildcard examples/planning/native/example*.c)
 $(BUILD_DIR)/plan-example: $(PLAN_EXAMPLE_SOURCES) $(wildcard examples/planning/native/example*.h) $(BUILD_DIR)/libhydra-fleet.a
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(PLAN_EXAMPLE_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
 
-$(BUILD_DIR)/test-fleet: tests/c/test_fleet.c
-$(BUILD_DIR)/test-task-package: tests/c/test_task_package.c
-$(BUILD_DIR)/test-task-result: tests/c/test_task_result.c
-$(BUILD_DIR)/test-workflow-data: tests/c/test_workflow_data.c
-$(BUILD_DIR)/test-agent-profile: tests/c/test_agent_profile.c
-$(BUILD_DIR)/test-agent-auth: tests/c/test_agent_auth.c
-$(BUILD_DIR)/test-plan: tests/c/test_plan.c
-$(BUILD_DIR)/test-plan-expansion: tests/c/test_plan_expansion.c tests/c/test_plan_expansion_cases.inc
-$(BUILD_DIR)/test-workflow-schedule: tests/c/test_workflow_schedule.c
-$(BUILD_DIR)/test-workflow-drive: tests/c/test_workflow_drive.c
-$(BUILD_DIR)/test-remote-setup: tests/c/test_remote_setup.c
-$(BUILD_DIR)/test-agent-recipes: tests/c/test_agent_recipes.c
-$(BUILD_DIR)/test-fleet-assets: tests/c/test_fleet_assets.c
-$(BUILD_DIR)/test-placement: tests/c/test_placement.c
-
+$(foreach t,$(FLEET_TEST_BINS),$(eval $(t): tests/c/$(subst -,_,$(notdir $(t))).c))
 $(FLEET_TEST_BINS): $(BUILD_DIR)/libhydra-fleet.a
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) -MMD -MP -MF $@.d -MT $@ $(filter %.c,$^) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
 
@@ -618,19 +565,11 @@ test-workflow-metrics: build-fleet build-core
 	HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/test-workflow-task-cohorts"
 	"$(BUILD_DIR)/native-tests/test-statistics-export" "$(abspath $(BUILD_DIR))/hydra-core"
 
-# Bounded expansions (roadmap 9F): native admission cases over fabricated run
-# records, then the public CLI over real base and round runs. Both are fleet
-# cases of scripts/fleet-tests.mk; the recipes live there.
-.PHONY: test-plan-expansion
-test-plan-expansion: build-fleet $(BUILD_DIR)/test-plan-expansion $(SHELL_TEST_PREREQS)
-	+@$(MAKE) fleet-case-native-plan-expansion
-	+@$(MAKE) fleet-case-shell-workflow-plan-expansion
-
 test-plan-staged: build-fleet build-plan-precompile
 	HYDRA_PLAN_EXAMPLE_BIN="$(abspath $(BUILD_DIR))/plan-example" HYDRA_PLAN_PRECOMPILE_BIN="$(abspath $(BUILD_DIR))/plan-precompile" HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/test-plan-staged"
 
 test-plan-staged-public: build-fleet build-plan-precompile
-	HYDRA_PLAN_EXAMPLE_BIN="$(abspath $(BUILD_DIR))/plan-example" HYDRA_PLAN_PRECOMPILE_BIN="$(abspath $(BUILD_DIR))/plan-precompile" "$(BUILD_DIR)/native-tests/test-plan-staged-public" --fleet "$(abspath $(BUILD_DIR))/hydra-fleet" --output "$(BUILD_DIR)/staged-public.json"
+	HYDRA_PLAN_EXAMPLE_BIN="$(abspath $(BUILD_DIR))/plan-example" HYDRA_PLAN_PRECOMPILE_BIN="$(abspath $(BUILD_DIR))/plan-precompile" HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/test-plan-staged-public" --output "$(BUILD_DIR)/staged-public.json"
 
 # Planning-quality evaluation (roadmap 9E): archived pilot cases plus held-out
 # additions through the independent oracle, and the serial/fork-join scheduling

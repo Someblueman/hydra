@@ -4,9 +4,6 @@
 # step worker whose coordinator also died stays a zombie until init reaps it,
 # which some container inits do late or never; recovery must not wait on it.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
@@ -15,9 +12,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 
 base="$(test_mktemp_dir)"
 trap 'test_stop_processes_naming "$base"; rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 echo "Testing workflow process liveness..."
 
@@ -61,10 +56,4 @@ assert_failure $? "an empty PID is not alive"
 workflow_pid_alive "12x"
 assert_failure $? "a malformed PID is not alive"
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

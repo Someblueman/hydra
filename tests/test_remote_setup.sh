@@ -11,8 +11,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-fleet or make test-one T=remote_setup}"
 version="$(sed -n 's/^#define F_VERSION "\(.*\)"$/\1/p' "$root/src/fleet/fleet.h")"
 [ -n "$version" ]
@@ -88,19 +87,9 @@ SETUP_REMOTE_HOME="$fixture/remote-home"
 export PATH SETUP_TEST_VERSION_FILE SETUP_REAL_SSH SETUP_REMOTE_HOME
 printf '%s' "$version" > "$SETUP_TEST_VERSION_FILE"
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
-# run EXPECTED_STATUS OUTPUT_FILE ARGS...: stdout to OUTPUT_FILE, stderr to OUTPUT_FILE.err.
-run() {
-    expected=$1 out=$2; shift 2
-    code=0
-    "$fleet" remote "$@" > "$out" 2> "$out.err" < /dev/null || code=$?
-    [ "$expected" = any ] || [ "$code" -eq "$expected" ] || { cat "$out" "$out.err" >&2; fail "remote $* exited $code, expected $expected"; }
-}
-has() { grep -q -- "$2" "$1" || { cat "$1" >&2; [ ! -f "$1.err" ] || cat "$1.err" >&2; fail "$1 lacks $2"; }; }
-lacks() { if grep -q -- "$2" "$1"; then cat "$1" >&2; fail "$1 unexpectedly has $2"; fi; }
-# exact_mode PATH OCTAL: permission bits equal OCTAL exactly.
-exact_mode() { [ -n "$(find "$1" -prune -perm "$2")" ]; }
-state() { printf '%s/fleet/setup/%s.json' "$HYDRA_HOME" "$1"; }
+export remote_command="$fleet"
+# shellcheck source=/dev/null
+. "$root/tests/remote_helpers.sh"
 # write_state NAME DEST HYDRA STEPS_JSON: a record the guided flow can resume.
 write_state() {
     printf '{"schema_version":1,"kind":"remote-setup","name":"%s","destination":"%s","ssh_config":"","steps":%s,"remote":{"target":"%s","ssh_config":"","hydra":"%s","home":"","principal":"","project":"","accepted_host_key":"SHA256:fixture","multiplex":false}}' \

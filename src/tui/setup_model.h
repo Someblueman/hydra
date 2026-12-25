@@ -24,7 +24,7 @@ struct setup_requirement { char name[64], status[16], detail[240], command[240];
 struct setup_agent { char name[64], status[24], path[240], version[64]; };
 /* data.choices of `remote agents`: agents with an installer recipe; install
  * is true when the CLI offers install_argv (the agent is missing). */
-struct setup_choice { char agent[64], status[24]; bool install; };
+struct setup_choice { char agent[64]; bool install; };
 /* One row of `remote setup list`: status is the first open step's status
  * ("done" when complete, "unreadable" with error set); remote_changed: a step
  * may have changed the remote, so the setup is no longer edited in place;
@@ -39,7 +39,7 @@ struct setup_envelope {
     struct setup_step steps[SETUP_STEP_MAX];
     size_t step_count;
     /* data.next: the CLI's own next command (argv[0] is "hydra"). */
-    char next_step[80], approval[72];
+    char next_step[80];
     char argv[SETUP_ARG_MAX][SETUP_ARG_TEXT];
     size_t argc;
     /* approval_required / approval_mismatch: data.plan and data.plan_sha256. */
@@ -97,7 +97,6 @@ size_t setup_recommended_row(const struct setup_envelope *e, const char *const l
 /* First step that is neither done nor skipped, or NULL. */
 const struct setup_step *setup_open_step(const struct setup_envelope *e);
 /* One-line summary for a host list row. */
-void setup_summary(const struct setup_envelope *e, char *out, size_t size);
 void setup_listed_summary(const struct setup_listed *l, char *out, size_t size);
 /* True when data.next.argv is a `hydra remote <setup command> NAME ...` for
  * this NAME using only known setup options, and any approval token in it is

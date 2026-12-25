@@ -5,15 +5,14 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$fixture/repo"
 native="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=<name>}"
-[ -x "$native" ]
 # shellcheck source=/dev/null
 . "$root/tests/fixtures/workflow-review/helpers.sh"
 review_fixture_environment
 mkdir -p "$repo"
 cp "$root/tests/fixtures/plan/repo/"* "$repo/"
 git -C "$repo" init -q
+git -C "$repo" config user.name Test
 git -C "$repo" config user.email test@example.invalid
-git -C "$repo" config user.name test
 git -C "$repo" add .
 git -C "$repo" commit -qm fixture
 export HYDRA_HOME="$fixture/home"
@@ -31,12 +30,7 @@ positive_run="$(sed -n '1p' "$fixture/positive.out")"
 positive_dir="$(find "$HYDRA_STATE_V2_ROOT/projects" -type d -path "*/workflows/runs/$positive_run" -print | sed -n '1p')"
 [ "$(sed -n '1p' "$positive_dir/state")" = succeeded ]
 project="$(find "$HYDRA_STATE_V2_ROOT/projects" -mindepth 1 -maxdepth 1 -type d -name 'project_*' -exec basename {} \; | sed -n '1p')"
-"$native" workflow-data attention "$project" > "$fixture/positive-attention.json"
-positive_row="$(jq -c --arg run "$positive_run" '.data.items[] | select(.kind == "result" and .run_id == $run and .step_id == "compose" and .attempt_id == "attempt-1")' "$fixture/positive-attention.json")"
-[ -n "$positive_row" ]
-positive_revision="$(printf '%s' "$positive_row" | jq -r '.revision')"
-printf '%s' "$positive_revision" > "$fixture/positive-revision"
-positive_digest="$(shasum -a 256 "$fixture/positive-revision" | awk '{print $1}')"
+positive_digest="$(review_revision "$positive_run" compose)"
 HYDRA_FLEET_BIN="$native" "$root/bin/hydra" workflow review "$project" "$positive_run" compose attempt-1 "$positive_digest" > "$fixture/positive-review"
 jq -e '.ok and .data.readiness == "ready" and .data.checks.state == "passed"' "$fixture/positive-review" >/dev/null
 # Losing a real accepted compiled artifact is a failed gate, even with a
@@ -110,13 +104,7 @@ run_dir="$(find "$HYDRA_STATE_V2_ROOT/projects" -type d -path "*/workflows/runs/
 [ "$(sed -n '1p' "$run_dir/steps/verify/state")" = succeeded ]
 [ "$(sed -n '1p' "$run_dir/state")" = failed ]
 project="$(find "$HYDRA_STATE_V2_ROOT/projects" -mindepth 1 -maxdepth 1 -type d -name 'project_*' -exec basename {} \; | sed -n '1p')"
-attention="$fixture/attention.json"
-"$native" workflow-data attention "$project" > "$attention"
-row="$(jq -c --arg run "$run" '.data.items[] | select(.kind == "result" and .run_id == $run and .step_id == "verify" and .attempt_id == "attempt-1")' "$attention")"
-[ -n "$row" ]
-revision="$(printf '%s' "$row" | jq -r '.revision')"
-printf '%s' "$revision" > "$fixture/revision"
-review_digest="$(shasum -a 256 "$fixture/revision" | awk '{print $1}')"
+review_digest="$(review_revision "$run" verify)"
 review="$fixture/review.json"
 HYDRA_FLEET_BIN="$native" "$root/bin/hydra" workflow review "$project" "$run" verify attempt-1 "$review_digest" > "$review"
 jq -e '.ok and .data.accepted == false and .data.readiness == "revoked" and .data.checks.state == "failed"' "$review" >/dev/null

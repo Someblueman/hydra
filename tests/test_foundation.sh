@@ -3,9 +3,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 # bin/hydra canonicalizes HYDRA_HOME, so the backup paths it prints are
 # physical. Where TMPDIR sits behind a symlink (/tmp on macOS), start from the
@@ -21,24 +18,10 @@ mkdir -p "$HYDRA_HOME" "$repo"
 # shellcheck source=helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-# shellcheck source=../lib/output.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck source=../lib/locks.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck source=../lib/identity.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck source=../lib/state_v2.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck source=../lib/events.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/events.sh"
-# shellcheck source=../lib/cmd_foundation.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/cmd_foundation.sh"
+for library in output locks identity state_v2 events cmd_foundation; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 
 cleanup() {
     cd / 2>/dev/null || true
@@ -46,9 +29,7 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.com
-git -C "$repo" config user.name Test
+test_git_repo "$repo"
 printf 'fixture\n' > "$repo/file"
 git -C "$repo" add file
 git -C "$repo" commit -qm init
@@ -75,11 +56,8 @@ clone="$test_root/clone"
 git clone -q "$repo" "$clone"
 cd "$clone" || exit 1
 clone_id="$(hydra_ensure_project_id)"
-if [ "$clone_id" != "$project_id" ]; then
-    assert_success 0 "normal clone receives a distinct machine-local project identity"
-else
-    assert_success 1 "normal clone receives a distinct machine-local project identity"
-fi
+[ "$clone_id" != "$project_id" ]
+assert_success $? "normal clone receives a distinct machine-local project identity"
 
 cd "$repo" || exit 1
 head_id="$(state_v2_create_head "$project_id" feature-x feature-x claude team 100 dep 7 "$repo")"
@@ -176,21 +154,14 @@ state_v2_write_scalar "$head_dir/desired-state" running
 
 other_project="$(hydra_new_id project other-repository)"
 other_head="$(state_v2_create_head "$other_project" feature-x other-session - - 101 - - "$test_root/other")"
-if [ "$other_head" != "$head_id" ] && [ -d "$(state_v2_head_dir "$other_project" "$other_head")" ]; then
-    assert_success 0 "identical branch labels are isolated by project"
-else
-    assert_success 1 "identical branch labels are isolated by project"
-fi
+if [ "$other_head" != "$head_id" ] && [ -d "$(state_v2_head_dir "$other_project" "$other_head")" ]; then status=0; else status=1; fi
+assert_success "$status" "identical branch labels are isolated by project"
 
 event_one="$(event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local '{}')"
 assert_success $? "event append succeeds"
 event_two="$(event_emit "$project_id" "$head_id" "$instance_id" lifecycle.declared user tester '{"outcome":"done"}')"
 assert_success $? "second event append succeeds"
-if [ "$event_one" != "$event_two" ]; then
-    assert_success 0 "event identifiers are unique"
-else
-    assert_success 1 "event identifiers are unique"
-fi
+assert_test "event identifiers are unique" "$event_one" != "$event_two"
 event_file="$(event_file_for_head "$project_id" "$head_id")"
 event_verify_file "$event_file"
 assert_success $? "event stream verifies schema and sequence"
@@ -222,11 +193,7 @@ release_lock "$event_lock"
 unset HYDRA_LOCK_RETRIES
 repair_backup="$(event_repair_file "$event_file" "$project_id" "$head_id")"
 assert_success $? "event repair preserves corrupt input"
-if [ -f "$repair_backup" ]; then
-    assert_success 0 "event repair backup exists"
-else
-    assert_success 1 "event repair backup exists"
-fi
+assert_test "event repair backup exists" -f "$repair_backup"
 event_verify_file "$event_file"
 assert_success $? "repaired stream verifies"
 HYDRA_HOME="$test_root/home" "$HYDRA_BIN" events verify --project "$project_id" --head "$head_id" >/dev/null
@@ -263,10 +230,7 @@ printf '999\n' > "$HYDRA_STATE_V2_ROOT/schema-version"
 verify_output="$(cmd_state verify 2>&1)"
 verify_status=$?
 assert_failure "$verify_status" "state handler propagates verification failure without errexit"
-case "$verify_output" in
-    *"State is valid"*) assert_failure 0 "failed verification does not print success" ;;
-    *) assert_success 0 "failed verification does not print success" ;;
-esac
+assert_not_contains "$verify_output" "State is valid" "failed verification does not print success"
 printf '2\n' > "$HYDRA_STATE_V2_ROOT/schema-version"
 incomplete_backup="$HYDRA_HOME/backups/state-incomplete"
 mkdir -p "$incomplete_backup"
@@ -300,11 +264,7 @@ rollback_output="$(HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" state rollback "$backup
 assert_success $? "rollback accepts a 4.0.0 backup that holds a copy of the 1.x map"
 assert_equal "Rolled back state from $backup_path" "$rollback_output" "rollback says nothing about the map copy"
 assert_equal group "$(sed -n '1p' "$backup_project_dir/heads/$backup_head_id/group")" "the backup with a map copy restores the backed-up records"
-if [ ! -e "$HYDRA_HOME/map" ]; then
-    assert_success 0 "the map copy in a backup is not restored"
-else
-    assert_success 1 "the map copy in a backup is not restored"
-fi
+assert_test "the map copy in a backup is not restored" ! -e "$HYDRA_HOME/map"
 assert_equal "$old_row" "$(sed -n '1p' "$backup_project_dir/compat-map" 2>/dev/null)" "a compat-map in the backed-up tree comes back with the tree"
 HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "the restored tree verifies"
@@ -315,10 +275,4 @@ assert_success $? "rollback succeeds beside a leftover 1.x map"
 assert_equal "left over" "$(sed -n '1p' "$HYDRA_HOME/map")" "rollback leaves a leftover 1.x map as it is"
 rm -f "$HYDRA_HOME/map" "$backup_project_dir/compat-map"
 
-echo "====================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-[ "$fail_count" -eq 0 ]
+test_summary

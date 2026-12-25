@@ -53,24 +53,7 @@ export HYDRA_FLEET_BIN HYDRA_HOME HYDRA_TEST_TRANSPORT
 HYDRA_TEST_GIT="$(command -v git)"
 export HYDRA_TEST_GIT
 mkdir -p "$fixture/source" "$fixture/receiver" "$fixture/transport" "$fixture/bin"
-cat > "$fixture/bin/ssh" <<'SSH'
-#!/bin/sh
-set -eu
-while [ "$#" -gt 2 ]; do shift; done
-if [ -f "$HYDRA_TEST_TRANSPORT/offline" ]; then exit 255; fi
-request="$(mktemp "$HYDRA_TEST_TRANSPORT/request.XXXXXX")"
-trap 'rm -f "$request"' 0
-cat > "$request"
-if [ -f "$HYDRA_TEST_TRANSPORT/lose-ack" ] && grep -Eq '"operation":"(submit|start|cancel|resume|decide)"' "$request"; then
-    /bin/sh -c "$2" < "$request" > "$HYDRA_TEST_TRANSPORT/lost-response"
-    rm "$HYDRA_TEST_TRANSPORT/lose-ack"
-    exit 255
-fi
-if [ -f "$HYDRA_TEST_TRANSPORT/slow-cancel" ] && grep -q '"operation":"cancel"' "$request"; then
-    sleep 6
-fi
-exec /bin/sh -c "$2" < "$request"
-SSH
+cp "$root/tests/fixtures/task-ssh.sh" "$fixture/bin/ssh"
 chmod +x "$fixture/bin/ssh"
 cat > "$fixture/bin/git" <<'GIT'
 #!/bin/sh
@@ -302,13 +285,11 @@ grep -q '"stream_reset":false' "$fixture/workflow-reconnect"
 case "$stream_id" in ''|*[!0-9:]*) exit 1 ;; esac
 events_path="$fixture/host/state/v2/projects/$(sed -n 's/.*"execution_project_id":"\([^"]*\)".*/\1/p' "$fixture/host/fleet/tasks/$workflow_id/state.json")/workflows/runs/$(sed -n 's/.*"run_id":"\([^"]*\)".*/\1/p' "$fixture/host/fleet/tasks/$workflow_id/state.json")/events.jsonl"
 last_sequence="$(sed -n 's/.*"head_cursor":\([0-9][0-9]*\).*/\1/p' "$fixture/workflow-reconnect" | head -n 1)"
-if [ -n "$last_sequence" ]; then
-    next_sequence=$((last_sequence + 1))
-    printf '{"schema_version":1,"sequence":%s,"type":"test.append"}\n' "$next_sequence" >> "$events_path"
-    task observe build --id "$workflow_id" --cursor "$cursor" --stream-id "$stream_id" > "$fixture/workflow-append"
-    grep -q '"stream_reset":false' "$fixture/workflow-append"
-    grep -q "\"sequence\":$next_sequence" "$fixture/workflow-append"
-fi
+next_sequence=$((last_sequence + 1))
+printf '{"schema_version":1,"sequence":%s,"type":"test.append"}\n' "$next_sequence" >> "$events_path"
+task observe build --id "$workflow_id" --cursor "$cursor" --stream-id "$stream_id" > "$fixture/workflow-append"
+grep -q '"stream_reset":false' "$fixture/workflow-append"
+grep -q "\"sequence\":$next_sequence" "$fixture/workflow-append"
 if grep -q '"sequence":' "$fixture/workflow-observation"; then
     first_sequence="$(sed -n 's/.*"sequence":\([0-9][0-9]*\).*/\1/p' "$fixture/workflow-observation" | head -n 1)"
     [ -n "$first_sequence" ]
@@ -490,7 +471,6 @@ for phase in startup execution; do
     grep -q "\"failure\":\"${phase}_deadline\"" "$phase_prefix-status"
     rm -f "$fixture/transport/slow-clone"
 done
-# Storage corruption is recovery-required, never a reason to replace acceptance.
 task cancel build --id "$lost_id" > "$fixture/pending-cancel"
 grep -q '"state":"cancelled"' "$fixture/pending-cancel"
 grep -q '"cancellation_scope":"not_launched"' "$fixture/pending-cancel"

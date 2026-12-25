@@ -5,6 +5,8 @@
 /* The loop's wait set, declared by whoever has work in flight (wake.c). */
 #define WAKE_TAG UINT64_C(0x77616b65)
 uint64_t wake_now(void);
+/* Milliseconds since a monotonic time. */
+long elapsed_ms(const struct timespec *since);
 /* Starts a round of declarations; what is not declared again is dropped. */
 void wake_reset(void);
 /* Poll again when fd has any of events (poll(2) flags). */

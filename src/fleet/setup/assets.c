@@ -1,7 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/setup/assets.h"
 #include "fleet/support/files.h"
-#include "fleet/support/json.h"
 #include "fleet/support/process.h"
 #include "fleet/task/task.h"
 #include <errno.h>
@@ -19,9 +18,6 @@ static bool version_text(const char *value) {
     size_t n = strlen(value);
     return n && n < 32 && strspn(value, "0123456789.") == n && value[0] != '.' && value[n - 1] != '.' && !strstr(value, "..");
 }
-static bool sha_text(const char *value) {
-    return strlen(value) == 64 && strspn(value, "0123456789abcdef") == 64;
-}
 /* Splits one row in place into exactly four tab-separated fields. */
 static bool split_row(char *line, char *fields[4]) {
     size_t i;
@@ -37,7 +33,7 @@ static bool split_row(char *line, char *fields[4]) {
 }
 static bool row_valid(char *const fields[4]) {
     struct f_platform platform; char text[F_PLATFORM_TEXT], expected[128];
-    if (!version_text(fields[0]) || f_platform_parse(&platform, fields[1]) || !sha_text(fields[2])) return false;
+    if (!version_text(fields[0]) || f_platform_parse(&platform, fields[1]) || !task_hex(fields[2], 64)) return false;
     f_platform_text(&platform, text);
     if (strcmp(text, fields[1])) return false;
     snprintf(expected, sizeof(expected), "hydra-fleet-%s-%s", fields[0], fields[1]);
@@ -102,15 +98,6 @@ done:
     if (fleet_fd >= 0) close(fleet_fd);
     if (home_fd >= 0) close(home_fd);
     return status;
-}
-static int write_all(int fd, const char *data, size_t size) {
-    while (size) {
-        ssize_t n = write(fd, data, size);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return -1;
-        size -= (size_t)n; data += n;
-    }
-    return 0;
 }
 static int temp_file(const char *dir, char temp[F_PATH]) {
     if (snprintf(temp, F_PATH, "%s/.partial.XXXXXX", dir) >= F_PATH) return -1;
@@ -197,7 +184,7 @@ static int copy_file(const char *source, int fd) {
     if (in < 0) return -1;
     while (!status && (n = read(in, buffer, sizeof(buffer))) != 0) {
         if (n < 0) status = errno == EINTR ? 0 : -1;
-        else if ((total += n) > ASSET_SIZE_LIMIT || write_all(fd, buffer, (size_t)n)) status = -1;
+        else if ((total += n) > ASSET_SIZE_LIMIT || f_write_all(fd, buffer, (size_t)n)) status = -1;
     }
     close(in);
     return status;

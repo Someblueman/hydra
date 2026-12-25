@@ -229,11 +229,6 @@ enum plan_admission plan_admission(json_object *compiled, const char *source, co
     if (!fresh) json_object_put(recompiled);
     return PLAN_ADMITTED;
 }
-int plan_admit(json_object *compiled, const char *source, const char *accepted) {
-    json_object *errors = json_object_new_array();
-    enum plan_admission status = plan_admission(compiled, source, accepted, errors, NULL);
-    json_object_put(errors); return status == PLAN_ADMITTED ? 0 : -1;
-}
 /* Exit status 1 from show-ref means the ref is absent; 0 means it exists. */
 static int ref_exists(const char *source, const char *prefix, const char *branch, char ref[PLAN_REF]) {
     struct f_capture cap = {0}; int status;

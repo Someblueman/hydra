@@ -11,11 +11,8 @@
  * nothing is written unless every check passed, and expansion.json is written
  * last so an interrupted admission leaves no admitted round. */
 
-static json_object *details(const char *key, const char *value) {
-    json_object *out = json_object_new_object(); f_string_add(out, key, value); return out;
-}
 static json_object *bound_exceeded(const char *bound, int64_t used, int64_t max) {
-    json_object *out = details("bound", bound);
+    json_object *out = px_named("bound", bound);
     json_object_object_add(out, "used", json_object_new_int64(used)); json_object_object_add(out, "max", json_object_new_int64(max));
     return px_refuse("expansion_bound_exceeded", "admitting the proposal would exceed a declared expansion bound; nothing is admitted",
                      "the policy's expansion bounds are not enlarged by a proposal; propose less work or accept the recorded outcome", out);
@@ -77,10 +74,6 @@ static json_object *frozen_joins(json_object *proposal) {
 invalid:
     json_object_put(out); return NULL;
 }
-static json_object *usage(int64_t used, int64_t max) {
-    json_object *out = json_object_new_object();
-    json_object_object_add(out, "used", json_object_new_int64(used)); json_object_object_add(out, "max", json_object_new_int64(max)); return out;
-}
 /* Totals over every version including the one being admitted. */
 static json_object *bounds(const struct px_chain *chain, json_object *lowered, int round, json_object *claims, json_object **refusal) {
     json_object *policy = f_field(f_field(chain->versions[0].compiled, "policy"), "expansion"), *out = json_object_new_object(), *repairs = json_object_new_object();
@@ -95,11 +88,11 @@ static json_object *bounds(const struct px_chain *chain, json_object *lowered, i
     for (size_t i = 0; i < 4; i++) {
         int64_t max = json_object_get_int64(f_field(policy, names[i]));
         if (used[i] > max && !*refusal) *refusal = bound_exceeded(names[i], used[i], max);
-        json_object_object_add(out, names[i], usage(used[i], max));
+        json_object_object_add(out, names[i], px_usage(used[i], max));
     }
     for (size_t i = 0; i < json_object_array_length(claims); i++) {
         json_object *claim = json_object_array_get_idx(claims, i);
-        if (f_string(claim, "of")) json_object_object_add(repairs, f_string(claim, "of"), usage(json_object_get_int64(f_field(claim, "repair_attempt")), json_object_get_int64(f_field(policy, "max_repairs_per_claim"))));
+        if (f_string(claim, "of")) json_object_object_add(repairs, f_string(claim, "of"), px_usage(json_object_get_int64(f_field(claim, "repair_attempt")), json_object_get_int64(f_field(policy, "max_repairs_per_claim"))));
     }
     json_object_object_add(out, "max_repairs_per_claim", repairs);
     return out;
@@ -170,7 +163,7 @@ static json_object *prepare(const struct px_chain *chain, json_object *proposal,
     if (!(a->lowered = lowered_plan(chain, proposal, round, a->inputs)))
         return px_refuse("invalid_expansion", "the base plan ID leaves no room for a round suffix", "shorten the base plan ID in a new plan", NULL);
     if ((path = enlarged(f_field(f_field(chain->versions[0].compiled, "plan"), "envelope"), f_field(a->lowered, "envelope"), f_field(a->lowered, "steps"))))
-        return px_refuse("authority_enlarged", "the expansion envelope exceeds the base plan's envelope; authority never enlarges through an expansion", "remove the enlarged scope or budget, or compile and accept a new plan under a new policy", details("path", path));
+        return px_refuse("authority_enlarged", "the expansion envelope exceeds the base plan's envelope; authority never enlarges through an expansion", "remove the enlarged scope or budget, or compile and accept a new plan under a new policy", px_named("path", path));
     if (!(a->joins = frozen_joins(proposal)))
         return px_refuse("invalid_joins", "every join needs members and every new node must feed or follow a join", "declare the steps where the new branches converge and connect every node to one", NULL);
     a->bound = bounds(chain, a->lowered, round, a->claims, &refusal);
@@ -188,7 +181,7 @@ json_object *px_admit(const char *directory, const char *expansions, const struc
     }
     json_object_put(errors);
     if (strcmp(f_string(proposal, "base_sha256"), chain->versions[chain->count - 1].sha256))
-        return px_refuse("stale_base", "base_sha256 is not the digest of the chain's latest version", "set base_sha256 to the latest compiled digest reported by hydra workflow plan expand <head> --run <run-id> --json", details("latest_sha256", chain->versions[chain->count - 1].sha256));
+        return px_refuse("stale_base", "base_sha256 is not the digest of the chain's latest version", "set base_sha256 to the latest compiled digest reported by hydra workflow plan expand <head> --run <run-id> --json", px_named("latest_sha256", chain->versions[chain->count - 1].sha256));
     if (round > (int)PLAN_EXPANSION_ROUNDS || round > json_object_get_int(f_field(f_field(f_field(chain->versions[0].compiled, "policy"), "expansion"), "max_rounds")))
         return bound_exceeded("max_rounds", round, json_object_get_int64(f_field(f_field(f_field(chain->versions[0].compiled, "policy"), "expansion"), "max_rounds")));
     if (!(refusal = prepare(chain, proposal, round, &a)) && !(refusal = compile_round(chain, a.lowered, source, a.assets, &a.compiled))) {

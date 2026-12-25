@@ -1,10 +1,8 @@
 #!/bin/sh
 # Hydra command handlers
-# POSIX-compliant shell script
 
 # Parser owns the command variables below; subsequent phases consume them in order.
 spawn_parse_options() {
-    # Parse arguments
     branch=""
     layout="default"
     count=1
@@ -144,9 +142,7 @@ $_csp_mode$_csp_tab$2"
                 ;;
             -*)
                 echo "Error: Unknown option '$1'" >&2
-                echo "Usage: hydra spawn <branch> [-l|--layout <layout>] [-n|--count <number>] [--ai <tool>] [--attach] [--resume] [--agents <spec>] [-g|--group <name>] [--after <deps>] [-t|--template <name>]" >&2
-                echo "       hydra spawn --issue <number> [-l|--layout <layout>] [-g|--group <name>]" >&2
-                echo "       hydra spawn --pr <number> [-l|--layout <layout>] [-g|--group <name>]" >&2
+                usage_command spawn >&2
                 exit 1
                 ;;
             *)
@@ -154,9 +150,7 @@ $_csp_mode$_csp_tab$2"
                     branch="$1"
                 else
                     echo "Error: Too many arguments" >&2
-                    echo "Usage: hydra spawn <branch> [-l|--layout <layout>] [-n|--count <number>] [--ai <tool>] [--attach] [--resume] [--agents <spec>] [-g|--group <name>] [--after <deps>] [-t|--template <name>]" >&2
-                    echo "       hydra spawn --issue <number> [-l|--layout <layout>] [-g|--group <name>]" >&2
-                    echo "       hydra spawn --pr <number> [-l|--layout <layout>] [-g|--group <name>]" >&2
+                    usage_command spawn >&2
                     exit 1
                 fi
                 shift
@@ -170,14 +164,12 @@ $_csp_mode$_csp_tab$2"
 cmd_spawn() {
     spawn_parse_options "$@" || return $?
     [ -z "$group" ] || group_name_valid "$group" || return 1
-    # Handle GitHub issue mode
     if [ -n "$issue_num" ]; then
         if [ -n "$branch" ]; then
             echo "Error: Cannot specify both branch name and issue number" >&2
             exit 1
         fi
 
-        # Check for incompatible options
         if [ "$count" -gt 1 ] || [ -n "$agents_spec" ]; then
             echo "Error: Cannot use bulk spawn options with --issue" >&2
             exit 1
@@ -188,33 +180,26 @@ cmd_spawn() {
             exit 1
         fi
 
-        # Generate branch from issue
         branch="$(spawn_from_issue "$issue_num")" || exit 1
     fi
 
-    # Handle GitHub PR mode
     if [ -n "$pr_num" ]; then
         if [ -n "$branch" ]; then
             echo "Error: Cannot specify both branch name and --pr" >&2
             exit 1
         fi
 
-        # Check for incompatible options
         if [ "$count" -gt 1 ] || [ -n "$agents_spec" ]; then
             echo "Error: Cannot use bulk spawn options with --pr" >&2
             exit 1
         fi
 
-        # Get branch from PR
-        _load_lib github
         branch="$(spawn_from_pr "$pr_num")" || exit 1
     fi
 
     if [ -z "$branch" ]; then
         echo "Error: Branch name is required" >&2
-        echo "Usage: hydra spawn <branch> [-l|--layout <layout>] [-n|--count <number>] [--ai <tool>] [--attach] [--resume] [--agents <spec>] [-g|--group <name>]" >&2
-        echo "       hydra spawn --issue <number> [-l|--layout <layout>] [-g|--group <name>]" >&2
-        echo "       hydra spawn --pr <number> [-l|--layout <layout>] [-g|--group <name>]" >&2
+        usage_command spawn >&2
         exit 1
     fi
 
@@ -279,7 +264,6 @@ $_csp_instructions"
     task_bytes="$(printf '%s' "$task_text" | LC_ALL=C wc -c | tr -d ' ')"
     [ "$task_bytes" -le 65536 ] || { echo "Error: task input exceeds 65536 bytes" >&2; exit 1; }
 
-    # Validate count
     if ! echo "$count" | grep -q '^[0-9]\+$' || [ "$count" -lt 1 ] || [ "$count" -gt 10 ]; then
         echo "Error: Count must be a number between 1 and 10" >&2
         exit 1
@@ -320,7 +304,6 @@ $_csp_instructions"
             ;;
     esac
 
-    # Validate template if specified
     if [ -n "$template_name" ]; then
         _load_lib template
         if ! template_exists "$template_name"; then
@@ -335,27 +318,22 @@ $_csp_instructions"
         fi
     fi
 
-    # Handle mutually exclusive options
     if [ -n "$agents_spec" ] && [ -n "$explicit_profile" ]; then
         echo "Error: Cannot use both --ai and --agents options" >&2
         exit 1
     fi
 
-    # Validate --after (dependencies) if specified
     if [ -n "$after_deps" ]; then
-        # Can't use --after with bulk spawn
         if [ "$count" -gt 1 ] || [ -n "$agents_spec" ]; then
             echo "Error: Cannot use --after with bulk spawn options" >&2
             exit 1
         fi
 
-        # Load deps library and validate
         _load_lib deps
         if ! validate_deps_spec "$after_deps"; then
             exit 1
         fi
 
-        # Check for circular dependencies
         if ! check_circular_deps "$branch" "$after_deps"; then
             exit 1
         fi
@@ -391,31 +369,23 @@ $_csp_instructions"
             ;;
     esac
 
-    # If agents spec is provided, delegate to bulk spawn with mixed agents
     if [ -n "$agents_spec" ]; then
         spawn_bulk_mixed "$branch" "$agents_spec" "$layout" "$group"
         return $?
     fi
 
-    # If count > 1, delegate to bulk spawn
     if [ "$count" -gt 1 ]; then
         spawn_bulk "$branch" "$count" "$layout" "$ai_tool" "$group"
         return $?
     fi
 
     # Single spawn - use helper function
-    # Pass pr_num if spawning from PR (to store in state)
-    spawn_pr_num=""
-    if [ -n "$pr_num" ]; then
-        spawn_pr_num="$pr_num"
-    fi
+    # $pr_num is stored in the state of a head spawned from a PR
 
     _terminal_mode=interactive
     [ -z "$headless" ] || _terminal_mode=headless
-    if session="$(spawn_single "$branch" "$layout" "$ai_tool" "$group" "$after_deps" "$spawn_pr_num" "$template_name" "$task_text" "$completion_policy" "$scope_rules" "$_terminal_mode")"; then
-        # Handle --pr-new: create a draft PR after spawn
+    if session="$(spawn_single "$branch" "$layout" "$ai_tool" "$group" "$after_deps" "$pr_num" "$template_name" "$task_text" "$completion_policy" "$scope_rules" "$_terminal_mode")"; then
         if [ -n "$pr_new" ]; then
-            _load_lib github
             echo "Creating draft PR for branch '$branch'..." >&2
             if new_pr="$(create_pr_for_branch "$branch" --draft)"; then
                 set_pr_for_branch "$branch" "$new_pr"

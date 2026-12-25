@@ -38,12 +38,7 @@ case "$HYDRA_BIN_PATH" in
     */*) HYDRA_BIN_DIR="${HYDRA_BIN_PATH%/*}"; [ -n "$HYDRA_BIN_DIR" ] || HYDRA_BIN_DIR=/ ;;
     *) HYDRA_BIN_DIR=. ;;
 esac
-if HYDRA_BIN_DIR="$(cd "$HYDRA_BIN_DIR" 2>/dev/null && pwd)"; then
-    : # Successfully got absolute path
-else
-    # Fallback to dirname if cd fails
-    HYDRA_BIN_DIR="$(dirname "$HYDRA_BIN_PATH")"
-fi
+HYDRA_BIN_DIR="$(cd "$HYDRA_BIN_DIR" && pwd)" || exit 1
 HYDRA_BIN_PATH="$HYDRA_BIN_DIR/${HYDRA_BIN_PATH##*/}"
 
 # Library discovery: HYDRA_ROOT, source ../lib, PREFIX ../lib/hydra
@@ -153,7 +148,7 @@ _load_libs_for_cmd() {
             ;;
         spawn)
             _load_runtime_libs layout
-            _load_libs notify operations parallel hooks yaml spawn spawn_bulk github kill cmd_spawn cmd_list \
+            _load_libs notify operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_list \
                 cmd_session
             ;;
         list|switch|status|cycle-layout)
@@ -197,7 +192,7 @@ _load_libs_for_cmd() {
             _load_libs operations workflow pool pool_control schedule cmd_schedule
             ;;
         completion)
-            _load_libs completion_bash completion_zsh completion_fish completion cmd_completion
+            _load_libs completion_bash completion_zsh completion_fish completion
             ;;
         *)
             # An unknown command needs no library: main reports it and exits 1.

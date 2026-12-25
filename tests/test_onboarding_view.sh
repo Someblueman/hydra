@@ -14,12 +14,10 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=onboarding_view}"
 tui="${HYDRA_TUI_BIN:?HYDRA_TUI_BIN is required: run via make test or make test-one T=onboarding_view}"
 export HYDRA_FLEET_BIN HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1
-test_count=0; pass_count=0; fail_count=0
 hydra="$root/bin/hydra"
 recorded="$root/tests/fixtures/tui/onboarding"
 empty="$root/tests/fixtures/tui/setup/empty.tsv"
@@ -125,5 +123,4 @@ assert_equal "$(printf '1 unknown\n15 enrolled\n34 reviewed')" "$(awk -F '\t' '$
 assert_equal "$(grep -o '"status":"[a-z_]*"' "$recorded/status-50.json" | sed 's/"status":"//; s/"//' | sort | uniq -c | awk '{ print $1 " " $2 }')" \
     "$(awk -F '\t' '$1 == "C" { print $9 }' "$fixture/fifty.dump" | sort | uniq -c | awk '{ print $1 " " $2 }')" "the fifty apply statuses match the CLI JSON row for row"
 
-printf '\nTests: %d, Passed: %d, Failed: %d\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

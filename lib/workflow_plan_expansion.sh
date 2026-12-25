@@ -45,7 +45,7 @@ workflow_plan_expansion() (
         exit $?
     fi
     [ -f "$_wpx_proposal" ] || { cli_error 'workflow plan expand' invalid_arguments "proposal file not found: $_wpx_proposal" 'write the proposal as hydra-plan-expansion-1 JSON'; exit 1; }
-    _wpx_root="$(workflow_repo_root)" || {
+    _wpx_root="$(get_repo_root 2>/dev/null)" || {
         cli_error 'workflow plan expand' invalid_source "source $(pwd) is not a Git repository" "run the admission from the project's main checkout at the base run's commit"
         exit 1
     }
@@ -100,7 +100,6 @@ workflow_plan_expansion_bind() {
 # Records the round in the run and the run in the round. The link is created
 # exclusively, so a round never gets two runs.
 workflow_plan_expansion_link() {
-    [ -n "${_workflow_plan_expansion:-}" ] || return 0
     cp "$_workflow_plan_expansion/expansion.json" "$1/plan-expansion.json" || return 1
     _wpxl_run="$(awk -F '\t' '$1 == "run_id" { print $2; exit }' "$1/manifest.tsv")"
     hydra_valid_id "$_wpxl_run" || return 1

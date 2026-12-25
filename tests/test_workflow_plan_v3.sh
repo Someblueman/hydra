@@ -5,7 +5,6 @@ root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 . "$root/tests/fixture-tools.sh"
 make -s -C "$root" BUILD_DIR="${BUILD_DIR:?BUILD_DIR is required: run via make test or make test-one T=<name>}" build-test-fixture
 fixture_native="$BUILD_DIR/native-tests/fixture-json"
-case "$fixture_native" in /*) ;; *) fixture_native="$root/$fixture_native" ;; esac
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")
 export HYDRA_HOME="$fixture/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 active_branch=
@@ -30,7 +29,6 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 mkdir "$fixture/repo"
 cp "$fixture_native" "$fixture/repo/fixture-native"
-cp "$root/tests/fixtures/plan/repo/compose.sh" "$fixture/repo/"
 cp "$root/tests/fixtures/plan/repo/expected.txt" "$fixture/repo/"
 cat > "$fixture/repo/check.sh" <<'CHECK'
 #!/bin/sh

@@ -6,11 +6,6 @@
 # server so running the file inside tmux neither skips them nor touches it.
 unset TMUX TMUX_PANE
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source the library under test
 # shellcheck source=../lib/tmux.sh
 # shellcheck disable=SC1091
@@ -21,15 +16,12 @@ fail_count=0
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Test tmux_session_exists parameter validation
 test_tmux_session_exists_validation() {
     echo "Testing tmux_session_exists parameter validation..."
     
-    # Test empty session name
     tmux_session_exists ""
     assert_failure $? "tmux_session_exists should fail with empty session name"
     
-    # Test non-existent session (assuming this session doesn't exist)
     tmux_session_exists "hydra-test-definitely-does-not-exist-$(date +%s)"
     assert_failure $? "tmux_session_exists should fail for non-existent session"
 }
@@ -51,11 +43,9 @@ test_tmux_exact_target() {
     assert_equal '' "$(tmux_exact_target '')" "an empty target stays empty"
 }
 
-# Test create_session parameter validation
 test_create_session_validation() {
     echo "Testing create_session parameter validation..."
     
-    # Test empty parameters
     create_session "" "" 2>/dev/null
     assert_failure $? "create_session should fail with empty session name and directory"
     
@@ -65,7 +55,6 @@ test_create_session_validation() {
     create_session "" "/tmp" 2>/dev/null
     assert_failure $? "create_session should fail with empty session name"
     
-    # Test non-existent directory
     create_session "test" "/definitely/does/not/exist" 2>/dev/null
     assert_failure $? "create_session should fail with non-existent directory"
 }
@@ -80,24 +69,19 @@ test_create_session_normalizes_pane_target() {
     tmux kill-session -t "$test_session" 2>/dev/null || true
 }
 
-# Test kill_session parameter validation
 test_kill_session_validation() {
     echo "Testing kill_session parameter validation..."
     
-    # Test empty session name
     kill_session "" 2>/dev/null
     assert_failure $? "kill_session should fail with empty session name"
     
-    # Test non-existent session
     kill_session "hydra-test-definitely-does-not-exist-$(date +%s)" 2>/dev/null
     assert_failure $? "kill_session should fail for non-existent session"
 }
 
-# Test send_keys_to_session parameter validation
 test_send_keys_validation() {
     echo "Testing send_keys_to_session parameter validation..."
     
-    # Test empty parameters
     send_keys_to_session "" "" 2>/dev/null
     assert_failure $? "send_keys_to_session should fail with empty session and keys"
     
@@ -107,38 +91,30 @@ test_send_keys_validation() {
     send_keys_to_session "" "ls" 2>/dev/null
     assert_failure $? "send_keys_to_session should fail with empty session name"
     
-    # Test non-existent session
     send_keys_to_session "hydra-test-definitely-does-not-exist-$(date +%s)" "ls" 2>/dev/null
     assert_failure $? "send_keys_to_session should fail for non-existent session"
 }
 
-# Test switch_to_session parameter validation
 test_switch_to_session_validation() {
     echo "Testing switch_to_session parameter validation..."
     
-    # Test empty session name
     switch_to_session "" 2>/dev/null
     assert_failure $? "switch_to_session should fail with empty session name"
     
-    # Test non-existent session (this will fail gracefully)
     switch_to_session "hydra-test-definitely-does-not-exist-$(date +%s)" 2>/dev/null
     assert_failure $? "switch_to_session should fail for non-existent session"
 }
 
-# Test get_current_session (outside tmux)
 test_get_current_session() {
     echo "Testing get_current_session..."
     
-    # Outside tmux, this should fail
     get_current_session >/dev/null 2>&1
     assert_failure $? "get_current_session should fail when not in tmux"
 }
 
-# Test validate_ai_command function
 test_validate_ai_command() {
     echo "Testing validate_ai_command..."
     
-    # Test valid AI commands
     validate_ai_command "claude" 2>/dev/null
     assert_success $? "validate_ai_command should accept 'claude'"
     
@@ -163,7 +139,6 @@ test_validate_ai_command() {
     validate_ai_command "gemini" 2>/dev/null
     assert_success $? "validate_ai_command should accept 'gemini'"
     
-    # Test invalid AI commands
     validate_ai_command "invalid-ai" 2>/dev/null
     assert_failure $? "validate_ai_command should reject 'invalid-ai'"
     
@@ -226,11 +201,7 @@ EOF
     write_session_launcher "$_wsl_dir/launcher" "$_wsl_dir/worktree" "feature/it's" fixture repo-name \
         "$_wsl_agent" "HYDRA_HEAD_ID=head_1" "HYDRA_BRANCH=feature/it's" "HYDRA_WORKTREE=$_wsl_dir/worktree"
     assert_success $? "write_session_launcher writes the launcher"
-    if [ -x "$_wsl_dir/launcher" ]; then
-        assert_success 0 "launcher is executable"
-    else
-        assert_success 1 "launcher is executable"
-    fi
+    assert_test "launcher is executable" -x "$_wsl_dir/launcher"
     grep -Fqx "HYDRA_BRANCH='feature/it'\\''s'" "$_wsl_dir/launcher"
     assert_success $? "launcher quotes head values for sh"
     grep -Fqx "export HYDRA_HEAD_ID HYDRA_BRANCH HYDRA_WORKTREE" "$_wsl_dir/launcher"
@@ -246,23 +217,10 @@ EOF
     _wsl_out="$(cd "$_wsl_dir" && LANG=en_US.UTF-8 LC_ALL='' LC_CTYPE='' sh ./launcher </dev/null 2>&1)"
     assert_equal "Hydra head feature/it's · agent fixture · repo repo-name" "$(printf '%s\n' "$_wsl_out" | sed -n '1p')" "banner names head, agent, and repo on one line"
     assert_equal "Details: hydra provenance feature/it's" "$(printf '%s\n' "$_wsl_out" | sed -n '2p')" "banner points at provenance for exact details"
-    case "$_wsl_out" in
-        *"agent-env head_1 feature/it's"*) assert_success 0 "agent inherits the exported head environment" ;;
-        *) assert_success 1 "agent inherits the exported head environment" ;;
-    esac
-    case "$_wsl_out" in
-        *"agent-arg do it"*) assert_success 0 "agent receives the task argument" ;;
-        *) assert_success 1 "agent receives the task argument" ;;
-    esac
-    case "$_wsl_out" in
-        *"agent-cwd $_wsl_dir/worktree"*) assert_success 0 "agent starts inside the worktree" ;;
-        *) assert_success 1 "agent starts inside the worktree" ;;
-    esac
-    case "$_wsl_out" in
-        *"Hydra: agent fixture exited with status 7; this pane is now a shell for head feature/it's."*)
-            assert_success 0 "exit line reports the agent status before the shell" ;;
-        *) assert_success 1 "exit line reports the agent status before the shell" ;;
-    esac
+    assert_contains "$_wsl_out" "agent-env head_1 feature/it's" "agent inherits the exported head environment"
+    assert_contains "$_wsl_out" "agent-arg do it" "agent receives the task argument"
+    assert_contains "$_wsl_out" "agent-cwd $_wsl_dir/worktree" "agent starts inside the worktree"
+    assert_contains "$_wsl_out" "Hydra: agent fixture exited with status 7; this pane is now a shell for head feature/it's." "exit line reports the agent status before the shell"
     _wsl_out="$(cd "$_wsl_dir" && LC_ALL=C sh ./launcher </dev/null 2>&1 | sed -n '1p')"
     assert_equal "Hydra head feature/it's | agent fixture | repo repo-name" "$_wsl_out" "banner falls back to ASCII separators outside UTF-8 locales"
 
@@ -282,25 +240,15 @@ EOF
     _wsl_before="$(date +%s)"
     _wsl_out="$(cd "$_wsl_dir" && LC_ALL=C sh ./recording </dev/null 2>&1)"
     _wsl_after="$(date +%s)"
-    case "$_wsl_out" in
-        *record-while-running*) assert_success 1 "starting the agent clears an earlier exit record" ;;
-        *) assert_success 0 "starting the agent clears an earlier exit record" ;;
-    esac
+    assert_not_contains "$_wsl_out" record-while-running "starting the agent clears an earlier exit record"
     _wsl_record="$(cat "$_wsl_dir/state/instances/instance_1/agent-exit" 2>/dev/null)"
     assert_equal 5 "${_wsl_record%% *}" "the exit record holds the agent's status"
     _wsl_time="${_wsl_record#* }"
     case "$_wsl_time" in ''|*[!0-9]*) _wsl_time=0 ;; esac
-    if [ "$_wsl_time" -ge "$_wsl_before" ] && [ "$_wsl_time" -le "$_wsl_after" ]; then
-        assert_success 0 "the exit record holds when the agent exited"
-    else
-        assert_success 1 "the exit record holds when the agent exited"
-    fi
+    if [ "$_wsl_time" -ge "$_wsl_before" ] && [ "$_wsl_time" -le "$_wsl_after" ]; then status=0; else status=1; fi
+    assert_success "$status" "the exit record holds when the agent exited"
     assert_equal "agent-exit" "$(ls -A "$_wsl_dir/state/instances/instance_1")" "no temporary file is left beside the record"
-    case "$_wsl_out" in
-        *"Hydra: agent fixture exited with status 5; this pane is now a shell for head feature/rec."*)
-            assert_success 0 "a recording launcher still reports the exit in the pane" ;;
-        *) assert_success 1 "a recording launcher still reports the exit in the pane" ;;
-    esac
+    assert_contains "$_wsl_out" "Hydra: agent fixture exited with status 5; this pane is now a shell for head feature/rec." "a recording launcher still reports the exit in the pane"
 
     _wsl_long="feature/a-long-branch-name-that-needs-its-own-line"
     write_session_launcher "$_wsl_dir/long" "$_wsl_dir/worktree" "$_wsl_long" none repo-name ""
@@ -342,18 +290,10 @@ EOF
 
     create_session "hydra-env-cmd" "$_cse_dir" "printf '%s\\n' \"\$FOO\" > '$_cse_dir/seen'; sleep 30" "FOO=first-pane" >/dev/null 2>&1
     assert_success $? "create_session accepts a pane command"
-    _cse_tries=0
-    while [ ! -s "$_cse_dir/seen" ] && [ "$_cse_tries" -lt 50 ]; do
-        sleep 0.1 2>/dev/null || sleep 1
-        _cse_tries=$((_cse_tries + 1))
-    done
+    wait_for "$_cse_dir/seen" test -s "$_cse_dir/seen"
     assert_equal "first-pane" "$(cat "$_cse_dir/seen" 2>/dev/null)" "the first pane's command sees the session environment"
     tmux split-window -t hydra-env-cmd:0.0 -h "printf '%s\\n' \"\$FOO\" > '$_cse_dir/split'; sleep 30" 2>/dev/null
-    _cse_tries=0
-    while [ ! -s "$_cse_dir/split" ] && [ "$_cse_tries" -lt 50 ]; do
-        sleep 0.1 2>/dev/null || sleep 1
-        _cse_tries=$((_cse_tries + 1))
-    done
+    wait_for "$_cse_dir/split" test -s "$_cse_dir/split"
     assert_equal "first-pane" "$(cat "$_cse_dir/split" 2>/dev/null)" "panes created later inherit the session environment"
 
     # tmux itself resolves a bare prefix to the one session that starts with it.
@@ -391,16 +331,4 @@ test_switch_to_session_validation
 test_get_current_session
 test_validate_ai_command
 
-echo "=============================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

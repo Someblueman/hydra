@@ -39,13 +39,12 @@ void kt_tree_move(struct kt_tree *t, int direction) {
 void kt_tree_expand(struct kt_tree *t, bool expand) {
     size_t selected = t->selected;
     if (selected >= t->count) return;
-    if (children(t, selected) && t->nodes[selected].expanded == expand) {
-        if (expand) kt_tree_move(t, 1);
-    } else if (children(t, selected) && (expand || t->nodes[selected].expanded)) t->nodes[selected].expanded = expand;
-    else if (!expand && t->nodes[selected].depth) {
+    if (children(t, selected) && t->nodes[selected].expanded != expand) t->nodes[selected].expanded = expand;
+    else if (expand) { if (children(t, selected)) kt_tree_move(t, 1); }
+    else if (t->nodes[selected].depth) {
         while (selected && t->nodes[--selected].depth >= t->nodes[t->selected].depth) { }
         t->selected = selected;
-    } else if (expand && children(t, selected)) kt_tree_move(t, 1);
+    }
 }
 
 /* The row drawn as selected: a selection hidden by a collapsed ancestor

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "setup_flow.h"
 #include "wake.h"
@@ -13,12 +9,6 @@
  * the recorded setup status. */
 #define SETUP_OUTPUT_LIMIT (1024U * 1024U)
 #define SETUP_CANCEL_GRACE_MS 2000L
-
-static long capture_elapsed(const struct timespec *started) {
-    struct timespec now;
-    (void)clock_gettime(CLOCK_MONOTONIC, &now);
-    return (long)(now.tv_sec - started->tv_sec) * 1000L + (long)(now.tv_nsec - started->tv_nsec) / 1000000L;
-}
 
 static void capture_child(int output, char *const argv[]) {
     int null_fd;
@@ -78,17 +68,17 @@ static void capture_wake(const struct setup_capture *c) {
     if (!c->eof) wake_fd(c->fd, POLLIN);
     if (!c->timed_out) wake_at(&c->started, c->budget_ms);
     if (!c->cancelled) return;
-    if (capture_elapsed(&c->cancel_started) < SETUP_CANCEL_GRACE_MS) wake_at(&c->cancel_started, SETUP_CANCEL_GRACE_MS);
+    if (elapsed_ms(&c->cancel_started) < SETUP_CANCEL_GRACE_MS) wake_at(&c->cancel_started, SETUP_CANCEL_GRACE_MS);
     else wake_after(40);
 }
 
 bool setup_capture_step(struct setup_capture *c) {
     if (!c->active) return true;
-    if (!c->timed_out && capture_elapsed(&c->started) >= c->budget_ms) {
+    if (!c->timed_out && elapsed_ms(&c->started) >= c->budget_ms) {
         c->timed_out = true; c->failed = true;
         (void)kill(-c->pid, SIGKILL); (void)kill(c->pid, SIGKILL);
     }
-    if (c->cancelled && !c->reaped && capture_elapsed(&c->cancel_started) >= SETUP_CANCEL_GRACE_MS) {
+    if (c->cancelled && !c->reaped && elapsed_ms(&c->cancel_started) >= SETUP_CANCEL_GRACE_MS) {
         (void)kill(-c->pid, SIGKILL); (void)kill(c->pid, SIGKILL);
     }
     if (!c->eof) capture_drain(c);

@@ -9,17 +9,12 @@
  * never cached as authoritative: every status is recomputed from the sealed
  * receipts, the verify reports and the recorded step and run states. */
 
-static char *scalar(const char *directory, const char *name) {
-    char path[F_PATH], *text;
-    if (f_path(path, sizeof(path), directory, name) || !(text = f_read(path, 128))) return NULL;
-    text[strcspn(text, "\r\n")] = '\0'; return text;
-}
 bool px_terminal(const char *state) {
     return state && (!strcmp(state, "succeeded") || !strcmp(state, "failed") || !strcmp(state, "cancelled"));
 }
 /* A recorded terminal state is reported as such; anything else is unknown. */
 static const char *run_state(const char *run) {
-    char *state = scalar(run, "state"); const char *out = "unknown";
+    char *state = f_read_line(run, "state", 128); const char *out = "unknown";
     if (!strcmp(state ? state : "", "succeeded")) out = "succeeded";
     else if (!strcmp(state ? state : "", "failed")) out = "failed";
     else if (!strcmp(state ? state : "", "cancelled")) out = "cancelled";
@@ -33,7 +28,7 @@ static void chain_error(struct px_chain *chain, int round, const char *code, con
  * artifact and record; a link to a run that was never published means that
  * no work started. */
 static void load_run(struct px_chain *chain, struct px_version *v, const char *runs) {
-    char *id = scalar(v->directory, "run-id"); json_object *compiled, *record = NULL; char digest[65], path[F_PATH];
+    char *id = f_read_line(v->directory, "run-id", 128); json_object *compiled, *record = NULL; char digest[65], path[F_PATH];
     v->run_state = "not_executed";
     if (!id) return;
     if (strlen(id) >= sizeof(v->run_id) || !f_name(id) || f_path(v->run, sizeof(v->run), runs, id)) {
@@ -92,7 +87,7 @@ void px_chain_load(struct px_chain *chain, const char *expansions, const char *b
     if (f_copy(base->run, sizeof(base->run), base_run) || !(base->compiled = plan_run_definition(base_run)) || plan_digest(base->compiled, base->sha256)) {
         chain_error(chain, 0, "invalid_run", "the base run has no accepted compiled plan matching its approval digest"); return;
     }
-    id = scalar(base_run, "run-id");
+    id = f_read_line(base_run, "run-id", 128);
     f_copy(base->run_id, sizeof(base->run_id), id ? id : (strrchr(base_run, '/') ? strrchr(base_run, '/') + 1 : base_run)); free(id);
     memcpy(chain->base_run_id, base->run_id, sizeof(chain->base_run_id));
     base->run_state = run_state(base_run);
@@ -108,18 +103,17 @@ void px_chain_free(struct px_chain *chain) {
     json_object_put(chain->errors); memset(chain, 0, sizeof(*chain));
 }
 
-static json_object *row(json_object *compiled, const char *collection, const char *id) {
-    json_object *rows = f_field(f_field(compiled, "plan"), collection); int index = plan_index(rows, id);
-    return index < 0 ? NULL : json_object_array_get_idx(rows, (size_t)index);
+json_object *px_record(json_object *compiled, const char *collection, const char *id) {
+    return plan_find(f_field(f_field(compiled, "plan"), collection), id);
 }
 const struct px_version *px_find(const struct px_chain *chain, const char *collection, const char *id) {
-    for (size_t i = chain->count; i-- > 0;) if (row(chain->versions[i].compiled, collection, id)) return &chain->versions[i];
+    for (size_t i = chain->count; i-- > 0;) if (px_record(chain->versions[i].compiled, collection, id)) return &chain->versions[i];
     return NULL;
 }
 static char *step_state(const char *run, const char *step) {
     char directory[F_PATH];
     if (snprintf(directory, sizeof(directory), "%s/steps/%s", run, step) >= (int)sizeof(directory)) return NULL;
-    return scalar(directory, "state");
+    return f_read_line(directory, "state", 128);
 }
 /* Bounded UTF-8 text of the sealed artifact, or NULL when it cannot travel as a bundle input. */
 static json_object *sealed_text(const char *path) {
@@ -157,7 +151,7 @@ static const char *checks_status(const struct px_version *version, json_object *
     return status;
 }
 const char *px_deliverable_status(const struct px_version *version, const char *deliverable, json_object **text, json_object **declaration) {
-    json_object *compiled = version->compiled, *d = row(compiled, "deliverables", deliverable), *file = NULL; char path[F_PATH];
+    json_object *compiled = version->compiled, *d = px_record(compiled, "deliverables", deliverable), *file = NULL; char path[F_PATH];
     const char *status, *producer;
     if (text) *text = NULL;
     if (declaration) *declaration = NULL;

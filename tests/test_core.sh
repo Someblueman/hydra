@@ -4,9 +4,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$repo_root/bin/hydra"
@@ -71,11 +68,8 @@ make_project() {
 }
 
 assert_same_file() {
-    if cmp -s "$1" "$2"; then
-        assert_success 0 "$3"
-    else
-        assert_success 1 "$3"
-    fi
+    cmp -s "$1" "$2"
+    assert_success $? "$3"
 }
 
 # Where the CLI under test keeps the helper's output while it checks it. Every
@@ -284,16 +278,10 @@ assert_tree_terminated() {
     _att_elapsed=$(( $(date +%s) - _att_started ))
     assert_equal "$_att_levels" "$(wc -l < "$_att_file" | tr -d ' ')" "$_att_mode helper recorded every level of its tree$_att_label"
     echo "$_att_mode timeout returned after ${_att_elapsed}s$_att_label"
-    if [ "$_att_elapsed" -le 10 ]; then
-        assert_success 0 "$_att_mode timeout returns within a bound$_att_label"
-    else
-        assert_success 1 "$_att_mode timeout returns within a bound$_att_label"
-    fi
-    if wait_pids_gone "$_att_file" 10; then
-        assert_success 0 "native timeout terminates every level of the $_att_mode helper tree$_att_label"
-    else
-        assert_success 1 "native timeout terminates every level of the $_att_mode helper tree$_att_label"
-    fi
+    [ "$_att_elapsed" -le 10 ]
+    assert_success $? "$_att_mode timeout returns within a bound$_att_label"
+    wait_pids_gone "$_att_file" 10
+    assert_success $? "native timeout terminates every level of the $_att_mode helper tree$_att_label"
     unset FAKE_CORE_CHILD_PID
 }
 
@@ -458,11 +446,8 @@ assert_core_refuses() {
     "$@"
     "$core" snapshot "$HYDRA_STATE_V2_ROOT" > "$test_root/refused.out" 2> /dev/null
     _acr_status=$?
-    if [ "$_acr_status" -ne 0 ] && [ ! -s "$test_root/refused.out" ]; then
-        assert_success 0 "$_acr_label: the helper refuses and prints nothing"
-    else
-        assert_success 1 "$_acr_label: the helper refuses and prints nothing"
-    fi
+    [ "$_acr_status" -ne 0 ] && [ ! -s "$test_root/refused.out" ]
+    assert_success $? "$_acr_label: the helper refuses and prints nothing"
     restore_state
 }
 
@@ -510,5 +495,4 @@ for record_name in instance-id session started-at observed-status observed-sourc
     assert_core_refuses "instance $record_name with a carriage return" carriage_return "$instance_c/$record_name"
 done
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

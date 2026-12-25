@@ -1,7 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "hydra_fixture.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 /* A head whose work is two committed files and a clean worktree: Work does not
  * summarise it as zero files, Details label the uncommitted changes as such,
@@ -9,10 +8,6 @@
  * the control centre. Tab and Shift-Tab walk the panes and return. Private
  * tmux socket. */
 static struct hf_fixture f;
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 /* The pane the footer is for: the list offers removal, the conversation offers
  * "enter talk", and the details page only scrolls. */
 static const char *focus(struct kt_session *s) {

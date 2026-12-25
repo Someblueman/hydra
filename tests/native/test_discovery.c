@@ -1,33 +1,12 @@
 #include "discovery.h"
-#include <dirent.h>
 char dc_root[F_PATH], dc_home[F_PATH], dc_config[F_PATH], dc_included[F_PATH],
     dc_calls[F_PATH], dc_pid[F_PATH], dc_errors[F_PATH], dc_hydra[F_PATH];
 static char origin[F_PATH], fixture[F_PATH], fleet[F_PATH], *original_path,
     *ssh;
 static json_object *before;
-static void state_files(json_object *v, const char *dir) {
-  DIR *d = opendir(dir);
-  struct dirent *e;
-  assert(d);
-  while ((e = readdir(d))) {
-    char p[F_PATH], hash[65];
-    struct stat st;
-    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-      continue;
-    nt_path(p, dir, e->d_name);
-    assert(!stat(p, &st));
-    if (S_ISDIR(st.st_mode))
-      state_files(v, p);
-    else if (S_ISREG(st.st_mode)) {
-      assert(!f_hash(p, hash));
-      f_string_add(v, p, hash);
-    }
-  }
-  closedir(d);
-}
 static void unchanged(void) {
   json_object *v = json_object_new_object();
-  state_files(v, dc_home);
+  nt_snapshot(v, dc_home);
   assert(json_object_equal(v, before));
   json_object_put(v);
 }
@@ -76,7 +55,7 @@ void dc_setup(void) {
   nt_write(p, "{\"schema_version\":1,\"target\":\"existing\",\"hydra\":"
               "\"hydra\",\"home\":\"\",\"multiplex\":false}");
   before = json_object_new_object();
-  state_files(before, dc_home);
+  nt_snapshot(before, dc_home);
   int n = snprintf(path, sizeof path, "%s:%s", bin, original_path);
   assert(n > 0 && (size_t)n < sizeof path);
   assert(!setenv("PATH", path, 1) && !setenv("HYDRA_HOME", dc_home, 1) &&
@@ -425,11 +404,7 @@ static void hundred(void) {
 int main(int argc, char **argv) {
   assert(getcwd(origin, sizeof origin));
   nt_path(dc_hydra, origin, "bin/hydra");
-  const char *f = getenv("HYDRA_FLEET_BIN");
-  if (f)
-    assert(!f_copy(fleet, sizeof fleet, f));
-  else
-    nt_path(fleet, origin, "build/hydra-fleet");
+  nt_fleet(fleet, origin);
   if (argc > 1)
     assert(!f_copy(fixture, sizeof fixture, argv[1]));
   else

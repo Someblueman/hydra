@@ -33,7 +33,6 @@ struct native_attention {
     struct attention_store *store;
     size_t count, seen_count;
     bool stale, have_good, loading, partial, truncated;
-    unsigned need_count, seen_group_count, stale_count, unknown_count, expired_count, failure_count;
     time_t read_at, good_at;
     char error[TEXT], feedback[TEXT];
 };

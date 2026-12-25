@@ -1,13 +1,7 @@
 #include "kettle/kettle.h"
+#include "test_kettle_check.h"
 #include <stdlib.h>
 #include <string.h>
-
-static void check_at(bool passed, const char *what, int line) {
-    if (passed) return;
-    fprintf(stderr, "FAIL tests/c/test_kettle_style.c:%d: %s\n", line, what);
-    exit(1);
-}
-#define CHECK(condition) check_at((condition), #condition, __LINE__)
 
 /* ---- colour conversion -------------------------------------------------- */
 

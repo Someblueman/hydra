@@ -3,9 +3,6 @@
 # event they append, duplicate suppression and observer coverage.
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
@@ -14,27 +11,15 @@ hydra="$root/bin/hydra"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-# shellcheck source=/dev/null
-. "$root/lib/output.sh"
-# shellcheck source=/dev/null
-. "$root/lib/locks.sh"
-# shellcheck source=/dev/null
-. "$root/lib/identity.sh"
-# shellcheck source=/dev/null
-. "$root/lib/state_v2.sh"
-# shellcheck source=/dev/null
-. "$root/lib/events.sh"
-# shellcheck source=/dev/null
-. "$root/lib/lifecycle.sh"
-# shellcheck source=/dev/null
-. "$root/lib/activity.sh"
+for library in output locks identity state_v2 events lifecycle activity; do
+    # shellcheck source=/dev/null
+    . "$root/lib/$library.sh"
+done
 
 cleanup() { rm -rf "$test_root"; }
 trap cleanup EXIT HUP INT TERM
 
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.invalid
-git -C "$repo" config user.name Test
+test_git_repo "$repo"
 git -C "$repo" commit --allow-empty -qm fixture
 cd "$repo" || exit 1
 project="$(hydra_ensure_project_id)"
@@ -50,10 +35,6 @@ activity_json() {
     printf '{"schema_version":1,"instance_id":"%s","kind":"activity","state":"%s","since":%s}\n' "$1" "$2" "$3"
 }
 activity_events() { if [ -f "$activity_file" ]; then grep -c '"type":"activity.changed"' "$activity_file"; else echo 0; fi; }
-assert_contains() {
-    case "$1" in *"$2"*) assert_success 0 "$3" ;; *) assert_success 1 "$3" ;; esac
-}
-
 echo "Running activity tests..."
 echo "======================================"
 
@@ -147,7 +128,7 @@ assert_contains "$(tail -n 1 "$activity_file")" "\"sequence\":4,\"head_next_sequ
 assert_failure $? "activity changes cannot be enabled as notifications"
 "$hydra" notify enable lifecycle.observed --sink terminal --interval 0 >/dev/null 2>&1
 output="$(activity_json "$instance" active "$now" | "$hydra" adapter activity watched 2>&1)"
-case "$output" in *'[notify]'*) assert_success 1 "an activity change notifies nobody" ;; *) assert_success 0 "an activity change notifies nobody" ;; esac
+assert_not_contains "$output" '[notify]' "an activity change notifies nobody"
 "$hydra" notify disable lifecycle.observed >/dev/null 2>&1
 
 # Resume supersedes the instance; its observer's late report is stale.
@@ -211,9 +192,4 @@ assert_failure $? "symlinked coverage is refused"
 assert_success $? "nothing is written through the link"
 rm -f "$coverage"
 
-echo "======================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

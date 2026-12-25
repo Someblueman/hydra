@@ -8,9 +8,7 @@
 
 /* The loop of the run driver after the shell (workflow_drive in
  * lib/workflow_runtime.sh) has taken the run's drive lock and recorded the
- * statistics start. It is the only run driver; the shell driver of earlier
- * releases was removed. Each poll sleeps until a worker exits or a second
- * passes. */
+ * statistics start. Each poll sleeps until a worker exits or a second passes. */
 
 #define CONTINUE (-1)
 
@@ -23,7 +21,7 @@ static int heartbeat(const struct wdr_run *run) {
 
 static void release(const struct wdr_run *run) {
     char path[F_PATH];
-    if (!wdr_join(path, run->dir, ".drive.lock")) (void)wdr_remove_tree(path);
+    if (!wdr_join(path, run->dir, ".drive.lock")) (void)f_remove_tree(path);
 }
 
 /* workflow_plan_repair: runs that may not repair never call it. */
@@ -56,7 +54,9 @@ static int prologue(struct wdr_run *run) {
         release(run);
         return 1;
     }
-    if (repair(run, "repair-resume", NULL, 0) || wdr_recover(run) || wdr_task_resume(run)) return 1;
+    if (repair(run, "repair-resume", NULL, 0)) return 1;
+    wdr_recover(run);
+    if (wdr_task_resume(run)) return 1;
     return 0;
 }
 
@@ -156,13 +156,13 @@ static void request_cancel_on_deadline(struct wdr_run *run) {
 }
 
 static void advance(struct wdr_run *run) {
-    (void)wdr_recover(run);
+    wdr_recover(run);
     if (wdr_cancel_requested(run)) {
         char path[F_PATH];
         if (!wdr_join(path, run->dir, "cancel-started-at") && !wdr_exists(path)) (void)wdr_scalar_long(path, now());
         (void)wdr_cancel_steps(run);
     } else {
-        (void)wdr_retry_ready(run);
+        wdr_retry_ready(run);
         wdr_refresh(run);
     }
 }

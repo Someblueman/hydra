@@ -6,11 +6,15 @@
 json_object *wt_cli(int argc, char **argv);
 struct wt_transfer { int64_t calls, requests, responses; bool complete; };
 json_object *wt_metric_record(const char *directory, const char *name, size_t limit);
+/* A decimal state value of at most maximum. */
+bool wt_scalar_number(const char *directory, const char *name, uint64_t maximum, uint64_t *value);
+bool wt_nonnegative(json_object *object, const char *key, int64_t *out);
 bool wt_transfer_read(const char *directory, struct wt_transfer *transfer);
-json_object *wt_metrics(const char *run);
 int wt_metrics_tsv(const char *run);
 /* Statistics schema 5 remote rows: one per dispatched task step. */
 int wt_remote_tsv(const char *run);
+/* Adds the SHA-256 of run/file to record under the file name. */
+int wt_digest_field(json_object *record, const char *run, const char *file);
 json_object *wt_destination(const char *alias);
 json_object *wt_bindings(const char *run);
 json_object *wt_step_binding(const char *run, json_object *data, const char *id, const char *descriptor);

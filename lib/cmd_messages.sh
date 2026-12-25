@@ -1,6 +1,5 @@
 #!/bin/sh
 # Hydra message command handlers
-# POSIX-compliant shell script
 
 cmd_send() {
     msg_type=note
@@ -37,7 +36,6 @@ cmd_send() {
 }
 
 cmd_recv() {
-    # Receive messages for current session
     peek=0
     json_output=""
     receipts=0
@@ -76,7 +74,6 @@ cmd_recv() {
         return $?
     fi
 
-    # Get current branch
     current_session="$(get_current_session 2>/dev/null || true)"
     if [ -z "$current_session" ]; then
         cli_error recv not_in_session "Not in a Hydra session" "run inside a Hydra tmux session"
@@ -90,7 +87,6 @@ cmd_recv() {
     fi
 
     if [ -n "$json_output" ]; then
-        # JSON output mode
         msg_dir="$(get_message_dir "$branch")"
         queue_dir="$msg_dir/queue"
 
@@ -115,15 +111,7 @@ cmd_recv() {
                 target_instance="$(sed -n 's/^target_instance=//p' "$meta_file" 2>/dev/null || true)"
                 msg_type="${msg_type:-note}"
                 delivery="${delivery:-inbox}"
-                current_instance=""
-                if command -v hydra_get_project_id >/dev/null 2>&1; then
-                    _crj_project="$(hydra_get_project_id 2>/dev/null || true)"
-                    _crj_head="$(state_v2_find_head_by_branch "$_crj_project" "$branch" 2>/dev/null || true)"
-                    if [ -n "$_crj_head" ]; then
-                        _crj_dir="$(state_v2_head_dir "$_crj_project" "$_crj_head")"
-                        current_instance="$(sed -n '1p' "$_crj_dir/current-instance" 2>/dev/null || true)"
-                    fi
-                fi
+                current_instance="$(message_current_instance "$branch")"
                 if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
                     _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || { release_lock "$msg_lock"; return 1; }
                     mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "$msg_file"
@@ -159,7 +147,6 @@ cmd_recv() {
 
         printf ']}}\n'
     else
-        # Human-readable output
         recv_opts=""
         [ "$peek" -eq 1 ] && recv_opts="--peek"
 

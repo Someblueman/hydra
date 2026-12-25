@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "snapshot.h"
 #include "attention.h"
@@ -87,6 +83,24 @@ struct screen_fixtures {
     size_t attention_count, key_count;
 };
 
+static void app_release(struct app *app) {
+    free(app->workflows);
+    native_workspace_destroy(app);
+    native_terminals_destroy(app);
+    native_observations_destroy(app);
+    native_activity_destroy(app);
+    native_attention_destroy(app);
+    inbox_destroy(app);
+    native_plan_destroy(app);
+    native_setup_destroy(app);
+    native_onboarding_destroy(app);
+    hosts_destroy(app);
+    statistics_destroy(app);
+    transcript_free(app->transcript);
+    frame_free(app);
+    model_release(app);
+}
+
 static bool prepare_screen(struct app *app, const struct screen_fixtures *f) {
     size_t i;
     /* An unreadable stream is a screen too: unavailable, or stale after a good one. */
@@ -131,17 +145,7 @@ static int render_fixture(struct app *app, const char *fixture, const char *remo
     start_page(app, page);
     if (!prepare_screen(app, screen)) return 2;
     for (frame = 1U; frame <= frames && !terminal_stopped(); frame++) render(app, frame, true);
-    free(app->workflows);
-    native_review_destroy(app);
-    native_attention_destroy(app);
-    inbox_destroy(app);
-    native_workspace_destroy(app);
-    native_onboarding_destroy(app);
-    hosts_destroy(app);
-    statistics_destroy(app);
-    transcript_free(app->transcript); app->transcript = NULL;
-    frame_free(app);
-    model_release(app);
+    app_release(app);
     if (terminal_stopped()) return terminal_exit_status();
     return ferror(stdout) ? 3 : 0;
 }
@@ -285,20 +289,6 @@ int main(int argc, char **argv) {
     /* Work is the view unless --view named another (initialize_app). */
     start_page(&app, page);
     index = interactive_main(&app);
-    free(app.workflows);
-    native_workspace_destroy(&app);
-    native_terminals_destroy(&app);
-    native_observations_destroy(&app);
-    native_activity_destroy(&app);
-    native_attention_destroy(&app);
-    inbox_destroy(&app);
-    native_plan_destroy(&app);
-    native_setup_destroy(&app);
-    native_onboarding_destroy(&app);
-    hosts_destroy(&app);
-    statistics_destroy(&app);
-    transcript_free(app.transcript);
-    frame_free(&app);
-    model_release(&app);
+    app_release(&app);
     return index;
 }

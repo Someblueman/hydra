@@ -1,7 +1,6 @@
 #!/bin/sh
 # 'hydra tui': option dispatch for the native control centre and the private
 # data, output and attach entry points it calls back into.
-# POSIX-compliant shell script
 
 # Entry point for TUI command
 # Usage: cmd_tui [option ...]
@@ -13,7 +12,6 @@ cmd_tui() {
             shift
             _load_lib tui_attach
             tui_attach_instance "$@"
-            return $?
             ;;
         --capabilities)
             shift
@@ -25,31 +23,26 @@ cmd_tui() {
                 [ $# -eq 0 ] || return 2
                 tui_native_capabilities 0
             fi
-            return $?
             ;;
         --remote-data)
             shift
             [ $# -eq 0 ] || return 2
             tui_native_emit_remote_data
-            return $?
             ;;
         --attention-data)
             shift
             [ $# -eq 0 ] || return 2
             tui_native_emit_attention_data
-            return $?
             ;;
         --onboarding-home)
             shift
             [ $# -eq 0 ] || return 2
             tui_native_onboarding_home
-            return $?
             ;;
         --orphan-rows)
             shift
             [ $# -eq 0 ] || return 2
             tui_native_emit_orphans
-            return $?
             ;;
         --head-output)
             shift
@@ -57,26 +50,21 @@ cmd_tui() {
             _load_lib cmd_fleet
             _load_lib tui_head_output
             tui_head_output "$1"
-            return $?
             ;;
         --headless-fixture)
             shift
             tui_native_exec --headless-fixture "$@"
-            return $?
             ;;
         --print-keys)
             shift
             [ $# -eq 0 ] || return 2
             tui_native_exec --print-keys
-            return $?
             ;;
         '')
             tui_native_run
-            return $?
             ;;
         --task|--view|--theme|--ascii|--no-color|--location)
             tui_native_run "$@"
-            return $?
             ;;
         *)
             echo "Error: unknown TUI option '$1'" >&2

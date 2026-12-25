@@ -11,15 +11,6 @@
  * alias, revocation and prior qualification records. Each value names where
  * it was observed. Removing the old entry (ssh-keygen -R) is the operator's
  * own OpenSSH step, after which enrollment must be reviewed afresh. */
-static void fingerprint_after(const char *text, const char *marker, char out[256]) {
-    const char *start = text ? strstr(text, marker) : NULL, *end;
-    out[0] = '\0';
-    if (!start || !(start = strstr(start, "SHA256:"))) return;
-    end = start + 7;
-    while (*end && strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=", *end)) end++;
-    if (end == start + 7 || end - start >= 256) return;
-    memcpy(out, start, (size_t)(end - start)); out[end - start] = '\0';
-}
 static void word_between(const char *text, const char *before, const char *after, char out[64]) {
     const char *start = text ? strstr(text, before) : NULL, *end;
     out[0] = '\0';
@@ -65,7 +56,7 @@ static void recorded_aliases(json_object *recorded, const char *target) {
 void hd_host_key_detail(json_object *error, json_object *candidate, const char *stderr_text) {
     json_object *detail = json_object_new_object(), *recorded = json_object_new_array(), *history = f_field(candidate, "qualification_history");
     char presented[256], type[64]; size_t i;
-    fingerprint_after(stderr_text, "sent by the remote host", presented);
+    f_fingerprint_after(stderr_text, "sent by the remote host", presented);
     word_between(stderr_text, "The fingerprint for the ", " key sent", type);
     if (presented[0]) f_string_add(detail, "presented_fingerprint", presented);
     if (type[0]) f_string_add(detail, "key_type", type);

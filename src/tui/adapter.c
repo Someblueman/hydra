@@ -1,25 +1,8 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "fleet_budget.h"
 #include "attention.h"
 #include "inbox.h"
 void record_snapshot(struct app *app, bool valid) {
-    size_t i;
-    double queue = 0;
-    bool known = app->model.head_count == 0;
-    if (app->history_count == 120) {
-        memmove(app->queue_history, app->queue_history + 1, 119 * sizeof(double));
-        memmove(app->history_valid, app->history_valid + 1, 119 * sizeof(bool));
-        app->history_count--;
-    }
-    for (i = 0; i < app->model.head_count; i++) if (app->model.heads[i].head_id[0]) {
-        queue += app->model.heads[i].queue; known = true;
-    }
-    app->queue_history[app->history_count] = queue;
-    app->history_valid[app->history_count++] = valid && known;
     app->snapshot_stale = !valid;
     if (valid) app->snapshot_at = time(NULL);
     /* Inbox's gates and published plans belong to these heads. */

@@ -1,8 +1,12 @@
 #ifndef KT_OUTPUT_INTERNAL_H
 #define KT_OUTPUT_INTERNAL_H
-/* Shared by the row writer (output.c) and the presenter (present.c). Not an
- * application interface. */
+/* Shared between the library's own files. Not an application interface. */
 #include "kettle.h"
+
+/* The part of r's first row that is on the canvas; empty when none is. */
+struct kt_rect kt_visible_row(const struct kt_canvas *c, struct kt_rect r);
+/* Decodes one scalar and returns the bytes it took; an invalid byte is '?'. */
+size_t kt_next_scalar(const char *text, size_t remaining, uint32_t *cp);
 
 /* The terminal's rendition while cells are being written. `known` is false
  * until the first sequence, which then starts from a reset. `seen` and

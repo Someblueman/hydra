@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib
 import os
 import subprocess
 import sys
@@ -23,19 +22,17 @@ if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
 from usability import journey as usability  # noqa: E402
-from acceptance import harness, report  # noqa: E402
-
-MODULES = ("flicker",)
+from acceptance import flicker, harness, report  # noqa: E402
 
 
-def run_case(source: Path, prefix: Path, output: Path, entry: dict, columns: int) -> dict:
-    record = {"id": f"{entry['name']}-{columns}", "status": "passed", "results": [], "seconds": 0.0}
+def run_case(source: Path, prefix: Path, output: Path, columns: int) -> dict:
+    record = {"id": f"{flicker.NAME}-{columns}", "status": "passed", "results": [], "seconds": 0.0}
     started = time.monotonic()
     j = None
     try:
-        j = harness.Case(source, prefix, output, entry["name"], columns)
+        j = harness.Case(source, prefix, output, flicker.NAME, columns)
         j.initialize()
-        entry["function"](j)
+        flicker.flicker(j)
     except (AssertionError, OSError, RuntimeError, TimeoutError, subprocess.SubprocessError, KeyError,
             ValueError) as error:
         reason = f"{type(error).__name__}: {error}"
@@ -51,39 +48,23 @@ def run_case(source: Path, prefix: Path, output: Path, entry: dict, columns: int
     if j and record["status"] == "passed" and any(not r["passed"] for r in j.results):
         record["status"] = "failed"
     covered = {r["bullet"] for r in record["results"]}
-    for bullet in entry["bullets"]:
+    for bullet in flicker.BULLETS:
         if bullet not in covered:
-            record["results"].append({"bullet": bullet, "check": f"{entry['name']}: case did not reach this check",
+            record["results"].append({"bullet": bullet, "check": f"{flicker.NAME}: case did not reach this check",
                                       "passed": False, "detail": record.get("reason", "no check recorded"),
                                       "evidence": [], "blocked": record["status"] == "blocked"})
     record["seconds"] = time.monotonic() - started
     return record
 
 
-def install(source: Path, output: Path) -> Path:
-    prefix = output / "installed"
-    env = {**os.environ, "PREFIX": str(prefix), "HYDRA_INSTALL_CORE": "required",
-           "HYDRA_INSTALL_TUI": "required", "HYDRA_INSTALL_FLEET": "required", "DESTDIR": ""}
-    (output / "install.log").write_text(usability.run(["sh", "install.sh"], source, env))
-    return prefix
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--columns", type=int, nargs="+", help="restrict to these widths where a case offers them")
-    parser.add_argument("--list", action="store_true", help="list cases and exit")
+    parser.add_argument("--columns", type=int, nargs="+", help="restrict to these widths")
     parser.add_argument("--prefix", type=Path, help="reuse an installed prefix (development only, never for a report)")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without Python optimization so outcome assertions remain enabled")
-    for name in MODULES:
-        importlib.import_module(f"acceptance.{name}")
-    cases = harness.CASES
-    if args.list:
-        for entry in cases:
-            print(f"{entry['name']:28} {','.join(map(str, entry['columns'])):8} {' '.join(entry['bullets'])}")
-        return 0
     source = PACKAGE_ROOT.parent
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -100,21 +81,20 @@ def main() -> int:
                 raise RuntimeError(f"no installed hydra under {prefix}")
             result["mode"] += " (reused prefix; not a release report)"
         else:
-            prefix = install(source, output)
+            prefix = output / "installed"
+            usability.install(source, output, prefix)
         result["installed_hashes"] = usability.tree(prefix)
         result["source_files"] = {
             str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest()
             for root in ("src", "lib", "scripts/acceptance")
             for p in (source / root).rglob("*") if p.is_file()}
-        for entry in cases:
-            widths = [c for c in entry["columns"] if not args.columns or c in args.columns] or [entry["columns"][0]]
-            for columns in widths:
-                record = run_case(source, prefix, output, entry, columns)
-                result["cases"].append(record)
-                report.write(output, result)
-                failed = [r["check"] for r in record["results"] if not r["passed"]]
-                print(f"{record['status'].upper()} {record['id']} ({record['seconds']:.0f}s)"
-                      + (": " + "; ".join(failed) if failed else ""), flush=True)
+        for columns in [c for c in flicker.COLUMNS if not args.columns or c in args.columns] or flicker.COLUMNS[:1]:
+            record = run_case(source, prefix, output, columns)
+            result["cases"].append(record)
+            report.write(output, result)
+            failed = [r["check"] for r in record["results"] if not r["passed"]]
+            print(f"{record['status'].upper()} {record['id']} ({record['seconds']:.0f}s)"
+                  + (": " + "; ".join(failed) if failed else ""), flush=True)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         result["infrastructure_error"] = str(error)
     report.write(output, result)

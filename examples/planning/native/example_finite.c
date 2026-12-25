@@ -1,5 +1,4 @@
 #include "example.h"
-#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -100,11 +99,10 @@ int ex_pattern_check(void) {
     if (ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "subject"))
         return 2;
     char *bytes = ex_read(path, F_LIMIT, &size);
-    if (!bytes || ex_hash(bytes, size, actual_hash) ||
-        ex_hash(expected, sizeof expected - 1, expected_hash)) {
-        free(bytes);
+    if (!bytes)
         return 2;
-    }
+    f_sha256_text(bytes, size, actual_hash);
+    f_sha256_text(expected, sizeof expected - 1, expected_hash);
     bool passed = size == sizeof expected - 1 && !memcmp(bytes, expected, size);
     json_object *raw = json_object_new_object();
     json_object_object_add(raw, "measurement", json_object_new_int64((int64_t)size));
@@ -142,8 +140,7 @@ int ex_staged_produce(void) {
         json_object_array_add(rows, row);
         json_object_array_add(selected, json_object_get(f_field(item, "id")));
     }
-    if (ex_digest(rows, false, hash))
-        goto done;
+    ex_digest(rows, false, hash);
     result = json_object_new_object();
     json_object_object_add(result, "schema_version", json_object_new_int(3));
     f_string_add(result, "status", "pass");
@@ -190,9 +187,9 @@ int ex_staged_check(bool first) {
         json_object_array_add(ids,
                               json_object_get(f_field(json_object_array_get_idx(rows, i), "id")));
     if (first) {
-        if (ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "manifest") || f_hash(path, source) ||
-            ex_digest(rows, false, result))
+        if (ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "manifest") || f_hash(path, source))
             goto done;
+        ex_digest(rows, false, result);
         json_object *version = f_field(subject, "schema_version"), *limitations;
         passed = json_object_is_type(subject, json_type_object) &&
                  json_object_object_length(subject) == 8 &&

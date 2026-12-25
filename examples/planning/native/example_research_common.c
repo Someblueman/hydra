@@ -13,30 +13,6 @@ void research_free(struct research_data *data) {
     for (size_t i = 0; i < RESEARCH_JOBS; i++) { free(data->jobs[i].id); data->jobs[i].id = NULL; }
 }
 
-/* Decode one CSV field in place. Preserve quoted commas, newlines and doubled
- * quotes; return the delimiter separately because decoding overwrites it. */
-static char *field(char **cursor, int *delimiter) {
-    char *start = *cursor, *read = start, *write = start;
-    bool quoted = *read == '"';
-    if (quoted) read++;
-    for (;;) {
-        if (quoted && *read == '"') {
-            read++;
-            if (*read == '"') { *write++ = *read++; continue; }
-            if (*read && *read != ',' && *read != '\r' && *read != '\n') return NULL;
-            break;
-        }
-        if (!*read) { if (quoted) return NULL; break; }
-        if (!quoted && (*read == ',' || *read == '\r' || *read == '\n')) break;
-        *write++ = *read++;
-    }
-    *delimiter = (unsigned char)*read;
-    if (*read == '\r' && read[1] == '\n') read++;
-    if (*read) read++;
-    *write = '\0'; *cursor = read;
-    return start;
-}
-
 static bool number(const char *text, int64_t *value, bool positive) {
     char *end = NULL;
     errno = 0;
@@ -55,11 +31,12 @@ int research_load(struct research_data *data) {
     char *source = ex_read(path, 1024 * 1024, &size);
     if (!source) return -1;
     int result = -1;
-    if (memchr(source, 0, size) || ex_hash(source, size, data->hash)) goto done;
+    if (memchr(source, 0, size)) goto done;
+    f_sha256_text(source, size, data->hash);
     char *cursor = source;
     int columns[3] = {-1, -1, -1};
     for (int i = 0; i < 3; i++) {
-        int delimiter = 0; char *name = field(&cursor, &delimiter);
+        int delimiter = 0; char *name = ex_csv_field(&cursor, &delimiter);
         if (!name || (i < 2 ? delimiter != ',' : (delimiter != '\n' && delimiter != '\r'))) goto done;
         int key = !strcmp(name, "id") ? 0 : !strcmp(name, "arrival") ? 1 : !strcmp(name, "duration") ? 2 : -1;
         if (key < 0 || columns[key] >= 0) goto done;
@@ -69,7 +46,7 @@ int research_load(struct research_data *data) {
         while (*cursor == '\r' || *cursor == '\n') cursor++;
         char *values[3];
         for (int j = 0; j < 3; j++) {
-            int delimiter = 0; values[j] = field(&cursor, &delimiter);
+            int delimiter = 0; values[j] = ex_csv_field(&cursor, &delimiter);
             if (!values[j] || (j < 2 ? delimiter != ',' : delimiter == ',')) goto done;
         }
         struct research_job *job = &data->jobs[i];

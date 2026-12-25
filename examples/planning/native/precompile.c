@@ -1,10 +1,8 @@
 #define _XOPEN_SOURCE 700
 /* Example-only native boundary. The installed Hydra runtime does not depend on it. */
 #include "precompile.h"
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 const char *f_home, *f_hydra;
@@ -13,52 +11,13 @@ int precompile_error(const char *message) {
     fprintf(stderr, "precompile error: %s\n", message);
     return -1;
 }
-bool precompile_text_is(json_object *object, const char *key, const char *expected) {
-    const char *value = f_string(object, key);
-    return value && !strcmp(value, expected);
-}
 json_object *precompile_read(const char *path, size_t limit, char **raw, size_t *size) {
-    FILE *file = NULL;
-    int fd = open(path, O_RDONLY | O_NONBLOCK);
-    struct stat metadata;
-    char *bytes = malloc(limit + 1);
     json_object *value = NULL;
-    size_t length = 0;
-    if (fd < 0 || fstat(fd, &metadata) || !S_ISREG(metadata.st_mode) ||
-        metadata.st_size < 0 || (size_t)metadata.st_size > limit || !bytes) goto done;
-    file = fdopen(fd, "rb");
-    if (!file) goto done;
-    fd = -1;
-    length = fread(bytes, 1, limit + 1, file);
-    if (ferror(file) || length > limit || memchr(bytes, '\0', length)) goto done;
-    bytes[length] = '\0';
-    if (plan_json_unique(bytes)) value = f_parse(bytes);
-    if (value && raw) { *raw = bytes; bytes = NULL; }
-    if (value && size) *size = length;
-done:
-    if (file) fclose(file);
-    if (fd >= 0) close(fd);
-    free(bytes);
+    char *bytes = ex_read(path, limit, size);
+    if (bytes && !memchr(bytes, '\0', *size) && plan_json_unique(bytes)) value = f_parse(bytes);
+    if (value) *raw = bytes;
+    else free(bytes);
     return value;
-}
-int precompile_hash(const char *bytes, size_t size, char digest[65]) {
-    char *argv[] = {"shasum", "-a", "256", NULL};
-    struct f_capture capture = {0};
-    int status = -1;
-    if (f_run(argv, bytes, size, 30, &capture)) goto done;
-    if (capture.status == 127) {
-        char *gnu[] = {"sha256sum", NULL};
-        f_capture_free(&capture);
-        if (f_run(gnu, bytes, size, 30, &capture)) goto done;
-    }
-    if (!capture.status &&
-        capture.input_complete && capture.out && strlen(capture.out) >= 64 &&
-        strspn(capture.out, "0123456789abcdef") == 64) {
-        memcpy(digest, capture.out, 64); digest[64] = '\0'; status = 0;
-    }
-done:
-    f_capture_free(&capture);
-    return status;
 }
 static bool member_id(const char *id) {
     size_t i, length = id ? strlen(id) : 0;
@@ -83,7 +42,7 @@ static int manifest_load(struct manifest *manifest) {
             json_object_get_int64(value) < -10 || json_object_get_int64(value) > 10 ||
             !json_object_is_type(f_field(item, "enabled"), json_type_boolean)) return precompile_error("manifest member");
         for (j = 0; j < i; j++)
-            if (precompile_text_is(json_object_array_get_idx(items, j), "id", id)) return precompile_error("manifest member: duplicate ID");
+            if (ex_text(json_object_array_get_idx(items, j), "id", id)) return precompile_error("manifest member: duplicate ID");
     }
     return 0;
 }

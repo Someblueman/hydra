@@ -5,9 +5,6 @@
 # envelopes.
 
 set -u
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -25,20 +22,7 @@ cleanup() {
     rm -rf "$base"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
-
-json_field() {
-    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
-}
-
-assert_envelope() {
-    case "$1" in
-        *'"schema_version":1'*'"ok":'"$3"*'"command":"'"$2"'"'*) assert_success 0 "$4" ;;
-        *) assert_success 1 "$4"; echo "  Output: $1" ;;
-    esac
-}
+test_exit_on_signals
 
 schedule_path() {
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/schedules/$1" | sed -n '1p'
@@ -46,9 +30,7 @@ schedule_path() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 git add README
 git commit -qm base
@@ -275,12 +257,5 @@ assert_success $? "remove deletes the schedule record"
 assert_failure $? "a removed schedule cannot fire"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies with schedule records present"
-"$HYDRA_BIN" kill sched-head --force >/dev/null 2>&1 || true
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

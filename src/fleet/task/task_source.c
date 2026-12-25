@@ -20,13 +20,13 @@ int task_git(const char *directory, char *const args[], struct f_capture *cap) {
     if (f_run(argv, NULL, 0, 60, cap)) return -1;
     return cap->status;
 }
-static int git_ok(const char *directory, char *const args[]) {
+int task_git_ok(const char *directory, char *const args[]) {
     struct f_capture cap = {0}; int status = task_git(directory, args, &cap);
     f_capture_free(&cap); return status;
 }
 static int init_bare(const char *directory, const char *commit) {
     char *args[] = {"init", "--bare", "--template=", strlen(commit) == 64 ? "--object-format=sha256" : "--object-format=sha1", NULL};
-    return git_ok(directory, args);
+    return task_git_ok(directory, args);
 }
 static int preflight(const char *directory, const char *commit, json_object *work) {
     struct f_capture cap = {0}; int status = -1; char object[1200];
@@ -106,8 +106,8 @@ static int source_bundle(const char *scratch, const char *source, const char *co
     char *fetch[] = {"fetch", "--no-tags", "--no-recurse-submodules", "--", (char *)source, (char *)commit, NULL};
     char *ref[] = {"update-ref", "refs/heads/task-source", (char *)commit, NULL};
     char *create[] = {"bundle", "create", bundle, "refs/heads/task-source", NULL};
-    if (f_path(bundle, F_PATH, scratch, "source.bundle") || git_ok(scratch, fetch) ||
-        git_ok(scratch, ref) || git_ok(scratch, create)) return -1;
+    if (f_path(bundle, F_PATH, scratch, "source.bundle") || task_git_ok(scratch, fetch) ||
+        task_git_ok(scratch, ref) || task_git_ok(scratch, create)) return -1;
     return 0;
 }
 json_object *task_prepare(const char *source, const char *input_source, json_object *draft) {
@@ -173,11 +173,11 @@ json_object *task_inspect(json_object *package) {
         char *heads[] = {"bundle", "list-heads", "source.bundle", NULL};
         char *fetch[] = {"fetch", "--no-tags", "source.bundle", "refs/heads/task-source", NULL};
         char *resolve[] = {"rev-parse", "FETCH_HEAD", NULL}; struct f_capture cap = {0}; bool matches; char expected[128];
-        if (init_bare(scratch, commit) || git_ok(scratch, verify)) goto clean;
+        if (init_bare(scratch, commit) || task_git_ok(scratch, verify)) goto clean;
         snprintf(expected, sizeof(expected), "%s refs/heads/task-source\n", commit);
         matches = !task_git(scratch, heads, &cap) && !strcmp(cap.out, expected);
         f_capture_free(&cap);
-        if (!matches || git_ok(scratch, fetch)) goto clean;
+        if (!matches || task_git_ok(scratch, fetch)) goto clean;
         matches = !task_git(scratch, resolve, &cap) && strlen(cap.out) == strlen(commit) + 1 && !strncmp(cap.out, commit, strlen(commit));
         f_capture_free(&cap);
         if (!matches || preflight(scratch, commit, f_field(spec, "work"))) goto clean;

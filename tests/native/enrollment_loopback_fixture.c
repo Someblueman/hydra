@@ -1,29 +1,4 @@
 #include "support.h"
-static char *input_bytes(size_t *size) {
-  size_t cap = 65536, n = 0;
-  char *s = malloc(cap);
-  assert(s);
-  for (;;) {
-    if (n == cap) {
-      assert(cap < 64 * 1024 * 1024);
-      cap *= 2;
-      char *v = realloc(s, cap);
-      assert(v);
-      s = v;
-    }
-    size_t got = fread(s + n, 1, cap - n, stdin);
-    n += got;
-    if (!got) {
-      assert(feof(stdin) && !ferror(stdin));
-      break;
-    }
-  }
-  char *v = realloc(s, n + 1);
-  assert(v);
-  v[n] = 0;
-  *size = n;
-  return v;
-}
 static int forward(char *const args[], const char *input, size_t size,
                    const char *log) {
   struct f_capture c = {0};
@@ -87,7 +62,7 @@ static int force(int argc, char **argv) {
     return 127;
   }
   size_t size;
-  char *input = input_bytes(&size);
+  char *input = nt_read_stdin(&size);
   char *args[] = {"/bin/sh", "-c", (char *)command, NULL};
   nt_path(log, root, "install.err");
   int status = forward(args, input, size, log);
@@ -103,7 +78,7 @@ static int inject(int argc, char **argv) {
       return 127;
     }
   size_t size;
-  char *input = input_bytes(&size);
+  char *input = nt_read_stdin(&size);
   json_object *request = size && input[0] == '{' ? f_parse(input) : NULL;
   const char *action = f_string(request, "action");
   if (getenv("ENROLL_BREAK_MASTER") && action && !strcmp(action, "init")) {
@@ -118,9 +93,7 @@ static int inject(int argc, char **argv) {
     char *close[] = {
         "/usr/bin/ssh", "-F",   (char *)config, "-S", (char *)control,
         "-O",           "exit", argv[argc - 2], NULL};
-    struct f_capture c = nt_run(close);
-    assert(!c.status);
-    f_capture_free(&c);
+    nt_status(close, 0);
   }
   argv[0] = "/usr/bin/ssh";
   int status = forward(argv, input, size, NULL);

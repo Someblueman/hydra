@@ -329,233 +329,63 @@ main() {
     _load_libs_for_cmd "${1:-}"
 
     case "${1:-}" in
-        spawn)
-            shift
-            cmd_spawn "$@"
-            ;;
-        init)
-            shift
-            cmd_init "$@"
-            ;;
-        agent)
-            shift
-            cmd_agent "$@"
-            ;;
-        admission)
-            shift
-            cmd_admission "$@"
-            ;;
-        fleet-local)
-            shift
-            cmd_fleet_local "$@"
-            ;;
-        remote|fleet)
-            cmd_fleet_dispatch "$@"
-            ;;
-        capabilities)
-            shift
-            cmd_capabilities "$@"
-            ;;
-        path)
-            shift
-            cmd_path "$@"
-            ;;
-        workflow)
-            shift
-            cmd_workflow "$@"
-            ;;
-        plan)
-            shift
-            cmd_plan "$@"
-            ;;
-        lifecycle)
-            shift
-            cmd_lifecycle "$@"
-            ;;
-        outcome)
-            shift
-            cmd_outcome "$@"
-            ;;
-        wait)
-            shift
-            cmd_wait "$@"
-            ;;
-        adapter)
-            shift
-            cmd_adapter "$@"
-            ;;
-        resume)
-            shift
-            cmd_resume "$@"
-            ;;
-        notify)
-            shift
-            cmd_notify "$@"
-            ;;
-        exec)
-            shift
-            cmd_exec "$@"
-            ;;
-        diff)
-            shift
-            cmd_diff "$@"
-            ;;
-        review)
-            shift
-            cmd_review "$@"
-            ;;
-        provenance)
-            shift
-            cmd_provenance "$@"
-            ;;
-        claim)
-            shift
-            cmd_claim "$@"
-            ;;
-        scope)
-            shift
-            cmd_scope "$@"
-            ;;
-        collision)
-            shift
-            cmd_collision "$@"
-            ;;
-        resource)
-            shift
-            cmd_resource "$@"
-            ;;
-        gate)
-            shift
-            cmd_gate "$@"
-            ;;
-        context)
-            shift
-            cmd_context "$@"
-            ;;
-        sync)
-            shift
-            cmd_sync "$@"
-            ;;
-        land)
-            shift
-            cmd_land "$@"
-            ;;
-        integrate)
-            shift
-            cmd_integrate "$@"
-            ;;
-        du)
-            shift
-            cmd_du "$@"
-            ;;
-        gc)
-            shift
-            cmd_gc "$@"
-            ;;
-        worktree)
-            shift
-            cmd_worktree "$@"
-            ;;
-        snapshot)
-            shift
-            cmd_snapshot "$@"
-            ;;
-        list)
-            shift
-            cmd_list "$@"
-            ;;
-        switch)
-            shift
-            cmd_switch "$@"
-            ;;
-        kill)
-            shift
-            cmd_kill "$@"
-            ;;
-        group)
-            shift
-            cmd_group "$@"
-            ;;
-        send)
-            shift
-            cmd_send "$@"
-            ;;
-        recv)
-            shift
-            cmd_recv "$@"
-            ;;
-        pr)
-            shift
-            cmd_pr "$@"
-            ;;
-        template)
-            shift
-            cmd_template "$@"
-            ;;
-        tail)
-            shift
-            cmd_tail "$@"
-            ;;
-        broadcast)
-            shift
-            cmd_broadcast "$@"
-            ;;
-        wait-idle)
-            shift
-            cmd_wait_idle "$@"
-            ;;
-        regenerate)
-            shift
-            cmd_regenerate "$@"
-            ;;
-        state)
-            shift
-            cmd_state "$@"
-            ;;
-        events)
-            shift
-            cmd_events "$@"
-            ;;
-        status)
-            shift
-            cmd_status "$@"
-            ;;
-        doctor)
-            shift
-            cmd_doctor "$@"
-            ;;
-        cleanup)
-            shift
-            cmd_cleanup "$@"
-            ;;
-        dashboard)
-            shift
-            cmd_dashboard "$@"
-            ;;
-        dashboard-exit)
-            shift
-            cmd_dashboard_exit "$@"
-            ;;
-        tui)
-            shift
-            cmd_tui "$@"
-            ;;
-        cycle-layout)
-            shift
-            cmd_cycle_layout "$@"
-            ;;
-        completion)
-            shift
-            cmd_completion "$@"
-            ;;
-        pool)
-            shift
-            cmd_pool "$@"
-            ;;
-        schedule)
-            shift
-            cmd_schedule "$@"
-            ;;
+        spawn) shift; cmd_spawn "$@" ;;
+        init) shift; cmd_init "$@" ;;
+        agent) shift; cmd_agent "$@" ;;
+        admission) shift; cmd_admission "$@" ;;
+        fleet-local) shift; cmd_fleet_local "$@" ;;
+        remote|fleet) cmd_fleet_dispatch "$@" ;;
+        capabilities) shift; cmd_capabilities "$@" ;;
+        path) shift; cmd_path "$@" ;;
+        workflow) shift; cmd_workflow "$@" ;;
+        plan) shift; cmd_plan "$@" ;;
+        lifecycle) shift; cmd_lifecycle "$@" ;;
+        outcome) shift; cmd_outcome "$@" ;;
+        wait) shift; cmd_wait "$@" ;;
+        adapter) shift; cmd_adapter "$@" ;;
+        resume) shift; cmd_resume "$@" ;;
+        notify) shift; cmd_notify "$@" ;;
+        exec) shift; cmd_exec "$@" ;;
+        diff) shift; cmd_diff "$@" ;;
+        review) shift; cmd_review "$@" ;;
+        provenance) shift; cmd_provenance "$@" ;;
+        claim) shift; cmd_claim "$@" ;;
+        scope) shift; cmd_scope "$@" ;;
+        collision) shift; cmd_collision "$@" ;;
+        resource) shift; cmd_resource "$@" ;;
+        gate) shift; cmd_gate "$@" ;;
+        context) shift; cmd_context "$@" ;;
+        sync) shift; cmd_sync "$@" ;;
+        land) shift; cmd_land "$@" ;;
+        integrate) shift; cmd_integrate "$@" ;;
+        du) shift; cmd_du "$@" ;;
+        gc) shift; cmd_gc "$@" ;;
+        worktree) shift; cmd_worktree "$@" ;;
+        snapshot) shift; cmd_snapshot "$@" ;;
+        list) shift; cmd_list "$@" ;;
+        switch) shift; cmd_switch "$@" ;;
+        kill) shift; cmd_kill "$@" ;;
+        group) shift; cmd_group "$@" ;;
+        send) shift; cmd_send "$@" ;;
+        recv) shift; cmd_recv "$@" ;;
+        pr) shift; cmd_pr "$@" ;;
+        template) shift; cmd_template "$@" ;;
+        tail) shift; cmd_tail "$@" ;;
+        broadcast) shift; cmd_broadcast "$@" ;;
+        wait-idle) shift; cmd_wait_idle "$@" ;;
+        regenerate) shift; cmd_regenerate "$@" ;;
+        state) shift; cmd_state "$@" ;;
+        events) shift; cmd_events "$@" ;;
+        status) shift; cmd_status "$@" ;;
+        doctor) shift; cmd_doctor "$@" ;;
+        cleanup) shift; cmd_cleanup "$@" ;;
+        dashboard) shift; cmd_dashboard "$@" ;;
+        dashboard-exit) shift; cmd_dashboard_exit "$@" ;;
+        tui) shift; cmd_tui "$@" ;;
+        cycle-layout) shift; cmd_cycle_layout "$@" ;;
+        completion) shift; generate_completion "$@" ;;
+        pool) shift; cmd_pool "$@" ;;
+        schedule) shift; cmd_schedule "$@" ;;
         version|-v|--version)
             echo "Hydra version $HYDRA_VERSION"
             ;;

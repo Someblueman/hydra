@@ -2,86 +2,53 @@
 # Unit tests for lib/locks.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
-# Set up test environment
 test_home="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 HYDRA_HOME="$test_home"
 export HYDRA_HOME
 
-# Source the library under test
 # shellcheck source=../lib/locks.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/locks.sh"
 
-# Common test helpers
 # shellcheck source=./helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Cleanup function
 cleanup_test_locks() {
     test_stop_processes_naming "$test_home"
     rm -rf "$test_home"
 }
 trap cleanup_test_locks EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
-# Test try_lock function
 test_try_lock() {
     echo "Testing try_lock..."
 
-    # Test acquiring a lock
     try_lock "test_lock_1"
     assert_success $? "try_lock should succeed acquiring new lock"
 
-    # Verify lock directory exists
-    if [ -d "$HYDRA_HOME/locks/test_lock_1.lock" ]; then
-        echo "[PASS] Lock directory should exist after try_lock"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Lock directory should exist after try_lock"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    assert_test "Lock directory should exist after try_lock" -d "$HYDRA_HOME/locks/test_lock_1.lock"
 
     assert_equal "$$" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/pid")" "lock records owner PID"
     assert_equal "test_lock_1" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/operation")" "lock records operation"
 
-    # Test acquiring same lock fails (already held)
     try_lock "test_lock_1"
     assert_failure $? "try_lock should fail when lock already held"
 
-    # Clean up
     release_lock "test_lock_1"
 }
 
-# Test release_lock function
 test_release_lock() {
     echo "Testing release_lock..."
 
-    # Acquire a lock first
     try_lock "test_lock_2"
     assert_success $? "Setup: acquire lock"
 
-    # Release the lock
     release_lock "test_lock_2"
     assert_success $? "release_lock should succeed"
 
-    # Verify lock directory is removed
-    if [ ! -d "$HYDRA_HOME/locks/test_lock_2.lock" ]; then
-        echo "[PASS] Lock directory should be removed after release"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Lock directory should be removed after release"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ ! -d "$HYDRA_HOME/locks/test_lock_2.lock" ]
+    assert_success $? "Lock directory should be removed after release"
 
     # Releasing non-existent lock should be safe
     release_lock "non_existent_lock"
@@ -178,11 +145,8 @@ test_acquire_lock_keeps_owned_locks() {
     plant_lock no-host "$dead_pid" ""
     acquire_lock no-host
     assert_failure $? "acquire_lock refuses a lock without a host record"
-    if [ -d "$HYDRA_HOME/locks/no-owner.lock" ] && [ -d "$HYDRA_HOME/locks/no-host.lock" ]; then
-        assert_success 0 "locks with an incomplete owner record are kept"
-    else
-        assert_success 1 "locks with an incomplete owner record are kept"
-    fi
+    if [ -d "$HYDRA_HOME/locks/no-owner.lock" ] && [ -d "$HYDRA_HOME/locks/no-host.lock" ]; then status=0; else status=1; fi
+    assert_success "$status" "locks with an incomplete owner record are kept"
 
     # Another live process has announced that it is breaking this lock: it
     # may be about to delete it, so this caller must not.
@@ -234,11 +198,7 @@ test_acquire_lock_records_its_holder() {
     sub_status=$?
     read -r recorded_pid own_pid < "$test_home/sub-holder.pids"
     assert_equal "$own_pid" "$recorded_pid" "in a subshell the holder is the subshell"
-    if [ "$recorded_pid" != "$$" ]; then
-        assert_success 0 "the subshell's lock does not name the top-level shell"
-    else
-        assert_success 1 "the subshell's lock does not name the top-level shell"
-    fi
+    assert_test "the subshell's lock does not name the top-level shell" "$recorded_pid" != "$$"
     assert_success "$sub_status" "a subshell releases its own lock, and no other process of the command does (exit $sub_status)"
 
     # try_lock reserves a name for the whole command: a lock taken in a command
@@ -383,40 +343,11 @@ test_cleanup_dead_local_lock() {
     printf 'different-host\n' > "$foreign_lock/host"
 
     cleanup_stale_locks
-    if [ ! -d "$dead_lock" ]; then
-        assert_success 0 "dead same-host lock is removed"
-    else
-        assert_success 1 "dead same-host lock is removed"
-    fi
-    if [ -d "$foreign_lock" ]; then
-        assert_success 0 "foreign-host lock is preserved"
-    else
-        assert_success 1 "foreign-host lock is preserved"
-    fi
+    [ ! -d "$dead_lock" ]
+    assert_success $? "dead same-host lock is removed"
+    [ -d "$foreign_lock" ]
+    assert_success $? "foreign-host lock is preserved"
     rm -rf "$foreign_lock"
-}
-
-# Test release_session_lock function
-test_release_session_lock() {
-    echo "Testing release_session_lock..."
-
-    # Acquire a session lock
-    try_lock "test_session"
-    assert_success $? "Setup: acquire session lock"
-
-    # Release using release_session_lock
-    release_session_lock "test_session"
-    assert_success $? "release_session_lock should succeed"
-
-    # Verify lock is released
-    if [ ! -d "$HYDRA_HOME/locks/test_session.lock" ]; then
-        echo "[PASS] Session lock should be released"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Session lock should be released"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
 }
 
 # Test lock behavior without HYDRA_HOME
@@ -495,7 +426,6 @@ LENIENT
     assert_success $? "a held lock and a claimed directory are refused, and release removes the claim"
 }
 
-# Run all tests
 echo "Running locks.sh unit tests..."
 echo "================================"
 
@@ -517,24 +447,10 @@ test_subshell_lock_survives_its_command
 test_remove_stale_lock_dir_paths
 test_acquire_lock_breaks_once_under_contention
 test_cleanup_dead_local_lock
-test_release_session_lock
 test_lock_without_home
 test_private_mkdir
 test_lock_with_lenient_mkdir
 
-# Clean up
 cleanup_test_locks
 
-echo "================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

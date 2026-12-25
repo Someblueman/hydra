@@ -63,24 +63,8 @@ int main(int argc, char **argv) {
   nt_path(receiver, getenv("ENROLL_RECEIVERS"), target);
   assert(!setenv("HYDRA_HOME", receiver, 1) &&
          !setenv("HYDRA_BIN_CMD", getenv("ENROLL_COUNT_WRAPPER"), 1));
-  size_t used = 0, cap = 65536;
-  char *input = malloc(cap);
-  assert(input);
-  for (;;) {
-    if (used == cap) {
-      assert(cap < 64 * 1024 * 1024);
-      cap *= 2;
-      char *grown = realloc(input, cap);
-      assert(grown);
-      input = grown;
-    }
-    size_t n = fread(input + used, 1, cap - used, stdin);
-    used += n;
-    if (!n) {
-      assert(feof(stdin) && !ferror(stdin));
-      break;
-    }
-  }
+  size_t used;
+  char *input = nt_read_stdin(&used);
   if (strstr(command, " install '") || strstr(command, " install-check '")) {
     bool installing = strstr(command, " install '") != NULL;
     char *args[] = {"/bin/sh", "-c", (char *)command, NULL};
@@ -114,10 +98,6 @@ int main(int argc, char **argv) {
     json_object_put(policies);
     return status;
   }
-  char *s = realloc(input, used + 1);
-  assert(s);
-  input = s;
-  input[used] = 0;
   json_object *request = f_parse(input);
   assert(request);
   const char *action = f_string(request, "action");

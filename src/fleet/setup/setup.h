@@ -1,13 +1,7 @@
 #ifndef HYDRA_FLEET_SETUP_H
 #define HYDRA_FLEET_SETUP_H
 /*
- * Guided remote setup (U10): shared contract for every setup workstream.
- *
- * Files and owners: setup.h, setup_cli.c, setup_state.c, setup_plan.c,
- * finish.c (verify/alias), upgrade.c, hostkey.c and preflight.c belong to the setup core;
- * provision.c (and assets.c) to provisioning; agents.c, signin.c and recipes.c
- * to agent inventory, installers and sign-in. A workstream edits only its own
- * files; anything else it needs from the core is requested as a contract change.
+ * Guided remote setup.
  *
  * JSON ownership (json-c reference counting):
  *   - ctx->state is owned by the context. Steps read it through the accessors
@@ -81,7 +75,10 @@ struct setup_ctx {
  * setup_state_close. Files are opened O_NOFOLLOW and checked for type, owner
  * and mode; content is replaced atomically (temp + fsync + rename + directory
  * fsync). NAME must satisfy f_name, be shorter than 128 bytes and not be the
- * reserved word "status".
+ * reserved word "status", "list" or "remove".
+ *
+ * setup_private_read reads such a file of at most limit bytes: 0 read (*text is
+ * caller-owned), 1 absent, -1 unsafe or unreadable.
  *
  * setup_state_open initialises *ctx (all fields, including remote) and returns
  * NULL on success or a caller-owned error envelope with command ctx->command
@@ -94,6 +91,7 @@ struct setup_ctx {
  *   state_unavailable      the private directory cannot be created or used
  * dest and ssh_config may be NULL to accept the stored values. Close the
  * context with setup_state_close even after a failed open. */
+int setup_private_read(const char *path, size_t limit, char **text);
 json_object *setup_state_open(struct setup_ctx *ctx, const char *name, const char *dest,
                               const char *ssh_config, unsigned flags);
 void setup_state_close(struct setup_ctx *ctx);
@@ -152,6 +150,9 @@ bool setup_name_valid(const char *name);
  * a generic "inspect ... then rerun" recovery. */
 json_object *setup_error(const struct setup_ctx *ctx, const char *code, const char *message,
                          const char *recovery, json_object *data);
+/* Records status and detail (taken) for step and returns a separate copy as
+ * the envelope data, so later decoration never reaches the stored detail. */
+json_object *setup_finished(struct setup_ctx *ctx, const char *step, const char *status, json_object *detail);
 /* A failed SSH step: code (normally f_transport_code), the message what
  * followed by OpenSSH's own reason from the captured stderr err (also in
  * data.ssh_error), and a recovery naming the obvious cause (unresolvable
@@ -162,6 +163,8 @@ json_object *setup_transport_error(const struct setup_ctx *ctx, const char *code
 /* False with --json, when stdin or stderr is not a terminal, or when CI or
  * HYDRA_NONINTERACTIVE is set to a non-empty value. */
 bool setup_interactive(bool json);
+/* Prints remote-influenced text to stderr with control bytes as "?"; NULL prints nothing. */
+void setup_print_safe(const char *text);
 /* Canonical plan: a deep copy of plan (borrowed JSON object) with the members
  * schema "remote-setup-plan", schema_version 1, kind, name and destination set
  * from the context (these override plan members of the same name), plus
@@ -170,6 +173,9 @@ bool setup_interactive(bool json);
  * SHA-256. *canonical (optional) receives a caller-owned copy. Returns 0/-1. */
 int setup_plan_hash(const struct setup_ctx *ctx, const char *kind, json_object *plan,
                     json_object **canonical, char digest[65]);
+/* ["hydra", "remote", words..., flag, token], plus "--json" when ctx->json.
+ * words is NULL-terminated; flag NULL leaves out both flag and token. */
+json_object *setup_argv(const struct setup_ctx *ctx, const char *const *words, const char *flag, const char *token);
 /*
  * Approval gate for one mutating step. step is the step id ("provision",
  * "install_agent:claude"); the plan kind is the id before any ':'. argv is the
@@ -218,7 +224,6 @@ json_object *setup_step_sign_in(struct setup_ctx *ctx, const char *agent);      
  * the approval gate, or is skipped when the alias already uses ctx hydra;
  * approve is `remote setup NAME --approve PLAN_SHA256`. */
 json_object *setup_step_verify(struct setup_ctx *ctx);
-json_object *setup_step_alias(struct setup_ctx *ctx); /* == ..._approved(ctx, NULL) */
 json_object *setup_step_alias_approved(struct setup_ctx *ctx, const char *approve);
 
 /* ---- Views shared by status and list (setup_cli.c) ---- */

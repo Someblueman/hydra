@@ -1,7 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/task/task.h"
-#include <stdlib.h>
 #include <string.h>
 
 static json_object *prepare_command(const char *source, const char *input_source,

@@ -29,6 +29,8 @@ enum { DEMO_TOKEN_STRONG = KT_TOKEN_USER };
 #define DEMO_STRONG KT_STYLE(KT_TOKEN(DEMO_TOKEN_STRONG), KT_COLOR_SURFACE, KT_BOLD)
 extern const struct kt_theme demo_theme;
 void demo_draw(struct kt_canvas *canvas, const struct demo *demo);
+/* Types into the shell; a refusal shows as a notice. */
+void demo_send(struct demo *demo, const void *bytes, size_t length);
 /* False when the key asks to quit. */
 bool demo_handle(struct demo *demo, const struct kt_event *event);
 #endif

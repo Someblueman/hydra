@@ -4,6 +4,7 @@
 #endif
 #include "kettle/program.h"
 #include "kettle/testing.h"
+#include "test_kettle_check.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -20,13 +21,6 @@
 /* The runtime under the headless driver (deterministic: virtual clock, fed
  * input, intercepted processes), then under the real POSIX backend on a
  * private pseudo-terminal with real child processes. */
-
-static void check_at(bool passed, const char *what, int line) {
-    if (passed) return;
-    fprintf(stderr, "FAIL tests/c/test_kettle_program.c:%d: %s\n", line, what);
-    exit(1);
-}
-#define CHECK(condition) check_at((condition), #condition, __LINE__)
 
 static bool has(const char *text, const char *part) { return strstr(text, part) != NULL; }
 

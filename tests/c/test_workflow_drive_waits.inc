@@ -26,16 +26,14 @@ static void waiting_unlogged(void) {
 /* No file can grow, as on a full disk: the decision that the step is ready
  * cannot be recorded, and refreshing must still return. */
 static void refresh_unrecorded(void) {
-    struct wdr_run run; char dir[F_PATH], state[64]; struct rlimit saved, limited;
+    struct wdr_run run; char dir[F_PATH], state[64]; struct write_limit limit;
     waiting_run(&run, dir, "refresh-unrecorded", "queued\n");
     if (!can_inject_append_failure("refresh-unrecorded", dir, 0, 200, 0)) return;
-    CHECK(!getrlimit(RLIMIT_FSIZE, &saved) && signal(SIGXFSZ, SIG_IGN) != SIG_ERR, "file size limit");
-    limited = saved; limited.rlim_cur = 0;
-    CHECK(!setrlimit(RLIMIT_FSIZE, &limited), "set the file size limit");
+    write_limit_on(&limit, 0);
     (void)alarm(20);
     wdr_refresh(&run);
     (void)alarm(0);
-    if (setrlimit(RLIMIT_FSIZE, &saved)) _exit(2);
+    write_limit_off(&limit);
     wdr_step_line(&run, 0, "state", state, sizeof(state));
     CHECK(!strcmp(state, "queued"), "the step stays queued, not '%s'", state);
     wdr_refresh(&run);

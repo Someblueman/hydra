@@ -58,7 +58,7 @@ json_object *wt_step_binding(const char *run, json_object *data, const char *id,
 done:
     json_object_put(destination); json_object_put(spec); json_object_put(draft); return out;
 }
-static int digest_field(json_object *record, const char *run, const char *file) {
+int wt_digest_field(json_object *record, const char *run, const char *file) {
     char path[F_PATH], hash[65];
     if (f_path(path, sizeof(path), run, file) || f_hash(path, hash)) return -1;
     f_string_add(record, file, hash); return 0;
@@ -83,7 +83,7 @@ static bool compiled_matches(const char *run, json_object *steps) {
 }
 static int bindings_write(const char *run, json_object *record) {
     char path[F_PATH], hash[65];
-    if (digest_field(record, run, "graph.tsv") || digest_field(record, run, "data.json") ||
+    if (wt_digest_field(record, run, "graph.tsv") || wt_digest_field(record, run, "data.json") ||
         task_write_json(run, "tasks.json", record, false) || f_path(path, sizeof(path), run, "tasks.json") || f_hash(path, hash) ||
         task_write_file(run, "tasks-sha256", hash, 64, false)) return -1;
     return 0;

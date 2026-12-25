@@ -83,7 +83,6 @@ integration_verified_resume() {
     _ivrs_project="$(hydra_get_project_id)" || return 1
     _ivrs_project_dir="$(state_v2_project_dir "$_ivrs_project")" || return 1
     _ivrs_lock="integration_target_${_ivrs_project}"
-    remove_stale_lock_dir "$HYDRA_HOME/locks/$_ivrs_lock.lock" 2>/dev/null || true
     acquire_lock "$_ivrs_lock" "verified integration resume" || return 1
     _ivrs_worktree="$(sed -n '1p' "$_ivrs_dir/worktree")"
     _ivrs_target_ref="$(sed -n '1p' "$_ivrs_dir/target-ref")"

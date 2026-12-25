@@ -1,9 +1,6 @@
 #!/bin/sh
 # Public installer modes and adjacent fleet-helper discovery in disposable prefixes.
 set -u
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 binary="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=<name>}"
@@ -163,5 +160,4 @@ assert_success $? "uninstall removes the fleet license"
 test ! -e "$prefix/share/hydra" && test ! -e "$prefix/share/licenses/hydra"
 assert_success $? "uninstall removes Hydra's shared files"
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

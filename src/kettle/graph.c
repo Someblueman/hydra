@@ -56,15 +56,17 @@ static uint32_t junction_glyph(bool unicode, unsigned d) {
     return unicode ? glyphs[d & 15U] : '+';
 }
 
-/* Rounded corners match the panels in Unicode; '+' in ASCII. */
-static uint32_t node_corner(bool unicode, bool left, bool top) {
-    if (!unicode) return '+';
-    return top ? (left ? 0x256DU : 0x256EU) : (left ? 0x2570U : 0x256FU);
+/* The border of a 22 by 4 node at x, y; a space inside it. */
+static uint32_t node_glyph(const struct kt_border_glyphs *g, int x, int y) {
+    if (x == 0) return y == 0 ? g->top_left : y == 3 ? g->bottom_left : g->left;
+    if (x == 21) return y == 0 ? g->top_right : y == 3 ? g->bottom_right : g->right;
+    return y == 0 || y == 3 ? g->top : ' ';
 }
 
 void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes,
               size_t node_count, const struct kt_edge *edges, size_t edge_count,
               const struct kt_graph_layout *layout, int pan_x, int pan_y, size_t selected) {
+    const struct kt_border_glyphs *g = c->unicode ? &kt_border_rounded.unicode : &kt_border_rounded.ascii;
     struct graph_junction junctions[KT_GRAPH_MAX_EDGES * 2];
     size_t i, junction_count = 0;
     int x, y;
@@ -98,12 +100,8 @@ void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes
     for (i = 0; i < node_count; i++) {
         int64_t nx = (int64_t)r.x + layout->x[i] - pan_x, ny = (int64_t)r.y + layout->y[i] - pan_y;
         struct kt_style tone = i == selected ? KT_SELECTED : nodes[i].style;
-        for (y = 0; y < 4; y++) for (x = 0; x < 22; x++) {
-            uint32_t glyph = ' ';
-            if (y == 0 || y == 3) glyph = c->unicode ? 0x2500U : '-';
-            if (x == 0 || x == 21) glyph = (y == 0 || y == 3) ? node_corner(c->unicode, x == 0, y == 0) : c->unicode ? 0x2502U : '|';
-            point(c, r, nx + x, ny + y, glyph, tone);
-        }
+        for (y = 0; y < 4; y++) for (x = 0; x < 22; x++)
+            point(c, r, nx + x, ny + y, node_glyph(g, x, y), tone);
         for (y = 1; y <= 2; y++) {
             const unsigned char *label = (const unsigned char *)(y == 1 ? nodes[i].label : nodes[i].detail);
             if (!label) continue;

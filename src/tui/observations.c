@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "fleet_budget.h"
 #include "snapshot.h"
@@ -87,7 +83,6 @@ static long observation_budget(const struct app *app, size_t source) {
  * local view; outside the graph views the workflow read waits for a first
  * good head snapshot. */
 static bool observation_shown(const struct app *app, size_t source) {
-    if (source==OBSERVE_HEADS) return true;
     if (source==OBSERVE_WORKFLOWS) return app->view==7 || app->snapshot_at;
     /* The fleet entry's statistics are the hosts' own (D), from the remote stream. */
     if (source==OBSERVE_STATISTICS) return app->view==8 && !app->fleet;
@@ -96,10 +91,9 @@ static bool observation_shown(const struct app *app, size_t source) {
 
 /* Takes a finished read; input is NULL when it failed. A complete read is
  * remembered with the stamp of the runs it was started on. */
-static void observation_accept(struct app *app, size_t source, FILE *input, bool timed_out) {
+static void observation_accept(struct app *app, size_t source, FILE *input) {
     bool ok=true;
-    if (source==OBSERVE_HEADS) complete_snapshot(app,input,timed_out);
-    else if (source==OBSERVE_WORKFLOWS) { ok=accept_workflows(app,input)==0; statistics_graph_arrived(app,ok); }
+    if (source==OBSERVE_WORKFLOWS) { ok=accept_workflows(app,input)==0; statistics_graph_arrived(app,ok); }
     else if (source==OBSERVE_STATISTICS) (void)accept_statistics(app,input);
     else ok=native_links_accept(app,input);
     app->observations->kept[source].valid=ok;
@@ -127,12 +121,12 @@ static FILE *document(const char *text) {
 static void no_runs_accept(struct app *app, size_t source, const struct store_location *where, const struct store_runs *runs) {
     char text[STORE_PATH+STORE_TEXT+64], root[STORE_PATH];
     size_t i;
-    if (source==OBSERVE_WORKFLOWS) { observation_accept(app,source,document("HYDRA_WORKFLOW_TUI\t2\n"),false); return; }
-    if (!runs->project[0] || !where->toplevel[0]) { observation_accept(app,source,NULL,false); return; }
+    if (source==OBSERVE_WORKFLOWS) { observation_accept(app,source,document("HYDRA_WORKFLOW_TUI\t2\n")); return; }
+    if (!runs->project[0] || !where->toplevel[0]) { observation_accept(app,source,NULL); return; }
     copy_text(root,sizeof(root),where->toplevel);
     for (i=0;root[i];i++) if (root[i]=='\t' || root[i]=='\r' || root[i]=='\n') root[i]=' ';
     snprintf(text,sizeof(text),"HYDRA_WORKSPACE_LINKS\t1\nP\t%s\t%s\nZ\n",runs->project,root);
-    observation_accept(app,source,document(text),false);
+    observation_accept(app,source,document(text));
 }
 
 /* True when a workflow source needs no CLI read now. asked: the user asked
@@ -168,7 +162,7 @@ static void observation_start(struct app *app, size_t source) {
     static const char *const commands[]={[OBSERVE_WORKFLOWS]="tui-data",[OBSERVE_STATISTICS]="statistics-data",[OBSERVE_LINKS]="--workspace-links"};
     char *argv[]={(char *)app->hydra,"workflow",(char *)commands[source],NULL};
     app->observations->again[source]=false;
-    if (!native_capture_start(&app->observations->jobs[source],argv,observation_budget(app,source))) observation_accept(app,source,NULL,false);
+    if (!native_capture_start(&app->observations->jobs[source],argv,observation_budget(app,source))) observation_accept(app,source,NULL);
 }
 
 /* Starts the read of the head snapshot from the state store; it advances on
@@ -214,10 +208,7 @@ static void store_tick(struct app *app, bool request) {
  * refresh is due or one was asked for meanwhile. */
 static void observation_tick(struct app *app, size_t source, bool request) {
     struct native_capture *job=&app->observations->jobs[source];
-    if (job->pid && native_capture_step(job)) {
-        bool timed_out=job->timed_out;
-        observation_accept(app,source,native_capture_take(job),timed_out);
-    }
+    if (job->pid && native_capture_step(job)) observation_accept(app,source,native_capture_take(job));
     if (job->pid) return;
     if (!request && !app->observations->again[source]) return;
     if (location_pending(app,source)) { app->observations->again[source]=true; return; }

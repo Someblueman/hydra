@@ -48,7 +48,6 @@ esac
 
 case "${1:-}:${2:-}" in
     discover:*)
-        if has hundred; then emit discover-100.json 0; fi
         emit discover-one.json 0 ;;
     qualify:*)
         # slow: the handshake hangs until the control centre cancels it.

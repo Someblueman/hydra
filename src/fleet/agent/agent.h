@@ -17,7 +17,6 @@ json_object *agent_profile_cli(int argc, char **argv);
 json_object *agent_capabilities(json_object *profile);
 json_object *agent_probe(json_object *profile);
 bool agent_capability(json_object *profile, const char *capability);
-int agent_profile_hash(json_object *profile, char digest[65]);
 bool agent_builtin(const char *name);
 bool agent_name(const char *name);
 /* Recorded agent locations ($HYDRA_HOME/agents/locations/EXECUTABLE), shared

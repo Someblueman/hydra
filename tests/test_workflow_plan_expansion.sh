@@ -13,31 +13,16 @@ export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_S
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
 . "$REPO/tests/tmux_fixture_cleanup.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     for head in plan-smoke plan-expansion-1 plan-expansion-2 plan-expansion-3 plan-expansion-4; do
         (cd "$ROOT/repo" && "$HYDRA_BIN" kill "$head" --force >/dev/null 2>&1) || true
     done
     test_tmux_fixture_cleanup "$ROOT" || return 1
-    if [ "$fail_count" -ne 0 ]; then printf 'Failure evidence: %s\n' "$ROOT"; return; fi
     rm -rf "$ROOT"
 }
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
-HYDRA_PLAN_TEST_TMUX="$(command -v tmux)" || exit 1
-HYDRA_PLAN_TEST_TMUX_SOCKET="$ROOT/tmux.sock"
-export HYDRA_PLAN_TEST_TMUX HYDRA_PLAN_TEST_TMUX_SOCKET
-mkdir "$ROOT/bin" || exit 1
-cat > "$ROOT/bin/tmux" <<'EOF'
-#!/bin/sh
-exec "$HYDRA_PLAN_TEST_TMUX" -S "$HYDRA_PLAN_TEST_TMUX_SOCKET" -f /dev/null "$@"
-EOF
-chmod +x "$ROOT/bin/tmux" || exit 1
-PATH="$ROOT/bin:$PATH"
-export PATH
+test_exit_on_signals
 mkdir "$ROOT/repo"
 cp "$REPO/tests/fixtures/plan/repo/"* "$ROOT/repo/"
 # Everything an expansion runs is in the source at the base commit: an
@@ -69,7 +54,6 @@ git add . && git commit -qm fixture
 # First occurrence on the line: the envelope's own digest or error code.
 sha_of() { grep -o '"sha256":"[a-f0-9]*"' "$1" | sed -n '1p' | sed 's/.*://; s/"//g'; }
 code_of() { grep -o '"code":"[a-z_]*"' "$1" | sed -n '1p' | sed 's/.*://; s/"//g'; }
-run_dir_of() { find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$1" -print; }
 
 "$HYDRA_BIN" workflow plan validate "$ROOT/plan.json" "$ROOT/policy.json" > "$ROOT/validate.json"
 assert_success $? 'a policy with expansion bounds validates the base plan'
@@ -84,7 +68,7 @@ base_sha="$(sha_of "$ROOT/compile.json")"
 "$HYDRA_BIN" workflow plan run "$ROOT/compiled.json" --accept "$base_sha" > "$ROOT/run.out" 2> "$ROOT/run.err"
 assert_success $? 'base run completes through the existing workflow runtime'
 run="$(sed -n '1p' "$ROOT/run.out")"
-run_dir="$(run_dir_of "$run")"
+run_dir="$(test_run_dir "$run")"
 grep -q '"verdict":"pass"' "$run_dir/delivery.json"
 assert_success $? 'base delivery passes its artifact-bound check'
 
@@ -104,5 +88,4 @@ assert_failure $? 'a missing proposal file is refused'
 # shellcheck source=/dev/null
 . "$REPO/tests/workflow_plan_expansion_cases.sh"
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

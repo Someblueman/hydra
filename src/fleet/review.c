@@ -19,18 +19,6 @@ struct review_context {
     json_object *attention, *selected, *retained, *data;
 };
 
-static const char *value(json_object *object, const char *key)
-{
-    const char *text = f_string(object, key);
-    return text && *text ? text : "-";
-}
-
-static void copy_field(json_object *out, const char *key, json_object *from, const char *field)
-{
-    json_object *child = f_field(from, field);
-    json_object_object_add(out, key, child ? json_object_get(child) : json_object_new_null());
-}
-
 static void scalar_add(json_object *out, const char *key, const char *directory, const char *name)
 {
     char *text = review_scalar(directory, name);
@@ -81,11 +69,11 @@ static json_object *find_candidate(json_object *attention, const char *run, cons
     for (i = 0; i < json_object_array_length(items); i++) {
         json_object *item = json_object_array_get_idx(items, i);
         char revision[65], identity[65];
-        if (strcmp(value(item, "run_id"), run) || strcmp(value(item, "step_id"), step) ||
-            strcmp(value(item, "attempt_id"), attempt))
+        if (strcmp(f_text_or_dash(item, "run_id"), run) || strcmp(f_text_or_dash(item, "step_id"), step) ||
+            strcmp(f_text_or_dash(item, "attempt_id"), attempt))
             continue;
         if (selection && (f_attention_item_hashes(item, revision, identity) ||
-                          strcmp(identity, value(selection, "identity_sha256"))))
+                          strcmp(identity, f_text_or_dash(selection, "identity_sha256"))))
             continue;
         if (found)
             return NULL;
@@ -103,9 +91,9 @@ static json_object *identity(json_object *selected, json_object *selection, cons
     json_object *out = json_object_new_object(), *original = selection ? selection : selected;
     size_t i;
     for (i = 0; i < sizeof(fields) / sizeof(fields[0]); i++)
-        copy_field(out, fields[i], original, fields[i]);
+        f_copy_field(out, fields[i], original, fields[i]);
     f_string_add(out, "revision_sha256", revision);
-    f_string_add(out, "identity_sha256", selection ? value(selection, "identity_sha256") : identity_hash);
+    f_string_add(out, "identity_sha256", selection ? f_text_or_dash(selection, "identity_sha256") : identity_hash);
     f_string_add(out, "actual_revision_sha256", actual);
     return out;
 }
@@ -139,7 +127,7 @@ static json_object *review_checks(const struct review_context *ctx)
     bool compiled = json_object_get_boolean(f_field(ctx->retained, "compiled"));
     bool finished = run_finished(ctx->run);
     json_object_object_add(out, "authoritative", json_object_new_boolean(current));
-    if (current && compiled && !strcmp(value(ctx->retained, "state"), "passed"))
+    if (current && compiled && !strcmp(f_text_or_dash(ctx->retained, "state"), "passed"))
         delivery = plan_delivery(ctx->run);
     f_string_add(out, "state", checks_state(current, compiled, delivery != NULL, finished));
     f_string_add(out, "scope", compiled ? "compiled_plan" : "planless");
@@ -156,12 +144,12 @@ static json_object *review_checks(const struct review_context *ctx)
 
 static bool review_ready(const struct review_context *ctx, json_object *checks, const char *revision)
 {
-    if (strcmp(ctx->revision, revision) || strcmp(value(ctx->selected, "kind"), "result") ||
-        strcmp(value(ctx->selected, "freshness"), "fresh") || !f_field(ctx->selected, "output_receipt") ||
-        strcmp(value(ctx->retained, "state"), "passed"))
+    if (strcmp(ctx->revision, revision) || strcmp(f_text_or_dash(ctx->selected, "kind"), "result") ||
+        strcmp(f_text_or_dash(ctx->selected, "freshness"), "fresh") || !f_field(ctx->selected, "output_receipt") ||
+        strcmp(f_text_or_dash(ctx->retained, "state"), "passed"))
         return false;
-    return !strcmp(value(checks, "state"), "passed") ||
-           (!strcmp(value(checks, "state"), "unavailable") && !strcmp(value(checks, "scope"), "planless") &&
+    return !strcmp(f_text_or_dash(checks, "state"), "passed") ||
+           (!strcmp(f_text_or_dash(checks, "state"), "unavailable") && !strcmp(f_text_or_dash(checks, "scope"), "planless") &&
             json_object_get_boolean(f_field(checks, "authoritative")));
 }
 
@@ -230,9 +218,9 @@ static bool request_current(json_object *request, const struct review_context *c
     const char *expires = f_string(request, "expires_at");
     char *end;
     long long at;
-    if (strcmp(ctx->revision, revision) || strcmp(value(ctx->retained, "state"), "passed") ||
-        strcmp(value(ctx->selected, "kind"), "approval") ||
-        strcmp(value(ctx->selected, "freshness"), "fresh") || strcmp(value(request, "state"), "pending") ||
+    if (strcmp(ctx->revision, revision) || strcmp(f_text_or_dash(ctx->retained, "state"), "passed") ||
+        strcmp(f_text_or_dash(ctx->selected, "kind"), "approval") ||
+        strcmp(f_text_or_dash(ctx->selected, "freshness"), "fresh") || strcmp(f_text_or_dash(request, "state"), "pending") ||
         !expires || !*expires)
         return false;
     at = strtoll(expires, &end, 10);
@@ -242,7 +230,7 @@ static bool request_current(json_object *request, const struct review_context *c
 static void review_request(json_object *out, json_object *actions, const struct review_context *ctx,
                            const char *revision)
 {
-    const char *request_id = f_string(ctx->selected, "request_id"), *run = value(ctx->selected, "run_id");
+    const char *request_id = f_string(ctx->selected, "request_id"), *run = f_text_or_dash(ctx->selected, "run_id");
     json_object *request;
     char directory[F_PATH], path[F_PATH], route[512];
     if (!request_id || !f_name(request_id) ||
@@ -257,8 +245,8 @@ static void review_request(json_object *out, json_object *actions, const struct 
     scalar_add(request, "binding", directory, "binding-hash");
     scalar_add(request, "requested_head", directory, "head");
     bool recorded_identity = request_identity(request, directory);
-    copy_field(request, "observed_freshness", ctx->selected, "freshness");
-    copy_field(request, "observed_reason", ctx->selected, "reason");
+    f_copy_field(request, "observed_freshness", ctx->selected, "freshness");
+    f_copy_field(request, "observed_reason", ctx->selected, "reason");
     f_string_add(request, "evidence_directory", directory);
     if (!f_path(path, sizeof(path), directory, "binding.tsv"))
         f_string_add(request, "evidence_locator", path);
@@ -287,7 +275,7 @@ static bool observation_unchanged(const struct review_context *ctx, const char *
     json_object *selection = json_object_new_object();
     char revision[65], identity_hash[65];
     f_string_add(selection, "identity_sha256", ctx->identity);
-    item = find_candidate(attention, value(ctx->selected, "run_id"), value(ctx->selected, "step_id"),
+    item = find_candidate(attention, f_text_or_dash(ctx->selected, "run_id"), f_text_or_dash(ctx->selected, "step_id"),
                           ctx->selected_attempt, selection);
     bool same = item && !f_attention_item_hashes(item, revision, identity_hash) &&
                 !strcmp(revision, ctx->revision) && !strcmp(identity_hash, ctx->identity);
@@ -315,22 +303,22 @@ static const char *candidate_state(const char *readiness)
 static void refine_readiness(json_object *out, const struct review_context *ctx, json_object *checks,
                              const char *revision)
 {
-    bool matches = !strcmp(ctx->revision, revision) && !strcmp(value(ctx->retained, "state"), "passed");
-    if (strcmp(value(out, "readiness"), "revoked") || !matches || f_string(ctx->selected, "request_id"))
+    bool matches = !strcmp(ctx->revision, revision) && !strcmp(f_text_or_dash(ctx->retained, "state"), "passed");
+    if (strcmp(f_text_or_dash(out, "readiness"), "revoked") || !matches || f_string(ctx->selected, "request_id"))
         return;
     /* A failure has nothing to accept: it is failed until a decision resolves it. */
-    if (!strcmp(value(ctx->selected, "kind"), "failure")) {
+    if (!strcmp(f_text_or_dash(ctx->selected, "kind"), "failure")) {
         f_string_add(out, "readiness", "failed");
         return;
     }
-    if (!strcmp(value(out, "inventory_state"), "not_applicable")) {
+    if (!strcmp(f_text_or_dash(out, "inventory_state"), "not_applicable")) {
         /* A genuine unknown stays revoked; only a known item without
          * deliverables is plainly not applicable. */
-        if (strcmp(value(ctx->selected, "kind"), "unknown"))
+        if (strcmp(f_text_or_dash(ctx->selected, "kind"), "unknown"))
             f_string_add(out, "readiness", "not_applicable");
     }
-    else if (!f_field(out, "inventory_state") && !strcmp(value(checks, "state"), "pending") &&
-             !strcmp(value(ctx->selected, "kind"), "result") && !strcmp(value(ctx->selected, "freshness"), "fresh"))
+    else if (!f_field(out, "inventory_state") && !strcmp(f_text_or_dash(checks, "state"), "pending") &&
+             !strcmp(f_text_or_dash(ctx->selected, "kind"), "result") && !strcmp(f_text_or_dash(ctx->selected, "freshness"), "fresh"))
         f_string_add(out, "readiness", "in_progress");
 }
 
@@ -393,10 +381,13 @@ static json_object *review_body(struct review_context *ctx, const char *project,
         if (f_field(out, "request"))
             f_string_add(f_field(out, "request"), "context_state", "changed_during_review");
     }
-    f_string_add(out, "candidate_state", candidate_state(value(out, "readiness")));
+    f_string_add(out, "candidate_state", candidate_state(f_text_or_dash(out, "readiness")));
     return f_success("workflow-review", out);
 }
 
+/* Read-only review of one immutable workflow candidate. references is an
+ * optional array of {kind: transcript, log or pr, locator}: local files get
+ * bounded previews, URLs are never fetched. */
 static json_object *candidate(const char *project, const char *run, const char *step, const char *attempt,
                               const char *revision, json_object *selection, json_object *references)
 {
@@ -430,17 +421,6 @@ cleanup:
     return out;
 }
 
-json_object *review_candidate(const char *project, const char *run, const char *step, const char *attempt,
-                              const char *revision, json_object *references)
-{
-    return candidate(project, run, step, attempt, revision, NULL, references);
-}
-
-int review_emit(json_object *review)
-{
-    return review ? f_emit(review) : 1;
-}
-
 static json_object *selected_review(json_object *selection, const char *reference_text)
 {
     json_object *refs = reference_text ? f_parse_value(reference_text) : NULL, *review;
@@ -449,8 +429,8 @@ static json_object *selected_review(json_object *selection, const char *referenc
         return f_error("workflow-review", "invalid_reference", "references must be a bounded JSON array");
     }
     review =
-        candidate(value(selection, "project_id"), value(selection, "run_id"), value(selection, "step_id"),
-                  value(selection, "attempt_id"), value(selection, "revision_sha256"), selection, refs);
+        candidate(f_text_or_dash(selection, "project_id"), f_text_or_dash(selection, "run_id"), f_text_or_dash(selection, "step_id"),
+                  f_text_or_dash(selection, "attempt_id"), f_text_or_dash(selection, "revision_sha256"), selection, refs);
     json_object_put(refs);
     return review;
 }
@@ -475,7 +455,7 @@ json_object *review_cli(int argc, char **argv)
         json_object_put(refs);
         return f_error("workflow-review", "invalid_reference", "references must be a bounded JSON array");
     }
-    review = review_candidate(argv[0], argv[1], argv[2], argv[3], argv[4], refs);
+    review = candidate(argv[0], argv[1], argv[2], argv[3], argv[4], NULL, refs);
     json_object_put(refs);
     return review;
 }

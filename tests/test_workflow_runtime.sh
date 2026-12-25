@@ -3,9 +3,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 # The cancellation hook compares paths with the CLI's canonical home.
@@ -23,39 +20,13 @@ cleanup() {
     for _twr_session in workflow-a workflow-b; do
         tmux kill-session -t "$_twr_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _twr_worktree; do
-            [ "$_twr_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_twr_worktree" 2>/dev/null || true
-        done
-    fi
-    if [ "${HYDRA_TEST_KEEP:-0}" = 1 ]; then
-        echo "Preserved workflow runtime fixture: $test_root" >&2
-    else
-        rm -rf "$test_root"
-    fi
+    rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
 
-wait_for_file() {
-    _twf_file="$1"
-    _twf_count=0
-    while [ ! -f "$_twf_file" ] && [ "$_twf_count" -lt 100 ]; do
-        sleep 0.1
-        _twf_count=$((_twf_count + 1))
-    done
-    [ -f "$_twf_file" ]
-}
-
-run_dir_for() {
-    _trf_run="$1"
-    find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$_trf_run" -print | sed -n '1p'
-}
-
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm base
@@ -136,7 +107,7 @@ EOF
 "$HYDRA_BIN" workflow run "$test_root/parallel.yml" > "$test_root/parallel.out"
 assert_success $? "static DAG executes successfully"
 parallel_run="$(sed -n '1p' "$test_root/parallel.out")"
-parallel_dir="$(run_dir_for "$parallel_run")"
+parallel_dir="$(test_run_dir "$parallel_run")"
 assert_equal succeeded "$(sed -n '1p' "$parallel_dir/state")" "run records a terminal success"
 # A reaped command's pid can be reused at once, so no step keeps naming it
 # for a later cancel to signal.
@@ -214,7 +185,7 @@ EOF
 "$HYDRA_BIN" workflow run "$test_root/retry.yml" > "$test_root/retry.out"
 assert_success $? "idempotent failure retries within its declared bound"
 retry_run="$(sed -n '1p' "$test_root/retry.out")"
-retry_dir="$(run_dir_for "$retry_run")"
+retry_dir="$(test_run_dir "$retry_run")"
 assert_equal 2 "$(sed -n '1p' "$retry_dir/steps/retry/attempts")" "retry count is authoritative"
 assert_equal 2 "$(sed -n '1p' "$test_root/retry-count")" "retry side effect ran exactly twice"
 # shellcheck source=/dev/null
@@ -234,10 +205,8 @@ assert_success $? "optional run start timestamp failure does not block execution
 if [ -f "$test_root/start.fault" ]; then statistics_marker_status=0; else statistics_marker_status=1; fi
 assert_success "$statistics_marker_status" "run start timestamp write failure was exercised"
 start_fault_run="$(sed -n '1p' "$test_root/start-fault.out")"
-start_fault_dir="$(run_dir_for "$start_fault_run")"
+start_fault_dir="$(test_run_dir "$start_fault_run")"
 assert_equal succeeded "$(cat "$start_fault_dir/state")" "run without start timing still succeeds"
-# shellcheck source=/dev/null
-. "$(dirname "$HYDRA_BIN")/../tests/fixture-tools.sh"
 statistics_evidence "$HYDRA_BIN" "$start_fault_dir" 0 unverified
 assert_success $? "missing start timestamp remains unknown in native duration coverage"
 
@@ -245,10 +214,10 @@ assert_success $? "missing start timestamp remains unknown in native duration co
 sed 's/retry: 1/retry: 1\n    retry_on: [failure]\n    retry_backoff: 4/; s/retry-count/backoff-count/' "$test_root/retry.yml" > "$test_root/backoff.yml"
 "$HYDRA_BIN" workflow run "$test_root/backoff.yml" > "$test_root/backoff.out" 2>&1 &
 backoff_runner=$!
-wait_for_file "$test_root/backoff-count" || exit 1
+wait_for "$test_root/backoff-count" test -f "$test_root/backoff-count" || exit 1
 backoff_run="$(sed -n '1p' "$test_root/backoff.out")"
-backoff_dir="$(run_dir_for "$backoff_run")"
-wait_for_file "$backoff_dir/steps/retry/attempt-1/retry-at" || exit 1
+backoff_dir="$(test_run_dir "$backoff_run")"
+wait_for "$backoff_dir/steps/retry/attempt-1/retry-at" test -f "$backoff_dir/steps/retry/attempt-1/retry-at" || exit 1
 backoff_at="$(cat "$backoff_dir/steps/retry/attempt-1/retry-at")"
 assert_equal failure "$(cat "$backoff_dir/steps/retry/attempt-1/failure-class")" "failed attempt records its failure class"
 assert_equal 1 "$(cat "$test_root/backoff-count")" "retry does not run before backoff"
@@ -260,8 +229,6 @@ PATH="$test_root/statistics-bin:$PATH" HYDRA_TEST_REAL_MV="$statistics_real_mv" 
 assert_success $? "resume completes a retry with durable backoff"
 if [ -f "$test_root/recovery.fault" ]; then statistics_marker_status=0; else statistics_marker_status=1; fi
 assert_success "$statistics_marker_status" "optional recovery counter write failure was exercised"
-# shellcheck source=/dev/null
-. "$(dirname "$HYDRA_BIN")/../tests/fixture-tools.sh"
 statistics_evidence "$HYDRA_BIN" "$backoff_dir" - unverified
 assert_success $? "failed counter persistence discards the old count and remains unknown"
 assert_equal "$backoff_at" "$(cat "$backoff_dir/steps/retry/attempt-1/retry-at")" "restart preserves retry deadline"
@@ -278,7 +245,7 @@ sed 's/retry: 1/retry: 1\n    retry_on: [timeout]/; s@argv: .*@argv: [sleep, 3]\
 "$HYDRA_BIN" workflow run "$test_root/timeout.yml" > "$test_root/timeout.out" 2>&1
 assert_failure $? "timeout retry budget eventually exhausts"
 timeout_run="$(sed -n '1p' "$test_root/timeout.out")"
-timeout_dir="$(run_dir_for "$timeout_run")"
+timeout_dir="$(test_run_dir "$timeout_run")"
 assert_equal timeout "$(cat "$timeout_dir/steps/retry/attempt-1/failure-class")" "supervised timeout is classified from command status"
 assert_equal 2 "$(cat "$timeout_dir/steps/retry/attempts")" "timeout class permits its bounded retry"
 
@@ -314,9 +281,9 @@ EOF
 # be cancelled: the run reaches the terminal state with no residual child.
 "$HYDRA_BIN" workflow run "$test_root/cancel.yml" > "$test_root/cancel.out" 2>&1 &
 cancel_runner=$!
-wait_for_file "$test_root/cancel-started" || exit 1
+wait_for "$test_root/cancel-started" test -f "$test_root/cancel-started" || exit 1
 cancel_run="$(sed -n '1p' "$test_root/cancel.out")"
-cancel_dir="$(run_dir_for "$cancel_run")"
+cancel_dir="$(test_run_dir "$cancel_run")"
 # Hold event publication so the worker stays alive after writing its terminal
 # step state. This exposes a residual snapshot taken before that transition.
 mkdir "$cancel_dir/.events.lock" || exit 1
@@ -379,7 +346,7 @@ steps:
 EOF
 "$HYDRA_BIN" workflow run "$test_root/gate-cancel.yml" > "$test_root/gate-cancel.out" 2>&1 &
 gate_runner=$!
-wait_for_file "$test_root/gate-started" || exit 1
+wait_for "$test_root/gate-started" test -f "$test_root/gate-started" || exit 1
 gate_run="$(sed -n '1p' "$test_root/gate-cancel.out")"
 "$HYDRA_BIN" workflow cancel "$gate_run" >/dev/null
 assert_success $? "gate workflow cancellation reaches the command tree"
@@ -443,9 +410,9 @@ steps:
 EOF
 "$HYDRA_BIN" workflow run "$test_root/resume.yml" > "$test_root/resume.out" 2>&1 &
 resume_runner=$!
-wait_for_file "$test_root/resume-started" || exit 1
+wait_for "$test_root/resume-started" test -f "$test_root/resume-started" || exit 1
 resume_run="$(sed -n '1p' "$test_root/resume.out")"
-resume_dir="$(run_dir_for "$resume_run")"
+resume_dir="$(test_run_dir "$resume_run")"
 kill -KILL "$resume_runner" 2>/dev/null || true
 resume_worker="$(sed -n '1p' "$resume_dir/steps/resumable/worker-pid")"
 resume_command="$(sed -n '1p' "$resume_dir/steps/resumable/command-pid")"
@@ -470,14 +437,7 @@ assert_success $? "stale run resumes its retryable interrupted step"
 assert_equal succeeded "$(sed -n '1p' "$resume_dir/state")" "resumed run reaches success"
 assert_equal 1 "$(sed -n '1p' "$test_root/effect-count")" "resume never repeats a completed non-idempotent effect"
 assert_equal 2 "$(sed -n '1p' "$test_root/resume-count")" "interrupted idempotent attempt retries once"
-# shellcheck source=/dev/null
-. "$(dirname "$HYDRA_BIN")/../tests/fixture-tools.sh"
 statistics_evidence "$HYDRA_BIN" "$resume_dir" 1 unverified
 assert_success $? "owner recovery counted once with whole-run duration and first queue delay"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

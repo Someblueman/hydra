@@ -16,7 +16,6 @@ import argparse
 import hashlib
 import json
 import os
-import select
 import shutil
 import subprocess
 import sys
@@ -55,30 +54,8 @@ class Recorder(Driver):
     def now(self) -> float:
         return time.monotonic() - self.started
 
-    def pump(self, seconds: float) -> int:
-        # Driver.pump, with a timestamp per chunk.
-        deadline = time.monotonic() + seconds
-        got = 0
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return got
-            ready, _, _ = select.select([self.master], [], [], min(remaining, 0.02))
-            if not ready:
-                if self.process.poll() is not None:
-                    return got
-                continue
-            try:
-                chunk = os.read(self.master, 65536)
-            except OSError:
-                return got
-            if not chunk:
-                return got
-            self.raw += chunk
-            self.last_read = time.monotonic()
-            self.stamps.append((self.now(), len(self.raw)))
-            got += len(chunk)
-
+    def received(self) -> None:
+        self.stamps.append((self.now(), len(self.raw)))
 
 class Tour:
     def __init__(self, driver: Recorder) -> None:
@@ -108,10 +85,6 @@ class Tour:
         for character in text:
             self.d.send(character)
             self.d.pump(pace)
-
-    def selected(self, text: str) -> bool:
-        return any(line.lstrip().startswith("▌") and text in line
-                   for line in self.d.text().splitlines())
 
     def select(self, text: str, pace: float = 0.3, record: bool = True) -> None:
         """Move the list's selection bar to the row showing ``text``, one
@@ -390,7 +363,6 @@ class Painter:
             return cached
         image = Image.new("RGB", (len(row) * CELL_W, CELL_H))
         draw = ImageDraw.Draw(image)
-        x = 0
         for column, cell in enumerate(row):
             character, _, _, attrs, width = cell
             if width == 0:

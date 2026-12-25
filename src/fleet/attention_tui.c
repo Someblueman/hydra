@@ -1,23 +1,15 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "fleet/attention_tui.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
-#include "fleet/support/process.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #define ATTENTION_LIMIT 512U
 #define ATTENTION_MAX_FIELD 127U
 #define ATTENTION_HASH 65U
 #define ATTENTION_DETAIL 256U
 
-static const char *value(json_object *object, const char *key)
+const char *f_text_or_dash(json_object *object, const char *key)
 {
     const char *text = f_string(object, key);
     return text && *text ? text : "-";
@@ -46,39 +38,34 @@ static bool valid_route(json_object *route)
 {
     static const char *const routes[] = {"workflow-request", "workflow-evidence", "task-observe", "task-result", "agent-record", "unavailable"};
     return json_object_is_type(route, json_type_object) &&
-        bounded(value(route, "kind"), ATTENTION_MAX_FIELD) &&
-        one_of(value(route, "kind"), routes, 6U) &&
+        bounded(f_text_or_dash(route, "kind"), ATTENTION_MAX_FIELD) &&
+        one_of(f_text_or_dash(route, "kind"), routes, 6U) &&
         json_object_is_type(f_field(route, "navigable"), json_type_boolean);
 }
 static bool valid_item(json_object *item)
 {
     static const char *const freshness[] = {"fresh", "stale", "unknown", "expired"};
     static const char *const kinds[] = {"approval", "result", "permission", "unknown", "approval_expired", "failure"};
-    const char *fields[] = {value(item, "source"), value(item, "kind"), value(item, "reason"), value(item, "project_id"), value(item, "host"), value(item, "task_id"), value(item, "run_id"), value(item, "step_id"), value(item, "attempt_id"), value(item, "head_id"), value(item, "current_instance"), value(item, "request_id"), item_binding(item)};
+    const char *fields[] = {f_text_or_dash(item, "source"), f_text_or_dash(item, "kind"), f_text_or_dash(item, "reason"), f_text_or_dash(item, "project_id"), f_text_or_dash(item, "host"), f_text_or_dash(item, "task_id"), f_text_or_dash(item, "run_id"), f_text_or_dash(item, "step_id"), f_text_or_dash(item, "attempt_id"), f_text_or_dash(item, "head_id"), f_text_or_dash(item, "current_instance"), f_text_or_dash(item, "request_id"), item_binding(item)};
     json_object *route = f_field(item, "route");
     size_t i;
     for (i = 0U; i < 13U; i++) {
         size_t maximum = i == 2U ? 255U : i == 12U ? 64U : ATTENTION_MAX_FIELD;
         if (!bounded(fields[i], maximum)) return false;
     }
-    if (!bounded(value(item, "revision"), F_LIMIT) || !bounded(value(item, "freshness"), 32U)) return false;
-    return one_of(value(item, "freshness"), freshness, 4U) && one_of(value(item, "kind"), kinds, 6U) && valid_route(route);
-}
-static void output_field(const char *text)
-{
-    const unsigned char *cursor = (const unsigned char *)(text ? text : "-");
-    for (; *cursor; cursor++) putchar((int)*cursor);
+    if (!bounded(f_text_or_dash(item, "revision"), F_LIMIT) || !bounded(f_text_or_dash(item, "freshness"), 32U)) return false;
+    return one_of(f_text_or_dash(item, "freshness"), freshness, 4U) && one_of(f_text_or_dash(item, "kind"), kinds, 6U) && valid_route(route);
 }
 static void identity_text(json_object *item, char *output, size_t capacity)
 {
-    (void)snprintf(output, capacity, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", value(item, "source"), value(item, "kind"), value(item, "project_id"), value(item, "host"), value(item, "task_id"), value(item, "run_id"), value(item, "step_id"), value(item, "attempt_id"), value(item, "head_id"), value(item, "current_instance"), value(item, "request_id"), item_binding(item));
+    (void)snprintf(output, capacity, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", f_text_or_dash(item, "source"), f_text_or_dash(item, "kind"), f_text_or_dash(item, "project_id"), f_text_or_dash(item, "host"), f_text_or_dash(item, "task_id"), f_text_or_dash(item, "run_id"), f_text_or_dash(item, "step_id"), f_text_or_dash(item, "attempt_id"), f_text_or_dash(item, "head_id"), f_text_or_dash(item, "current_instance"), f_text_or_dash(item, "request_id"), item_binding(item));
 }
 /* The revision and identity hashes are SHA-256 digests of the revision text
  * and of the tab-separated identity fields. */
 static void item_hashes(json_object *item, char revision[ATTENTION_HASH], char identity[ATTENTION_HASH])
 {
     char text[4096];
-    const char *recorded = value(item, "revision");
+    const char *recorded = f_text_or_dash(item, "revision");
     identity_text(item, text, sizeof(text));
     f_sha256_text(recorded, strlen(recorded), revision);
     f_sha256_text(text, strlen(text), identity);
@@ -131,7 +118,7 @@ static void output_item(json_object *item, const char *revision, const char *ide
 {
     char detail[ATTENTION_DETAIL];
     json_object *route = f_field(item, "route");
-    printf("ITEM\t"); output_field(value(item, "source")); printf("\t"); output_field(value(item, "kind")); printf("\t"); output_field(value(item, "reason")); printf("\t"); output_field(value(item, "project_id")); printf("\t"); output_field(value(item, "host")); printf("\t"); output_field(value(item, "task_id")); printf("\t"); output_field(value(item, "run_id")); printf("\t"); output_field(value(item, "step_id")); printf("\t"); output_field(value(item, "attempt_id")); printf("\t"); output_field(value(item, "head_id")); printf("\t"); output_field(value(item, "current_instance")); printf("\t"); output_field(value(item, "request_id")); printf("\t"); output_field(item_binding(item)); printf("\t%s\t%s\t", revision, identity); output_field(value(item, "freshness")); printf("\t"); output_field(value(route, "kind")); printf("\t%d\t", json_object_get_boolean(f_field(route, "navigable")) ? 1 : 0); output_field(item_label(item)); item_detail(item, detail); printf("\t%s\n", detail);
+    printf("ITEM\t"); fputs(f_text_or_dash(item, "source"), stdout); printf("\t"); fputs(f_text_or_dash(item, "kind"), stdout); printf("\t"); fputs(f_text_or_dash(item, "reason"), stdout); printf("\t"); fputs(f_text_or_dash(item, "project_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "host"), stdout); printf("\t"); fputs(f_text_or_dash(item, "task_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "run_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "step_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "attempt_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "head_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "current_instance"), stdout); printf("\t"); fputs(f_text_or_dash(item, "request_id"), stdout); printf("\t"); fputs(item_binding(item), stdout); printf("\t%s\t%s\t", revision, identity); fputs(f_text_or_dash(item, "freshness"), stdout); printf("\t"); fputs(f_text_or_dash(route, "kind"), stdout); printf("\t%d\t", json_object_get_boolean(f_field(route, "navigable")) ? 1 : 0); fputs(item_label(item), stdout); item_detail(item, detail); printf("\t%s\n", detail);
 }
 int f_attention_tui_data(json_object *aggregate)
 {

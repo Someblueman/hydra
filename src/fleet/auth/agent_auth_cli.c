@@ -138,7 +138,7 @@ static json_object *preview_plan(const struct auth_options *options, const struc
 }
 
 static json_object *credential_command(const struct auth_options *options, const struct f_remote *remote) {
-    char path[F_PATH], source_hash[65], payload_hash[65], plan_hash[65];
+    char path[F_PATH], source_hash[65], payload_hash[65], plan_hash[65]; const char *text;
     json_object *request = NULL, *response = NULL, *local = NULL, *payload = NULL, *plan = NULL, *result = NULL;
     request = json_object_new_object(); json_object_object_add(request, "protocol", json_object_new_int(F_PROTOCOL));
     json_object_object_add(request, "auth_protocol", json_object_new_int(1));
@@ -159,11 +159,12 @@ static json_object *credential_command(const struct auth_options *options, const
         result = f_error("fleet-auth", "source_unavailable", "no safe portable credential file; use native host login or an explicit private source file"); goto done;
     }
     payload = options->map ? f_field(local, options->provider) : local;
-    if (!auth_valid(options->agent, payload) || auth_hash(json_object_to_json_string_ext(payload, JSON_C_TO_STRING_PLAIN), payload_hash)) {
+    if (!auth_valid(options->agent, payload)) {
         result = f_error("fleet-auth", "invalid_credential", "selected credential is missing or unsupported; dynamic key recipes are not copied"); goto done;
     }
+    text = json_object_to_json_string_ext(payload, JSON_C_TO_STRING_PLAIN); f_sha256_text(text, strlen(text), payload_hash);
     plan = preview_plan(options, remote, path, source_hash, payload_hash, response);
-    if (auth_hash(json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN), plan_hash)) { result = f_error("fleet-auth", "hash_failed", "cannot bind authentication preview"); goto done; }
+    text = json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN); f_sha256_text(text, strlen(text), plan_hash);
     f_string_add(plan, "approval_sha256", plan_hash);
     if (options->operation == AUTH_PREVIEW) { result = f_success("fleet-auth-preview", plan); plan = NULL; goto done; }
     if (!options->approve || strcmp(options->approve, plan_hash)) { result = f_error("fleet-auth", "stale_preview", "source or destination changed, or approval did not match; preview again"); goto done; }

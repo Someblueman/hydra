@@ -1,10 +1,8 @@
 #!/bin/sh
 # Hydra bulk spawn operations
-# POSIX-compliant shell script
 
 # Spawn multiple sessions with same AI tool
 # Usage: spawn_bulk <base_branch> <count> <layout> [ai_tool] [group]
-# Note: Calls cmd_kill for rollback, which must be defined in bin/hydra
 spawn_bulk() {
     base_branch="$1"
     count="$2"
@@ -94,7 +92,6 @@ spawn_bulk() {
 # Spawn sessions with mixed AI agents
 # Usage: spawn_bulk_mixed <base_branch> <agents_spec> <layout> [group]
 # agents_spec format: "claude:2,aider:1,codex:1"
-# Note: Calls cmd_kill for rollback, which must be defined in bin/hydra
 spawn_bulk_mixed() {
     base_branch="$1"
     agents_spec="$2"
@@ -103,7 +100,6 @@ spawn_bulk_mixed() {
 
     echo "Parsing agents specification: $agents_spec"
 
-    # Parse the agents spec and create sessions
     total_count=0
     session_num=1
     succeeded=0
@@ -112,20 +108,16 @@ spawn_bulk_mixed() {
 
     # Process each agent:count pair
     while [ -n "$agents_spec" ]; do
-        # Extract first agent:count pair
         pair="${agents_spec%%,*}"
 
-        # Remove processed pair from spec
         if [ "$pair" = "$agents_spec" ]; then
             agents_spec=""
         else
             agents_spec="${agents_spec#*,}"
         fi
 
-        # Check if pair contains a colon
         case "$pair" in
             *:*)
-                # Parse agent and count
                 agent="${pair%%:*}"
                 agent_count="${pair#*:}"
                 ;;
@@ -135,7 +127,6 @@ spawn_bulk_mixed() {
                 ;;
         esac
 
-        # Validate
         if [ -z "$agent" ] || [ -z "$agent_count" ]; then
             echo "Error: Invalid agent specification: $pair" >&2
             return 1

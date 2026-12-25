@@ -1,5 +1,4 @@
 #include "example_research.h"
-#include <limits.h>
 
 /* Producer selects directly from the unscheduled input on each dispatch. */
 static json_object *schedule(const struct research_data *data, bool shortest) {

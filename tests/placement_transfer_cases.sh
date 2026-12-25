@@ -3,30 +3,21 @@
 # withdrawal transfer, lost withdrawal responses, generation fencing and
 # validator separation. Expects the fixture helpers of the parent test.
 # shellcheck disable=SC2154
-wait_state() {
-    # $1 host, $2 task, $3 expected runtime state
+wait_status() {
+    # $1 host, $2 task, $3 expected text of the status
     _ws_tries=0
     while [ "$_ws_tries" -lt 150 ]; do
         task status "$1" --id "$2" > "$fixture/wait-status"
-        if grep -q "\"runtime\":{\"schema_version\":1,\"state\":\"$3\"" "$fixture/wait-status"; then return 0; fi
+        if grep -q "$3" "$fixture/wait-status"; then return 0; fi
         sleep 0.1; _ws_tries=$((_ws_tries + 1))
     done
     cat "$fixture/wait-status" >&2
     return 1
 }
+wait_state() { wait_status "$1" "$2" "\"runtime\":{\"schema_version\":1,\"state\":\"$3\""; }
+# The receiver-completion snapshot is sealed after success.
+wait_sealed() { wait_status "$1" "$2" '"result_state":"ready"'; }
 holders() { find "$fixture"/host-*/fleet/tasks -maxdepth 1 -name "$1" | wc -l | tr -d ' '; }
-wait_sealed() {
-    # $1 host, $2 task: the receiver-completion snapshot is sealed after success.
-    _wsl_tries=0
-    while [ "$_wsl_tries" -lt 150 ]; do
-        task status "$1" --id "$2" > "$fixture/wait-status"
-        if grep -q '"result_state":"ready"' "$fixture/wait-status"; then return 0; fi
-        if grep -q '"result_state":"unavailable"' "$fixture/wait-status"; then break; fi
-        sleep 0.1; _wsl_tries=$((_wsl_tries + 1))
-    done
-    cat "$fixture/wait-status" >&2
-    return 1
-}
 
 # Receiver admission is final: bravo looks idle when observed, but its queue
 # fills before the dispatch arrives. The definitive refusal is recorded and

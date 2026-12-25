@@ -97,217 +97,61 @@ $(error FLEET_SHARD must be all, odd or even)
 endif
 test-fleet-cases: $(addprefix fleet-case-,$(FLEET_SELECTED_CASES))
 
-fleet-case-native-plan:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-plan
+# t2-headless and t3-distributed run with tmux absent on the execution hosts; the
+# loopback SSH variant is a separate make target (test-t3-distributed-ssh)
+# because it needs an OpenSSH server.
+fleet_case_shell = @$(FLEET_ENV) BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@"
+fleet_case_run = sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@"
 
-fleet-case-native-plan-expansion:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-plan-expansion
-
-fleet-case-native-workflow-drive:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-workflow-drive
-
-fleet-case-native-workflow-schedule:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-workflow-schedule
-
-fleet-case-native-agent-auth:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-agent-auth
-
-fleet-case-native-agent-profile:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-agent-profile
-
-fleet-case-shell-agent-auth:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_agent_auth.sh
-
-fleet-case-shell-agent-locate:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_agent_locate.sh
-
-fleet-case-shell-remote-agents:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_remote_agents.sh
-
-fleet-case-native-agent-recipes:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-agent-recipes
-
-fleet-case-shell-agent-execution:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_agent_execution.sh
-
-fleet-case-native-workflow-data:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-workflow-data
-
-fleet-case-shell-workflow-data:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_data.sh
+$(addprefix fleet-case-,$(filter-out native-workflow-contract-cases,$(filter native-%,$(FLEET_CASES)))): fleet-case-native-%:
+	@$(fleet_case_run) env $(BUILD_DIR)/test-$*
 
 fleet-case-native-workflow-contract-cases:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/workflow-contract-cases" --runtime
+	@$(fleet_case_run) env HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/workflow-contract-cases" --runtime
 
-fleet-case-dag-replay-1:
-	@HYDRA_TEST_DAG_REPLAY=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
+FLEET_MAKE_CASES = discovery enrollment retention workflow-metrics plan-staged
+$(addprefix fleet-case-,$(FLEET_MAKE_CASES)): fleet-case-%:
+	+@$(fleet_case_run) $(MAKE) test-$*
 
-fleet-case-dag-lost-ack-1:
-	@HYDRA_TEST_DAG_LOST_ACK=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
+# Every other case is a shell suite: shell-<name> runs tests/test_<name>.sh,
+# and the variants below name their suite and what they set for it.
+$(addprefix fleet-case-,$(filter-out native-% $(FLEET_MAKE_CASES),$(FLEET_CASES))): fleet-case-%:
+	$(fleet_case_shell) tests/test_$(or $(FLEET_SUITE),$(subst -,_,$(patsubst shell-%,%,$*))).sh
 
-fleet-case-dag-result-lost-1:
-	@HYDRA_TEST_DAG_RESULT_LOST=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
+fleet-case-dag-%: FLEET_SUITE = workflow_task
+fleet-case-plan-%: FLEET_SUITE = workflow_plan_task
+fleet-case-headless-1 fleet-case-report-v2-1: FLEET_SUITE = workflow_plan
 
-fleet-case-dag-result-bad-1:
-	@HYDRA_TEST_DAG_RESULT_BAD=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-parallelism-1:
-	@HYDRA_TEST_DAG_PARALLELISM=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-crash-2:
-	@HYDRA_TEST_DAG_CRASH=2 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-source-1-dag-source-tamper-1:
-	@HYDRA_TEST_DAG_SOURCE=1 HYDRA_TEST_DAG_SOURCE_TAMPER=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-plan-source-1:
-	@HYDRA_TEST_PLAN_SOURCE=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-source-dirty:
-	@HYDRA_TEST_PLAN_SOURCE=dirty BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-dag-lost-ack-1-dag-fault-dispatch:
-	@HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="dispatch" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-lost-ack-1-dag-fault-key:
-	@HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="key" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-lost-ack-1-dag-fault-attempt:
-	@HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="attempt" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-lost-ack-1-dag-fault-placement:
-	@HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="placement" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-lost-ack-1-dag-fault-cancel:
-	@HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="cancel" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-dag-lost-ack-1-dag-fault-cancel-offline:
-	@HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="cancel-offline" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_task.sh
-
-fleet-case-headless-1:
-	@HYDRA_TEST_HEADLESS=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan.sh
-
-fleet-case-shell-headless-plan-adapter:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_headless_plan_adapter.sh
-
-fleet-case-shell-workflow-plan:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan.sh
-
-fleet-case-shell-workflow-plan-expansion:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_expansion.sh
-
-fleet-case-shell-workflow-plan-v3:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_v3.sh
-
-fleet-case-plan-task-verdict-pass:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="pass" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-fail:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="fail" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-inconclusive:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="inconclusive" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-stale-subject:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="stale-subject" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-stale-validator:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="stale-validator" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-missing-coverage:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="missing-coverage" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-crash:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="crash" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-bad-artifact:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="bad-artifact" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-task-verdict-changed-harness:
-	@HYDRA_TEST_PLAN_TASK_VERDICT="changed-harness" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-pass-plan-repair-budget-1:
-	@HYDRA_TEST_PLAN_REPAIR=pass HYDRA_TEST_PLAN_REPAIR_BUDGET=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-pass:
-	@HYDRA_TEST_PLAN_REPAIR="pass" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-exhaust:
-	@HYDRA_TEST_PLAN_REPAIR="exhaust" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-same:
-	@HYDRA_TEST_PLAN_REPAIR="same" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-crash:
-	@HYDRA_TEST_PLAN_REPAIR="crash" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-combine:
-	@HYDRA_TEST_PLAN_REPAIR="combine" BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-plan-repair-pass-plan-source-1-plan-repair-fault-1:
-	@HYDRA_TEST_PLAN_REPAIR=pass HYDRA_TEST_PLAN_SOURCE=1 HYDRA_TEST_PLAN_REPAIR_FAULT=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan_task.sh
-
-fleet-case-report-v2-1:
-	@HYDRA_TEST_REPORT_V2=1 BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_plan.sh
-
-fleet-case-shell-workflow-approval:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_workflow_approval.sh
-
-fleet-case-native-fleet:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-fleet
-
-fleet-case-native-task-package:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-task-package
-
-fleet-case-shell-fleet:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_fleet.sh
-
-fleet-case-shell-fleet-install:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_fleet_install.sh
-
-fleet-case-shell-task-package:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_task_package.sh
-
-fleet-case-shell-task-acceptance:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_task_acceptance.sh
-
-# tmux absent on the execution hosts; the loopback SSH variant is a separate
-# make target (test-t3-distributed-ssh) because it needs an OpenSSH server.
-fleet-case-t2-headless:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_t2_headless.sh
-
-fleet-case-t3-distributed:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_t3_distributed.sh
-
-fleet-case-discovery:
-	+@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" $(MAKE) test-discovery
-
-fleet-case-enrollment:
-	+@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" $(MAKE) test-enrollment
-
-fleet-case-retention:
-	+@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" $(MAKE) test-retention
-
-fleet-case-workflow-metrics:
-	+@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" $(MAKE) test-workflow-metrics
-
-fleet-case-plan-staged:
-	+@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" $(MAKE) test-plan-staged
-
-fleet-case-native-remote-setup:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-remote-setup
-
-fleet-case-shell-remote-setup:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_remote_setup.sh
-
-fleet-case-native-fleet-assets:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-fleet-assets
-
-fleet-case-shell-remote-provision:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_remote_provision.sh
-
-fleet-case-native-placement:
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" env $(BUILD_DIR)/test-placement
-
-fleet-case-shell-placement:
-	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" tests/test_placement.sh
+fleet-case-dag-replay-1: FLEET_ENV = HYDRA_TEST_DAG_REPLAY=1
+fleet-case-dag-lost-ack-1: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1
+fleet-case-dag-result-lost-1: FLEET_ENV = HYDRA_TEST_DAG_RESULT_LOST=1
+fleet-case-dag-result-bad-1: FLEET_ENV = HYDRA_TEST_DAG_RESULT_BAD=1
+fleet-case-dag-parallelism-1: FLEET_ENV = HYDRA_TEST_DAG_PARALLELISM=1
+fleet-case-dag-crash-2: FLEET_ENV = HYDRA_TEST_DAG_CRASH=2
+fleet-case-dag-source-1-dag-source-tamper-1: FLEET_ENV = HYDRA_TEST_DAG_SOURCE=1 HYDRA_TEST_DAG_SOURCE_TAMPER=1
+fleet-case-plan-source-1: FLEET_ENV = HYDRA_TEST_PLAN_SOURCE=1
+fleet-case-plan-source-dirty: FLEET_ENV = HYDRA_TEST_PLAN_SOURCE=dirty
+fleet-case-dag-lost-ack-1-dag-fault-dispatch: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="dispatch"
+fleet-case-dag-lost-ack-1-dag-fault-key: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="key"
+fleet-case-dag-lost-ack-1-dag-fault-attempt: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="attempt"
+fleet-case-dag-lost-ack-1-dag-fault-placement: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="placement"
+fleet-case-dag-lost-ack-1-dag-fault-cancel: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="cancel"
+fleet-case-dag-lost-ack-1-dag-fault-cancel-offline: FLEET_ENV = HYDRA_TEST_DAG_LOST_ACK=1 HYDRA_TEST_DAG_FAULT="cancel-offline"
+fleet-case-headless-1: FLEET_ENV = HYDRA_TEST_HEADLESS=1
+fleet-case-plan-task-verdict-pass: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="pass"
+fleet-case-plan-task-verdict-fail: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="fail"
+fleet-case-plan-task-verdict-inconclusive: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="inconclusive"
+fleet-case-plan-task-verdict-stale-subject: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="stale-subject"
+fleet-case-plan-task-verdict-stale-validator: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="stale-validator"
+fleet-case-plan-task-verdict-missing-coverage: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="missing-coverage"
+fleet-case-plan-task-verdict-crash: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="crash"
+fleet-case-plan-task-verdict-bad-artifact: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="bad-artifact"
+fleet-case-plan-task-verdict-changed-harness: FLEET_ENV = HYDRA_TEST_PLAN_TASK_VERDICT="changed-harness"
+fleet-case-plan-repair-pass-plan-repair-budget-1: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR=pass HYDRA_TEST_PLAN_REPAIR_BUDGET=1
+fleet-case-plan-repair-pass: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR="pass"
+fleet-case-plan-repair-exhaust: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR="exhaust"
+fleet-case-plan-repair-same: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR="same"
+fleet-case-plan-repair-crash: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR="crash"
+fleet-case-plan-repair-combine: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR="combine"
+fleet-case-plan-repair-pass-plan-source-1-plan-repair-fault-1: FLEET_ENV = HYDRA_TEST_PLAN_REPAIR=pass HYDRA_TEST_PLAN_SOURCE=1 HYDRA_TEST_PLAN_REPAIR_FAULT=1
+fleet-case-report-v2-1: FLEET_ENV = HYDRA_TEST_REPORT_V2=1

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Input while an agent pane may hold it. Every key goes to the agent except
  * the chords of the TERMINAL key scope (keys.c), which are Hydra's own
@@ -14,18 +10,6 @@ bool native_terminal_focused(struct app *app) {
     struct native_terminal *t=app->workspace ? native_workspace_terminal(app,app->workspace->layout.focus) : NULL;
     return app->view==7 && t && t->screen && !t->client.finished && !t->client.eof;
 }
-static bool terminal_head_matches(const struct app *app, const struct head *h, const struct native_terminal *t) {
-    (void)app;
-    return !strcmp(h->head_id,t->head) && !strcmp(h->instance,t->instance) &&
-        !strcmp(h->remote_host,t->remote_host) && !strcmp(h->remote_project,t->remote_project);
-}
-
-static size_t terminal_head_index(const struct app *app, const struct native_terminal *t) {
-    size_t head;
-    for (head=0;head<app->model.head_count;head++)
-        if (terminal_head_matches(app,&app->model.heads[head],t)) break;
-    return head;
-}
 
 /* The next open agent view, with its head selected. */
 static void next_agent(struct app *app) {
@@ -33,19 +17,20 @@ static void next_agent(struct app *app) {
     size_t i;
     if (!set) return;
     for (i=1;i<=NATIVE_TERMINALS;i++) {
-        size_t next=(set->selected+i)%NATIVE_TERMINALS, head;
+        size_t next=(set->selected+i)%NATIVE_TERMINALS;
+        const struct head *head;
         if (!set->slots[next].screen) continue;
         set->selected=next; app->view=7;
-        head=terminal_head_index(app,&set->slots[next]);
-        if (head<app->model.head_count) { app->run_row=app->task_row=false; app->selected=head; }
+        head=terminal_head(app,&set->slots[next]);
+        if (head) { app->run_row=app->task_row=false; app->selected=(size_t)(head-app->model.heads); }
         native_workspace_show_terminal(app,true);
         return;
     }
 }
 
 static void reconnect(struct app *app, struct native_terminal *t) {
-    size_t head=terminal_head_index(app,t);
-    if (head<app->model.head_count) { app->selected=head; (void)native_terminal_attach(app); }
+    const struct head *head=terminal_head(app,t);
+    if (head) { app->selected=(size_t)(head-app->model.heads); (void)native_terminal_attach(app); }
     else copy_text(app->notice,sizeof(app->notice),"Original instance unavailable; select current work explicitly");
 }
 

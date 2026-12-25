@@ -9,7 +9,7 @@ workflow_task_needs_owner() {
 workflow_task_initialize() {
     grep -q '^task_args' "$1/graph.tsv" || return 0
     hydra_private_touch "$1/task-initialization.json" || return 1
-    workflow_task_tool init "$1" "$(workflow_repo_root)" > "$1/task-initialization.json"
+    workflow_task_tool init "$1" "$(get_repo_root 2>/dev/null)" > "$1/task-initialization.json"
 }
 workflow_task_bindings_match() {
     grep -q '^task_args' "$1/graph.tsv" || return 0

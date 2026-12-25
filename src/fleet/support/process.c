@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 volatile sig_atomic_t f_stopped;
-static long milliseconds(void) {
+long f_milliseconds(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
@@ -111,8 +111,8 @@ static void close_streams(struct capture_stream streams[2]) {
 static void exited_grace(pid_t pid, struct capture_stream streams[2], long *exited_at) {
     bool open = streams[0].pipe[0] >= 0 || streams[1].pipe[0] >= 0;
     if (!open) return;
-    if (*exited_at < 0 && leader_exited(pid)) *exited_at = milliseconds();
-    if (*exited_at >= 0 && milliseconds() - *exited_at >= EXITED_GRACE_MS) close_streams(streams);
+    if (*exited_at < 0 && leader_exited(pid)) *exited_at = f_milliseconds();
+    if (*exited_at >= 0 && f_milliseconds() - *exited_at >= EXITED_GRACE_MS) close_streams(streams);
 }
 /* One turn of run's loop waits for output for at most TICK_MS, so that the
  * deadline, a stop request and a signal are noticed in time. With both
@@ -153,17 +153,17 @@ static void child_exec(char *const argv[], FILE *in, struct capture_stream strea
 struct stopping { long deadline, cancel_grace; bool stopped; };
 static void stop_group(pid_t pid, struct f_capture *cap, struct f_control *control, struct stopping *stop) {
     if (!stop->stopped && control && control->stop && control->stop(control->context)) cap->cancelled = true;
-    if (!stop->stopped && (f_stopped || cap->cancelled || milliseconds() >= stop->deadline)) {
+    if (!stop->stopped && (f_stopped || cap->cancelled || f_milliseconds() >= stop->deadline)) {
         cap->timeout = !f_stopped && !cap->cancelled; stop->stopped = true;
-        (void)kill(-pid, SIGTERM); stop->deadline = milliseconds() + (cap->cancelled ? stop->cancel_grace : 500);
+        (void)kill(-pid, SIGTERM); stop->deadline = f_milliseconds() + (cap->cancelled ? stop->cancel_grace : 500);
     }
-    if (stop->stopped && milliseconds() >= stop->deadline - (cap->cancelled ? 200 : 0)) (void)kill(-pid, SIGKILL);
+    if (stop->stopped && f_milliseconds() >= stop->deadline - (cap->cancelled ? 200 : 0)) (void)kill(-pid, SIGKILL);
 }
 static void close_pipe_ends(struct capture_stream streams[2]) {
     int i, end;
     for (i = 0; i < 2; i++) for (end = 0; end < 2; end++) if (streams[i].pipe[end] >= 0) close(streams[i].pipe[end]);
 }
-static int run(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap, struct f_control *control) {
+int f_run_controlled(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap, struct f_control *control) {
     struct capture_stream streams[2] = {{{-1, -1}, NULL, 0, 0, NULL, false}, {{-1, -1}, NULL, 0, 0, NULL, false}};
     int status = 0, result = -1;
     pid_t pid = -1; FILE *in = NULL;
@@ -184,7 +184,7 @@ static int run(char *const argv[], const char *input, size_t size, unsigned seco
     close(streams[0].pipe[1]); streams[0].pipe[1] = -1; close(streams[1].pipe[1]); streams[1].pipe[1] = -1;
     fcntl(streams[0].pipe[0], F_SETFL, O_NONBLOCK); fcntl(streams[1].pipe[0], F_SETFL, O_NONBLOCK);
     stopping.cancel_grace = control ? (long)control->grace_seconds * 1000L : 0L;
-    stopping.deadline = milliseconds() + (long)seconds * 1000L;
+    stopping.deadline = f_milliseconds() + (long)seconds * 1000L;
     for (;;) {
         struct pollfd polls[2] = {{streams[0].pipe[0], POLLIN, 0}, {streams[1].pipe[0], POLLIN, 0}};
         int i;
@@ -201,11 +201,11 @@ static int run(char *const argv[], const char *input, size_t size, unsigned seco
         }
         exited_grace(pid, streams, &exited_at);
         /* Do not reap the group leader until its pipes close: its PID cannot be reused. */
-        if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && (!cap->cancelled || milliseconds() >= stopping.deadline - 200)) {
+        if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && (!cap->cancelled || f_milliseconds() >= stopping.deadline - 200)) {
             pid_t waited = waitpid(pid, &status, WNOHANG);
             if (waited == pid) { pid = -1; break; }
         }
-        if (cap->cancelled && milliseconds() >= stopping.deadline) { cap->stop_unknown = true; if (control) control->stop_unknown = true; break; }
+        if (cap->cancelled && f_milliseconds() >= stopping.deadline) { cap->stop_unknown = true; if (control) control->stop_unknown = true; break; }
     }
     cap->status = cap->timeout ? 124 : (f_stopped || cap->cancelled ? 130 : (WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status)));
     if (truncated(streams)) cap->status = 125;
@@ -219,10 +219,7 @@ done:
     return result;
 }
 int f_run(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap) {
-    return run(argv, input, size, seconds, cap, NULL);
-}
-int f_run_controlled(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap, struct f_control *control) {
-    return run(argv, input, size, seconds, cap, control);
+    return f_run_controlled(argv, input, size, seconds, cap, NULL);
 }
 char *f_quote(const char *value) {
     size_t n = strlen(value), at = 0; char *result;

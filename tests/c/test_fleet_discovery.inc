@@ -38,7 +38,7 @@ static void test_avahi_parser(void) {
 static void test_ssh_scanner(void) {
     json_object *report = hd_report("acquired", NULL);
     json_object_object_add(report, "files", json_object_new_int64(1));
-    hd_parse_ssh_hosts("# comment\nHost build other build\n HostName b\nhost=lower\nHost pat* !neg\nMatch host x\nInclude \"/nonexistent/*.conf\"\n", "/f", report, 0);
+    hd_parse_ssh_hosts("# comment\nHost build other build\n HostName b\nhost=lower\nHost pat* !neg\nMatch host x\nInclude \"/nonexistent/*.conf\"\n", report, 0);
     assert(json_object_array_length(f_field(report, "records")) == 3 && record_named(report, "lower"));
     assert(json_object_array_length(f_field(report, "skipped")) == 4);
     json_object_put(report);
@@ -115,7 +115,7 @@ static void enrollment_digest_is(json_object *value, const char *expected) {
     assert(!enrollment_hash(value, digest));
     if (strcmp(digest, expected)) fprintf(stderr, "enrollment digest %s (want %s) of %s\n", digest, expected, json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN));
     assert(!strcmp(digest, expected));
-    assert(!f_path(path, sizeof(path), f_home, "enrollment-digest.json") && !enrollment_write(path, value));
+    assert(!f_path(path, sizeof(path), f_home, "enrollment-digest.json") && !enrollment_write(path, value, true));
     assert(!f_hash(path, stored) && !strcmp(stored, digest) && enrollment_file_matches(path, digest));
     assert(!unlink(path));
     json_object_put(value);

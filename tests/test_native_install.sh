@@ -3,9 +3,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 # Package the helpers make built (BUILD_DIR); the source-build cases below
 # run make in copied trees like a user would, so they must not inherit this
@@ -25,12 +22,8 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 assert_file() {
-    test_count=$((test_count + 1))
-    if [ -f "$1" ]; then
-        pass_count=$((pass_count + 1)); echo "[PASS] $2"
-    else
-        fail_count=$((fail_count + 1)); echo "[FAIL] $2"; echo "  Missing: $1"
-    fi
+    [ -f "$1" ]
+    assert_success $? "$2: $1"
 }
 
 file_hash() {
@@ -66,11 +59,8 @@ assert_file "$prefix/libexec/hydra/hydra-tui.dependencies" "offline install reco
 assert_file "$prefix/libexec/hydra/hydra-tui.source" "offline install records native TUI source identity"
 assert_equal "2" "$("$prefix/libexec/hydra/hydra-tui" --protocol-version)" "installed TUI protocol handshake"
 HOME="$home" HYDRA_HOME="$home/.hydra" "$prefix/bin/hydra" tui --capabilities --json > "$test_root/tui-capabilities.json"
-if grep -Fq '"native":true' "$test_root/tui-capabilities.json"; then
-    assert_success 0 "installed CLI discovers adjacent native TUI"
-else
-    assert_success 1 "installed CLI discovers adjacent native TUI"
-fi
+grep -Fq '"native":true' "$test_root/tui-capabilities.json"
+assert_success $? "installed CLI discovers adjacent native TUI"
 mkdir -p "$home/.hydra/state/v2/projects"
 printf '2\n' > "$home/.hydra/state/v2/schema-version"
 HOME="$home" HYDRA_HOME="$home/.hydra" "$prefix/bin/hydra" snapshot --native \
@@ -88,11 +78,8 @@ done
 HOME="$home" PREFIX="$shell_only_prefix" HYDRA_INSTALL_CORE=never HYDRA_INSTALL_TUI=never \
     sh "$repo_root/install.sh" > "$test_root/shell-only.out" 2>&1
 assert_success $? "shell-only installation succeeds over an existing native TUI"
-if find "$shell_only_prefix/libexec/hydra" -name 'hydra-tui*' -print | grep . >/dev/null; then
-    assert_success 1 "shell-only installation removes the native TUI and metadata"
-else
-    assert_success 0 "shell-only installation removes the native TUI and metadata"
-fi
+find "$shell_only_prefix/libexec/hydra" -name 'hydra-tui*' -print | grep . >/dev/null
+assert_failure $? "shell-only installation removes the native TUI and metadata"
 (unset HYDRA_TUI_BIN; HOME="$home" HYDRA_HOME="$home/.hydra" "$shell_only_prefix/bin/hydra" tui \
     > "$test_root/shell-only-tui.out" 2> "$test_root/shell-only-tui.err")
 assert_equal "1" "$?" "shell-only installation refuses hydra tui instead of starting another interface"
@@ -149,11 +136,7 @@ assert_failure $? "version-skewed native artifact is rejected"
 assert_equal "$installed_hash" "$(file_hash "$prefix/libexec/hydra/hydra-core")" "handshake failure preserves installed core"
 
 HOME="$home" PREFIX="$prefix" sh "$repo_root/uninstall.sh" --purge >/dev/null 2>&1
-if [ ! -e "$prefix/libexec/hydra" ]; then
-    assert_success 0 "uninstall removes native helper and metadata"
-else
-    assert_success 1 "uninstall removes native helper and metadata"
-fi
+assert_test "uninstall removes native helper and metadata" ! -e "$prefix/libexec/hydra"
 
 source_prefix="$test_root/source-prefix"
 source_home="$test_root/source-home"
@@ -191,5 +174,4 @@ HOME="$test_root" PREFIX="$missing_prefix" HYDRA_INSTALL_CORE=required \
     HYDRA_CORE_ARTIFACT="$test_root/does-not-exist" sh "$repo_root/install.sh" > "$test_root/missing.out" 2>&1
 assert_failure $? "required mode fails when offline artifact is absent"
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

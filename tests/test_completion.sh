@@ -2,11 +2,6 @@
 # Unit tests for lib/completion.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source the library under test
 # shellcheck source=../lib/completion_bash.sh
 # shellcheck disable=SC1091
@@ -34,30 +29,10 @@ test_generate_completion_bash() {
     assert_success $? "generate_completion bash should succeed"
 
     # Check for bash completion header
-    case "$output" in
-        *"Bash completion for hydra"*)
-            echo "[PASS] Bash output contains expected header"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Bash output should contain 'Bash completion for hydra'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "Bash completion for hydra" "Bash output contains expected header"
 
     # Check for function definition
-    case "$output" in
-        *"_hydra_completion"*)
-            echo "[PASS] Bash output contains completion function"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Bash output should contain '_hydra_completion'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "_hydra_completion" "Bash output contains completion function"
 }
 
 # Test generate_completion dispatcher with zsh
@@ -68,30 +43,10 @@ test_generate_completion_zsh() {
     assert_success $? "generate_completion zsh should succeed"
 
     # Check for zsh completion header
-    case "$output" in
-        *"#compdef hydra"*)
-            echo "[PASS] Zsh output contains compdef header"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Zsh output should contain '#compdef hydra'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "#compdef hydra" "Zsh output contains compdef header"
 
     # Check for function definition
-    case "$output" in
-        *"_hydra()"*)
-            echo "[PASS] Zsh output contains _hydra function"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Zsh output should contain '_hydra()'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "_hydra()" "Zsh output contains _hydra function"
 }
 
 # Test generate_completion dispatcher with fish
@@ -102,30 +57,10 @@ test_generate_completion_fish() {
     assert_success $? "generate_completion fish should succeed"
 
     # Check for fish completion header
-    case "$output" in
-        *"Fish completion for hydra"*)
-            echo "[PASS] Fish output contains expected header"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Fish output should contain 'Fish completion for hydra'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "Fish completion for hydra" "Fish output contains expected header"
 
     # Check for complete command
-    case "$output" in
-        *"complete -c hydra"*)
-            echo "[PASS] Fish output contains complete command"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Fish output should contain 'complete -c hydra'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "complete -c hydra" "Fish output contains complete command"
 }
 
 # Test generate_completion with default (no argument)
@@ -136,17 +71,7 @@ test_generate_completion_default() {
     assert_success $? "generate_completion with no args should succeed"
 
     # Should default to bash
-    case "$output" in
-        *"Bash completion for hydra"*)
-            echo "[PASS] Default output is bash completion"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Default should be bash completion"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "Bash completion for hydra" "Default output is bash completion"
 }
 
 # Test generate_completion with unknown shell
@@ -158,30 +83,10 @@ test_generate_completion_unknown() {
     assert_failure $exit_code "generate_completion unknown should fail"
 
     # Check for error message
-    case "$output" in
-        *"Unknown shell"*)
-            echo "[PASS] Error message mentions unknown shell"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Error message should mention 'Unknown shell'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "Unknown shell" "Error message mentions unknown shell"
 
     # Check for supported shells list
-    case "$output" in
-        *"bash, zsh, fish"*)
-            echo "[PASS] Error message lists supported shells"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            echo "[FAIL] Error message should list 'bash, zsh, fish'"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
-    test_count=$((test_count + 1))
+    assert_contains "$output" "bash, zsh, fish" "Error message lists supported shells"
 }
 
 test_completion_includes_shipped_commands() {
@@ -192,39 +97,9 @@ test_completion_includes_shipped_commands() {
     fish_out=$(generate_completion fish)
 
     for cmd in spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send recv tail broadcast wait-idle pool schedule; do
-        case "$bash_out" in
-            *"$cmd"*)
-                echo "[PASS] bash completion includes $cmd"
-                pass_count=$((pass_count + 1))
-                ;;
-            *)
-                echo "[FAIL] bash completion includes $cmd"
-                fail_count=$((fail_count + 1))
-                ;;
-        esac
-        test_count=$((test_count + 1))
-        case "$zsh_out" in
-            *"$cmd"*)
-                echo "[PASS] zsh completion includes $cmd"
-                pass_count=$((pass_count + 1))
-                ;;
-            *)
-                echo "[FAIL] zsh completion includes $cmd"
-                fail_count=$((fail_count + 1))
-                ;;
-        esac
-        test_count=$((test_count + 1))
-        case "$fish_out" in
-            *"$cmd"*)
-                echo "[PASS] fish completion includes $cmd"
-                pass_count=$((pass_count + 1))
-                ;;
-            *)
-                echo "[FAIL] fish completion includes $cmd"
-                fail_count=$((fail_count + 1))
-                ;;
-        esac
-        test_count=$((test_count + 1))
+        assert_contains "$bash_out" "$cmd" "bash completion includes $cmd"
+        assert_contains "$zsh_out" "$cmd" "zsh completion includes $cmd"
+        assert_contains "$fish_out" "$cmd" "fish completion includes $cmd"
     done
 
     option_status=0
@@ -343,16 +218,4 @@ echo ""
 test_completion_includes_shipped_commands
 echo ""
 test_completion_scripts_parse
-echo ""
-
-# Print summary
-echo "=== Test Summary ==="
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-# Exit with failure if any tests failed
-if [ "$fail_count" -gt 0 ]; then
-    exit 1
-fi
-exit 0
+test_summary

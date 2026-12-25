@@ -54,25 +54,9 @@ int hd_cache_write(json_object *report) {
     f_string_add(snapshot, "status", f_string(report, "status"));
     json_object_object_add(snapshot, "observed_at", json_object_get(f_field(report, "observed_at")));
     json_object_object_add(snapshot, "records", json_object_get(f_field(report, "records")));
-    status = cache_path(f_string(report, "kind"), f_string(report, "locator"), path) || enrollment_write(path, snapshot);
+    status = cache_path(f_string(report, "kind"), f_string(report, "locator"), path) || enrollment_write(path, snapshot, true);
     json_object_put(snapshot);
     return status ? -1 : 0;
-}
-static json_object *by_name(json_object *records, const char *name) {
-    size_t i;
-    for (i = 0; i < json_object_array_length(records); i++) {
-        json_object *record = json_object_array_get_idx(records, i);
-        if (!strcmp(f_string(record, "name"), name)) return record;
-    }
-    return NULL;
-}
-static json_object *by_target(json_object *records, const char *target) {
-    size_t i;
-    for (i = 0; i < json_object_array_length(records); i++) {
-        json_object *record = json_object_array_get_idx(records, i);
-        if (!strcmp(f_string(record, "target"), target)) return record;
-    }
-    return NULL;
 }
 static json_object *change(json_object *record, json_object *prior) {
     json_object *entry = json_object_new_object();
@@ -85,11 +69,11 @@ static json_object *change(json_object *record, json_object *prior) {
 static void compare(json_object *records, json_object *prior, json_object *added, json_object *changed) {
     size_t i;
     for (i = 0; i < json_object_array_length(records); i++) {
-        json_object *record = json_object_array_get_idx(records, i), *before = by_name(prior, f_string(record, "name")), *holder;
+        json_object *record = json_object_array_get_idx(records, i), *before = hd_find(prior, "name", f_string(record, "name")), *holder;
         if (!before) { json_object_array_add(added, json_object_new_string(f_string(record, "name"))); continue; }
         if (strcmp(f_string(before, "target"), f_string(record, "target")) || !json_object_equal(f_field(before, "labels"), f_field(record, "labels")))
             json_object_array_add(changed, change(record, before));
-        holder = by_target(prior, f_string(record, "target"));
+        holder = hd_find(prior, "target", f_string(record, "target"));
         if (holder && strcmp(f_string(holder, "name"), f_string(record, "name")) && !f_string(record, "conflict")) f_string_add(record, "conflict", "target_reassigned");
     }
 }
@@ -97,7 +81,7 @@ static void removed_names(json_object *records, json_object *prior, json_object 
     size_t i;
     for (i = 0; i < json_object_array_length(prior); i++) {
         const char *name = f_string(json_object_array_get_idx(prior, i), "name");
-        if (!by_name(records, name)) json_object_array_add(removed, json_object_new_string(name));
+        if (!hd_find(records, "name", name)) json_object_array_add(removed, json_object_new_string(name));
     }
 }
 static json_object *conflicts(json_object *records) {

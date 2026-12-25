@@ -5,6 +5,7 @@
 
 #define PLAN_LIMIT (256U * 1024U)
 #define PLAN_STEPS 64U
+#define PLAN_REQUIREMENTS 64U
 #define PLAN_OBLIGATIONS 256U
 #define PLAN_COMPILER "hydra-plan-1"
 /* Deterministic analysis version recorded by plan decisions and evaluations. */
@@ -74,9 +75,9 @@ void plan_reachability(json_object *steps, bool reach[PLAN_STEPS][PLAN_STEPS], j
  * and returns how many it placed: fewer than the steps when some are on, or
  * depend on, a cycle. Needs names that are no step are ignored. */
 size_t plan_order(json_object *steps, size_t order[PLAN_STEPS]);
-int plan_evidence_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
+void plan_evidence_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
 int plan_obligations_validate(json_object *plan, json_object *errors);
-int plan_obligations_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
+void plan_obligations_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
 json_object *plan_obligations_projection(json_object *plan);
 json_object *plan_obligations_reviews(json_object *plan);
 int plan_lower(json_object *plan, const char *directory);
@@ -101,6 +102,14 @@ json_object *plan_compile(json_object *plan, json_object *policy, const char *so
 /* Adds an invalid_source diagnostic naming the checkout and failed condition. */
 void plan_source_error(json_object *errors, const char *source);
 int plan_digest(json_object *value, char digest[65]);
+/* The record of an array with that id, borrowed, or NULL. */
+json_object *plan_find(json_object *array, const char *id);
+/* The declaration of a step's output in the plan's data, or NULL. */
+json_object *plan_output(json_object *plan, const char *step, const char *name);
+/* Whether o's member key is an integer from lo to hi. */
+bool plan_integer(json_object *o, const char *key, int64_t lo, int64_t hi);
+/* An argv array's words joined by spaces, cut to size. */
+void plan_argv_text(json_object *argv, char *out, size_t size);
 /* Writes the canonical bytes of a compiled artifact to a new file at output
  * (when output is not NULL) and sets digest to their SHA-256, which equals
  * plan_digest. 0 on success, -1 when it cannot be serialized, 1 when it is
@@ -126,7 +135,6 @@ int plan_materialize(json_object *compiled, const char *directory);
  * fresh is not NULL it receives the caller-owned recompiled artifact, if any. */
 enum plan_admission { PLAN_ADMITTED, PLAN_DIGEST_FORMAT, PLAN_UNDIGESTIBLE, PLAN_DIGEST_MISMATCH, PLAN_STALE, PLAN_CHANGED };
 enum plan_admission plan_admission(json_object *compiled, const char *source, const char *accepted, json_object *errors, json_object **fresh);
-int plan_admit(json_object *compiled, const char *source, const char *accepted);
 #define PLAN_REF 128
 /* 0 when no spawn branch exists in source, locally or as origin's; 1 when one
  * does and -1 when one cannot be checked, with conflict naming that ref. */

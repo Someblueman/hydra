@@ -6,14 +6,12 @@
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
 #include <assert.h>
-#include <dirent.h>
 #include <fcntl.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "write_fault.inc"
 const char *f_home, *f_hydra = "hydra";
 
 static char base[F_PATH], home[F_PATH], setup_dir[F_PATH];
@@ -58,26 +56,6 @@ static char *read_text(const char *path) {
     return text;
 }
 
-/* Every write of at least one byte to a regular file fails (EFBIG) between
- * the two calls, as on a full disk; nothing is asserted or printed meanwhile. */
-struct write_limit { struct rlimit saved; void (*previous)(int); };
-static void writes_fail(struct write_limit *limit) {
-    struct rlimit none;
-    assert(!getrlimit(RLIMIT_FSIZE, &limit->saved));
-    none = limit->saved; none.rlim_cur = 0;
-    limit->previous = signal(SIGXFSZ, SIG_IGN);
-    assert(limit->previous != SIG_ERR && !setrlimit(RLIMIT_FSIZE, &none));
-}
-static void writes_work(const struct write_limit *limit) {
-    if (setrlimit(RLIMIT_FSIZE, &limit->saved)) abort();
-    (void)signal(SIGXFSZ, limit->previous);
-}
-static size_t entries(const char *dir) {
-    DIR *stream = opendir(dir); size_t count = 0;
-    assert(stream);
-    while (readdir(stream)) count++;
-    closedir(stream); return count;
-}
 /* A setup state that cannot be written: creating one reports
  * state_unavailable and leaves no state file, and a step that cannot be
  * recorded fails with the last recorded state still in the file. */
@@ -88,12 +66,11 @@ static void state_write_failure(void) {
     ctx.command = NULL;
     assert(!setup_state_open(&ctx, "probe", "user@host", NULL, SETUP_CREATE));
     setup_state_close(&ctx);
-    count = entries(setup_dir);
 
-    writes_fail(&limit);
+    write_limit_on(&limit, 0);
     ctx.command = NULL;
     error = setup_state_open(&ctx, "lab", "user@host", NULL, SETUP_CREATE);
-    writes_work(&limit);
+    write_limit_off(&limit);
     assert(error && !strcmp(f_string(f_field(error, "error"), "code"), "state_unavailable"));
     json_object_put(error); setup_state_close(&ctx);
     state_file(path, "lab", ".json");
@@ -104,10 +81,10 @@ static void state_write_failure(void) {
     assert(!setup_state_step(&ctx, "host_key", "done", NULL));
     before = read_text(path);
     count = entries(setup_dir);
-    writes_fail(&limit);
+    write_limit_on(&limit, 0);
     step = setup_state_step(&ctx, "preflight", "done", NULL);
     set = setup_state_set(&ctx, "note", json_object_new_string("kept"));
-    writes_work(&limit);
+    write_limit_off(&limit);
     assert(step == -1 && set == -1 && entries(setup_dir) == count);
     after = read_text(path);
     assert(!strcmp(before, after) && strstr(after, "\"host_key\"") && !strstr(after, "\"preflight\"") && mode_of(path) == 0600);
@@ -246,7 +223,8 @@ static void plan_hash_stability(struct setup_ctx *ctx) {
     assert(!setup_plan_hash(ctx, "provision", three, NULL, d3));
     assert(!setup_plan_hash(ctx, "install_agent", one, NULL, d4));
     assert(!strcmp(json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN), text));
-    assert(!auth_hash(text, expected) && !strcmp(d1, expected));
+    f_sha256_text(text, strlen(text), expected);
+    assert(!strcmp(d1, expected));
     assert(!strcmp(d1, d2) && strcmp(d1, d3) && strcmp(d1, d4));
     json_object_put(canonical); canonical = json_object_new_array();
     assert(setup_plan_hash(ctx, "provision", canonical, NULL, d4) == -1);
@@ -307,13 +285,14 @@ static void plan_gate_host_key(struct setup_ctx *ctx) {
     assert(!setup_plan_gate(ctx, "host_key", plan, "SHA256:abc", argv));
     json_object_put(plan);
 }
-/* Feeds one answer through stdin to the interactive prompt. */
+/* Feeds one answer through stdin to the interactive prompt of a plan, or of
+ * the alias step when there is no plan. */
 static json_object *answer(struct setup_ctx *ctx, const char *step, json_object *plan, const char *reply) {
     const char *const argv[] = {"provision", "p1", NULL}; int fds[2], saved = dup(STDIN_FILENO); json_object *result;
     assert(saved >= 0 && !pipe(fds));
     assert(write(fds[1], reply, strlen(reply)) == (ssize_t)strlen(reply));
     close(fds[1]); assert(dup2(fds[0], STDIN_FILENO) == STDIN_FILENO); close(fds[0]); clearerr(stdin);
-    result = setup_plan_gate(ctx, step, plan, NULL, argv);
+    result = plan ? setup_plan_gate(ctx, step, plan, NULL, argv) : setup_step_alias_approved(ctx, NULL);
     assert(dup2(saved, STDIN_FILENO) == STDIN_FILENO); close(saved); clearerr(stdin);
     return result;
 }
@@ -344,15 +323,6 @@ static void plan_gate(void) {
     setup_state_close(&ctx);
 }
 /* Upgrade alias step: decline and waiting leave the alias byte-identical. */
-static json_object *alias_with_reply(struct setup_ctx *ctx, const char *reply) {
-    int fds[2], saved = dup(STDIN_FILENO); json_object *result;
-    assert(saved >= 0 && !pipe(fds));
-    assert(write(fds[1], reply, strlen(reply)) == (ssize_t)strlen(reply));
-    close(fds[1]); assert(dup2(fds[0], STDIN_FILENO) == STDIN_FILENO); close(fds[0]); clearerr(stdin);
-    result = setup_step_alias(ctx);
-    assert(dup2(saved, STDIN_FILENO) == STDIN_FILENO); close(saved); clearerr(stdin);
-    return result;
-}
 static void upgrade_context(struct setup_ctx *ctx, char alias_path[F_PATH]) {
     struct f_remote alias; json_object *upgrade = json_object_new_object();
     memset(&alias, 0, sizeof(alias));
@@ -374,9 +344,9 @@ static void upgrade_alias_gate(void) {
     upgrade_context(&ctx, alias_path);
     before = read_text(alias_path);
     ctx.interactive = true;
-    expect_code(alias_with_reply(&ctx, "n\n"), "approval_declined");
+    expect_code(answer(&ctx, "alias", NULL, "n\n"), "approval_declined");
     ctx.interactive = false;
-    result = setup_step_alias(&ctx);
+    result = setup_step_alias_approved(&ctx, NULL);
     hash = f_string(f_field(result, "data"), "plan_sha256");
     assert(!strcmp(f_string(f_field(result, "error"), "code"), "approval_required") && hash);
     assert(!strcmp(f_string(f_field(f_field(result, "data"), "plan"), "old_hydra"), "/old/bin/hydra"));

@@ -114,10 +114,7 @@ enum kt_tabs_result kt_tabs_update(struct kt_tabs *t, const struct kt_msg *msg, 
 uint32_t kt_tabs_scope(const struct kt_tabs *t) { (void)t; return ALL; }
 
 struct kt_keymap kt_tabs_keymap(struct kt_tabs *t) {
-    struct kt_keymap map;
-    map.bindings = t->keys;
-    map.count = KT_TABS_ACTIONS;
-    return map;
+    return (struct kt_keymap){t->keys, KT_TABS_ACTIONS};
 }
 
 void kt_tabs_init(struct kt_tabs *t, const struct kt_tab *items, size_t count) {

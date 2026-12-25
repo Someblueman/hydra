@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_drive.h"
+#include "fleet/support/process.h"
 #include "fleet/workflow/workflow_schedule.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -263,12 +264,6 @@ static void signal_from(long pid, int signal_number, int depth) {
 
 void wdr_signal_tree(pid_t pid, int signal_number) { signal_from((long)pid, signal_number, 0); }
 
-static long milliseconds(void) {
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (long)now.tv_sec * 1000L + now.tv_nsec / 1000000L;
-}
-
 static void drain(void) {
     char buffer[64];
     while (read(wake_pipe[0], buffer, sizeof(buffer)) > 0) {}
@@ -276,11 +271,11 @@ static void drain(void) {
 
 /* At most a second; a worker's exit or a cancelling signal ends the wait. */
 void wdr_sleep(struct wdr_run *run) {
-    long deadline = milliseconds() + 1000;
+    long deadline = f_milliseconds() + 1000;
     wdr_reap(run);
     while (!run->woken && !cancel_signal) {
         struct pollfd wait_for = {0, POLLIN, 0};
-        long left = deadline - milliseconds();
+        long left = deadline - f_milliseconds();
         if (left <= 0) break;
         wait_for.fd = wake_pipe[0];
         if (poll(&wait_for, 1, (int)left) > 0) drain();

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "onboarding.h"
 /* Typed state, list rows, filters and the exact argv of every delegated
@@ -37,7 +33,6 @@ enum onb_typed onb_candidate_typed(const struct onb_model *m, const struct onb_c
 
 static const char *apply_word(const char *status) {
     if (!strcmp(status, "outcome_unknown")) return "outcome unknown";
-    if (!strcmp(status, "not_started")) return "reviewed, not applied";
     if (!strcmp(status, "capability_changed")) return "capability changed";
     if (!strcmp(status, "project_unavailable")) return "project unavailable";
     if (!strcmp(status, "project_changed")) return "project changed";
@@ -178,17 +173,15 @@ size_t onb_rows(const struct onb_model *m, const struct onb_filter *f, struct on
 
 /* The distinct values in the model order; the one after current, then all. */
 static void next_distinct(char *current, size_t size, const char *const *values, size_t count) {
-    size_t i, j, seen = 0;
+    size_t i, j;
     bool after = !current[0];
     for (i = 0; i < count; i++) {
         for (j = 0; j < i; j++) if (!strcmp(values[j], values[i])) break;
         if (j < i) continue;
-        seen++;
         if (after) { copy_text(current, size, values[i]); return; }
         if (!strcmp(values[i], current)) after = true;
     }
     current[0] = '\0';
-    (void)seen;
 }
 
 void onb_next_source(const struct onb_model *m, char *current, size_t size) {
@@ -380,13 +373,6 @@ bool onb_discover_argv_valid(const struct onb_argv *a, const char *directory) {
 }
 
 bool onb_hex_digest(const char *text) { return text && strlen(text) == 64 && strspn(text, "0123456789abcdef") == 64; }
-
-/* The confirmation is the digest's leading characters as shown on screen:
- * at least twelve, all matching, so a prefix of another intent never confirms. */
-bool onb_digest_confirms(const char *typed, const char *digest) {
-    size_t n = strlen(typed);
-    return onb_hex_digest(digest) && n >= 12 && n <= 64 && !strncmp(typed, digest, n);
-}
 
 const char *onb_path_problem(const char *path, bool required) {
     if (!path[0]) return required ? "This path is required" : NULL;

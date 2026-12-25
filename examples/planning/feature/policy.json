@@ -5,8 +5,7 @@
       "local"
     ],
     "tools": [
-      "sh",
-      "profile:opencode"
+      "sh"
     ],
     "effects": [
       "worktree",

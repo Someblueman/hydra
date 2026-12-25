@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HYDRA_MAX_SESSIONS` warning is now checked in `tests/test_spawn_ux.sh`.
 - Skips that hid a missing tool or a failed step: those now fail. Each refused workflow
   definition in `tests/test_workflow_schema.sh` must name the rule that refused it.
+- About 8,300 lines that did nothing or said the same thing twice, with no change to what
+  Hydra does: unused functions, options, fields and recordings, wrappers around one call,
+  handling for cases that cannot happen, comments that repeat the code, and helpers and
+  checks copied between files, which now share one copy.
 
 ### Fixed
 - A fleet task that ends while its status is being read is no longer reported as

@@ -21,5 +21,4 @@ json_object *perf_raw_lines(const char *text, size_t size);
 json_object *perf_csv(const char *text, json_object **lines, json_object **header);
 const char *perf_root(char buffer[F_PATH]);
 bool perf_int(json_object *value, int64_t *out);
-const char *perf_toolchain(void);
 #endif

@@ -10,22 +10,9 @@ from __future__ import annotations
 import json
 import subprocess
 import time
-from collections.abc import Callable
 from pathlib import Path
 
-from bench_i1_pty import Observer
 from usability import journey as usability
-
-CASES: list[dict] = []
-
-
-def case(name: str, bullets: tuple[str, ...], columns: tuple[int, ...] = (80,), seconds: int = 120):
-    """Register a case: name, the bullets it reports on, the widths it runs at."""
-    def register(function: Callable) -> Callable:
-        CASES.append({"name": name, "function": function, "bullets": bullets,
-                      "columns": columns, "budget": seconds})
-        return function
-    return register
 
 
 class Case(usability.Journey):
@@ -63,16 +50,6 @@ class Case(usability.Journey):
 
     def keep_json(self, name: str, value) -> str:
         return self.keep(name + ".json", json.dumps(value, indent=2, default=str))
-
-    # Opening the control centre ---------------------------------------------
-    def open(self, argv_env: dict[str, str] | None = None) -> None:
-        """Open the public entry (`hydra` in the repository) on a fresh observer."""
-        self.observer = Observer(
-            self.source / "build/test-tui-pty", self.prefix / "libexec/hydra/hydra-tui", self.hydra,
-            self.output / "terminal", self.repo, {**self.env, **(argv_env or {})}, self.columns,
-            40 if self.columns > 80 else 24)
-        self.observer.wait("raw-ready", timeout=15)
-        self.see_all(*usability.TOP_BAR)
 
     # Screens ----------------------------------------------------------------
     def selected_row(self, screen: str | None = None) -> str:

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "fleet_budget.h"
 #include "attention.h"
@@ -118,6 +114,14 @@ void text_set(char *buffer, size_t size, const char *format, ...) {
     va_end(args);
 }
 
+void record_hit(struct app *app, struct kt_rect rect, size_t item) {
+    size_t n = app->hit_count;
+    if (n >= MAX_HEADS) return;
+    app->hit_rows[n] = rect.y + 1; app->hit_bottom[n] = rect.y + rect.height;
+    app->hit_left[n] = rect.x + 1; app->hit_right[n] = rect.x + rect.width;
+    app->hit_items[n] = item; app->hit_count++;
+}
+
 /* Append formatted text to a bounded buffer with the remaining size explicit. */
 void text_append(char *buffer, size_t size, const char *format, ...) {
     size_t used = strlen(buffer);
@@ -160,11 +164,10 @@ static bool frame_canvas(struct app *app, int width, int height) {
     return frame_alloc(app) && kt_init(&app->frame, app->frame_cells, app->frame_capacity, width, height, !app->ascii);
 }
 
-bool frame_begin(struct app *app, bool headless) {
+bool frame_begin(struct app *app) {
     int width = app->cols > 512 ? 511 : app->cols - 1;
     int height = app->rows > 256 ? 256 : app->rows;
     if (width < 1 || height < 1) return false;
-    (void)headless;
     if (!frame_canvas(app, width, height)) return false;
     kt_clear(&app->frame, KT_BASE);
     app->line = 0; app->tone = TONE_BASE; app->tab_count = 0;
@@ -419,13 +422,12 @@ static void tab_draw(struct app *app, struct kt_canvas *c, int x, int view, bool
 
 /* The four tabs after the brand; wide screens set them a blank apart. */
 static int chrome_tabs(struct app *app, struct kt_canvas *c, int x, int width) {
-    int views[12], gap = app->cols >= 100 ? 1 : 0;
-    size_t count = tab_order(app, views), i;
+    int gap = app->cols >= 100 ? 1 : 0, i;
     app->tab_count = 0;
-    for (i = 0; i < count; i++) {
-        int length = tab_width(app, views[i]);
+    for (i = 0; i < TABS; i++) {
+        int length = tab_width(app, tab_views[i]);
         if (x + length > width) break;
-        tab_draw(app, c, x, views[i], views[i] == app->view, (int)i + 1);
+        tab_draw(app, c, x, tab_views[i], tab_views[i] == app->view, i + 1);
         x += length + gap;
     }
     return x;
@@ -478,14 +480,6 @@ static void header_summary(const struct app *app, struct summary *s) {
     summary_add(s, 8, "%zu running", n.running);
 }
 
-/* Display columns of UTF-8 text counting one per scalar (chrome uses narrow glyphs). */
-static int text_columns(const char *text) {
-    int length = 0;
-    const unsigned char *cursor = (const unsigned char *)text;
-    while (*cursor) { if ((*cursor & 0xc0U) != 0x80U) length++; cursor++; }
-    return length;
-}
-
 static void summary_join(const struct app *app, const struct summary *s, int floor, char *out, size_t size) {
     size_t i;
     out[0] = '\0';
@@ -497,7 +491,7 @@ static void summary_fit(const struct app *app, const struct summary *s, int room
     int floor;
     for (floor = 0; floor <= 10; floor++) {
         summary_join(app, s, floor, out, size);
-        if (text_columns(out) <= room) return;
+        if (kt_text_width(out) <= room) return;
     }
     out[0] = '\0';
 }
@@ -505,18 +499,17 @@ static void summary_fit(const struct app *app, const struct summary *s, int room
 /* The top bar: the brand, the four screens as numbered tabs (the active one
  * a pill, Inbox with its badge) and the project summary at the right, which
  * drops parts from its end as the width shrinks and is gone below 60. */
-void chrome_header(struct app *app, struct kt_canvas *c, bool blank_row) {
+void chrome_header(struct app *app, struct kt_canvas *c) {
     struct summary s;
     char right[512];
     int width = c->width, end;
     bool brand = width >= 60;
-    (void)blank_row;
     kt_text(c, (struct kt_rect){1, 0, brand ? 8 : 2, 1}, app->ascii ? (brand ? "# hydra" : "#") : (brand ? "\xe2\x97\x86 hydra" : "\xe2\x97\x86"), KT_TITLE);
     end = chrome_tabs(app, c, brand ? 9 : 3, width - 1);
     if (width < 60) return;
     header_summary(app, &s);
     summary_fit(app, &s, width - end - 4, right, sizeof(right));
-    if (right[0]) kt_text(c, (struct kt_rect){width - text_columns(right) - 2, 0, text_columns(right), 1}, right, KT_MUTED);
+    if (right[0]) kt_text(c, (struct kt_rect){width - kt_text_width(right) - 2, 0, kt_text_width(right), 1}, right, KT_MUTED);
 }
 
 /* The status line starts with a chip saying how fresh the data is: live,
@@ -579,8 +572,6 @@ void chrome_status(struct app *app, struct kt_canvas *c, const char *status, str
     if (c->height >= 3) status_chip(app, c, c->height - 2, status, tone);
 }
 
-/* The agent-pane commands with the chords bound to them now, and where to
- * change them. A keys file that was not applied as written is named. */
 /* Overlays over the finished view: the help and the output viewer, each a
  * dialog panel over the view dimmed behind it, then the toasts. Dialogs that
  * wait for an answer (forms.c) are drawn after these, on top. */
@@ -625,7 +616,6 @@ static void overlay_help(struct app *app) {
     if (app->help_scroll > total - rows) app->help_scroll = total > rows ? total - rows : 0;
     if (!kt_canvas_view(&view, &app->frame, (struct kt_rect){inside.x, top, inside.width, rows})) return;
     (void)key_help(app, &view, (struct kt_rect){0, 0, inside.width, rows}, app->help_scroll);
-    app->help_more = total > rows;
 }
 
 static void render_result(struct app *app);
@@ -678,12 +668,8 @@ static long snapshot_age(time_t observed_at, bool headless) {
     long age = headless || !observed_at ? 0L : (long)(time(NULL) - observed_at);
     return age < 0 ? 0L : age;
 }
-static long snapshot_limit(const struct app *app) {
-    (void)app;
-    return 2L * HYDRA_TUI_REFRESH_SECONDS;
-}
-struct kt_style snapshot_freshness(const struct app *app, time_t observed_at, bool stale, bool headless, char *out, size_t size) {
-    long age = snapshot_age(observed_at, headless), limit = snapshot_limit(app);
+struct kt_style snapshot_freshness(time_t observed_at, bool stale, bool headless, char *out, size_t size) {
+    long age = snapshot_age(observed_at, headless), limit = 2L * HYDRA_TUI_REFRESH_SECONDS;
     if (!headless && observed_at && (stale || age > limit)) clock_mark();
     if (stale && observed_at) { text_set(out, size, "STALE: last good snapshot, updated %lds ago", age); return KT_WARNING; }
     if (stale) { text_set(out, size, "STALE: no snapshot yet"); return KT_WARNING; }
@@ -703,7 +689,7 @@ void screen_status(struct app *app, char *out, size_t size, struct kt_style *ton
     bool stale = app->snapshot_stale;
     const char *sep = dot(app);
     char fresh[96];
-    struct kt_style fresh_tone = snapshot_freshness(app, app->snapshot_at, stale, headless, fresh, sizeof(fresh));
+    struct kt_style fresh_tone = snapshot_freshness(app->snapshot_at, stale, headless, fresh, sizeof(fresh));
     *tone = KT_MUTED;
     if (app->marked_count) { status_marked(app, out, size); *tone = KT_STRONG; return; }
     /* The answer to the user's last action stays visible beside a stale
@@ -742,12 +728,11 @@ void render(struct app *app, unsigned frame, bool headless) {
     struct kt_style tone;
     app->hit_count = 0U;
     app->hit_cols = app->cols; app->hit_height = app->rows; app->hit_view = app->view;
-    app->hit_tabs = true;
     if (app->view == 8) { if (render_statistics(app, frame, headless)) return; }
     else if (app->view != 9 && app->view != 6) { (void)work_render(app, frame, headless); return; }
-    if (!frame_begin(app, headless)) return;
+    if (!frame_begin(app)) return;
     app->limit = app->rows - 3;
-    chrome_header(app, &app->frame, true);
+    chrome_header(app, &app->frame);
     style(app, TONE_BASE);
     if (app->view == 9) inbox_render(app);
     else hosts_render(app);

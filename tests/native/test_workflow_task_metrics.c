@@ -4,11 +4,6 @@
 #include <sys/wait.h>
 static const char *fleet;
 static char root[F_PATH], step[F_PATH], remote[F_PATH];
-static void write_at(const char *base, const char *name, const char *text) {
-  char p[F_PATH];
-  nt_path(p, base, name);
-  nt_write(p, text);
-}
 static void events(bool actions) {
   char p[F_PATH];
   FILE *f;
@@ -44,7 +39,7 @@ static void attempt(int n, const char *state) {
   nt_path(p, r, "observation.json");
   nt_json_write(p, v);
   json_object_put(v);
-  write_at(r, "transport-metrics.json",
+  nt_write_at(r, "transport-metrics.json",
            "{\"schema_version\":1,\"calls\":2,\"request_bytes\":10,\"response_"
            "bytes\":20,\"complete\":true}");
 }
@@ -55,42 +50,36 @@ static void setup(void) {
   nt_path(step, root, "steps/work");
   assert(!f_mkdirs(step));
   nt_path(remote, step, "attempt-1/remote");
-  write_at(root, "run-id", "run_fixture\n");
-  write_at(root, "tasks.json",
+  nt_write_at(root, "run-id", "run_fixture\n");
+  nt_write_at(root, "tasks.json",
            "{\"schema_version\":1,\"steps\":{\"work\":{}}}");
-  write_at(step, "attempts", "1\n");
+  nt_write_at(step, "attempts", "1\n");
   attempt(1, "succeeded");
   events(false);
 }
 static json_object *read_metrics(void) {
-  char *args[] = {(char *)fleet, "workflow-task", "metrics", root, NULL};
+  char *args[] = {(char *)fleet, "workflow-task", "metrics-tsv", root, NULL};
   struct f_capture c = nt_run(args);
-  json_object *v = nt_output(&c, 0), *data = nt_clone(f_field(v, "data"));
-  json_object_put(v);
-  f_capture_free(&c);
-  args[2] = "metrics-tsv";
-  c = nt_run(args);
-  assert(!c.status);
+  json_object *data = json_object_new_object();
   char *save, *line = strtok_r(c.out, "\n", &save);
-  size_t rows = 0;
+  assert(!c.status);
   while (line) {
     char name[128], state[32], sum[64], extra;
     long long eligible, known;
     assert(sscanf(line, "%127s %31s %lld %lld %63s %c", name, state, &eligible,
                   &known, sum, &extra) == 5);
-    json_object *m = f_field(data, name);
-    assert(m && !strcmp(f_string(m, "state"), state));
-    assert(json_object_get_int64(f_field(m, "eligible")) == eligible &&
-           json_object_get_int64(f_field(m, "known")) == known);
-    if (!strcmp(sum, "-"))
-      assert(!f_field(m, "sum"));
-    else
-      assert(json_object_get_int64(f_field(m, "sum")) ==
-             strtoll(sum, NULL, 10));
-    rows++;
+    json_object *m = json_object_new_object();
+    f_string_add(m, "state", state);
+    json_object_object_add(m, "eligible", json_object_new_int64(eligible));
+    json_object_object_add(m, "known", json_object_new_int64(known));
+    json_object_object_add(m, "sum",
+                           strcmp(sum, "-")
+                               ? json_object_new_int64(strtoll(sum, NULL, 10))
+                               : NULL);
+    json_object_object_add(data, name, m);
     line = strtok_r(NULL, "\n", &save);
   }
-  assert(rows == 3);
+  assert(json_object_object_length(data) == 3);
   f_capture_free(&c);
   return data;
 }
@@ -135,7 +124,7 @@ static int run_onto(int fd, const char *home, char *const argv[], char *err,
     assert(errno == EINTR);
   return status;
 }
-#define OUTPUT_COMMANDS 4
+#define OUTPUT_COMMANDS 3
 struct output_commands {
   char home[sizeof "/tmp/hydra-native-output-XXXXXX"];
   char **commands[OUTPUT_COMMANDS];
@@ -195,16 +184,15 @@ static void output_full_device(const struct output_commands *o) {
   close(sink);
 }
 /* Output that cannot be written fails the command on every path out of
- * main: a JSON envelope, the early --version line, raw TSV and a
- * workflow-task envelope. A reader that closed the pipe gets a failure
- * without a message; a full device gets a failure that names the reason. */
+ * main: a JSON envelope, the early --version line and raw TSV. A reader that
+ * closed the pipe gets a failure without a message; a full device gets a
+ * failure that names the reason. */
 static void output_failures(void) {
   char *list[] = {(char *)fleet, "fleet", "list", NULL},
        *version[] = {(char *)fleet, "--version", NULL},
-       *tsv[] = {(char *)fleet, "workflow-task", "metrics-tsv", root, NULL},
-       *json[] = {(char *)fleet, "workflow-task", "metrics", root, NULL};
+       *tsv[] = {(char *)fleet, "workflow-task", "metrics-tsv", root, NULL};
   struct output_commands o = {"/tmp/hydra-native-output-XXXXXX",
-                              {list, version, tsv, json}, version};
+                              {list, version, tsv}, version};
   assert(mkdtemp(o.home));
   output_discarded(&o);
   output_closed_pipe(&o);
@@ -237,12 +225,12 @@ int main(void) {
   clear();
   setup();
   attempt(2, "outcome_unknown");
-  write_at(step, "attempts", "2\n");
+  nt_write_at(step, "attempts", "2\n");
   d = read_metrics();
   nt_equal(f_field(d, "unknown_receiver_outcomes"),
            "{\"state\":\"known\",\"eligible\":2,\"known\":2,\"sum\":1}");
   json_object_put(d);
-  write_at(step, "attempts", "3\n");
+  nt_write_at(step, "attempts", "3\n");
   d = read_metrics();
   nt_equal(f_field(d, "unknown_receiver_outcomes"),
            "{\"state\":\"partial\",\"eligible\":3,\"known\":2,\"sum\":null}");
@@ -322,7 +310,7 @@ int main(void) {
   state_is("transport_stdio_bytes", "unknown");
   nt_json_write(p, v);
   json_object_put(v);
-  write_at(remote, "transport-incomplete", "incomplete\n");
+  nt_write_at(remote, "transport-incomplete", "incomplete\n");
   d = read_metrics();
   assert(!f_field(f_field(d, "transport_stdio_bytes"), "sum"));
   json_object_put(d);
@@ -332,9 +320,9 @@ int main(void) {
   nt_path(q, remote, "receipt.json");
   assert(!unlink(p) && !symlink(q, p));
   state_is("unknown_receiver_outcomes", "unknown");
-  write_at(step, "attempts", "4097\n");
+  nt_write_at(step, "attempts", "4097\n");
   state_is("transport_stdio_bytes", "unknown");
-  write_at(root, "retention.json", "{}");
+  nt_write_at(root, "retention.json", "{}");
   d = read_metrics();
   json_object_object_foreach(d, key, item) {
     (void)key;
@@ -344,7 +332,7 @@ int main(void) {
   json_object_put(d);
   clear();
   setup();
-  write_at(step, "attempts", "0\n");
+  nt_write_at(step, "attempts", "0\n");
   d = read_metrics();
   nt_equal(
       f_field(d, "transport_stdio_bytes"),

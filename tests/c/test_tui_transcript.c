@@ -216,7 +216,6 @@ static void viewport(struct transcript *t, const struct document *d, int w, int 
     struct transcript_layout layout, full;
     char want[4096], got[4096];
     int row;
-    assert(kt_init(&tall, tall_cells, sizeof(tall_cells) / sizeof(*tall_cells), w, 400, true));
     render(t, &tall, w, 400, d, true, &full);
     assert(kt_init(&tall, tall_cells, sizeof(tall_cells) / sizeof(*tall_cells), w, 400, true));
     transcript_render(t, &tall, (struct kt_rect){0, 0, w, 400}, d->data, d->length, &full);

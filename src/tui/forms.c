@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Dialogs: questions, forms and text fields as kettle components on the
  * modal stack (app->dialogs), drawn centred over the frame with the view
@@ -30,8 +26,6 @@ void dialogs_draw(struct app *app) {
 
 static void dialog_overlay(struct app *app, void *context) { (void)context; dialogs_draw(app); }
 
-/* Runs the dialog on top of the stack until it has a final result: that
- * result, or -1 when it was closed, cancelled or the program is ending. */
 /* One input message for the top dialog; false once the dialog is over. */
 static bool dialog_input(struct app *app, struct kt_msg *msg, dialog_final_fn final, int *result) {
     if (msg->type == KT_MSG_KEY && kt_event_is(&msg->u.event, 'c', KT_MOD_CTRL)) return false;
@@ -49,6 +43,8 @@ static bool dialog_input(struct app *app, struct kt_msg *msg, dialog_final_fn fi
     }
 }
 
+/* Runs the dialog on top of the stack until it has a final result: that
+ * result, or -1 when it was closed, cancelled or the program is ending. */
 int dialog_run(struct app *app, const struct kt_modal *dialog, dialog_final_fn final) {
     struct modal hook = {NULL, dialog_overlay, NULL};
     int result = -1;

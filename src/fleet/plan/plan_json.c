@@ -23,10 +23,6 @@ static json_object *string_token(const char **p) {
     copy = malloc(length + 1); if (!copy) return NULL;
     memcpy(copy, start, length); copy[length] = '\0'; value = f_parse_value(copy); free(copy); return value;
 }
-static bool member_name(json_object *key) {
-    const char *name = f_text(key);
-    return name && strlen(name) == (size_t)json_object_get_string_len(key);
-}
 static bool primitive_token(const char **p) {
     const char *start = *p; char *end;
     while (**p && !strchr(",]} \r\n\t", **p)) (*p)++;
@@ -51,7 +47,7 @@ static bool unique_members(const char **p, unsigned depth) {
             json_object *key; const char *name;
             whitespace(p); if (**p != '"' || !(key = string_token(p))) goto done;
             name = f_text(key);
-            if (!member_name(key) || f_field(names, name)) { json_object_put(key); goto done; }
+            if (!name || f_field(names, name)) { json_object_put(key); goto done; }
             json_object_object_add(names, name, json_object_new_boolean(true)); json_object_put(key);
             whitespace(p); if (*(*p)++ != ':') goto done;
         }
@@ -80,14 +76,13 @@ done:
     if (file) fclose(file);
     free(text); return value;
 }
-static int key_compare(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 json_object *plan_canonical(json_object *value) {
     json_object *out; size_t i = 0;
     if (json_object_is_type(value, json_type_object)) {
         size_t n = (size_t)json_object_object_length(value); const char **keys = calloc(n ? n : 1, sizeof(*keys));
         if (!keys) return NULL;
         json_object_object_foreach(value, key, child) { (void)child; keys[i++] = key; }
-        qsort(keys, n, sizeof(*keys), key_compare); out = json_object_new_object();
+        qsort(keys, n, sizeof(*keys), f_string_order); out = json_object_new_object();
         for (i = 0; i < n; i++) json_object_object_add(out, keys[i], plan_canonical(f_field(value, keys[i])));
         free(keys); return out;
     }
@@ -99,17 +94,14 @@ json_object *plan_canonical(json_object *value) {
     return json_object_get(value);
 }
 int plan_digest(json_object *value, char digest[65]) {
-    json_object *canonical = plan_canonical(value); int status = -1;
-    /* The same bytes task_json_hash digests, hashed in this process. */
-    const char *text = canonical ? json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN) : NULL;
-    if (text) { f_sha256_text(text, strlen(text), digest); status = 0; }
-    json_object_put(canonical); return status;
+    return plan_write_canonical(value, NULL, digest);
 }
 int plan_write_canonical(json_object *compiled, const char *output, char digest[65]) {
     json_object *canonical = plan_canonical(compiled); int status = -1;
     const char *text = canonical ? json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN) : NULL;
     if (text) {
         size_t size = strlen(text);
+        /* The same bytes task_json_hash digests, hashed in this process. */
         f_sha256_text(text, size, digest);
         status = output && (size > PLAN_LIMIT || f_write(output, text, size, false)) ? 1 : 0;
     }
@@ -121,10 +113,7 @@ json_object *plan_failure(const char *command, const char *code, const char *mes
     return result;
 }
 void plan_error(json_object *errors, const char *path, const char *code, const char *message) {
-    json_object *entry;
-    if (json_object_array_length(errors) >= 128) return;
-    entry = json_object_new_object(); f_string_add(entry, "path", path); f_string_add(entry, "code", code); f_string_add(entry, "message", message);
-    json_object_array_add(errors, entry);
+    plan_obligation_error(errors, path, code, message, NULL, NULL);
 }
 void plan_obligation_error(json_object *errors, const char *path, const char *code,
                           const char *message, const char *obligation,
@@ -207,4 +196,12 @@ int plan_index(json_object *steps, const char *id) {
         const char *s = f_string(json_object_array_get_idx(steps, i), "id"); if (s && !strcmp(s, id)) return (int)i;
     }
     return -1;
+}
+json_object *plan_find(json_object *array, const char *id) {
+    int index = plan_index(array, id);
+    return index < 0 ? NULL : json_object_array_get_idx(array, (size_t)index);
+}
+json_object *plan_output(json_object *plan, const char *step, const char *name) {
+    if (!step || !name) return NULL;
+    return f_field(f_field(f_field(f_field(f_field(plan, "data"), "steps"), step), "outputs"), name);
 }

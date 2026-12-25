@@ -114,14 +114,13 @@ static json_object *retry_proposal(const char *sha, const char *suffix) {
 }
 /* Fabricates the failed run of round 1 and links it. */
 static void fabricate_failed_round(void) {
-    char path[F_PATH], run[F_PATH], round[F_PATH], steps[F_PATH], step[F_PATH], digest[65]; json_object *compiled, *record;
+    char path[F_PATH], run[F_PATH], round[F_PATH], steps[F_PATH], step[F_PATH]; json_object *compiled, *record;
     assert(!f_path(round, sizeof(round), expansions, "round-1") && !f_path(path, sizeof(path), round, "compiled.json") && (compiled = plan_read(path)));
     assert(!f_path(path, sizeof(path), round, "expansion.json") && (record = plan_read(path)));
     fabricate_run(compiled, "run_00000000000000000099", "compose2", "verify2", "second", "Different\n", "fail", run);
     make_dir(run, "steps", steps); make_dir(steps, "spawn2", step); write_text(step, "state", "succeeded\n"); write_text(step, "attempts", "1\n");
     write_canonical(run, "plan-expansion.json", record); write_text(run, "state", "failed\n");
     write_text(round, "run-id", "run_00000000000000000099\n");
-    assert(!plan_digest(compiled, digest));
     json_object_put(compiled); json_object_put(record);
 }
 static void evidence_cases(void) {

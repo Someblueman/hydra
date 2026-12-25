@@ -1,10 +1,6 @@
 #!/bin/sh
 # Pane targeting tests using tests/bin/tmux
 
-test_count=0
-pass_count=0
-fail_count=0
-
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATH="$SCRIPT_DIR/bin:$PATH"
 export PATH
@@ -26,15 +22,7 @@ test_send_keys_uses_primary_pane() {
     send_keys_to_session "hydra-feat" "claude"
     assert_success $? "send_keys_to_session should succeed against stub"
 
-    if grep -q "send-keys -t =hydra-feat:0.0 claude" "$log"; then
-        echo "[PASS] Agent/startup keys go to session:0.0"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Agent/startup keys go to session:0.0"
-        echo "  log: $(cat "$log")"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    assert_contains "$(cat "$log")" "send-keys -t =hydra-feat:0.0 claude" "Agent/startup keys go to session:0.0"
     rm -f "$log"
 }
 
@@ -127,15 +115,7 @@ test_send_keys_ignores_stale_snapshot() {
     send_keys_to_session "hydra-new" "claude"
     assert_success $? "send_keys should see a session created after the snapshot"
 
-    if grep -q "send-keys -t =hydra-new:0.0 claude" "$log"; then
-        echo "[PASS] send-keys reached the newly created session"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] send-keys reached the newly created session"
-        echo "  log: $(cat "$log")"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    assert_contains "$(cat "$log")" "send-keys -t =hydra-new:0.0 claude" "send-keys reached the newly created session"
     tmux_clear_snapshot
     rm -f "$log"
 }
@@ -148,18 +128,10 @@ test_broadcast_session_qualified_pane() {
     HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
     export HYDRA_HOME HYDRA_STATE_V2_ROOT
 
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/output.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/locks.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/identity.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state_v2.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/cmd_session_ops.sh"
+    for library in output locks identity state_v2 state cmd_session_ops; do
+        # shellcheck source=/dev/null
+        . "$HYDRA_LIB_DIR/$library.sh"
+    done
 
     TEST_PROJECT_ID=project_0123456789abcdefabcd
     export HYDRA_HOME HYDRA_STATE_V2_ROOT TEST_PROJECT_ID
@@ -180,14 +152,8 @@ test_broadcast_session_qualified_pane() {
 
     hits="$(grep -c 'send-keys -t =hydra-a:0.1' "$log" || true)"
     assert_equal "1" "$hits" "session-qualified --pane sends once to that session"
-    if grep -q 'send-keys -t =*hydra-b' "$log"; then
-        echo "[FAIL] session-qualified --pane must not target other sessions"
-        fail_count=$((fail_count + 1))
-    else
-        echo "[PASS] session-qualified --pane must not target other sessions"
-        pass_count=$((pass_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    grep -q 'send-keys -t =*hydra-b' "$log"
+    assert_failure $? "session-qualified --pane must not target other sessions"
 
     # One rejected delivery must not erase the successful send or return success.
     # shellcheck disable=SC2317,SC2329
@@ -197,10 +163,7 @@ test_broadcast_session_qualified_pane() {
     }
     result="$(cmd_broadcast --pane 0.1 'echo partial' 2>/dev/null)"
     assert_failure $? "partial broadcast failure returns nonzero"
-    case "$result" in
-        *'Sent to 1 session(s)'*) assert_success 0 "partial broadcast counts only confirmed delivery" ;;
-        *) assert_success 1 "partial broadcast counts only confirmed delivery" ;;
-    esac
+    assert_contains "$result" 'Sent to 1 session(s)' "partial broadcast counts only confirmed delivery"
     unset -f tmux
 
     rm -f "$log"
@@ -217,14 +180,4 @@ test_find_broadcast_pane_uses_shell_after_agent_exits
 test_find_broadcast_pane_refuses_non_shell
 test_send_keys_ignores_stale_snapshot
 test_broadcast_session_qualified_pane
-echo "================================"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-fi
-echo "Some tests failed!"
-exit 1
+test_summary

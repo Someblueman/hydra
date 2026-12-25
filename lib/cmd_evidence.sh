@@ -2,22 +2,8 @@
 # Lifecycle, evidence wait, adapter ingest, and resume commands.
 
 cmd_lifecycle() {
-    _cl_branch="${1:-}"
-    if [ -z "$_cl_branch" ] || [ "$_cl_branch" = --json ]; then
-        cli_error lifecycle invalid_input "head is required" "run hydra lifecycle <head> --json"
-        return 1
-    fi
-    shift
-    _cl_json=0
-    if [ $# -eq 0 ]; then
-        :
-    elif [ $# -eq 1 ] && [ "$1" = --json ]; then
-        _cl_json=1
-    else
-        cli_error lifecycle invalid_input "unexpected arguments" "run hydra lifecycle <head> --json"
-        return 1
-    fi
-    lifecycle_load_head "$_cl_branch" || { cli_error lifecycle not_found "Head '$_cl_branch' is unavailable" "inspect with hydra list"; return 1; }
+    lifecycle_head_args lifecycle "$@" || return 1
+    _cl_branch="$HEAD_ARG_BRANCH" _cl_json="$HEAD_ARG_JSON"
     _cl_outcome="$(lifecycle_read declared-outcome)"
     _cl_observed="$(lifecycle_read observed-status)"
     _cl_confidence="$(lifecycle_read observed-confidence)"
@@ -25,7 +11,7 @@ cmd_lifecycle() {
     _cl_policy="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/completion-policy" 2>/dev/null || true)"
     _cl_terminal_mode="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/terminal-mode" 2>/dev/null || echo interactive)"
     case "$_cl_terminal_mode" in headless|interactive) ;; *) _cl_terminal_mode=interactive ;; esac
-    if lifecycle_completion_satisfied "$_cl_branch"; then _cl_complete=true; else _cl_complete=false; fi
+    if _lifecycle_completion_loaded; then _cl_complete=true; else _cl_complete=false; fi
     if [ "$_cl_json" -eq 1 ]; then
         json_success lifecycle "{\"project_id\":\"$LIFECYCLE_PROJECT_ID\",\"head_id\":\"$LIFECYCLE_HEAD_ID\",\"instance_id\":\"$LIFECYCLE_INSTANCE_ID\",\"branch\":\"$(json_escape "$_cl_branch")\",\"terminal_mode\":\"$_cl_terminal_mode\",\"declared_outcome\":$(json_string_or_null "$_cl_outcome"),\"observed_status\":$(json_string_or_null "$_cl_observed"),\"observed_confidence\":$(json_string_or_null "$_cl_confidence"),\"liveness\":\"$_cl_liveness\",\"completion_policy\":\"$(json_escape "${_cl_policy:-declared-done}")\",\"complete\":$_cl_complete}"
     else
@@ -267,7 +253,7 @@ _cmd_resume_abort() {
     _cra_session="$2"
     if [ "$_cra_session" != - ]; then
         tmux kill-session -t "$(tmux_exact_target "$_cra_session")" 2>/dev/null || true
-        release_session_lock "$_cra_session" 2>/dev/null || true
+        release_lock "$_cra_session" 2>/dev/null || true
     fi
     lifecycle_abort_new_instance "$_cra_branch" 2>/dev/null || {
         echo "Error: failed to restore the prior lifecycle instance" >&2
@@ -360,7 +346,7 @@ _cmd_resume_instance() {
         _cr_session="$(generate_session_name "$_cr_branch")" || return 1
     fi
     if ! lifecycle_new_instance "$_cr_branch" "$_cr_session" "$_cr_provider" "$_cr_recipe"; then
-        [ "$_cr_session" = - ] || release_session_lock "$_cr_session" 2>/dev/null || true
+        [ "$_cr_session" = - ] || release_lock "$_cr_session" 2>/dev/null || true
         return 1
     fi
     if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/admission-id" "$HEAD_ADMISSION_ID"; then
@@ -396,7 +382,7 @@ _cmd_resume_instance() {
         _cmd_resume_abort "$_cr_branch" "$_cr_session"
         return 1
     fi
-    release_session_lock "$_cr_session" 2>/dev/null || true
+    release_lock "$_cr_session" 2>/dev/null || true
     # Read by admission_head after this callback returns.
     # shellcheck disable=SC2034
     HEAD_ADMISSION_EFFECTS=1

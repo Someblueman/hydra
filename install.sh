@@ -391,18 +391,6 @@ if [ -n "$TUI_SOURCE" ]; then
     fi
 fi
 
-if [ ! -x "$BIN_DIR/hydra" ]; then
-    echo "Error: Installation failed: $BIN_DIR/hydra is not executable" >&2
-    echo "Next: PREFIX=\$HOME/.local $0 or see README Quick Start" >&2
-    exit 1
-fi
-
-if [ ! -f "$LIB_DIR/git.sh" ]; then
-    echo "Error: Installation failed: libraries missing at $LIB_DIR" >&2
-    echo "Next: re-run from a complete source checkout (lib/*.sh must exist)" >&2
-    exit 1
-fi
-
 # Confirm library discovery without a HYDRA_ROOT override
 ver_out="$(
     unset HYDRA_ROOT

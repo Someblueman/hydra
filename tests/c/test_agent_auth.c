@@ -4,13 +4,12 @@
 #include <assert.h>
 #include <dirent.h>
 #include <fcntl.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "write_fault.inc"
 const char *f_home, *f_hydra = "hydra";
 
 struct fixture {
@@ -91,20 +90,16 @@ static size_t count_entries(const char *dir, bool check_names) {
  * disk: a zero file size limit, SIGXFSZ ignored) is reported, and the
  * stored one stays as it was with nothing left beside it. */
 static void test_write_failure(struct fixture *f) {
-    struct rlimit saved, none; void (*previous)(int); char dir[F_PATH], fresh[F_PATH];
-    int replaced, created; size_t entries;
+    struct write_limit limit; char dir[F_PATH], fresh[F_PATH];
+    int replaced, created; size_t count;
     assert(!f_path(dir, sizeof(dir), f->base, "new/sub") && !f_path(fresh, sizeof(fresh), f->base, "new/sub/other.json"));
-    entries = count_entries(dir, false);
-    assert(!getrlimit(RLIMIT_FSIZE, &saved));
-    none = saved; none.rlim_cur = 0;
-    previous = signal(SIGXFSZ, SIG_IGN);
-    assert(previous != SIG_ERR && !setrlimit(RLIMIT_FSIZE, &none));
+    count = count_entries(dir, false);
+    write_limit_on(&limit, 0);
     replaced = auth_store(f->path, f->digest, f->a);
     created = auth_store(fresh, "absent", f->a);
-    if (setrlimit(RLIMIT_FSIZE, &saved)) abort();
-    (void)signal(SIGXFSZ, previous);
+    write_limit_off(&limit);
     assert(replaced == -1 && created == -1 && access(fresh, F_OK));
-    assert(count_entries(dir, true) == entries);
+    assert(count_entries(dir, true) == count);
     assert(!f_copy(f->before, sizeof(f->before), f->digest));
     expect_stored(f, "synthetic-b");
     assert(!strcmp(f->before, f->digest));

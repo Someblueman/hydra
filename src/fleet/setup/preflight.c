@@ -289,14 +289,6 @@ static size_t count_status(json_object *rows, const char *status) {
         if (!strcmp(f_string(json_object_array_get_idx(rows, i), "status"), status)) count++;
     return count;
 }
-static bool listed(json_object *names, const char *name) {
-    size_t i;
-    for (i = 0; i < json_object_array_length(names); i++) {
-        const char *text = f_text(json_object_array_get_idx(names, i));
-        if (text && !strcmp(text, name)) return true;
-    }
-    return false;
-}
 static json_object *finish(struct setup_ctx *ctx, json_object *snapshot) {
     json_object *rows = f_field(snapshot, "requirements"), *missing, *copy = NULL, *data; char message[1024], summary[256];
     snprintf(summary, sizeof(summary), "%s %s; %zu warning(s)", f_string(snapshot, "os"), f_string(snapshot, "arch"), count_status(rows, "warning"));
@@ -310,7 +302,7 @@ static json_object *finish(struct setup_ctx *ctx, json_object *snapshot) {
     if (!json_object_array_length(missing)) { json_object_put(missing); return f_success(ctx->command, copy); }
     data = json_object_new_object();
     json_object_object_add(data, "missing", missing); json_object_object_add(data, "preflight", copy);
-    if (listed(missing, "platform"))
+    if (f_json_listed(missing, "platform"))
         return setup_error(ctx, "platform_unsupported", message,
                            "pass a hydra-fleet helper built for this platform (linux or darwin, x86_64 or aarch64) with "
                            "hydra remote setup NAME --binary FILE, or install Hydra manually and add it with hydra remote add; "

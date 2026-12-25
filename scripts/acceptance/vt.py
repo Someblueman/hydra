@@ -4,8 +4,7 @@ It applies the escape sequences Hydra's presenter and tmux emit, keeps text
 attributes so snapshots retain colour, and counts the events the flicker
 check needs: full-screen clears, cells rewritten with an identical glyph and
 attributes, cursor placements that paint nothing, and glyphs that disappear
-and reappear within a few frames. The native kettle terminal remains the
-oracle for ASCII snapshots; `text()` is compared against it in the harness.
+and reappear within a few frames.
 """
 
 from __future__ import annotations
@@ -69,10 +68,9 @@ class Screen:
         self.intermediate = ""
         self.osc = bytearray()
         self.utf8 = bytearray()
-        self.frame = 0
         self.now_ns = 0  # set by a replaying analyser before each feed
         self.metrics = {"full_clears": 0, "writes": 0, "identical_rewrites": 0,
-                        "cursor_moves": 0, "idle_cursor_moves": 0, "blinks": 0, "scrolls": 0}
+                        "idle_cursor_moves": 0, "blinks": 0, "scrolls": 0}
         self._moved_without_write = False
         self._erased: dict[tuple[int, int], tuple[str, int]] = {}
 
@@ -95,22 +93,8 @@ class Screen:
 
     def new_frame(self) -> None:
         self._flush_idle_move()
-        self.frame += 1
 
     # Output -----------------------------------------------------------------
-    def text(self) -> str:
-        """One character per cell, ASCII only, like the native observer."""
-        lines = []
-        for row in self.cells:
-            line = []
-            for cell in row:
-                if cell.width == 0:
-                    line.append(" ")
-                else:
-                    line.append(cell.glyph if 32 <= ord(cell.glyph[0]) <= 126 else "?")
-            lines.append("".join(line))
-        return "\n".join(lines) + "\n"
-
     def html(self, title: str = "") -> str:
         out = ['<!doctype html><meta charset="utf-8"><title>', html.escape(title), "</title>",
                "<style>body{background:#111;color:#ddd;font:13px/1.25 monospace}"
@@ -134,10 +118,6 @@ class Screen:
             out.append("\n")
         out.append("</pre>")
         return "".join(out)
-
-    def row_styles(self, y: int) -> list[tuple[int | None, int | None, bool]]:
-        """(fg, bg, reverse) per column of one row, for focus-colour checks."""
-        return [(c.fg, c.bg, c.reverse) for c in self.cells[y]]
 
     # Feeding ----------------------------------------------------------------
     def feed(self, data: bytes) -> None:
@@ -339,7 +319,6 @@ class Screen:
     def _move(self, x: int, y: int) -> None:
         self._flush_idle_move()
         self.x, self.y, self.pending_wrap = x, y, False
-        self.metrics["cursor_moves"] += 1
         self._moved_without_write = True
 
     def _flush_idle_move(self) -> None:

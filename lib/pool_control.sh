@@ -29,7 +29,7 @@ pool_resolve() {
         pool_write "$_pre_attempt/outcome" "$_pre_outcome" || return 1
         pool_write "$_pre_attempt/source" operator || return 1
         pool_write "$_pre_attempt/decision" "$_pre_outcome by $_pre_by" || return 1
-        pool_write "$_pre_attempt/completed-at" "$(pool_now)" || return 1
+        pool_write "$_pre_attempt/completed-at" "$(date +%s)" || return 1
         pool_write "$_pre_td/state" "$_pre_outcome" || return 1
         pool_event "$_pre_dir" "$_pre_task" "task.$_pre_outcome" "operator=$_pre_by"
     fi
@@ -45,13 +45,13 @@ pool_cancel_task() {
     _pct_td="$_pct_dir/tasks/$_pct_task"
     case "$(pool_read "$_pct_td/state")" in
         pending|ready)
-            pool_write "$_pct_td/cancel-requested" "$(pool_now)" || return 1
+            pool_write "$_pct_td/cancel-requested" "$(date +%s)" || return 1
             pool_write "$_pct_td/state" cancelled || return 1
             pool_event "$_pct_dir" "$_pct_task" task.cancelled request
             POOL_CANCEL_RESULT=cancelled
             ;;
         claimed)
-            [ -f "$_pct_td/cancel-requested" ] || pool_write "$_pct_td/cancel-requested" "$(pool_now)" || return 1
+            [ -f "$_pct_td/cancel-requested" ] || pool_write "$_pct_td/cancel-requested" "$(date +%s)" || return 1
             pool_event "$_pct_dir" "$_pct_task" task.cancel_requested "attempt=$(pool_read "$_pct_td/attempts")"
             if _pct_run="$(pool_task_run_id "$_pct_td" "$_pct_td/attempt-$(pool_read "$_pct_td/attempts")")"; then
                 case "$(pool_read "$POOL_PROJECT_DIR/workflows/runs/$_pct_run/state")" in
@@ -73,7 +73,7 @@ pool_cancel_task() {
 
 pool_cancel_all() {
     _pca_dir="$1"
-    [ -f "$_pca_dir/cancel-requested" ] || pool_write "$_pca_dir/cancel-requested" "$(pool_now)" || return 1
+    [ -f "$_pca_dir/cancel-requested" ] || pool_write "$_pca_dir/cancel-requested" "$(date +%s)" || return 1
     pool_write "$_pca_dir/state" cancelled || return 1
     pool_write "$_pca_dir/expansion-open" "" || return 1
     pool_event "$_pca_dir" "" pool.cancel_requested

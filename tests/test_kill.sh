@@ -1,9 +1,6 @@
 #!/bin/sh
 # Durable head teardown tests.
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 HYDRA_HOME="$test_root/home"
@@ -24,9 +21,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo"
-git -C "$repo" init -q
-git -C "$repo" config user.name Test
-git -C "$repo" config user.email test@example.com
+test_git_repo "$repo"
 printf 'clean\n' > "$repo/tracked"
 printf 'ignored\n' > "$repo/.gitignore"
 git -C "$repo" add tracked .gitignore
@@ -49,10 +44,7 @@ dead_path="$("$HYDRA_BIN" path kill-dead)"
 tmux kill-session -t kill-dead
 kill_out="$("$HYDRA_BIN" kill kill-dead 2>&1)"
 assert_success $? "dead tmux session can be durably torn down"
-case "$kill_out" in
-    *"Removed kill-dead. Branch kept; 'hydra lifecycle kill-dead' shows its history."*) assert_success 0 "kill explains that the branch is kept and where history lives" ;;
-    *) assert_success 1 "kill explains that the branch is kept and where history lives"; echo "  Actual: $kill_out" ;;
-esac
+assert_contains "$kill_out" "Removed kill-dead. Branch kept; 'hydra lifecycle kill-dead' shows its history." "kill explains that the branch is kept and where history lives"
 "$HYDRA_BIN" lifecycle kill-dead >/dev/null 2>&1
 assert_success $? "hydra lifecycle still shows a removed head's history"
 if git show-ref --verify --quiet refs/heads/kill-dead; then assert_success 0 "kill keeps the branch"; else assert_success 1 "kill keeps the branch"; fi
@@ -73,10 +65,7 @@ case "$prefix_lifecycle" in
 esac
 prefix_kill="$("$HYDRA_BIN" kill zed --force 2>&1)"
 assert_success $? "the shorter head is torn down without its session"
-case "$prefix_kill" in
-    *"Killing tmux session"*) assert_success 1 "kill finds no session to kill for the shorter head"; echo "  Actual: $prefix_kill" ;;
-    *) assert_success 0 "kill finds no session to kill for the shorter head" ;;
-esac
+assert_not_contains "$prefix_kill" "Killing tmux session" "kill finds no session to kill for the shorter head"
 if tmux has-session -t '=zed-two' 2>/dev/null; then assert_success 0 "kill of the shorter head leaves the longer head's session running"; else assert_success 1 "kill of the shorter head leaves the longer head's session running"; fi
 assert_equal running "$(sed -n '1p' "$(head_dir zed-two)/desired-state")" "the longer head stays desired running"
 "$HYDRA_BIN" kill zed-two --force >/dev/null
@@ -147,11 +136,8 @@ preview_check() {
     assert_success $? "preview preserves sessions, worktrees, state and Git index: $*"
     grep -Fq 'Dry run: no changes will be made.' "$test_root/preview"
     assert_success $? "preview declares no changes: $*"
-    if grep -Eiq 'y/n|yes/no|confirm.*[?:]' "$test_root/preview"; then
-        assert_success 1 "preview does not prompt: $*"
-    else
-        assert_success 0 "preview does not prompt: $*"
-    fi
+    grep -Eiq 'y/n|yes/no|confirm.*[?:]' "$test_root/preview"
+    assert_failure $? "preview does not prompt: $*"
 }
 
 preview_head() {
@@ -250,9 +236,4 @@ for prompt_case in group all; do
     done
 done
 
-echo "================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

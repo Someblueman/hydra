@@ -4,12 +4,9 @@ set -u
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 fixture="$(test_mktemp_dir)"
 trap 'rm -rf "$fixture"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HYDRA_HOME="$fixture/home"
 mkdir -p "$fixture/repo/.hydra/workflows"
 cd "$fixture/repo" || exit 1
@@ -84,5 +81,4 @@ printf 'invalid name\n' > "$bad_name"
 "$root/bin/hydra" init --no-agent --trust >/dev/null 2>&1
 assert_failure $? "trust rejects newline-bearing filenames before serialization"
 rm "$bad_name"
-printf 'Tests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

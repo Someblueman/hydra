@@ -4,9 +4,6 @@
 # executed here; execution is covered by test_pool_recovery.sh.
 
 set -u
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -19,27 +16,11 @@ export HYDRA_NONINTERACTIVE=1
 export HYDRA_SKIP_AI=1
 export HYDRA_NO_SWITCH=1
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
-
-json_field() {
-    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
-}
-
-assert_envelope() {
-    case "$1" in
-        *'"schema_version":1'*'"ok":'"$3"*'"command":"'"$2"'"'*)
-            assert_success 0 "$4" ;;
-        *) assert_success 1 "$4"; echo "  Output: $1" ;;
-    esac
-}
+test_exit_on_signals
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 git add README
 git commit -qm base
@@ -199,12 +180,5 @@ assert_success $? "a pool with no open work reports drained"
 assert_success $? "text status lists tasks with attempts and expansion"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies with pool records present"
-"$HYDRA_BIN" kill pool-head --force >/dev/null 2>&1 || true
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

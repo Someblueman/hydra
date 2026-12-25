@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "setup_flow.h"
 /* Remote setup controller: which CLI child runs, what its envelope leads to,
@@ -363,10 +359,6 @@ void native_setup_open_form(struct app *app) {
     s->modal.screen = SETUP_SCREEN_NONE;
 }
 
-static void field_set(struct setup_field *f, const char *text) {
-    copy_text(f->text, sizeof(f->text), text);
-}
-
 /* Edit reopens the form with the record's binding. It is offered only while
  * nothing changed the remote; submitting with the same name removes the old
  * record (after its plan is approved) and starts again. */
@@ -383,9 +375,9 @@ void native_setup_edit(struct app *app, size_t record) {
         return;
     }
     native_setup_open_form(app);
-    field_set(&s->fields[SETUP_FIELD_DESTINATION], r->destination);
-    field_set(&s->fields[SETUP_FIELD_NAME], r->name);
-    field_set(&s->fields[SETUP_FIELD_CONFIG], r->config);
+    copy_text(s->fields[SETUP_FIELD_DESTINATION].text, sizeof(s->fields[0].text), r->destination);
+    copy_text(s->fields[SETUP_FIELD_NAME].text, sizeof(s->fields[0].text), r->name);
+    copy_text(s->fields[SETUP_FIELD_CONFIG].text, sizeof(s->fields[0].text), r->config);
     copy_text(s->editing, sizeof(s->editing), r->name);
     s->modal.screen = SETUP_SCREEN_NONE;
 }

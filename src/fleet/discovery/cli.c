@@ -1,11 +1,7 @@
 #include "fleet/discovery/discovery.h"
 #include "fleet/support/json.h"
-#include "fleet/support/process.h"
-#include "fleet/support/files.h"
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
-#include <unistd.h>
 
 static bool selection(const char **items, size_t *count, const char *value) {
     size_t i;

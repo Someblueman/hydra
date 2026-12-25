@@ -7,7 +7,6 @@
 /* A binding row with one or two chords, written as constant data so that
  * defaults need no parsing at init. */
 #define KT_UI_CHORD(key, mods) {{{(key), (mods)}}, 1}
-#define KT_UI_CHORD2(key1, mods1, key2, mods2) {{{(key1), (mods1)}, {(key2), (mods2)}}, 2}
 #define KT_UI_NO_CHORD {{{0, 0}}, 0}
 #define KT_UI_ROW(action, name, label, scope, group, priority, count, first, second) \
     {(name), (label), (action), (scope), {first, second}, (count), 0, (group), (priority)}
@@ -24,7 +23,6 @@ struct kt_ui_rows {
     int (*height)(const void *context, size_t row);   /* NULL: every row is one */
     const void *context;
 };
-int kt_ui_row_height(const struct kt_ui_rows *rows, size_t row);
 /* The first row that keeps `selected` in `height` rows when the view starts
  * at `top` now; top itself when it already does. */
 size_t kt_ui_scroll_to(const struct kt_ui_rows *rows, size_t top, size_t selected, int height);

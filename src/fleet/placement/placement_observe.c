@@ -1,16 +1,7 @@
 #include "fleet/placement/placement.h"
-#include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
 #include <string.h>
 
-static bool advertises(json_object *caps, const char *name) {
-    size_t i;
-    for (i = 0; json_object_is_type(caps, json_type_array) && i < json_object_array_length(caps); i++) {
-        const char *cap = f_text(json_object_array_get_idx(caps, i));
-        if (cap && !strcmp(cap, name)) return true;
-    }
-    return false;
-}
 static json_object *copy_strings(json_object *array, const char *member, size_t limit) {
     json_object *out = json_object_new_array(); size_t i;
     for (i = 0; json_object_is_type(array, json_type_array) && i < json_object_array_length(array) && i < limit; i++) {
@@ -77,7 +68,7 @@ json_object *placement_observe(const char *alias, const char *required_labels, u
         f_string_add(platform, "os", f_string(f_field(data, "platform"), "os")); f_string_add(platform, "arch", f_string(f_field(data, "platform"), "arch"));
         json_object_object_add(out, "platform", platform);
     } else json_object_object_add(out, "platform", json_object_new_null());
-    if (advertises(f_field(data, "capabilities"), "admission")) {
+    if (f_json_listed(f_field(data, "capabilities"), "admission")) {
         if (json_object_get_boolean(f_field(reply, "ok"))) admission = admission_summary(f_field(reply, "data"), required_labels);
         else f_string_add(out, "admission_error", f_string(f_field(reply, "error"), "code") ? f_string(f_field(reply, "error"), "code") : "admission_unavailable");
     }

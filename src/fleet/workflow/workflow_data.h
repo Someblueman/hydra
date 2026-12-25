@@ -9,6 +9,7 @@
 /* Objects returned by these functions are owned by the caller (json_object_put). */
 json_object *wd_manifest(const char *manifest, const char *graph);
 json_object *wd_file(const char *path, json_object *declaration);
+bool wd_same_file(json_object *a, json_object *b); /* digest, type and size, both from wd_file */
 json_object *wd_cli(int argc, char **argv);
 int wd_fingerprint(const char *worktree, char digest[65]);
 bool wd_name(const char *name);

@@ -12,18 +12,13 @@
  * a watched descriptor in the runtime's loop: its output is drawn as soon as
  * it arrives and typing reaches it without waiting for a tick. */
 
-static void child_send(struct demo *d, const void *bytes, size_t length) {
-    if (!kt_pty_enqueue(&d->child, bytes, length))
-        snprintf(d->notice, sizeof(d->notice), "Input not delivered: %s", d->child.finished ? "child exited" : "input queue full");
-}
-
 /* A paste reaches the shell whole, marked as a paste only if the program
  * running there asked for that. */
 static void demo_paste(struct demo *d, const char *bytes, size_t length) {
     if (!d->model || d->workspace.focus != 3) return;
-    if (d->model->bracketed_paste) child_send(d, "\033[200~", 6);
-    child_send(d, bytes, length);
-    if (d->model->bracketed_paste) child_send(d, "\033[201~", 6);
+    if (d->model->bracketed_paste) demo_send(d, "\033[200~", 6);
+    demo_send(d, bytes, length);
+    if (d->model->bracketed_paste) demo_send(d, "\033[201~", 6);
 }
 
 /* Keep a scrolled-back view on the same lines while new output arrives. */

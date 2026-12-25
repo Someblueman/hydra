@@ -1,6 +1,5 @@
 #!/bin/sh
 # Template management functions for Hydra
-# POSIX-compliant shell script
 
 # Templates directory
 HYDRA_TEMPLATES_DIR="${HYDRA_HOME:-$HOME/.hydra}/templates"
@@ -109,7 +108,6 @@ create_template() {
     (umask 077; [ -e "$_dest" ] || : > "$_dest") || return 1
 
     if [ -n "$_source" ] && [ -f "$_source" ]; then
-        # Copy and add description header
         {
             echo "# Template: $_name"
             echo "# Created: $(date '+%Y-%m-%d %H:%M:%S')"
@@ -118,7 +116,6 @@ create_template() {
             cat "$_source"
         } > "$_dest"
     else
-        # Generate minimal template
         {
             echo "# Template: $_name"
             echo "# Created: $(date '+%Y-%m-%d %H:%M:%S')"
@@ -218,10 +215,8 @@ apply_template() {
 
     _tpl_path="$(get_template_path "$_tpl_name")" || return 1
 
-    # Create temp file for merged config
     _merged="$(mktemp)"
 
-    # Expand variables and write to merged file
     expand_template_vars "$_tpl_path" "$_branch" "$_session" "$_wt" "$_repo" > "$_merged"
 
     # If session-level config exists, append it (later entries override)

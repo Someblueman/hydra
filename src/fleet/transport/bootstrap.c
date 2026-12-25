@@ -40,9 +40,6 @@ static bool shell_library(const char *name) {
     size_t n = strlen(name);
     return n > 3 && !strcmp(name + n - 3, ".sh") && f_name(name);
 }
-static int compare_names(const void *left, const void *right) {
-    return strcmp(*(char *const *)left, *(char *const *)right);
-}
 /* Sorted *.sh names of libdir; the caller frees each name and the array. */
 static char **library_names(const char *libdir, size_t *count) {
     DIR *dir = opendir(libdir); struct dirent *entry; char **names = NULL, **grown; size_t used = 0;
@@ -55,7 +52,7 @@ static char **library_names(const char *libdir, size_t *count) {
     }
     closedir(dir);
     if (entry || !used) { while (used) free(names[--used]); free(names); return NULL; }
-    qsort(names, used, sizeof(*names), compare_names);
+    qsort(names, used, sizeof(*names), f_string_order);
     *count = used; return names;
 }
 /* Installed prefixes keep libraries in lib/hydra; source trees in lib. */
@@ -96,9 +93,6 @@ json_object *f_package_installation(const char *root, const char *binary, const 
         return f_error("fleet-package", "package_failed", "source tree or installed prefix and target-platform fleet binary must be regular files within the package size limit");
     }
     return f_success("fleet-package", package);
-}
-json_object *f_package(const char *source, const char *binary) {
-    return f_package_installation(source, binary, NULL);
 }
 static const char *package_binary(json_object *package) {
     json_object *files = f_field(package, "files"); const char *hex = NULL; size_t i;

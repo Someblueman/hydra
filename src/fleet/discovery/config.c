@@ -17,10 +17,7 @@ static const char policy[] =
     " CanonicalizeHostname no\n";
 
 bool hd_text(const char *text, size_t limit) {
-    const unsigned char *p;
-    if (!text || !*text || strlen(text) >= limit) return false;
-    for (p = (const unsigned char *)text; *p; p++) if (*p < 32 || *p == 127) return false;
-    return true;
+    return text && *text && f_safe_text(text, limit);
 }
 bool hd_keys(json_object *object, const char *const *keys) {
     if (!json_object_is_type(object, json_type_object)) return false;
@@ -69,9 +66,7 @@ done:
 static bool effective_key(const char *key) {
     static const char *const keys[] = {"hostname", "user", "port", "proxyjump", "hostkeyalias",
         "identityfile", "identitiesonly", "userknownhostsfile", "globalknownhostsfile", NULL};
-    size_t i;
-    for (i = 0; keys[i]; i++) if (!strcmp(keys[i], key)) return true;
-    return false;
+    return f_listed(keys, key);
 }
 static json_object *effective_parse(char *text) {
     json_object *data = json_object_new_object(); char *save = NULL, *line;
@@ -94,16 +89,17 @@ static json_object *effective_parse(char *text) {
     }
     return data;
 }
-/* Bind the entire effective policy without disclosing ProxyCommand arguments.
- * The public projection remains intentionally limited to non-secret fields. */
-static int policy_hash(const char *text, char hash[65]) {
-    f_sha256_text(text, strlen(text), hash); return 0;
-}
 json_object *hd_resolve(const char *target, const char *config, unsigned seconds) {
     struct f_capture cap = {0}; json_object *data = NULL, *result; char hash[65];
     char *argv[] = {"ssh", "-G", "-F", (char *)config, (char *)target, NULL};
     if (!f_run(argv, NULL, 0, seconds, &cap) && !cap.status && cap.out_bytes < 65536 &&
-        !memchr(cap.out, '\0', cap.out_bytes) && !policy_hash(cap.out, hash)) data = effective_parse(cap.out);
+        !memchr(cap.out, '\0', cap.out_bytes)) {
+        /* Bind the entire effective policy without disclosing ProxyCommand arguments.
+         * The public projection remains intentionally limited to non-secret fields.
+         * Parsing cuts the text up, so hash it first. */
+        f_sha256_text(cap.out, strlen(cap.out), hash);
+        data = effective_parse(cap.out);
+    }
     if (data) f_string_add(data, "policy_sha256", hash);
     result = data ? f_success("host-resolve", data) :
         f_error("host-resolve", f_stopped ? "cancelled" : (cap.timeout ? "timeout" : "ssh_config_failed"),

@@ -1,9 +1,6 @@
 #!/bin/sh
 # Hydra 1.7 claims, scopes, collision, resources, and gates integration tests.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -19,20 +16,13 @@ cleanup() {
     for _tp_session in parallel-left parallel-right merge-left merge-right; do
         tmux kill-session -t "$_tp_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _tp_worktree; do
-            [ "$_tp_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_tp_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo/src" "$repo/docs"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > src/shared.txt
 printf 'docs\n' > docs/readme.md
 git add src/shared.txt docs/readme.md
@@ -56,11 +46,8 @@ case "$(cat "$left_head_dir/task")" in
     *'Hydra scope (coordination guidance, not a security boundary):'*'hydra scope check parallel-left'*) assert_success 0 "scope instructions are injected into the task" ;;
     *) assert_success 1 "scope instructions are injected into the task" ;;
 esac
-if grep -q "write.*src/\*" "$left_head_dir/scopes" && grep -q "read.*docs/\*" "$left_head_dir/scopes"; then
-    assert_success 0 "read and write scopes are durable"
-else
-    assert_success 1 "read and write scopes are durable"
-fi
+grep -q "write.*src/\*" "$left_head_dir/scopes" && grep -q "read.*docs/\*" "$left_head_dir/scopes"
+assert_success $? "read and write scopes are durable"
 
 printf 'left\n' > "$left_worktree/src/shared.txt"
 printf 'changed docs\n' > "$left_worktree/docs/readme.md"
@@ -70,11 +57,8 @@ scope_status=$?
 assert_failure "$scope_status" "scope check rejects read-only changes"
 case "$scope_output" in *'writable'*'src/shared.txt'*) scope_writable=1 ;; *) scope_writable=0 ;; esac
 case "$scope_output" in *'read-only'*'docs/readme.md'*'Scope violations: 1'*) scope_readonly=1 ;; *) scope_readonly=0 ;; esac
-if [ "$scope_writable" -eq 1 ] && [ "$scope_readonly" -eq 1 ]; then
-    assert_success 0 "scope output distinguishes writable and read-only paths"
-else
-    assert_success 1 "scope output distinguishes writable and read-only paths"
-fi
+if [ "$scope_writable" -eq 1 ] && [ "$scope_readonly" -eq 1 ]; then status=0; else status=1; fi
+assert_success "$status" "scope output distinguishes writable and read-only paths"
 
 expiry=$(($(date +%s) + 3600))
 left_claim_output="$("$HYDRA_BIN" claim add parallel-left --path 'src/*' --access write --reason implementation --expires-at "$expiry")"
@@ -109,11 +93,8 @@ assert_success "$left_resource_status" "left resource profile allocates under co
 assert_success "$right_resource_status" "right resource profile allocates under contention"
 left_port="$("$HYDRA_BIN" resource status parallel-left | awk -F '\t' '$1 == "port" { print $3 }')"
 right_port="$("$HYDRA_BIN" resource status parallel-right | awk -F '\t' '$1 == "port" { print $3 }')"
-if [ -n "$left_port" ] && [ -n "$right_port" ] && [ "$left_port" != "$right_port" ]; then
-    assert_success 0 "concurrent resource allocations are unique"
-else
-    assert_success 1 "concurrent resource allocations are unique"
-fi
+if [ -n "$left_port" ] && [ -n "$right_port" ] && [ "$left_port" != "$right_port" ]; then status=0; else status=1; fi
+assert_success "$status" "concurrent resource allocations are unique"
 resource_env="$("$HYDRA_BIN" resource env parallel-left)"
 case "$resource_env" in *"HYDRA_PORT_HTTP=$left_port"*'COMPOSE_PROJECT_NAME=hydra-left'*'HYDRA_DATABASE=db-left'*) assert_success 0 "resource profile exports ports, compose, and database values" ;; *) assert_success 1 "resource profile exports ports, compose, and database values" ;; esac
 
@@ -124,7 +105,7 @@ case "$gate_status" in *'tests'*'0'*) assert_success 0 "gate status records pass
 "$HYDRA_BIN" gate approve parallel-left --name tests --by human-reviewer --reason reviewed >/dev/null
 assert_success $? "passing gate receives explicit approval"
 approved_status="$("$HYDRA_BIN" gate status parallel-left)"
-case "$approved_status" in *'human-reviewer'*) assert_success 0 "approval identity is durable" ;; *) assert_success 1 "approval identity is durable" ;; esac
+assert_contains "$approved_status" 'human-reviewer' "approval identity is durable"
 "$HYDRA_BIN" gate run parallel-left --name failing -- sh -c 'exit 7' >/dev/null 2>&1
 assert_failure $? "failing verification gate returns its failure"
 "$HYDRA_BIN" gate approve parallel-left --name failing --by human-reviewer >/dev/null 2>&1
@@ -172,10 +153,4 @@ conflicts="$(printf 'observed-conflict\ttwo words.txt\npredicted-conflict\ttwo w
 assert_equal "$conflicts" "$("$HYDRA_BIN" collision merge-left merge-right | grep conflict | LC_ALL=C sort)" "collision names each conflicting file once"
 assert_equal "$conflicts" "$(PATH="$test_root/old-git:$PATH" "$HYDRA_BIN" collision merge-left merge-right | grep conflict | LC_ALL=C sort)" "collision agrees with a git that lacks --write-tree"
 
-echo "=========================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-[ "$fail_count" -eq 0 ]
+test_summary

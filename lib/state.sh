@@ -1,10 +1,6 @@
 #!/bin/sh
 # Project-scoped head queries and mutations over authoritative state v2 records.
 
-get_timestamp() {
-    date +%s
-}
-
 # Sets STATE_DURATION to a duration in seconds as short text ("5m", "2h 3m").
 state_load_duration() {
     _fd_seconds="$1"
@@ -31,21 +27,8 @@ format_duration() {
 state_load_age() {
     _gds_timestamp="$1"
     case "$_gds_timestamp" in ''|-|*[!0-9]*) STATE_AGE_SECONDS=0; return 0 ;; esac
+    # shellcheck disable=SC2034 # read by the callers
     STATE_AGE_SECONDS="$(($2 - _gds_timestamp))"
-}
-
-get_duration_since() {
-    state_load_age "$1" "$(get_timestamp)"
-    printf '%s\n' "$STATE_AGE_SECONDS"
-}
-
-_state_project_id() {
-    hydra_get_project_id 2>/dev/null
-}
-
-_state_project_dir() {
-    _spd_project="$(_state_project_id)" || return 1
-    state_v2_project_dir "$_spd_project"
 }
 
 # Sets STATE_PROJECT_ID and STATE_PROJECT_DIR for this repository's project.
@@ -178,7 +161,7 @@ EOF
 }
 
 _lock_head_state() {
-    _lhs_project="$(_state_project_id)" || {
+    _lhs_project="$(hydra_get_project_id 2>/dev/null)" || {
         echo "Error: Project identity is unavailable" >&2
         return 1
     }
@@ -242,16 +225,9 @@ generate_session_name() {
     # "=name:" is tmux's exact session match; a bare name would also report a
     # longer session it is a prefix of. (Inline: this file loads without
     # lib/tmux.sh and its tmux_exact_target for some commands.)
-    if try_lock "$_gsn_base"; then
-        if ! tmux has-session -t "=$_gsn_base:" 2>/dev/null; then
-            printf '%s\n' "$_gsn_base"
-            return 0
-        fi
-        release_lock "$_gsn_base"
-    fi
-    _gsn_number=1
+    _gsn_number=0
+    _gsn_candidate="$_gsn_base"
     while [ "$_gsn_number" -le 100 ]; do
-        _gsn_candidate="${_gsn_base}_${_gsn_number}"
         if try_lock "$_gsn_candidate"; then
             if ! tmux has-session -t "=$_gsn_candidate:" 2>/dev/null; then
                 printf '%s\n' "$_gsn_candidate"
@@ -260,6 +236,7 @@ generate_session_name() {
             release_lock "$_gsn_candidate"
         fi
         _gsn_number=$((_gsn_number + 1))
+        _gsn_candidate="${_gsn_base}_${_gsn_number}"
     done
     _gsn_candidate="${_gsn_base}_$(date +%s 2>/dev/null || printf '%s' "$$")"
     try_lock "$_gsn_candidate" 2>/dev/null || true

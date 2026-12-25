@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* This machine on Hosts: the tmux and Hydra it runs and the agents `hydra
  * agent list` finds, read when Hosts opens. The three reads run one after
@@ -97,7 +93,7 @@ void hosts_machine_heads(const struct app *app, size_t *heads, size_t *running, 
         if (head_remote(h)) continue;
         (*heads)++;
         if (!strcmp(display_status(h), "LIVE")) (*running)++;
-        if (head_terminal_gone(app, h)) (*gone)++;
+        if (head_terminal_gone(h)) (*gone)++;
     }
 }
 

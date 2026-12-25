@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Plain-language text for runs, their steps and the heads they created.
  * Unknown stays unknown: a missing number is never shown as zero, and a model
@@ -130,7 +126,7 @@ void run_next_text(const struct app *app, size_t run, char *out, size_t size) {
     run_retirement_note(app, run, out, size);
 }
 
-static size_t latest_run_where(const struct app *app, size_t owner, bool active) {
+size_t latest_run_where(const struct app *app, size_t owner, bool active) {
     const struct workflow_model *m = app->workflows;
     size_t i, best = SIZE_MAX;
     for (i = 0; m && i < m->run_count; i++) {
@@ -180,7 +176,6 @@ const char *head_list_status(const struct app *app, const struct head *h) {
     if (!head_headless(h)) return status_label(h);
     step = head_step(app, h);
     if (!step) return "headless";
-    if (!strcmp(step->state, "running")) return "running";
     return step_state_word(step->state);
 }
 

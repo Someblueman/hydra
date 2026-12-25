@@ -22,7 +22,7 @@ statistics_evidence() {
         make -s -C "$_se_root" BUILD_DIR="$_se_build" "$_se_binary" >&2 || return 1
         _se_ready=$_se_binary
     fi
-    "$_se_binary" "$@"
+    BUILD_DIR="$_se_build" "$_se_binary" "$@"
 }
 
 fixture_lock() {

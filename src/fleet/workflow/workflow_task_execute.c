@@ -126,8 +126,7 @@ static int materialize(const char *attempt, json_object *result) {
 static bool collection_transport_failure(json_object *response) {
     const char *code = f_string(f_field(response, "error"), "code");
     const char *transient[] = {"outcome_unknown", "timeout", "offline", "cancelled", "invalid_response", "remote_failed", "output_limit", "transport_failed", "authentication_failed", "host_key_failed", NULL};
-    for (size_t i = 0; code && transient[i]; i++) if (!strcmp(code, transient[i])) return true;
-    return false;
+    return f_listed(transient, code);
 }
 static json_object *collect(const char *attempt, const char *remote, json_object *record, const char *id, const char *source) {
     json_object *response = request(record, "result", id, false, remote), *envelope = f_field(f_field(response, "data"), "collection");

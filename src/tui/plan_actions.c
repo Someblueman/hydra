@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Every planning action the control centre performs, in one place. Screens
  * and keys call these; these call the CLI underneath: hydra workflow plan
@@ -15,11 +11,6 @@
  * if the draft or policy changes in between, or validation fails, nothing
  * runs. A validated revision shows its policy and consequences and runs on
  * that confirmation. */
-
-void plan_action_load_proposal(struct app *app) { native_plan_proposal(app); }
-void plan_action_import(struct app *app) { native_plan_import(app); }
-void plan_action_validate(struct app *app) { native_plan_validate(app); }
-void plan_action_request_changes(struct app *app) { native_plan_request_changes(app); }
 
 static bool approve_draft_confirmed(struct app *app, const struct native_plan *p) {
     char body[1024];
@@ -152,25 +143,20 @@ void plan_action_approve_published(struct app *app, const char *branch) {
 /* F on "Plan ready": feedback for that exact revision. */
 void plan_action_return_published(struct app *app, const char *branch) {
     if (!published_loaded(app, branch, "nothing was sent back.")) return;
-    plan_action_request_changes(app);
+    native_plan_request_changes(app);
 }
 
 /* F on a failure: a note to the agent that planned the run, typed into its
  * conversation (the user presses Enter there). The run is not changed. */
 void plan_action_return_failure(struct app *app, const char *branch, const char *run, const char *what) {
-    struct kt_textinput input;
-    struct kt_field field;
-    struct head *h;
+    const struct head *h;
     char feedback[2048] = "", body[512], text[3072];
-    kt_textinput_init(&input, feedback, sizeof(feedback));
-    memset(&field, 0, sizeof(field));
-    field.kind = KT_FIELD_TEXT; field.label = "What should change"; field.input = &input;
     snprintf(body, sizeof(body), "%.120s of run %.80s goes back to %.100s with your note. It is typed into that "
              "conversation; you press Enter there.", what, run, branch);
-    if (dialog_form_body(app, "Request changes", body, &field, 1) || !feedback[0]) return;
+    if (!plan_feedback_form(app, body, feedback, sizeof(feedback))) return;
     snprintf(text, sizeof(text), "Hydra: %.200s of run %.100s needs changes: %s Revise the plan and republish it with "
              "hydra workflow plan propose <draft.json>.", what, run, feedback);
-    h = native_plan_head(app, branch);
+    h = head_for_branch(app, branch);
     if (h && native_plan_converse(app, h, text, false, true))
         notice_set(app, "Typed into %.100s's conversation; review it and press Enter to send.", branch);
     else notice_set(app, "%.100s's conversation could not be opened; nothing was sent.", branch);

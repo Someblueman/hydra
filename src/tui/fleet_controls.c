@@ -1,12 +1,6 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
+#include "onboarding.h"
 
-static bool bound_spec(const char *digest) {
-    return strlen(digest) == 64 && strspn(digest, "0123456789abcdef") == 64;
-}
 /* Why a decision or control on this remote task cannot be sent now, or NULL:
  * only a fresh observation of a task in the matching state authorizes one. */
 const char *native_fleet_task_refusal(const struct app *app, const struct task_observation *task, char key) {
@@ -19,7 +13,7 @@ const char *native_fleet_task_refusal(const struct app *app, const struct task_o
         return NULL;
     }
     if (strcmp(task->state, "waiting_approval")) return "This task is not waiting for approval.";
-    if (!bound_spec(task->spec_sha256)) return "The receiver has no bound specification digest; mutation disabled.";
+    if (!onb_hex_digest(task->spec_sha256)) return "The receiver has no bound specification digest; mutation disabled.";
     if ((key == 'Y' || key == 'N') && (!task->request_id[0] || !strcmp(task->request_id, "-")))
         return "No current approval request is available; refresh receiver evidence.";
     return NULL;

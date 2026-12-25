@@ -7,7 +7,6 @@ set -u
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 HYDRA_BIN="$root/bin/hydra"
 
 fixture="$(test_mktemp_dir)"
@@ -16,9 +15,7 @@ cleanup() {
     rm -rf "$fixture"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HOME="$fixture"
 export HYDRA_HOME="$fixture/home"
 export HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
@@ -77,10 +74,7 @@ observe "$fixture/clean"
 assert_equal 0 "$(cat "$fixture/clean/state_verify.status")" "state verify accepts the store before any leftover is added"
 assert_equal "State is valid" "$(cat "$fixture/clean/state_verify.out")" "state verify reports a valid store"
 assert_equal "" "$(cat "$fixture/clean/snapshot_--native.err")" "the native helper answers the snapshot of the clean store"
-case "$(cat "$fixture/clean/list.out")" in
-    *standing*) assert_success 0 "the standing head is listed" ;;
-    *) assert_success 1 "the standing head is listed"; cat "$fixture/clean/list.out" ;;
-esac
+assert_contains "$(cat "$fixture/clean/list.out")" standing "the standing head is listed"
 
 printf '%s\n' "$old_row" > "$HYDRA_HOME/map"
 printf '%s\n' "$old_row" > "$project_dir/compat-map"
@@ -114,5 +108,4 @@ for observed in "$fixture"/spawn-clean/*; do
     fi
 done
 
-printf 'Tests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

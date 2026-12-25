@@ -7,7 +7,6 @@ set -u
 REPO="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO/bin/hydra"
 FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=<name>}"
-case "$FLEET_BIN" in /*) ;; *) FLEET_BIN="$REPO/$FLEET_BIN" ;; esac
 export HYDRA_TEST_ROOT="$REPO"
 root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
@@ -16,17 +15,13 @@ export CODEX_HOME="$root/codex-home"
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
 . "$REPO/tests/headless_path.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     rm -f "$root/hold"
-    if [ "$fail_count" -ne 0 ]; then printf 'Failure evidence: %s\n' "$root"; return; fi
     rm -rf "$root"
 }
 test_code=0
 trap 'test_code=$?; cleanup; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 contains() {
     if printf '%s\n' "$2" | grep -Fq -- "$1"; then assert_success 0 "$3"; else assert_success 1 "$3"; fi
@@ -220,5 +215,4 @@ contains "$(printf 'R\t%s\tstop-check\tspawn-check\tverifier\tretired\t' "$stop_
 branch_kept stop-check
 assert_success $? 'the cancelled run keeps the verifier branch'
 
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

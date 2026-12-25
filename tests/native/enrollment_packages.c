@@ -1,5 +1,4 @@
 #include "enrollment.h"
-#include <dirent.h>
 static void changed_package(void) {
   char q[F_PATH], intent[F_PATH], digest[65];
   ec_qualify(q, NULL, NULL, NULL);
@@ -85,39 +84,6 @@ static void pinned_upgrade(void) {
   ec_count("installs", "install\n", 1);
   ec_count("mutations", "init\n", 1);
 }
-static void snapshot(json_object *files, const char *directory) {
-  DIR *d = opendir(directory);
-  struct dirent *e;
-  assert(d);
-  while ((e = readdir(d))) {
-    char p[F_PATH], digest[65];
-    struct stat st;
-    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-      continue;
-    nt_path(p, directory, e->d_name);
-    assert(!stat(p, &st));
-    if (S_ISDIR(st.st_mode))
-      snapshot(files, p);
-    else if (S_ISREG(st.st_mode)) {
-      assert(!f_hash(p, digest));
-      json_object *v = json_object_new_object();
-      f_string_add(v, "sha256", digest);
-#ifdef __APPLE__
-      json_object_object_add(v, "seconds",
-                             json_object_new_int64(st.st_mtimespec.tv_sec));
-      json_object_object_add(v, "nanoseconds",
-                             json_object_new_int64(st.st_mtimespec.tv_nsec));
-#else
-      json_object_object_add(v, "seconds",
-                             json_object_new_int64(st.st_mtim.tv_sec));
-      json_object_object_add(v, "nanoseconds",
-                             json_object_new_int64(st.st_mtim.tv_nsec));
-#endif
-      json_object_object_add(files, p, v);
-    }
-  }
-  assert(!closedir(d));
-}
 static json_object *install(const struct ec_package *p, const char *command,
                             const char *target) {
   struct stat st;
@@ -142,12 +108,12 @@ static void install_check(void) {
   nt_equal(f_field(v, "ok"), "true");
   json_object_put(v);
   json_object *before = json_object_new_object();
-  snapshot(before, p.prefix);
+  nt_snapshot(before, p.prefix);
   v = install(&p, "install-check", p.prefix);
   nt_equal(f_field(v, "ok"), "true");
   json_object_put(v);
   json_object *after = json_object_new_object();
-  snapshot(after, p.prefix);
+  nt_snapshot(after, p.prefix);
   assert(json_object_equal(before, after));
   json_object_put(before);
   json_object_put(after);
@@ -160,12 +126,12 @@ static void install_check(void) {
   nt_path(binary, p.prefix, "bin/hydra");
   nt_write(binary, "changed");
   before = json_object_new_object();
-  snapshot(before, p.prefix);
+  nt_snapshot(before, p.prefix);
   v = install(&p, "install", p.prefix);
   nt_equal(f_field(v, "ok"), "false");
   json_object_put(v);
   after = json_object_new_object();
-  snapshot(after, p.prefix);
+  nt_snapshot(after, p.prefix);
   assert(json_object_equal(before, after));
   json_object_put(before);
   json_object_put(after);

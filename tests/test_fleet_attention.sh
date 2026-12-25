@@ -25,15 +25,13 @@ case "$request" in
   *'"action":"handshake"'*) printf '%s\n' "$handshake" ;;
   *)
     if [ -n "${HYDRA_TEST_MALFORMED:-}" ]; then printf '%s\n' '{malformed'; exit 0; fi
-    cat "$HYDRA_TEST_ATTENTION_FIXTURE" > "/tmp/hydra-attention.$$"
     case "${HYDRA_TEST_EXPIRY:-}" in
-      past) sed 's/"expires_at" *: *"4102444800"/"expires_at":"1"/g' "/tmp/hydra-attention.$$" ;;
-      malformed) sed 's/"expires_at" *: *"4102444800"/"expires_at":"not-a-time"/g' "/tmp/hydra-attention.$$" ;;
-      null) sed 's/"expires_at" *: *"4102444800"/"expires_at":null/g' "/tmp/hydra-attention.$$" ;;
-      zero) sed 's/"expires_at" *: *"4102444800"/"expires_at":"0"/g' "/tmp/hydra-attention.$$" ;;
-      *) cat "/tmp/hydra-attention.$$" ;;
+      past) sed 's/"expires_at" *: *"4102444800"/"expires_at":"1"/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
+      malformed) sed 's/"expires_at" *: *"4102444800"/"expires_at":"not-a-time"/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
+      null) sed 's/"expires_at" *: *"4102444800"/"expires_at":null/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
+      zero) sed 's/"expires_at" *: *"4102444800"/"expires_at":"0"/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
+      *) cat "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
     esac
-    rm -f "/tmp/hydra-attention.$$"
     ;;
 esac
 SSH
@@ -56,7 +54,6 @@ if grep -q '"accepted":true' "$fixture/attention"; then exit 1; fi
 grep -q '"step_id":"step_a","attempt_id":"attempt-a"' "$fixture/attention"
 grep -q '"step_id":"step_b","attempt_id":"attempt-b"' "$fixture/attention"
 if grep -q '"step_id":"step_b","attempt_id":"attempt-a"' "$fixture/attention"; then exit 1; fi
-unset HYDRA_TEST_OFFLINE_FILE
 cache_good="$fixture/cache-good"
 cp "$HYDRA_HOME/fleet/observations/build.json" "$cache_good"
 "$root/bin/hydra" fleet attention-data --json > "$fixture/attention-data"
@@ -87,7 +84,6 @@ grep -q '"reason":"malformed_expiry"' "$fixture/expiry-malformed"
 grep -q '"reason":"malformed_expiry"' "$fixture/expiry-null"
 grep -q '"kind":"approval"' "$fixture/expiry-zero"
 rm "$HYDRA_HOME/fleet/observations/build.json"
-unset HYDRA_TEST_OFFLINE_FILE
 export HYDRA_TEST_MALFORMED=1
 "$root/bin/hydra" fleet attention --json > "$fixture/malformed-host"
 grep -q '"reason":"invalid_response"' "$fixture/malformed-host"
@@ -99,9 +95,7 @@ grep -q '"kind":"unknown"' "$fixture/no-cache-offline"
 grep -q '"reason":"offline"' "$fixture/no-cache-offline"
 grep -q '"partial":true' "$fixture/no-cache-offline"
 # An explicit offline marker must select the cached observation path.
-: > "$fixture/offline"
 cp "$cache_good" "$HYDRA_HOME/fleet/observations/build.json"
-export HYDRA_TEST_OFFLINE_FILE="$fixture/offline"
 "$root/bin/hydra" fleet attention --json > "$fixture/cached-stale"
 grep -q '"freshness":"stale"' "$fixture/cached-stale"
 grep -q '"kind":"approval"' "$fixture/cached-stale"

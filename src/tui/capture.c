@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "wake.h"
 #include <limits.h>
@@ -52,12 +48,6 @@ static void kill_capture_session(pid_t session) {
     }
     closedir(directory);
 #endif
-}
-
-static long elapsed_ms(const struct timespec *started) {
-    struct timespec now;
-    (void)clock_gettime(CLOCK_MONOTONIC,&now);
-    return (long)(now.tv_sec-started->tv_sec)*1000L+(long)(now.tv_nsec-started->tv_nsec)/1000000L;
 }
 
 /* SIGTERM first, then SIGKILL for the whole session once the grace has passed.

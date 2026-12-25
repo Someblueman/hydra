@@ -12,34 +12,17 @@ export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_S
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
 . "$REPO/tests/tmux_fixture_cleanup.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     for head in plan-smoke plan-negative plan-obligation plan-guard-graph plan-guard-limits plan-timing-verified-at plan-timing-verification-plan-sha256; do
         (cd "$ROOT/repo" && "$HYDRA_BIN" kill "$head" --force >/dev/null 2>&1) || true
     done
     test_tmux_fixture_cleanup "$ROOT" || return 1
-    if [ "$fail_count" -ne 0 ]; then printf 'Failure evidence: %s\n' "$ROOT"; return; fi
     rm -rf "$ROOT"
 }
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 # Parallel plan variants reuse head names; keep every tmux command on this fixture's socket.
-if [ "${HYDRA_TEST_HEADLESS:-0}" != 1 ]; then
-    HYDRA_PLAN_TEST_TMUX="$(command -v tmux)" || exit 1
-    HYDRA_PLAN_TEST_TMUX_SOCKET="$ROOT/tmux.sock"
-    export HYDRA_PLAN_TEST_TMUX HYDRA_PLAN_TEST_TMUX_SOCKET
-    mkdir "$ROOT/bin" || exit 1
-    cat > "$ROOT/bin/tmux" <<'EOF'
-#!/bin/sh
-exec "$HYDRA_PLAN_TEST_TMUX" -S "$HYDRA_PLAN_TEST_TMUX_SOCKET" -f /dev/null "$@"
-EOF
-    chmod +x "$ROOT/bin/tmux" || exit 1
-    PATH="$ROOT/bin:$PATH"
-    export PATH
-fi
 mkdir "$ROOT/repo"
 cp "$REPO/tests/fixtures/plan/repo/"* "$ROOT/repo/"
 if [ "${HYDRA_TEST_REPORT_V2:-0}" = 1 ]; then
@@ -213,8 +196,6 @@ cmp -s "$run_dir/steps/compose/attempt-1/artifacts/report" expected.txt
 assert_success $? 'delivered bytes match independently checked expected contents'
 "$HYDRA_BIN" workflow plan result "$run" > "$ROOT/result.json"
 assert_success $? 'public result command verifies and returns the final deliverable'
-# shellcheck source=/dev/null
-. "$(dirname "$HYDRA_BIN")/../tests/fixture-tools.sh"
 statistics_evidence "$HYDRA_BIN" "$run_dir" 0 verified
 assert_success $? "independently verified timing reconciles with the native aggregate"
 printf 'tampered\n' > "$run_dir/steps/compose/attempt-1/artifacts/report"
@@ -247,8 +228,6 @@ run="$(sed -n '1p' "$ROOT/negative.out")"
 grep -q '"state":"failed"' "$ROOT/negative-status.json"
 assert_success $? 'negative assessment makes the overall run fail'
 negative_dir="$(find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$run" -print)"
-# shellcheck source=/dev/null
-. "$(dirname "$HYDRA_BIN")/../tests/fixture-tools.sh"
 statistics_evidence "$HYDRA_BIN" "$negative_dir" 0 unverified
 assert_success $? "negative verification remains missing in the eligible plan cohort"
 grep -q '"step_id":"verify","state":"succeeded"' "$ROOT/negative-status.json"
@@ -286,5 +265,4 @@ for guard in graph limits; do
     assert_failure $? "runtime refuses $guard projections changed after admission"
     assert_equal recovery-required "$(cat "$run_dir/steps/verify/state")" "changed $guard cannot dispatch verification"
 done
-printf '\nTests: %s; Passed: %s; Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

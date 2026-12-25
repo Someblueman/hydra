@@ -1,9 +1,6 @@
 #!/bin/sh
 # Local workflow -> gates -> verified integration -> explicit promotion acceptance.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -18,22 +15,9 @@ cleanup() {
     for _twe_session in e2e-implementation e2e-review; do
         tmux kill-session -t "$_twe_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _twe_worktree; do
-            [ "$_twe_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_twe_worktree" 2>/dev/null || true
-        done
-    fi
-    if [ "${HYDRA_TEST_KEEP:-0}" = 1 ]; then
-        echo "Preserved workflow E2E fixture: $test_root" >&2
-    else
-        rm -rf "$test_root"
-    fi
+    rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
-
-run_dir_for() {
-    find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$1" -print | sed -n '1p'
-}
 
 integration_dir_for() {
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/integrations/$1" -print | sed -n '1p'
@@ -41,9 +25,7 @@ integration_dir_for() {
 
 mkdir -p "$repo/.hydra/workflows"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > product.txt
 git add product.txt
 git commit -qm base
@@ -152,7 +134,7 @@ assert_success $? "repository workflow validates under its recorded trust bindin
 
 workflow_run="$($HYDRA_BIN workflow run issue-review)"
 assert_success $? "local issue workflow completes its parallel implementation and review"
-workflow_dir="$(run_dir_for "$workflow_run")"
+workflow_dir="$(test_run_dir "$workflow_run")"
 assert_equal succeeded "$(sed -n '1p' "$workflow_dir/state")" "fan-out, gates, approvals, and join are durably complete"
 grep -q 'step_id":"implementation"' "$workflow_dir/events.jsonl" && grep -q 'step_id":"review"' "$workflow_dir/events.jsonl"
 assert_success $? "workflow audit stream correlates both parallel heads"
@@ -186,9 +168,4 @@ else
 fi
 assert_success "$report_status" "final manifest, recovered gate, and promotion evidence are inspectable"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

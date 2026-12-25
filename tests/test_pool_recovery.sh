@@ -5,9 +5,6 @@
 # tasks execute through the public exec and workflow commands.
 
 set -u
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -25,13 +22,7 @@ cleanup() {
     rm -rf "$base"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
-
-json_field() {
-    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
-}
+test_exit_on_signals
 
 state_is() {
     [ "$(sed -n '1p' "$1" 2>/dev/null)" = "$2" ]
@@ -43,9 +34,7 @@ pool_path() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 git add README
 git commit -qm base
@@ -234,12 +223,5 @@ WAIT_FOR_TIMEOUT=30 wait_for "the workflow run to end cancelled" state_is "$slow
 assert_equal cancelled "$(sed -n '1p' "$slow_run_dir/state")" "cancellation reached the workflow run through hydra workflow cancel"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies after pool execution"
-"$HYDRA_BIN" kill rec-head --force >/dev/null 2>&1 || true
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

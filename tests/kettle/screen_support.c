@@ -332,3 +332,21 @@ void kt_save(struct kt_session *s, const char *path) {
     fputs("</pre>\n", f);
     CHECK(!fclose(f), "HTML evidence close");
 }
+void kt_save_sized(struct kt_session *s, const char *dir, const char *name) {
+    char path[4096];
+    kt_format(path, sizeof(path), "%s/%s-%dx%d.html", dir, name, s->screen.cols, s->screen.rows);
+    kt_save(s, path);
+}
+bool kt_frames_whole(const char *raw) {
+    while (*raw) {
+        const char *end, *nested;
+        if (strncmp(raw, FRAME_BEGIN, 8))
+            return false;
+        end = strstr(raw + 8, FRAME_END);
+        nested = strstr(raw + 8, FRAME_BEGIN);
+        if (!end || (nested && nested < end))
+            return false;
+        raw = end + 8;
+    }
+    return true;
+}

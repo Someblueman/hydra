@@ -11,11 +11,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static char *scalar(const char *directory, const char *name) {
-    char path[F_PATH], *value;
-    if (f_path(path, sizeof(path), directory, name) || !(value = f_read(path, 128))) return NULL;
-    value[strcspn(value, "\r\n")] = '\0'; return value;
-}
 static bool terminal(const char *state) {
     return state && (!strcmp(state, "succeeded") || !strcmp(state, "failed") || !strcmp(state, "cancelled") || !strcmp(state, "expired"));
 }
@@ -48,8 +43,8 @@ static const char *inspect_task(struct rt_record *record, json_object **state_ou
     *state_out = state; *accepted_out = accepted; return current;
 }
 static const char *inspect_run(struct rt_record *record, char **run_state_out, char **run_id_out, char **project_out) {
-    char *run_state = scalar(record->path, "state"); char *run_id = scalar(record->path, "run-id");
-    char *project = scalar(record->path, "project-id"); struct stat st; char path[F_PATH];
+    char *run_state = f_read_line(record->path, "state", 128); char *run_id = f_read_line(record->path, "run-id", 128);
+    char *project = f_read_line(record->path, "project-id", 128); struct stat st; char path[F_PATH];
     const char *current = run_state;
     if (!run_id || strcmp(run_id, record->id) || !project || strcmp(project, record->project)) current = NULL;
     if (f_path(path, sizeof(path), record->path, ".drive.lock") || !lstat(path, &st)) current = NULL;

@@ -2,25 +2,16 @@
 # Unit tests for setup command functionality in lib/hooks.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
-# Source the library under test and its dependencies
 # shellcheck source=../lib/hooks.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/hooks.sh"
 
-# Common test helpers
 # shellcheck source=./helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Global test directory
 TEST_DIR=""
 
-# Setup test environment
 setup_test_env() {
     TEST_DIR="$(test_mktemp_dir)"
     HYDRA_HOME="$TEST_DIR/hydra_home"
@@ -47,7 +38,6 @@ test_parse_setup_commands_basic() {
 
     setup_test_env
 
-    # Create config file with setup section
     cat > "$TEST_DIR/worktree/.hydra/config.yml" <<'EOF'
 setup:
   - npm install
@@ -60,7 +50,6 @@ EOF
 
     result="$(parse_setup_commands "$TEST_DIR/worktree/.hydra/config.yml")"
 
-    # Check all commands are parsed
     echo "$result" | grep -q "npm install"
     assert_success $? "Should parse 'npm install' command"
 
@@ -70,7 +59,6 @@ EOF
     echo "$result" | grep -q "cp .env.example .env"
     assert_success $? "Should parse 'cp' command"
 
-    # Check count
     count="$(echo "$result" | wc -l | tr -d ' ')"
     assert_equal "3" "$count" "Should have 3 commands"
 
@@ -82,7 +70,6 @@ test_parse_setup_commands_no_setup() {
 
     setup_test_env
 
-    # Create config file without setup section
     cat > "$TEST_DIR/worktree/.hydra/config.yml" <<'EOF'
 windows:
   - name: main
@@ -92,7 +79,6 @@ EOF
 
     result="$(parse_setup_commands "$TEST_DIR/worktree/.hydra/config.yml")"
 
-    # Should be empty
     assert_equal "" "$result" "Should return empty for config without setup"
 
     cleanup_test_env
@@ -138,7 +124,6 @@ test_run_setup_commands_success() {
 
     setup_test_env
 
-    # Create config with commands that should succeed
     cat > "$TEST_DIR/worktree/.hydra/config.yml" <<'EOF'
 setup:
   - touch marker1.txt
@@ -148,7 +133,6 @@ EOF
     result="$(run_setup_commands "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>&1)"
     assert_success $? "run_setup_commands should succeed"
 
-    # Check marker files were created in worktree
     [ -f "$TEST_DIR/worktree/marker1.txt" ]
     assert_success $? "marker1.txt should be created in worktree"
 
@@ -174,11 +158,9 @@ EOF
     run_setup_commands "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>/dev/null
     assert_failure $? "run_setup_commands should fail on command failure"
 
-    # First command should have run
     [ -f "$TEST_DIR/worktree/success.txt" ]
     assert_success $? "First command should have executed"
 
-    # Third command should NOT have run
     [ ! -f "$TEST_DIR/worktree/should_not_exist.txt" ]
     assert_success $? "Commands after failure should not execute"
 
@@ -204,7 +186,6 @@ EOF
     run_setup_commands "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>/dev/null
     # Note: This may still return success because while loop is in subshell
 
-    # Both marker files should exist
     [ -f "$TEST_DIR/worktree/before_fail.txt" ]
     assert_success $? "Command before failure should have executed"
 
@@ -219,7 +200,6 @@ test_run_setup_commands_skip() {
 
     setup_test_env
 
-    # Create config
     cat > "$TEST_DIR/worktree/.hydra/config.yml" <<'EOF'
 setup:
   - touch should_not_exist.txt
@@ -231,7 +211,6 @@ EOF
     run_setup_commands "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>/dev/null
     assert_success $? "Should succeed with skip flag"
 
-    # File should NOT be created
     [ ! -f "$TEST_DIR/worktree/should_not_exist.txt" ]
     assert_success $? "Setup should be skipped"
 
@@ -254,7 +233,6 @@ test_run_setup_commands_repo_config() {
 
     setup_test_env
 
-    # Create config in repo, not worktree
     cat > "$TEST_DIR/repo/.hydra/config.yml" <<'EOF'
 setup:
   - touch from_repo.txt
@@ -274,7 +252,6 @@ test_run_setup_commands_worktree_precedence() {
 
     setup_test_env
 
-    # Create config in both locations
     cat > "$TEST_DIR/worktree/.hydra/config.yml" <<'EOF'
 setup:
   - touch from_worktree.txt
@@ -316,19 +293,4 @@ test_run_setup_commands_no_config
 test_run_setup_commands_repo_config
 test_run_setup_commands_worktree_precedence
 
-echo ""
-echo "====================================="
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo ""
-    echo "All tests passed!"
-    exit 0
-else
-    echo ""
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

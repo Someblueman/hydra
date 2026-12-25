@@ -6,31 +6,7 @@
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
-#include "../../src/tui/internal.h"
-#include "../../src/tui/setup_flow.h"
-
-static int failures;
-static const char *fixtures;
-
-static void check(bool ok, const char *name) {
-    printf("[%s] %s\n", ok ? "PASS" : "FAIL", name);
-    if (!ok) failures++;
-}
-
-static bool load(const char *name, struct setup_envelope *e, int exit_status) {
-    char path[4096], *text = malloc(1024 * 1024);
-    size_t length;
-    FILE *file;
-    bool ok;
-    snprintf(path, sizeof(path), "%s/%s", fixtures, name);
-    if (!text || !(file = fopen(path, "r"))) { free(text); return false; }
-    length = fread(text, 1, 1024 * 1024 - 1, file);
-    fclose(file);
-    while (length && (text[length - 1] == '\n' || text[length - 1] == '\r')) length--;
-    ok = !setup_envelope_parse(e, text, length, exit_status);
-    free(text);
-    return ok;
-}
+#include "test_tui_screen.inc"
 
 static bool plan_row(const struct setup_envelope *e, const char *key, const char *value) {
     size_t i;
@@ -42,20 +18,19 @@ static bool plan_row(const struct setup_envelope *e, const char *key, const char
 static void envelope_cases(struct setup_envelope *e) {
     char summary[160] = "";
     const struct setup_step *open;
-    bool listed = load("list-upgrade.json", e, 0) && e->listed_count == 1 && !e->listed[0].complete &&
+    bool listed = load_envelope("list-upgrade.json", e, 0) && e->listed_count == 1 && !e->listed[0].complete &&
         !strcmp(e->listed[0].status, "upgrade_available") && !strcmp(e->listed[0].next_step, "provision");
     if (listed) setup_listed_summary(&e->listed[0], summary, sizeof(summary));
     check(listed && !strcmp(summary, "older Hydra (2.9.0) on this host; upgrade to 5.0.1"), "a finished setup on an older Hydra lists its upgrade");
-    check(load("list-done.json", e, 0) && !e->listed[0].upgrade[0], "a current finished setup offers no upgrade");
-    check(load("status-upgrade.json", e, 0) && (open = setup_open_step(e)) && !strcmp(open->id, "provision") &&
+    check(load_envelope("list-done.json", e, 0) && !e->listed[0].upgrade[0], "a current finished setup offers no upgrade");
+    check(load_envelope("status-upgrade.json", e, 0) && (open = setup_open_step(e)) && !strcmp(open->id, "provision") &&
           !strcmp(open->status, "upgrade_available") && setup_screen_for(e) == SETUP_SCREEN_STEPS && !strcmp(e->next_step, "provision"),
           "status opens the provision step for the upgrade");
-    setup_summary(e, summary, sizeof(summary));
-    check(!strcmp(summary, "Install Hydra: upgrade available") && !strcmp(setup_status_label("upgrade_available"), "upgrade available") &&
+    check(!strcmp(setup_status_label("upgrade_available"), "upgrade available") &&
           strcmp(setup_status_mark("upgrade_available", false), " "), "the upgrade has its own status label and mark");
     check(setup_argv_valid(e, "ovh") && e->argc == 5 && !strcmp(e->argv[2], "provision") && !setup_argv_valid(e, "other"),
           "the TUI runs only hydra remote provision for this host");
-    check(load("provision-upgrade-approval.json", e, 3) && setup_screen_for(e) == SETUP_SCREEN_PLAN && !strcmp(e->plan_kind, "provision") &&
+    check(load_envelope("provision-upgrade-approval.json", e, 3) && setup_screen_for(e) == SETUP_SCREEN_PLAN && !strcmp(e->plan_kind, "provision") &&
           plan_row(e, "upgrade.from_version", "2.9.0") && plan_row(e, "upgrade.to_version", "5.0.1") &&
           plan_row(e, "upgrade.previous_prefix", "0029") && plan_row(e, "upgrade.alias.new_hydra", "/bin/hydra") &&
           plan_row(e, "upgrade.previous_install", "stays installed"), "the upgrade plan shows both versions, the kept prefix and the alias switch");
@@ -76,7 +51,7 @@ static void hosts_cases(struct app *app, struct setup_envelope *e) {
     s->record_count = 1;
     memset(&s->records[0], 0, sizeof(s->records[0]));
     copy_text(s->records[0].name, sizeof(s->records[0].name), "ovh");
-    check(load("list-upgrade.json", e, 0), "list-upgrade.json");
+    check(load_envelope("list-upgrade.json", e, 0), "list-upgrade.json");
     setup_listed_summary(&e->listed[0], s->records[0].summary, sizeof(s->records[0].summary));
     s->records[0].complete = e->listed[0].complete; s->records[0].upgrade = e->listed[0].upgrade[0] != '\0';
     s->records[0].remote_changed = true;

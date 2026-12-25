@@ -1,7 +1,4 @@
 /* Focused pure-projection cases for src/fleet/attention.c. */
-static void attention_string(json_object *object, const char *key, const char *value) {
-    f_string_add(object, key, value);
-}
 
 static json_object *attention_task(size_t number, const char *state, const char *spec) {
     char task_id[70], run_id[32];
@@ -11,16 +8,16 @@ static json_object *attention_task(size_t number, const char *state, const char 
     json_object *collection = json_object_new_object();
     snprintf(task_id, sizeof(task_id), "task_%064zu", number);
     snprintf(run_id, sizeof(run_id), "run_%zu", number);
-    attention_string(task, "task_id", task_id); attention_string(task, "run_id", run_id);
-    attention_string(task, "step_id", "step_a"); attention_string(task, "attempt_id", "attempt-a");
-    attention_string(task, "spec_sha256", spec); attention_string(task, "execution_state", state);
-    attention_string(waiting, "reason", !strcmp(state, "waiting_approval") ? "approval" : "none");
+    f_string_add(task, "task_id", task_id); f_string_add(task, "run_id", run_id);
+    f_string_add(task, "step_id", "step_a"); f_string_add(task, "attempt_id", "attempt-a");
+    f_string_add(task, "spec_sha256", spec); f_string_add(task, "execution_state", state);
+    f_string_add(waiting, "reason", !strcmp(state, "waiting_approval") ? "approval" : "none");
     json_object_object_add(task, "waiting", waiting);
-    attention_string(step_a, "step_id", "step_a"); attention_string(step_a, "attempt_id", "attempt-a");
-    attention_string(step_b, "step_id", "step_b"); attention_string(step_b, "attempt_id", "attempt-b");
+    f_string_add(step_a, "step_id", "step_a"); f_string_add(step_a, "attempt_id", "attempt-a");
+    f_string_add(step_b, "step_id", "step_b"); f_string_add(step_b, "attempt_id", "attempt-b");
     json_object_array_add(steps, step_a); json_object_array_add(steps, step_b);
     json_object_object_add(task, "steps", steps); json_object_object_add(task, "pending_requests", requests);
-    attention_string(collection, "state", "ready"); json_object_object_add(task, "result_collection", collection);
+    f_string_add(collection, "state", "ready"); json_object_object_add(task, "result_collection", collection);
     return task;
 }
 
@@ -33,40 +30,38 @@ static json_object *attention_aggregate(json_object *tasks, bool reverse_request
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     json_object *requests = f_field(task, "pending_requests"), *request;
     json_object *cancellation, *artifact;
-    attention_string(host, "host", "builder"); json_object_object_add(host, "ok", json_object_new_boolean(true));
-    attention_string(freshness, "state", "fresh"); json_object_object_add(host_data, "freshness", freshness);
-    attention_string(host_data, "receiver_observed_at", reverse_requests ? "2" : "1");
-    attention_string(host_data, "last_confirmed_at", reverse_requests ? "2" : "1");
+    f_string_add(host, "host", "builder"); json_object_object_add(host, "ok", json_object_new_boolean(true));
+    f_string_add(freshness, "state", "fresh"); json_object_object_add(host_data, "freshness", freshness);
+    f_string_add(host_data, "receiver_observed_at", reverse_requests ? "2" : "1");
+    f_string_add(host_data, "last_confirmed_at", reverse_requests ? "2" : "1");
     cancellation = json_object_new_object();
     if (reverse_requests) {
-        attention_string(cancellation, "scope", "task"); attention_string(cancellation, "state", "none");
+        f_string_add(cancellation, "scope", "task"); f_string_add(cancellation, "state", "none");
     } else {
-        attention_string(cancellation, "state", "none"); attention_string(cancellation, "scope", "task");
+        f_string_add(cancellation, "state", "none"); f_string_add(cancellation, "scope", "task");
     }
     json_object_object_add(task, "cancellation", cancellation);
-    if (mutation == 1) attention_string(json_object_array_get_idx(f_field(task, "steps"), 0), "attempt_id", "attempt-a2");
-    request = json_object_new_object(); attention_string(request, "request_id", "request_a");
-    attention_string(request, "step_id", "step_a"); attention_string(request, "state", "pending");
-    attention_string(request, "message", "approve A"); attention_string(request, "expires_at", "4102444800");
-    if (reverse_requests) {
-        json_object_array_add(requests, request);
-    } else json_object_array_add(requests, request);
-    request = json_object_new_object(); attention_string(request, "request_id", "request_b");
-    attention_string(request, "step_id", "step_b"); attention_string(request, "state", "pending");
-    attention_string(request, "message", "approve B"); attention_string(request, "expires_at", "4102444800");
+    if (mutation == 1) f_string_add(json_object_array_get_idx(f_field(task, "steps"), 0), "attempt_id", "attempt-a2");
+    request = json_object_new_object(); f_string_add(request, "request_id", "request_a");
+    f_string_add(request, "step_id", "step_a"); f_string_add(request, "state", "pending");
+    f_string_add(request, "message", "approve A"); f_string_add(request, "expires_at", "4102444800");
+    json_object_array_add(requests, request);
+    request = json_object_new_object(); f_string_add(request, "request_id", "request_b");
+    f_string_add(request, "step_id", "step_b"); f_string_add(request, "state", "pending");
+    f_string_add(request, "message", "approve B"); f_string_add(request, "expires_at", "4102444800");
     if (reverse_requests) {
         json_object_array_insert_idx(requests, 0, request);
     } else json_object_array_add(requests, request);
     /* Duplicate request exercises semantic de-duplication. */
-    request = json_object_new_object(); attention_string(request, "request_id", "request_a");
-    attention_string(request, "step_id", "step_a"); attention_string(request, "state", "pending");
-    attention_string(request, "message", "approve A"); attention_string(request, "expires_at", "4102444800");
+    request = json_object_new_object(); f_string_add(request, "request_id", "request_a");
+    f_string_add(request, "step_id", "step_a"); f_string_add(request, "state", "pending");
+    f_string_add(request, "message", "approve A"); f_string_add(request, "expires_at", "4102444800");
     json_object_array_add(requests, request);
     if (mutation == 3) {
-        cancellation = json_object_new_object(); attention_string(cancellation, "state", "requested");
-        attention_string(cancellation, "scope", "task"); json_object_object_add(task, "cancellation", cancellation);
+        cancellation = json_object_new_object(); f_string_add(cancellation, "state", "requested");
+        f_string_add(cancellation, "scope", "task"); json_object_object_add(task, "cancellation", cancellation);
     } else if (mutation == 4) {
-        artifact = json_object_new_object(); attention_string(artifact, "count", "2");
+        artifact = json_object_new_object(); f_string_add(artifact, "count", "2");
         json_object_object_add(task, "artifact_inventory", artifact);
     }
     if (json_object_array_length(tasks) == 0) json_object_array_add(tasks, task); else json_object_put(task);
@@ -77,19 +72,11 @@ static json_object *attention_aggregate(json_object *tasks, bool reverse_request
 }
 
 static json_object *attention_items(json_object *result) { return f_field(f_field(result, "data"), "items"); }
-static json_object *attention_request_item(json_object *items, const char *request_id) {
+static json_object *attention_item(json_object *items, const char *key, const char *value) {
     size_t i;
     for (i = 0; i < json_object_array_length(items); i++) {
         json_object *item = json_object_array_get_idx(items, i);
-        if (!strcmp(f_string(item, "request_id") ? f_string(item, "request_id") : "", request_id)) return item;
-    }
-    return NULL;
-}
-static json_object *attention_task_item(json_object *items, const char *task_id) {
-    size_t i;
-    for (i = 0; i < json_object_array_length(items); i++) {
-        json_object *item = json_object_array_get_idx(items, i);
-        if (!strcmp(f_string(item, "task_id") ? f_string(item, "task_id") : "", task_id)) return item;
+        if (!strcmp(f_string(item, key) ? f_string(item, key) : "", value)) return item;
     }
     return NULL;
 }
@@ -112,14 +99,14 @@ static void test_attention(void) {
     assert(!strcmp(f_string(json_object_array_get_idx(items, 0), "kind"), "approval") &&
            !strcmp(f_string(json_object_array_get_idx(items, 1), "kind"), "approval"));
     assert(!strcmp(f_string(json_object_array_get_idx(items, 2), "kind"), "result"));
-    assert(!strcmp(f_string(attention_request_item(items, "request_a"), "attempt_id"), "attempt-a"));
-    assert(!strcmp(f_string(attention_request_item(items, "request_b"), "attempt_id"), "attempt-b"));
+    assert(!strcmp(f_string(attention_item(items, "request_id", "request_a"), "attempt_id"), "attempt-a"));
+    assert(!strcmp(f_string(attention_item(items, "request_id", "request_b"), "attempt_id"), "attempt-b"));
     attention_compare_revisions(left, right);
     for (i = 1; i <= 4; i++) {
         json_object *changed = attention_aggregate(json_object_new_array(), false, (int)i);
         json_object *changed_result = f_attention_aggregate(changed);
-        assert(strcmp(f_string(attention_request_item(items, "request_a"), "revision"),
-                      f_string(attention_request_item(attention_items(changed_result), "request_a"), "revision")));
+        assert(strcmp(f_string(attention_item(items, "request_id", "request_a"), "revision"),
+                      f_string(attention_item(attention_items(changed_result), "request_id", "request_a"), "revision")));
         json_object_put(changed_result); json_object_put(changed);
     }
     json_object_put(left); json_object_put(right); json_object_put(base); json_object_put(reordered);
@@ -134,32 +121,32 @@ static void test_attention_unknowns(void) {
     snprintf(missing_id, sizeof(missing_id), "task_%064d", 22);
     snprintf(unrelated_id, sizeof(unrelated_id), "task_%064d", 23);
     json_object_array_add(steps, json_object_get(json_object_array_get_idx(steps, 0)));
-    attention_string(request, "request_id", "request_ambiguous"); attention_string(request, "step_id", "step_a");
-    attention_string(request, "state", "pending"); attention_string(request, "expires_at", "4102444800");
+    f_string_add(request, "request_id", "request_ambiguous"); f_string_add(request, "step_id", "step_a");
+    f_string_add(request, "state", "pending"); f_string_add(request, "expires_at", "4102444800");
     json_object_array_add(requests, request); json_object_array_add(tasks, task);
     task = attention_task(24, "waiting_approval", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-    request = json_object_new_object(); attention_string(request, "request_id", "request_invalid_state");
-    attention_string(request, "step_id", "step_a"); attention_string(request, "state", "approved");
+    request = json_object_new_object(); f_string_add(request, "request_id", "request_invalid_state");
+    f_string_add(request, "step_id", "step_a"); f_string_add(request, "state", "approved");
     json_object_array_add(f_field(task, "pending_requests"), request); json_object_array_add(tasks, task);
     task = attention_task(21, "waiting_approval", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     json_object_object_del(json_object_array_get_idx(f_field(task, "steps"), 0), "attempt_id");
-    request = json_object_new_object(); attention_string(request, "request_id", "request_missing_attempt");
-    attention_string(request, "step_id", "step_a"); attention_string(request, "state", "pending"); attention_string(request, "expires_at", "4102444800");
+    request = json_object_new_object(); f_string_add(request, "request_id", "request_missing_attempt");
+    f_string_add(request, "step_id", "step_a"); f_string_add(request, "state", "pending"); f_string_add(request, "expires_at", "4102444800");
     json_object_array_add(f_field(task, "pending_requests"), request); json_object_array_add(tasks, task);
     task = attention_task(22, "succeeded", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     json_object_object_del(task, "spec_sha256");
     json_object_array_add(tasks, task);
     task = attention_task(23, "running", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-    attention_string(f_field(task, "waiting"), "reason", "dependency");
+    f_string_add(f_field(task, "waiting"), "reason", "dependency");
     json_object_array_add(tasks, task);
     result = f_attention_aggregate(aggregate); tasks = attention_items(result);
-    assert(!strcmp(f_string(attention_request_item(tasks, "request_ambiguous"), "reason"), "approval_binding_unknown"));
-    assert(!strcmp(f_string(attention_request_item(tasks, "request_missing_attempt"), "reason"), "approval_binding_unknown"));
-    assert(!strcmp(f_string(attention_request_item(tasks, "request_invalid_state"), "kind"), "unknown"));
-    assert(!strcmp(f_string(attention_request_item(tasks, "request_invalid_state"), "reason"), "malformed_request_state"));
-    assert(!json_object_get_boolean(f_field(attention_request_item(tasks, "request_invalid_state"), "accepted")));
-    assert(!strcmp(f_string(attention_task_item(tasks, missing_id), "reason"), "missing_identity"));
-    assert(!strcmp(f_string(attention_task_item(tasks, unrelated_id), "kind"), "result"));
+    assert(!strcmp(f_string(attention_item(tasks, "request_id", "request_ambiguous"), "reason"), "approval_binding_unknown"));
+    assert(!strcmp(f_string(attention_item(tasks, "request_id", "request_missing_attempt"), "reason"), "approval_binding_unknown"));
+    assert(!strcmp(f_string(attention_item(tasks, "request_id", "request_invalid_state"), "kind"), "unknown"));
+    assert(!strcmp(f_string(attention_item(tasks, "request_id", "request_invalid_state"), "reason"), "malformed_request_state"));
+    assert(!json_object_get_boolean(f_field(attention_item(tasks, "request_id", "request_invalid_state"), "accepted")));
+    assert(!strcmp(f_string(attention_item(tasks, "task_id", missing_id), "reason"), "missing_identity"));
+    assert(!strcmp(f_string(attention_item(tasks, "task_id", unrelated_id), "kind"), "result"));
     assert(json_object_array_length(tasks) == 11); json_object_put(result); json_object_put(aggregate);
 }
 

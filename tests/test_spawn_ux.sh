@@ -3,10 +3,6 @@
 # and a branch whose durable head still exists is refused consistently by
 # spawn and spawn --dry-run, with --resume as the bounded way back.
 
-test_count=0
-pass_count=0
-fail_count=0
-
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO_ROOT/bin/hydra"
 export HYDRA_NONINTERACTIVE=1
@@ -19,32 +15,6 @@ unset HYDRA_NO_SWITCH TMUX
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-
-assert_contains() {
-    test_count=$((test_count + 1))
-    if printf '%s\n' "$1" | grep -Fq -- "$2"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $3"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $3"
-        echo "  Expected to contain: '$2'"
-        echo "  Actual: $1"
-    fi
-}
-
-assert_not_contains() {
-    test_count=$((test_count + 1))
-    if printf '%s\n' "$1" | grep -Fq -- "$2"; then
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $3"
-        echo "  Expected not to contain: '$2'"
-        echo "  Actual: $1"
-    else
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $3"
-    fi
-}
 
 test_base_dir="$(test_mktemp_dir)"
 tty_server="hydra-spawn-ux-$$"
@@ -61,9 +31,7 @@ trap cleanup EXIT
 mkdir -p "$test_base_dir/repo"
 cd "$test_base_dir/repo" || exit 1
 export HYDRA_HOME="$test_base_dir/.hydra"
-git init >/dev/null 2>&1
-git config user.name "Test User"
-git config user.email "test@example.com"
+test_git_repo .
 echo "# Test" > README.md
 git add README.md
 git commit -m init >/dev/null 2>&1
@@ -233,14 +201,4 @@ else
     echo "[SKIP] tmux is unavailable; interactive terminal cases not run"
 fi
 
-echo "================================"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-fi
-echo "Some tests failed!"
-exit 1
+test_summary

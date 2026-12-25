@@ -70,8 +70,7 @@ static void test_visualization_short(const char *tui, const char *hydra, const c
 static void details_exit_recorded(const char *tui, const char *hydra, const char *fake_bin, const char *capture) {
     struct session session;
     char heads[4096];
-    const char *slash = strrchr(hydra, '/');
-    snprintf(heads, sizeof(heads), "%.*s/native-agent-exit.tsv", slash ? (int)(slash - hydra) : 1, slash ? hydra : ".");
+    fixture_path(heads, sizeof(heads), "native-agent-exit.tsv");
     unlink(capture);
     result(write_marker_file(capture, "$ codex login\nOpening the browser to sign in.\n$ \n"),
            "write pane text that no longer shows the launcher's line");

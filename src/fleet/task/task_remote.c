@@ -8,19 +8,13 @@
 #include <string.h>
 
 static bool supported(json_object *handshake, const char *capability) {
-    json_object *data = f_field(handshake, "data"), *caps = f_field(data, "capabilities"); size_t i;
-    if (!f_number_is(data, "task_protocol", 1) || !json_object_is_type(caps, json_type_array)) return false;
-    for (i = 0; i < json_object_array_length(caps); i++) {
-        const char *name = f_text(json_object_array_get_idx(caps, i));
-        if (name && !strcmp(name, capability)) return true;
-    }
-    return false;
+    json_object *data = f_field(handshake, "data");
+    return f_number_is(data, "task_protocol", 1) && f_json_listed(f_field(data, "capabilities"), capability);
 }
 static bool uncertain(json_object *response) {
     const char *code = f_string(f_field(response, "error"), "code");
-    const char *codes[] = {"timeout", "offline", "cancelled", "invalid_response", "remote_failed", "output_limit", NULL}; size_t i;
-    for (i = 0; code && codes[i]; i++) if (!strcmp(code, codes[i])) return true;
-    return false;
+    const char *codes[] = {"timeout", "offline", "cancelled", "invalid_response", "remote_failed", "output_limit", NULL};
+    return f_listed(codes, code);
 }
 struct remote_options {
     const char *host, *output, *timeout, *input, *key, *id, *trust;
@@ -113,10 +107,7 @@ bool task_observation_response_valid(json_object *data, const char *id) {
 static bool response_binding_valid(json_object *response, const struct remote_options *options, json_object *package) {
     json_object *data = f_field(response, "data");
     const char *received = f_string(data, "task_id"), *digest = f_string(data, "spec_sha256"), *received_key = f_string(data, "submission_key");
-    if (options->observe) {
-        json_object *task = f_field(data, "task");
-        return task_observation_response_valid(data, options->id) && f_string(task, "task_id");
-    }
+    if (options->observe) return task_observation_response_valid(data, options->id);
     if (!received || strncmp(received, "task_", 5) || !task_hex(received + 5, 64) || !task_hex(digest, 64)) return false;
     if (options->submit) return received_key && !strcmp(received_key, options->key) && !strcmp(digest, f_string(package, "spec_sha256"));
     return !strcmp(received, options->id);

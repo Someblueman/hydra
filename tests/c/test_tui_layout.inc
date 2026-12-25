@@ -3,7 +3,7 @@
  * side pane's pages share the conversation's pane. The fake agent reports the
  * rows and columns of the pane it is drawn in. */
 
-static void remote_dump(struct session *session);
+static void session_dump(struct session *session);
 
 static void layout_resize(struct session *session, unsigned short cols, unsigned short rows) {
     struct winsize size;
@@ -19,7 +19,7 @@ static void test_workspace_enter(const char *tui, const char *hydra, const char 
     if (!result(open_session(&session, tui, hydra, fake_bin, 100, 30) == 0, "open Work pages terminal")) return;
     result(wait_for_raw(&session), "Work pages terminal enters raw mode");
     (void)wait_for_model(&session);
-    if (!result(wait_for_marker(&session, "latest output   enter to talk", 3000), "the shared pane opens on the conversation")) remote_dump(&session);
+    if (!result(wait_for_marker(&session, "latest output   enter to talk", 3000), "the shared pane opens on the conversation")) session_dump(&session);
     write_input(session.master, "]", 1U);
     result(wait_for_marker(&session, "Session     running", 3000), "] shows the selected head's Details page from the list");
     write_input(session.master, "\t[", 2U);

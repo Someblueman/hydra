@@ -56,10 +56,7 @@ static void launch(struct kt_session *s) {
 /* The control's confirmation names the task and the control ("Approve
  * remote task"; Work's conversation says "remote task" of the row itself);
  * y accepts it. */
-static void confirm(struct kt_session *s, const char *key, const char *word) {
-    char title[64];
-    kt_format(title, sizeof(title), "%s remote task", word[0] == 'a' ? "Approve" : word[0] == 'r' && word[1] == 'e' && word[2] == 'j' ?
-              "Reject" : word[0] == 'r' ? "Resume" : "Cancel");
+static void confirm(struct kt_session *s, const char *key, const char *title) {
     kt_send(s, key);
     kt_until(s, title, 3);
     kt_send(s, "y");
@@ -91,9 +88,27 @@ static void unchanged(const char *before) {
     mutations(after, sizeof(after));
     CHECK(!strcmp(before, after), "stale confirmation mutated receiver");
 }
+/* The evidence becomes state while Approve's confirmation is open: y sends
+ * nothing. Ends in a fresh control centre. */
+static void refused_during_confirmation(struct kt_session *s, const char *state) {
+    char before[32768];
+    mutations(before, sizeof(before));
+    kt_send(s, "Y");
+    kt_until(s, "Approve remote task", 3);
+    kt_write(mode, state);
+    kt_sleep(2.2);
+    kt_pump(s, .4);
+    kt_send(s, "y");
+    kt_pump(s, .5);
+    kt_until(s, "Task evidence changed during confirmation", 3);
+    unchanged(before);
+    kt_close(s, "q", 0, 0);
+    kt_write(mode, "fresh");
+    launch(s);
+}
 int main(void) {
     struct kt_session s;
-    char wrapper[4096], home[4096], before[32768], lines[65536], expected[1024];
+    char wrapper[4096], home[4096], lines[65536], expected[1024];
     const char *stages[] = {"requested", "delivered", "confirmed"};
     const char *markers[] = {"requested", "delivered", "confirmed_stopped"};
     size_t i;
@@ -114,9 +129,9 @@ int main(void) {
     setenv("HYDRA_BIN_CMD", wrapper, 1);
     setenv("HYDRA_HOME", home, 1);
     launch(&s);
-    confirm(&s, "Y", "approve");
-    confirm(&s, "N", "reject");
-    confirm(&s, "R", "resume");
+    confirm(&s, "Y", "Approve remote task");
+    confirm(&s, "N", "Reject remote task");
+    confirm(&s, "R", "Resume remote task");
     kt_read(logpath, lines, sizeof(lines));
     kt_format(expected, sizeof(expected),
               "task decide build --id task_2 --request req-2 --decision approve --trust-spec %s",
@@ -128,33 +143,9 @@ int main(void) {
     CHECK(strstr(lines, expected), "reject exact task/request/spec");
     kt_format(expected, sizeof(expected), "task resume build --id task_2 --trust-spec %s", digest);
     CHECK(strstr(lines, expected), "resume exact task/spec");
-    mutations(before, sizeof(before));
-    kt_send(&s, "Y");
-    kt_until(&s, "Approve remote task", 3);
-    kt_write(mode, "stale");
-    kt_sleep(2.2);
-    kt_pump(&s, .4);
-    kt_send(&s, "y");
-    kt_pump(&s, .5);
-    kt_until(&s, "Task evidence changed during confirmation", 3);
-    unchanged(before);
-    kt_close(&s, "q", 0, 0);
-    kt_write(mode, "fresh");
-    launch(&s);
-    mutations(before, sizeof(before));
-    kt_send(&s, "Y");
-    kt_until(&s, "Approve remote task", 3);
-    kt_write(mode, "changed");
-    kt_sleep(2.2);
-    kt_pump(&s, .4);
-    kt_send(&s, "y");
-    kt_pump(&s, .5);
-    kt_until(&s, "Task evidence changed during confirmation", 3);
-    unchanged(before);
-    kt_close(&s, "q", 0, 0);
-    kt_write(mode, "fresh");
-    launch(&s);
-    confirm(&s, "X", "cancel");
+    refused_during_confirmation(&s, "stale");
+    refused_during_confirmation(&s, "changed");
+    confirm(&s, "X", "Cancel remote task");
     kt_pump(&s, 1);
     kt_read(logpath, lines, sizeof(lines));
     CHECK(strstr(lines, "task_2") && strstr(lines, "cancel build --id task_2"),
@@ -174,11 +165,8 @@ int main(void) {
     kt_until(&s, "stale or uncertain", 3);
     CHECK(kt_file_equals(count, "1\n"), "uncertain task cannot cancel");
     kt_close(&s, "q", 0, 0);
-    {
-        const char *remove[] = {"rm", "-rf", base, NULL};
-        kt_command_ok(NULL, remove);
-    }
+    kt_remove(base);
     puts("PASS fleet controls: exact Y/N/R, stale and changed modal, lost cancel, receiver stages, "
-         "restart, preservation");
+         "restart");
     return 0;
 }

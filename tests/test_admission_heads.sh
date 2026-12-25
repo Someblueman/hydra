@@ -5,14 +5,15 @@ ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 CLI="$ROOT/bin/hydra"
 export HYDRA_HOME="$fixture/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
+# shellcheck source=/dev/null
+. "$ROOT/tests/helpers.sh"
+admission_has() { "$CLI" admission status | grep "$1"; }
 cleanup() {
     "$CLI" kill --all --force >/dev/null 2>&1 || true
     rm -rf "$fixture"
 }
 trap cleanup 0
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 mkdir "$fixture/repo"
 cd "$fixture/repo"
 git init -q
@@ -53,10 +54,7 @@ chmod +x "$fixture/agent"
 # Custom profile files are the documented declarative profile interface.
 printf 'cwd-last\n' > "$HYDRA_HOME/profiles/admission-fixture/resume_mode"
 HYDRA_SKIP_AI='' "$CLI" spawn admission-agent --profile admission-fixture >/dev/null
-tries=0
-while [ ! -e "$fixture/agent-ran" ]; do
-    tries=$((tries + 1)); [ "$tries" -lt 50 ]; sleep 0.1
-done
+wait_for "$fixture/agent-ran" test -e "$fixture/agent-ran"
 "$CLI" admission status > "$fixture/status"
 grep -q '"reserved":1,"queued":0' "$fixture/status"
 if HYDRA_ADMISSION_QUEUE_SECONDS=1 "$CLI" exec --branch admission-plain --exit-code -- touch "$fixture/overbooked" > "$fixture/blocked-exec" 2>&1; then exit 1; fi
@@ -82,12 +80,7 @@ for action in spawn resume; do
     first=$!
     "$CLI" "$@" > "$fixture/race-two" 2>&1 &
     second=$!
-    tries=0
-    while :; do
-        "$CLI" admission status > "$fixture/status"
-        if grep -q '"queued":2' "$fixture/status"; then break; fi
-        tries=$((tries + 1)); [ "$tries" -lt 50 ]; sleep 0.1
-    done
+    wait_for 'both callers to queue' admission_has '"queued":2'
     "$CLI" admission release "blocker-$action" --confirmed >/dev/null
     wins=0
     if wait "$first"; then wins=$((wins + 1)); fi

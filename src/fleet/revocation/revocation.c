@@ -15,9 +15,7 @@
 
 static const char *const scopes[] = {"candidate", "source", "transport", "package", "project", NULL};
 bool revocation_scope(const char *scope) {
-    size_t i;
-    for (i = 0; scope && scopes[i]; i++) if (!strcmp(scope, scopes[i])) return true;
-    return false;
+    return f_listed(scopes, scope);
 }
 static bool candidate_id(const char *id) {
     size_t n = strlen(id);

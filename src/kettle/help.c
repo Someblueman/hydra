@@ -238,8 +238,7 @@ static struct columns measure_columns(const struct entries *e, int width) {
         if (e->items[i].label_width > c.label) c.label = e->items[i].label_width;
     }
     c.width = c.key + KEY_GAP + c.label;
-    if (c.width + COLUMN_GAP > 0 && width > c.width) c.count = (width + COLUMN_GAP) / (c.width + COLUMN_GAP);
-    if (c.count < 1) c.count = 1;
+    if (width > c.width) c.count = (width + COLUMN_GAP) / (c.width + COLUMN_GAP);
     return c;
 }
 
@@ -348,10 +347,7 @@ bool kt_help_set(struct kt_help *help, const struct kt_help_source *sources, siz
 uint32_t kt_help_scope(const struct kt_help *help) { return help->full ? SCOPE_OPEN : SCOPE_CLOSED; }
 
 struct kt_keymap kt_help_keymap(struct kt_help *help) {
-    struct kt_keymap map;
-    map.bindings = help->keys;
-    map.count = KT_HELP_ACTIONS;
-    return map;
+    return (struct kt_keymap){help->keys, KT_HELP_ACTIONS};
 }
 
 enum kt_help_result kt_help_update(struct kt_help *help, const struct kt_msg *msg, struct kt_cmds *cmds) {

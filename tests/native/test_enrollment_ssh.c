@@ -1,6 +1,5 @@
 #include "support.h"
 #include <arpa/inet.h>
-#include <errno.h>
 #include <netinet/in.h>
 #include <pwd.h>
 #include <signal.h>
@@ -275,11 +274,7 @@ int main(int argc, char **argv) {
   f_capture_free(&c);
   assert(getcwd(origin, sizeof origin));
   nt_path(hydra, origin, "bin/hydra");
-  const char *f = getenv("HYDRA_FLEET_BIN");
-  if (f)
-    assert(!f_copy(fleet, sizeof fleet, f));
-  else
-    nt_path(fleet, origin, "build/hydra-fleet");
+  nt_fleet(fleet, origin);
   if (argc > 1)
     assert(!f_copy(loopback, sizeof loopback, argv[1]));
   else

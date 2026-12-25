@@ -3,52 +3,17 @@
  * item through the public CLI with exact argv, a stale and a disconnected
  * remote observation, and 80x24 / 140x40 fits. The fake hydra answers
  * `tui --remote-data` with a fixture and can lose or change it on request. */
-static void remote_fixture_path(char *out, size_t size, const char *hydra, const char *name) {
-    const char *slash = strrchr(hydra, '/');
-    snprintf(out, size, "%.*s/%s", slash ? (int)(slash - hydra) : 1, slash ? hydra : ".", name);
-}
-
 static void remote_env_clear(void) {
     (void)unsetenv("HYDRA_TEST_REMOTE_FIXTURE"); (void)unsetenv("HYDRA_TEST_REMOTE_FAIL_FILE");
     (void)unsetenv("HYDRA_TEST_REMOTE_SWITCH_FILE"); (void)unsetenv("HYDRA_TEST_ATTACH_ARGV");
     (void)unsetenv("HYDRA_TEST_TASK_ARGV"); (void)unsetenv("HYDRA_TEST_CANCEL_ARGV");
 }
 
-/* Debug aid: the persistent screen's rows, for a failing expectation. */
-static void remote_dump(struct session *session) {
-    const struct kt_canvas *canvas;
-    struct measure_screen *screen = session->screen;
-    int y, x;
-    if (!getenv("HYDRA_TEST_REMOTE_DUMP") || !screen) return;
-    session_drain(session);
-    canvas = screen->terminal.alternate_active ? &screen->terminal.alternate.canvas : &screen->terminal.primary.canvas;
-    for (y = 0; y < canvas->height; y++) {
-        char line[MEASURE_COLUMNS + 1];
-        for (x = 0; x < canvas->width; x++) {
-            uint32_t glyph = canvas->cells[(size_t)y * (size_t)canvas->stride + (size_t)x].glyph;
-            line[x] = glyph >= 32 && glyph <= 126 ? (char)glyph : glyph ? '?' : ' ';
-        }
-        line[canvas->width] = '\0';
-        fprintf(stderr, "%02d|%s\n", y, line);
-    }
-}
-
-static bool read_small_file(const char *path, char *out, size_t size) {
-    FILE *file = fopen(path, "r");
-    size_t length;
-    out[0] = '\0';
-    if (!file) return false;
-    length = fread(out, 1U, size - 1U, file);
-    out[length] = '\0';
-    fclose(file);
-    return true;
-}
-
 /* Local heads and a remote head and task in one list; L cycles the location. */
 static void test_remote_side_by_side(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char fixture[4096];
-    remote_fixture_path(fixture, sizeof(fixture), hydra, "remote-v3.tsv");
+    fixture_path(fixture, sizeof(fixture), "remote-v3.tsv");
     (void)setenv("HYDRA_TEST_REMOTE_FIXTURE", fixture, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 140, 40) == 0, "open unified workspace terminal")) { remote_env_clear(); return; }
     (void)wait_for_raw(&session);
@@ -74,7 +39,7 @@ static void test_remote_side_by_side(const char *tui, const char *hydra, const c
     write_input(session.master, "t", 1U);
     result(wait_for_screen_text(&session, "builder/feature-", 80, 24, 3000), "the unified list fits 80x24");
     write_input(session.master, "t", 1U);
-    if (!result(wait_for_screen_text(&session, "q quit", 80, 24, 3000), "hints stay visible at 80x24")) remote_dump(&session);
+    if (!result(wait_for_screen_text(&session, "q quit", 80, 24, 3000), "hints stay visible at 80x24")) session_dump(&session);
     write_input(session.master, "2", 1U);
     result(wait_for_markers(&session, "Needs you", "Approve S-1: T-1", 6000), "Inbox reads the one local-and-remote stream");
     write_input(session.master, "\033", 1U);
@@ -114,7 +79,7 @@ static bool wait_for_dispatch(struct session *session, const char *dispatched, c
 static void test_remote_actions(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char fixture[4096], attach_path[128], cancel_path[128], task_path[128], captured[1024];
-    remote_fixture_path(fixture, sizeof(fixture), hydra, "remote-v3.tsv");
+    fixture_path(fixture, sizeof(fixture), "remote-v3.tsv");
     snprintf(attach_path, sizeof(attach_path), "/tmp/hydra-u11-attach-%ld", (long)getpid());
     snprintf(cancel_path, sizeof(cancel_path), "/tmp/hydra-u11-cancel-%ld", (long)getpid());
     snprintf(task_path, sizeof(task_path), "/tmp/hydra-u11-task-%ld", (long)getpid());
@@ -181,8 +146,8 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     struct session session;
     char fixture[4096], switched[4096], fail_path[128], attach_path[128], switch_path[128];
     int fd;
-    remote_fixture_path(fixture, sizeof(fixture), hydra, "remote-v3.tsv");
-    remote_fixture_path(switched, sizeof(switched), hydra, "remote-v3-disconnected.tsv");
+    fixture_path(fixture, sizeof(fixture), "remote-v3.tsv");
+    fixture_path(switched, sizeof(switched), "remote-v3-disconnected.tsv");
     snprintf(fail_path, sizeof(fail_path), "/tmp/hydra-u11-fail-%ld", (long)getpid());
     snprintf(attach_path, sizeof(attach_path), "/tmp/hydra-u11-stale-attach-%ld", (long)getpid());
     snprintf(switch_path, sizeof(switch_path), "/tmp/hydra-u11-switch-%ld", (long)getpid());
@@ -200,7 +165,7 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     result(fd >= 0, "inject a lost remote observation");
     if (fd >= 0) close(fd);
     result(wait_for_marker(&session, "Remote: STALE, last good observation", 12000), "a lost remote observation is STALE with the age of the last good one");
-    if (!result(wait_for_marker(&session, "observation stale, last good observation", 3000), "the remote head's status is stale, not its desired state")) remote_dump(&session);
+    if (!result(wait_for_marker(&session, "observation stale, last good observation", 3000), "the remote head's status is stale, not its desired state")) session_dump(&session);
     write_input(session.master, "a", 1U);
     result(wait_for_marker(&session, "Remote target is stale", 3000), "a stale observation refuses to attach");
     result(access(attach_path, F_OK) != 0, "a stale observation never invokes fleet attach");
@@ -210,7 +175,7 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     result(copy_file(switched, switch_path), "switch the host to one that stops answering");
     write_input(session.master, "r", 1U);
     result(wait_for_marker(&session, "Reconnecting to builder", 2000), "r asks for a fresh observation of the host");
-    if (!result(wait_for_marker(&session, "retained from an observation", 12000), "a host that stops answering keeps its head as a retained row with its age")) remote_dump(&session);
+    if (!result(wait_for_marker(&session, "retained from an observation", 12000), "a host that stops answering keeps its head as a retained row with its age")) session_dump(&session);
     result(wait_for_marker(&session, "disconnected   on builder", 2000), "the retained row says its host is disconnected");
     write_input(session.master, "a", 1U);
     result(wait_for_marker(&session, "host builder is disconnected", 3000), "a disconnected host refuses to attach");
@@ -221,7 +186,7 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     (void)unlink(switch_path);
     write_input(session.master, "jr", 2U);
     result(wait_for_marker(&session, "Reconnecting to builder", 2000), "r on a host row retries that host");
-    if (!result(wait_for_marker(&session, "Observation: fresh", 12000), "a host that answers again is connected with a fresh observation")) remote_dump(&session);
+    if (!result(wait_for_marker(&session, "Observation: fresh", 12000), "a host that answers again is connected with a fresh observation")) session_dump(&session);
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "stale remote terminal exits and restores the terminal");
     close_session(&session);
@@ -237,7 +202,7 @@ static void test_inbox_remote_decision(const char *tui, const char *hydra, const
     struct session session;
     char fixture[4096], attention[128], task_path[128], captured[1024];
     FILE *file;
-    remote_fixture_path(fixture, sizeof(fixture), hydra, "remote-v3.tsv");
+    fixture_path(fixture, sizeof(fixture), "remote-v3.tsv");
     snprintf(attention, sizeof(attention), "/tmp/hydra-u11-attention-%ld", (long)getpid());
     snprintf(task_path, sizeof(task_path), "/tmp/hydra-u11-inbox-task-%ld", (long)getpid());
     (void)unlink(task_path);

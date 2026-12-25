@@ -96,9 +96,6 @@ case "${1:-}:${2:-}" in
         if [ -n "${HYDRA_TEST_ATTENTION_FAIL_FILE:-}" ] && [ -f "$HYDRA_TEST_ATTENTION_FAIL_FILE" ]; then exit 1; fi
         fixture_dir="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
         cat "${HYDRA_ATTENTION_FIXTURE:-$fixture_dir/attention-v1.tsv}"
-        if [ -n "${HYDRA_ATTENTION_DONE_FILE:-}" ]; then
-            : > "$HYDRA_ATTENTION_DONE_FILE"
-        fi
         ;;
     workflow:attention-seen)
         # Shared per-user seen store for PTY tests; absent means unavailable.
@@ -170,7 +167,6 @@ case "${1:-}:${2:-}" in
         printf 'Landed %s\n' "${2:-}"
         ;;
     gate:approve)
-        if [ -n "${HYDRA_TEST_GATE_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_GATE_ARGV"; fi
         printf 'Gate approved\n'
         ;;
     gc:*)

@@ -1,9 +1,7 @@
 #!/bin/sh
 # Spawn session functions for Hydra
-# POSIX-compliant shell script
 #
 # Provides session spawning capabilities for single and bulk operations.
-# Dependencies: locks.sh, paths.sh, git.sh, tmux.sh, state.sh, hooks.sh, yaml.sh
 
 # Roll back a partially created spawn (session, durable state, worktree)
 # Usage: spawn_rollback_session <session> <branch> <worktree_path>
@@ -25,7 +23,7 @@ spawn_rollback_session() {
 
     if [ -n "$_session" ] && [ "$_session" != - ]; then
         kill_session "$_session" 2>/dev/null || true
-        release_session_lock "$_session" 2>/dev/null || true
+        release_lock "$_session" 2>/dev/null || true
     fi
     if [ -n "$_worktree_path" ]; then
         # Force: this is abort of a spawn we just created.
@@ -39,12 +37,6 @@ spawn_rollback_session() {
 # Returns: 0 if found, 1 if missing
 ensure_ai_on_path() {
     _ai="$1"
-    if [ -z "$_ai" ]; then
-        echo "Error: AI command cannot be empty" >&2
-        echo "Next: pass --no-agent for a shell-only head, or set HYDRA_AI_COMMAND to an installed agent" >&2
-        echo "See README Quick Start." >&2
-        return 1
-    fi
     if ! profile_executable_path "$_ai" >/dev/null 2>&1; then
         echo "Error: AI command '$_ai' is not installed or not on PATH" >&2
         echo "Next: pass --no-agent to spawn a shell-only head, install '$_ai', or set HYDRA_AI_COMMAND" >&2
@@ -174,13 +166,6 @@ spawn_single() {
         return 1
     fi
 
-    # Check if we're in a git repository
-    if ! git rev-parse --git-dir >/dev/null 2>&1; then
-        echo "Error: Not in a git repository" >&2
-        echo "Next: cd into an existing git repo, or create a throwaway repo (see README Quick Start)" >&2
-        return 1
-    fi
-
     repo_root="$(get_repo_root)" || return 1
     project_id="$(hydra_get_project_id 2>/dev/null || true)"
     if [ -z "$project_id" ]; then
@@ -217,7 +202,6 @@ spawn_single() {
         launch_command="$(profile_launch_command "$ai_tool" "$planned_task_arg" "$provider_session_id" "$launch_executable")" || return 1
     fi
 
-    # Check if branch already has a session
     existing_session="$(get_session_for_branch "$branch" 2>/dev/null || true)"
     if [ -n "$existing_session" ] && { [ "$(get_terminal_mode_for_branch "$branch" 2>/dev/null || echo interactive)" = headless ] || tmux_session_exists "$existing_session"; }; then
         echo "Error: Branch '$branch' already has an active session '$existing_session'" >&2
@@ -231,7 +215,6 @@ spawn_single() {
 
 # Continues spawn_single under its receiving-host reservation.
 spawn_admitted() {
-    # Create worktree
     project_worktree_lock="worktree_project_${project_id}"
     acquire_lock "$project_worktree_lock" "spawn worktree creation" "$head_id" || return 1
     if state_v2_find_head_by_branch "$project_id" "$branch" >/dev/null 2>&1; then
@@ -296,7 +279,6 @@ spawn_admitted() {
         return 1
     fi
 
-    # Return session name for caller
     echo "$session"
     return 0
 }
@@ -305,12 +287,8 @@ spawn_admitted() {
 # project lock is released. Consumes spawn_single's command-scoped variables;
 # the caller owns rollback so every failure follows the same retirement order.
 spawn_start_session() {
-    provenance_capture_head "$branch" || {
-        return 1
-    }
-    provenance_capture_instance "$branch" launch "$launch_command" || {
-        return 1
-    }
+    provenance_capture_head "$branch" || return 1
+    provenance_capture_instance "$branch" launch "$launch_command" || return 1
 
     if [ "$terminal_mode" = headless ]; then
         event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local \
@@ -330,13 +308,11 @@ spawn_start_session() {
             ) &
             _headless_pid=$!
             state_v2_write_scalar "$head_dir/instances/$instance_id/pid" "$_headless_pid" || return 1
-        fi
-        if [ "$ai_tool" = none ]; then
+            lifecycle_set_observed "$branch" running hydra exact || return 1
+        else
             # Workspace-only heads have no worker owner; do not infer liveness
             # from the existence of their worktree.
             lifecycle_set_observed "$branch" idle hydra exact || return 1
-        else
-            lifecycle_set_observed "$branch" running hydra exact || return 1
         fi
         run_hook post-spawn "$worktree_path" "$repo_root" "" "$branch"
         return 0
@@ -369,7 +345,7 @@ spawn_start_session() {
         "$instance_id" "$branch" "$worktree_path" "$head_dir" "$ai_tool" "$repo_root"; then
         return 1
     fi
-    release_session_lock "$session" 2>/dev/null || true
+    release_lock "$session" 2>/dev/null || true
     event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local \
         "{\"profile\":\"$(json_escape "$ai_tool")\"}" >/dev/null || {
         echo "Error: Failed to record lifecycle event" >&2
@@ -380,9 +356,7 @@ spawn_start_session() {
     # If template specified, use it as base config (merged with session config)
     if [ -n "$template" ] && [ -z "${HYDRA_DISABLE_YAML:-}" ]; then
         _load_lib template
-        merged_cfg="$(apply_template "$template" "$worktree_path" "$repo_root" "$branch" "$session")" || {
-            return 1
-        }
+        merged_cfg="$(apply_template "$template" "$worktree_path" "$repo_root" "$branch" "$session")" || return 1
         if [ -n "$merged_cfg" ] && [ -f "$merged_cfg" ]; then
             # Extract layout/ai_tool from template if not already specified by CLI
             if [ "$layout" = "default" ]; then
@@ -400,9 +374,7 @@ spawn_start_session() {
             rm -f "$merged_cfg"
         fi
     elif [ -z "${HYDRA_DISABLE_YAML:-}" ] && cfgpath="$(locate_yaml_config "$worktree_path" "$repo_root" 2>/dev/null || true)" && [ -n "$cfgpath" ]; then
-        if ! apply_yaml_config "$cfgpath" "$session" "$worktree_path" "$repo_root"; then
-            return 1
-        fi
+        apply_yaml_config "$cfgpath" "$session" "$worktree_path" "$repo_root" || return 1
     else
         apply_custom_layout_or_default "$layout" "$session" "$worktree_path" "$repo_root"
         # Send optional startup commands
@@ -417,9 +389,7 @@ spawn_start_session() {
         fi
     fi
 
-    lifecycle_set_observed "$branch" running hydra exact || {
-        return 1
-    }
+    lifecycle_set_observed "$branch" running hydra exact || return 1
 
     # Run post-spawn hook (best-effort)
     run_hook post-spawn "$worktree_path" "$repo_root" "$session" "$branch"

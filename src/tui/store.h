@@ -58,14 +58,18 @@ struct store_snapshot {
     bool leftovers;
 };
 
-/* Line counts of append-only records, kept while a file is unchanged. */
-struct store_cache_entry {
-    char *path;
+/* A change stamp of one file. */
+struct store_stamp {
     dev_t device;
     ino_t inode;
     off_t size;
     time_t seconds;
     long nanoseconds;
+};
+/* Line counts of append-only records, kept while a file is unchanged. */
+struct store_cache_entry {
+    char *path;
+    struct store_stamp stamp;
     unsigned lines, matching;
 };
 struct store_cache {
@@ -105,14 +109,7 @@ struct store_runs {
 };
 void store_runs(const struct store_location *where, struct store_runs *runs);
 
-/* A change stamp of one file: false when it cannot be read. */
-struct store_stamp {
-    dev_t device;
-    ino_t inode;
-    off_t size;
-    time_t seconds;
-    long nanoseconds;
-};
+/* False when the file cannot be read. */
 bool store_stamp(const char *path, struct store_stamp *stamp);
 bool store_stamp_equal(const struct store_stamp *a, const struct store_stamp *b);
 bool store_valid_id(const char *value);

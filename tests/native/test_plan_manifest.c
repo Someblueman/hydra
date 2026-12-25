@@ -11,11 +11,11 @@ static json_object *precompile(json_object *v, int status) {
   char *commit[] = {"git", "-c", "user.name=Test", "-c",
                     "user.email=test@example.invalid", "-c", "commit.gpgSign=false",
                     "commit", "--allow-empty", "-qm", "manifest update", NULL};
-  outcome_status(add, 0);
-  outcome_status(commit, 0);
+  nt_status(add, 0);
+  nt_status(commit, 0);
   char *argv[] = {f.precompiler, "manifest", "manifest.json", "plan.json",
                   NULL};
-  outcome_status(argv, status);
+  nt_status(argv, status);
   return status ? NULL : f_read_json("plan.json", 1000000);
 }
 static void payload(json_object *plan, const char *shell) {
@@ -32,7 +32,7 @@ static void payload(json_object *plan, const char *shell) {
     argv[0] = (char *)shell;
     for (size_t j = 1; j < n; j++)
       argv[j] = (char *)json_object_get_string(json_object_array_get_idx(a, j));
-    outcome_status(argv, 0);
+    nt_status(argv, 0);
     if (!strncmp(id, "work-item-", 10)) {
       char name[100], source[F_PATH], dest[F_PATH];
       assert(snprintf(name, sizeof name, "result-%s.json", id + 10) > 0);
@@ -178,7 +178,7 @@ static void invalid_lowering(void) {
     nt_write("manifest.json", raw[i]);
     char *argv[] = {f.precompiler, "manifest", "manifest.json", "existing.json",
                     NULL};
-    outcome_status(argv, 1);
+    nt_status(argv, 1);
     char *text = f_read("existing.json", 100);
     assert(text && !strcmp(text, "preserve prior output"));
     free(text);
@@ -186,7 +186,7 @@ static void invalid_lowering(void) {
   nt_write("different.json", "{\"schema_version\":1,\"items\":[]}");
   char *argv[] = {f.precompiler, "manifest", "different.json", "existing.json",
                   NULL};
-  outcome_status(argv, 1);
+  nt_status(argv, 1);
 }
 static void check_report(json_object *m, json_object *r, int status) {
   char path[F_PATH];

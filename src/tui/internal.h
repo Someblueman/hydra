@@ -1,5 +1,10 @@
 #ifndef HYDRA_TUI_INTERNAL_H
 #define HYDRA_TUI_INTERNAL_H
+/* Every TUI file includes this first, so these reach the system headers. */
+#define _POSIX_C_SOURCE 200809L
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#endif
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -32,10 +37,13 @@
 #include "../hydra_statistics.h"
 
 #include "app.h"
+#include "text.h"
 #include "review.h"
 #include "terminal.h"
 #include "transcript.h"
 extern char **environ;
+#define DANGER KT_STYLE(KT_COLOR_DANGER, KT_COLOR_SURFACE, 0)
+#define FAINT KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0)
 #define HYDRA_TUI_VERSION "5.0.1"
 #define HYDRA_TUI_PROTOCOL 2
 #define NATIVE_PLAN_LIMIT (256U*1024U)
@@ -43,7 +51,6 @@ extern char **environ;
 #define NATIVE_EVIDENCE_LIMIT (1024U*1024U)
 #define NATIVE_TERMINALS 4
 #define NATIVE_TERMINAL_CELLS (512U * 256U)
-#define WORKSPACE_CAPACITY (512U * 256U)
 #define NATIVE_ATTENTION_ITEMS 512U
 #define NATIVE_ATTENTION_SEEN 512U
 struct native_capture {
@@ -86,7 +93,7 @@ enum native_plan_state { PLAN_DRAFT, PLAN_VALIDATING, PLAN_INVALID, PLAN_READY, 
 #define NATIVE_PLAN_NOTICES 24
 struct native_plan {
     char path[4096], policy[4096], directory[4096], compiled[4096];
-    char digest[65], objective[4096], notice[TEXT], proposal_head[TEXT];
+    char digest[65], objective[4096], proposal_head[TEXT];
     unsigned revision, compilation;
     enum native_plan_state state;
     struct native_capture job;
@@ -200,7 +207,6 @@ struct native_workspace {
     /* A run selected only because nothing else was listed: the first head
      * to arrive takes the selection from it. */
     bool run_auto;
-    int theme;
     bool zoom, compact, merged, dragged;
 };
 bool native_workspace_init(struct app *app);
@@ -241,7 +247,6 @@ void work_rule(struct app *app, struct kt_rect r, const char *title, bool focuse
 void work_list_draw(struct app *app, struct kt_rect r, bool focused);
 const char *work_head_glyph(const struct app *app, const struct head *h, struct kt_style *tone);
 const char *work_state_glyph(const struct app *app, const char *state, struct kt_style *tone);
-const char *work_loading_glyph(const struct app *app);
 bool remote_listed(const struct app *app);
 /* The conversation (work_conversation.c). */
 const struct head *work_output_head(struct app *app);
@@ -254,7 +259,6 @@ void work_agent_draw(struct app *app, struct kt_rect r, struct native_terminal *
 void work_page_draw(struct app *app, int page, struct kt_rect r, bool focused);
 size_t work_run(const struct app *app);
 bool work_run_shown(const struct app *app);
-bool work_head_plan(const struct app *app, const struct head *h);
 bool work_head_plan_ready(const struct app *app, const struct head *h);
 bool work_land_worker(const struct app *app, char *out, size_t size);
 const char *work_plan_run(const struct app *app);
@@ -264,13 +268,13 @@ void work_land(struct app *app);
 enum outline_kind { OUTLINE_HEAD, OUTLINE_RUN, OUTLINE_RETIRED, OUTLINE_TASK };
 struct outline_row { enum outline_kind kind; size_t head, run, record; int depth; bool open; };
 #define OUTLINE_ROWS (MAX_HEADS + WF_RUNS + WF_HEADS + MAX_TASKS)
-struct work_counts { size_t heads, run_heads, running, attention, runs, runs_active, remote; };
+struct work_counts { size_t heads, run_heads, running, attention, remote; };
 bool head_headless(const struct head *h);
 /* One workspace across local and remote execution (U11): remote.c composes
  * the model from the local and remote observations and keeps a disconnected
  * host's rows as its last observation; location.c filters by location;
  * remote_text.c words remote rows and hosts. */
-struct remote_counts { size_t heads, tasks, hosts, hosts_down, retained; };
+struct remote_counts { size_t heads, tasks, hosts, hosts_down; };
 bool head_remote(const struct head *h);
 const struct host_observation *host_for_name(const struct app *app, const char *name);
 void model_accept(struct app *app, struct model *next);
@@ -316,7 +320,7 @@ void run_set_expanded(struct app *app, size_t run, bool expand);
 size_t outline_build(struct app *app, struct outline_row *rows, size_t capacity);
 size_t outline_position(const struct app *app, const struct outline_row *rows, size_t count);
 void outline_select(struct app *app, const struct outline_row *row);
-void outline_move(struct app *app, int direction, bool heads_only);
+void outline_move(struct app *app, int direction);
 bool outline_toggle(struct app *app, int direction);
 bool text_matches(const char *text, const char *search);
 /* Run and headless-head presentation (run_text.c). Outputs are caller buffers. */
@@ -344,6 +348,10 @@ void plan_approval_text(const struct app *app, size_t run, char *out, size_t siz
 void fit_text(const struct app *app, const char *text, size_t width, char *out, size_t size);
 void fit_path(const struct app *app, const char *path, size_t width, char *out, size_t size);
 void labelled_at(struct app *app, int label_width, const char *label, const char *text, struct kt_style tone);
+/* The latest runs a head launched: their plan and what comes next. */
+void launched_runs(struct app *app, const struct head *head, size_t limit, const char *heading, int label);
+/* Bytes of text that fit in width columns, preferring to break at a space. */
+size_t wrap_length(const char *text, int width);
 void labelled(struct app *app, const char *label, const char *text, struct kt_style tone);
 void labelled_skip(struct app *app, int label_width, const char *label, const char *text, struct kt_style tone, size_t *skip);
 void paragraph_skip(struct app *app, const char *text, struct kt_style tone, size_t *skip);
@@ -410,12 +418,13 @@ void statistics_sessions_visible(struct app *app);
 void statistics_sessions_move(struct app *app, int direction);
 void statistics_select(struct app *app, size_t item);
 void statistics_metrics_render(struct app *app, struct kt_canvas *c, struct kt_rect r);
-int native_workspace_agent_index(struct native_workspace *w, int pane);
 struct native_terminal *native_workspace_terminal(struct app *app, int pane);
 void native_workspace_sync_terminal(struct app *app);
 void go_back(struct app *app);
 void enter_view(struct app *app, int view);
-size_t tab_order(const struct app *app, int *views);
+/* The four screens in tab order: Work, Inbox, Hosts, Stats. */
+#define TABS 4
+extern const int tab_views[TABS];
 void select_tab(struct app *app, int direction);
 /* Opens a screen as a jump: Esc there comes back to the one it left. */
 void screen_jump(struct app *app, int view);
@@ -430,11 +439,10 @@ void action_capture_reap(struct app *app);
 void remove_heads_action(struct app *app);
 void new_task_action(struct app *app);
 void new_task_attach(struct app *app);
-void remove_key_action(struct app *app);
 void native_workspace_show_terminal(struct app *app, bool focus);
 void native_workspace_split_agents(struct app *app);
 void native_workspace_evidence_text(struct app *app, struct kt_canvas *c, size_t *scroll);
-void native_workspace_graph(struct app *app, struct kt_canvas *c, bool planning);
+void native_workspace_graph(struct app *app, struct kt_canvas *c);
 /* Remote setup (U10): setup_flow.c, setup_hosts.c, setup_render.c and
  * setup_capture.c. The flow shows in the Hosts detail pane, its approvals
  * and its form as modals; every mutation is a `hydra remote ...` child. */
@@ -480,10 +488,16 @@ void native_onboarding_back(struct app *app);
 void native_onboarding_tick(struct app *app);
 void native_onboarding_render(struct app *app);
 void native_onboarding_destroy(struct app *app);
+/* Headless: open the view on recorded envelopes (an export, optionally an
+ * intent/status envelope) at a named screen; no child runs. */
 int native_onboarding_fixture(struct app *app, const char *export_file, const char *intent_file, const char *screen);
+/* Headless: one line per listed row (candidate_id, target, status, typed
+ * state, source, platform) for comparison with the CLI's JSON. */
 void native_onboarding_dump(struct app *app, FILE *out);
 #include "hosts.h"
 struct native_terminal *native_terminal_selected(struct app *app);
+/* The listed head a terminal belongs to, or NULL. */
+const struct head *terminal_head(const struct app *app, const struct native_terminal *t);
 void native_terminal_attention(struct app *app, const struct native_terminal *t, char *out, size_t size);
 struct native_terminal *native_terminal_for_head(struct app *app, const struct head *h);
 /* The client attached to the head, connected or not; NULL when none is. */
@@ -491,7 +505,7 @@ struct native_terminal *native_terminal_any_for_head(struct app *app, const stru
 bool native_terminal_attach_head(struct app *app, const struct head *h);
 bool native_terminal_deliver(struct app *app, struct native_terminal *t, const char *text, bool submit);
 const char *native_agent_name(const struct head *h);
-bool head_terminal_gone(const struct app *app, const struct head *h);
+bool head_terminal_gone(const struct head *h);
 void native_terminal_close(struct native_terminal *t);
 /* Enters (or leaves) the agent's own tmux history for a local attachment
  * without waiting for tmux; where that history is unavailable the client's
@@ -542,7 +556,6 @@ bool native_plan_launch(struct app *app, const char *digest);
 /* The launched revision ended without a run receipt, so it may be launched again. */
 bool native_plan_launch_failed(const struct native_plan *p);
 void native_plan_launch_tick(struct app *app, bool watch);
-struct head *native_plan_head(struct app *app, const char *branch);
 bool native_plan_converse(struct app *app, const struct head *h, const char *text, bool submit, bool focus);
 void native_plan_notify_started(struct app *app);
 void native_plan_notices_tick(struct app *app);
@@ -560,10 +573,8 @@ void native_plan_proposal(struct app *app);
 bool native_plan_proposal_load(struct app *app, const char *branch);
 void native_plan_validate(struct app *app);
 /* Planning actions (plan_actions.c): what screens and keys call. */
-void plan_action_load_proposal(struct app *app);
-void plan_action_import(struct app *app);
-void plan_action_validate(struct app *app);
-void plan_action_request_changes(struct app *app);
+/* Asks what should change; false when it is cancelled or left empty. */
+bool plan_feedback_form(struct app *app, const char *body, char *feedback, size_t size);
 void plan_action_approve(struct app *app);
 void plan_actions_tick(struct app *app);
 void plan_action_review(struct app *app, const char *run);
@@ -587,20 +598,15 @@ void statistics_request(struct app *app);
 void statistics_graph_arrived(struct app *app, bool ok);
 void statistics_move(struct app *app, int direction);
 void statistics_count(uint64_t value, bool known, char *out, size_t size);
-void statistics_tokens(const struct hs_usage *u, char *out, size_t size);
-void statistics_scope_tokens(const struct hs_summary *s, char *out, size_t size);
 int statistics_wrap(struct kt_canvas *c, int x, int y, int width, int rows, struct kt_style tone, const char *text);
-void statistics_step_agent(const struct hs_step *s, bool compact, char *out, size_t size);
 void statistics_run_tokens(const struct hs_model *m, size_t run, char *out, size_t size);
 void statistics_step_detail(struct kt_canvas *c, struct kt_rect r, const struct hs_model *m, const struct hs_step *s);
-bool workflow_id(const char *s);
 size_t workflow_nodes(const struct workflow_model *m, size_t run, size_t *indices);
 bool workflow_edges(const struct workflow_model *m, const size_t *indices, size_t n,
                             struct kt_edge *edges, size_t *count);
 int accept_workflows(struct app *app, FILE *input);
 int load_workflow_fixture(struct app *app, const char *fixture);
-void workflow_move(struct app *app, int direction);
-bool workflow_key(struct app *app, char key);
+void workflow_key(struct app *app, enum key_action action);
 /* Bounded captures of read-only children (capture.c). destroy stops one that
  * is still running and waits for it, for a bounded time; stop only asks, so
  * that several can be stopped together and then destroyed (captures_destroy). */
@@ -637,8 +643,6 @@ struct terminal_loan { struct sigaction stop, interrupt, quit; bool lent, shield
 bool terminal_lend(struct app *app, struct terminal_loan *loan, bool shield);
 void terminal_await_enter(void);
 bool terminal_return(struct app *app, struct terminal_loan *loan);
-void copy_text(char *dst, size_t size, const char *src);
-bool parse_unsigned(const char *value, unsigned *result);
 void group_marked_action(struct app *app);
 void palette_open(struct app *app);
 void fleet_action(struct app *app);
@@ -659,7 +663,7 @@ const char *status_label(const struct head *head);
 struct kt_style status_tone(const struct head *head);
 const char *dot(const struct app *app);
 /* Footer freshness of data observed at observed_at. Returns the tone. */
-struct kt_style snapshot_freshness(const struct app *app, time_t observed_at, bool stale, bool headless, char *out, size_t size);
+struct kt_style snapshot_freshness(time_t observed_at, bool stale, bool headless, char *out, size_t size);
 /* Formatting through a function, not snprintf at each call site: with
  * fortify on, macOS makes every snprintf a macro with a branch of its own,
  * and GCC warns, at some optimisation levels only, about a snprintf whose
@@ -677,10 +681,12 @@ void text_append(char *buffer, size_t size, const char *format, ...) TEXT_FORMAT
 void notice_set(struct app *app, const char *format, ...) NOTICE_FORMAT;
 bool frame_alloc(struct app *app);
 void frame_free(struct app *app);
-bool frame_begin(struct app *app, bool headless);
+bool frame_begin(struct app *app);
+/* Makes rect a mouse target for an item of the view's list. */
+void record_hit(struct app *app, struct kt_rect rect, size_t item);
 void frame_end(struct app *app, unsigned frame, bool headless);
-/* The top bar: the brand, the four screens as numbered tabs and the project summary. blank_row: the row under it is left blank, so the summary may not move there. */
-void chrome_header(struct app *app, struct kt_canvas *c, bool blank_row);
+/* The top bar: the brand, the four screens as numbered tabs and the project summary. */
+void chrome_header(struct app *app, struct kt_canvas *c);
 void pane_rule_styled(struct kt_canvas *c, struct kt_rect r, const char *title, bool focused);
 void chrome_footer(struct app *app, struct kt_canvas *c, const char *status, struct kt_style tone);
 /* The status line alone (its chip and text), and what it says on a screen without its own. */
@@ -705,6 +711,11 @@ size_t marked_index(const struct app *app, const char *branch);
 void toggle_mark(struct app *app);
 void select_all_visible(struct app *app);
 const struct head *head_for_branch(const struct app *app, const char *branch);
+/* A listed run by its id, or SIZE_MAX. */
+size_t run_index(const struct app *app, const char *run);
+/* The latest run, of one head (SIZE_MAX: of any) and only a running one when
+ * active; SIZE_MAX when there is none. */
+size_t latest_run_where(const struct app *app, size_t owner, bool active);
 void record_snapshot(struct app *app, bool valid);
 int accept_model_data(struct app *app, FILE *input);
 void refresh_current_session(struct app *app);
@@ -714,6 +725,4 @@ bool preview_loading(const struct app *app);
 bool preview_unread(struct app *app);
 bool head_stale(const struct app *app, const struct head *h);
 size_t split_fields(char *line, char **fields, size_t capacity);
-int load_model_stream(FILE *input, struct model *model, char *error, size_t error_size);
-int load_fixture(const char *path, struct model *model, char *error, size_t error_size);
 #endif

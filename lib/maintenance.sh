@@ -106,13 +106,6 @@ state_writable_entries() {
     return 0
 }
 
-# Remove group and other write permission from your own regular files and
-# directories under Hydra state roots (see hydra_private_tree).
-# Usage: state_repair_permissions <root>...
-state_repair_permissions() {
-    hydra_private_tree "$@"
-}
-
 # Count lock directories with dead same-host owner evidence.
 # Usage: count_stale_locks
 # Returns: Count on stdout
@@ -176,7 +169,6 @@ clean_dead_heads() {
         return 0
     fi
 
-    _dead_branches=""
     while IFS=' ' read -r _branch _session _ai _group _timestamp _deps _pr; do
         _mode="$(get_terminal_mode_for_branch "$_branch" 2>/dev/null || echo interactive)"
         if [ "$_mode" = headless ] || { [ -n "$_session" ] && tmux_session_exists "$_session"; }; then
@@ -184,22 +176,13 @@ clean_dead_heads() {
         elif state_update_field "$_branch" desired-state stopped; then
             _clean_dead_head_ended "$_branch"
             _dead_cleaned=$((_dead_cleaned + 1))
-            if [ -n "$_branch" ]; then
-                _dead_branches="${_dead_branches}${_branch}
-"
+            if command -v cleanup_messages_for_branch >/dev/null 2>&1; then
+                cleanup_messages_for_branch "$_branch" || true
             fi
         fi
     done <<EOF
 $(state_list_heads)
 EOF
 
-    if [ -n "$_dead_branches" ] && command -v cleanup_messages_for_branch >/dev/null 2>&1; then
-        while IFS= read -r _dead_b; do
-            [ -n "$_dead_b" ] || continue
-            cleanup_messages_for_branch "$_dead_b"
-        done <<EOF
-$_dead_branches
-EOF
-    fi
     printf '%s' "$_dead_cleaned"
 }

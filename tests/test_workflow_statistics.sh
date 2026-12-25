@@ -5,9 +5,6 @@
 # records the fleet protocol wrote. Unmeasured values stay "-"/null with a
 # reason; local steps form their own cohort and are never measured as zero.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -22,18 +19,14 @@ export HYDRA_NO_SWITCH=1
 export HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=workflow_statistics}"
 export HYDRA_CORE="${HYDRA_CORE:?HYDRA_CORE is required: run via make test or make test-one T=workflow_statistics}"
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 tab="$(printf '\t')"
 
 echo "Testing remote workflow cohorts in statistics..."
 
 mkdir -p "$repo/.hydra/workflows"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 printf '%s\n' \
     'version: 1' \
@@ -161,6 +154,4 @@ assert_success $? "an unregistered repository's statistics report the project id
 
 "$HYDRA_BIN" kill --all --force >/dev/null 2>&1 || true
 
-echo ""
-echo "Tests run: $test_count, Passed: $pass_count, Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

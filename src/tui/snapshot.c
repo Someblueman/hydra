@@ -93,10 +93,7 @@ static void locate_home(struct store_location *where) {
 }
 
 static long remaining_ms(const struct native_snapshot *s) {
-    struct timespec now;
-    long elapsed;
-    (void)clock_gettime(CLOCK_MONOTONIC, &now);
-    elapsed = (long)(now.tv_sec - s->started.tv_sec) * 1000L + (long)(now.tv_nsec - s->started.tv_nsec) / 1000000L;
+    long elapsed = elapsed_ms(&s->started);
     return elapsed < s->budget_ms ? s->budget_ms - elapsed : 1L;
 }
 

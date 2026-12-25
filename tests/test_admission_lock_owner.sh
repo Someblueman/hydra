@@ -8,9 +8,7 @@ ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tests/helpers.sh"
 TEST_DIR="$(test_mktemp_dir)"
 trap 'test_stop_processes_naming "$TEST_DIR"; rm -rf "$TEST_DIR"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HYDRA_HOME="$TEST_DIR/home"
 CLI="$ROOT/bin/hydra"
 admit() { "$CLI" admission "$@"; }
@@ -109,38 +107,11 @@ admit status > "$TEST_DIR/after-release" 2>&1 || fail 'admission works after the
 
 # --- several waiters, one dead holder --------------------------------------
 # Each caller must be serialized behind the one that broke the lock: every
-# accepted request gets its own sequence number and one slot is granted. A
-# caller that exhausts the short lock wait under load resubmits.
-race_request() {
-    _race_try=0
-    while :; do
-        admit request "race_$1" "project_$1" 60 - > "$TEST_DIR/race_$1" 2>&1 || :
-        grep -q '"code":"state_unavailable"' "$TEST_DIR/race_$1" || return 0
-        _race_try=$((_race_try + 1))
-        [ "$_race_try" -lt 20 ] || return 0
-        sleep 0.1
-    done
-}
+# accepted request gets its own sequence number and one slot is granted.
+# shellcheck source=/dev/null
+. "$ROOT/tests/admission_race.sh"
 plant_lock 99999999 "$this_host"
-i=0
-while [ "$i" -lt 8 ]; do
-    race_request "$i" &
-    i=$((i + 1))
-done
-wait
-reserved=0 queued=0
-i=0
-while [ "$i" -lt 8 ]; do
-    if grep -q '"state":"reserved"' "$TEST_DIR/race_$i"; then reserved=$((reserved + 1));
-    elif grep -q '"state":"queued"' "$TEST_DIR/race_$i"; then queued=$((queued + 1));
-    else cat "$TEST_DIR/race_$i" >&2; fail "caller $i was neither granted nor queued"; fi
-    i=$((i + 1))
-done
-if [ "$reserved" -ne 1 ] || [ "$queued" -ne 7 ]; then
-    fail "one slot is granted behind a dead holder (reserved=$reserved queued=$queued)"
-fi
-[ "$(sed -n 's/.*"sequence":\([0-9]*\).*/\1/p' "$TEST_DIR"/race_* | sort -u | wc -l | tr -d ' ')" -eq 8 ] ||
-    fail 'every request behind a dead holder has its own sequence number'
+admission_race 8
 [ ! -e "$lock" ] || fail 'the contended lock is released'
 [ -z "$(beside_lock)" ] || fail "contended recovery leaves nothing beside the lock: $(beside_lock)"
 printf 'Passed admission lock owner record, dead-holder takeover, live, foreign and unrecorded locks, and contended recovery\n'

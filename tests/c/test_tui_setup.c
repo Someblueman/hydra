@@ -1,22 +1,12 @@
 /* Remote setup in the native control centre (U10): the bounded JSON reader,
  * recorded `hydra remote setup --json` envelopes, the state-to-screen model,
- * next-command validation, and the rendered screens at 80x24 and 140x40.
- * Screen captures are written to the evidence directory given as argv[2]. */
+ * next-command validation, and the rendered screens at 80x24 and 140x40. */
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
-#include "../../src/tui/internal.h"
-#include "../../src/tui/setup_flow.h"
+#include "test_tui_screen.inc"
 #include "../../src/tui/setup_json.h"
-
-static int failures;
-static const char *fixtures, *evidence;
-
-static void check(bool ok, const char *name) {
-    printf("[%s] %s\n", ok ? "PASS" : "FAIL", name);
-    if (!ok) failures++;
-}
 
 /* ---- JSON reader ---- */
 
@@ -55,21 +45,6 @@ static void json_cases(void) {
 }
 
 /* ---- Envelopes ---- */
-
-static bool load(const char *name, struct setup_envelope *e, int exit_status) {
-    char path[4096], *text = malloc(1024 * 1024);
-    FILE *f;
-    size_t n;
-    bool ok;
-    snprintf(path, sizeof(path), "%s/%s", fixtures, name);
-    f = fopen(path, "rb");
-    if (!f || !text) { if (f) fclose(f); free(text); return false; }
-    n = fread(text, 1, 1024 * 1024 - 1, f);
-    fclose(f);
-    ok = !setup_envelope_parse(e, text, n, exit_status);
-    free(text);
-    return ok;
-}
 
 struct expectation {
     const char *file, *code;
@@ -115,29 +90,29 @@ static void envelope_cases(struct setup_envelope *e) {
     char name[160];
     for (i = 0; i < sizeof(expectations) / sizeof(expectations[0]); i++) {
         snprintf(name, sizeof(name), "%s: code, screen, next step and command", expectations[i].file);
-        check(load(expectations[i].file, e, expectations[i].exit_status) && expected(&expectations[i], e), name);
+        check(load_envelope(expectations[i].file, e, expectations[i].exit_status) && expected(&expectations[i], e), name);
     }
-    check(load("host-key-approval.json", e, 3) && !strcmp(e->fingerprint, "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8") &&
+    check(load_envelope("host-key-approval.json", e, 3) && !strcmp(e->fingerprint, "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8") &&
           e->argc == 7 && !strcmp(e->argv[5], e->fingerprint) && !strcmp(e->argv[6], "--json"), "host key plan exposes the fingerprint it binds");
-    check(load("preflight-blocked.json", e, 1) && e->requirement_count == 11 && e->requirements[1].blocking &&
+    check(load_envelope("preflight-blocked.json", e, 1) && e->requirement_count == 11 && e->requirements[1].blocking &&
           !strcmp(e->requirements[1].status, "missing") && strstr(e->requirements[1].detail, "sudo apt-get install git") &&
           !strcmp(e->requirements[1].command, "sudo apt-get install git") && !e->requirements[0].command[0] &&
           !e->requirements[7].blocking && !strcmp(e->requirements[7].status, "warning"),
           "recorded preflight rows keep status, blocking and the suggestion field");
-    check(load("preflight-tmux.json", e, 0) && setup_heads_requirement(e) &&
+    check(load_envelope("preflight-tmux.json", e, 0) && setup_heads_requirement(e) &&
           !strcmp(setup_heads_requirement(e)->command, "sudo apt-get install tmux") &&
-          load("preflight-ok.json", e, 0) && !setup_heads_requirement(e),
+          load_envelope("preflight-ok.json", e, 0) && !setup_heads_requirement(e),
           "only a tmux requirement that is not ok means heads cannot run on the host");
-    check(load("agents.json", e, 0) && e->agent_count == 9 && !strcmp(e->agents[2].name, "cursor-agent") &&
+    check(load_envelope("agents.json", e, 0) && e->agent_count == 9 && !strcmp(e->agents[2].name, "cursor-agent") &&
           !strcmp(e->agents[1].path, "/usr/local/bin/codex") && !strcmp(e->agents[2].path, "/home/deploy/.local/bin/cursor-agent") &&
           !strcmp(e->agents[2].status, "recorded") && !strcmp(e->agents[1].version, "codex-cli 0.46.0"),
           "agent inventory rows keep executable, status, location and version");
-    check(load("agents.json", e, 0) && e->choice_count == 6 && !strcmp(e->choices[0].agent, "claude") && e->choices[0].install &&
+    check(load_envelope("agents.json", e, 0) && e->choice_count == 6 && !strcmp(e->choices[0].agent, "claude") && e->choices[0].install &&
           !strcmp(e->choices[1].agent, "codex") && !e->choices[1].install, "installer choices say whether to install or sign in");
-    check(load("status-sign-failed.json", e, 0) && e->step_count == 8 && !strcmp(e->steps[5].id, "sign_in:claude") &&
+    check(load_envelope("status-sign-failed.json", e, 0) && e->step_count == 8 && !strcmp(e->steps[5].id, "sign_in:claude") &&
           !strcmp(e->steps[5].error_code, "sign_in_failed") && strstr(e->steps[5].error_message, "nonzero status") &&
           !e->steps[4].error_code[0], "a failed terminal step keeps the error the CLI recorded");
-    check(load("host-key-changed.json", e, 1) && !strcmp(e->presented, "SHA256:Q2hhbmdlZEtleUZvclRlc3RpbmdPbmx5MDEyMzQ1Njc4OQ") &&
+    check(load_envelope("host-key-changed.json", e, 1) && !strcmp(e->presented, "SHA256:Q2hhbmdlZEtleUZvclRlc3RpbmdPbmx5MDEyMzQ1Njc4OQ") &&
           !strcmp(e->key_file, "/Users/you/.ssh/known_hosts"), "a changed key reports the presented key and its file");
     check(setup_envelope_parse(e, "{\"ok\":true}", 11, 0) < 0 && !e->parsed, "an envelope without schema_version 1 is not trusted");
 }
@@ -145,17 +120,17 @@ static void envelope_cases(struct setup_envelope *e) {
 /* `remote setup list` rows as the Hosts tab summarises them. */
 static void list_cases(struct setup_envelope *e) {
     char summary[160] = "";
-    bool listed = load("list-progress.json", e, 0) && e->listed_count == 1 && !strcmp(e->listed[0].name, "ovh") &&
+    bool listed = load_envelope("list-progress.json", e, 0) && e->listed_count == 1 && !strcmp(e->listed[0].name, "ovh") &&
         !strcmp(e->listed[0].status, "outcome_unknown") && !e->listed[0].complete;
     if (listed) setup_listed_summary(&e->listed[0], summary, sizeof(summary));
     check(listed && !strcmp(summary, "Install Hydra: outcome unknown"), "setup list rows summarise the next step");
-    listed = load("list-done.json", e, 0) && e->listed_count == 1 && e->listed[0].complete;
+    listed = load_envelope("list-done.json", e, 0) && e->listed_count == 1 && e->listed[0].complete;
     if (listed) setup_listed_summary(&e->listed[0], summary, sizeof(summary));
     check(listed && !strcmp(summary, "set up"), "a finished setup lists as set up");
-    check(load("list-empty.json", e, 0) && e->ok && !e->listed_count, "no setups lists nothing");
-    check(load("list-early.json", e, 0) && e->listed_count == 1 && !e->listed[0].remote_changed && !e->listed[0].ssh_config[0] &&
+    check(load_envelope("list-empty.json", e, 0) && e->ok && !e->listed_count, "no setups lists nothing");
+    check(load_envelope("list-early.json", e, 0) && e->listed_count == 1 && !e->listed[0].remote_changed && !e->listed[0].ssh_config[0] &&
           !strcmp(e->listed[0].destination, "deploy@ovh.example.net"), "a setup that changed nothing on the remote can be edited");
-    check(load("list-progress.json", e, 0) && e->listed[0].remote_changed && !strcmp(e->listed[0].ssh_config, "/Users/you/.ssh/config"),
+    check(load_envelope("list-progress.json", e, 0) && e->listed[0].remote_changed && !strcmp(e->listed[0].ssh_config, "/Users/you/.ssh/config"),
           "list rows carry the SSH config and whether the remote changed");
 }
 
@@ -168,17 +143,17 @@ static void argv_cases(struct setup_envelope *e) {
     };
     size_t i;
     for (i = 0; i < sizeof(tampered) / sizeof(tampered[0]); i++) {
-        bool ok = load("provision-approval.json", e, 3) && setup_argv_valid(e, "ovh");
+        bool ok = load_envelope("provision-approval.json", e, 3) && setup_argv_valid(e, "ovh");
         copy_text(e->argv[tampered[i].index], SETUP_ARG_TEXT, tampered[i].value);
         check(ok && !setup_argv_valid(e, "ovh"), tampered[i].name);
     }
-    check(load("host-key-approval.json", e, 3) && (copy_text(e->fingerprint, sizeof(e->fingerprint), "SHA256:other"), !setup_argv_valid(e, "ovh")),
+    check(load_envelope("host-key-approval.json", e, 3) && (copy_text(e->fingerprint, sizeof(e->fingerprint), "SHA256:other"), !setup_argv_valid(e, "ovh")),
           "only the fingerprint shown to the user");
-    check(load("remove-approval.json", e, 3) && setup_argv_valid(e, "ovh") && !setup_argv_valid(e, "other"),
+    check(load_envelope("remove-approval.json", e, 3) && setup_argv_valid(e, "ovh") && !setup_argv_valid(e, "other"),
           "the removal command runs only for its own host");
-    check(load("remove-approval.json", e, 3) && (copy_text(e->plan_kind, sizeof(e->plan_kind), "provision"), !setup_argv_valid(e, "ovh")),
+    check(load_envelope("remove-approval.json", e, 3) && (copy_text(e->plan_kind, sizeof(e->plan_kind), "provision"), !setup_argv_valid(e, "ovh")),
           "setup remove runs only for a shown removal plan");
-    check(load("provision-approval.json", e, 3) && (copy_text(e->argv[2], SETUP_ARG_TEXT, "setup"), copy_text(e->argv[3], SETUP_ARG_TEXT, "remove"),
+    check(load_envelope("provision-approval.json", e, 3) && (copy_text(e->argv[2], SETUP_ARG_TEXT, "setup"), copy_text(e->argv[3], SETUP_ARG_TEXT, "remove"),
           !setup_argv_valid(e, "ovh")), "a step's approval never becomes a removal");
     check(setup_step_needs_terminal("install_agent:claude") && setup_step_needs_terminal("sign_in:codex") &&
           !setup_step_needs_terminal("provision"), "installers and sign-in hand over the terminal");
@@ -214,34 +189,6 @@ static void language_cases(void) {
 }
 
 /* ---- Rendered screens ---- */
-
-static bool render_capture(struct app *app, char *out, size_t size) {
-    FILE *capture = tmpfile();
-    int saved = dup(STDOUT_FILENO);
-    size_t n;
-    if (!capture || saved < 0) {
-        if (capture) fclose(capture);
-        if (saved >= 0) close(saved);
-        return false;
-    }
-    fflush(stdout);
-    dup2(fileno(capture), STDOUT_FILENO);
-    render(app, 1, true);
-    fflush(stdout);
-    dup2(saved, STDOUT_FILENO); close(saved);
-    if (fseek(capture, 0, SEEK_SET)) { fclose(capture); return false; }
-    n = fread(out, 1, size - 1, capture);
-    out[n] = '\0';
-    fclose(capture);
-    return n > 0;
-}
-
-static void keep(const char *name, int cols, int rows, const char *text) {
-    char path[4096];
-    FILE *f;
-    snprintf(path, sizeof(path), "%s/%s-%dx%d.txt", evidence, name, cols, rows);
-    if ((f = fopen(path, "w"))) { fputs(text, f); fclose(f); }
-}
 
 struct screen_case { const char *file, *label; int exit_status; const char *must[4]; const char *never[3]; };
 
@@ -304,7 +251,7 @@ static void screen_case(struct app *app, const struct screen_case *c, int cols, 
     char name[160], first[65536];
     struct native_setup *s = app->setup;
     app->cols = cols; app->rows = rows;
-    check(load(c->file, s->current, c->exit_status), c->file);
+    check(load_envelope(c->file, s->current, c->exit_status), c->file);
     copy_text(s->name, sizeof(s->name), "ovh");
     s->open = true; s->notice[0] = '\0'; s->paused = false; s->selected = 0;
     s->screen = setup_screen_for(s->current);
@@ -317,7 +264,6 @@ static void screen_case(struct app *app, const struct screen_case *c, int cols, 
     }
     render_all(app, all, sizeof(all));
     (void)render_capture(app, first, sizeof(first));
-    keep(c->label, cols, rows, first);
     snprintf(name, sizeof(name), "%s screen at %dx%d shows what it must and nothing it must not", c->label, cols, rows);
     /* Drawn inside Hosts: the view is Hosts and the top bar shows its tab;
      * the steps and their screen are in the detail, approvals in a modal. */
@@ -336,7 +282,6 @@ static void hub_case(struct app *app, int cols, int rows) {
     copy_text(s->records[0].name, sizeof(s->records[0].name), "ovh");
     copy_text(s->records[0].summary, sizeof(s->records[0].summary), "Install Hydra: needs your approval");
     check(render_capture(app, frame, sizeof(frame)), "hosts tab renders");
-    keep("hosts-local", cols, rows, frame);
     snprintf(name, sizeof(name), "local Hosts lists This machine, the unfinished setup and Add a host at %dx%d", cols, rows);
     check(strstr(frame, "\xe2\x96\x8c\xe2\x97\x86 This machine") && strstr(frame, "Setting up 1") && strstr(frame, "Install Hydra: needs") &&
           strstr(frame, "+ Add a host") && strstr(frame, "A add host"), name);
@@ -349,7 +294,7 @@ static void trust_fit_case(struct app *app, int cols, int rows) {
     char frame[65536], name[128];
     struct native_setup *s = app->setup;
     app->cols = cols; app->rows = rows;
-    check(load("host-key-approval.json", s->current, 3), "host-key fixture loads");
+    check(load_envelope("host-key-approval.json", s->current, 3), "host-key fixture loads");
     s->open = true; s->notice[0] = '\0'; s->scroll = 0; s->typed[0] = '\0';
     s->screen = SETUP_SCREEN_TRUST_KEY; s->modal.screen = SETUP_SCREEN_NONE;
     check(render_capture(app, frame, sizeof(frame)), "host-key screen renders");
@@ -369,12 +314,11 @@ static void paused_case(struct app *app, int cols, int rows) {
     const char *tmux, *umask;
     struct native_setup *s = app->setup;
     app->cols = cols; app->rows = rows;
-    check(load("preflight-tmux.json", s->current, 0), "tmux preflight fixture loads");
+    check(load_envelope("preflight-tmux.json", s->current, 0), "tmux preflight fixture loads");
     s->open = true; s->notice[0] = '\0'; s->scroll = 0;
     s->screen = SETUP_SCREEN_PREFLIGHT; s->paused = true;
     hosts_focus_detail(app, true);
     check(render_capture(app, frame, sizeof(frame)), "paused requirements render");
-    keep("preflight-paused", cols, rows, frame);
     tmux = strstr(frame, "warning  tmux"); umask = strstr(frame, "warning  umask");
     snprintf(name, sizeof(name), "paused requirements at %dx%d explain the pause and list tmux first", cols, rows);
     check(contains_all(frame, must, 5) && !strstr(frame, "BLOCKS") && tmux && umask && tmux < umask &&
@@ -410,7 +354,6 @@ static void machine_names_case(struct app *app, int cols, int rows) {
     /* Tall enough that the agents keep a row each (shorter panes list them by name). */
     app->cols = cols; app->rows = rows < 40 ? 40 : rows;
     check(render_capture(app, frame, sizeof(frame)), "This machine with long agent names renders");
-    keep("hosts-machine-names", cols, rows, frame);
     claude = column_on_row(frame, " claude ", "\xe2\x97\x8f");
     demo = column_on_row(frame, "demo-agent", "\xe2\x97\x8f");
     cut = column_on_row(frame, "a-very-long", "\xe2\x97\x8b");
@@ -435,7 +378,6 @@ static void machine_case(struct app *app, int cols, int rows) {
     for (i = 0; i < 8; i++) { copy_text(m->agents[i].name, sizeof(m->agents[i].name), names[i]); m->agents[i].available = !i; }
     m->agent_count = 8;
     check(render_capture(app, frame, sizeof(frame)), "This machine renders");
-    keep("hosts-machine", cols, rows, frame);
     snprintf(name, sizeof(name), "This machine at %dx%d names every agent and keeps the whole explanation in view", cols, rows);
     check(strstr(frame, "claude") && strstr(frame, "gemini") && strstr(frame, "codex") && strstr(frame, "not found on PATH") &&
           strstr(frame, "when a task") && strstr(frame, "Nothing changes on") && strstr(frame, "approve it.") &&
@@ -470,7 +412,7 @@ static void key_cases(struct app *app) {
     struct native_setup *s = app->setup;
     app->cols = 100; app->rows = 30; s->open = true;
     hosts_focus_detail(app, true);
-    load("provision-approval.json", s->current, 3); s->screen = SETUP_SCREEN_PLAN; s->modal.screen = SETUP_SCREEN_NONE;
+    load_envelope("provision-approval.json", s->current, 3); s->screen = SETUP_SCREEN_PLAN; s->modal.screen = SETUP_SCREEN_NONE;
     setup_keys(app, "\r");
     check(s->screen == SETUP_SCREEN_PLAN && !s->job.active && strstr(s->notice, "Press y"), "Enter does not approve a plan");
     setup_keys(app, "\t\r ");
@@ -484,15 +426,15 @@ static void key_cases(struct app *app) {
               "the declined notice fits its row at 120x32");
         app->cols = 100; app->rows = 30;
     }
-    load("host-key-approval.json", s->current, 3); s->screen = SETUP_SCREEN_TRUST_KEY; s->typed[0] = '\0'; s->modal.screen = SETUP_SCREEN_NONE;
+    load_envelope("host-key-approval.json", s->current, 3); s->screen = SETUP_SCREEN_TRUST_KEY; s->typed[0] = '\0'; s->modal.screen = SETUP_SCREEN_NONE;
     setup_keys(app, "y\r");
     check(s->screen == SETUP_SCREEN_TRUST_KEY && !s->job.active && strstr(s->notice, "Type yes"), "a partial yes does not trust the key");
     setup_keys(app, "\033");
     check(s->screen == SETUP_SCREEN_STEPS && !s->job.active, "Esc declines the host key");
-    load("agents.json", s->current, 0); s->screen = SETUP_SCREEN_AGENTS; s->selected = 0;
+    load_envelope("agents.json", s->current, 0); s->screen = SETUP_SCREEN_AGENTS; s->selected = 0;
     setup_keys(app, "j"); setup_keys(app, "j");
     check(s->screen == SETUP_SCREEN_AGENTS && s->selected == 2 && !s->job.active, "arrows choose an agent without running anything");
-    load("host-key-changed.json", s->current, 1); s->screen = SETUP_SCREEN_KEY_CHANGED;
+    load_envelope("host-key-changed.json", s->current, 1); s->screen = SETUP_SCREEN_KEY_CHANGED;
     setup_keys(app, "yes");
     check(s->screen == SETUP_SCREEN_KEY_CHANGED && !s->job.active, "no key accepts a changed host key");
 }
@@ -510,7 +452,7 @@ static void trust_cases(struct app *app) {
     bool none = true;
     app->cols = 80; app->rows = 24; s->open = true;
     for (i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
-        load("host-key-approval.json", s->current, 3); s->screen = SETUP_SCREEN_TRUST_KEY; s->typed[0] = '\0';
+        load_envelope("host-key-approval.json", s->current, 3); s->screen = SETUP_SCREEN_TRUST_KEY; s->typed[0] = '\0';
         s->modal.screen = SETUP_SCREEN_NONE; s->notice[0] = '\0';
         setup_keys(app, refused[i]);
         none = none && s->screen == SETUP_SCREEN_TRUST_KEY && !s->job.active && strstr(s->notice, "Type yes (the whole word)") &&
@@ -520,17 +462,13 @@ static void trust_cases(struct app *app) {
     /* The approved command is the CLI's own; here it names a program that
      * does not exist, so nothing runs past the attempt. */
     app->hydra = "/nonexistent/hydra";
-    load("host-key-approval.json", s->current, 3); s->screen = SETUP_SCREEN_TRUST_KEY; s->typed[0] = '\0'; s->modal.screen = SETUP_SCREEN_NONE;
+    load_envelope("host-key-approval.json", s->current, 3); s->screen = SETUP_SCREEN_TRUST_KEY; s->typed[0] = '\0'; s->modal.screen = SETUP_SCREEN_NONE;
     setup_keys(app, "yes\r");
     check(s->job.active && s->job_kind == SETUP_JOB_APPROVED && !strcmp(s->job_step, "host_key"), "yes and Enter run the trust step the plan names");
     for (waited = 0; waited < 250 && s->job.active; waited++) { native_setup_tick(app); nanosleep(&pause, NULL); }
     check(!s->job.active, "the trust step's child is reaped");
     app->hydra = hydra;
     s->screen = SETUP_SCREEN_STEPS; s->notice[0] = '\0';
-}
-
-static void type_text(struct app *app, const char *text) {
-    setup_keys(app, text);
 }
 
 /* A form name that already has an unfinished setup asks what to do; e edits
@@ -549,27 +487,25 @@ static void edit_cases(struct app *app) {
     check(hosts_setup_selected(app, &record) && record == 0, "the Hosts row of an unfinished setup offers edit and remove");
     hosts_focus_detail(app, false);
     native_setup_open_form(app);
-    type_text(app, "deploy@ovh.example.net\r");
+    setup_keys(app, "deploy@ovh.example.net\r");
     check(s->screen == SETUP_SCREEN_FORM && s->focus == SETUP_FIELD_NAME && !s->job.active,
           "Enter in the destination moves to the name and runs nothing");
-    type_text(app, "ovh\r");
+    setup_keys(app, "ovh\r");
     check(s->screen == SETUP_SCREEN_FORM && s->focus == SETUP_FIELD_CONFIG && !s->job.active,
           "Enter in the name moves to the SSH config file and runs nothing");
-    type_text(app, "\r");
+    setup_keys(app, "\r");
     check(s->screen == SETUP_SCREEN_DUPLICATE && !s->job.active && !strcmp(s->duplicate, "ovh"), "a duplicate name is caught before anything runs");
     check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "ovh already has an unfinished setup") &&
           strstr(frame, "/Users/you/.ssh/private") && strstr(frame, "Enter continues that setup"), "the duplicate screen offers continue, edit and remove");
-    keep("duplicate", 100, 30, frame);
     setup_keys(app, "\033");
     check(s->screen == SETUP_SCREEN_FORM && s->focus == SETUP_FIELD_NAME, "Esc returns to the form at the name");
-    type_text(app, "\r\r");
+    setup_keys(app, "\r\r");
     setup_keys(app, "e");
     check(s->screen == SETUP_SCREEN_FORM && !strcmp(s->editing, "ovh") && !strcmp(s->fields[SETUP_FIELD_CONFIG].text, "/Users/you/.ssh/private") &&
           !strcmp(s->fields[SETUP_FIELD_DESTINATION].text, "deploy@ovh.example.net") && !s->job.active, "e opens the setup prefilled");
     check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "Edit the setup of ovh") && strstr(frame, "removes the old setup") &&
           strstr(frame, "/Users/you/.ssh/private"),
           "the edit form says the old record is replaced");
-    keep("edit-form", 100, 30, frame);
     r->remote_changed = true; app->notice[0] = '\0';
     native_setup_edit(app, 0);
     check(strstr(app->notice, "cannot be edited") && strstr(app->notice, "x removes"), "a setup that changed the remote is not edited");
@@ -587,11 +523,11 @@ static void default_name_cases(struct app *app) {
     app->cols = 100; app->rows = 30; s->record_count = 0; s->open = false;
     hosts_focus_detail(app, false);
     native_setup_open_form(app);
-    type_text(app, "deploy@build-7.example.net\r\r");
+    setup_keys(app, "deploy@build-7.example.net\r\r");
     check(s->screen == SETUP_SCREEN_FORM && render_capture(app, frame, sizeof(frame)) && strstr(frame, "empty: build-7.example.net"),
           "the name field's hint names the default the destination gives");
     app->hydra = "/nonexistent/hydra";
-    type_text(app, "\r");
+    setup_keys(app, "\r");
     check(s->job.active && s->job_kind == SETUP_JOB_GUIDED && !strcmp(s->name, "build-7.example.net") &&
           !strcmp(s->fields[SETUP_FIELD_NAME].text, "build-7.example.net"),
           "an empty name starts setup under the destination's host name");
@@ -613,7 +549,7 @@ static void fixable_cases(struct app *app) {
     copy_text(r->name, sizeof(r->name), "ovh"); copy_text(r->destination, sizeof(r->destination), "deploy@ovh.example.net");
     copy_text(r->config, sizeof(r->config), "/Users/you/.ssh/work"); copy_text(r->summary, sizeof(r->summary), "next: Trust the host key");
     s->record_count = 1;
-    check(load("offline.json", s->current, 1), "offline fixture loads");
+    check(load_envelope("offline.json", s->current, 1), "offline fixture loads");
     copy_text(s->name, sizeof(s->name), "ovh");
     s->open = true; s->screen = setup_screen_for(s->current); s->notice[0] = '\0'; s->scroll = 0;
     hosts_focus_detail(app, true);
@@ -621,14 +557,13 @@ static void fixable_cases(struct app *app) {
           strstr(frame, "ssh -F /Users/you/.ssh/work deploy@ovh.example.net") && strstr(frame, "e changes the destination") &&
           strstr(frame, "e edit") && !strstr(frame, "hydra remote setup remove NAME"),
           "an unreachable host shows the ssh command to try and offers e to change the destination");
-    keep("offline-fixable", 120, 32, frame);
     setup_keys(app, "e");
     check(s->screen == SETUP_SCREEN_FORM && !strcmp(s->editing, "ovh") &&
           !strcmp(s->fields[SETUP_FIELD_DESTINATION].text, "deploy@ovh.example.net") && !s->job.active,
           "e on the unreachable host opens its form with the destination and SSH config");
     native_setup_close(app);
     r->remote_changed = true;
-    load("offline.json", s->current, 1);
+    load_envelope("offline.json", s->current, 1);
     s->open = true; s->screen = SETUP_SCREEN_ERROR; s->editing[0] = '\0';
     hosts_focus_detail(app, true);
     check(render_capture(app, frame, sizeof(frame)) && !strstr(frame, "e edit") && strstr(frame, "Suggested:"),
@@ -650,9 +585,9 @@ static void agents_cases(struct app *app) {
     static const char *const local[] = {"codex"}, *const unrelated[] = {"aider"};
     struct native_setup *s = app->setup;
     char frame[65536];
-    check(load("agents.json", s->current, 0) && setup_agent_usable(s->current) && setup_recommended_row(s->current, local, 1) == 0,
+    check(load_envelope("agents.json", s->current, 0) && setup_agent_usable(s->current) && setup_recommended_row(s->current, local, 1) == 0,
           "with a usable agent nothing is recommended and Continue setup stays first");
-    check(load("agents-none.json", s->current, 0) && !setup_agent_usable(s->current) && setup_recommended_row(s->current, local, 1) == 2 &&
+    check(load_envelope("agents-none.json", s->current, 0) && !setup_agent_usable(s->current) && setup_recommended_row(s->current, local, 1) == 2 &&
           setup_recommended_row(s->current, unrelated, 1) == 1 && setup_recommended_row(s->current, NULL, 0) == 1,
           "with no usable agent the recommended one is this machine's agent, else the first offered");
     app->cols = 120; app->rows = 32; app->view = 6;
@@ -665,7 +600,6 @@ static void agents_cases(struct app *app) {
           occurrences(frame, "installer's plan") == 1 && !strstr(frame, "you review the installer first"),
           "the agents screen starts on the recommended agent and says once that installers are reviewed");
     check(!strcmp(native_setup_label(app, KEY_SETUP_CONTINUE), "run"), "Enter on the recommended agent runs its row, never an approval");
-    keep("agents-none", 120, 32, frame);
     s->recommended = s->selected = 0;
     native_setup_close(app);
     s->open = false;
@@ -685,7 +619,6 @@ static void remote_details_case(struct app *app, const struct host_observation *
     copy_text(epoch, sizeof(epoch), host->last_confirmed);
     check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "Confirmed") && (strstr(frame, "30s ago") || strstr(frame, "31s ago")) &&
           !strstr(frame, epoch), "a remote head's Details show its host's confirmation as an age");
-    keep("details-remote", 120, 32, frame);
     app->model.head_count = 0; app->view = 6;
 }
 
@@ -704,7 +637,6 @@ static void observed_cases(struct app *app) {
     check(render_capture(app, frame, sizeof(frame)) && (strstr(frame, "Last confirmed: 30s ago") || strstr(frame, "Last confirmed: 31s ago")) &&
           strstr(frame, "No work on this host yet") && strstr(frame, "hydra fleet spawn ovh --project /path/on/host -- BRANCH"),
           "an answering host without work shows its confirmation age and how to start a head there");
-    keep("hosts-observed-empty", 120, 32, frame);
     h->heads = 1;
     check(render_capture(app, frame, sizeof(frame)) && !strstr(frame, "No work on this host yet"), "a host with heads does not repeat the start command");
     remote_details_case(app, h);
@@ -717,7 +649,7 @@ static void done_cases(struct app *app) {
     struct native_setup *s = app->setup;
     char frame[65536];
     app->cols = 120; app->rows = 32; app->view = 6; app->location[0] = '\0';
-    load("done.json", s->current, 0);
+    load_envelope("done.json", s->current, 0);
     copy_text(s->name, sizeof(s->name), "ovh");
     s->open = true; s->screen = SETUP_SCREEN_DONE; s->modal.screen = SETUP_SCREEN_NONE;
     hosts_focus_detail(app, true);
@@ -740,7 +672,6 @@ static void done_cases(struct app *app) {
     check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "No work on this host yet") &&
           strstr(frame, "hydra fleet spawn ovh") && strstr(frame, "esc or L shows all") && !strstr(frame, "No host ovh to show"),
           "Work filtered to a set-up host without heads names the command that starts one");
-    keep("work-host-empty", 120, 32, frame);
     app->view = 6; app->location[0] = '\0';
     s->record_count = 0; app->host_selected = 0;
 }
@@ -760,7 +691,7 @@ static void running_cases(struct app *app) {
     setup_running_label("install_agent:claude", label, sizeof(label));
     check(!strcmp(label, "Preparing to install claude"), "an installer choice names its agent");
     app->cols = 80; app->rows = 24;
-    check(load("fresh.json", s->current, 0), "fresh fixture loads");
+    check(load_envelope("fresh.json", s->current, 0), "fresh fixture loads");
     copy_text(s->name, sizeof(s->name), "ovh");
     check(setup_capture_start(&s->job, sleeper, 60000), "a setup child starts");
     s->job_kind = SETUP_JOB_INSPECT; s->job_started = time(NULL) - 12;
@@ -768,7 +699,6 @@ static void running_cases(struct app *app) {
     s->open = true; s->notice[0] = '\0'; s->scroll = 0; s->screen = SETUP_SCREEN_RUNNING;
     hosts_focus_detail(app, true);
     check(render_capture(app, frame, sizeof(frame)), "running screen renders");
-    keep("running", 80, 24, frame);
     check(strstr(frame, "Checking the host key\xe2\x80\xa6 12s") && strstr(frame, "c cancels (a rerun continues safely); b leaves it running.") &&
           strstr(frame, "c cancel step") && strstr(frame, "b background"),
           "a running step shows its phrase, elapsed seconds and how to cancel or leave it running");
@@ -791,20 +721,20 @@ static void freshness_cases(struct app *app) {
     time_t now = time(NULL);
     bool fleet = app->fleet;
     app->fleet = false;
-    check(kt_style_equal(snapshot_freshness(app, now - 1, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
+    check(kt_style_equal(snapshot_freshness(now - 1, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
           "a current snapshot is Live, without a restarting age");
-    check(kt_style_equal(snapshot_freshness(app, now - 4, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
+    check(kt_style_equal(snapshot_freshness(now - 4, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
           "two refresh intervals are still Live");
-    check(kt_style_equal(snapshot_freshness(app, now - 9, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 9s ago"),
+    check(kt_style_equal(snapshot_freshness(now - 9, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 9s ago"),
           "an overdue refresh shows the age counting up");
-    check(kt_style_equal(snapshot_freshness(app, now - 12, true, false, text, sizeof(text)), KT_WARNING) &&
+    check(kt_style_equal(snapshot_freshness(now - 12, true, false, text, sizeof(text)), KT_WARNING) &&
           !strcmp(text, "STALE: last good snapshot, updated 12s ago"), "a failed refresh shows STALE with the age");
-    check(kt_style_equal(snapshot_freshness(app, 0, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Waiting for the first snapshot"),
+    check(kt_style_equal(snapshot_freshness(0, false, false, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Waiting for the first snapshot"),
           "before the first snapshot nothing claims to be live");
-    check(kt_style_equal(snapshot_freshness(app, now - 60, false, true, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
+    check(kt_style_equal(snapshot_freshness(now - 60, false, true, text, sizeof(text)), KT_MUTED) && !strcmp(text, "Live"),
           "headless fixtures render deterministically");
     app->fleet = true;
-    check(kt_style_equal(snapshot_freshness(app, now - 6, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 6s ago"),
+    check(kt_style_equal(snapshot_freshness(now - 6, false, false, text, sizeof(text)), KT_BASE) && !strcmp(text, "Updated 6s ago"),
           "the compatibility entry keeps the local snapshot's own cadence");
     app->fleet = fleet;
     /* The remote observation has its own age: one request may take the
@@ -847,9 +777,8 @@ static void config_path_cases(void) {
 int main(int argc, char **argv) {
     struct app *app = calloc(1, sizeof(*app));
     struct setup_envelope *e = calloc(1, sizeof(*e));
-    if (argc != 3 || !app || !e) { free(app); free(e); fputs("usage: test-tui-setup FIXTURES EVIDENCE\n", stderr); return 2; }
-    fixtures = argv[1]; evidence = argv[2];
-    (void)mkdir(evidence, 0700);
+    if (argc != 2 || !app || !e) { free(app); free(e); fputs("usage: test-tui-setup FIXTURES\n", stderr); return 2; }
+    fixtures = argv[1];
     json_cases();
     envelope_cases(e);
     list_cases(e);

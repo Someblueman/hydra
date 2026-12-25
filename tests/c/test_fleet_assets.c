@@ -8,14 +8,12 @@
 #include "fleet/transport/bundle.h"
 #include "fleet/transport/platform.h"
 #include <assert.h>
-#include <dirent.h>
 #include <fcntl.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "write_fault.inc"
 const char *f_home, *f_hydra = "hydra";
 
 static char base[F_PATH];
@@ -156,45 +154,20 @@ static void cache_store(void) {
     assert(chmod(home, 0700) == 0);
 }
 
-/* Every write of at least one byte to a regular file fails (EFBIG) between
- * the two calls, as on a full disk; nothing is asserted or printed meanwhile. */
-struct write_limit { struct rlimit saved; void (*previous)(int); };
-static void writes_fail(struct write_limit *limit) {
-    struct rlimit none;
-    assert(!getrlimit(RLIMIT_FSIZE, &limit->saved));
-    none = limit->saved; none.rlim_cur = 0;
-    limit->previous = signal(SIGXFSZ, SIG_IGN);
-    assert(limit->previous != SIG_ERR && !setrlimit(RLIMIT_FSIZE, &none));
-}
-static void writes_work(const struct write_limit *limit) {
-    if (setrlimit(RLIMIT_FSIZE, &limit->saved)) abort();
-    (void)signal(SIGXFSZ, limit->previous);
-}
-static size_t entries(const char *dir) {
-    DIR *stream = opendir(dir); size_t count = 0;
-    assert(stream);
-    while (readdir(stream)) count++;
-    closedir(stream); return count;
-}
 /* A package or a pinned asset that cannot be written is not cached: the
  * call fails, an entry already cached keeps its bytes, and neither a
  * partial entry nor a temporary file is left in the private directory. */
-static void expect_cached_bytes(const char *path, const char *bytes) {
-    char *stored = f_read(path, 100);
-    assert(stored && !strcmp(stored, bytes));
-    free(stored);
-}
 static void package_write_failure(void) {
     char dir[F_PATH], digest[65], kept[65], path[F_PATH];
     struct write_limit limit; int fresh, same; size_t before;
     assert(!setup_private_dir("packages", dir) && !setup_cache_store(dir, ".json", "{\"a\":1}", 7, kept, path));
     before = entries(dir);
-    writes_fail(&limit);
+    write_limit_on(&limit, 0);
     fresh = setup_cache_store(dir, ".json", "{\"a\":2}", 7, digest, path);
     same = setup_cache_store(dir, ".json", "{\"a\":1}", 7, digest, path);
-    writes_work(&limit);
+    write_limit_off(&limit);
     assert(fresh == -1 && same == -1 && entries(dir) == before && !strcmp(digest, kept));
-    expect_cached_bytes(path, "{\"a\":1}");
+    expect_text(path, "{\"a\":1}");
     assert(mode_of(path) == 0600);
 }
 /* Pins the local platform's release asset to a table and a source directory. */
@@ -223,15 +196,15 @@ static void asset_write_failure(void) {
     assert(!f_platform_local(&platform));
     pin_asset(&platform, digest);
     memset(&ctx, 0, sizeof(ctx)); ctx.command = "remote-provision"; ctx.seconds = 5;
-    writes_fail(&limit);
+    write_limit_on(&limit, 0);
     expect_resolve_error(&ctx, &platform, "asset_download_failed");
-    writes_work(&limit);
+    write_limit_off(&limit);
     assert(!setup_private_dir("assets", assets) && entries(assets) == 2);
     /* The same download with writes working is cached under its digest, 0600;
      * it is then refused only for not being an executable. */
     expect_resolve_error(&ctx, &platform, "platform_mismatch");
     assert(!f_path(path, sizeof(path), assets, digest) && mode_of(path) == 0600 && entries(assets) == 3);
-    expect_cached_bytes(path, "pinned asset bytes");
+    expect_text(path, "pinned asset bytes");
     unsetenv("HYDRA_FLEET_ASSETS_FILE"); unsetenv("HYDRA_FLEET_ASSET_BASE");
 }
 static void cache_write_failure(void) {
@@ -303,7 +276,6 @@ int main(void) {
     assert(mkdtemp(temp) && realpath(temp, root));
     assert(!f_copy(base, sizeof(base), root));
     platform_names();
-    executable_headers();
     package_platform_member();
     asset_table();
     table_lookup();

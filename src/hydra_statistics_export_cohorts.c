@@ -18,14 +18,14 @@ void hs_json_string(FILE *out, const char *value) {
     fputc('"', out);
 }
 
-static const char *coverage(size_t eligible, size_t known) {
+const char *hs_coverage(size_t eligible, size_t known) {
     if (!eligible) return "unavailable";
     if (!known) return "unknown";
     return known == eligible ? "known" : "partial";
 }
 
 static void write_measure(FILE *out, const char *name, size_t eligible, size_t known, uint64_t value, bool maximum) {
-    const char *state = coverage(eligible, known);
+    const char *state = hs_coverage(eligible, known);
     fprintf(out, "\"%s\":{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu,\"%s\":", name, state, eligible, known, maximum ? "max" : "sum");
     if (!strcmp(state, "known")) fprintf(out, "%llu", (unsigned long long)value); else fputs("null", out);
     fputc('}', out);
@@ -52,7 +52,7 @@ static void write_cohort(FILE *out, const struct hs_cohort *c) {
     fputs("{\"key\":", out); hs_json_string(out, c->key);
     fprintf(out, ",\"runs\":%zu,\"steps\":%zu,\"succeeded\":%zu,\"failed\":%zu,\"duration\":", c->runs, c->steps,
             c->step_states[HS_SUCCEEDED], c->step_states[HS_FAILED]);
-    fprintf(out, "{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu,\"sum\":", coverage(c->steps, c->duration_known), c->steps, c->duration_known);
+    fprintf(out, "{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu,\"sum\":", hs_coverage(c->steps, c->duration_known), c->steps, c->duration_known);
     if (c->duration_known == c->steps && c->steps) fprintf(out, "%llu", (unsigned long long)c->duration_sum); else fputs("null", out);
     fprintf(out, "},\"remote_steps\":%zu,\"telemetry_steps\":%zu,\"telemetry\":{", c->remote_steps, c->remote_telemetry);
     write_remote_measures(out, c->remote_steps, c->remote_known, c->remote);

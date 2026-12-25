@@ -13,14 +13,15 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-fleet or make test-one T=remote_agents}"
 AGENTS_REAL_SSH="$(command -v ssh)"
 export HYDRA_FLEET_BIN="$fleet" AGENTS_TEST_ROOT="$fixture" AGENTS_REAL_SSH
 unset CI HYDRA_NONINTERACTIVE AGENTS_TEST_INSTALL AGENTS_LOGIN_EXIT
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+export remote_command="$fleet"
+# shellcheck source=/dev/null
+. "$root/tests/remote_helpers.sh"
 for dir in /usr/bin /bin /usr/local/bin /opt/homebrew/bin /home/linuxbrew/.linuxbrew/bin /snap/bin; do
     for agent in claude agy opencode; do
         [ ! -e "$dir/$agent" ] || { printf 'SKIP: %s/%s exists on this host\n' "$dir" "$agent"; exit 0; }
@@ -80,13 +81,6 @@ chmod 755 "$fixture/bin/ssh" "$fixture/remote-bin/curl" "$fixture/claude" "$fixt
 PATH="$fixture/bin:$PATH"
 export PATH
 
-# run EXPECTED OUT ARGS...: hydra remote ARGS without a terminal.
-run() {
-    expected=$1 out=$2; shift 2
-    code=0
-    "$fleet" remote "$@" > "$out" 2> "$out.err" < /dev/null || code=$?
-    [ "$expected" = any ] || [ "$code" -eq "$expected" ] || { cat "$out" "$out.err" >&2; fail "remote $* exited $code, expected $expected"; }
-}
 # feed INPUT OUT: types INPUT once OUT shows a y/N prompt (typed-ahead input
 # would reach the terminal before Hydra asks).
 feed() {
@@ -108,10 +102,7 @@ in_tty() {
             feed "$input" "$out" | script -q -e -c "$command" /dev/null > "$out" 2>&1 || : ;;
     esac
 }
-has() { grep -q -- "$2" "$1" || { cat "$1" >&2; [ ! -f "$1.err" ] || cat "$1.err" >&2; fail "$1 lacks $2"; }; }
-lacks() { if grep -q -- "$2" "$1"; then cat "$1" >&2; fail "$1 unexpectedly has $2"; fi; }
 lines() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
-state() { printf '%s/fleet/setup/%s.json' "$HYDRA_HOME" "$1"; }
 step_status() { sed -n "s/.*\"$2\":{\"status\":\"\([a-z_]*\)\".*/\1/p" "$(state "$1")"; }
 # write_state NAME STEPS: provisioned remote using this checkout's Hydra.
 write_state() {

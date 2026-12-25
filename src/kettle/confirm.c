@@ -53,10 +53,7 @@ void kt_confirm_init(struct kt_confirm *c, const char *title, const char *body, 
 
 
 struct kt_keymap kt_confirm_keymap(struct kt_confirm *c) {
-    struct kt_keymap map;
-    map.bindings = c->keys;
-    map.count = KT_CONFIRM_ACTIONS;
-    return map;
+    return (struct kt_keymap){c->keys, KT_CONFIRM_ACTIONS};
 }
 
 int kt_confirm_height(const struct kt_confirm *c, int width) {

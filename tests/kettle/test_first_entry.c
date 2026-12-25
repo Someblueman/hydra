@@ -1,7 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "hydra_fixture.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 /* First entry into a repository Hydra has never seen. Opening the control
  * centre, visiting its pages and the new-task form, and leaving again only
@@ -11,10 +10,6 @@
  * `hydra init --trust` says otherwise. Real bin/hydra and tmux on a private
  * socket; nothing runs `hydra init` before the control centre opens. */
 static struct hf_fixture f;
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define REFUSED(...) hf_run(&f, NULL, -2, (const char *[]){__VA_ARGS__, NULL})
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 
 static size_t registrations(void) {
     char pattern[4096];
@@ -25,15 +20,13 @@ static size_t registrations(void) {
 static void workflow_refused(const char *when) {
     char text[256];
     kt_format(text, sizeof(text), "%s: the committed workflow is refused as untrusted", when);
-    REFUSED(f.hydra, "workflow", "validate", "local");
+    REFUSE(f.hydra, "workflow", "validate", "local");
     CHECK(strstr(f.output, "not trusted"), text);
 }
 static void write_repository(void) {
     char path[4096], source[4096], text[4096];
     hf_file(&f, "README.txt", path, sizeof(path));
     kt_write(path, "first entry fixture\n");
-    hf_file(&f, ".hydra", path, sizeof(path));
-    kt_mkdir(path);
     hf_file(&f, ".hydra/workflows", path, sizeof(path));
     kt_mkdir(path);
     hf_file(&f, ".hydra/config.yml", path, sizeof(path));
@@ -87,7 +80,7 @@ static void nothing_started(void) {
     CHECK(registrations() == 0, "entering and leaving registers no project and records no trust");
     hf_file(&f, ".git/hydra", git_hydra, sizeof(git_hydra));
     CHECK(!kt_exists(git_hydra), "entering leaves nothing in the repository's git directory");
-    REFUSED("tmux", "list-sessions");
+    REFUSE("tmux", "list-sessions");
     CHECK(!strstr(RUN(f.hydra, "list", "--json"), "\"branch\""), "entering creates no head");
 }
 /* Reopening after `init --trust` still changes nothing in the checkout. */

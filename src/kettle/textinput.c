@@ -1,4 +1,5 @@
 #include "component_internal.h"
+#include "output_internal.h"
 #include <string.h>
 
 /* One line of editable text in caller storage. Positions are byte offsets
@@ -59,10 +60,7 @@ static size_t previous(const char *text, size_t at) {
 
 static size_t following(const char *text, size_t length, size_t at) {
     uint32_t cp;
-    size_t used;
-    if (at >= length) return length;
-    used = kt_utf8_decode(text + at, length - at, &cp);
-    return at + (used ? used : 1);
+    return at < length ? at + kt_next_scalar(text + at, length - at, &cp) : length;
 }
 
 static int columns(const char *text, size_t from, size_t to) {
@@ -75,14 +73,10 @@ static bool blank_at(const char *text, size_t at) { return text[at] == ' '; }
 
 /* ---- validation, suggestions, scrolling --------------------------------- */
 
-static void validate(struct kt_textinput *t) {
+bool kt_textinput_validate(struct kt_textinput *t) {
     t->valid = true;
     t->error[0] = '\0';
     if (t->validate) t->valid = t->validate(t->validate_context, kt_textinput_value(t), t->error, sizeof(t->error));
-}
-
-bool kt_textinput_validate(struct kt_textinput *t) {
-    validate(t);
     return t->valid;
 }
 
@@ -131,7 +125,7 @@ static void keep_cursor_visible(struct kt_textinput *t) {
 
 static enum kt_textinput_result changed(struct kt_textinput *t) {
     t->suggestion = 0;
-    validate(t);
+    (void)kt_textinput_validate(t);
     keep_cursor_visible(t);
     return KT_TEXTINPUT_CHANGED;
 }
@@ -163,9 +157,7 @@ bool kt_textinput_insert(struct kt_textinput *t, const char *bytes, size_t lengt
     bool any = false;
     while (at < length) {
         uint32_t cp;
-        size_t used = kt_utf8_decode(bytes + at, length - at, &cp);
-        if (!used) { used = 1; cp = '?'; }
-        at += used;
+        at += kt_next_scalar(bytes + at, length - at, &cp);
         if (cp == '\n' || cp == '\r' || cp == '\t') cp = ' ';
         if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) continue;
         if (!insert_scalar(t, cp)) break;
@@ -204,10 +196,8 @@ void kt_textinput_set(struct kt_textinput *t, const char *value) {
 
 static enum kt_textinput_result accept(struct kt_textinput *t) {
     const char *offer = kt_textinput_suggestion(t);
-    char copy[512];
     if (!offer) return KT_TEXTINPUT_HANDLED;
-    snprintf(copy, sizeof(copy), "%s", offer);
-    kt_textinput_set(t, copy);
+    kt_textinput_set(t, offer);
     return KT_TEXTINPUT_CHANGED;
 }
 
@@ -218,8 +208,7 @@ static enum kt_textinput_result step_suggestion(struct kt_textinput *t, bool for
 }
 
 static enum kt_textinput_result submit(struct kt_textinput *t) {
-    validate(t);
-    return t->valid ? KT_TEXTINPUT_SUBMITTED : KT_TEXTINPUT_INVALID;
+    return kt_textinput_validate(t) ? KT_TEXTINPUT_SUBMITTED : KT_TEXTINPUT_INVALID;
 }
 
 static enum kt_textinput_result delete_range(struct kt_textinput *t, size_t from, size_t to) {
@@ -291,10 +280,7 @@ uint32_t kt_textinput_scope(const struct kt_textinput *t) {
 }
 
 struct kt_keymap kt_textinput_keymap(struct kt_textinput *t) {
-    struct kt_keymap map;
-    map.bindings = t->keys;
-    map.count = KT_TEXTINPUT_ACTIONS;
-    return map;
+    return (struct kt_keymap){t->keys, KT_TEXTINPUT_ACTIONS};
 }
 
 void kt_textinput_init(struct kt_textinput *t, char *buffer, size_t capacity) {
@@ -329,13 +315,11 @@ bool kt_textinput_cursor(const struct kt_textinput *t, int *x, int *y) {
 /* ---- view --------------------------------------------------------------- */
 
 /* Up to `room` columns of the text from `from`, as a terminated copy. */
-static int visible(const char *text, size_t length, size_t from, int room, char *out, size_t capacity) {
-    int width = 0;
-    size_t bytes = room > 0 ? kt_text_fit(text + from, length - from, room, &width) : 0;
+static void visible(const char *text, size_t length, size_t from, int room, char *out, size_t capacity) {
+    size_t bytes = room > 0 ? kt_text_fit(text + from, length - from, room, NULL) : 0;
     if (bytes >= capacity) bytes = capacity - 1;
     memcpy(out, text + from, bytes);
     out[bytes] = '\0';
-    return width;
 }
 
 static void draw_suggestion(const struct kt_textinput *t, struct kt_canvas *canvas, struct kt_rect area, int x) {
@@ -356,7 +340,7 @@ void kt_textinput_view(const struct kt_textinput *t, struct kt_canvas *canvas, s
                                          t->focused ? t->style.prompt_focused : t->style.prompt);
     row = (struct kt_rect){x, area.y, area.width - prompt, 1};
     if (!t->length && t->placeholder) (void)kt_text_aligned(canvas, row, t->placeholder, KT_ALIGN_LEFT, t->style.placeholder);
-    (void)visible(text, t->length, t->offset, area.width - prompt, shown, sizeof(shown));
+    visible(text, t->length, t->offset, area.width - prompt, shown, sizeof(shown));
     (void)kt_text_aligned(canvas, row, shown, KT_ALIGN_LEFT, t->style.text);
     cursor = x + columns(text, t->offset, t->cursor);
     draw_suggestion(t, canvas, area, cursor);

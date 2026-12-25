@@ -1,4 +1,5 @@
 #include "component_internal.h"
+#include "output_internal.h"
 #include <string.h>
 
 /* Read-only text that scrolls. A place in it is a line and, when lines
@@ -66,12 +67,10 @@ static struct pos skip_blanks(const struct line *l, struct pos p) {
 static struct pos one_scalar(const struct line *l, struct pos p) {
     const char *text;
     uint32_t cp;
-    size_t used;
     p = settle(l, p);
     if (p.span >= l->count) return p;
     text = l->spans[p.span].text + p.byte;
-    used = kt_utf8_decode(text, strlen(text), &cp);
-    p.byte += used ? used : 1;
+    p.byte += kt_next_scalar(text, strlen(text), &cp);
     return settle(l, p);
 }
 
@@ -116,7 +115,7 @@ static int text_width(const struct kt_viewport *v, struct kt_rect area) {
     return area.width - (v->scrollbar ? 1 : 0);
 }
 
-static int line_rows(const struct kt_viewport *v, size_t index, int width) {
+int kt_viewport_line_rows(const struct kt_viewport *v, size_t index, int width) {
     struct line l;
     struct pos p = {0, 0}, next;
     int rows = 0;
@@ -131,8 +130,6 @@ static int line_rows(const struct kt_viewport *v, size_t index, int width) {
     return rows ? rows : 1;
 }
 
-int kt_viewport_line_rows(const struct kt_viewport *v, size_t index, int width) { return line_rows(v, index, width); }
-
 /* ---- places ------------------------------------------------------------- */
 
 struct spot { size_t line; int row; };
@@ -141,7 +138,7 @@ static size_t line_count(const struct kt_viewport *v) {
     return v->source ? (size_t)(v->source->height > 0 ? v->source->height : 0) : v->count;
 }
 
-static int rows_here(const struct kt_viewport *v, size_t line) { return line_rows(v, line, text_width(v, v->area)); }
+static int rows_here(const struct kt_viewport *v, size_t line) { return kt_viewport_line_rows(v, line, text_width(v, v->area)); }
 
 static int compare(struct spot a, struct spot b) {
     if (a.line != b.line) return a.line < b.line ? -1 : 1;
@@ -154,7 +151,7 @@ static struct spot end_spot(const struct kt_viewport *v, struct kt_rect area) {
     size_t line = line_count(v);
     int used = 0, width = text_width(v, area);
     while (line > 0 && used < area.height) {
-        int rows = line_rows(v, line - 1, width);
+        int rows = kt_viewport_line_rows(v, line - 1, width);
         if (used + rows > area.height) {
             s.line = line - 1;
             s.row = rows - (area.height - used);
@@ -168,10 +165,7 @@ static struct spot end_spot(const struct kt_viewport *v, struct kt_rect area) {
 }
 
 static struct spot current(const struct kt_viewport *v) {
-    struct spot s;
-    s.line = v->top;
-    s.row = v->top_row;
-    return s;
+    return (struct spot){v->top, v->top_row};
 }
 
 static void go(struct kt_viewport *v, struct spot s) {
@@ -285,10 +279,7 @@ uint32_t kt_viewport_scope(const struct kt_viewport *v) {
 }
 
 struct kt_keymap kt_viewport_keymap(struct kt_viewport *v) {
-    struct kt_keymap map;
-    map.bindings = v->keys;
-    map.count = KT_VIEWPORT_ACTIONS;
-    return map;
+    return (struct kt_keymap){v->keys, KT_VIEWPORT_ACTIONS};
 }
 
 /* ---- set up ------------------------------------------------------------- */

@@ -1,6 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_drive.h"
 #include "fleet/support/files.h"
+#include "fleet/support/json.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -125,25 +126,23 @@ static void recover_step(struct wdr_run *run, size_t step) {
 
 /* workflow_recover_running_steps: a running step whose worker is gone is read
  * again, then waits for its remote task or gets the result it recorded. */
-int wdr_recover(struct wdr_run *run) {
+void wdr_recover(struct wdr_run *run) {
     size_t i;
     scan(run, "running", NULL);
     for (i = 0; i < run->count; i++)
         if (run->steps[i].scratch[0] && !wdr_pid_alive(run, run->steps[i].scratch)) recover_step(run, i);
-    return 0;
 }
 
 /* workflow_retry_ready: a retrying step whose recorded time has come is ready. */
-int wdr_retry_ready(struct wdr_run *run) {
+void wdr_retry_ready(struct wdr_run *run) {
     size_t i;
     scan(run, "retrying", "retry-at");
     for (i = 0; i < run->count; i++) {
         long when;
         if (!run->steps[i].scratch[0]) continue;
         if (!wdr_number(run->steps[i].scratch, &when)) { (void)wdr_step_scalar(run, i, "state", "recovery-required"); continue; }
-        if (now() >= when && wdr_step_scalar(run, i, "state", "ready")) return 1;
+        if (now() >= when && wdr_step_scalar(run, i, "state", "ready")) return;
     }
-    return 0;
 }
 
 static int dependency_verdict(const struct wdr_run *run, const struct wdr_step *step) {
@@ -230,7 +229,7 @@ static int start_worker(struct wdr_run *run, size_t step, const char *attempt) {
 static int attempt_mkdir(const struct wdr_run *run, size_t step, const char *attempt, char *dir) {
     char name[96];
     snprintf(name, sizeof(name), "attempt-%s", attempt);
-    return wdr_step_path(dir, run, step, name) || wdr_private_mkdirs(dir) ? -1 : 0;
+    return wdr_step_path(dir, run, step, name) || f_mkdirs(dir) ? -1 : 0;
 }
 
 /* workflow_start_step: the driver's half; the worker does the rest. */
@@ -309,7 +308,6 @@ static bool task_cancel(struct wdr_run *run, const char *id, const char *sd, con
     return step >= 0 && !wdr_task_start(run, (size_t)step);
 }
 
-static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 struct names { char **items; size_t count, capacity; };
 
@@ -339,7 +337,7 @@ static void step_dirs(const struct wdr_run *run, struct names *names) {
     while ((entry = readdir(dir)))
         if (child_dir(path, entry->d_name) && add_name(names, entry->d_name)) break;
     closedir(dir);
-    if (names->count) qsort(names->items, names->count, sizeof(char *), by_name);
+    if (names->count) qsort(names->items, names->count, sizeof(char *), f_string_order);
 }
 
 static int cancel_running(struct wdr_run *run, const char *id, const char *sd, int residual) {

@@ -8,9 +8,9 @@ export HYDRA_TEST_ROOT="$REPO"
 . "$REPO/tests/fixture-tools.sh"
 root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
+fail_count=0
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     for head in planner plan-ok plan-bad; do
         (cd "$root/repo" && "$HYDRA_BIN" kill "$head" --force >/dev/null 2>&1) || true
@@ -20,9 +20,7 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 mkdir "$root/repo"
 cp "$REPO/tests/fixtures/plan/repo/"* "$root/repo/"
 printf 'Unexpected report\n' > "$root/repo/wrong.txt"
@@ -142,5 +140,4 @@ plan_variant plan-other expected.txt 'Stale instance objective' "$root/stale.jso
 stale_digest="$(compile_digest "$root/stale-compiled.json")"
 "$HYDRA_BIN" workflow plan --workspace-owner "$stale_digest" "$head_id" instance_00000000000000000000 < "$root/stale-compiled.json" >/dev/null 2>&1
 assert_failure $? 'the launch owner refuses a planning instance that is not current'
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

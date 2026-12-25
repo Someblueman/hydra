@@ -8,19 +8,12 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
-# Print the permission string of one entry; ls -ld is portable for one entry.
-mode_of() {
-    # shellcheck disable=SC2012
-    ls -ld "$1" | awk '{ print substr($1, 1, 10) }'
-}
 cleanup() {
     (cd "$root/repo" && "$HYDRA_BIN" kill planner --force) >/dev/null 2>&1
     rm -rf "$root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+test_exit_on_signals
 mkdir "$root/repo"
 cp -R "$REPO/tests/fixtures/plan/repo/." "$root/repo/"
 cd "$root/repo" || exit 1
@@ -64,9 +57,9 @@ id="$(sed -n 's/^Decision \([0-9a-f]\{16\}\) recorded.*/\1/p' "$root/record.out"
 assert_equal 16 "${#id}" 'the decision ID is sixteen hex characters'
 grep -q 'no validation, approval or execution has occurred' "$root/record.out"
 assert_success $? 'recording grants nothing'
-assert_equal "drwx------" "$(mode_of "$head/planning/decisions/$id")" 'the decision directory is private'
-assert_equal "-rw-------" "$(mode_of "$head/planning/decisions/$id/decision.json")" 'the decision record is private'
-assert_equal "-rw-------" "$(mode_of "$head/planning/decisions/$id/inputs/$left_sha.json")" 'the selected input is kept privately under its digest'
+assert_equal "700" "$(test_file_mode "$head/planning/decisions/$id")" 'the decision directory is private'
+assert_equal "600" "$(test_file_mode "$head/planning/decisions/$id/decision.json")" 'the decision record is private'
+assert_equal "600" "$(test_file_mode "$head/planning/decisions/$id/inputs/$left_sha.json")" 'the selected input is kept privately under its digest'
 if test -f "$head/planning/decisions/$id/inputs/$right_sha.json"; then check=0; else check=1; fi
 assert_success "$check" 'the rejected input is kept under its digest'
 grep -q '"analysis":"hydra-plan-evaluate-1","compiler":"hydra-plan-1"' "$head/planning/decisions/$id/decision.json"
@@ -132,10 +125,4 @@ assert_failure $? 'an unknown head is refused'
 "$HYDRA_BIN" workflow plan observed run_00000000000000000000 >/dev/null 2>&1
 assert_failure $? 'observed refuses an unknown run'
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

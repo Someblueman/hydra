@@ -75,14 +75,6 @@ static void resolve_deps(struct wdr_run *run, struct wdr_step *step) {
     }
 }
 
-static void mark_tasks(struct wdr_run *run, char *const *task_ids, size_t task_count) {
-    size_t i;
-    for (i = 0; i < task_count; i++) {
-        long index = wdr_find(run, task_ids[i]);
-        if (index >= 0) run->steps[index].task = true;
-    }
-}
-
 static int parse(struct wdr_run *run) {
     size_t step_capacity = 0, policy_capacity = 0, task_count = 0, task_capacity = 0, i;
     char **task_ids = NULL, *line = run->graph; int status = 0;
@@ -93,13 +85,11 @@ static int parse(struct wdr_run *run) {
         if (!strcmp(fields[0], "step")) status = add_step(run, &step_capacity, fields, count);
         else if (!strcmp(fields[0], "retry_policy")) status = add_policy(run, &policy_capacity, fields, count);
         else if (!strcmp(fields[0], "task_args")) {
-            run->has_tasks = true;
             status = grow((void **)&task_ids, &task_capacity, task_count, sizeof(char *));
             if (!status) task_ids[task_count++] = field(fields, count, 1);
         }
         line = next;
     }
-    if (!status) mark_tasks(run, task_ids, task_count);
     run->task_ids = task_ids; run->task_count = task_count;
     for (i = 0; i < run->count && !status; i++) resolve_deps(run, &run->steps[i]);
     return status;

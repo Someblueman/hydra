@@ -1,4 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
 #include "internal.h"
 #include "task_name.h"
 
@@ -174,11 +173,8 @@ void new_task_action(struct app *app) {
     char *argv[10];
     size_t count = 0;
     bool direct = false;
-    if (!task_form(app, name, profile, objective, sizeof(objective), &direct) || !name[0]) return;
-    if (!task_branch_name(name, branch, sizeof(branch))) {
-        copy_text(app->notice, sizeof(app->notice), "Task name needs a letter or digit to name its branch; nothing started");
-        return;
-    }
+    if (!task_form(app, name, profile, objective, sizeof(objective), &direct)) return;
+    if (!task_branch_name(name, branch, sizeof(branch))) return;
     if (profile[0]) { init[2] = "--profile"; init[3] = profile; }
     if (run_captured(app, init, output, sizeof(output), 15000L)) {
         action_failed(app, "Registering this project did not finish", output);

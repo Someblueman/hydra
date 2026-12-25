@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* The binding table: every command Hydra takes from the keyboard, its name
  * in the keys file, the scopes it is live in, its label (footer and help),
@@ -539,15 +535,6 @@ bool key_text(struct app *app, enum key_action action, char *out, size_t size) {
     return true;
 }
 
-/* Appends at most the room that is left; out stays terminated. */
-static void hint_append(char *out, size_t size, const char *text, size_t length) {
-    size_t used = strlen(out);
-    if (used + 1U >= size) return;
-    if (length > size - used - 1U) length = size - used - 1U;
-    memcpy(out + used, text, length);
-    out[used + length] = '\0';
-}
-
 /* Appends the first chord of the action named in braces at text; false when
  * the name is unknown or the action is unbound. Returns the reference's end. */
 static bool hint_reference(struct app *app, const char *text, const char *end, const char **next, char *out, size_t size) {
@@ -560,7 +547,7 @@ static bool hint_reference(struct app *app, const char *text, const char *end, c
     b = kt_keymap_find(&native_keys(app)->map, name);
     if (!b || !b->chord_count) return false;
     (void)kt_chord_format(&b->chords[0], chord, sizeof(chord));
-    hint_append(out, size, chord, strlen(chord));
+    text_append(out, size, "%s", chord);
     *next = close + 1;
     return true;
 }
@@ -570,7 +557,7 @@ static bool hint_segment(struct app *app, const char *text, const char *end, cha
     out[0] = '\0';
     while (text < end) {
         const char *brace = memchr(text, '{', (size_t)(end - text));
-        hint_append(out, size, text, (size_t)((brace ? brace : end) - text));
+        text_append(out, size, "%.*s", (int)((brace ? brace : end) - text), text);
         if (!brace) break;
         if (!hint_reference(app, brace, end, &text, out, size)) return false;
     }
@@ -584,7 +571,7 @@ static bool hint_text(struct app *app, const char *segment, const char *end, cha
     if (hint_segment(app, segment, alternative ? alternative : end, out, size)) return true;
     if (!alternative) return false;
     out[0] = '\0';
-    hint_append(out, size, alternative + 1, (size_t)(end - alternative) - 1U);
+    text_append(out, size, "%.*s", (int)(end - alternative) - 1, alternative + 1);
     return true;
 }
 
@@ -597,8 +584,8 @@ void key_hint(struct app *app, char *out, size_t size, const char *separator, co
         char text[512];
         if (!end) end = segment + strlen(segment);
         if (hint_text(app, segment, end, text, sizeof(text))) {
-            if (out[0]) hint_append(out, size, separator, strlen(separator));
-            hint_append(out, size, text, strlen(text));
+            if (out[0]) text_append(out, size, "%s", separator);
+            text_append(out, size, "%s", text);
         }
         segment = *end ? end + 1 : end;
     }

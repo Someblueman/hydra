@@ -38,7 +38,7 @@ static void include_file(json_object *report, const char *word, unsigned depth) 
     if (stat(path, &st) || !S_ISREG(st.st_mode)) { hd_skip(report, NULL, "include_missing"); return; }
     text = f_read(path, HD_SOURCE_BYTES);
     if (!text) { hd_skip(report, NULL, "include_unreadable"); return; }
-    hd_parse_ssh_hosts(text, path, report, depth + 1);
+    hd_parse_ssh_hosts(text, report, depth + 1);
     free(text);
 }
 static void host_names(json_object *report, char *args) {
@@ -49,7 +49,7 @@ static void host_names(json_object *report, char *args) {
         hd_record_add(report, word, word, NULL);
     }
 }
-json_object *hd_parse_ssh_hosts(const char *text, const char *path, json_object *report, unsigned depth) {
+json_object *hd_parse_ssh_hosts(const char *text, json_object *report, unsigned depth) {
     char *copy = strdup(text ? text : ""), *save = NULL, *line;
     if (!copy) return report;
     for (line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
@@ -68,7 +68,6 @@ json_object *hd_parse_ssh_hosts(const char *text, const char *path, json_object 
         }
     }
     free(copy);
-    (void)path;
     return report;
 }
 json_object *hd_scan_ssh_config(const char *path) {
@@ -81,7 +80,7 @@ json_object *hd_scan_ssh_config(const char *path) {
     report = hd_report("acquired", NULL);
     json_object_object_add(report, "files", json_object_new_int64(1));
     json_object_object_add(report, "bytes", json_object_new_int64((int64_t)strlen(text)));
-    hd_parse_ssh_hosts(text, path, report, 0);
+    hd_parse_ssh_hosts(text, report, 0);
     free(text);
     if (json_object_get_boolean(f_field(report, "truncated"))) { f_string_add(report, "status", "partial"); f_string_add(report, "reason", "record_limit"); }
     return report;

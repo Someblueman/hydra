@@ -1,7 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "hydra_fixture.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 /* An interactive head whose tmux session is gone: the views offer to restart
@@ -10,10 +9,6 @@
  * When the worktree itself is gone the restart is refused and nothing is
  * recreated. Private tmux socket; the fixture guardian removes everything. */
 static struct hf_fixture f;
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 
 /* The one terminal session on the private server, or "" when there is none. */
 static void only_session(char *out, size_t size) {
@@ -57,7 +52,6 @@ static void prepare(char *worktree, size_t size, char head[128], char status[409
     kt_format(status, 4096, "%s", RUN("git", "-C", worktree, "status", "--porcelain"));
     kill_terminal();
 }
-/* The views offer the restart, and opening the head from Work performs it. */
 static void work_kept(const char *worktree, const char *head, const char *status) {
     char path[4096], text[4096];
     kt_format(path, sizeof(path), "%s/draft.txt", worktree);
@@ -89,8 +83,6 @@ static void gone_views(struct kt_session *s) {
     CHECK(kt_contains(s, "The terminal is gone") && kt_contains(s, "files are kept"),
           "Details say the terminal is gone and the files are kept");
     plain_words(s, "Details");
-    /* Restoring access and removal are separate: the Inbox item offers restart,
-     * check and Open in Work, never removal. */
     kt_send(s, "2");
     kt_until(s, "Terminal stopped", 5);
     kt_until(s, "Open in Work", 5);
@@ -102,6 +94,7 @@ static void gone_views(struct kt_session *s) {
     kt_send(s, "1");
     kt_until(s, "keeper", 5);
 }
+/* The views offer the restart, and opening the head from Work performs it. */
 static void restore(const char *worktree, const char *head, const char *status) {
     struct kt_session s;
     char path[4096], session[256];

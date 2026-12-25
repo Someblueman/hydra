@@ -73,14 +73,6 @@ json_object *placement_estimates(void) {
     json_object_object_add(estimates, "used_in_ranking", json_object_new_boolean(false));
     return estimates;
 }
-static bool in_list(json_object *array, const char *value) {
-    size_t i;
-    for (i = 0; value && json_object_is_type(array, json_type_array) && i < json_object_array_length(array); i++) {
-        const char *item = f_text(json_object_array_get_idx(array, i));
-        if (item && !strcmp(item, value)) return true;
-    }
-    return false;
-}
 static bool label_supported(const char *host_labels, const char *label) {
     char haystack[2100], needle[200];
     if (!host_labels || !label || snprintf(haystack, sizeof(haystack), ",%s,", host_labels) >= (int)sizeof(haystack) ||
@@ -102,11 +94,11 @@ static void filter_host(json_object *inputs, json_object *observation, json_obje
     json_object *adapters = f_field(inputs, "adapter_capabilities"), *caps = f_field(observation, "capabilities"), *host_platform = f_field(observation, "platform");
     const char *platform = f_string(inputs, "platform"); bool missing; size_t i; char expected[160];
     if (!json_object_get_boolean(f_field(observation, "compatible"))) reason(reasons, "version_incompatible");
-    missing = !in_list(caps, "task-accept") || !in_list(caps, "task-withdraw");
+    missing = !f_json_listed(caps, "task-accept") || !f_json_listed(caps, "task-withdraw");
     for (i = 0; json_object_is_type(adapters, json_type_array) && i < json_object_array_length(adapters); i++)
-        if (!in_list(caps, f_text(json_object_array_get_idx(adapters, i)))) missing = true;
+        if (!f_json_listed(caps, f_text(json_object_array_get_idx(adapters, i)))) missing = true;
     if (missing) reason(reasons, "capability_missing");
-    if (!in_list(f_field(observation, "projects"), f_string(inputs, "project"))) reason(reasons, "project_unmapped");
+    if (!f_json_listed(f_field(observation, "projects"), f_string(inputs, "project"))) reason(reasons, "project_unmapped");
     if (!platform) return;
     snprintf(expected, sizeof(expected), "%s-%s", f_string(host_platform, "os") ? f_string(host_platform, "os") : "?", f_string(host_platform, "arch") ? f_string(host_platform, "arch") : "?");
     if (strcmp(expected, platform)) reason(reasons, "platform_mismatch");
@@ -146,8 +138,8 @@ static json_object *candidate(json_object *inputs, json_object *observation, jso
     json_object *out = json_object_new_object(), *reasons = json_object_new_array(), *admission = f_field(observation, "admission");
     const char *host = f_string(observation, "host"); struct load load = {1, 0, 0, 0, 0, false};
     f_string_add(out, "host", host);
-    if (in_list(excluded, host)) reason(reasons, "previous_generation");
-    if (in_list(separation, host)) reason(reasons, "validator_separation");
+    if (f_json_listed(excluded, host)) reason(reasons, "previous_generation");
+    if (f_json_listed(separation, host)) reason(reasons, "validator_separation");
     if (json_object_get_boolean(f_field(observation, "drained"))) reason(reasons, "drained");
     if (f_string(observation, "error")) reason(reasons, f_string(observation, "error"));
     else {

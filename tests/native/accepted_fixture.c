@@ -1,7 +1,4 @@
 #include "accepted_fixture.h"
-#include <dirent.h>
-#include <time.h>
-#include <utime.h>
 void af_glob(glob_t *paths, const char *base, const char *suffix) {
   char pattern[F_PATH];
   nt_path(pattern, base, suffix);
@@ -48,24 +45,4 @@ void af_hash_json(json_object *value, char digest[65], bool canonical) {
   assert(fd >= 0 && !close(fd));
   nt_json_write(file, value);
   assert(!f_hash(file, digest) && !unlink(file));
-}
-void af_old(const char *directory) {
-  DIR *dir = opendir(directory);
-  struct dirent *e;
-  assert(dir);
-  struct utimbuf t = {time(NULL) - 3 * 86400, time(NULL) - 3 * 86400};
-  while ((e = readdir(dir))) {
-    char p[F_PATH];
-    struct stat st;
-    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-      continue;
-    nt_path(p, directory, e->d_name);
-    assert(!lstat(p, &st));
-    if (S_ISLNK(st.st_mode))
-      continue;
-    if (S_ISDIR(st.st_mode))
-      af_old(p);
-    assert(!utime(p, &t));
-  }
-  assert(!closedir(dir));
 }

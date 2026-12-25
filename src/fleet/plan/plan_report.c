@@ -23,41 +23,16 @@ int plan_check_digest(json_object *compiled, const char *check, char digest[65])
 
 int plan_recipe_digest(json_object *compiled, const char *check, char digest[65]) {
     json_object *checks = f_field(f_field(compiled, "plan"), "checks"), *steps = f_field(f_field(compiled, "plan"), "steps");
-    json_object *definition = NULL, *binding = NULL; size_t i;
-    if (!plan_id(check)) return -1;
-    for (i = 0; i < json_object_array_length(checks); i++) {
-        json_object *candidate = json_object_array_get_idx(checks, i);
-        if (f_string(candidate, "id") && !strcmp(f_string(candidate, "id"), check)) {
-            const char *step_id = f_string(candidate, "step"); int index = plan_index(steps, step_id);
-            if (index < 0) return -1;
-            definition = json_object_new_object();
-            f_string_add(definition, "definition", f_string(candidate, "definition"));
-            json_object_object_add(definition, "args", json_object_get(f_field(json_object_array_get_idx(steps, (size_t)index), "args")));
-            break;
-        }
-    }
-    if (!definition) return -1;
+    json_object *declared = plan_find(checks, check), *definition, *binding, *step; int status;
+    if (!plan_id(check) || !declared || !(step = plan_find(steps, f_string(declared, "step")))) return -1;
+    definition = json_object_new_object();
+    f_string_add(definition, "definition", f_string(declared, "definition"));
+    json_object_object_add(definition, "args", json_object_get(f_field(step, "args")));
     binding = json_object_new_object();
     json_object_object_add(binding, "schema_version", json_object_new_int(3));
     f_string_add(binding, "check", check);
     json_object_object_add(binding, "recipe", definition);
-    i = plan_digest(binding, digest); json_object_put(binding); return (int)i;
-}
-
-static json_object *recipe(json_object *compiled, const char *check) {
-    json_object *checks = f_field(f_field(compiled, "plan"), "checks"); size_t i;
-    for (i = 0; i < json_object_array_length(checks); i++) {
-        json_object *candidate = json_object_array_get_idx(checks, i);
-        if (f_string(candidate, "id") && !strcmp(f_string(candidate, "id"), check)) return f_parse_value(f_string(candidate, "definition"));
-    }
-    return NULL;
-}
-
-static json_object *recipe_case(json_object *recipe_value, const char *id) {
-    json_object *cases = f_field(recipe_value, "cases"); size_t i;
-    for (i = 0; i < json_object_array_length(cases); i++)
-        if (f_string(json_object_array_get_idx(cases, i), "id") && !strcmp(f_string(json_object_array_get_idx(cases, i), "id"), id)) return json_object_array_get_idx(cases, i);
-    return NULL;
+    status = plan_digest(binding, digest); json_object_put(binding); return status;
 }
 
 /* Measurements are deliberately limited to finite numeric observations;
@@ -116,17 +91,6 @@ static bool report_bindings(json_object *compiled, const char *plan_sha256, cons
     return true;
 }
 
-static json_object *obligation(json_object *plan, const char *id) {
-    json_object *items = f_field(plan, "obligations");
-    size_t i;
-    if (!id || !json_object_is_type(items, json_type_array)) return NULL;
-    for (i = 0; i < json_object_array_length(items); i++)
-        if (f_string(json_object_array_get_idx(items, i), "id") &&
-            !strcmp(f_string(json_object_array_get_idx(items, i), "id"), id))
-            return json_object_array_get_idx(items, i);
-    return NULL;
-}
-
 static bool nonempty_string(json_object *object, const char *key) {
     const char *value = f_string(object, key);
     return value && *value && strlen(value) <= 8192;
@@ -141,7 +105,8 @@ static bool text_list(json_object *values, size_t minimum, size_t maximum) {
 }
 
 static json_object *accepted_recipe(json_object *compiled, const char *check_id) {
-    json_object *accepted = recipe(compiled, check_id);
+    const char *definition = f_string(plan_find(f_field(f_field(compiled, "plan"), "checks"), check_id), "definition");
+    json_object *accepted = definition ? f_parse_value(definition) : NULL;
     const char *predicate = f_string(accepted, "predicate");
     if (predicate && !strcmp(predicate, "equals") &&
         task_keys(accepted, (const char *const[]){"predicate", "cases", NULL}) &&
@@ -170,7 +135,7 @@ static bool record_shape(json_object *record) {
 static bool record_bindings(json_object *record, json_object *compiled, const char *subject,
                             const char *check_id) {
     const char *id = f_string(record, "obligation_id"), *hash = f_string(record, "subject_manifest_sha256");
-    json_object *declared = obligation(f_field(compiled, "plan"), id);
+    json_object *declared = plan_find(f_field(f_field(compiled, "plan"), "obligations"), id);
     const char *owner = f_string(f_field(declared, "evaluation"), "check");
     char recipe_hash[65];
     return plan_id(id) && owner && !strcmp(owner, check_id) && task_hex(hash, 64) &&
@@ -196,7 +161,7 @@ static bool inventory_matches(json_object *inventory, json_object *accepted) {
     if (json_object_array_length(inventory) != json_object_array_length(f_field(accepted, "cases"))) return false;
     for (i = 0; i < json_object_array_length(inventory); i++) {
         const char *id = f_text(json_object_array_get_idx(inventory, i));
-        if (!plan_id(id) || !recipe_case(accepted, id)) return false;
+        if (!plan_id(id) || !plan_find(f_field(accepted, "cases"), id)) return false;
         for (j = 0; j < i; j++)
             if (!strcmp(id, f_text(json_object_array_get_idx(inventory, j)))) return false;
     }
@@ -214,7 +179,7 @@ static bool raw_observation_valid(json_object *observed) {
 }
 
 static bool observation_valid(json_object *observed, json_object *accepted) {
-    return raw_observation_valid(observed) && recipe_case(accepted, f_string(observed, "id")) &&
+    return raw_observation_valid(observed) && plan_find(f_field(accepted, "cases"), f_string(observed, "id")) &&
         f_field(f_field(observed, "raw"), "actual");
 }
 
@@ -229,7 +194,7 @@ static bool count_observations(json_object *observations, json_object *accepted,
         json_object *observed = json_object_array_get_idx(observations, i), *raw = f_field(observed, "raw");
         json_object *expected;
         if (!observation_valid(observed, accepted)) return false;
-        expected = recipe_case(accepted, f_string(observed, "id"));
+        expected = plan_find(f_field(accepted, "cases"), f_string(observed, "id"));
         counts->executed++;
         if (!json_object_equal(f_field(raw, "actual"), f_field(expected, "expected"))) counts->failed++;
         if (meaningful_measurement(raw)) counts->measured = true;
@@ -240,7 +205,7 @@ static bool count_observations(json_object *observations, json_object *accepted,
 static bool record_counts_match(json_object *record, json_object *compiled,
                                  const struct observation_counts *observed) {
     json_object *counts = f_field(record, "counts");
-    json_object *declared = obligation(f_field(compiled, "plan"), f_string(record, "obligation_id"));
+    json_object *declared = plan_find(f_field(f_field(compiled, "plan"), "obligations"), f_string(record, "obligation_id"));
     char digest[65];
     if (plan_has(f_field(declared, "required_evidence"), "measurements") && !observed->measured) return false;
     return !plan_digest(f_field(record, "observations"), digest) &&

@@ -12,6 +12,10 @@ json_object *plan_decision_cli(int argc, char **argv, bool *printed);
 json_object *pi_explain(json_object *compiled, const char *digest);
 json_object *pi_metrics(json_object *compiled, json_object *estimates);
 bool pi_estimates_valid(json_object *estimates, json_object *compiled);
+/* [low, high], and the sum of a metric over all steps or the selected ones:
+ * NULL as soon as one is unknown. */
+json_object *pi_range(int64_t low, int64_t high);
+json_object *pi_sum(json_object *steps, json_object *estimates, const char *metric, const bool *selected);
 /* Sections whose values differ between two compiled artifacts. */
 json_object *pi_scope_differences(json_object *left, json_object *right);
 /* Adds modeled_preference and reason from two pi_metrics-shaped objects. */

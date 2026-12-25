@@ -63,7 +63,6 @@ def view_actions(
     Work (1) and filter the list, echoed in the status line; resize to 100x32
     moves that status line up; cancel: Esc clears the filter and the live
     status chip returns."""
-    identity = IDENTITY
     tag = "I10SEARCH104729"
     plan = (
         (
@@ -85,7 +84,7 @@ def view_actions(
     for offset, identifier, keys, response in plan:
         target = start_ns + offset * 1_000_000_000
         wait_until(target)
-        client.expect(identifier, identity, response)
+        client.expect(identifier, IDENTITY, response)
         sent = (
             client.resize(identifier, 100, 32)
             if identifier == "resize"
@@ -97,17 +96,9 @@ def view_actions(
                 "scheduled_ns": target,
                 "scheduled_deadline_ns": target + 4_000_000_000,
                 "controller_sent_ns": sent,
-                "identity": identity,
+                "identity": IDENTITY,
                 "response": response,
                 "deadline_ms": 4000,
-                "meaning": {
-                    "navigation": "close terminal client and return to heads"
-                    if from_attachment
-                    else "Details tab applied",
-                    "search": "accepted query echoed in status line; result completeness is unmeasured",
-                    "resize": "new-width top border applied",
-                    "cancel": "query cleared and the live status line restored; worker cancellation is unmeasured",
-                }[identifier],
             }
         )
     wait_until(start_ns + 16_100_000_000)

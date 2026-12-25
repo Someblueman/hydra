@@ -1017,7 +1017,7 @@ which records no time.
 
 No daemon or poller is involved: the measurement is taken once, by the process
 that already waits for the child, and written with the state it already writes.
-`hydra workflow statistics-data` (schema 5), `statistics-json` (export schema 3)
+`hydra workflow statistics-data` (schema 6), `statistics-json` (export schema 4)
 and the native Stats screen read these records per workflow step through the
 read-only `workflow-task remote-tsv` helper and group remote steps into cohorts
 by host, placement mode, assignment generation and provider; see

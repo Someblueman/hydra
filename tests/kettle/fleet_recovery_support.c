@@ -1,14 +1,10 @@
 #define _XOPEN_SOURCE 700
 #include "fleet_recovery_support.h"
-#include <errno.h>
 #include <glob.h>
 #include <json-c/json.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 char root[4096], build[4096], base[4096], source[4096], bin[4096], tui[4096], client[4096],
     output[1048576];
 bool succeeded, cleaned, cleanup_failed;
@@ -66,8 +62,6 @@ const char *run_at(const char *cwd, const char *const argv[]) {
     CHECK(!status, "V4 public command success");
     return output;
 }
-#define RUN(...) run_at(source, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(bin, __VA_ARGS__)
 json_object *status(const char *host, const char *task) {
     json_object *doc = parse(H("fleet", "task", "status", host, "--id", task)),
                 *data = json_object_get(field(doc, "data"));

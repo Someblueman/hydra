@@ -2,24 +2,20 @@
 # Install Git hooks for Hydra development
 set -e
 
-# Install pre-push hook (branch behind main check)
 cat > .git/hooks/pre-push << 'EOF'
 #!/bin/sh
 # Pre-push hook to check if branch is up-to-date with main
 
 current_branch=$(git rev-parse --abbrev-ref HEAD)
 
-# Skip check for main branch
 if [ "$current_branch" = "main" ]; then
     exit 0
 fi
 
 printf "Checking if branch is up-to-date with main..."
 
-# Fetch latest main
 git fetch origin main --quiet
 
-# Check if current branch is behind main
 behind=$(git rev-list --count HEAD..origin/main)
 
 if [ "$behind" -gt 0 ]; then

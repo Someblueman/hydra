@@ -57,14 +57,12 @@ void kt_fail(const char *file, int line, const char *message);
 /* False once the condition is met; fails the test after the deadline. */
 bool kt_unmet(struct kt_session *s, bool met, double deadline, const char *file, int line,
               const char *message);
-void kt_open(struct kt_session *s, const char *const argv[], int cols, int rows, const char *cwd);
-/* Like kt_open, and the PTY is the child's controlling terminal, as under a
+/* Starts argv in cwd. The PTY is the child's controlling terminal, as under a
  * terminal emulator: kt_resize then raises SIGWINCH in the child. */
 void kt_open_terminal(struct kt_session *s, const char *const argv[], int cols, int rows,
                       const char *cwd);
 size_t kt_pump(struct kt_session *s, double seconds);
 void kt_send(struct kt_session *s, const char *text);
-void kt_send_n(struct kt_session *s, const void *bytes, size_t length);
 void kt_repeat(struct kt_session *s, const char *text, int count);
 const char *kt_text(struct kt_session *s);
 const char *kt_row(struct kt_session *s, int row, char *buffer, size_t capacity);
@@ -79,6 +77,13 @@ void kt_resize(struct kt_session *s, int cols, int rows);
 void kt_close(struct kt_session *s, const char *keys, int signum, int expected);
 void kt_abort(struct kt_session *s);
 void kt_save(struct kt_session *s, const char *path);
+/* kt_save to dir/name-COLSxROWS.html. */
+void kt_save_sized(struct kt_session *s, const char *dir, const char *name);
+#define FRAME_BEGIN "\033[?2026h"
+#define FRAME_END "\033[?2026l"
+/* Everything written is a sequence of complete synchronized updates: no byte
+ * outside one, none nested, none left open. */
+bool kt_frames_whole(const char *raw);
 double kt_now(void);
 void kt_sleep(double seconds);
 /* Bounded formatting and file/process helpers. Output buffers remain caller-owned. */
@@ -94,6 +99,10 @@ bool kt_exists(const char *path);
 bool kt_file_equals(const char *path, const char *text);
 void kt_temp(char *out, size_t capacity, const char *prefix);
 void kt_copy(const char *source, const char *destination, bool recursive);
+/* rm -rf */
+void kt_remove(const char *path);
+void kt_environment(const char *name, const char *value);
+void kt_executable(const char *path, const char *text);
 int kt_command(const char *cwd, const char *input, char *out, size_t capacity, double timeout,
                const char *const argv[]);
 void kt_command_ok(const char *cwd, const char *const argv[]);

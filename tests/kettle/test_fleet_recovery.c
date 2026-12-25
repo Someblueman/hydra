@@ -2,7 +2,6 @@
 #include "fleet_recovery_support.h"
 #include <inttypes.h>
 #include <errno.h>
-#include <glob.h>
 #include <json-c/json.h>
 #include <signal.h>
 #include <stdio.h>
@@ -18,14 +17,34 @@ static void wait_for_payload(void) {
         kt_sleep(.05);
     CHECK(kt_exists(path), "held payload started before owner-loss injection");
 }
+/* Packages the task and submits it to host; id receives the task's ID. */
+static void submit_task(const char *host, const char *specfile, const char *package, const char *key,
+                        char *id, size_t capacity) {
+    char digest[128];
+    json_object *reply = parse(
+        H("fleet", "task", "prepare", "--source", source, "--spec", specfile, "--output", package));
+    kt_format(digest, sizeof(digest), "%s", string(field(field(reply, "data"), "spec_sha256")));
+    json_object_put(reply);
+    reply = parse(H("fleet", "task", "submit", host, "--input", package, "--key", key,
+                    "--trust-spec", digest));
+    kt_format(id, capacity, "%s", string(field(field(reply, "data"), "task_id")));
+    json_object_put(reply);
+}
+static void result_verifies(const char *path, const char *message) {
+    json_object *reply = parse(H("fleet", "task", "inspect-result", "--input", path));
+    CHECK(json_object_is_type(field(reply, "ok"), json_type_boolean) &&
+              json_object_get_boolean(field(reply, "ok")),
+          message);
+    json_object_put(reply);
+}
 int main(void) {
     struct kt_session s;
     char path[4096], receiver[4096], home[4096], transport[4096], oldpath[32768], newpath[32768],
         script[8192], commit[128], task[2][256],
-        host[2][16] = {"host-a", "host-b"}, specfile[4096], package[4096], digest[128], key[128],
+        host[2][16] = {"host-a", "host-b"}, specfile[4096], package[4096], key[128],
         offline[4096], wf_id[256], run_id[256], stream_id[256], cursor[64], byte_offset[64],
         text[65536];
-    json_object *spec, *preview, *receipt, *data, *first, *second, *prefix, *observed_document,
+    json_object *spec, *data, *first, *second, *prefix, *observed_document,
         *observed, *stream, *pages, *seen, *resumed = NULL, *suffix, *full, *worklog, *document;
     size_t i, page;
     double deadline;
@@ -108,18 +127,8 @@ int main(void) {
         addstr(field(spec, "source"), "commit", commit);
         CHECK(!json_object_to_file(specfile, spec), "task spec");
         json_object_put(spec);
-        preview = parse(H("fleet", "task", "prepare", "--source", source, "--spec", specfile,
-                          "--output", package));
-        kt_format(digest, sizeof(digest), "%s",
-                  string(field(field(preview, "data"), "spec_sha256")));
-        json_object_put(preview);
         kt_format(key, sizeof(key), "v4-%c", 'a' + (int)i);
-        receipt = parse(H("fleet", "task", "submit", host[i], "--input", package, "--key", key,
-                          "--trust-spec", digest));
-        kt_format(task[i], sizeof(task[i]), "%s",
-                  string(optional(receipt, "task_id") ? optional(receipt, "task_id")
-                                                      : field(field(receipt, "data"), "task_id")));
-        json_object_put(receipt);
+        submit_task(host[i], specfile, package, key, task[i], sizeof(task[i]));
     }
     kt_format(offline, sizeof(offline), "%s/offline-a", transport);
     open_observer(&s);
@@ -198,11 +207,7 @@ int main(void) {
         struct stat st;
         CHECK(!stat(path, &st) && st.st_size > 0, "result collected");
     }
-    document = parse(H("fleet", "task", "inspect-result", "--input", path));
-    CHECK(json_object_is_type(field(document, "ok"), json_type_boolean) &&
-              json_object_get_boolean(field(document, "ok")),
-          "native result verified");
-    json_object_put(document);
+    result_verifies(path, "native result verified");
     kt_format(cursor, sizeof(cursor), "%" PRId64,
               json_object_get_int64(field(field(first, "event_observation"), "next_cursor")));
     document = parse(H("fleet", "task", "observe", host[1], "--id", task[1], "--cursor", cursor,
@@ -243,16 +248,7 @@ int main(void) {
     CHECK(!json_object_to_file(specfile, spec), "workflow spec");
     json_object_put(spec);
     kt_format(package, sizeof(package), "%s/wf-package.json", base);
-    preview = parse(
-        H("fleet", "task", "prepare", "--source", source, "--spec", specfile, "--output", package));
-    kt_format(digest, sizeof(digest), "%s", string(field(field(preview, "data"), "spec_sha256")));
-    json_object_put(preview);
-    receipt = parse(H("fleet", "task", "submit", "host-b", "--input", package, "--key",
-                      "v4-workflow", "--trust-spec", digest));
-    kt_format(wf_id, sizeof(wf_id), "%s",
-              string(optional(receipt, "task_id") ? optional(receipt, "task_id")
-                                                  : field(field(receipt, "data"), "task_id")));
-    json_object_put(receipt);
+    submit_task("host-b", specfile, package, "v4-workflow", wf_id, sizeof(wf_id));
     data = wait_runtime("host-b", wf_id, "run_id", NULL, 40);
     json_object_put(data);
     deadline = kt_now() + 40;
@@ -366,11 +362,7 @@ int main(void) {
     json_object_put(worklog);
     kt_format(path, sizeof(path), "%s/workflow-result.json", base);
     H("fleet", "task", "result", "host-b", "--id", wf_id, "--output", path);
-    document = parse(H("fleet", "task", "inspect-result", "--input", path));
-    CHECK(json_object_is_type(field(document, "ok"), json_type_boolean) &&
-              json_object_get_boolean(field(document, "ok")),
-          "workflow result verifies");
-    json_object_put(document);
+    result_verifies(path, "workflow result verifies");
     document = json_object_from_file(path);
     CHECK(document, "result file JSON");
     {
@@ -406,22 +398,6 @@ int main(void) {
         kt_write(path, announcement);
         json_object_put(document);
     }
-    document = json_object_new_object();
-    addstr(document, "task", wf_id);
-    addstr(document, "run", run_id);
-    addstr(document, "attempt", "attempt-1");
-    json_object_object_add(document, "events", json_object_get(seen));
-    json_object_object_add(
-        document, "log_bytes",
-        json_object_new_int64(json_object_get_int64(field(suffix, "next_offset"))));
-    json_object_object_add(document, "prefix_bytes", json_object_new_int(64));
-    json_object_object_add(
-        document, "resumed_bytes",
-        json_object_new_int64((int64_t)strlen(string(field(suffix, "hex"))) / 2));
-    addstr(document, "result", "workflow-result");
-    json_object_object_add(document, "no_replay", json_object_new_boolean(true));
-    save_json("summary.json", document);
-    json_object_put(document);
     json_object_put(prefix);
     json_object_put(suffix);
     json_object_put(full);

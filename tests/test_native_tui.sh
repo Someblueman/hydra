@@ -3,9 +3,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 tui="${HYDRA_TUI_BIN:?HYDRA_TUI_BIN is required: run via make test-tui or make test-one T=native_tui}"
@@ -22,11 +19,8 @@ contains() {
     _contains_pattern="$1"
     _contains_file="$2"
     _contains_message="$3"
-    if grep -Fq "$_contains_pattern" "$_contains_file"; then
-        assert_success 0 "$_contains_message"
-    else
-        assert_success 1 "$_contains_message"
-    fi
+    grep -Fq "$_contains_pattern" "$_contains_file"
+    assert_success $? "$_contains_message"
 }
 
 seed_state_head() (
@@ -39,12 +33,10 @@ seed_state_head() (
     HYDRA_HOME="$_ssh_home"
     HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
     export HYDRA_HOME HYDRA_STATE_V2_ROOT
-    # shellcheck disable=SC1091
-    . "$repo_root/lib/locks.sh"
-    # shellcheck disable=SC1091
-    . "$repo_root/lib/identity.sh"
-    # shellcheck disable=SC1091
-    . "$repo_root/lib/state_v2.sh"
+    for library in locks identity state_v2; do
+        # shellcheck source=/dev/null
+        . "$repo_root/lib/$library.sh"
+    done
     state_v2_create_head "$_ssh_project" "$_ssh_branch" "$_ssh_session" \
         "$_ssh_profile" - 1 - - "$_ssh_repo"
 )
@@ -83,26 +75,17 @@ contains "? feature-unavailable" "$test_root/heads.out" "unavailable state has i
 contains "running" "$test_root/heads-words.out" "live state is distinct"
 contains "terminal gone" "$test_root/heads-words.out" "stale state is distinct"
 contains "unknown" "$test_root/heads-words.out" "unavailable state is distinct"
-if grep -Eq 'LIVE|STALE|UNAVAILABLE' "$test_root/heads.out"; then
-    assert_success 1 "default list uses plain-language session states"
-else
-    assert_success 0 "default list uses plain-language session states"
-fi
-if grep -Eq 'instance_|source:|confidence|bounded-polling' "$test_root/heads.out"; then
-    assert_success 1 "default list hides internal diagnostics"
-else
-    assert_success 0 "default list hides internal diagnostics"
-fi
+grep -Eq 'LIVE|STALE|UNAVAILABLE' "$test_root/heads.out"
+assert_failure $? "default list uses plain-language session states"
+grep -Eq 'instance_|source:|confidence|bounded-polling' "$test_root/heads.out"
+assert_failure $? "default list hides internal diagnostics"
 
 "$tui" --headless-fixture "$fixture" --size 100x28 --frames 1 --view detail > "$test_root/detail.out"
 contains "Changed     4 files in the worktree" "$test_root/detail.out" "details summarize actionable work"
 contains "Reported    done" "$test_root/detail.out" "task outcome is distinct from session status"
 contains "Session     running" "$test_root/detail.out" "session status is labelled separately from the reported outcome"
-if grep -Eq 'instance_|lifecycle source:|adapter source:' "$test_root/detail.out"; then
-    assert_success 1 "default details hide identifiers and source paths"
-else
-    assert_success 0 "default details hide identifiers and source paths"
-fi
+grep -Eq 'instance_|lifecycle source:|adapter source:' "$test_root/detail.out"
+assert_failure $? "default details hide identifiers and source paths"
 "$tui" --headless-fixture "$fixture" --size 100x28 --diagnostics > "$test_root/diagnostics.out"
 contains "lifecycle source: /tmp/hydra/state/head_live" "$test_root/diagnostics.out" "diagnostics retain inspectable sources"
 contains "confidence: verified-local-help" "$test_root/diagnostics.out" "diagnostics retain evidence confidence"
@@ -115,11 +98,8 @@ contains "flags overlap" "$test_root/coordination.out" "coordination explains wh
 contains "No workflow runs are recorded in this project, so only heads are watched." "$test_root/attention-no-runs.out" \
     "Inbox in a project without workflow runs says so"
 contains "Terminal stopped: feature-stale" "$test_root/attention-no-runs.out" "Inbox still lists the heads that need the user"
-if grep -qi 'attention unavailable' "$test_root/attention-no-runs.out"; then
-    assert_success 1 "Inbox without workflow runs is not reported as unavailable"
-else
-    assert_success 0 "Inbox without workflow runs is not reported as unavailable"
-fi
+grep -qi 'attention unavailable' "$test_root/attention-no-runs.out"
+assert_failure $? "Inbox without workflow runs is not reported as unavailable"
 printf 'HYDRA_TUI\t2\n' > "$test_root/nothing.tsv"
 "$tui" --headless-fixture "$test_root/nothing.tsv" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-empty.tsv" \
     --size 80x24 --view inbox > "$test_root/inbox-empty.out"
@@ -142,11 +122,8 @@ contains "Your actions 1" "$test_root/fleet-unavailable.out" "the missing fleet 
 contains "Repairs 4" "$test_root/fleet-unavailable.out" "the missing fleet helper is not counted as a repair"
 contains "Remote hosts cannot be observed: 2 registered remote hosts" "$test_root/fleet-unavailable.out" "the finding names the registered hosts"
 contains "make build-fleet" "$test_root/fleet-unavailable.out" "the finding says what to run"
-if grep -q "c Run check" "$test_root/fleet-unavailable.out"; then
-    assert_success 1 "the missing fleet helper offers no in-app check"
-else
-    assert_success 0 "the missing fleet helper offers no in-app check"
-fi
+grep -q "c Run check" "$test_root/fleet-unavailable.out"
+assert_failure $? "the missing fleet helper offers no in-app check"
 # A remote approval is a decision naming its host.
 printf 'HYDRA_ATTENTION\t3\nITEM\tfleet overview\tapproval\tapproval_pending\t/work/project\tbuilder\ttask_build\trun_1\timplement\tattempt-1\thead_r\tinstance_r\treq-1\t-\t%s\t%s\tfresh\ttask-observe\t1\tbuild-plan\t-\nEND\t1\t0\t0\n' \
     1111111111111111111111111111111111111111111111111111111111111111 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > "$test_root/remote-approval.tsv"
@@ -165,11 +142,8 @@ contains "Agents 2" "$test_root/recovery.out" "a stopped terminal is one Agents 
 contains "Leftover lock" "$test_root/recovery.out" "stale locks are explained in plain language"
 contains "Leftover worktree from a" "$test_root/recovery.out" "orphan worktrees are explained in plain language"
 contains "Removal did not finish" "$test_root/recovery.out" "teardown failures are explained in plain language"
-if grep -Eq 'dead-session|stale-lock|orphan-worktree|teardown-failure' "$test_root/recovery.out"; then
-    assert_success 1 "Inbox keeps raw finding kinds out of the primary text"
-else
-    assert_success 0 "Inbox keeps raw finding kinds out of the primary text"
-fi
+grep -Eq 'dead-session|stale-lock|orphan-worktree|teardown-failure' "$test_root/recovery.out"
+assert_failure $? "Inbox keeps raw finding kinds out of the primary text"
 # A finding's Technical page keeps the raw kind and the inspection command.
 { grep -v '^R	' "$fixture"; grep '^R	stale-lock	' "$fixture"; grep '^R	orphan-worktree	' "$fixture"; } > "$test_root/lock-first.tsv"
 "$tui" --headless-fixture "$test_root/lock-first.tsv" --size 140x28 --view inbox > "$test_root/recovery-detail.out"
@@ -196,11 +170,8 @@ contains "c run check" "$test_root/orphan-detail.out" "Inbox footer offers the f
 sed 's/^R	orphan-worktree	/R	orphan-worktree-dirty	/' "$test_root/orphan-only.tsv" > "$test_root/orphan-dirty.tsv"
 "$tui" --headless-fixture "$test_root/orphan-dirty.tsv" --size 140x28 --view inbox > "$test_root/orphan-dirty.out"
 contains "has uncommitted changes" "$test_root/orphan-dirty.out" "dirty leftover worktree says it has uncommitted changes"
-if grep -q "x remove" "$test_root/orphan-dirty.out"; then
-    assert_success 1 "dirty leftover worktree is never offered for in-app removal"
-else
-    assert_success 0 "dirty leftover worktree is never offered for in-app removal"
-fi
+grep -q "x remove" "$test_root/orphan-dirty.out"
+assert_failure $? "dirty leftover worktree is never offered for in-app removal"
 # Attention items: sections in order (decisions first, repairs last), the
 # selected item's Summary beside the list, and the badge on the tab.
 "$tui" --headless-fixture "$fixture" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-v1.tsv" \
@@ -263,11 +234,8 @@ assert_success $? "list rows share a fixed agent column"
 contains "Heads ---" "$test_root/columns.out" "head list is titled by a named rule (ASCII)"
 "$tui" --headless-fixture "$fixture" --size 100x24 > "$test_root/unicode.out"
 contains "$(printf 'Heads \342\224\200')" "$test_root/unicode.out" "default output titles panes with a Unicode rule"
-if grep -q "$(printf '\342\225\255')" "$test_root/unicode.out"; then
-    assert_success 1 "panes are not boxed"
-else
-    assert_success 0 "panes are not boxed"
-fi
+grep -q "$(printf '\342\225\255')" "$test_root/unicode.out"
+assert_failure $? "panes are not boxed"
 "$tui" --headless-fixture "$fixture" --size 80x24 --view work > "$test_root/tabs.out"
 # The top bar: the brand, the four screens as numbered tabs (the active one
 # a pill) and the project summary at the right.
@@ -329,6 +297,18 @@ printf 'HYDRA_STATISTICS\t6\t1788789600\nX\tProject identity unavailable\nZ\t0\t
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$test_root/statistics-unregistered.tsv" --size 140x40 --view stats > "$test_root/stats-unregistered.out"
 contains "Partial sample: Project identity unavailable" "$test_root/stats-unregistered.out" "an unregistered repository's statistics name the missing identity"
 contains "No sessions recorded yet" "$test_root/stats-unregistered.out" "an unregistered repository's statistics say nothing was recorded"
+# golden NAME ARGS...: the frame in Unicode and ASCII is the one recorded in
+# tests/fixtures/tui/screens/NAME-plain.txt and NAME-ascii.txt.
+golden() {
+    golden_file="$1"; shift
+    for golden_mode in plain ascii; do
+        golden_flag=
+        [ "$golden_mode" = ascii ] && golden_flag=--ascii
+        "$tui" $golden_flag --headless-fixture "$fixture" "$@" > "$test_root/golden.out"
+        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/$golden_file-$golden_mode.txt"
+        assert_success $? "golden frame $golden_file ($golden_mode)"
+    done
+}
 # Golden frames of every screen at 140x40 and 80x24 (Work also at 100x30
 # and 60x20, where its panes share one), in Unicode and ASCII: the frame (top
 # bar, titled rules, status chip, generated footer) is pinned. The earlier
@@ -337,44 +317,25 @@ contains "No sessions recorded yet" "$test_root/stats-unregistered.out" "an unre
 for golden_case in work:140x40 work:100x30 work:80x24 work:60x20 detail:80x24 overview:140x40 overview:80x24 \
     hosts:140x40 hosts:80x24 inbox:140x40 inbox:80x24 stats:140x40 stats:80x24; do
     golden_view="${golden_case%%:*}"; golden_size="${golden_case#*:}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --headless-fixture "$fixture" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-v1.tsv" \
-            --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6.tsv" \
-            --attention-fixture "$repo_root/tests/fixtures/tui/inbox-v1.tsv" --size "$golden_size" --view "$golden_view" \
-            > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/$golden_view-$golden_size-$golden_mode.txt"
-        assert_success $? "golden frame $golden_view at $golden_size ($golden_mode)"
-    done
+    golden "$golden_view-$golden_size" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-v1.tsv" \
+        --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6.tsv" \
+        --attention-fixture "$repo_root/tests/fixtures/tui/inbox-v1.tsv" --size "$golden_size" --view "$golden_view"
 done
 # Golden Stats frames: head sessions at every layout (tiles and charts,
 # tiles, summary line, list only), an empty sample, and the fleet's hosts.
 for golden_case in sessions:v6-sessions:140x40 sessions:v6-sessions:100x30 sessions:v6-sessions:80x24 \
     sessions:v6-sessions:60x20 empty:v6-empty:80x24; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-${golden_rest%%:*}.tsv" \
-            --size "${golden_rest##*:}" --view stats > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/statistics-$golden_name-${golden_rest##*:}-$golden_mode.txt"
-        assert_success $? "golden Stats frame $golden_name at ${golden_rest##*:} ($golden_mode)"
-    done
+    golden "statistics-$golden_name-${golden_rest##*:}" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-${golden_rest%%:*}.tsv" \
+        --size "${golden_rest##*:}" --view stats
 done
 # Golden Stats frames of a sample with sessions, runs and remote steps: the
 # three pages ([ from Runs is Sessions, C is Cohorts) and the location chip.
 for golden_case in remote-runs:140x40: remote-runs:80x24: remote-sessions:140x40:[ remote-cohorts:140x40:C \
     remote-cohorts:80x24:C remote-location:140x40:CLL remote-location:80x24:CLL; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --keys "${golden_rest#*:}" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6-remote.tsv" \
-            --size "$golden_size" --view stats > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/statistics-$golden_name-$golden_size-$golden_mode.txt"
-        assert_success $? "golden Stats frame $golden_name at $golden_size ($golden_mode)"
-    done
+    golden "statistics-$golden_name-$golden_size" --keys "${golden_rest#*:}" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6-remote.tsv" \
+        --size "$golden_size" --view stats
 done
 # Golden Hosts frames: This machine beside the observed hosts at every layout
 # (side by side from 90 columns, stacked from 70, the list alone below), a
@@ -383,14 +344,8 @@ done
 for golden_case in remote:140x40: remote:100x30: remote:80x24: remote:60x20: remote-offline:140x40:jjj \
     remote-offline:80x24:jjj add-host:140x40:A add-host:80x24:A; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --keys "${golden_rest#*:}" --headless-fixture "$fixture" --remote-fixture "$repo_root/tests/fixtures/tui/remote-v3.tsv" \
-            --size "$golden_size" --view hosts > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/hosts-$golden_name-$golden_size-$golden_mode.txt"
-        assert_success $? "golden Hosts frame $golden_name at $golden_size ($golden_mode)"
-    done
+    golden "hosts-$golden_name-$golden_size" --keys "${golden_rest#*:}" --remote-fixture "$repo_root/tests/fixtures/tui/remote-v3.tsv" \
+        --size "$golden_size" --view hosts
 done
 # The list's AGE counts from now, so the recorded times move to 28.5 days
 # before this run: the golden frame shows 28d whatever the date (it once
@@ -456,11 +411,8 @@ assert_failure $? "invalid fixture handshake fails closed"
 
 printf 'HYDRA_TUI\t2\nH\tbad\033[2Jbranch\ts\t-\t-\t-\tactive\tlive\t\tidle\texact\ti\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\trunning\t/source\thead_aaaaaaaaaaaaaaaa\tnone\texact\thydra capabilities --json\t0\t/notifications\n' > "$test_root/control.tsv"
 "$tui" --headless-fixture "$test_root/control.tsv" --size 80x24 > "$test_root/control.out"
-if LC_ALL=C grep "$(printf '\033')" "$test_root/control.out" >/dev/null 2>&1; then
-    assert_success 1 "untrusted pane/data controls cannot escape the renderer"
-else
-    assert_success 0 "untrusted pane/data controls cannot escape the renderer"
-fi
+LC_ALL=C grep "$(printf '\033')" "$test_root/control.out" >/dev/null 2>&1
+assert_failure $? "untrusted pane/data controls cannot escape the renderer"
 
 utf8_branch="$(printf 'wide-\344\270\255-combining-e\314\201-invalid-\377')"
 printf 'HYDRA_TUI\t2\nH\t%s\ts\t-\t-\t-\tactive\tlive\t\tidle\texact\ti\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\trunning\t/source\thead_aaaaaaaaaaaaaaaa\tnone\texact\thydra capabilities --json\t0\t/notifications\n' \
@@ -474,11 +426,8 @@ contains "$(printf 'wide-\344\270\255-combining-e\314\201-invalid-?')" "$test_ro
 
 NO_COLOR=1 "$tui" --headless-fixture "$fixture" --size 54x12 --view work > "$test_root/no-color.out"
 "$tui" --no-color --headless-fixture "$fixture" --size 54x12 --view work > "$test_root/no-color-option.out"
-if cmp -s "$test_root/no-color.out" "$test_root/no-color-option.out"; then
-    assert_success 0 "environment and explicit no-color modes preserve identical status language"
-else
-    assert_success 1 "environment and explicit no-color modes preserve identical status language"
-fi
+cmp -s "$test_root/no-color.out" "$test_root/no-color-option.out"
+assert_success $? "environment and explicit no-color modes preserve identical status language"
 contains "feature-live" "$test_root/no-color.out" "narrow head list preserves status and branch identity"
 
 HYDRA_TUI_THEME=dark "$tui" --headless-fixture "$fixture" --size 54x12 > "$test_root/theme.out"
@@ -542,11 +491,7 @@ HYDRA_TUI_TIMEOUT_SECONDS=1 HYDRA_TUI_BIN="$test_root/native-hanging" \
     "$repo_root/bin/hydra" tui --capabilities --json > "$test_root/hanging-capabilities.json"
 _timeout_elapsed=$(($(date +%s) - _timeout_started))
 contains '"native":false' "$test_root/hanging-capabilities.json" "hung native qualification is reported as unavailable"
-if [ "$_timeout_elapsed" -lt 4 ]; then
-    assert_success 0 "native qualification is bounded"
-else
-    assert_success 1 "native qualification is bounded"
-fi
+assert_test "native qualification is bounded" "$_timeout_elapsed" -lt 4
 
 printf '#!/bin/sh\necho "Hydra TUI 1.9.0 protocol 2"\n' > "$test_root/native-skew"
 chmod +x "$test_root/native-skew"
@@ -675,11 +620,8 @@ printf '%s\n' "$bad_name" > "$boundary_heads/$bad_name/head-id"
 (cd "$boundary_repo" && PATH="$repo_root/tests/fixtures/tui/fake-bin:$PATH" \
     HYDRA_HOME="$boundary_home" "$tui" --hydra "$repo_root/bin/hydra" --data) > "$test_root/bad-name.tsv"
 contains 'R	malformed-state	bad-name' "$test_root/bad-name.tsv" "invalid directory identity remains explicit"
-if grep -Fq "$bad_later" "$test_root/bad-name.tsv"; then
-    assert_success 1 "invalid first identity does not select a later valid head"
-else
-    assert_success 0 "invalid first identity does not select a later valid head"
-fi
+grep -Fq "$bad_later" "$test_root/bad-name.tsv"
+assert_failure $? "invalid first identity does not select a later valid head"
 
 changing_home="$test_root/changing-home"
 changing_repo="$test_root/changing-repo"
@@ -999,5 +941,4 @@ assert_success $? "headless rendering does not depend on a keys file in HYDRA_HO
 HYDRA_TUI_KEYS="$test_root/keys-bad.conf" "$tui" --ascii --headless-fixture "$fixture" --size 80x24 > /dev/null 2>&1
 assert_success $? "a bad keys file does not stop rendering"
 
-printf '\nTests: %d, Passed: %d, Failed: %d\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

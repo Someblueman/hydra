@@ -41,25 +41,15 @@ build/libkettle-components.a: $(COMPONENT_OBJECTS)
 	$(AR) rcs $@ $(COMPONENT_OBJECTS)
 build/test_%: tests/c/test_%.c build/libkettle.a $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< build/libkettle.a -o $@
-build/test_kettle_program: tests/c/test_kettle_program.c $(LIBRARIES) $(HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/test_kettle_components: tests/c/test_kettle_components.c $(LIBRARIES) $(HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/test_kettle_widgets: tests/c/test_kettle_widgets.c $(LIBRARIES) $(HEADERS)
+$(addprefix build/test_kettle_,program components widgets): build/%: tests/c/%.c $(LIBRARIES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
 build/test_kettle_components_example: examples/components_test.c examples/components.c $(LIBRARIES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/test_kettle_counter: examples/counter_test.c examples/counter.c $(LIBRARIES) $(HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/test_kettle_themes: examples/themes_test.c examples/themes.c $(LIBRARIES) $(HEADERS)
+build/test_kettle_counter build/test_kettle_themes: build/test_kettle_%: examples/%_test.c examples/%.c $(LIBRARIES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
 build/kettle-example: examples/kettle.c build/libkettle.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< build/libkettle.a -o $@
-build/kettle-counter: examples/counter.c $(LIBRARIES)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/kettle-themes: examples/themes.c $(LIBRARIES)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/kettle-components: examples/components.c $(LIBRARIES)
+$(addprefix build/kettle-,counter themes components): build/kettle-%: examples/%.c $(LIBRARIES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
 build/kettle-workspace: examples/workspace.c examples/workspace_view.c examples/workspace_input.c examples/workspace_demo.h src/kettle/pty_posix.c $(LIBRARIES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) examples/workspace.c examples/workspace_view.c examples/workspace_input.c src/kettle/pty_posix.c $(LIBRARIES) -o $@

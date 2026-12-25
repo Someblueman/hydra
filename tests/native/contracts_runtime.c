@@ -29,10 +29,8 @@ static void runtime_setup(void) {
   hc_setup();
   char *init[] = {hc.hydra, "init", "--no-agent", "--trust", NULL},
        *spawn[] = {hc.hydra, "spawn", "contract-worker", "--no-agent", NULL};
-  struct f_capture c = hc_command(init, true);
-  f_capture_free(&c);
-  c = hc_command(spawn, true);
-  f_capture_free(&c);
+  hc_run(init, true);
+  hc_run(spawn, true);
   head_active = true;
   assert(!atexit(stop_head));
   nt_path(produce, hc.root, "produce.sh");
@@ -66,23 +64,13 @@ static void lossy_data(json_object *m, json_object *payload) {
   json_object_object_add(f_field(hc_step(m, "consume"), "inputs"), "value",
                          ref);
   json_object *v = hc_value(1, NULL, "s");
-  hc_json(hc.root, "converted.json", v);
+  nt_json_at(hc.root, "converted.json", v);
   json_object_put(v);
 }
 static void composition_data(json_object *m) {
-  json_object_object_add(f_field(hc_step(m, "produce"), "outputs"), "other",
-                         hc_declaration(NULL, "other.json"));
-  json_object *ref = f_parse("{\"step\":\"produce\",\"output\":\"other\"}");
-  json_object_object_add(ref, "contract", hc_contract(NULL, NULL, NULL, NULL));
-  json_object_object_add(f_field(hc_step(m, "consume"), "inputs"), "other",
-                         ref);
-  json_object_object_add(
-      hc_step(m, "consume"), "invariants",
-      f_parse_value("[{\"phase\":\"before\",\"op\":\"equal\",\"left\":{"
-                    "\"input\":\"value\",\"field\":\"duration\"},\"right\":{"
-                    "\"input\":\"other\",\"field\":\"duration\"}}]"));
+  hc_other_output(m);
   json_object *v = hc_value(999, NULL, NULL);
-  hc_json(hc.root, "other.json", v);
+  nt_json_at(hc.root, "other.json", v);
   json_object_put(v);
 }
 static void case_data(size_t i) {
@@ -106,7 +94,7 @@ static void case_data(size_t i) {
   default:
     break;
   }
-  hc_json(hc.root, "payload.json", payload);
+  nt_json_at(hc.root, "payload.json", payload);
   json_object_put(payload);
   nt_json_write(hc.manifest, m);
   json_object_put(m);
@@ -166,14 +154,14 @@ static void rejected_before_consumption(size_t i) {
     char failed[F_PATH];
     nt_path(failed, match, i == 4 ? "steps/convert" : "steps/produce");
     state_is(failed, "state", "failed\n");
-    json_object *seal = hc_read(failed, "attempt-1/data-seal.json");
+    json_object *seal = nt_read_at(failed, "attempt-1/data-seal.json");
     assert(!strcmp(f_string(f_field(seal, "error"), "code"), "invalid_data"));
     json_object_put(seal);
   } else {
     state_is(match, "steps/produce/state", "succeeded\n");
     state_is(consumer, "state", "failed\n");
     json_object *preparation =
-        hc_read(consumer, "attempt-1/data-preparation.json");
+        nt_read_at(consumer, "attempt-1/data-preparation.json");
     assert(!strcmp(f_string(f_field(preparation, "error"), "code"),
                    "invalid_data"));
     json_object_put(preparation);
@@ -188,10 +176,8 @@ void hc_runtime_cases(void) {
       assert(!unlink(marker));
     char *validate[] = {hc.hydra, "workflow", "validate", flow, NULL},
          *run[] = {hc.hydra, "workflow", "run", flow, NULL};
-    struct f_capture c = hc_command(validate, true);
-    f_capture_free(&c);
-    c = hc_command(run, i == 0);
-    f_capture_free(&c);
+    hc_run(validate, true);
+    hc_run(run, i == 0);
     assert((access(marker, F_OK) == 0) == (i == 0));
     if (i)
       rejected_before_consumption(i);

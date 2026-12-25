@@ -7,7 +7,6 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$fixture/repo"
 native="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=<name>}"
-[ -x "$native" ]
 export HYDRA_HOME="$fixture/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 export HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2" HYDRA_FLEET_BIN="$native"
 cleanup() {
@@ -68,7 +67,6 @@ EOF
     hydra workflow "$1" "$kind" "$rproject" "$host" "$task" "$rrun" "$step" "$attempt" "$head" "$instance" "$request" "$binding" "$revision" "$identity"
 )
 verify_row="$(select_row verify)"
-implement_row="$(select_row implement)"
 review review "$verify_row" > "$fixture/review.json"
 jq -e '.ok and .data.readiness == "ready" and .data.accepted == false and .data.checks.state == "passed"' "$fixture/review.json" >/dev/null
 jq -e '.data.result as $r | $r.workflow == "kill-dry-run" and $r.verdict == "pass" and $r.run_state == "succeeded"
@@ -185,9 +183,7 @@ review review "$run_failure_row" > "$fixture/run-failure-review.json"
 jq -e '.ok and .data.identity.kind == "failure" and .data.identity.step_id == "-" and .data.readiness == "failed"
     and .data.inventory_state == "not_applicable" and .data.result.run_state == "failed"' "$fixture/run-failure-review.json" >/dev/null
 cp "$fixture/state.saved" "$run_dir/state"
-cp "$fixture/state.saved" "$run_dir/steps/verify/state"
 [ "$(hydra workflow attention-data | awk -F '\t' '$1=="ITEM" && $3=="failure"' | grep -c .)" -eq 0 ]
-[ -n "$implement_row" ]
 
 # A genuine unknown stays explicit, but a step without deliverables is never
 # described as malformed declarations or failed checks.

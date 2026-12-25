@@ -1,0 +1,22 @@
+version: 1
+id: task-handoff
+data: data.json
+parallelism: 2
+resources:
+  disk_mb: 1
+  max_heads: 2
+steps:
+  - id: produce
+    kind: task
+    needs: []
+    retry: 0
+    idempotent: false
+    args:
+      task_input: recipe
+  - id: consume
+    kind: task
+    needs: [produce]
+    retry: 0
+    idempotent: false
+    args:
+      task_input: recipe

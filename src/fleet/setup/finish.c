@@ -4,17 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Records a done step and returns a separate copy as the envelope data, so
- * later envelope decoration never reaches the persisted detail. */
-static json_object *finished(struct setup_ctx *ctx, const char *step, json_object *detail) {
-    json_object *copy = NULL;
-    if (json_object_deep_copy(detail, &copy, NULL)) copy = NULL;
-    if (!copy || setup_state_step(ctx, step, "done", detail)) {
-        json_object_put(copy);
-        return setup_error(ctx, "state_unavailable", "cannot record setup progress", NULL, NULL);
-    }
-    return f_success(ctx->command, copy);
-}
 static json_object *provisioned(struct setup_ctx *ctx) {
     /* An upgrade may keep a same-version install that the alias names by PATH. */
     if (ctx->remote.hydra[0] == '/' || (ctx->remote.hydra[0] && !strcmp(setup_state_status(ctx, "provision"), "skipped"))) return NULL;
@@ -40,7 +29,7 @@ json_object *setup_step_verify(struct setup_ctx *ctx) {
     detail = json_object_new_object();
     f_string_add(detail, "hydra_version", F_VERSION);
     f_string_add(detail, "summary", "Hydra " F_VERSION " answers the fleet handshake");
-    return finished(ctx, "verify", detail);
+    return setup_finished(ctx, "verify", "done", detail);
 }
 static json_object *publish_alias(struct setup_ctx *ctx) {
     json_object *detail;
@@ -52,7 +41,7 @@ static json_object *publish_alias(struct setup_ctx *ctx) {
     detail = json_object_new_object();
     f_string_add(detail, "alias", ctx->name);
     f_string_add(detail, "summary", "alias published");
-    return finished(ctx, "alias", detail);
+    return setup_finished(ctx, "alias", "done", detail);
 }
 
 /* ---- Upgrade: update only hydra (and a newly recorded host key) ---- */
@@ -90,7 +79,7 @@ static json_object *update_alias(struct setup_ctx *ctx, const struct f_remote *a
     f_string_add(detail, "hydra", updated.hydra);
     snprintf(summary, sizeof(summary), "alias updated: %s -> %s", alias->hydra, updated.hydra);
     f_string_add(detail, "summary", summary);
-    return finished(ctx, "alias", detail);
+    return setup_finished(ctx, "alias", "done", detail);
 }
 static json_object *upgrade_alias(struct setup_ctx *ctx, const char *approve) {
     const char *const argv[] = {"setup", ctx->name, NULL};
@@ -127,14 +116,11 @@ static json_object *switch_runtime(struct setup_ctx *ctx, json_object *change, c
         f_string_add(detail, "alias", ctx->name); f_string_add(detail, "hydra", alias->hydra);
         snprintf(summary, sizeof(summary), "alias uses Hydra " F_VERSION " at %s", alias->hydra);
         f_string_add(detail, "summary", summary);
-        return finished(ctx, "alias", detail);
+        return setup_finished(ctx, "alias", "done", detail);
     }
     if (!old_hydra || !new_hydra || !same_text(alias->hydra, old_hydra) || !same_text(new_hydra, ctx->remote.hydra))
         return switch_blocked(ctx, "the alias no longer uses the install the approved upgrade replaces");
     return update_alias(ctx, alias, false);
-}
-json_object *setup_step_alias(struct setup_ctx *ctx) {
-    return setup_step_alias_approved(ctx, NULL);
 }
 json_object *setup_step_alias_approved(struct setup_ctx *ctx, const char *approve) {
     json_object *error = provisioned(ctx), *change = f_field(f_field(setup_state_detail(ctx, "provision"), "upgrade"), "alias");

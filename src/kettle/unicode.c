@@ -14,23 +14,21 @@ static bool member(uint32_t cp, const struct interval *set, size_t count) {
     return false;
 }
 
+static bool control_scalar(uint32_t cp) {
+    return cp < 32 || (cp >= 0x7f && cp <= 0x9f) || cp > 0x10ffff ||
+        (cp >= 0xd800 && cp <= 0xdfff) || (cp & 0xffffU) >= 0xfffeU;
+}
+
 int kt_codepoint_width(uint32_t cp) {
     /* Printable ASCII, most of what is ever measured, is in none of the
      * tables: the lowest entry of any of them is U+00AD. */
     if (cp >= 32 && cp < 0x7f) return 1;
-    if (cp < 32 || (cp >= 0x7f && cp <= 0x9f) || cp > 0x10ffff ||
-        (cp >= 0xd800 && cp <= 0xdfff) || (cp & 0xffffU) >= 0xfffeU ||
-        member(cp, format, sizeof(format) / sizeof(*format))) return -1;
+    if (control_scalar(cp) || member(cp, format, sizeof(format) / sizeof(*format))) return -1;
     if (member(cp, combining, sizeof(combining) / sizeof(*combining))) return 0;
     return member(cp, wide, sizeof(wide) / sizeof(*wide)) ? 2 : 1;
 }
 
 static bool regional(uint32_t cp) { return cp >= 0x1f1e6U && cp <= 0x1f1ffU; }
-
-static bool control_scalar(uint32_t cp) {
-    return cp < 32 || (cp >= 0x7f && cp <= 0x9f) || cp > 0x10ffff ||
-        (cp >= 0xd800 && cp <= 0xdfff) || (cp & 0xffffU) >= 0xfffeU;
-}
 
 /* Zero-width scalars: marks attach, VS16 widens a lone narrow symbol. */
 static enum kt_join zero_width_join(const struct kt_cell *previous, uint32_t cp) {

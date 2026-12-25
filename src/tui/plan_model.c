@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include <dirent.h>
 #include <fcntl.h>
@@ -155,10 +151,8 @@ bool native_plan_load(struct app *app, const char *path, const char *policy) {
 }
 /* A returned draft compiles only after the agent republishes changed bytes. */
 static bool native_plan_current(struct app *app, struct native_plan *p) {
-    char path[4096], policy_path[4096];
     if (!native_plan_changed(p)) return p->state!=PLAN_RETURNED;
-    copy_text(path,sizeof(path),p->path); copy_text(policy_path,sizeof(policy_path),p->policy);
-    return native_plan_load(app,path,policy_path) && p->state!=PLAN_RETURNED;
+    return native_plan_load(app,p->path,p->policy) && p->state!=PLAN_RETURNED;
 }
 /* Private copies of the reviewed draft and policy, and the next artifact path. */
 static bool native_plan_snapshot(struct native_plan *p, char draft[4096], char policy[4096]) {

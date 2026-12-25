@@ -8,7 +8,6 @@ export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_S
 . "$(dirname "$0")/helpers.sh"
 # shellcheck source=/dev/null
 . "$(dirname "$0")/tmux_fixture_cleanup.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     if [ -d "$ROOT/repo" ]; then
         (cd "$ROOT/repo" && "$HYDRA_BIN" kill data-producer --force >/dev/null 2>&1) || true
@@ -19,14 +18,10 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 mkdir "$ROOT/repo"
 cd "$ROOT/repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked
 git add tracked && git commit -qm base
 "$HYDRA_BIN" init --no-agent --trust >/dev/null
@@ -146,5 +141,4 @@ wait "$runner"
 assert_failure $? "tampered sealed output fails dependent input verification"
 assert_equal 1 "$(wc -l < "$ROOT/consumed" | tr -d ' ')" "changed outputs never reach the consumer command"
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

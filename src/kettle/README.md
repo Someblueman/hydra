@@ -512,9 +512,6 @@ POSIX examples and real-PTY tests are separate targets. See
 and license boundaries. The copied tests reuse the existing component and PTY
 checks; Hydra integration is excluded from the standalone test target.
 
-The POSIX demo is locally qualified on macOS; other platforms require their own
-runtime qualification. Python is used only by the optional PTY test target.
-
 `make test-kettle` exercises the core, the components (their pure parts, then
 their keys, pastes, mouse and timers under the headless driver), the runtime
 under its headless driver and with real child processes, and the counter,

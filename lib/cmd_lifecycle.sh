@@ -45,11 +45,7 @@ cmd_init() {
         fi
     fi
     _ci_project="$(hydra_ensure_project_id)" || return 1
-    if [ -z "$_ci_profile" ]; then
-        _ci_profile="$(profile_resolve "")" || return 1
-    else
-        _ci_profile="$(profile_resolve "$_ci_profile")" || return 1
-    fi
+    _ci_profile="$(profile_resolve "$_ci_profile")" || return 1
     if [ -z "$_ci_worktree_root" ]; then
         _ci_worktree_root="$(project_default_worktree_root "$_ci_project")" || return 1
     fi
@@ -160,7 +156,6 @@ cmd_agent() {
             echo "  resolved_path: ${_ca_path:-unavailable}"
             ;;
         doctor)
-            _ca_fail=0
             profile_list | while IFS= read -r _ca_name; do
                 [ -n "$_ca_name" ] || continue
                 if [ "$_ca_name" = none ]; then
@@ -172,7 +167,6 @@ cmd_agent() {
                     echo "[INFO] $_ca_name: executable unavailable; deterministic fallback is Tier 0/none"
                 fi
             done
-            return "$_ca_fail"
             ;;
         init)
             _ca_name="${1:-}"
@@ -422,12 +416,7 @@ cmd_capabilities() {
             "$(json_escape "$(profile_field "$_cc_name" confidence)")" >> "$_cc_tmp"
     done
     printf '{"schema_version":1,"ok":true,"command":"capabilities","data":{"state_schema":2,"event_schema":1,"json_schema":1,"profiles":['
-    _cc_first=1
-    while IFS= read -r _cc_line; do
-        [ "$_cc_first" -eq 1 ] || printf ','
-        _cc_first=0
-        printf '%s' "$_cc_line"
-    done < "$_cc_tmp"
+    json_join_lines "$_cc_tmp"
     printf ']}}\n'
     rm -f "$_cc_tmp"
 }

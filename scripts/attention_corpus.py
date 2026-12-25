@@ -112,23 +112,15 @@ class Harness:
             aside = self.out / "aside" / f"{len(self.aside)}-{path.name}.perf-aside"
             path.rename(aside)
             self.aside.append((aside, path))
-        elif op == "empty-runs":
-            runs = self.run_dir.parent
-            aside = runs.with_name("runs.perf-aside")
-            runs.rename(aside)
-            runs.mkdir(mode=0o700)
-            self.aside.append((aside, runs))
-        elif op == "remove-runs":
+        elif op in ("empty-runs", "remove-runs", "runs-not-directory"):
             runs = self.run_dir.parent
             aside = runs.with_name("runs.perf-aside")
             runs.rename(aside)
             self.aside.append((aside, runs))
-        elif op == "runs-not-directory":
-            runs = self.run_dir.parent
-            aside = runs.with_name("runs.perf-aside")
-            runs.rename(aside)
-            runs.write_text("not a run directory\n")
-            self.aside.append((aside, runs))
+            if op == "empty-runs":
+                runs.mkdir(mode=0o700)
+            elif op == "runs-not-directory":
+                runs.write_text("not a run directory\n")
         else:
             raise ValueError(f"unknown mutation {op}")
 
@@ -229,7 +221,6 @@ def run(root: Path, build: Path, out: Path, cases_file: Path) -> dict[str, Any]:
                     if case.get("seen_check"):
                         entry["seen"] = seen_check(harness, items, case["seen_check"], parse_rows)
                 entry["signal_absent_by_design"] = case.get("signal_absent_by_design", [])
-                entry["question_classified"] = case.get("question_classified")
             finally:
                 harness.restore()
             report["cases"].append(entry)

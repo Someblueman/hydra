@@ -2,9 +2,6 @@
 # Restarting a stopped interactive terminal keeps the worktree exactly as it is
 # and refuses, without recreating anything, when the worktree itself is gone.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 if ! command -v tmux >/dev/null 2>&1; then
     printf 'SKIP terminal restore: tmux unavailable\n'
@@ -35,15 +32,11 @@ cleanup() {
     rm -rf "$test_root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 git commit --allow-empty -qm init
 
 echo "Running terminal restore tests..."
@@ -87,6 +80,4 @@ holds "the refused restore started no terminal" [ -z "$(live_sessions)" ]
 "$HYDRA_BIN" resume --terminal 2>/dev/null
 assert_failure $? "resume --terminal requires a branch"
 
-echo ""
-echo "Tests run: $test_count  Passed: $pass_count  Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

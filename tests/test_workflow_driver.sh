@@ -6,9 +6,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO/bin/hydra"
 export HYDRA_TEST_ROOT="$REPO"
@@ -27,18 +24,9 @@ cleanup() {
     test_stop_processes_naming "$test_root"
     (cd "$test_root/plan/repo" 2>/dev/null && "$HYDRA_BIN" kill plan-smoke --force >/dev/null 2>&1) || true
     (cd "$repo" 2>/dev/null && "$HYDRA_BIN" kill driver-head --force >/dev/null 2>&1) || true
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _twd_worktree; do
-            [ "$_twd_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_twd_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
-
-run_dir_for() {
-    find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$1" -print | sed -n '1p'
-}
 
 # The recorded order of transitions without timestamps: "type step detail".
 event_trace() {
@@ -48,9 +36,7 @@ event_trace() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm base
@@ -131,7 +117,7 @@ EOF
 "$HYDRA_BIN" workflow run "$test_root/cascade.yml" > "$test_root/cascade.out" 2> "$test_root/cascade.err"
 assert_failure $? "a failed step fails the run"
 cascade_run="$(sed -n '1p' "$test_root/cascade.out")"
-cascade_dir="$(run_dir_for "$cascade_run")"
+cascade_dir="$(test_run_dir "$cascade_run")"
 assert_equal failed "$(sed -n '1p' "$cascade_dir/state")" "the run records a terminal failure"
 expected_trace="run.created -
 run.running - driver=native
@@ -175,7 +161,7 @@ assert_equal "{\"schema_version\":1,\"ok\":true,\"command\":\"workflow status\",
 } > "$test_root/fanout.yml"
 "$HYDRA_BIN" workflow run "$test_root/fanout.yml" > "$test_root/fanout.out" 2> "$test_root/fanout.err"
 assert_failure $? "a failed root fails the fan-out run"
-assert_equal failed "$(sed -n '1p' "$(run_dir_for "$(sed -n '1p' "$test_root/fanout.out")")/state")" "the fan-out run records a terminal failure"
+assert_equal failed "$(sed -n '1p' "$(test_run_dir "$(sed -n '1p' "$test_root/fanout.out")")/state")" "the fan-out run records a terminal failure"
 assert_equal "" "$(cat "$test_root/fanout.err")" "a failed run reports no state-reader errors"
 
 # Sixteen exec steps on one head start together, and each one's admission
@@ -197,7 +183,7 @@ done
 } > "$test_root/parallel.yml"
 "$HYDRA_BIN" workflow run "$test_root/parallel.yml" > "$test_root/parallel.out" 2> "$test_root/parallel.err"
 assert_success $? "sixteen parallel exec steps on one head all succeed"
-parallel_dir="$(run_dir_for "$(sed -n '1p' "$test_root/parallel.out")")"
+parallel_dir="$(test_run_dir "$(sed -n '1p' "$test_root/parallel.out")")"
 assert_equal 16 "$(grep -c '"type":"step.succeeded"' "$parallel_dir/events.jsonl")" "every parallel exec step succeeds"
 if grep -q state_unavailable "$parallel_dir"/steps/*/attempt-1/stdout "$parallel_dir"/steps/*/attempt-1/stderr; then parallel_status=1; else parallel_status=0; fi
 assert_success "$parallel_status" "no parallel exec step reports unavailable admission storage"
@@ -231,7 +217,7 @@ plan_digest="$(sed -n 's/.*"sha256":"\([a-f0-9]*\)".*/\1/p' "$plan_root/compile.
 plan_cli=$!
 WAIT_FOR_TIMEOUT=60 wait_for "the compose step to start" test -f "$plan_root/compose-started"
 plan_run="$(sed -n '1p' "$plan_root/run.out")"
-plan_dir="$(run_dir_for "$plan_run")"
+plan_dir="$(test_run_dir "$plan_run")"
 plan_owner="$(sed -n '1p' "$plan_dir/owner-pid")"
 kill -TERM "$plan_cli" 2>/dev/null
 wait "$plan_cli" 2>/dev/null
@@ -323,7 +309,7 @@ choice_run() {
         exec "$HYDRA_BIN" workflow run "$test_root/choice.yml"
     ) > "$test_root/choice.out" 2> "$test_root/choice.err"
     assert_success $? "$choice_label: the run succeeds"
-    choice_dir="$(run_dir_for "$(sed -n '1p' "$test_root/choice.out")")"
+    choice_dir="$(test_run_dir "$(sed -n '1p' "$test_root/choice.out")")"
     assert_equal "native " "$(run_drivers "$choice_dir")" "$choice_label: the native driver drives the run"
     assert_equal succeeded "$(sed -n '1p' "$choice_dir/state")" "$choice_label: the run records success"
 }
@@ -406,7 +392,7 @@ shell_run() {
     "$HYDRA_BIN" workflow run "$test_root/handover.yml" > "$test_root/handover.out" 2> "$test_root/handover.err"
     assert_equal 3 "$?" "the first drive leaves the run waiting for approval"
     shell_run_id="$(sed -n '1p' "$test_root/handover.out")"
-    shell_run_dir="$(run_dir_for "$shell_run_id")"
+    shell_run_dir="$(test_run_dir "$shell_run_id")"
     sed 's/"detail":"driver=native"/"detail":"driver=shell"/' "$shell_run_dir/events.jsonl" > "$shell_run_dir/events.rewritten"
     mv "$shell_run_dir/events.rewritten" "$shell_run_dir/events.jsonl"
     assert_equal 'shell ' "$(run_drivers "$shell_run_dir")" "the record says the shell driver drove the run"
@@ -479,9 +465,4 @@ assert_equal 'shell native ' "$(run_drivers "$shell_run_dir")" "the recovery rec
 "$HYDRA_BIN" workflow cancel "$shell_run_id" > /dev/null 2>&1
 assert_success $? "the recovered run can be cancelled"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

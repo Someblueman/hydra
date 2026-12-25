@@ -24,7 +24,7 @@ struct native_onboarding {
     size_t selected, scroll, scroll_limit, detail_index;
     enum onb_screen screen, back;
     enum onb_job job_kind;
-    int focus, exit_status;
+    int focus;
     /* detail_record: the detail screen shows a source record, not a candidate.
      * loaded: the records of the onboarding directory were read once.
  * form_qualify: the selection form was opened by Q and submits a qualify. */
@@ -33,18 +33,6 @@ struct native_onboarding {
 };
 
 struct native_onboarding *native_onboarding_state(struct app *app);
-bool native_onboarding_active(const struct app *app);
-/* O on Hosts: opens the view over the records of $HYDRA_HOME/fleet/onboarding. */
-void native_onboarding_open(struct app *app);
-void native_onboarding_tick(struct app *app);
-void native_onboarding_render(struct app *app);
-void native_onboarding_destroy(struct app *app);
-/* Headless: open the view on recorded envelopes (an export, optionally an
- * intent/status envelope) at a named screen; no child runs. */
-int native_onboarding_fixture(struct app *app, const char *export_file, const char *intent_file, const char *screen);
-/* Headless: one line per listed row (candidate_id, target, status, typed
- * state, source, platform) for comparison with the CLI's JSON. */
-void native_onboarding_dump(struct app *app, FILE *out);
 /* Form editing (onboarding_form.c). */
 struct onb_field *onb_form_fields(struct native_onboarding *s);
 bool onb_form_key(struct native_onboarding *s, const struct kt_event *e);

@@ -2,8 +2,6 @@
 #define _DARWIN_C_SOURCE
 #define _DEFAULT_SOURCE
 #include "example_performance.h"
-#include <errno.h>
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/utsname.h>
@@ -65,7 +63,6 @@ bool perf_int(json_object *value, int64_t *out) {
     *out = json_object_get_int64(value);
     return true;
 }
-const char *perf_toolchain(void) { return "C99/" __VERSION__; }
 json_object *perf_protocol(void) {
     return f_parse(
         "{\"warmups\":2,\"trials\":10,\"order\":\"alternating_AB_BA\",\"stopping_rule\":\"exactly_"
@@ -92,10 +89,9 @@ json_object *perf_source(const char *path, const char *label) {
     size_t size;
     char hash[65];
     char *bytes = ex_read(path, F_LIMIT, &size);
-    if (!bytes || ex_hash(bytes, size, hash)) {
-        free(bytes);
+    if (!bytes)
         return NULL;
-    }
+    f_sha256_text(bytes, size, hash);
     free(bytes);
     json_object *source = json_object_new_object();
     f_string_add(source, "path", label);
@@ -127,7 +123,7 @@ json_object *perf_environment(const char *root) {
     env = json_object_new_object();
     tools = json_object_new_object();
     git = json_object_new_object();
-    f_string_add(env, "toolchain", perf_toolchain());
+    f_string_add(env, "toolchain", "C99/" __VERSION__);
     f_string_add(env, "platform", platform);
     f_string_add(env, "machine", host.machine);
     f_string_add(env, "cwd", root);
@@ -175,28 +171,6 @@ bad:
 /* CSV is framing only. Numerical and protocol acceptance stay in the two
  * independent callers. Decode quoted fields and retain every raw line even
  * when a malformed record prevents structured decoding. */
-static char *csv_field(char **cursor, int *delimiter) {
-    char *start = *cursor, *read = start, *write = start;
-    bool quoted = *read == '"';
-    if (quoted) read++;
-    for (;;) {
-        if (quoted && *read == '"') {
-            read++;
-            if (*read == '"') { *write++ = *read++; continue; }
-            if (*read && *read != ',' && *read != '\r' && *read != '\n') return NULL;
-            break;
-        }
-        if (!*read) { if (quoted) return NULL; break; }
-        if (!quoted && (*read == ',' || *read == '\r' || *read == '\n')) break;
-        *write++ = *read++;
-    }
-    *delimiter = (unsigned char)*read;
-    if (*read == '\r' && read[1] == '\n') read++;
-    if (*read) read++;
-    *write = 0;
-    *cursor = read;
-    return start;
-}
 json_object *perf_raw_lines(const char *text, size_t size) {
     json_object *lines = json_object_new_array();
     size_t start = 0;
@@ -219,7 +193,7 @@ json_object *perf_csv(const char *text, json_object **lines, json_object **heade
     if (header) *header = NULL;
     if (!copy || !*copy) goto bad;
     for (size_t i = 0; i < 8; i++) {
-        int delimiter; char *name = csv_field(&cursor, &delimiter);
+        int delimiter; char *name = ex_csv_field(&cursor, &delimiter);
         if (!name || (i < 7 ? delimiter != ',' : delimiter == ',')) goto bad;
         size_t match = 0;
         while (match < 8 && strcmp(name, fields[match])) match++;
@@ -232,7 +206,7 @@ json_object *perf_csv(const char *text, json_object **lines, json_object **heade
         if (*cursor == '\n' || *cursor == '\r') { cursor++; continue; }
         json_object *row = json_object_new_object();
         for (size_t i = 0; i < 8; i++) {
-            int delimiter; char *value = csv_field(&cursor, &delimiter);
+            int delimiter; char *value = ex_csv_field(&cursor, &delimiter);
             if (!value || (i < 7 ? delimiter != ',' : delimiter == ',')) {
                 json_object_put(row); goto bad;
             }

@@ -27,26 +27,9 @@ export HYDRA_CORE HYDRA_LIB_DIR HYDRA_HOME HYDRA_STATE_V2_ROOT
 
 # The store is written by the functions the CLI itself uses, so the fixture is
 # valid for as long as the verifier and state_v2_create_head agree.
-# shellcheck source=../lib/output.sh
+# shellcheck source=bench-common.sh
 # shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck source=../lib/locks.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck source=../lib/identity.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck source=../lib/state_v2.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-
-now_ms() {
-    if command -v perl >/dev/null 2>&1; then
-        perl -MTime::HiRes=time -e 'printf "%.0f\n", time * 1000'
-    else
-        printf '%s000\n' "$(date +%s)"
-    fi
-}
+. "$repo_root/scripts/bench-common.sh"
 
 # Usage: make_store <heads>; a new HYDRA_HOME with one project of that many heads.
 make_store() {

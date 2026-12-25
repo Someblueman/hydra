@@ -81,16 +81,6 @@ case "$cmd" in
         done
         exit 0
         ;;
-    send-keys|kill-session|new-session|rename-session|switch-client|attach-session|select-pane|select-window|split-window|kill-pane|select-layout|set-window-option|display-message)
-        if [ "$cmd" = "display-message" ]; then
-            echo "${HYDRA_TEST_TMUX_CURRENT:-}"
-        fi
-        exit 0
-        ;;
-    capture-pane)
-        echo "${HYDRA_TEST_TMUX_CAPTURE:-pane}"
-        exit 0
-        ;;
     *)
         exit 0
         ;;

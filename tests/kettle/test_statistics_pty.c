@@ -13,11 +13,6 @@ static char store[4096], repo[4096];
 #define BAR "\xe2\x96\x8c "
 #define DOT " \xc2\xb7 "
 #define CTRL_R "\x12"
-static void save(struct kt_session *s, const char *name, int cols, int rows) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/%s-%dx%d.html", evidence, name, cols, rows);
-    kt_save(s, path);
-}
 /* The screen row holding one marker holds the other too. */
 static bool row_has(struct kt_session *s, const char *marker, const char *also) {
     char row[2048];
@@ -33,18 +28,13 @@ static bool row_has(struct kt_session *s, const char *marker, const char *also) 
 #define PU(marker) kt_until(p, (marker), 3)
 #define PS(keys) kt_send(p, (keys))
 #define PHAS(marker) kt_contains(p, (marker))
-/* A marker that must go away: waits for the redraw that removes it. */
-static void until_gone(struct kt_session *s, const char *marker) {
-    double end = kt_now() + 20;
-    while (kt_contains(s, marker) && kt_now() < end) kt_pump(s, .05);
-}
 
 static void runs_overview(struct kt_session *p) {
     PU("Workflow runs");
     PU("Latest attempts average 95.0s over 6 timed steps, longest 120s");
     CHECK(PHAS("Attempts 8/11") && PHAS("Run outcomes") && PHAS("Runs created, last 7 days"), "attempt coverage and charts");
     CHECK(!PHAS("Sessions  Runs"), "a sample without sessions has no sessions page");
-    save(p, "statistics", 140, 40);
+    kt_save_sized(p, evidence, "statistics");
     PS("T");
     PU("24 hours" DOT "all workflows");
     CHECK(PHAS("1 outside range"), "date exclusion");
@@ -80,8 +70,7 @@ static void runs_filter_evidence(struct kt_session *p) {
     PU("all recorded" DOT "all workflows");
     CHECK(PHAS("Run evidence"), "clearing the filter keeps the evidence open");
     PS("\033");
-    until_gone(p, "Run evidence");
-    CHECK(!PHAS("Run evidence"), "the second Esc closes the evidence");
+    kt_until_gone(p, "Run evidence", 3); /* the second Esc closes the evidence */
 }
 
 /* D (the old Stats toggle) leaves for Work as it was (the selection and the
@@ -119,8 +108,7 @@ static void runs_stale(struct kt_session *p, const char *failure) {
     CHECK(PHAS("95.0s"), "last good statistics retained");
     CHECK(!unlink(failure), "remove failure trigger");
     PS(CTRL_R);
-    until_gone(p, "\xe2\x96\xb2 stale");
-    CHECK(!PHAS("\xe2\x96\xb2 stale"), "refresh recovers");
+    kt_until_gone(p, "\xe2\x96\xb2 stale", 3); /* refresh recovers */
 }
 
 static void runs_sizes(struct kt_session *p) {
@@ -132,7 +120,7 @@ static void runs_sizes(struct kt_session *p) {
         PU("q quit");
         CHECK(!p->screen.overflow, "statistics resize overflow");
         CHECK(p->screen.repaints >= 1 && !p->screen.clears, "resize repaints every cell without erasing the display");
-        save(p, "statistics", sizes[i][0], sizes[i][1]);
+        kt_save_sized(p, evidence, "statistics");
     }
 }
 
@@ -218,8 +206,7 @@ static void metric_pages(void) {
     kt_open_terminal(&s, argv, 140, 40, repo);
     U("Latest attempts average");
     for (i = 0; i < 3; i++) {
-        if (s.screen.cols != sizes[i][0] || s.screen.rows != sizes[i][1])
-            kt_resize(&s, sizes[i][0], sizes[i][1]);
+        kt_resize(&s, sizes[i][0], sizes[i][1]);
         for (j = 0; j < 4; j++) {
             S("M");
             U(titles[j]);
@@ -227,7 +214,7 @@ static void metric_pages(void) {
             U("Sample age");
             U("q quit");
             CHECK(HAS("p50") && !s.screen.overflow, "metric percentiles and bounds");
-            save(&s, names[j], sizes[i][0], sizes[i][1]);
+            kt_save_sized(&s, evidence, names[j]);
         }
         S("M");
         U("Workflow runs");
@@ -271,7 +258,7 @@ static void fleet_statistics(void) {
     S("/offline\r");
     U("0 responded   1 failed   -- reported heads");
     CHECK(HAS("Failed hosts have unknown head counts"), "unknown-host explanation");
-    save(&s, "statistics-fleet", 140, 40);
+    kt_save_sized(&s, evidence, "statistics-fleet");
     S("0");
     kt_resize(&s, 80, 14);
     S("k");
@@ -301,7 +288,7 @@ static void session_overview(struct kt_session *p) {
     PU("Length 4/5");
     PU("Observed 2/5");
     PU("1 undated");
-    save(p, "statistics-sessions", 140, 40);
+    kt_save_sized(p, evidence, "statistics-sessions");
 }
 
 static void session_filters(struct kt_session *p) {
@@ -322,8 +309,7 @@ static void session_filters(struct kt_session *p) {
     PS("\r");
     PU("A headless head has no terminal to observe");
     PS("\033");
-    until_gone(p, "Session evidence");
-    CHECK(!PHAS("Session evidence"), "Esc closes the evidence");
+    kt_until_gone(p, "Session evidence", 3); /* Esc closes the evidence */
     PS("0/docs\r");
     PU("all recorded" DOT "docs");
     PU("2 of 2");
@@ -347,8 +333,7 @@ static void session_evidence(struct kt_session *p) {
     PS("\033\033");
     /* The selection stays on the session the evidence showed. */
     PU("2 of 5");
-    until_gone(p, "Session evidence");
-    CHECK(!PHAS("Session evidence"), "Esc clears the filter, then closes the evidence");
+    kt_until_gone(p, "Session evidence", 3); /* Esc clears the filter, then closes the evidence */
 }
 
 static void session_pages(struct kt_session *p) {
@@ -362,7 +347,7 @@ static void session_pages(struct kt_session *p) {
     kt_resize(p, 80, 24);
     PU("5 sessions" DOT "1 open" DOT "active 1h05m" DOT "quiet 1h13m" DOT "inferred");
     CHECK(!p->screen.overflow, "medium session statistics overflow");
-    save(p, "statistics-sessions", 80, 24);
+    kt_save_sized(p, evidence, "statistics-sessions");
     kt_resize(p, 40, 10);
     PU("Head sessions");
     PU("q quit");
@@ -441,7 +426,7 @@ static void cohorts_rows(struct kt_session *p) {
     PU("Remote cohorts ");
     PU("3 local steps, 4 remote steps on 2 hosts; telemetry block on 2/4 receipts");
     CHECK(PHAS("227s (2/4)") && PHAS("5.5s (2/4)") && PHAS("peak RSS 50.0M (1/4)") && PHAS("50.4k (3/4)"), "cohort tiles keep coverage");
-    save(p, "cohorts", 140, 40);
+    kt_save_sized(p, evidence, "cohorts");
 }
 static void cohorts_location(struct kt_session *p) {
     PS("L");
@@ -464,11 +449,11 @@ static void cohorts_sizes(struct kt_session *p) {
     int sizes[][2] = {{140, 40}, {80, 24}, {40, 10}};
     size_t i;
     for (i = 0; i < 3; i++) {
-        if (p->screen.cols != sizes[i][0] || p->screen.rows != sizes[i][1]) kt_resize(p, sizes[i][0], sizes[i][1]);
+        kt_resize(p, sizes[i][0], sizes[i][1]);
         PU("Remote cohorts");
         PU("q quit");
         CHECK(!p->screen.overflow, "cohorts resize overflow");
-        save(p, "cohorts", sizes[i][0], sizes[i][1]);
+        kt_save_sized(p, evidence, "cohorts");
     }
     CHECK(PHAS("4 remote") && PHAS("wall 227s (2/4)"), "compact cohorts keep coverage");
     kt_resize(p, 140, 40);
@@ -521,9 +506,6 @@ int main(void) {
     session_statistics();
     session_jump();
     remote_cohorts();
-    {
-        const char *remove[] = {"rm", "-rf", store, NULL};
-        kt_command_ok(NULL, remove);
-    }
+    kt_remove(store);
     return 0;
 }

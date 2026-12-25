@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
@@ -13,7 +9,6 @@
  * what comes next. Every action a page offers is a key in the footer and
  * goes through plan_actions.c or the run controls. */
 
-#define DANGER KT_STYLE(KT_COLOR_DANGER, KT_COLOR_SURFACE, 0)
 
 /* Draws with the line-based renderers into r, scrolled by *scroll rows; a
  * scroll past the end comes back to the last full page. Returns the rows
@@ -49,7 +44,7 @@ static void run_lead(struct app *app, struct kt_rect r, size_t run, const size_t
     const struct workflow_run *wr = &app->workflows->runs[run];
     struct kt_style tone;
     const char *mark = work_state_glyph(app, wr->state, &tone);
-    char text[TEXT + 96], cut[TEXT + 96];
+    char text[TEXT + 96];
     size_t i, at = 0;
     for (i = 0; i < n; i++) if (!strcmp(app->workflows->nodes[indices[i]].state, "running") && !at) at = i + 1;
     /* The state first, so a narrow pane keeps it; the run's name last, cut
@@ -57,12 +52,11 @@ static void run_lead(struct app *app, struct kt_rect r, size_t run, const size_t
     snprintf(text, sizeof(text), "%s", wr->state);
     if (at) text_append(text, sizeof(text), "%sstep %zu of %zu", dot(app), at, n);
     text_append(text, sizeof(text), "%s%s %s", dot(app), run_label_kind(wr), wr->name);
-    fit_text(app, text, r.width > 3 ? (size_t)(r.width - 3) : 1U, cut, sizeof(cut));
     kt_text(&app->frame, (struct kt_rect){r.x, r.y, 1, 1}, mark, tone);
-    kt_text(&app->frame, (struct kt_rect){r.x + 2, r.y, r.width - 2, 1}, cut, KT_STRONG);
+    kt_text_aligned(&app->frame, (struct kt_rect){r.x + 2, r.y, r.width - 3, 1}, text, KT_ALIGN_LEFT, KT_STRONG);
 }
 
-static void run_graph(struct app *app, struct kt_rect r, size_t run, const size_t *indices, size_t n) {
+static void run_graph(struct app *app, struct kt_rect r, const size_t *indices, size_t n) {
     struct kt_graph_layout layout;
     struct kt_node nodes[KT_GRAPH_MAX_NODES];
     struct kt_edge edges[KT_GRAPH_MAX_EDGES];
@@ -82,7 +76,6 @@ static void run_graph(struct app *app, struct kt_rect r, size_t run, const size_
     }
     if (kt_canvas_view(&c, &app->frame, r)) kt_graph(&c, (struct kt_rect){0, 0, r.width, r.height}, nodes, n, edges, count, &layout,
                                                        app->graph_x, app->graph_y, app->workflow_node);
-    (void)run;
 }
 
 /* STEP STATE TIME, the selected step barred. */
@@ -96,17 +89,15 @@ static int run_steps(struct app *app, struct kt_rect r, const size_t *indices, s
     kt_text(&app->frame, (struct kt_rect){r.x + time_x, y++, r.width - time_x, 1}, "TIME", KT_MUTED);
     for (i = 0; i < n && y < r.y + r.height; i++, y++) {
         const struct workflow_node *node = &app->workflows->nodes[indices[i]];
-        char cell[96], time[48];
+        char time[48];
         struct kt_style tone;
         const char *mark = work_state_glyph(app, node->state, &tone);
         bool selected = i == app->workflow_node;
         if (selected) kt_text(&app->frame, (struct kt_rect){r.x, y, 1, 1}, app->ascii ? ">" : "\xe2\x96\x8c",
                               focused ? KT_FOCUS : KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0));
-        fit_text(app, node->id, (size_t)name - 1U, cell, sizeof(cell));
-        kt_text(&app->frame, (struct kt_rect){r.x + 1, y, name, 1}, cell, selected ? KT_STRONG : KT_BASE);
+        kt_text_aligned(&app->frame, (struct kt_rect){r.x + 1, y, name - 1, 1}, node->id, KT_ALIGN_LEFT, selected ? KT_STRONG : KT_BASE);
         kt_text(&app->frame, (struct kt_rect){r.x + 1 + name, y, 2, 1}, mark, tone);
-        fit_text(app, node->state, (size_t)state - 3U, cell, sizeof(cell));
-        kt_text(&app->frame, (struct kt_rect){r.x + 3 + name, y, state - 2, 1}, cell, tone);
+        kt_text_aligned(&app->frame, (struct kt_rect){r.x + 3 + name, y, state - 3, 1}, node->state, KT_ALIGN_LEFT, tone);
         step_duration_text(node, time, sizeof(time));
         kt_text(&app->frame, (struct kt_rect){r.x + time_x, y, r.width - time_x, 1}, time, KT_BASE);
     }
@@ -202,11 +193,10 @@ static void run_page(struct app *app, struct kt_rect r, bool focused) {
     if (run == SIZE_MAX) { statistics_wrap(&app->frame, r.x, r.y, r.width, r.height, KT_MUTED, "No run selected."); return; }
     if (app->workflow_run != run) { app->workflow_run = run; app->workflow_node = 0; }
     n = run_step_count(app, run, indices);
-    if (n > KT_GRAPH_MAX_NODES) n = KT_GRAPH_MAX_NODES;
     if (app->workflow_node >= n) app->workflow_node = 0;
     run_lead(app, r, run, indices, n);
     graph = r.height >= 24 ? 9 : r.height >= 16 ? 5 : 0;
-    if (graph) run_graph(app, (struct kt_rect){r.x, r.y + 2, r.width - 1, graph}, run, indices, n);
+    if (graph) run_graph(app, (struct kt_rect){r.x, r.y + 2, r.width - 1, graph}, indices, n);
     y = run_steps(app, (struct kt_rect){r.x, r.y + 2 + graph + (graph ? 1 : 0), r.width - 1, (int)n + 1}, indices, n, focused);
     if (y + 2 < r.y + r.height) run_evidence(app, (struct kt_rect){r.x, y + 1, r.width, r.y + r.height - y - 1}, indices, n);
     if (app->workflow_stale) kt_text(&app->frame, (struct kt_rect){r.x, r.y + 1, r.width - 1, 1}, "last good snapshot (stale)", KT_WARNING);
@@ -245,14 +235,11 @@ bool work_land_worker(const struct app *app, char *out, size_t size) {
 /* The run the head's plan launched most recently, for review and status. */
 const char *work_plan_run(const struct app *app) {
     const struct head *h = selected_head((struct app *)app);
-    const struct workflow_model *m = app->workflows;
-    size_t i, run = SIZE_MAX, index;
-    if (!h || !m) return NULL;
+    size_t run;
+    if (!h || !app->workflows) return NULL;
     if (app->plan && app->plan->launched_run[0]) return app->plan->launched_run;
-    index = (size_t)(h - app->model.heads);
-    for (i = 0; i < m->run_count; i++)
-        if (run_owner_head(app, i) == index && (run == SIZE_MAX || strcmp(m->runs[i].created, m->runs[run].created) > 0)) run = i;
-    return run == SIZE_MAX ? NULL : m->runs[run].id;
+    run = latest_run_where(app, (size_t)(h - app->model.heads), false);
+    return run == SIZE_MAX ? NULL : app->workflows->runs[run].id;
 }
 
 /* "READY · revision 3 · awaiting you" */
@@ -319,7 +306,6 @@ static bool plan_loaded(struct app *app, const struct native_plan *p) {
     plan_state_text(app, p, text, sizeof(text));
     paragraph(app, text, p->state == PLAN_INVALID ? KT_WARNING : KT_STRONG);
     if (p->state == PLAN_READY && p->launch_failure[0] && native_plan_launch_failed(p)) paragraph(app, p->launch_failure, KT_WARNING);
-    if (p->notice[0]) paragraph(app, p->notice, KT_WARNING);
     if (p->objective[0]) { section(app, "Objective"); paragraph(app, p->objective, KT_BASE); }
     linef(app, "");
     if (p->state == PLAN_DRAFT && plan_draft_account(app, p)) { plan_actions(app, p); return true; }
@@ -387,19 +373,6 @@ static void plan_published(struct app *app, const struct head *h) {
     plan_actions(app, NULL);
 }
 
-static void plan_launched_runs(struct app *app, const struct head *h) {
-    size_t run, index = (size_t)(h - app->model.heads), shown = 0;
-    char text[1024];
-    for (run = app->workflows ? app->workflows->run_count : 0; run-- > 0 && shown < 3;) {
-        if (run_owner_head(app, run) != index) continue;
-        if (!shown++) section(app, "Runs it launched");
-        plan_approval_text(app, run, text, sizeof(text));
-        labelled_at(app, 8, "Plan", text, run_needs_attention(app, run) ? KT_WARNING : KT_BASE);
-        run_next_text(app, run, text, sizeof(text));
-        labelled_at(app, 8, "Next", text, KT_BASE);
-    }
-}
-
 static void plan_draw(struct app *app) {
     const struct head *h = selected_head(app);
     const struct native_plan *p = app->plan;
@@ -410,7 +383,7 @@ static void plan_draw(struct app *app) {
     if (mine) told = plan_loaded(app, p);
     else if (work_head_plan_ready(app, h)) plan_published(app, h);
     if (!mine && !work_head_plan_ready(app, h)) { paragraph(app, "No plan on screen for this head.", KT_MUTED); plan_actions(app, NULL); }
-    plan_launched_runs(app, h);
+    launched_runs(app, h, 3, "Runs it launched", 8);
     if (mine && !told) plan_document(app, p);
 }
 
@@ -423,7 +396,7 @@ static void plan_page(struct app *app, struct kt_rect r) {
         r.height >= 20) graph = 6;
     page_lines(app, (struct kt_rect){r.x, r.y, r.width, r.height - graph}, &app->workspace->scroll[WORK_PLAN], plan_draw);
     if (graph && kt_canvas_view(&c, &app->frame, (struct kt_rect){r.x, r.y + r.height - graph, r.width, graph}))
-        native_workspace_graph(app, &c, true);
+        native_workspace_graph(app, &c);
 }
 
 /* ---- dispatch -------------------------------------------------------------- */

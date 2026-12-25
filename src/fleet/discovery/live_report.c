@@ -44,28 +44,25 @@ static void conflict(json_object *record, const char *reason) {
     if (!f_string(record, "conflict")) f_string_add(record, "conflict", reason);
 }
 void hd_record_add(json_object *report, const char *name, const char *target, json_object *labels) {
-    json_object *records = f_field(report, "records"), *record; size_t i;
+    json_object *records = f_field(report, "records"), *record; const char *reason = NULL; size_t i;
     if (!hd_text(name, 128) || !hd_text(target, 256)) { hd_skip(report, name, "invalid_record"); return; }
     for (i = 0; i < json_object_array_length(records); i++) {
         json_object *other = json_object_array_get_idx(records, i);
         bool same_name = !strcmp(f_string(other, "name"), name), same_target = !strcmp(f_string(other, "target"), target);
         if (same_name && same_target) { merge_labels(f_field(other, "labels"), labels); return; }
-        if (same_name) conflict(other, "duplicate_name");
-        else if (same_target) conflict(other, "duplicate_target");
-        else continue;
-        record = json_object_new_object();
-        f_string_add(record, "name", name); f_string_add(record, "target", target);
-        json_object_object_add(record, "labels", json_object_new_array()); merge_labels(f_field(record, "labels"), labels);
-        conflict(record, same_name ? "duplicate_name" : "duplicate_target");
-        if (json_object_array_length(records) < HD_SOURCE_RECORDS) json_object_array_add(records, record);
-        else { json_object_put(record); json_object_object_add(report, "truncated", json_object_new_boolean(true)); }
-        return;
+        if (!same_name && !same_target) continue;
+        reason = same_name ? "duplicate_name" : "duplicate_target";
+        conflict(other, reason);
+        break;
     }
     if (json_object_array_length(records) >= HD_SOURCE_RECORDS) {
-        json_object_object_add(report, "truncated", json_object_new_boolean(true)); hd_skip(report, name, "record_limit"); return;
+        json_object_object_add(report, "truncated", json_object_new_boolean(true));
+        if (!reason) hd_skip(report, name, "record_limit");
+        return;
     }
     record = json_object_new_object();
     f_string_add(record, "name", name); f_string_add(record, "target", target);
     json_object_object_add(record, "labels", json_object_new_array()); merge_labels(f_field(record, "labels"), labels);
+    if (reason) conflict(record, reason);
     json_object_array_add(records, record);
 }

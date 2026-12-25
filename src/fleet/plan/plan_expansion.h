@@ -52,6 +52,11 @@ const char *px_deliverable_status(const struct px_version *version, const char *
 /* Effects of the producer closure of a deliverable: artifact_only,
  * declared_writes or agent. Recorded for transparency, never a verdict. */
 const char *px_deliverable_effects(json_object *plan, const char *deliverable);
+/* The record with that id in one collection of a compiled plan, or NULL. */
+json_object *px_record(json_object *compiled, const char *collection, const char *id);
+/* {key: value} and {"used": used, "max": max}, caller-owned. */
+json_object *px_named(const char *key, const char *value);
+json_object *px_usage(int64_t used, int64_t max);
 /* The version whose plan declares the deliverable or requirement, or NULL. */
 const struct px_version *px_find(const struct px_chain *chain, const char *collection, const char *id);
 /* Sum of exec timeouts (work seconds) of one plan. */

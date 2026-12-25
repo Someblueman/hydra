@@ -132,20 +132,7 @@ def retain_sink_evidence(
                 raise RuntimeError("missing exact headless retained provider output")
             raw = paths[0].read_bytes()
         else:
-            capture = fixture.command(
-                [
-                    "tmux",
-                    "-S",
-                    str(fixture.socket),
-                    "capture-pane",
-                    "-p",
-                    "-J",
-                    "-S",
-                    "-",
-                    "-t",
-                    worker["session"],
-                ]
-            )
+            capture = fixture.tmux("capture-pane", "-p", "-J", "-S", "-", "-t", worker["session"])
             raw = capture.stdout.encode()
         path = fixture.output / f"sink-{index}.txt"
         path.write_bytes(raw)

@@ -3,19 +3,13 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/task/task.h"
-#include "fleet/retention/retention.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
-static int command(const char *root, char *const args[]) {
-    struct f_capture cap = {0}; int status = task_git(root, args, &cap); f_capture_free(&cap); return status;
-}
 int task_finish(const char *directory, json_object *state) {
     json_object_object_add(state, "finished_at", json_object_new_int64((int64_t)time(NULL)));
     f_string_add(state, "result_state", "sealing");
@@ -47,9 +41,9 @@ static json_object *snapshot(const char *directory, json_object *receipt, const 
     source = f_string(f_field(spec, "source"), "commit");
     if (task_json_hash(spec, hash) || strcmp(hash, f_string(receipt, "spec_sha256"))) goto done;
     { char *init[] = {"init", "--bare", "--template=", strlen(source) == 64 ? "--object-format=sha256" : "--object-format=sha1", NULL};
-      if (command(scratch, init)) goto done; }
+      if (task_git_ok(scratch, init)) goto done; }
     if (f_path(path, sizeof(path), directory, "source.bundle")) goto done;
-    { char *fetch[] = {"fetch", "--no-tags", "--no-write-fetch-head", path, "refs/heads/task-source:refs/heads/task-source", NULL}; if (command(scratch, fetch)) goto done; }
+    { char *fetch[] = {"fetch", "--no-tags", "--no-write-fetch-head", path, "refs/heads/task-source:refs/heads/task-source", NULL}; if (task_git_ok(scratch, fetch)) goto done; }
     *failure = "heads_unavailable";
     heads = task_result_heads(directory, state, scratch); if (!heads) goto done;
     result = json_object_new_object(); json_object_object_add(result, "schema_version", json_object_new_int(1));
@@ -66,11 +60,11 @@ static json_object *snapshot(const char *directory, json_object *receipt, const 
     for (i = 0; i < json_object_array_length(heads); i++) {
         json_object *head = json_object_array_get_idx(heads, i);
         char *ancestor[] = {"merge-base", "--is-ancestor", (char *)source, (char *)f_string(head, "commit"), NULL};
-        if (command(scratch, ancestor)) goto bad;
+        if (task_git_ok(scratch, ancestor)) goto bad;
         json_object_object_del(head, "workspace");
     }
     if (f_path(bundle, sizeof(bundle), scratch, "result.bundle")) goto bad;
-    { char *create[] = {"bundle", "create", bundle, "--branches", NULL}; if (command(scratch, create)) goto bad; }
+    { char *create[] = {"bundle", "create", bundle, "--branches", NULL}; if (task_git_ok(scratch, create)) goto bad; }
     if (f_hash(bundle, hash) || !(hex = f_hex_read(bundle))) goto bad;
     f_string_add(result, "bundle_sha256", hash); f_string_add(result, "bundle_hex", hex);
     if (strlen(json_object_to_json_string_ext(result, JSON_C_TO_STRING_PLAIN)) > TASK_PACKAGE_LIMIT) goto bad;

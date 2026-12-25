@@ -130,22 +130,6 @@ static json_object *package_action(const struct fleet_options *options) {
 static bool is_tui_data(const char *action) {
     return !strcmp(action, "tui-data") || !strcmp(action, "tui-visual-data");
 }
-static json_object *attention_data_action(void)
-{
-    json_object *overview = f_observation_aggregate(HYDRA_FLEET_TUI_REQUEST_SECONDS, 16);
-    json_object *attention;
-    if (!json_object_get_boolean(f_field(overview, "ok"))) return overview;
-    attention = f_attention_aggregate(overview);
-    if (f_attention_tui_data(attention)) {
-        if (attention != overview) json_object_put(attention);
-        json_object_put(overview);
-        return f_error("fleet-attention", "projection_failed", "attention snapshot could not be encoded for the native TUI");
-    }
-    if (attention != overview) json_object_put(attention);
-    json_object_put(overview);
-    return NULL;
-}
-
 static json_object *aggregate_action(const char *action, const struct fleet_options *options) {
     if (!strcmp(action, "overview")) return f_observation_aggregate(options->seconds, options->jobs);
     if (!strcmp(action, "attention")) {
@@ -156,6 +140,16 @@ static json_object *aggregate_action(const char *action, const struct fleet_opti
     }
     if (!strcmp(action, "list") || !strcmp(action, "doctor")) return f_aggregate(action, options->seconds, options->jobs);
     return NULL;
+}
+static json_object *attention_data_action(void)
+{
+    const struct fleet_options options = {.seconds = HYDRA_FLEET_TUI_REQUEST_SECONDS, .jobs = 16};
+    json_object *attention = aggregate_action("attention", &options);
+    int status;
+    if (!json_object_get_boolean(f_field(attention, "ok"))) return attention;
+    status = f_attention_tui_data(attention);
+    json_object_put(attention);
+    return status ? f_error("fleet-attention", "projection_failed", "attention snapshot could not be encoded for the native TUI") : NULL;
 }
 
 /* A handled command may return NULL after writing its raw output. */

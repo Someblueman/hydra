@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Work's conversation: the selected head's agent. Not attached, it shows the
  * head's latest output read-only (one capture of that head per refresh); a
@@ -75,18 +71,15 @@ static struct kt_style header_text(struct app *app, const struct head *h, char *
 }
 
 static void draw_header(struct app *app, struct kt_rect r, const struct head *h) {
-    char text[TEXT * 2], fitted[TEXT * 2];
+    char text[TEXT * 2];
     const char *mark;
     struct kt_style tone = header_text(app, h, text, sizeof(text), &mark);
-    fit_text(app, text, r.width > 3 ? (size_t)r.width - 2U : 1U, fitted, sizeof(fitted));
     kt_text(&app->frame, (struct kt_rect){r.x, r.y, 1, 1}, mark, tone);
-    kt_text(&app->frame, (struct kt_rect){r.x + 2, r.y, r.width - 2, 1}, fitted, KT_MUTED);
+    kt_text_aligned(&app->frame, (struct kt_rect){r.x + 2, r.y, r.width - 2, 1}, text, KT_ALIGN_LEFT, KT_MUTED);
 }
 
 /* ---- what the rule says --------------------------------------------------- */
 
-/* The note at the right of the rule: whether this is output to read or the
- * live agent, and the key that changes it. */
 /* The note of an attached client: whether keys reach it, or why not. */
 static void terminal_note(struct app *app, const struct native_terminal *t, bool focused, char *out, size_t size) {
     char leave[64];
@@ -99,6 +92,8 @@ static void terminal_note(struct app *app, const struct native_terminal *t, bool
     snprintf(out, size, "typing to %.40s%s%s leave", native_agent_name(selected_head(app)), dot(app), leave);
 }
 
+/* The note at the right of the rule: whether this is output to read or the
+ * live agent, and the key that changes it. */
 void work_conversation_note(struct app *app, bool focused, char *out, size_t size) {
     struct native_terminal *t = work_terminal(app);
     const struct head *h = work_output_head(app);

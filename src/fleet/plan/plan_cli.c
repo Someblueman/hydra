@@ -78,13 +78,10 @@ static json_object *schema_command(void) {
 /* Operation handlers borrow argv; returned JSON belongs to the caller.
  * printed distinguishes successful text output from a failed operation. */
 static json_object *preview_command(char **argv, bool *printed) {
-    json_object *result = NULL;
-    json_object *compiled = NULL;
-
-    compiled = plan_read(argv[1]);
-    if (compiled && !plan_preview(compiled, stdout)) { json_object_put(compiled); *printed = true; return NULL; }
+    json_object *compiled = plan_read(argv[1]);
+    if (compiled && !plan_preview(compiled, stdout)) *printed = true;
     json_object_put(compiled);
-    return result;
+    return NULL;
 }
 
 static json_object *tui_command(char **argv, bool *printed) {
@@ -130,13 +127,10 @@ static json_object *show_command(char **argv, bool *printed) {
 }
 
 static json_object *obligations_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *errors = json_object_new_array(), *result = NULL;
     char digest[65];
+    json_object *compiled = argv[2] && strcmp(argv[2], "--json") ? NULL : pi_read_compiled(argv[1], digest), *result = NULL;
     (void)printed;
-    if ((argv[2] && strcmp(argv[2], "--json")) || !compiled || !f_number_is(compiled, "schema_version", 1) ||
-        !f_string(compiled, "compiler") || strcmp(f_string(compiled, "compiler"), PLAN_COMPILER) ||
-        plan_validate(f_field(compiled, "plan"), f_field(compiled, "policy"), errors) || plan_digest(compiled, digest)) goto done;
-    {
+    if (compiled) {
         json_object *data = json_object_new_object();
         json_object_object_add(data, "schema_version", json_object_new_int(1));
         f_string_add(data, "plan_sha256", digest);
@@ -146,8 +140,7 @@ static json_object *obligations_command(char **argv, bool *printed) {
         f_string_add(data, "semantic_proof", f_field(f_field(compiled, "plan"), "obligations") ? "not_claimed" : "unknown");
         result = f_success("workflow plan obligations", data);
     }
-done:
-    json_object_put(errors); json_object_put(compiled); return result;
+    json_object_put(compiled); return result;
 }
 
 /* Admission errors keep the command name runs have always reported. */
@@ -221,28 +214,22 @@ static json_object *admit_command(char **argv, bool *printed) {
 }
 
 static json_object *finish_command(char **argv, bool *printed) {
-    json_object *result = NULL;
     (void)printed;
-
-    if (!plan_finish(argv[1])) result = f_success("workflow plan finish", json_object_new_object());
-    return result;
+    return plan_finish(argv[1]) ? NULL : f_success("workflow plan finish", json_object_new_object());
 }
 
 static json_object *heads_command(char **argv, bool *printed) {
-    json_object *result = NULL;
-    json_object *compiled = NULL;
-
-    compiled = plan_read(argv[1]);
-    json_object *steps = f_field(f_field(compiled, "plan"), "steps"); size_t i;
+    json_object *compiled = plan_read(argv[1]);
+    json_object *steps = f_field(f_field(compiled, "plan"), "steps");
     if (plan_list(steps, 1, PLAN_STEPS)) {
-        for (i = 0; i < json_object_array_length(steps); i++) {
+        for (size_t i = 0; i < json_object_array_length(steps); i++) {
             const char *branch = f_string(f_field(json_object_array_get_idx(steps, i), "args"), "branch");
             if (branch && plan_id(branch)) puts(branch);
         }
-        json_object_put(compiled); *printed = true; return NULL;
+        *printed = true;
     }
     json_object_put(compiled);
-    return result;
+    return NULL;
 }
 
 /* One "step<TAB>role<TAB>kind<TAB>head" line per step: the head is the branch
@@ -299,76 +286,48 @@ static json_object *command_report_command(char **argv, bool *printed) {
 }
 
 static json_object *timeout_command(char **argv, bool *printed) {
-    json_object *result = NULL;
-    json_object *compiled = NULL;
-
-    compiled = plan_read(argv[1]);
-    if (compiled && f_field(f_field(compiled, "plan"), "envelope")) {
-        printf("%d\n", json_object_get_int(f_field(f_field(f_field(compiled, "plan"), "envelope"), "timeout_seconds")));
-        json_object_put(compiled); *printed = true; return NULL;
-    }
+    json_object *compiled = plan_read(argv[1]), *envelope = f_field(f_field(compiled, "plan"), "envelope");
+    if (envelope) { printf("%d\n", json_object_get_int(f_field(envelope, "timeout_seconds"))); *printed = true; }
     json_object_put(compiled);
-    return result;
+    return NULL;
 }
 
 static json_object *projection_command(char **argv, bool *printed) {
-    json_object *result = NULL;
-    json_object *compiled = NULL;
-
-    compiled = plan_read(argv[1]);
-    if (compiled && f_string(compiled, "workflow")) { fputs(f_string(compiled, "workflow"), stdout); result = f_success("workflow plan projection", NULL); }
-    if (result) { json_object_put(result); json_object_put(compiled); *printed = true; return NULL; }
+    json_object *compiled = plan_read(argv[1]);
+    if (f_string(compiled, "workflow")) { fputs(f_string(compiled, "workflow"), stdout); *printed = true; }
     json_object_put(compiled);
-    return result;
-}
-
-static json_object *bindings_command(char **argv, bool *printed) {
-    json_object *result = NULL;
-    json_object *compiled = NULL;
-    (void)printed;
-
-    compiled = plan_read(argv[1]);
-    if (compiled && !plan_admit(compiled, argv[2], argv[3])) result = f_success("workflow plan bindings", json_object_new_object());
-    json_object_put(compiled);
-    return result;
+    return NULL;
 }
 
 static json_object *data_match_command(char **argv, bool *printed) {
-    json_object *result = NULL;
-    json_object *compiled = NULL;
-    json_object *plan = NULL;
+    json_object *compiled = plan_read(argv[1]), *data = NULL, *result = NULL;
     char path[F_PATH];
     (void)printed;
-
-    compiled = plan_read(argv[1]);
-    if (!f_path(path, sizeof(path), argv[2], "data.json")) plan = plan_read(path);
-    if (compiled && plan && json_object_equal(f_field(compiled, "data"), plan)) result = f_success("workflow plan data-match", json_object_new_object());
-    json_object_put(compiled);
-    json_object_put(plan);
+    if (!f_path(path, sizeof(path), argv[2], "data.json")) data = plan_read(path);
+    if (compiled && data && json_object_equal(f_field(compiled, "data"), data)) result = f_success("workflow plan data-match", json_object_new_object());
+    json_object_put(compiled); json_object_put(data);
     return result;
 }
 
-static json_object *check_definition_command(char **argv, bool *printed) {
+static json_object *digest_command(char **argv, const char *command, const char *key, int (*digest_of)(json_object *, const char *, char[65])) {
     json_object *compiled = plan_read(argv[1]), *result = NULL;
     json_object *errors = json_object_new_array(); char digest[65];
-    (void)printed;
     if (compiled && f_number_is(compiled, "schema_version", 1) &&
         !plan_validate(f_field(compiled, "plan"), f_field(compiled, "policy"), errors) &&
-        !plan_check_digest(compiled, argv[2], digest)) {
+        !digest_of(compiled, argv[2], digest)) {
         json_object *data = json_object_new_object();
-        f_string_add(data, "check", argv[2]); f_string_add(data, "validator_sha256", digest);
-        result = f_success("workflow plan check-definition", data);
+        f_string_add(data, "check", argv[2]); f_string_add(data, key, digest);
+        result = f_success(command, data);
     }
     json_object_put(errors); json_object_put(compiled); return result;
 }
-static json_object *check_recipe_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *result = NULL, *errors = json_object_new_array(); char digest[65];
+static json_object *check_definition_command(char **argv, bool *printed) {
     (void)printed;
-    if (compiled && f_number_is(compiled, "schema_version", 1) && !plan_validate(f_field(compiled, "plan"), f_field(compiled, "policy"), errors) && !plan_recipe_digest(compiled, argv[2], digest)) {
-        json_object *data = json_object_new_object(); f_string_add(data, "check", argv[2]); f_string_add(data, "validator_recipe_sha256", digest);
-        result = f_success("workflow plan check-recipe", data);
-    }
-    json_object_put(errors); json_object_put(compiled); return result;
+    return digest_command(argv, "workflow plan check-definition", "validator_sha256", plan_check_digest);
+}
+static json_object *check_recipe_command(char **argv, bool *printed) {
+    (void)printed;
+    return digest_command(argv, "workflow plan check-recipe", "validator_recipe_sha256", plan_recipe_digest);
 }
 
 static json_object *check_context_command(char **argv, bool *printed) {
@@ -496,7 +455,6 @@ json_object *plan_cli(int argc, char **argv) {
         {"guard", 3, guard_command},
         {"timeout", 2, timeout_command},
         {"projection", 2, projection_command},
-        {"bindings", 4, bindings_command},
         {"data-match", 3, data_match_command},
         {"check-definition", 3, check_definition_command},
         {"check-recipe", 3, check_recipe_command},

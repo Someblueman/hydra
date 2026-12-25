@@ -10,11 +10,7 @@ review_fixture_cleanup() {
         printf 'Review fixture cleanup failed; preserved %s\n' "$fixture" >&2
         exit 1
     fi
-    if [ "${HYDRA_REVIEW_KEEP_FIXTURE:-0}" = 1 ]; then
-        printf 'Preserved review fixture: %s\n' "$fixture" >&2
-    else
-        rm -rf "$fixture"
-    fi
+    rm -rf "$fixture"
     exit "$review_exit"
 }
 review_fixture_environment() {

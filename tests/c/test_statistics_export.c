@@ -11,6 +11,13 @@ static void read_all(FILE *f, char *buf, size_t cap) {
     buf[n] = '\0';
 }
 
+static void export_json(const struct hs_model *model, const struct hs_filter *filter, char *json, size_t cap) {
+    FILE *out = tmpfile();
+    assert(out && hs_write_metrics_json(out, model, filter));
+    read_all(out, json, cap);
+    fclose(out);
+}
+
 static bool load_fixture(struct hs_model *m) {
     FILE *f = fopen("tests/fixtures/tui/statistics-v2.tsv", "r");
     bool ok;
@@ -24,21 +31,11 @@ static void statistics_export_cases(void) {
     struct hs_model model;
     struct hs_filter filter = {0};
     char json[32768];
-    FILE *out;
 
     assert(load_fixture(&model));
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json));
-    fclose(out);
-
     filter.attention = true;
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json));
+    export_json(&model, &filter, json, sizeof(json));
     assert(strstr(json, "\"recoveries\":{\"state\":\"known\""));
-    fclose(out);
-
 }
 
 static void load_text(struct hs_model *m, const char *text) {
@@ -58,15 +55,12 @@ static void statistics_session_cases(void) {
     static struct hs_model model;
     struct hs_filter filter = {0};
     char json[32768];
-    FILE *out;
     load_text(&model, "HYDRA_STATISTICS\t6\t1788789600\n"
         "H\thead_a\tinstance_a1\talpha\tcodex\tinteractive\tended\t1788786000\t1788787800\tdone\t600\t900\t300\t0\n"
         "H\thead_b\tinstance_b1\tbeta\tclaude\tinteractive\topen\t1788789000\t-\t-\t250\t150\t200\t300\n"
         "H\thead_d\tinstance_d1\tdelta\t-\tinteractive\tended\t-\t1788780000\t-\t-\t-\t-\t-\n"
         "Z\t0\t0\t3\n");
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json));
+    export_json(&model, &filter, json, sizeof(json));
     assert(strstr(json, "{\"schema_version\":4,"));
     assert(strstr(json, "\"remote\":{") && strstr(json, "\"cohorts\":{"));
     assert(strstr(json, "\"sessions\":{\"scope\":\"head_sessions\",\"count\":3,\"open\":1,\"undated\":1,"));
@@ -78,7 +72,6 @@ static void statistics_session_cases(void) {
     assert(strstr(json, "\"observed_fraction\":0.791666667,\"quiet_fraction_of_observed\":0.552631579,"));
     assert(strstr(json, "\"started_daily\":[0,0,0,0,0,0,2]"));
     assert(strstr(json, "\"inference\":{\"source\":\"tmux\",\"confidence\":\"inferred\",\"exact\":\"reported_seconds\"}"));
-    fclose(out);
     statistics_session_unknowns(&model);
     statistics_session_compare(&model);
 }
@@ -86,15 +79,11 @@ static void statistics_session_cases(void) {
 static void statistics_session_unknowns(const struct hs_model *model) {
     struct hs_filter filter = {0};
     char json[32768];
-    FILE *out;
     memcpy(filter.query, "delta", 6);
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, model, &filter));
-    read_all(out, json, sizeof(json));
+    export_json(model, &filter, json, sizeof(json));
     assert(strstr(json, "\"count\":1,\"open\":0,\"undated\":1,\"length_seconds\":{\"state\":\"unknown\",\"eligible\":1,\"known\":0,\"sum\":null,\"mean\":null,\"max\":null}"));
     assert(strstr(json, "\"active_seconds\":{\"state\":\"unknown\",\"eligible\":1,\"known\":0,\"sum\":null}"));
     assert(strstr(json, "\"observed_fraction\":null,\"quiet_fraction_of_observed\":null"));
-    fclose(out);
 }
 
 /* A feed without sessions keeps the earlier export; a comparison with one
@@ -146,11 +135,9 @@ static void statistics_remote_cases(void) {
     struct hs_model model;
     struct hs_filter filter = {0};
     static char json[65536];
-    FILE *f = fopen("tests/fixtures/tui/statistics-v5.tsv", "r"), *out;
+    FILE *f = fopen("tests/fixtures/tui/statistics-v5.tsv", "r");
     assert(f && hs_load(f, &model)); fclose(f);
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json)); fclose(out);
+    export_json(&model, &filter, json, sizeof(json));
     assert(strstr(json, "\"location\":\"\""));
     assert(strstr(json, "\"cohorts\":{\"location\":{\"truncated\":false,\"cohorts\":[{\"key\":\"local\",\"runs\":1,\"steps\":3"));
     assert(strstr(json, "{\"key\":\"alpha\",\"runs\":1,\"steps\":2,\"succeeded\":2,\"failed\":0,\"duration\":{\"state\":\"known\",\"eligible\":2,\"known\":2,\"sum\":230}"));
@@ -165,22 +152,16 @@ static void statistics_remote_cases(void) {
     /* The remote cohort's peak RSS is partly reported: its max is null, never 0. */
     assert(!strstr(json, "\"max\":0}"));
     memcpy(filter.location, "alpha", 6);
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json)); fclose(out);
+    export_json(&model, &filter, json, sizeof(json));
     assert(strstr(json, "\"location\":\"alpha\"") && strstr(json, "\"cohort\":{\"runs\":1,\"steps\":3}"));
     assert(strstr(json, "\"remote\":{\"state\":\"partial\",\"remote_steps\":3,\"transfer_bytes\":51592,"));
     memcpy(filter.location, "local", 6);
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json)); fclose(out);
+    export_json(&model, &filter, json, sizeof(json));
     assert(strstr(json, "\"remote\":{\"state\":\"unavailable\",\"remote_steps\":0,\"transfer_bytes\":null"));
     assert(strstr(json, "\"telemetry_steps\":0") && strstr(json, "\"wall_seconds\":{\"state\":\"unavailable\",\"eligible\":0,\"known\":0,\"sum\":null}"));
     /* A schema 2 feed keeps export schema 1 and its unavailable remote block. */
     assert(load_fixture(&model));
-    out = tmpfile(); assert(out);
-    assert(hs_write_metrics_json(out, &model, &filter));
-    read_all(out, json, sizeof(json)); fclose(out);
+    export_json(&model, &filter, json, sizeof(json));
     assert(strstr(json, "\"schema_version\":1") && !strstr(json, "\"sessions\"") && !strstr(json, "\"cohorts\"") && strstr(json, "\"remote\":{\"state\":\"unavailable\",\"transfer_bytes\":null"));
 }
 

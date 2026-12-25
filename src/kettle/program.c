@@ -12,7 +12,7 @@
 
 /* ---- memory ------------------------------------------------------------ */
 
-static void *library_resize(void *context, void *pointer, size_t size) {
+void *kt_library_resize(void *context, void *pointer, size_t size) {
     (void)context;
     if (!size) { free(pointer); return NULL; }
     return realloc(pointer, size);
@@ -47,7 +47,7 @@ static void options_normalize(struct kt_options *o, const struct kt_options *giv
     o->max_columns = bounded(o->max_columns, 512, 4096);
     o->max_rows = bounded(o->max_rows, 256, 4096);
     if (!o->paste_limit) o->paste_limit = 1024U * 1024U;
-    if (!o->allocator.resize) { o->allocator.resize = library_resize; o->allocator.context = NULL; }
+    if (!o->allocator.resize) { o->allocator.resize = kt_library_resize; o->allocator.context = NULL; }
 }
 
 /* ---- message queue ------------------------------------------------------ */

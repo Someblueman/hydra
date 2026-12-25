@@ -42,12 +42,6 @@ struct kt_test {
     char restore[KT_LEAVE_MAX + 1], left[KT_LEAVE_MAX + 1];
 };
 
-static void *library_resize(void *context, void *pointer, size_t size) {
-    (void)context;
-    if (!size) { free(pointer); return NULL; }
-    return realloc(pointer, size);
-}
-
 /* Room for one more item, or NULL. */
 static void *grown(void *items, size_t count, size_t *capacity, size_t size) {
     size_t next = *capacity ? *capacity * 2 : 8;
@@ -234,7 +228,7 @@ struct kt_test *kt_test_new(const struct kt_app *app, void *model, int columns, 
                             const struct kt_options *options) {
     struct kt_test *t = calloc(1, sizeof(*t));
     if (!t) return NULL;
-    t->allocator.resize = library_resize;
+    t->allocator.resize = kt_library_resize;
     t->now = 1000; t->columns = columns; t->rows = rows;
     t->program = kt_program_new_backend(app, model, options, &test_backend, t);
     if (t->program && !(options && options->fps > 0)) t->program->frame_interval = 0;

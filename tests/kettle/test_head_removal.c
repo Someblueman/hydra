@@ -1,7 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "hydra_fixture.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 /* Removing heads from Work, through the real CLI: a cancelled removal changes
@@ -14,11 +13,6 @@
 static struct hf_fixture f;
 static const char *const WORK = "1 Work";
 static char dirty[4096], clean[4096], survivor[4096], active[4096], draft[4096];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define REFUSED(...) hf_run(&f, NULL, -2, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 
 static void worktree_of(const char *head, char *out, size_t size) {
     kt_format(out, size, "%s", H("path", head));
@@ -115,7 +109,7 @@ static void remove_active(struct kt_session *s) {
     in_app_for(s, 3);
     kt_until(s, "Removed active", 15);
     CHECK(access(active, F_OK) && !listed("active"), "the active head and its worktree are gone");
-    REFUSED("pgrep", "-f", "sleep 7777");
+    REFUSE("pgrep", "-f", "sleep 7777");
     RUN("git", "rev-parse", "--verify", "active");
 }
 static void mark(struct kt_session *s, const char *head) {

@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 #include "wake.h"
 /* What the loop is waiting for. Background work is polled by its owners
@@ -23,6 +19,12 @@ uint64_t wake_now(void) {
     struct timespec now;
     (void)clock_gettime(CLOCK_MONOTONIC, &now);
     return (uint64_t)now.tv_sec * 1000U + (uint64_t)now.tv_nsec / 1000000U;
+}
+
+long elapsed_ms(const struct timespec *since) {
+    struct timespec now;
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long)(now.tv_sec - since->tv_sec) * 1000L + (long)(now.tv_nsec - since->tv_nsec) / 1000000L;
 }
 
 void wake_reset(void) {

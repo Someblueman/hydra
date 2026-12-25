@@ -1,5 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
 #include "internal.h"
+#include "onboarding.h"
 #include "attention.h"
 
 #define ATTENTION_LINE 8192U
@@ -47,15 +47,6 @@ static bool put_field(char *dst, size_t cap, const char *value, size_t maximum)
     memcpy(dst, value, length + 1U);
     return true;
 }
-static bool valid_digest(const char *value)
-{
-    size_t i;
-    if (!value || strlen(value) != 64U) return false;
-    for (i = 0U; i < 64U; i++) {
-        if (!((value[i] >= '0' && value[i] <= '9') || (value[i] >= 'a' && value[i] <= 'f'))) return false;
-    }
-    return true;
-}
 static bool item_equal(const struct attention_item *left, const struct attention_item *right)
 { return !memcmp(left, right, sizeof(*left)); }
 static bool seen_revision(const struct native_attention *view, const char *identity, const char *revision)
@@ -99,7 +90,7 @@ static bool copy_item_fields(char *fields[], struct attention_item *item, size_t
     copy_text(item->detail, sizeof(item->detail), "-");
     for (i = 0U; i + 1U < field_count; i++) {
         size_t maximum = i == 2U || i == 19U ? 255U : i == 12U ? 64U : 127U;
-        if ((i == 13U || i == 14U) && !valid_digest(fields[i + 1U])) return false;
+        if ((i == 13U || i == 14U) && !onb_hex_digest(fields[i + 1U])) return false;
         if (!put_field(destinations[i], capacities[i], fields[i + 1U], maximum)) return false;
     }
     return true;
@@ -208,36 +199,13 @@ bool attention_eligible(const struct attention_item *item)
 { return attention_needs_decision(item) || !strcmp(item->kind, "result"); }
 bool attention_in_seen_group(const struct attention_item *item)
 { return !item->unseen && !attention_needs_decision(item); }
-#define is_failure attention_is_failure
-#define needs_decision attention_needs_decision
-#define eligible attention_eligible
-#define in_seen_group attention_in_seen_group
-static void classify(struct native_attention *view)
-{
-    size_t i;
-    view->need_count = 0U; view->seen_group_count = 0U; view->stale_count = 0U; view->unknown_count = 0U; view->expired_count = 0U;
-    view->failure_count = 0U;
-    for (i = 0U; i < view->count; i++) {
-        const struct attention_item *item = &view->items[i];
-        bool fresh = !strcmp(item->freshness, "fresh");
-        if (in_seen_group(item)) view->seen_group_count++;
-        if (fresh && is_failure(item)) view->failure_count++;
-        if (fresh && eligible(item) && (item->unseen || needs_decision(item))) view->need_count++;
-        else if (!strcmp(item->freshness, "stale")) view->stale_count++;
-        else if (!strcmp(item->freshness, "expired")) view->expired_count++;
-        else if (!fresh || !eligible(item)) view->unknown_count++;
-    }
-}
 static void apply_seen(struct native_attention *view)
 {
     size_t i;
     for (i = 0U; i < view->count; i++)
         view->items[i].unseen = !seen_revision(view, view->items[i].identity, view->items[i].revision);
-    classify(view);
 }
 
-/* Row order: failures, then the other items needing the user, then one
- * collapsible Seen group. */
 
 /* ---- persistent seen store ------------------------------------------------ */
 
@@ -278,7 +246,7 @@ static bool parse_seen_line(char *line, struct native_attention *next, unsigned 
     char *fields[4];
     size_t n = split_fields(line, fields, 4U);
     if (n == 2U && !strcmp(fields[0], "END")) { *ended = parse_unsigned(fields[1], expected); return *ended; }
-    if (n != 3U || strcmp(fields[0], "SEEN") || !valid_digest(fields[1]) || !valid_digest(fields[2]) ||
+    if (n != 3U || strcmp(fields[0], "SEEN") || !onb_hex_digest(fields[1]) || !onb_hex_digest(fields[2]) ||
         next->seen_count == NATIVE_ATTENTION_SEEN) return false;
     remember_revision(next, fields[1], fields[2]);
     return true;
@@ -373,7 +341,6 @@ static void retain_state(struct native_attention *old, struct native_attention *
     copy_text(next->feedback, sizeof(next->feedback), old->feedback);
 }
 bool attention_present(const char *value) { return value[0] && strcmp(value, "-"); }
-#define present attention_present
 static void attention_error(struct app *app, const char *message)
 {
     if (!app->attention) return;
@@ -405,7 +372,7 @@ static void capture_failure(struct app *app)
 { attention_error(app, app->attention && app->attention->have_good ? "Attention unavailable; showing last good snapshot" : "Attention unavailable; no valid snapshot yet"); }
 void native_attention_tick(struct app *app, bool request)
 {
-    struct native_capture *job; char *argv[4];
+    struct native_capture *job;
     struct attention_op list = {"", "", false, true};
     if (!app->attention) app->attention = calloc(1U, sizeof(*app->attention));
     if (!app->attention || !app->observations) return;
@@ -419,14 +386,7 @@ void native_attention_tick(struct app *app, bool request)
     /* A refresh always rereads the seen store, even while the previous
      * attention snapshot is still loading. */
     enqueue(app->attention, &list);
-    if (job->pid) return;
-    /* One stream for local and remote items; the compatibility entry keeps
-     * the fleet helper's own stream. */
-    argv[0] = (char *)app->hydra; argv[1] = (char *)(app->fleet ? "fleet" : "tui");
-    argv[2] = (char *)(app->fleet ? "attention-data" : "--attention-data"); argv[3] = NULL;
-    app->attention->loading = true;
-    app->attention->read_at = time(NULL);
-    if (!native_capture_start(job, argv, app->fleet ? 13000L : 25000L)) capture_failure(app);
+    native_attention_read(app);
 }
 
 /* Starts an attention read wherever the user is (the run monitor needs the
@@ -458,7 +418,7 @@ bool native_attention_run_request(const struct app *app, const char *run, char *
     if (!view || !view->have_good || view->stale) return false;
     for (i = 0U; i < view->count; i++) {
         const struct attention_item *item = &view->items[i];
-        if (strcmp(item->run, run) || !present(item->request) || strcmp(item->kind, "approval")) continue;
+        if (strcmp(item->run, run) || !attention_present(item->request) || strcmp(item->kind, "approval")) continue;
         copy_text(request, size, item->request);
         copy_text(step, step_size, item->step);
         return true;
@@ -482,7 +442,7 @@ const char *attention_item_title(const struct attention_item *item)
     static const char *const map[][2] = {{"approval", "Approval needed"}, {"approval_expired", "Approval expired"},
         {"result", "Result ready for review"}, {"permission", "Permission requested"}};
     size_t i;
-    if (is_failure(item)) return failure_title(item);
+    if (attention_is_failure(item)) return failure_title(item);
     for (i = 0U; i < sizeof(map) / sizeof(map[0]); i++) if (!strcmp(item->kind, map[i][0])) return map[i][1];
     return "Needs inspection";
 }
@@ -490,17 +450,17 @@ const char *attention_item_title(const struct attention_item *item)
  * from this machine, its host. */
 void attention_item_subject(const struct app *app, const struct attention_item *item, char *out, size_t size)
 {
-    const char *name = present(item->label) ? item->label : present(item->task) ? item->task : present(item->run) ? item->run : "unnamed";
+    const char *name = attention_present(item->label) ? item->label : attention_present(item->task) ? item->task : attention_present(item->run) ? item->run : "unnamed";
     out[0] = '\0';
     text_append(out, size, "%s", name);
-    if (present(item->step)) text_append(out, size, "%s%s", dot(app), item->step);
-    if (present(item->host) && strcmp(item->host, "local")) text_append(out, size, "%son %s", dot(app), item->host);
+    if (attention_present(item->step)) text_append(out, size, "%s%s", dot(app), item->step);
+    if (attention_present(item->host) && strcmp(item->host, "local")) text_append(out, size, "%son %s", dot(app), item->host);
 }
 static void attempt_text(const struct attention_item *item, char *out, size_t size)
 {
     const char *number = !strncmp(item->attempt, "attempt-", 8U) ? item->attempt + 8 : item->attempt;
     out[0] = '\0';
-    if (present(item->attempt)) text_append(out, size, " (attempt %s)", number);
+    if (attention_present(item->attempt)) text_append(out, size, " (attempt %s)", number);
 }
 /* What happened and what the review will show. Keys are not repeated here:
  * the detail's Next paragraph and its buttons carry them. */
@@ -539,7 +499,7 @@ static const char *kind_text(const struct attention_item *item)
     if (!strcmp(item->kind, "approval") || !strcmp(item->kind, "permission")) return "is waiting for your decision";
     if (!strcmp(item->kind, "result")) return "finished and sealed its output";
     if (!strcmp(item->kind, "approval_expired")) return "asked for a decision, but the request expired";
-    if (is_failure(item)) return "failed";
+    if (attention_is_failure(item)) return "failed";
     return "could not be classified by Hydra";
 }
 void attention_item_why(const struct attention_item *item, char *out, size_t size)
@@ -548,26 +508,26 @@ void attention_item_why(const struct attention_item *item, char *out, size_t siz
     const char *known = reason_text(item->reason);
     attempt_text(item, attempt, sizeof(attempt));
     out[0] = '\0';
-    text_append(out, size, "%s%s%s ", present(item->step) ? "Step " : is_failure(item) ? "This run" : "This item",
-                present(item->step) ? item->step : "", attempt);
+    text_append(out, size, "%s%s%s ", attention_present(item->step) ? "Step " : attention_is_failure(item) ? "This run" : "This item",
+                attention_present(item->step) ? item->step : "", attempt);
     if (known) text_append(out, size, "%s", known);
     else text_append(out, size, "%s (%s).%s", kind_text(item), item->reason,
-        eligible(item) ? "" : " Inspect its records before acting.");
-    if (is_failure(item) && present(item->detail)) text_append(out, size, " It decides %s.", item->detail);
+        attention_eligible(item) ? "" : " Inspect its records before acting.");
+    if (attention_is_failure(item) && attention_present(item->detail)) text_append(out, size, " It decides %s.", item->detail);
     if (!strcmp(item->freshness, "stale")) text_append(out, size, " The source could not be re-read; this is its last observation.");
 }
 const char *attention_seen_status(const struct attention_item *item)
 {
-    if (item->unseen) return is_failure(item) ? "New: not marked seen yet; listed until the run is resolved." : "New: not marked seen yet.";
-    if (is_failure(item)) return "Seen, but still needs your decision until the run is resolved.";
-    return needs_decision(item) ? "Seen, but still needs your decision." : "Seen at this revision; a new revision shows it again.";
+    if (item->unseen) return attention_is_failure(item) ? "New: not marked seen yet; listed until the run is resolved." : "New: not marked seen yet.";
+    if (attention_is_failure(item)) return "Seen, but still needs your decision until the run is resolved.";
+    return attention_needs_decision(item) ? "Seen, but still needs your decision." : "Seen at this revision; a new revision shows it again.";
 }
 
 /* What the user can do about the item, by the keys that act on it here. */
 const char *attention_next_text(const struct app *app, const struct attention_item *item)
 {
-    bool remote = present(item->host) && strcmp(item->host, "local");
-    if (is_failure(item)) return app->fleet || remote ? "r reviews the failed requirement and its log, as its host retained them."
+    bool remote = attention_present(item->host) && strcmp(item->host, "local");
+    if (attention_is_failure(item)) return app->fleet || remote ? "r reviews the failed requirement and its log, as its host retained them."
         : "r reviews the failed requirement and its log. F sends it back to the agent that planned the run, with your note; R resumes the run once it can continue.";
     if (!strcmp(item->kind, "approval") || !strcmp(item->kind, "permission")) return remote
         ? "r reviews the request and its evidence. Y approves and N rejects it on its host, after a confirmation, while the host's observation is fresh."
@@ -607,7 +567,7 @@ void attention_toggle_seen(struct app *app, size_t index)
     attention_item_subject(app, item, subject, sizeof(subject));
     title[0] = '\0'; view->feedback[0] = '\0';
     text_append(title, sizeof(title), "%s%s%s", attention_item_title(item), dot(app), subject);
-    text_append(view->feedback, sizeof(view->feedback), op.clear ? "Marked new again: %s" : needs_decision(item) ?
+    text_append(view->feedback, sizeof(view->feedback), op.clear ? "Marked new again: %s" : attention_needs_decision(item) ?
         "Marked seen: %s. It stays listed until someone decides." : "Marked seen: %s. Moved to Seen.", title);
     apply_seen(view);
     enqueue(view, &op);

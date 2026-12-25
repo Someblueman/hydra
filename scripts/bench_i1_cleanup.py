@@ -132,33 +132,9 @@ def cleanup_fixture(self: Fixture) -> dict[str, Any]:
     ]
     try:
         if self.repo.is_dir() and self.socket.exists():
-            panes = self.command(
-                [
-                    "tmux",
-                    "-S",
-                    str(self.socket),
-                    "list-panes",
-                    "-a",
-                    "-F",
-                    "#{pane_id}",
-                ],
-                check=False,
-            ).stdout.split()
+            panes = self.tmux("list-panes", "-a", "-F", "#{pane_id}", check=False).stdout.split()
             for index, pane in enumerate(panes):
-                capture = self.command(
-                    [
-                        "tmux",
-                        "-S",
-                        str(self.socket),
-                        "capture-pane",
-                        "-p",
-                        "-S",
-                        "-80",
-                        "-t",
-                        pane,
-                    ],
-                    check=False,
-                )
+                capture = self.tmux("capture-pane", "-p", "-S", "-80", "-t", pane, check=False)
                 (self.output / f"cleanup-pane-{index}.txt").write_text(capture.stdout)
     except (OSError, subprocess.SubprocessError) as error:
         receipt["errors"].append("pane receipt: " + repr(error))
@@ -222,10 +198,7 @@ def cleanup_fixture(self: Fixture) -> dict[str, Any]:
             _cleanup_sessions(self)
         result = subprocess.CompletedProcess([], 0, "", "")
         if self.socket.exists():
-            result = self.command(
-                ["tmux", "-S", str(self.socket), "list-sessions", "-F", "#S"],
-                check=False,
-            )
+            result = self.tmux("list-sessions", "-F", "#S", check=False)
         sessions = result.stdout.strip()
     except (OSError, subprocess.SubprocessError) as error:
         receipt["errors"].append("private session cleanup: " + repr(error))
@@ -243,11 +216,6 @@ def cleanup_fixture(self: Fixture) -> dict[str, Any]:
 
 
 def _cleanup_sessions(self: Fixture) -> None:
-    result = self.command(
-        ["tmux", "-S", str(self.socket), "list-sessions", "-F", "#S"], check=False
-    )
+    result = self.tmux("list-sessions", "-F", "#S", check=False)
     for session in result.stdout.splitlines():
-        self.command(
-            ["tmux", "-S", str(self.socket), "kill-session", "-t", session],
-            check=False,
-        )
+        self.tmux("kill-session", "-t", session, check=False)

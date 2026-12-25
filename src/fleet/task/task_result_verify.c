@@ -53,16 +53,13 @@ static int files_valid(json_object *files, json_object *outputs, json_object *he
     }
     return 0;
 }
-static int git_ok(const char *root, char *const args[]) {
-    struct f_capture cap = {0}; int status = task_git(root, args, &cap); f_capture_free(&cap); return status;
-}
 static int bundle_valid(json_object *result, const char *source, json_object *heads, const char *scratch) {
     char path[F_PATH], hash[65], expected[128]; struct f_capture cap = {0}; size_t i, count = 0; int status = -1; char *line;
     char *init[] = {"init", "--bare", "--template=", strlen(source) == 64 ? "--object-format=sha256" : "--object-format=sha1", NULL};
     char *verify[] = {"bundle", "verify", "result.bundle", NULL}, *list[] = {"bundle", "list-heads", "result.bundle", NULL};
     char *fetch[] = {"fetch", "--no-tags", "--no-write-fetch-head", "result.bundle", "+refs/heads/*:refs/heads/*", NULL};
     if (f_path(path, sizeof(path), scratch, "result.bundle") || f_hex_write(path, f_string(result, "bundle_hex"), 0600) ||
-        f_hash(path, hash) || strcmp(hash, f_string(result, "bundle_sha256")) || git_ok(scratch, init) || git_ok(scratch, verify) || task_git(scratch, list, &cap)) goto done;
+        f_hash(path, hash) || strcmp(hash, f_string(result, "bundle_sha256")) || task_git_ok(scratch, init) || task_git_ok(scratch, verify) || task_git(scratch, list, &cap)) goto done;
     snprintf(expected, sizeof(expected), "%s refs/heads/task-source", source);
     for (line = cap.out; line && *line;) {
         char *end = strchr(line, '\n'); bool matched = false;
@@ -77,13 +74,13 @@ static int bundle_valid(json_object *result, const char *source, json_object *he
         if (!matched) goto done;
         count++; line = end + 1;
     }
-    if (count != json_object_array_length(heads) + 1 || git_ok(scratch, fetch)) goto done;
+    if (count != json_object_array_length(heads) + 1 || task_git_ok(scratch, fetch)) goto done;
     for (i = 0; i < json_object_array_length(heads); i++) {
         json_object *head = json_object_array_get_idx(heads, i);
         char *ancestor[] = {"merge-base", "--is-ancestor", (char *)source, (char *)f_string(head, "commit"), NULL};
         char *resolve[] = {"rev-parse", "--verify", (char *)f_string(head, "bundle_ref"), NULL};
         f_capture_free(&cap);
-        if (git_ok(scratch, ancestor) || task_git(scratch, resolve, &cap)) goto done;
+        if (task_git_ok(scratch, ancestor) || task_git(scratch, resolve, &cap)) goto done;
         cap.out[strcspn(cap.out, "\r\n")] = '\0';
         if (strcmp(cap.out, f_string(head, "commit"))) goto done;
     }

@@ -1,11 +1,8 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/task/task.h"
-#include <ctype.h>
-#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <unistd.h>
 
 bool task_hex(const char *text, size_t length) {
     size_t i;

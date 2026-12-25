@@ -7,9 +7,6 @@
 # shared home it did not create is still refused. Linux only: SKIP where
 # default ACLs cannot be set.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -17,9 +14,7 @@ HYDRA_BIN="$root/bin/hydra"
 
 base="$(test_mktemp_dir)"
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 # set_default_acl DIR: user::rwx group::rwx other::rwx as the inherited
 # default ACL (the binary system.posix_acl_default format, version 2).
@@ -86,9 +81,7 @@ assert_success $? "admission releases the request"
 repo="$base/repo"
 mkdir "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 git add README
 git -c commit.gpgSign=false commit -qm base
@@ -114,10 +107,4 @@ grep -q 'HYDRA_HOME must be owned by you and not group- or world-writable' "$bas
 assert_success $? "the refusal names the failed precondition"
 assert_equal "" "$(find "$HYDRA_HOME" -prune ! -perm 775 -print)" "the existing home keeps its mode"
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

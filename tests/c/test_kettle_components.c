@@ -1,4 +1,5 @@
 #include "kettle/component_internal.h"
+#include "test_kettle_check.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,14 +9,6 @@
  * views drawn into a caller canvas from hand-made messages. Interaction under
  * the runtime is in test_kettle_widgets.c. */
 
-static int failures;
-
-static void check(bool ok, const char *what, int line) {
-    if (ok) return;
-    fprintf(stderr, "tests/c/test_kettle_components.c:%d: %s\n", line, what);
-    failures++;
-}
-#define CHECK(condition) check((condition), #condition, __LINE__)
 
 /* ---- a canvas to draw on, read back as text ----------------------------- */
 
@@ -23,27 +16,13 @@ static void check(bool ok, const char *what, int line) {
 #define HEIGHT 30
 static struct kt_cell cells[WIDTH * HEIGHT];
 static struct kt_canvas canvas;
-static char row_buffer[WIDTH * 16];
 
 static void blank(int width, int height, bool unicode) {
     CHECK(kt_init(&canvas, cells, sizeof(cells) / sizeof(cells[0]), width, height, unicode));
     kt_clear(&canvas, KT_BASE);
 }
 
-static const char *row(int y) {
-    size_t used = 0;
-    int x;
-    for (x = 0; x < canvas.width; x++) {
-        const struct kt_cell *c = &canvas.cells[y * canvas.stride + x];
-        unsigned i;
-        if (!c->width) continue;
-        used += kt_utf8_encode(c->glyph, row_buffer + used);
-        for (i = 0; i < c->combining_count; i++) used += kt_utf8_encode(c->combining[i], row_buffer + used);
-    }
-    while (used && row_buffer[used - 1] == ' ') used--;
-    row_buffer[used] = '\0';
-    return row_buffer;
-}
+static const char *row(int y) { return canvas_row(&canvas, y); }
 
 static bool starts(const char *text, const char *prefix) { return !strncmp(text, prefix, strlen(prefix)); }
 
@@ -976,7 +955,6 @@ static void modals(void) {
     CHECK(cell(r.x + 3, r.y + 2)->foreground == KT_COLOR_TEXT);
     kt_modals_pop(&m);
     CHECK(!kt_modals_top(&m));
-    /* A modal that leaves Esc alone is closed by it. */
     {
         struct kt_help help;
         struct kt_help_source source = {app, ACTIONS, 1};
@@ -1034,10 +1012,6 @@ int main(void) {
     progress();
     palette();
     modals();
-    if (failures) {
-        fprintf(stderr, "components: %d check(s) failed\n", failures);
-        return 1;
-    }
     puts("components: fuzzy match and rank, wrapping, chord hints, short and full help, scroll arithmetic, the "
          "list, table, viewport, confirm, form, tabs, progress bar, palette and modal stack passed");
     return 0;

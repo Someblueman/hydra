@@ -33,35 +33,6 @@ static void check(int condition, const char *message) {
     }
 }
 
-static void snapshot_empty_state(void) {
-    char root[] = "/tmp/hydra-snapshot-output.XXXXXX", schema[256], projects[256];
-    FILE *record = NULL, *readonly = NULL;
-    if (!mkdtemp(root)) { check(0, "snapshot failure fixture"); return; }
-    snprintf(schema, sizeof(schema), "%s/schema-version", root);
-    snprintf(projects, sizeof(projects), "%s/projects", root);
-    record = fopen(schema, "w");
-    if (record) { fputs("2\n", record); fclose(record); }
-    if (!record || mkdir(projects, 0700)) { check(0, "snapshot failure fixture"); goto done; }
-    FILE *snapshot = tmpfile();
-    check(snapshot && hydra_write_snapshot(root, snapshot, stderr) == 0,
-          "empty snapshot succeeds");
-    if (snapshot) {
-        char output[256];
-        rewind(snapshot);
-        size_t bytes = fread(output, 1U, sizeof(output) - 1U, snapshot);
-        output[bytes] = '\0';
-        check(strstr(output, "\"projects\":0,\"heads\":[]") != NULL,
-              "empty snapshot contains no projects or heads");
-        fclose(snapshot);
-    }
-    readonly = fopen(schema, "r");
-    check(readonly && hydra_write_snapshot(root, readonly, stderr) != 0,
-          "snapshot reports output errors");
-    if (readonly) fclose(readonly);
-done:
-    unlink(schema); rmdir(projects); rmdir(root);
-}
-
 /* Writes <state_root>/<relative>, creating its directories; NULL content
  * removes the file instead. */
 static void put(const char *relative, const char *content) {
@@ -164,6 +135,20 @@ static int snapshot(char *output, size_t size) {
     return status;
 }
 
+/* A store with no projects yet, and a stream that cannot be written. */
+static void snapshot_empty_state(void) {
+    char output[256], path[1024];
+    FILE *readonly;
+    put("schema-version", "2\n");
+    put("projects/README", "ignored\n");
+    check(snapshot(output, sizeof(output)) == 0, "empty snapshot succeeds");
+    check(strstr(output, "\"projects\":0,\"heads\":[]") != NULL, "empty snapshot contains no projects or heads");
+    snprintf(path, sizeof(path), "%s/schema-version", state_root);
+    readonly = fopen(path, "r");
+    check(readonly && hydra_write_snapshot(state_root, readonly, stderr) != 0, "snapshot reports output errors");
+    if (readonly) fclose(readonly);
+}
+
 static const char expected_head_c[] =
     "{\"project_id\":\"" PROJECT_A "\",\"head_id\":\"" HEAD_C "\",\"branch\":\"first\","
     "\"desired_state\":\"running\",\"current_instance\":\"" INSTANCE_C "\"}";
@@ -218,6 +203,7 @@ static void snapshot_states(void) {
     char scalar[16];
     snprintf(state_root, sizeof(state_root), "%s/hydra-libhydra.XXXXXX", base && base[0] ? base : "/tmp");
     if (!mkdtemp(state_root)) { check(0, "state fixture directory"); return; }
+    snapshot_empty_state();
     make_state();
     expect_snapshot(expected_head_c, "snapshot lists heads by project, then head");
 
@@ -273,7 +259,6 @@ static void snapshot_states(void) {
     expect_snapshot(expected_head_c, "the restored store is listed again");
 
     put("scalar", "value\n");
-    snprintf(scalar, sizeof(scalar), "unset");
     {
         char path[1024];
         snprintf(path, sizeof(path), "%s/scalar", state_root);
@@ -289,7 +274,6 @@ static void snapshot_states(void) {
 
 int main(void) {
     FILE *json = tmpfile();
-    snapshot_empty_state();
     snapshot_states();
     char buffer[128];
     size_t bytes;

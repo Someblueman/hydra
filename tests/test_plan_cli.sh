@@ -9,7 +9,6 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 bundle="$REPO/tests/fixtures/plan-bundle"
 cleanup() {
     if [ -x "$root/bin/tmux" ]; then
@@ -22,8 +21,7 @@ cleanup() {
     rm -rf "$root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+test_exit_on_signals
 mkdir -p "$root/bin" "$root/repo"
 cp "$bundle/codex" "$root/bin/codex"
 printf '#!/bin/sh\nexec "%s" -S "%s" -f /dev/null "$@"\n' "$(command -v tmux)" "$root/tmux.sock" > "$root/bin/tmux"
@@ -275,5 +273,4 @@ assert_success $? 'a refused draft keeps the published one'
 (cd "$worktree" && hydra plan propose >/dev/null 2>&1)
 assert_equal 2 "$?" 'a usage error publishes nothing'
 cd "$root" || exit 1
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

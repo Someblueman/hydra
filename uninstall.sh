@@ -1,6 +1,5 @@
 #!/bin/sh
 # Uninstall script for hydra
-# POSIX-compliant uninstallation script
 # Removes $PREFIX/bin/hydra and $PREFIX/lib/hydra (default PREFIX=/usr/local).
 
 set -e
@@ -53,7 +52,6 @@ SHARE_DIR="${DESTDIR}${PREFIX}/share"
 
 echo "Uninstalling hydra from $PREFIX..."
 
-# Remove the binary
 if [ -f "$BIN_DIR/hydra" ]; then
     if [ ! -w "$BIN_DIR" ] && [ ! -w "$BIN_DIR/hydra" ]; then
         echo "Error: PREFIX is not writable: $BIN_DIR" >&2
@@ -79,7 +77,6 @@ for shared_dir in "$SHARE_DIR/hydra" "$SHARE_DIR/licenses/hydra"; do
     fi
 done
 
-# Remove library directory
 if [ -d "$LIB_DIR" ]; then
     if [ ! -w "$LIB_DIR" ] && [ ! -w "$(dirname "$LIB_DIR")" ]; then
         echo "Error: PREFIX is not writable: $LIB_DIR" >&2
@@ -92,7 +89,6 @@ else
     echo "Library directory not found at $LIB_DIR"
 fi
 
-# Check for user data in default and custom locations
 # Resolve the invoking user's home directory (not root's) when run via sudo
 TARGET_HOME="$HOME"
 if [ -n "${SUDO_USER:-}" ]; then

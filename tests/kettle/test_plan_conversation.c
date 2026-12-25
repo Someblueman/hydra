@@ -7,11 +7,12 @@
 #include "hydra_fixture.h"
 #include <json-c/json.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 static struct hf_fixture f;
 static char input_path[4096], draft[4096], run_id[256];
-#define H(...) hf_run(&f, NULL, 0, (const char *[]){f.hydra, __VA_ARGS__, NULL})
+#undef REFUSE
+#undef S
+#undef U
 #define REFUSE(...) hf_run(&f, NULL, -2, (const char *[]){f.hydra, __VA_ARGS__, NULL})
 #define S(keys) kt_send(s, (keys))
 #define U(marker, seconds) kt_until(s, (marker), (seconds))
@@ -54,21 +55,13 @@ static void agent_until(struct kt_session *s, const char *needle, double seconds
     CHECK(strstr(text, needle), "agent conversation received the message");
 }
 
-/* Screen row y without trailing spaces. */
 /* The policy question's dialog: the row of its title and the columns of its
  * side borders, from the corners of that row. */
 static int dialog_left, dialog_right;
 static int form_top(struct kt_session *s) {
-    char row[1024];
-    int y = 0, x;
-    while (y < s->screen.rows && !strstr(kt_row(s, y, row, sizeof(row)), "Review proposal")) y++;
-    CHECK(y < s->screen.rows, "policy question visible");
-    for (x = 0; x < s->screen.cols && strcmp(s->screen.cells[y * s->screen.cols + x].text, "\xe2\x95\xad"); x++) {}
-    dialog_left = x;
-    for (x = dialog_left + 1; x < s->screen.cols && strcmp(s->screen.cells[y * s->screen.cols + x].text, "\xe2\x95\xae"); x++) {}
-    dialog_right = x;
-    CHECK(dialog_left < dialog_right && dialog_right < s->screen.cols, "policy question framed");
-    return y;
+    int top = 0;
+    CHECK(hf_dialog_bounds(s, "Review proposal", &top, &dialog_left, &dialog_right), "policy question visible and framed");
+    return top;
 }
 
 /* A row of the dialog's inside, without its leading and trailing blanks. */

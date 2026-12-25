@@ -76,10 +76,6 @@ attention_without_runs() (
     printf '%s\n' "$output" | grep -q 'workflow run storage is unavailable'
     printf '%s\n' 'workflow attention lists nothing for a project without runs and refuses non-directory storage'
 )
-if [ "${HYDRA_TEST_ATTENTION_PATH_ONLY:-0}" = 1 ]; then
-    attention_path_bounds
-    exit
-fi
 
 repo="$fixture/repo"
 mkdir -p "$repo"
@@ -182,12 +178,12 @@ output="$(cd "$repo" && "$root/bin/hydra" workflow attention --json)"
 printf '%s\n' "$output" | grep -q '"reason":"retention_expired"'
 rm "$run_dir/retention.json"
 
+rebind() { git hash-object "$run_dir/approvals/$request/binding.tsv" > "$run_dir/approvals/$request/binding-hash"; }
 # Mutating the stored request binding, instance, or expiry produces explicit unknowns.
 printf 'bad\n' > "$run_dir/approvals/$request/binding-hash"
 output="$(cd "$repo" && "$root/bin/hydra" workflow attention --json)"
 printf '%s\n' "$output" | grep -q '"reason":"approval_binding_unknown"'
-git_hash="$(git hash-object "$run_dir/approvals/$request/binding.tsv")"
-printf '%s\n' "$git_hash" > "$run_dir/approvals/$request/binding-hash"
+rebind
 head_id="$(awk -F '\t' '$1 == "head" { print $2; exit }' "$run_dir/approvals/$request/binding.tsv")"
 # Immutable sealed evidence remains inspectable after its execution head is gone;
 # its recorded identity is explicit and never treated as a live attachment.
@@ -206,16 +202,14 @@ printf '%s\n' "$instance" > "$project_dir/heads/$head_id/current-instance"
 
 cp "$run_dir/approvals/$request/binding.tsv" "$fixture/binding.tsv"
 awk -F '\t' '$1 != "head"' "$fixture/binding.tsv" > "$run_dir/approvals/$request/binding.tsv"
-git_hash="$(git hash-object "$run_dir/approvals/$request/binding.tsv")"
-printf '%s\n' "$git_hash" > "$run_dir/approvals/$request/binding-hash"
+rebind
 output="$(cd "$repo" && "$root/bin/hydra" workflow attention --json)"
 printf '%s\n' "$output" | grep -q '"reason":"approval_binding_unknown"'
 if printf '%s\n' "$output" | grep -q '"kind":"approval".*"step_id":"approval"'; then
     exit 1
 fi
 cp "$fixture/binding.tsv" "$run_dir/approvals/$request/binding.tsv"
-git_hash="$(git hash-object "$run_dir/approvals/$request/binding.tsv")"
-printf '%s\n' "$git_hash" > "$run_dir/approvals/$request/binding-hash"
+rebind
 
 # The binding must name the exact stored head resolved by the request, even when
 # another stored head reports the same live instance.
@@ -224,14 +218,12 @@ printf 'same-instance-worker\n' > "$project_dir/heads/head_face1234/branch"
 awk -F '\t' -v OFS='\t' '$1 == "head" {$2 = "head_face1234"} {print}' \
     "$run_dir/approvals/$request/binding.tsv" > "$fixture/binding.same.tsv"
 cp "$fixture/binding.same.tsv" "$run_dir/approvals/$request/binding.tsv"
-git_hash="$(git hash-object "$run_dir/approvals/$request/binding.tsv")"
-printf '%s\n' "$git_hash" > "$run_dir/approvals/$request/binding-hash"
+rebind
 output="$(cd "$repo" && "$root/bin/hydra" workflow attention --json)"
 printf '%s\n' "$output" | grep -q '"reason":"approval_binding_unknown"'
 rm -rf "$project_dir/heads/head_face1234"
 cp "$fixture/binding.tsv" "$run_dir/approvals/$request/binding.tsv"
-git_hash="$(git hash-object "$run_dir/approvals/$request/binding.tsv")"
-printf '%s\n' "$git_hash" > "$run_dir/approvals/$request/binding-hash"
+rebind
 
 cp -R "$project_dir/heads/$head_id" "$project_dir/heads/head_abcdef12"
 printf 'other-worker\n' > "$project_dir/heads/head_abcdef12/branch"

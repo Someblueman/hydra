@@ -10,8 +10,6 @@ TEST_TMP_ROOT="${TEST_TMP_ROOT%/}"
 TEST_BASE_DIR="$(mktemp -d "$TEST_TMP_ROOT/hydra-dashboard.XXXXXX")" || exit 1
 TEST_REPO_DIR="$TEST_BASE_DIR/repo"
 TEST_BRANCHES="feature/test-1 feature/test-2 feature/test-3"
-UNRELATED_TEST_DIR="$TEST_TMP_ROOT/hydra-unrelated-dashboard-$$"
-UNRELATED_TEST_SESSION="hydra-unrelated-dashboard-$$"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HYDRA_BIN="$SCRIPT_DIR/../bin/hydra"
 export HYDRA_SKIP_AI=1
@@ -21,12 +19,10 @@ export HYDRA_NONINTERACTIVE=1
 if [ -t 1 ] && command -v tput >/dev/null 2>&1; then
     RED="$(tput setaf 1)"
     GREEN="$(tput setaf 2)"
-    YELLOW="$(tput setaf 3)"
     RESET="$(tput sgr0)"
 else
     RED=""
     GREEN=""
-    YELLOW=""
     RESET=""
 fi
 
@@ -37,11 +33,6 @@ print_status() {
 }
 
 # shellcheck disable=SC2317
-print_warning() {
-    echo "${YELLOW}[WARN]${RESET} $1"
-}
-
-# shellcheck disable=SC2317
 print_error() {
     echo "${RED}[ERROR]${RESET} $1"
 }
@@ -49,23 +40,6 @@ print_error() {
 cleanup_test_directories() {
     # The repository and its worktrees are private to this run.
     rm -rf "$TEST_REPO_DIR" "$TEST_BASE_DIR/.hydra-worktrees" 2>/dev/null || true
-}
-
-# Comprehensive pre-test cleanup
-cleanup_all_test_sessions() {
-    print_status "Performing comprehensive pre-test cleanup..."
-    
-    # Kill all test-related tmux sessions
-    tmux list-sessions -F '#{session_name}' 2>/dev/null | while IFS= read -r session; do
-        case "$session" in
-            feature_test-1|feature_test-2|feature_test-3|hydra-dashboard|hydra-dash-sanity|test-init)
-                print_status "  Cleaning up session: $session"
-                tmux kill-session -t "$session" 2>/dev/null || true
-                ;;
-        esac
-    done
-
-    cleanup_test_directories
 }
 
 # Setup test environment
@@ -117,11 +91,7 @@ setup_test_repo() {
 cleanup_test_env() {
     print_status "Cleaning up test environment..."
 
-    # Remove only the unrelated sentinels created by this test; the session
-    # goes last, as it keeps the server running (see main).
-    rmdir "$UNRELATED_TEST_DIR" 2>/dev/null || true
-    
-    cd "$TEST_REPO_DIR" || { tmux kill-session -t "$UNRELATED_TEST_SESSION" 2>/dev/null; return 0; }
+    cd "$TEST_REPO_DIR" || { tmux kill-session -t hydra-dash-sanity 2>/dev/null; return 0; }
     
     # Kill any remaining test sessions (use non-interactive mode in subshell to avoid state leak)
     for branch in $TEST_BRANCHES; do
@@ -136,16 +106,12 @@ cleanup_test_env() {
         tmux kill-session -t "hydra-dashboard" 2>/dev/null || true
     fi
     
-    # Kill test-init session if it exists
-    if tmux has-session -t "test-init" 2>/dev/null; then
-        tmux kill-session -t "test-init" 2>/dev/null || true
-    fi
-    
     # Remove test repository and worktrees
     cd "$TEST_TMP_ROOT" || return 0
     cleanup_test_directories
     rm -rf "$TEST_BASE_DIR"
-    tmux kill-session -t "$UNRELATED_TEST_SESSION" 2>/dev/null || true
+    # Last, as it keeps the server running (see main).
+    tmux kill-session -t hydra-dash-sanity 2>/dev/null || true
     
     print_status "Test environment cleaned up"
 }
@@ -167,9 +133,8 @@ main() {
     fi
     # The server always keeps a session until cleanup: a client started just
     # as the last session closes can reach the exiting server and fail with
-    # "server exited unexpectedly" (tmux 3.6). The pre-test cleanup ends the
-    # sanity session once the unrelated one exists, and the unrelated one is
-    # kept until cleanup_test_env.
+    # "server exited unexpectedly" (tmux 3.6). The sanity session is kept until
+    # cleanup_test_env for that.
     
     if ! command -v git >/dev/null 2>&1; then
         print_error "git not found, skipping tests"
@@ -183,26 +148,8 @@ main() {
     
     # Set up cleanup trap
     trap cleanup_test_env EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    trap 'exit 129' HUP
+    test_exit_on_signals
 
-    # A dashboard test run must not sweep unrelated hydra-* resources.
-    mkdir -p "$UNRELATED_TEST_DIR"
-    tmux new-session -d -s "$UNRELATED_TEST_SESSION"
-    
-    # Perform comprehensive cleanup before starting tests
-    cleanup_all_test_sessions
-    if [ ! -d "$UNRELATED_TEST_DIR" ]; then
-        print_error "Pre-test cleanup removed an unrelated hydra-* directory"
-        exit 1
-    fi
-    if ! tmux has-session -t "$UNRELATED_TEST_SESSION" 2>/dev/null; then
-        print_error "Pre-test cleanup killed an unrelated hydra-* tmux session"
-        exit 1
-    fi
-    rmdir "$UNRELATED_TEST_DIR" 2>/dev/null || true
-    
     # Run tests
     test_failed=0
     
@@ -216,7 +163,7 @@ main() {
         test_pane_collection_and_restore || test_failed=1
     fi
     if [ "$test_failed" -eq 0 ]; then
-        test_multi_pane_collection_env || test_failed=1
+        test_pane_collection_and_restore 2 || test_failed=1
     fi
     if [ "$test_failed" -eq 0 ]; then
         test_dashboard_quit_key || test_failed=1

@@ -1,7 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
-#include "fleet/support/process.h"
 #include "fleet/auth/agent_auth.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -11,9 +10,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-int auth_hash(const char *text, char digest[65]) {
-    f_sha256_text(text, strlen(text), digest); return 0;
-}
 int auth_path(const char *agent, char path[F_PATH]) {
     const char *root = NULL, *suffix = NULL; char base[F_PATH];
     if (!strcmp(agent, "codex")) { root = getenv("CODEX_HOME"); suffix = "auth.json"; if (!root) suffix = ".codex/auth.json"; }
@@ -72,7 +68,8 @@ static int read_at(int dir, const char *leaf, json_object **value, char digest[6
     }
     if (used > AUTH_LIMIT || memchr(text, 0, used)) goto done;
     text[used] = 0;
-    if (!(*value = f_parse(text)) || auth_hash(text, digest)) goto done;
+    if (!(*value = f_parse(text))) goto done;
+    f_sha256_text(text, strlen(text), digest);
     rc = 0;
 done:
     if (rc) { json_object_put(*value); *value = NULL; }

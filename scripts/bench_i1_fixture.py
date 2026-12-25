@@ -131,6 +131,12 @@ class Fixture:
     ) -> subprocess.CompletedProcess[str]:
         return self.command([str(self.hydra), *args], check=check, timeout=timeout)
 
+    def tmux(
+        self, *args: str, check: bool = True, timeout: float = 40
+    ) -> subprocess.CompletedProcess[str]:
+        argv = ["tmux", "-S", str(self.socket), *args]
+        return self.command(argv, check=check, timeout=timeout)
+
     def setup(self) -> list[dict[str, Any]]:
         self.repo.mkdir()
         self.home.mkdir()
@@ -145,42 +151,9 @@ class Fixture:
         self.public("init", "--no-agent", "--trust")
         if self.mode == "interactive":
             self.socket.parent.mkdir(mode=0o700)
-            self.command(
-                [
-                    "tmux",
-                    "-f",
-                    "/dev/null",
-                    "-S",
-                    str(self.socket),
-                    "new-session",
-                    "-d",
-                    "-s",
-                    "item10-bootstrap",
-                    "/bin/sh",
-                ]
-            )
-            self.command(
-                [
-                    "tmux",
-                    "-S",
-                    str(self.socket),
-                    "set-option",
-                    "-g",
-                    "default-shell",
-                    "/bin/sh",
-                ]
-            )
-            self.command(
-                [
-                    "tmux",
-                    "-S",
-                    str(self.socket),
-                    "set-option",
-                    "-g",
-                    "default-command",
-                    "",
-                ]
-            )
+            self.tmux("-f", "/dev/null", "new-session", "-d", "-s", "item10-bootstrap", "/bin/sh")
+            self.tmux("set-option", "-g", "default-shell", "/bin/sh")
+            self.tmux("set-option", "-g", "default-command", "")
         worker_source = self.harness / "tests/fixtures/agents/item10-worker.py"
         worker = self.output / "worker-launcher"
         worker.write_text(
@@ -260,16 +233,7 @@ class Fixture:
         launch_ns = time.monotonic_ns()
         self.public(*args, timeout=max(1, min(40, self.deadline - time.monotonic())))
         if index == 0 and self.mode == "interactive":
-            self.command(
-                [
-                    "tmux",
-                    "-S",
-                    str(self.socket),
-                    "kill-session",
-                    "-t",
-                    "item10-bootstrap",
-                ]
-            )
+            self.tmux("kill-session", "-t", "item10-bootstrap")
         worktree = Path(self.public("path", branch).stdout.strip())
         owner: subprocess.Popen[str] | None = None
         if self.mode == "headless":
@@ -382,18 +346,7 @@ class Fixture:
             ):
                 raise RuntimeError("worker exited or PID identity changed")
             if self.mode == "interactive":
-                pane = self.command(
-                    [
-                        "tmux",
-                        "-S",
-                        str(self.socket),
-                        "display-message",
-                        "-p",
-                        "-t",
-                        row["session"],
-                        "#{pane_pid}",
-                    ]
-                ).stdout.strip()
+                pane = self.tmux("display-message", "-p", "-t", row["session"], "#{pane_pid}").stdout.strip()
                 descendants = self.counters.tree({int(pane): "pane-shell"})
                 if str(row["pid"]) not in descendants:
                     raise RuntimeError(
@@ -468,17 +421,7 @@ class Fixture:
     def terminal_clients(self, *, timeout: float = 40) -> list[dict[str, Any]]:
         if self.mode == "headless" or not self.socket.exists():
             return []
-        result = self.command(
-            [
-                "tmux",
-                "-S",
-                str(self.socket),
-                "list-clients",
-                "-F",
-                "#{client_pid}|#{session_name}",
-            ],
-            timeout=timeout,
-        )
+        result = self.tmux("list-clients", "-F", "#{client_pid}|#{session_name}", timeout=timeout)
         return [
             {"pid": int(pid), "session": session}
             for pid, session in (

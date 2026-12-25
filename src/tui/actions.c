@@ -1,9 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
-extern char **environ;
 
 /* Explicit shell CLI actions. Read-only inspections and removals run with their
  * output captured so the control centre stays on screen; interactive commands
@@ -252,9 +247,6 @@ void remove_heads_action(struct app *app) {
     retarget_selection(app);
 }
 
-/* x removes the selected or marked heads; Inbox removes leftover worktrees itself. */
-void remove_key_action(struct app *app) { remove_heads_action(app); }
-
 /* The command palette (:): every binding that applies where the user is,
  * then the CLI commands below, searched by name as one types (kettle's
  * palette). Read-only commands run captured and open in the output viewer;
@@ -312,7 +304,7 @@ static bool palette_local(struct app *app, const struct palette_command *chosen)
     switch (chosen->scope) {
     case ACTION_SPAWN: new_task_action(app); return true;
     case ACTION_REMOVE: remove_heads_action(app); return true;
-    case ACTION_IMPORT: plan_action_import(app); return true;
+    case ACTION_IMPORT: native_plan_import(app); return true;
     case ACTION_FAILED: actions_failed_show(app); return true;
     case ACTION_THEME: palette_theme(app); return true;
     case ACTION_LAND: work_land(app); return true;

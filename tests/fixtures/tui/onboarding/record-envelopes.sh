@@ -90,7 +90,6 @@ record review-one.json 0 enroll review --input "$work/qualification-1.json" --ca
 record status-not-started.json 0 enroll status --input "$fixed/intent-1.json"
 record apply-one.json 0 enroll apply --input "$fixed/intent-1.json" --confirm "$(digest review-one.json)"
 record status-enrolled.json 0 enroll status --input "$fixed/intent-1.json"
-record apply-again.json 0 enroll apply --input "$fixed/intent-1.json" --confirm "$(digest review-one.json)"
 cp "$fixed/intent-1.json" "$out_dir/intent-one.json"
 record status-wrong-input.json 1 enroll status --input "$work/package.json"
 record apply-wrong-digest.json 1 enroll apply --input "$fixed/intent-1.json" --confirm 0000000000000000000000000000000000000000000000000000000000000000
@@ -125,9 +124,9 @@ record review-mixed.json 0 enroll review --input "$work/qualification-3.json" --
     --project "$fixed/project" --output "$fixed/intent-2.json"
 ENROLL_DROP_INIT_RESPONSE="$work/drop-mixed"
 export ENROLL_DROP_INIT_RESPONSE
-record status-mixed-reviewed.json 0 enroll status --input "$fixed/intent-2.json"
 record apply-mixed.json 0 enroll apply --input "$fixed/intent-2.json" --confirm "$(digest review-mixed.json)"
 unset ENROLL_DROP_INIT_RESPONSE
+rm -f "$out_dir/review-mixed.json" "$out_dir/apply-mixed.json"
 record status-mixed.json 0 enroll status --input "$fixed/intent-2.json"
 
 # Fifty hosts: one qualification batch of sixteen leaves the rest pending

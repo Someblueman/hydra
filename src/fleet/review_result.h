@@ -16,6 +16,9 @@ json_object *review_result(const char *run, const char *project, json_object *de
  * unknown; a missing receipt returns NULL. Caller owns the result. */
 json_object *review_attempt_agent(const char *project, const char *attempt, char exec_log[F_PATH]);
 
+/* Length of an optional array; anything else counts as empty. */
+size_t rr_length(json_object *array);
+
 /* Emit the human result review as lines through emit(context, line). */
 void review_result_text(json_object *result, void (*emit)(void *context, const char *line), void *context);
 

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Common test helper functions for Hydra tests (POSIX)
 
-# Functions rely on global counters:
-# - test_count, pass_count, fail_count
+test_count=0
+pass_count=0
+fail_count=0
 
 assert_equal() {
     expected="$1"
@@ -51,6 +52,65 @@ assert_failure() {
         echo "  Expected: failure (non-zero exit code)"
         echo "  Actual:   success (exit code 0)"
     fi
+}
+
+# assert_test MESSAGE EXPRESSION...: the expression is one that test accepts.
+assert_test() {
+    _at_message="$1"
+    shift
+    test "$@"
+    assert_success "$?" "$_at_message"
+}
+
+# assert_contains TEXT NEEDLE MESSAGE; the needle is a fixed string.
+assert_contains() {
+    case "$1" in
+        *"$2"*) assert_success 0 "$3" ;;
+        *) assert_success 1 "$3"; printf "  Expected to contain: '%s'\n  Actual: '%s'\n" "$2" "$1" ;;
+    esac
+}
+
+assert_not_contains() {
+    case "$1" in
+        *"$2"*) assert_success 1 "$3"; printf "  Expected not to contain: '%s'\n  Actual: '%s'\n" "$2" "$1" ;;
+        *) assert_success 0 "$3" ;;
+    esac
+}
+
+# The last command of a test: prints the totals and fails when a check failed.
+test_summary() {
+    printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
+    [ "$fail_count" -eq 0 ]
+}
+
+# Turns INT, TERM and HUP into an exit, so the EXIT trap cleans up once.
+test_exit_on_signals() {
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+}
+
+# test_git_repo DIR: an empty repository with a commit identity.
+test_git_repo() {
+    git init -q "$1" && git -C "$1" config user.name Test && git -C "$1" config user.email test@example.invalid
+}
+
+# test_run_dir RUN: the state directory of a workflow run.
+test_run_dir() {
+    find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$1" -print | sed -n '1p'
+}
+
+# json_field JSON NAME: the first value of a member, without its quotes.
+json_field() {
+    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
+}
+
+# assert_envelope JSON COMMAND OK MESSAGE
+assert_envelope() {
+    case "$1" in
+        *'"schema_version":1'*'"ok":'"$3"*'"command":"'"$2"'"'*) assert_success 0 "$4" ;;
+        *) assert_success 1 "$4"; echo "  Output: $1" ;;
+    esac
 }
 
 # Private temporary paths. A bare `mktemp -d` ignores TMPDIR on macOS; the test

@@ -4,7 +4,6 @@
 #include "pty_support.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -201,6 +200,17 @@ void kt_copy(const char *source, const char *destination, bool recursive) {
     const char *args[] = {"cp", recursive ? "-R" : "-p", source, destination, NULL};
     kt_command_ok(NULL, args);
 }
+void kt_remove(const char *path) {
+    const char *args[] = {"rm", "-rf", path, NULL};
+    kt_command_ok(NULL, args);
+}
+void kt_environment(const char *name, const char *value) {
+    CHECK(!setenv(name, value, 1), "fixture environment");
+}
+void kt_executable(const char *path, const char *text) {
+    kt_write(path, text);
+    CHECK(!chmod(path, 0755), "fixture script is executable");
+}
 void kt_paths(char *root, size_t root_capacity, char *build, size_t build_capacity) {
     const char *selected = getenv("BUILD_DIR");
     CHECK(getcwd(root, root_capacity), "repository working directory");
@@ -213,14 +223,13 @@ void kt_fixture_store(const char *root, const char *rows, const char *store, cha
                       size_t capacity) {
     char script[4096], source[4096], bin[4096], home[4096], path[32768];
     const char *search = getenv("PATH");
-    const char *remove[] = {"rm", "-rf", store, NULL};
     const char *build[] = {"sh", script, source, store, NULL};
     kt_format(script, sizeof(script), "%s/tests/fixtures/tui/rows-store.sh", root);
     if (rows)
         kt_format(source, sizeof(source), "%s", rows);
     else
         kt_format(source, sizeof(source), "%s/tests/fixtures/tui/native-v2.tsv", root);
-    kt_command_ok(NULL, remove);
+    kt_remove(store);
     kt_command_ok(NULL, build);
     kt_format(repo, capacity, "%s/repo", store);
     kt_format(home, sizeof(home), "%s/home", store);

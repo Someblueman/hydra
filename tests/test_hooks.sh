@@ -2,11 +2,6 @@
 # Unit tests for lib/hooks.sh (excluding setup_commands which are tested separately)
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source dependencies
 # shellcheck source=../lib/tmux.sh
 # shellcheck disable=SC1091
@@ -310,18 +305,4 @@ echo ""
 test_run_startup_commands_no_file
 test_run_startup_commands_blocks_untrusted_file
 
-echo ""
-echo "==============================="
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-echo ""
-
-if [ "$fail_count" -gt 0 ]; then
-    echo "Some tests failed!"
-    exit 1
-else
-    echo "All tests passed!"
-    exit 0
-fi
+test_summary

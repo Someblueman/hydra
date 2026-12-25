@@ -47,7 +47,7 @@ checks (`scripts/acceptance/flicker.py`):
   every sampled idle refresh.
 
 `ACCEPTANCE_OUTPUT=/absolute/new/directory` names the run and
-`ACCEPTANCE_ARGS="--columns 80"` narrows it (`--list` lists the case). The output
+`ACCEPTANCE_ARGS="--columns 80"` narrows it. The output
 directory holds `index.html` and `report.json` (the check rows, the source commit,
 installed file hashes and a digest of every file under `src`, `lib` and
 `scripts/acceptance`), and per case the `proof.json` action log, escaped screen

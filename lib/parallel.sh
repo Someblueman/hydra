@@ -212,7 +212,6 @@ parallel_claim_pattern_intersection() {
 parallel_collision_claim_rows() {
     _pccr_left="$1"
     _pccr_right="$2"
-    parallel_project_load || return 1
     parallel_claim_cleanup_expired || return 1
     _pccr_root="$PARALLEL_PROJECT_DIR/claims"
     [ -d "$_pccr_root" ] || return 0
@@ -464,7 +463,6 @@ parallel_gate_run() {
     head -c "$_pgr_max" "$_pgr_tmp/stdout.raw" > "$_pgr_tmp/stdout"
     head -c "$_pgr_max" "$_pgr_tmp/stderr.raw" > "$_pgr_tmp/stderr"
     rm -f "$_pgr_tmp/stdout.raw" "$_pgr_tmp/stderr.raw"
-    : > "$_pgr_tmp/argv"
     for _pgr_arg in "$@"; do
         case "$_pgr_arg" in *'
 '*) rm -rf "$_pgr_tmp"; release_lock "$_pgr_lock"; return 1 ;; esac

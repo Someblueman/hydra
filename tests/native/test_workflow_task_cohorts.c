@@ -13,11 +13,6 @@ static char root[F_PATH], step[F_PATH], remote[F_PATH], home[F_PATH];
 #define TELEMETRY "{\"schema_version\":1,\"measured_by\":\"task_owner\",\"scope\":\"execution_phase\",\"clock\":\"monotonic\"," \
   "\"cpu_source\":\"getrusage_children\",\"rss_source\":\"getrusage_children_maxrss\",\"invocations\":1,\"wall_seconds\":12," \
   "\"cpu_user_microseconds\":300000,\"cpu_system_microseconds\":50000,\"unmeasured\":{\"peak_rss_bytes\":\"rss_not_distinguishable\"}}"
-static void write_at(const char *base, const char *name, const char *text) {
-  char p[F_PATH];
-  nt_path(p, base, name);
-  nt_write(p, text);
-}
 static void observation(const char *telemetry) {
   json_object *v = f_parse(RECEIPT);
   char p[F_PATH];
@@ -37,15 +32,15 @@ static void setup(void) {
   nt_path(step, root, "steps/work");
   nt_path(remote, step, "attempt-1/remote");
   assert(!f_mkdirs(remote));
-  write_at(root, "run-id", "run_fixture\n");
-  write_at(root, "tasks.json",
+  nt_write_at(root, "run-id", "run_fixture\n");
+  nt_write_at(root, "tasks.json",
            "{\"schema_version\":1,\"steps\":{\"work\":{\"destination\":{\"kind\":\"ssh\",\"alias\":\"alpha\"}},"
            "\"local\":{\"destination\":{\"kind\":\"local\"}}}}");
-  write_at(step, "attempts", "1\n");
+  nt_write_at(step, "attempts", "1\n");
   nt_path(p, remote, "receipt.json");
   nt_write(p, RECEIPT);
   observation(TELEMETRY);
-  write_at(remote, "transport-metrics.json", "{\"schema_version\":1,\"calls\":2,\"request_bytes\":10,\"response_bytes\":20,\"complete\":true}");
+  nt_write_at(remote, "transport-metrics.json", "{\"schema_version\":1,\"calls\":2,\"request_bytes\":10,\"response_bytes\":20,\"complete\":true}");
 }
 static char *rows(void) {
   char *args[] = {(char *)fleet, "workflow-task", "remote-tsv", root, NULL};
@@ -90,7 +85,7 @@ int main(void) {
   observation("{\"schema_version\":2,\"wall_seconds\":4}");
   expect("\tsucceeded\t-\t-\t-\t2\t30\tno_telemetry_block\n");
   /* Incomplete transport metrics never establish bytes. */
-  write_at(remote, "transport-incomplete", "incomplete\n");
+  nt_write_at(remote, "transport-incomplete", "incomplete\n");
   observation(TELEMETRY);
   expect("\tsucceeded\t12\t350000\t-\t-\t-\tpeak_rss_bytes=rss_not_distinguishable\n");
   /* An observation that differs from the receipt leaves only the binding. */
@@ -98,7 +93,7 @@ int main(void) {
   nt_write(p, "{\"task_id\":\"task_cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}");
   expect("remote\twork\talpha\tssh\tpinned\t-\t-\t-\t-\t-\t-\t-\treceipt_unverified\n");
   /* A step whose latest attempt has no remote directory is not a remote row. */
-  write_at(step, "attempts", "2\n");
+  nt_write_at(step, "attempts", "2\n");
   out = rows();
   assert(!*out);
   free(out);

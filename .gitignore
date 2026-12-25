@@ -16,9 +16,6 @@ CLAUDE.md
 # Temporary files
 *.tmp
 
-# GitHub Actions
-.github/workflows/*.log
-
 # Hydra runtime state (live state lives under $HYDRA_HOME, default ~/.hydra)
 .hydra/
 

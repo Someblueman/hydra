@@ -4,14 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 static struct hf_fixture f;
 static char evidence[4096], snapshot[1048576];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define REFUSE(...) hf_run(&f, NULL, -2, (const char *[]){__VA_ARGS__, NULL})
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 /* The Plan page's state line: "READY · revision 1 · awaiting you". */
 #define STATE(word, n) word " \xc2\xb7 revision " #n
 static json_object *field(json_object *o, const char *key) {
@@ -67,34 +61,9 @@ static void press_e_expect(struct kt_session *s, const char *answer) {
                 strstr(s->raw + mark, answer) ? "" : "never ", kt_text(s));
     kt_until(s, answer, 0);
 }
-static void save(struct kt_session *s, const char *name, int width, int height) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/%s-%dx%d.html", evidence, name, width, height);
-    kt_save(s, path);
-}
-static bool state_is(const char *run_dir, const char *expected) {
-    char path[4096], value[256];
-    kt_format(path, sizeof(path), "%s/state", run_dir);
-    kt_read(path, value, sizeof(value));
-    hf_trim(value);
-    return !strcmp(value, expected);
-}
 /* The approval shows the revision and a short digest; the CLI still receives
  * the full digest, which the launch receipt directory name proves. Only the
  * dialog's inside is read, where its text wraps; the view behind is not. */
-static bool dialog_bounds(struct kt_session *s, int *top, int *left, int *right) {
-    int y, x;
-    for (y = 0; y < s->screen.rows; y++) {
-        char row[2048];
-        if (!strstr(kt_row(s, y, row, sizeof(row)), "Execute plan")) continue;
-        for (x = 0; x < s->screen.cols && strcmp(s->screen.cells[y * s->screen.cols + x].text, "\xe2\x95\xad"); x++) {}
-        *left = x;
-        for (x = *left + 1; x < s->screen.cols && strcmp(s->screen.cells[y * s->screen.cols + x].text, "\xe2\x95\xae"); x++) {}
-        *right = x; *top = y;
-        return *left < *right && *right < s->screen.cols;
-    }
-    return false;
-}
 /* The dialog's text without blanks, so wrapped sentences read whole. */
 static size_t row_compact(struct kt_session *s, int y, int left, int right, char *out, size_t used, size_t capacity) {
     int x;
@@ -110,7 +79,7 @@ static size_t row_compact(struct kt_session *s, int y, int left, int right, char
 static void dialog_compact(struct kt_session *s, char *compact, size_t capacity) {
     size_t n = 0;
     int top = 0, left = 0, right = 0, y;
-    CHECK(dialog_bounds(s, &top, &left, &right), "approval dialog on screen");
+    CHECK(hf_dialog_bounds(s, "Execute plan", &top, &left, &right), "approval dialog on screen");
     for (y = top + 1; y < s->screen.rows; y++) n = row_compact(s, y, left, right, compact, n, capacity);
     compact[n] = 0;
 }
@@ -140,9 +109,6 @@ static void refuse_changed(struct kt_session *s, const char *changed, const char
     kt_until(s, "Execution not submitted", 3);
     CHECK(!hf_glob_count(runs), "changed revision creates no run");
 }
-/* The confirmation names the revision, short digest, policy and consequences
- * at every size; only an explicit y approves: other keys and paste leave it
- * open, and Enter (its default button is Cancel) declines without a run. */
 /* The approval at each size keeps the digest whole and fits the screen. */
 static void approval_sizes(struct kt_session *s, const char *digest) {
     int sizes[][2] = {{40, 10}, {80, 24}, {140, 40}};
@@ -152,10 +118,13 @@ static void approval_sizes(struct kt_session *s, const char *digest) {
         kt_pump(s, .3);
         check_digest(s, digest);
         CHECK(!s->screen.overflow, "approval resize");
-        save(s, "approval", sizes[i][0], sizes[i][1]);
+        kt_save_sized(s, evidence, "approval");
     }
 }
 
+/* The confirmation names the revision, short digest, policy and consequences
+ * at every size; only an explicit y approves: other keys and paste leave it
+ * open, and Enter (its default button is Cancel) declines without a run. */
 static void review_approval(struct kt_session *s, const char *digest) {
     kt_send(s, "E");
     kt_until(s, "Execute plan", 3);
@@ -174,24 +143,6 @@ static void review_approval(struct kt_session *s, const char *digest) {
      * and closing it overwrite cells and never erase the display. */
     kt_until_gone(s, "Execute plan", 3);
     CHECK(hf_count(s->raw, "\033[2J") == 1, "a confirmation opens, resizes and closes without erasing the display");
-}
-/* Whether a row of Work's list (its first 32 columns) shows text. */
-static bool listed(struct kt_session *s, const char *text) {
-    char row[512];
-    int y, x;
-    for (y = 0; y < s->screen.rows; y++) {
-        size_t used = 0;
-        for (x = 0; x < 32 && x < s->screen.cols; x++) {
-            const char *cell = s->screen.cells[y * s->screen.cols + x].text;
-            size_t n = strlen(cell);
-            if (used + n + 1 >= sizeof(row)) break;
-            memcpy(row + used, cell, n);
-            used += n;
-        }
-        row[used] = 0;
-        if (strstr(row, text)) return true;
-    }
-    return false;
 }
 /* Pages the Run page's evidence from its start until both texts show, and
  * starts again when a slow redraw was paged past. */
@@ -213,33 +164,19 @@ static bool evidence_shows(struct kt_session *s, const char *a, const char *b) {
  * run only after both are visible. The worker head is listed under its run
  * while it is selected; l and h expand and collapse the run. */
 static void run_rows(struct kt_session *s) {
-    double deadline;
     kt_until(s, "run plan-fixture", 15);
     kt_until(s, "plan-smoke", 15);
-    deadline = kt_now() + 15;
-    while (!listed(s, "worker plan-sm") && kt_now() < deadline) kt_pump(s, .2);
-    CHECK(listed(s, "worker plan-sm"), "the selected worker head is listed under its run");
+    hf_until_listed(s, "worker plan-sm", 15);
     kt_send(s, "k");
     kt_until(s, "succeeded \xc2\xb7 plan run plan-fixture", 3); /* the run's Run page */
     kt_pump(s, .3);
-    SOON(s, !listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
+    SOON(s, !hf_listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
     kt_send(s, "l");
     kt_pump(s, .3);
-    SOON(s, listed(s, "worker plan-sm"), "l expands the run");
+    SOON(s, hf_listed(s, "worker plan-sm"), "l expands the run");
     kt_send(s, "h");
     kt_pump(s, .3);
-    SOON(s, !listed(s, "worker plan-sm"), "h collapses it again");
-}
-/* The screen at each size, saved as evidence. */
-static void sizes_saved(struct kt_session *s, const char *name, const char *what) {
-    int sizes[][2] = {{40, 10}, {80, 24}, {140, 40}};
-    size_t i;
-    for (i = 0; i < 3; i++) {
-        kt_resize(s, sizes[i][0], sizes[i][1]);
-        kt_pump(s, .3);
-        CHECK(!s->screen.overflow, what);
-        save(s, name, sizes[i][0], sizes[i][1]);
-    }
+    SOON(s, !hf_listed(s, "worker plan-sm"), "h collapses it again");
 }
 /* Tab twice: the Run page has focus; its evidence says what the recorded
  * artifacts are worth, and PgDn pages to the verdict, which follows the
@@ -248,7 +185,7 @@ static void run_verdict(struct kt_session *s, const char *artifact) {
     kt_send(s, "\t\t");
     kt_until(s, "VERIFIED ARTIFACTS", 15);
     CHECK(evidence_shows(s, "VERIFIED: result retrieval", "the sealed artifacts"), "the verdict is reachable");
-    save(s, "verified", 140, 40);
+    kt_save_sized(s, evidence, "verified");
     kt_write(artifact, "tampered\n");
     kt_until(s, "VERIFICATION REFUSED", 15);
     CHECK(kt_contains(s, "ARTIFACTS REFUSED"), "trusted provenance refuses artifact");
@@ -268,10 +205,10 @@ static void step_output(struct kt_session *s) {
 /* Work lists the run and its worker; its Run page holds the evidence. */
 static void navigate_run(struct kt_session *s, const char *artifact) {
     run_rows(s);
-    sizes_saved(s, "navigation", "navigation resize");
+    hf_sizes_saved(s, evidence, "navigation", "navigation resize");
     run_verdict(s, artifact);
     step_output(s);
-    sizes_saved(s, "verification-refused", "refused artifact resize");
+    hf_sizes_saved(s, evidence, "verification-refused", "refused artifact resize");
 }
 static void sanitize_path(const char *input, char *output, size_t capacity) {
     size_t i;
@@ -313,13 +250,7 @@ int main(void) {
     hf_open(&f, &s);
     /* Work is up with nothing in it yet: the imported plan belongs to no head. */
     U("No agent work in this project yet", 5);
-    S(":import\r");
-    U("Draft JSON path", 3);
-    S(draft);
-    S("\r");
-    U("Policy JSON path", 3);
-    S(policy);
-    S("\r");
+    hf_import(&s, draft, policy);
     /* The import opens the Plan page with focus, where V, E and F are. */
     U(STATE("DRAFT", 1), 3);
     S("V");
@@ -379,7 +310,7 @@ int main(void) {
     }
     kt_format(expected, sizeof(expected), "Run %s / launch owner starting", run_id);
     U(expected, 10);
-    CHECK(!state_is(run_dir, "succeeded") && !state_is(run_dir, "failed"),
+    CHECK(!hf_state_is(run_dir, "succeeded") && !hf_state_is(run_dir, "failed"),
           "receipt observed during execution");
     /* E is pressed in a state that holds still: the Plan pane on the run's
      * worker, with the footer offering E. Before that the selection moves
@@ -402,11 +333,11 @@ int main(void) {
     hf_run(&f, snapshot, -2,
            (const char *[]){f.hydra, "workflow", "plan", "--workspace-owner", digest, NULL});
     deadline = kt_now() + 40;
-    while (!state_is(run_dir, "succeeded") && !state_is(run_dir, "failed") && kt_now() < deadline)
+    while (!hf_state_is(run_dir, "succeeded") && !hf_state_is(run_dir, "failed") && kt_now() < deadline)
         kt_sleep(.2);
-    if (!state_is(run_dir, "succeeded"))
+    if (!hf_state_is(run_dir, "succeeded"))
         fprintf(stderr, "%s\n", H("workflow", "status", run_id));
-    CHECK(state_is(run_dir, "succeeded"), "detached run succeeds");
+    CHECK(hf_state_is(run_dir, "succeeded"), "detached run succeeds");
     kt_format(pattern, sizeof(pattern), "%s/../run_*", run_dir);
     CHECK(hf_glob_count(pattern) == 1, "single run receipt");
     result = json_tokener_parse(H("workflow", "plan", "result", run_id));

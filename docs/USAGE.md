@@ -178,7 +178,7 @@ hydra workflow cancel run_ID
 hydra workflow requests run_ID --json
 hydra workflow decide run_ID step_REQUEST_ID approve --by reviewer
 hydra workflow resume run_ID
-hydra workflow statistics-json                      # recorded runs, remote cohorts and telemetry (schema 3)
+hydra workflow statistics-json                      # recorded runs, remote cohorts and telemetry (schema 4)
 hydra workflow statistics-compare left.tsv right.tsv --format text
 
 # Plans an agent proposes (optional native helper)

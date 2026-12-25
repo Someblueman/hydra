@@ -1,7 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE
-#endif
 #include "internal.h"
 /* Read-only association snapshot; workflow and head identities remain authoritative. */
 
@@ -18,12 +14,12 @@ static bool native_links_load(FILE *input, struct native_links *m) {
             if (n!=2 || strcmp(fields[0],"HYDRA_WORKSPACE_LINKS") || strcmp(fields[1],"1")) return false;
             header=true;
         } else if (!project) {
-            if (n!=3 || strcmp(fields[0],"P") || !workflow_id(fields[1]) ||
+            if (n!=3 || strcmp(fields[0],"P") || !hs_id(fields[1]) ||
                 strlen(fields[1])>=sizeof(m->project) || strlen(fields[2])>=sizeof(m->root)) return false;
             copy_text(m->project,sizeof(m->project),fields[1]);
             copy_text(m->root,sizeof(m->root),fields[2]); project=true;
         } else if (n==1 && !strcmp(fields[0],"Z")) end=true;
-        else if (n==3 && !strcmp(fields[0],"L") && m->count<512 && workflow_id(fields[1]) &&
+        else if (n==3 && !strcmp(fields[0],"L") && m->count<512 && hs_id(fields[1]) &&
                  fields[2][0] && strlen(fields[2])<TEXT) {
             copy_text(m->refs[m->count].run,80,fields[1]);
             copy_text(m->refs[m->count++].branch,TEXT,fields[2]);

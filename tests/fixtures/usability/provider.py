@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic provider fixture; never claims live-model coverage.
 
-Interactive mode is a planning conversation: `draft`, `revise` and `fix`
+Interactive mode is a planning conversation: `draft` and `revise`
 publish a proposal through the public `hydra workflow plan propose` command.
-Lines Hydra types into the conversation (``Hydra: ...``) are acknowledged and
-recorded in $UX_NOTICES so a checker can confirm what the agent was told.
+Lines Hydra types into the conversation (``Hydra: ...``) are acknowledged.
 
 Installed as `codex` on a journey's private PATH, `codex exec --json ... -`
 is a headless worker speaking Codex JSONL: it follows only `FIXTURE-*` lines
@@ -67,14 +66,11 @@ def worker() -> int:
 def publish(template: str, suffix: str) -> None:
     plan = json.loads(Path(os.environ[template]).read_text())
     plan["objective"] += suffix
-    assets = []
-    for pair in filter(None, os.environ.get("UX_PLAN_ASSETS", "").split(",")):
-        assets += ["--asset", pair]
     with tempfile.TemporaryDirectory(prefix="provider-proposal-") as directory:
         draft = Path(directory) / "draft.json"
         draft.write_text(json.dumps(plan))
         result = subprocess.run(
-            ["hydra", "workflow", "plan", "propose", str(draft), *assets],
+            ["hydra", "workflow", "plan", "propose", str(draft)],
             capture_output=True,
             text=True,
             check=False,
@@ -88,9 +84,6 @@ def converse() -> int:
     for line in sys.stdin:
         request = line.strip()
         if request.startswith("Hydra:"):
-            if os.environ.get("UX_NOTICES"):
-                with open(os.environ["UX_NOTICES"], "a") as notices:
-                    notices.write(request + "\n")
             print("FIXTURE RECEIVED HYDRA NOTICE", flush=True)
             continue
         if request == "draft":
@@ -99,12 +92,9 @@ def converse() -> int:
         elif request == "revise":
             publish("UX_PLAN_TEMPLATE", " (revised after discussion)")
             print("PROPOSAL REVISION READY", flush=True)
-        elif request == "fix" and os.environ.get("UX_PLAN_FIXED"):
-            publish("UX_PLAN_FIXED", "")
-            print("PROPOSAL FIX READY", flush=True)
         else:
             print(
-                "Discuss the plan; type draft, revise or fix. Hydra owns execution approval.",
+                "Discuss the plan; type draft or revise. Hydra owns execution approval.",
                 flush=True,
             )
     return 0
