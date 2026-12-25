@@ -46,28 +46,29 @@ cmd_group_wait() {
     group_name=""
     timeout_seconds=3600
     poll_interval=5
+    _group_wait_usage="run hydra group wait <group-name> [-t <timeout>] [-p <poll>]"
 
     while [ $# -gt 0 ]; do
         case "$1" in
-            -t|--timeout)
-                shift
-                timeout_seconds="${1:-3600}"
-                shift
-                ;;
-            -p|--poll)
-                shift
-                poll_interval="${1:-5}"
-                shift
+            -t|--timeout|-p|--poll)
+                case "${2:-}" in
+                    ''|*[!0-9]*)
+                        cli_error "group wait" invalid_input "$1 requires a whole number of seconds" "$_group_wait_usage"
+                        return 1
+                        ;;
+                esac
+                case "$1" in -t|--timeout) timeout_seconds="$2" ;; *) poll_interval="$2" ;; esac
+                shift 2
                 ;;
             -*)
-                cli_error "group status" invalid_input "Unknown option '$1'" "run hydra group status <name> --json"
+                cli_error "group wait" invalid_input "Unknown option '$1'" "$_group_wait_usage"
                 return 1
                 ;;
             *)
                 if [ -z "$group_name" ]; then
                     group_name="$1"
                 else
-                    cli_error "group status" invalid_input "Unexpected argument '$1'" "run hydra group status <name> --json"
+                    cli_error "group wait" invalid_input "Unexpected argument '$1'" "$_group_wait_usage"
                     return 1
                 fi
                 shift
@@ -168,14 +169,14 @@ cmd_group_status() {
                 shift
                 ;;
             -*)
-                echo "Error: Unknown option '$1'" >&2
+                cli_error "group status" invalid_input "Unknown option '$1'" "run hydra group status <name> --json"
                 return 1
                 ;;
             *)
                 if [ -z "$group_name" ]; then
                     group_name="$1"
                 else
-                    echo "Error: Unexpected argument '$1'" >&2
+                    cli_error "group status" invalid_input "Unexpected argument '$1'" "run hydra group status <name> --json"
                     return 1
                 fi
                 shift

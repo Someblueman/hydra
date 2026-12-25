@@ -5,6 +5,7 @@
 spawn_parse_options() {
     branch=""
     layout="default"
+    layout_given=""
     count=1
     ai_tool=""
     explicit_profile=""
@@ -32,6 +33,7 @@ spawn_parse_options() {
             -l|--layout)
                 shift
                 layout="$1"
+                layout_given=1
                 shift
                 ;;
             -n|--count)
@@ -216,6 +218,30 @@ cmd_spawn() {
         # invocation is a separate `hydra exec --profile` contract.
         no_agent=1
     fi
+    if [ -n "$template_name" ]; then
+        _load_lib template
+        if ! template_exists "$template_name"; then
+            echo "Error: Template '$template_name' not found" >&2
+            templates="$(list_templates)"
+            if [ -n "$templates" ]; then
+                echo "Available templates: $(echo "$templates" | tr '\n' ' ')" >&2
+            else
+                echo "No templates available. Create one with: hydra template create <name>" >&2
+            fi
+            exit 1
+        fi
+        # What the command line left open comes from the template.
+        _csp_template="$(get_template_path "$template_name")"
+        if [ -z "$layout_given" ]; then
+            _csp_field="$(get_template_field "$_csp_template" layout)"
+            [ -z "$_csp_field" ] || layout="$_csp_field"
+        fi
+        if [ -z "$explicit_profile" ] && [ -z "$no_agent" ]; then
+            _csp_field="$(get_template_field "$_csp_template" ai_tool)"
+            [ -z "$_csp_field" ] || ai_tool="$_csp_field"
+        fi
+    fi
+
     if [ -z "$agents_spec" ]; then
         if [ -n "$no_agent" ] || [ -n "${HYDRA_SKIP_AI:-}" ]; then
             ai_tool=none
@@ -295,6 +321,12 @@ $_csp_instructions"
         exit 1
     fi
 
+    if { [ -n "$template_name" ] || [ -n "$pr_new" ] || [ "$completion_policy" != declared-done ]; } && \
+       { [ "$count" -gt 1 ] || [ -n "$agents_spec" ]; }; then
+        echo "Error: --template, --pr-new and --completion-policy require a single head" >&2
+        exit 1
+    fi
+
     # Validate layout early to avoid injection in apply step
     case "$layout" in
         default|dev|full) ;;
@@ -303,20 +335,6 @@ $_csp_instructions"
             exit 1
             ;;
     esac
-
-    if [ -n "$template_name" ]; then
-        _load_lib template
-        if ! template_exists "$template_name"; then
-            echo "Error: Template '$template_name' not found" >&2
-            templates="$(list_templates)"
-            if [ -n "$templates" ]; then
-                echo "Available templates: $(echo "$templates" | tr '\n' ' ')" >&2
-            else
-                echo "No templates available. Create one with: hydra template create <name>" >&2
-            fi
-            exit 1
-        fi
-    fi
 
     if [ -n "$agents_spec" ] && [ -n "$explicit_profile" ]; then
         echo "Error: Cannot use both --ai and --agents options" >&2

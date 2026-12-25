@@ -29,7 +29,7 @@ workflow_event_lock_breaker() {
     for _welk_claim in "$1".breaking.*; do
         [ "$_welk_claim" != "$2" ] || continue
         [ -f "$_welk_claim" ] || continue
-        if workflow_pid_alive "${_welk_claim##*.breaking.}"; then return 0; fi
+        if process_alive "${_welk_claim##*.breaking.}"; then return 0; fi
     done
     return 1
 }
@@ -43,7 +43,7 @@ workflow_event_lock_stale() {
     [ -d "$1" ] || return 1
     [ "$(sed -n '1p' "$1/owner-pid" 2>/dev/null || true)" = "$2" ] || return 1
     if [ -n "$2" ]; then
-        if workflow_pid_alive "$2"; then return 1; fi
+        if process_alive "$2"; then return 1; fi
         return 0
     fi
     [ -f "$3" ] && [ -z "$(find "$1" -prune -newer "$3" 2>/dev/null)" ]
@@ -99,7 +99,7 @@ workflow_event() {
         if [ -n "$_we_lock_pid" ]; then
             _we_ownerless=0
             # The owner died holding the lock: break it and try again at once.
-            if ! workflow_pid_alive "$_we_lock_pid" &&
+            if ! process_alive "$_we_lock_pid" &&
                 workflow_event_lock_break "$_we_lock" "$_we_lock_pid" "" "$_we_pid"; then
                 continue
             fi
@@ -152,20 +152,10 @@ workflow_event() {
     return "$_we_status"
 }
 
-workflow_pid_alive() {
-    case "$1" in ''|*[!0-9]*) return 1 ;; esac
-    kill -0 "$1" 2>/dev/null || return 1
-    # A killed worker whose parent died stays a zombie until init reaps it,
-    # which some container inits do late or never; it still answers kill -0
-    # but runs nothing, so recovery must not wait on it. An unreadable state
-    # keeps the process counted as alive.
-    case "$(ps -o stat= -p "$1" 2>/dev/null)" in *Z*) return 1 ;; esac
-}
-
 workflow_run_owner_active() {
     _wroa_dir="$1"
     _wroa_pid="$(sed -n '1p' "$_wroa_dir/owner-pid" 2>/dev/null || true)"
-    workflow_pid_alive "$_wroa_pid"
+    process_alive "$_wroa_pid"
 }
 
 workflow_run_owner_fresh() {

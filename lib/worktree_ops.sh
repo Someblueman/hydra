@@ -219,6 +219,7 @@ worktree_gc_stopped_rows() {
     _wgsr_include_dirty="$2"
     parallel_project_load || return 1
     _wgsr_repo="$(get_repo_root)" || return 1
+    _wgsr_status=0
     for _wgsr_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
         [ -d "$_wgsr_head" ] || continue
         [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" = stopped ] || continue
@@ -244,9 +245,11 @@ worktree_gc_stopped_rows() {
             printf 'removed-stopped\t%s\n' "$_wgsr_path"
         else
             printf 'failed\t%s\n' "$_wgsr_path"
+            _wgsr_status=1
         fi
         release_lock "$_wgsr_lock"
     done
+    return "$_wgsr_status"
 }
 
 worktree_gc_archive_rows() {

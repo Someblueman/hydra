@@ -36,6 +36,21 @@ test_generate_completion_bash() {
 }
 
 # Test generate_completion dispatcher with zsh
+# Ask the bash completion for replies, where bash is installed.
+bash_replies() {
+    bash -c 'eval "$1"; shift; COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _hydra_completion; echo "${COMPREPLY[*]}"' \
+        bash "$(generate_bash_completion)" "$@"
+}
+
+test_bash_completion_replies() {
+    command -v bash >/dev/null 2>&1 || return 0
+    assert_equal "verify backup rollback" "$(bash_replies hydra state "")" "state subcommands complete"
+    assert_equal "verify tail filter retain repair" "$(bash_replies hydra events "")" "events subcommands complete"
+    assert_equal "all" "$(bash_replies hydra dashboard --panes-per-session a)" "dashboard pane counts complete"
+    assert_equal "plan" "$(bash_replies hydra pla)" "plan is offered"
+    assert_equal "policy" "$(bash_replies hydra plan pol)" "plan subcommands complete"
+}
+
 test_generate_completion_zsh() {
     echo "Testing generate_completion zsh..."
 
@@ -205,6 +220,8 @@ echo "=== Completion Tests ==="
 echo ""
 
 test_generate_completion_bash
+echo ""
+test_bash_completion_replies
 echo ""
 test_generate_completion_zsh
 echo ""

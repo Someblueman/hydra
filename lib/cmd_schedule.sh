@@ -37,12 +37,19 @@ cmd_schedule_owner() {
     esac
 }
 
+# Firing directories, ordered by the slot they fired for.
+cmd_schedule_firings() {
+    for _csfi_dir in "$1"/firings/*; do
+        [ -d "$_csfi_dir" ] || continue
+        printf '%s\t%s\n' "$(pool_read "$_csfi_dir/slot")" "$_csfi_dir"
+    done | LC_ALL=C sort -n | cut -f2-
+}
+
 cmd_schedule_status_json() {
     _cssj_dir="$1"
-    _cssj_firings="" _cssj_n=0
-    for _cssj_fdir in $(find "$_cssj_dir/firings" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | LC_ALL=C sort); do
-        _cssj_n=$((_cssj_n + 1))
-        [ "$_cssj_n" -le 32 ] || break
+    _cssj_firings=""
+    # The 32 newest firings by slot, oldest first.
+    for _cssj_fdir in $(cmd_schedule_firings "$_cssj_dir" | tail -n 32); do
         _cssj_firings="$_cssj_firings${_cssj_firings:+,}$(schedule_firing_json "$_cssj_dir" "$(basename "$_cssj_fdir")")"
     done
     _cssj_last="$(pool_read "$_cssj_dir/last-slot")"
@@ -68,7 +75,7 @@ cmd_schedule_status_text() {
     printf '\n  execution owner: %s; missed runs: %s (limit %s); reboot recovery: %s; last slot: %s; missed total: %s\n' \
         "$(cmd_schedule_owner "$_csst_dir")" "$(pool_read "$_csst_dir/missed-policy")" "$(pool_read "$_csst_dir/catch-up-limit")" \
         "$(pool_read "$_csst_dir/reboot-recovery")" "$(pool_read "$_csst_dir/last-slot" | sed 's/^$/none/')" "$(pool_read "$_csst_dir/missed-total")"
-    for _csst_fdir in $(find "$_csst_dir/firings" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | LC_ALL=C sort); do
+    for _csst_fdir in $(cmd_schedule_firings "$_csst_dir"); do
         printf '  firing %s: %s (slot %s, %s, exit %s, run %s, task %s)\n' "$(basename "$_csst_fdir")" "$(pool_read "$_csst_fdir/state")" \
             "$(pool_read "$_csst_fdir/slot")" "$(pool_read "$_csst_fdir/trigger")" "$(pool_read "$_csst_fdir/exit-code" | sed 's/^$/-/')" \
             "$(pool_read "$_csst_fdir/run-id" | sed 's/^$/-/')" "$(pool_read "$_csst_fdir/task-id" | sed 's/^$/-/')"
@@ -100,9 +107,9 @@ cmd_schedule_add() {
     _csa_every="" _csa_workflow="" _csa_pool="" _csa_policy=skip _csa_limit=4 _csa_reboot=false _csa_format=default
     while [ $# -gt 0 ]; do
         case "$1" in
-            --every) [ -n "${2:-}" ] || return 1; _csa_every="$2"; shift 2 ;;
-            --workflow) [ -n "${2:-}" ] || return 1; _csa_workflow="$2"; shift 2 ;;
-            --pool) [ -n "${2:-}" ] || return 1; _csa_pool="$2"; shift 2 ;;
+            --every) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_every="$2"; shift 2 ;;
+            --workflow) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_workflow="$2"; shift 2 ;;
+            --pool) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_pool="$2"; shift 2 ;;
             --missed) case "${2:-}" in skip|catch-up) ;; *) cli_error schedule invalid_input "--missed must be skip or catch-up" "run hydra schedule --help"; return 1 ;; esac; _csa_policy="$2"; shift 2 ;;
             --catch-up-limit) pool_valid_number "${2:-}" 1 16 || { cli_error schedule invalid_input "--catch-up-limit must be between 1 and 16" "run hydra schedule --help"; return 1; }; _csa_limit="$2"; shift 2 ;;
             --reboot-recovery) _csa_reboot=true; shift ;;
@@ -141,7 +148,7 @@ cmd_schedule_run_now() {
     _csr_token=-
     while [ $# -gt 0 ]; do
         case "$1" in
-            --token) [ -n "${2:-}" ] || return 1; _csr_token="$2"; shift 2 ;;
+            --token) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csr_token="$2"; shift 2 ;;
             *) cli_error schedule invalid_input "unknown option '$1'" "run hydra schedule --help"; return 1 ;;
         esac
     done

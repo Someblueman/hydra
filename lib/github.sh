@@ -45,11 +45,11 @@ validate_pr_number() {
 
 # Fetch issue details from GitHub
 # Usage: fetch_issue_details <issue_number>
-# Returns: JSON data on stdout, empty on error
+# Returns: its state and title, one per line
 fetch_issue_details() {
     issue_num="$1"
     
-    if ! gh issue view "$issue_num" --json number,title,state 2>/dev/null; then
+    if ! gh issue view "$issue_num" --json title,state --jq '.state, .title' 2>/dev/null; then
         echo "Error: Failed to fetch issue #$issue_num" >&2
         echo "Make sure you're in a GitHub repository and the issue exists" >&2
         return 1
@@ -297,7 +297,7 @@ create_pr_for_branch() {
     fi
 
     # Push branch first if not pushed
-    if ! git ls-remote --heads origin "$branch" 2>/dev/null | grep -q "$branch"; then
+    if ! git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
         echo "Pushing branch to origin..." >&2
         # git prints its tracking line on stdout, which carries only the PR number.
         git push -u origin "$branch" >&2 || {
@@ -369,11 +369,9 @@ spawn_from_issue() {
     echo "Fetching issue #$issue_num from GitHub..." >&2
     
     # Fetch issue details
-    issue_json="$(fetch_issue_details "$issue_num")" || return 1
-    
-    # Parse JSON to get title and state
-    issue_title="$(parse_json_value "$issue_json" "title")"
-    issue_state="$(parse_json_value "$issue_json" "state")"
+    issue_details="$(fetch_issue_details "$issue_num")" || return 1
+    issue_state="$(printf '%s\n' "$issue_details" | sed -n '1p')"
+    issue_title="$(printf '%s\n' "$issue_details" | sed -n '2p')"
     
     if [ -z "$issue_title" ]; then
         echo "Error: Could not parse issue title" >&2
@@ -383,7 +381,7 @@ spawn_from_issue() {
     if [ "$issue_state" = "CLOSED" ]; then
         echo "Warning: Issue #$issue_num is closed" >&2
         printf "Continue anyway? [y/N] " >&2
-        read -r response
+        read -r response || response=""
         case "$response" in
             [yY][eE][sS]|[yY])
                 ;;

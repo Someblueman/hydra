@@ -243,6 +243,16 @@ out="$("$HYDRA_BIN" schedule status nightly --json)"
 assert_envelope "$out" "schedule status" true "status emits the JSON envelope"
 printf '%s' "$out" | grep -q '"firings":\[{"token":"manual-1"' && printf '%s' "$out" | grep -q "\"next_slot\":$((current + interval))"
 assert_success $? "status lists firings and the next slot"
+nightly_dir="$(schedule_path nightly)"
+slot=1000
+while [ "$slot" -lt 1040 ]; do
+    cp -R "$nightly_dir/firings/manual-1" "$nightly_dir/firings/old-$slot"
+    printf '%s\n' "$slot" > "$nightly_dir/firings/old-$slot/slot"
+    slot=$((slot + 1))
+done
+out="$("$HYDRA_BIN" schedule status nightly --json)"
+assert_equal '32 1 0' "$(printf '%s' "$out" | grep -o '"token":' | wc -l | tr -d ' ') $(printf '%s' "$out" | grep -c manual-1) $(printf '%s' "$out" | grep -c old-1000)" \
+    "JSON status lists the 32 newest firings"
 "$HYDRA_BIN" schedule status nightly | grep -q '^  firing manual-1: finished (slot '
 assert_success $? "text status lists firings"
 out="$("$HYDRA_BIN" schedule list --json)"

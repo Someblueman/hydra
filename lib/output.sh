@@ -37,31 +37,23 @@ json_escape() {
     esac
     # json_escape operates on POSIX C strings (NUL cannot appear in $1).
     # Named JSON escapes for ", \, and common C0; remaining C0 as \u00XX.
-    # Bytes >= 32 (including UTF-8 payload bytes) are emitted unchanged; do
-    # not use awk "%c" for that, because a UTF-8 locale recodes 0x80-0xFF.
-    printf '%s' "$1" | LC_ALL=C od -An -v -tu1 | {
-        while IFS= read -r _je_line || [ -n "$_je_line" ]; do
-            # shellcheck disable=SC2086
-            for _je_b in $_je_line; do
-                case "$_je_b" in
-                    34) printf '%s' '\"' ;;
-                    92) printf '%s' "\\\\" ;;
-                    8)  printf '%s' '\b' ;;
-                    9)  printf '%s' '\t' ;;
-                    10) printf '%s' '\n' ;;
-                    12) printf '%s' '\f' ;;
-                    13) printf '%s' '\r' ;;
-                    *)
-                        if [ "$_je_b" -lt 32 ]; then
-                            printf '\\u00%02x' "$_je_b"
-                        else
-                            printf '%b' "$(printf '\\%03o' "$_je_b")"
-                        fi
-                        ;;
-                esac
-            done
-        done
-    }
+    # One awk pass: exec and diff escape up to a megabyte at a time.
+    # Bytes >= 32 (including UTF-8 payload bytes) are emitted unchanged, which
+    # needs the C locale: a UTF-8 awk refuses or recodes stray bytes.
+    printf '%s\n' "$1" | LC_ALL=C awk '
+        BEGIN {
+            for (i = 1; i < 32; i++) escape[sprintf("%c", i)] = sprintf("\\u%04x", i)
+            escape["\b"] = "\\b"; escape["\t"] = "\\t"; escape["\f"] = "\\f"; escape["\r"] = "\\r"
+        }
+        NR > 1 { printf "\\n" }
+        {
+            gsub(/[\\"]/, "\\\\&")
+            while (match($0, /[\001-\037]/)) {
+                printf "%s%s", substr($0, 1, RSTART - 1), escape[substr($0, RSTART, 1)]
+                $0 = substr($0, RSTART + 1)
+            }
+            printf "%s", $0
+        }'
 }
 
 json_string_or_null() {
@@ -117,4 +109,12 @@ cli_error() {
         echo "Error: $_cli_message" >&2
         [ -z "$_cli_recovery" ] || echo "Next: $_cli_recovery" >&2
     fi
+}
+
+# Refuse one command's arguments. Always fails, so a check reads
+# `[ -n "$value" ] || cli_invalid pool "--by requires a value" || return 1`.
+# Usage: cli_invalid <command> <message>
+cli_invalid() {
+    cli_error "$1" invalid_input "$2" "run hydra $1 --help"
+    return 1
 }

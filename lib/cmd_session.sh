@@ -220,7 +220,7 @@ cmd_kill() {
 
         if [ "$force" != true ] && [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
             printf "Kill all %s sessions in group '%s'? [y/N] " "$count" "$kill_group"
-            read -r response
+            read -r response || response=""
             case "$response" in
                 [yY][eE][sS]|[yY]) ;;
                 *)
@@ -233,12 +233,17 @@ cmd_kill() {
         echo "Killing $count sessions in group '$kill_group'..."
         # The list is on descriptor 3, so a prompt inside the loop reads the
         # user's answer and not the next head.
+        _ck_failed=0
         while IFS=' ' read -r b _s _a _g <&3; do
             echo "  Killing $b..."
-            kill_single_head "$b" "$_s" || true
+            kill_single_head "$b" "$_s" || _ck_failed=$((_ck_failed + 1))
         done 3<<EOF
 $mappings
 EOF
+        if [ "$_ck_failed" -gt 0 ]; then
+            echo "Failed: $_ck_failed of $count sessions were not killed" >&2
+            return 1
+        fi
         echo "Done"
         return 0
     fi
@@ -259,7 +264,7 @@ EOF
     # Skip confirmation in non-interactive environments (CI, tests)
     if [ "$force" != true ] && [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
         printf "Remove head %s? This closes its terminal and deletes its worktree; branch %s is kept. [y/N] " "$branch" "$branch"
-        read -r response
+        read -r response || response=""
         case "$response" in
             [yY][eE][sS]|[yY])
                 ;;

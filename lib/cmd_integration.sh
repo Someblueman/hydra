@@ -188,54 +188,51 @@ cmd_integrate() {
     _ci_target=""
     _ci_action=""
     _ci_tmp="$(mktemp -d "${TMPDIR:-/tmp}/hydra-integrate.XXXXXX")" || return 1
+    # set -e can end the command anywhere below.
+    trap 'rm -rf "$_ci_tmp"' EXIT
     _ci_gates="$_ci_tmp/gates.argv"
     : > "$_ci_gates"
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --base)
-                [ "$#" -ge 2 ] || { rm -rf "$_ci_tmp"; return 1; }
+                [ "$#" -ge 2 ] || return 1
                 _ci_base="$2"
                 shift 2
                 ;;
             --target|--into)
-                [ "$#" -ge 2 ] || { rm -rf "$_ci_tmp"; return 1; }
+                [ "$#" -ge 2 ] || return 1
                 _ci_target="$2"
                 shift 2
                 ;;
             --dry-run)
-                [ -z "$_ci_action" ] || { rm -rf "$_ci_tmp"; return 1; }
+                [ -z "$_ci_action" ] || return 1
                 _ci_action=dry-run
                 shift
                 ;;
             --execute)
-                [ -z "$_ci_action" ] || { rm -rf "$_ci_tmp"; return 1; }
+                [ -z "$_ci_action" ] || return 1
                 _ci_action=execute
                 shift
                 ;;
             --gate)
-                [ "$#" -ge 2 ] || { rm -rf "$_ci_tmp"; return 1; }
+                [ "$#" -ge 2 ] || return 1
                 case "$2" in *'
-'*|*'	'*) rm -rf "$_ci_tmp"; return 1 ;; esac
+'*|*'	'*) return 1 ;; esac
                 printf '%s\n' "$2" >> "$_ci_gates"
                 shift 2
                 ;;
             *)
                 echo "Error: unknown integrate option '$1'" >&2
-                rm -rf "$_ci_tmp"
                 return 1
                 ;;
         esac
     done
     if [ -z "$_ci_base" ] || [ -z "$_ci_target" ] || [ -z "$_ci_action" ]; then
         echo "Error: --base, --target, and --dry-run or --execute are required" >&2
-        rm -rf "$_ci_tmp"
         return 1
     fi
     case "$_ci_action" in
         dry-run) integration_verified_preview "$_ci_selector" "$_ci_base" "$_ci_target" "$_ci_gates" "$_ci_mode" ;;
         execute) integration_verified_execute "$_ci_selector" "$_ci_base" "$_ci_target" "$_ci_gates" "$_ci_mode" ;;
     esac
-    _ci_status=$?
-    rm -rf "$_ci_tmp"
-    return "$_ci_status"
 }

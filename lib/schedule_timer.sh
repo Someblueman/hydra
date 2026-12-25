@@ -31,11 +31,13 @@ schedule_timer_load() {
     done
 }
 
+# A cadence of several days gets a daily entry: cron and systemd count days
+# from the start of each month, while run-now skips a slot that already fired.
 schedule_timer_cron_fields() {
     case "$SCHEDULE_UNIT" in
         m) printf '*/%s * * * *\n' "$SCHEDULE_COUNT" ;;
         h) if [ "$SCHEDULE_COUNT" -eq 1 ]; then printf '0 * * * *\n'; else printf '0 */%s * * *\n' "$SCHEDULE_COUNT"; fi ;;
-        d) if [ "$SCHEDULE_COUNT" -eq 1 ]; then printf '0 0 * * *\n'; else printf '0 0 */%s * *\n' "$SCHEDULE_COUNT"; fi ;;
+        d) printf '0 0 * * *\n' ;;
     esac
 }
 
@@ -43,7 +45,7 @@ schedule_timer_on_calendar() {
     case "$SCHEDULE_UNIT" in
         m) printf '*-*-* *:0/%s:00\n' "$SCHEDULE_COUNT" ;;
         h) printf '*-*-* 0/%s:00:00\n' "$SCHEDULE_COUNT" ;;
-        d) if [ "$SCHEDULE_COUNT" -eq 1 ]; then printf '*-*-* 00:00:00\n'; else printf '*-*-1/%s 00:00:00\n' "$SCHEDULE_COUNT"; fi ;;
+        d) printf '*-*-* 00:00:00\n' ;;
     esac
 }
 

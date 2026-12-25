@@ -5,11 +5,20 @@ integration_require_clean() {
     _irc_worktree="$1"
     _irc_label="$2"
     [ -d "$_irc_worktree" ] || { echo "Error: $_irc_label worktree is unavailable" >&2; return 1; }
-    _irc_dirty="$(git -C "$_irc_worktree" status --porcelain=v1 2>/dev/null || true)"
+    if ! _irc_dirty="$(git -C "$_irc_worktree" status --porcelain=v1)"; then
+        echo "Error: $_irc_label status cannot be read; nothing was changed" >&2
+        return 1
+    fi
     if [ -n "$_irc_dirty" ]; then
         echo "Error: $_irc_label has dirty or untracked work; nothing was changed" >&2
         return 1
     fi
+}
+
+# True for a worktree with changes, or whose status cannot be read.
+integration_worktree_dirty() {
+    if ! _iwd_status="$(git -C "$1" status --porcelain=v1 2>/dev/null)"; then return 0; fi
+    [ -n "$_iwd_status" ]
 }
 
 integration_gate_approved() {
@@ -19,14 +28,17 @@ integration_gate_approved() {
     parallel_head_load "$_iga_branch" || return 1
     _iga_dir="$LIFECYCLE_HEAD_DIR/gates/$_iga_name"
     _iga_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || return 1
-    _iga_worktree_hash="$(git -C "$PARALLEL_WORKTREE" status --porcelain=v1 | hydra_hash)" || return 1
+    _iga_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || return 1
     [ "$(sed -n '1p' "$_iga_dir/latest-status" 2>/dev/null || true)" = 0 ] && \
         [ -n "$(sed -n '1p' "$_iga_dir/approved-by" 2>/dev/null || true)" ] && \
         [ "$(sed -n '1p' "$_iga_dir/latest-head-commit" 2>/dev/null || true)" = "$_iga_commit" ] && \
         [ "$(sed -n '1p' "$_iga_dir/latest-worktree-hash" 2>/dev/null || true)" = "$_iga_worktree_hash" ]
 }
 
+# Broader than workflow_plan_secret_path, which it includes: a refused file
+# can be renamed, but a leaked one cannot be taken back.
 integration_sensitive_path() {
+    if workflow_plan_secret_path "$1"; then return 0; fi
     _isp_path="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
     case "$_isp_path" in
         .env|*/.env|.env.*|*/.env.*|*.pem|*.key|*credentials*|*secret*|*token*|*id_rsa*|*.p12|*.pfx) return 0 ;;
@@ -248,7 +260,7 @@ integration_sync() {
     fi
     git -C "$_is_worktree" merge --abort >/dev/null 2>&1 || true
     if [ "$(git -C "$_is_worktree" rev-parse HEAD)" != "$_is_pre" ] || \
-       [ -n "$(git -C "$_is_worktree" status --porcelain=v1)" ]; then
+       integration_worktree_dirty "$_is_worktree"; then
         state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovery-required || true
         integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
         echo "Error: sync failed and automatic recovery is incomplete; archive: $INTEGRATION_ARCHIVE_DIR" >&2
@@ -332,7 +344,7 @@ integration_land() {
         > "$INTEGRATION_ARCHIVE_DIR/merge.stdout" 2> "$INTEGRATION_ARCHIVE_DIR/merge.stderr"; then
         git -C "$_il_target_worktree" merge --abort >/dev/null 2>&1 || true
         if [ "$(git -C "$_il_target_worktree" rev-parse HEAD)" != "$_il_pre" ] || \
-           [ -n "$(git -C "$_il_target_worktree" status --porcelain=v1)" ]; then
+           integration_worktree_dirty "$_il_target_worktree"; then
             state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovery-required || true
             integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
             echo "Error: land failed and automatic recovery is incomplete; archive: $INTEGRATION_ARCHIVE_DIR" >&2

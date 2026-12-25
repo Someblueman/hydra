@@ -4,7 +4,7 @@
 cmd_du() {
     case "${1:-}" in -h|--help) printf '%s\n' 'Usage: hydra du [--json]' '       Lists head worktrees, then leftover worktrees from removed tasks (KIND leftover).'; return 0 ;; esac
     _cdu_json=0
-    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --json ]; } || return 1
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --json ]; } || cli_invalid du "unexpected arguments: $*" || return 1
     [ $# -eq 0 ] || _cdu_json=1
     _cdu_rows="$(worktree_du_rows)" || return 1
     # Leftover worktrees come from the same authority as gc --policy orphaned.
@@ -90,6 +90,11 @@ cmd_gc() {
     esac
 }
 
+# Usage: cmd_worktree_unexpected <action> <arguments>; always fails
+cmd_worktree_unexpected() {
+    cli_invalid worktree "unexpected argument for doctor $1: $2"
+}
+
 cmd_worktree() {
     case "${1:-}" in -h|--help) printf '%s\n' 'Usage: hydra worktree doctor status' '       hydra worktree doctor lock|unlock <head> [--dry-run]' '       hydra worktree doctor move <head> <path> [--dry-run]' '       hydra worktree doctor repair [--dry-run|--apply]' '       hydra worktree doctor prune [--apply]'; return 0 ;; esac
     [ "${1:-}" = doctor ] || { cli_error worktree invalid_input "expected doctor" "run hydra worktree doctor <action>"; return 1; }
@@ -98,40 +103,42 @@ cmd_worktree() {
     [ $# -eq 0 ] || shift
     case "$_cwd_action" in
         status)
-            [ $# -eq 0 ] || return 1
+            [ $# -eq 0 ] || cmd_worktree_unexpected status "$1" || return 1
             git -C "$(get_repo_root)" worktree list --porcelain
             ;;
         lock)
-            _cwd_branch="${1:-}"; [ -n "$_cwd_branch" ] || return 1; shift
+            _cwd_branch="${1:-}"; [ -n "$_cwd_branch" ] || cli_invalid worktree "doctor lock requires a head" || return 1; shift
             _cwd_reason="" _cwd_dry=0
             while [ $# -gt 0 ]; do
-                case "$1" in --reason) [ $# -ge 2 ] || return 1; _cwd_reason="$2"; shift 2 ;; --dry-run) _cwd_dry=1; shift ;; *) return 1 ;; esac
+                case "$1" in --reason) [ $# -ge 2 ] || cli_invalid worktree "--reason requires a value" || return 1; _cwd_reason="$2"; shift 2 ;; --dry-run) _cwd_dry=1; shift ;; *) cmd_worktree_unexpected lock "$1" || return 1 ;; esac
             done
             worktree_doctor_lock "$_cwd_branch" "$_cwd_reason" "$_cwd_dry"
             ;;
         unlock)
-            _cwd_branch="${1:-}"; [ -n "$_cwd_branch" ] || return 1; shift
+            _cwd_branch="${1:-}"; [ -n "$_cwd_branch" ] || cli_invalid worktree "doctor unlock requires a head" || return 1; shift
             _cwd_dry=0
-            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --dry-run ] && _cwd_dry=1; } || return 1
+            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --dry-run ] && _cwd_dry=1; } || cmd_worktree_unexpected unlock "$*" || return 1
             worktree_doctor_unlock "$_cwd_branch" "$_cwd_dry"
             ;;
         move)
-            _cwd_branch="${1:-}" _cwd_target="${2:-}"; [ -n "$_cwd_branch" ] && [ -n "$_cwd_target" ] || return 1; shift 2
+            _cwd_branch="${1:-}" _cwd_target="${2:-}"
+            if [ -z "$_cwd_branch" ] || [ -z "$_cwd_target" ]; then cli_invalid worktree "doctor move requires a head and a path" || return 1; fi
+            shift 2
             _cwd_dry=0
-            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --dry-run ] && _cwd_dry=1; } || return 1
+            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --dry-run ] && _cwd_dry=1; } || cmd_worktree_unexpected move "$*" || return 1
             worktree_doctor_move "$_cwd_branch" "$_cwd_target" "$_cwd_dry"
             ;;
         repair)
             _cwd_apply=0
             while [ $# -gt 0 ]; do
-                case "$1" in --apply) _cwd_apply=1 ;; --dry-run) _cwd_apply=0 ;; *) return 1 ;; esac
+                case "$1" in --apply) _cwd_apply=1 ;; --dry-run) _cwd_apply=0 ;; *) cmd_worktree_unexpected repair "$1" || return 1 ;; esac
                 shift
             done
             worktree_doctor_repair "$_cwd_apply"
             ;;
         prune)
             _cwd_apply=0
-            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --apply ] && _cwd_apply=1; } || return 1
+            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --apply ] && _cwd_apply=1; } || cmd_worktree_unexpected prune "$*" || return 1
             worktree_doctor_prune "$_cwd_apply"
             ;;
         *) cli_error worktree invalid_input "unknown doctor action '$_cwd_action'" "use status, lock, unlock, move, repair, or prune"; return 1 ;;

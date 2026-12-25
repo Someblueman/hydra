@@ -9,11 +9,6 @@ integration_verified_root() {
     printf '%s/integrations\n' "$_ivr_dir"
 }
 
-integration_pid_alive() {
-    case "$1" in ''|*[!0-9]*) return 1 ;; esac
-    kill -0 "$1" 2>/dev/null
-}
-
 integration_verified_ref() {
     case "$1" in
         refs/heads/*) _ivref="$1" ;;
@@ -190,7 +185,7 @@ integration_verified_interrupt() {
     _ivi_lock="$2"
     _ivi_run="$3"
     _ivi_child="$(sed -n '1p' "$_ivi_report/active-child" 2>/dev/null || true)"
-    if integration_pid_alive "$_ivi_child"; then
+    if process_alive "$_ivi_child"; then
         operations_signal_tree "$_ivi_child" TERM 2>/dev/null || kill -TERM "$_ivi_child" 2>/dev/null || true
     fi
     _ivi_worktree="$(sed -n '1p' "$_ivi_report/worktree" 2>/dev/null || true)"
@@ -232,7 +227,7 @@ integration_verified_run_gates() {
         rm -f "$_ivg_report/active-child"
         state_v2_write_scalar "$_ivg_dir/exit-status" "$_ivg_status"
         state_v2_write_scalar "$_ivg_dir/completed-at" "$(date +%s)"
-        if [ -n "$(git -C "$_ivg_worktree" status --porcelain=v1 2>/dev/null || true)" ]; then
+        if integration_worktree_dirty "$_ivg_worktree"; then
             integration_verified_record_failure "$_ivg_report" verification-failed gate-mutation \
                 "$_ivg_candidate_branch" "$_ivg_gate_n" \
                 "remove gate-created changes from $_ivg_worktree, then hydra integrate resume $(sed -n '1p' "$_ivg_report/run-id")"

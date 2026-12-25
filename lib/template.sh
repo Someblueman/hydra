@@ -99,7 +99,7 @@ create_template() {
     # Check for overwrite (only in interactive mode)
     if [ -f "$_dest" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
         printf "Template '%s' already exists. Overwrite? [y/N] " "$_name"
-        read -r response
+        read -r response || response=""
         case "$response" in
             [yY][eE][sS]|[yY]) ;;
             *) echo "Aborted" >&2; return 1 ;;
@@ -122,7 +122,7 @@ create_template() {
             echo "description: \"Template description\""
             echo ""
             echo "layout: default"
-            echo "ai_tool: claude"
+            echo "# ai_tool: claude"
             echo ""
             echo "# setup:"
             echo "#   - npm install"
@@ -151,7 +151,7 @@ delete_template() {
 
     if [ "$_force" != "--force" ] && [ "$_force" != "-f" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
         printf "Delete template '%s'? [y/N] " "$_name"
-        read -r response
+        read -r response || response=""
         case "$response" in
             [yY][eE][sS]|[yY]) ;;
             *) echo "Aborted" >&2; return 1 ;;
@@ -195,12 +195,17 @@ expand_template_vars() {
     _repo="$5"
 
     sed \
-        -e "s|\${BRANCH}|$_branch|g" \
-        -e "s|\${SESSION}|$_session|g" \
-        -e "s|\${WORKTREE}|$_wt|g" \
-        -e "s|\${REPO_ROOT}|$_repo|g" \
-        -e "s|\${HYDRA_HOME}|${HYDRA_HOME:-$HOME/.hydra}|g" \
+        -e "s|\${BRANCH}|$(template_sed_value "$_branch")|g" \
+        -e "s|\${SESSION}|$(template_sed_value "$_session")|g" \
+        -e "s|\${WORKTREE}|$(template_sed_value "$_wt")|g" \
+        -e "s|\${REPO_ROOT}|$(template_sed_value "$_repo")|g" \
+        -e "s|\${HYDRA_HOME}|$(template_sed_value "${HYDRA_HOME:-$HOME/.hydra}")|g" \
         "$_tpl"
+}
+
+# Escape a value for the replacement side of the expressions above.
+template_sed_value() {
+    printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
 }
 
 # Apply template to create merged config

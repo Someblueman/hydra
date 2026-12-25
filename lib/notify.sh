@@ -86,11 +86,11 @@ notify_event() {
         _nev_key="$(printf '%s|%s' "$_nev_event" "$_nev_sink" | cksum | cut -d' ' -f1)"
         _nev_stamp="$_nev_stamp_dir/$_nev_key"
         _nev_now="$(date +%s)"
-        _nev_last="$(sed -n '1p' "$_nev_stamp" 2>/dev/null || echo 0)"
-        case "$_nev_last:$_nev_interval" in *[!0-9:]*) continue ;; esac
-        [ $((_nev_now - _nev_last)) -ge "$_nev_interval" ] || continue
         _nev_lock="notify_${_nev_project}_${_nev_key}"
         acquire_lock "$_nev_lock" "notification rate limit" "$_nev_head" || continue
+        _nev_last="$(sed -n '1p' "$_nev_stamp" 2>/dev/null || echo 0)"
+        case "$_nev_last:$_nev_interval" in *[!0-9:]*) release_lock "$_nev_lock"; continue ;; esac
+        [ $((_nev_now - _nev_last)) -ge "$_nev_interval" ] || { release_lock "$_nev_lock"; continue; }
         state_v2_write_scalar "$_nev_stamp" "$_nev_now" || { release_lock "$_nev_lock"; continue; }
         release_lock "$_nev_lock"
         notify_deliver "$_nev_sink" "${_nev_branch:-$_nev_head}: $_nev_event" || true

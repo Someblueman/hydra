@@ -1,7 +1,8 @@
 #!/bin/sh
 # Versioned append-only JSONL lifecycle events.
 
-HYDRA_EVENT_MAX_BYTES="${HYDRA_EVENT_MAX_BYTES:-32768}"
+# The native reader (src/libhydra.c) has the same limit.
+HYDRA_EVENT_MAX_BYTES=32768
 HYDRA_EVENT_ARCHIVE_MIN_SECONDS=1
 HYDRA_EVENT_ARCHIVE_MAX_SECONDS=31536000
 HYDRA_EVENT_ARCHIVE_MIN_COUNT=1

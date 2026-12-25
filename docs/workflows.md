@@ -748,7 +748,8 @@ prints the exact host timer entry to install: a crontab line (every platform),
 systemd user timer and service units (Linux) or a launchd property list
 (macOS); `--format crontab|systemd|launchd|all` selects the text, and `status`
 prints it again. The cadence must divide the hour (`1m`-`30m`), the day
-(`1h`-`12h`) or be 1-28 days, so each timer expresses it exactly. Hydra
+(`1h`-`12h`) or be 1-28 days, so each timer expresses it exactly; a cadence of several days gets a daily
+timer, and the days between are deduplicated. Hydra
 never installs the entry. Three submissions exist: `--workflow <id|path>`
 runs the workflow in the firing process; `--pool <pool> --workflow <id|path>`
 adds one sealed task to the pool; `--pool <pool>` alone runs the pool worker

@@ -31,14 +31,8 @@ cmd_pr() {
     existing_pr="$(get_pr_for_branch "$branch" 2>/dev/null || true)"
     if [ -n "$existing_pr" ] && [ "$existing_pr" != "-" ]; then
         echo "Branch '$branch' already has PR #$existing_pr"
-        printf "Open in browser? [y/N] "
-        read -r response
-        case "$response" in
-            [yY][eE][sS]|[yY])
-                gh pr view "$existing_pr" --web
-                ;;
-        esac
-        return 0
+        cmd_pr_offer_browser "$existing_pr"
+        return
     fi
 
     if ! check_gh_cli; then
@@ -51,12 +45,16 @@ cmd_pr() {
     set_pr_for_branch "$branch" "$new_pr"
 
     echo "Created PR #$new_pr"
+    cmd_pr_offer_browser "$new_pr"
+}
+
+# Usage: cmd_pr_offer_browser <pr>
+cmd_pr_offer_browser() {
+    [ -t 0 ] || return 0
     printf "Open in browser? [y/N] "
-    read -r response
+    read -r response || response=""
     case "$response" in
-        [yY][eE][sS]|[yY])
-            gh pr view "$new_pr" --web
-            ;;
+        [yY][eE][sS]|[yY]) gh pr view "$1" --web ;;
     esac
 }
 
