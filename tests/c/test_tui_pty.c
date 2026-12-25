@@ -92,9 +92,13 @@ static bool write_marker_file(const char *path, const char *contents) {
     return true;
 }
 
-static bool wait_for_file(const char *path, long timeout_ms) {
+/* Reads a running session's output while it waits, as a terminal does. One
+ * that is not read fills up (after about 1 KiB on macOS), and a control centre
+ * blocked on writing its frame never does what the file records. */
+static bool wait_for_file(struct session *session, const char *path, long timeout_ms) {
     long long deadline=monotonic_ms()+timeout_ms;
     while (monotonic_ms()<deadline) {
+        if (session) session_drain(session);
         if (marker_file_exists(path)) return true;
         sleep_ms(10);
     }
@@ -403,7 +407,7 @@ static bool measure_i1_start(struct i1_measurement *measurement, const char *tui
         (void)snprintf(ready, sizeof(ready), "observer_pid=%ld\ntui_pid=%ld\n",
                        (long)getpid(), (long)measurement->session.pid);
         measurement->handshake = write_marker_file(getenv("HYDRA_I1_READY_FILE"), ready) &&
-            wait_for_file(getenv("HYDRA_I1_GO_FILE"), 30000);
+            wait_for_file(NULL, getenv("HYDRA_I1_GO_FILE"), 30000);
     }
     return true;
 }
@@ -1052,7 +1056,7 @@ static void test_preflight_failure(const char *tui, const char *hydra, const cha
     if (expected == 0) {
         result(wait_for_raw(&session), message);
         if (quit_while_running) {
-            result(wait_for_file(pid_file, CAPTURE_OWNER_START_MS), "early quit observes a live capture owner");
+            result(wait_for_file(&session, pid_file, CAPTURE_OWNER_START_MS), "early quit observes a live capture owner");
             write_input(session.master, "q", 1U);
             result(wait_for_exit(&session) == 0, "early quit stops the active capture");
             result(pids_gone_within(pid_file, PIDS_GONE_GRACE_MS), "early quit removes the capture owner and descendant");
@@ -1066,7 +1070,7 @@ static void test_preflight_failure(const char *tui, const char *hydra, const cha
         if (pid_file) {
             char recorded[200];
             /* Only the owner that timed out, and its descendant, must be gone here. */
-            result(wait_for_file(pid_file, 1000) && snapshot_pids(pid_file, 2U, recorded, sizeof(recorded)) &&
+            result(wait_for_file(&session, pid_file, 1000) && snapshot_pids(pid_file, 2U, recorded, sizeof(recorded)) &&
                    pids_gone_within(recorded, PIDS_GONE_GRACE_MS),
                    "timed-out capture owner and descendant are gone before quit");
             (void)unlink(recorded);
@@ -1113,11 +1117,12 @@ static int pipe_holder(const char *path) {
 }
 
 /* The PID the holder recorded once it had left the session, or 0. */
-static pid_t pipe_holder_started(const char *path, long timeout_ms) {
+static pid_t pipe_holder_started(struct session *session, const char *path, long timeout_ms) {
     long long deadline = monotonic_ms() + timeout_ms;
     long pid = 0;
     while (pid <= 0 && monotonic_ms() < deadline) {
         FILE *file = fopen(path, "r");
+        session_drain(session);
         if (file && (fscanf(file, "%ld", &pid) != 1 || fgetc(file) != '\n')) pid = 0;
         if (file) fclose(file);
         if (pid <= 0) sleep_ms(10);
@@ -1155,7 +1160,7 @@ static void test_quit_with_held_output(const char *tui, const char *hydra, const
     result(wait_for_raw(&session), "held output reaches raw mode");
     /* The holder is started by the CLI the first refresh runs, after raw mode
      * and after git and the store read: the same wait as the capture owner's. */
-    holder = pipe_holder_started(pids, CAPTURE_OWNER_START_MS);
+    holder = pipe_holder_started(&session, pids, CAPTURE_OWNER_START_MS);
     result(holder > 0, "a descendant outside the read's session holds its output");
     write_input(session.master, "q", 1U);
     asked = monotonic_ms();
