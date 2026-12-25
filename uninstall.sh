@@ -101,21 +101,8 @@ if [ -n "${SUDO_USER:-}" ]; then
     fi
 fi
 
-# Build candidate directories to check
-CANDIDATE_DIRS=""
-if [ -n "${HYDRA_HOME:-}" ]; then
-    CANDIDATE_DIRS="$HYDRA_HOME"
-fi
-CANDIDATE_DIRS="$CANDIDATE_DIRS $TARGET_HOME/.hydra"
-
-seen=""
-for USER_DATA in $CANDIDATE_DIRS; do
-    # Deduplicate paths
-    case " $seen " in
-        *" $USER_DATA "*) continue ;;
-        *) seen="$seen $USER_DATA" ;;
-    esac
-
+remove_user_data() {
+    USER_DATA="$1"
     if [ -d "$USER_DATA" ]; then
         echo ""
         echo "User data found at $USER_DATA"
@@ -137,7 +124,14 @@ for USER_DATA in $CANDIDATE_DIRS; do
             esac
         fi
     fi
-done
+}
+
+if [ -n "${HYDRA_HOME:-}" ]; then
+    remove_user_data "$HYDRA_HOME"
+fi
+if [ "${HYDRA_HOME:-}" != "$TARGET_HOME/.hydra" ]; then
+    remove_user_data "$TARGET_HOME/.hydra"
+fi
 
 echo ""
 echo "Hydra has been uninstalled."

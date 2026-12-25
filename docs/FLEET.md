@@ -492,7 +492,11 @@ aliases mapped to it. The live alias record stays on disk for inspection and is
 never edited, and a second revocation of the same identity is refused with
 `already_revoked`. Revocation is final for that identity; there is no
 un-revoke, so a rotated host is enrolled again under a fresh review and a new
-alias.
+alias. A record that is present but cannot be read, such as one restored from a
+backup with wider modes, still blocks: `fleet revoke list` shows it as
+`unreadable` with its path, and `chmod 600` on that file brings its detail back.
+Until then the accepted key it may hold is unknown, so `enroll review` refuses
+every host.
 
 Revoked bindings block new operations and invalidate pending intents: a revoked
 alias cannot be loaded by any `fleet` operation, `fleet task` submission, agent
@@ -831,7 +835,8 @@ definitive refusal (`capability_unavailable`, `unmapped_project`,
 `missing_dependency`, `invalid_package`, or a start that fails with `queue_full`)
 is recorded and the next-ranked host is tried; an ambiguous dispatch
 (`outcome_unknown`) leaves the task assigned to that host and a later submission
-with the same key reconciles with that host only, never a second one. Submissions
+with the same key reconciles with that host only, never a second one. The same
+holds when the submitter is killed before the reply arrives. Submissions
 for one key serialize on the record, so concurrent submitters cannot dispatch the
 same task twice. Each candidate also carries typed, versioned `estimates`
 (`queue_delay_seconds`, `measured_duration_seconds`, `transfer_cost_bytes`,

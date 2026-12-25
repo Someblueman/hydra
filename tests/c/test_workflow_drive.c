@@ -459,6 +459,8 @@ static void residual_write_failed(void) {
     free(text);
 }
 
+#include "test_workflow_drive_waits.inc"
+
 static void run_ownerless_claimed(void) { ownerless("ownerless-claimed", true, NULL); }
 static void run_ownerless_unclaimed(void) { ownerless("ownerless-unclaimed", false, NULL); }
 static void run_ownerless_empty(void) { ownerless("ownerless-empty-record", true, ""); }
@@ -478,7 +480,8 @@ int main(int argc, char **argv) {
         {"ownerless-claimed", run_ownerless_claimed}, {"ownerless-unclaimed", run_ownerless_unclaimed},
         {"ownerless-empty-record", run_ownerless_empty}, {"late-owner", late_owner}, {"announced-breaker", announced_breaker}, {"stale-view", stale_view},
         {"contention-dead-owner", run_contention_dead}, {"contention-ownerless", run_contention_ownerless},
-        {"owner-record-failed", owner_record_failed}, {"residual-write-failed", residual_write_failed}};
+        {"owner-record-failed", owner_record_failed}, {"residual-write-failed", residual_write_failed},
+        {"waiting-unlogged", waiting_unlogged}, {"refresh-unrecorded", refresh_unrecorded}, {"unknown-step-state", unknown_step_state}};
     enum { COUNT = sizeof(cases) / sizeof(cases[0]) };
     pid_t pids[COUNT]; size_t i; int failed = 0;
     const char *tmp = getenv("TMPDIR");
@@ -496,6 +499,6 @@ int main(int argc, char **argv) {
     }
     (void)f_remove_tree(root);
     if (failed) return 1;
-    puts("workflow drive events: sequence numbering, stale and abandoned locks, late owners, announced breakers and contention passed");
+    puts("workflow drive events: sequence numbering, stale and abandoned locks, late owners, announced breakers, contention and unwritable runs passed");
     return 0;
 }

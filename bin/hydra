@@ -175,7 +175,7 @@ _load_libs_for_cmd() {
             ;;
         regenerate)
             _load_runtime_libs layout
-            _load_libs notify hooks yaml spawn cmd_regenerate cmd_evidence
+            _load_libs notify hooks yaml spawn operations cmd_regenerate cmd_evidence
             ;;
         doctor|cleanup)
             _load_libs paths maintenance tmux state git locks identity state_v2 events lifecycle output messages \

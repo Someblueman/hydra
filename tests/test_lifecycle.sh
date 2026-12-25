@@ -266,6 +266,23 @@ assert_equal "stopped:has-session -t =zed:" "$LIFECYCLE_SNAPSHOT_LIVENESS:$(cat 
     "without a snapshot a row asks tmux, by exact name"
 PATH="$saved_path"
 
+# regenerate restores a head whose session is gone. A repository and a home of
+# its own: the heads above are left in states regenerate reports as failures.
+git init -q "$test_root/regenerate"
+cd "$test_root/regenerate" || exit 1
+git -c user.name=Test -c user.email=test@example.com commit --allow-empty -qm init
+export HYDRA_HOME="$test_root/regenerate-home"
+"$HYDRA_BIN" init --no-agent --trust >/dev/null
+"$HYDRA_BIN" spawn regenerate-test --no-agent >/dev/null
+tmux kill-session -t '=regenerate-test'
+"$HYDRA_BIN" regenerate > "$test_root/regenerate.out" 2>&1
+assert_success $? "regenerate restores a dead head"
+grep -q 'Created: 1' "$test_root/regenerate.out"
+assert_success $? "regenerate counts the restored head"
+tmux has-session -t '=regenerate-test' 2>/dev/null
+assert_success $? "the regenerated head has a session again"
+"$HYDRA_BIN" kill regenerate-test --force >/dev/null 2>&1
+
 echo "======================================"
 echo "Test Results:"
 echo "Total:  $test_count"

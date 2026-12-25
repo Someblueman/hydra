@@ -341,7 +341,7 @@ static void test_review_stale(const char *tui, const char *hydra) {
     write_marker_file(fixture.delay, "4\n");
     if (!review_start(&session, tui, hydra, &fixture, 80, 24)) { close_session(&session); goto cleanup; }
     write_input(session.master, "r", 1U);
-    result(wait_for_marker(&session, "Loading exact review", 1000) && wait_for_file(fixture.pids, 1000), "slow evidence runs as tracked asynchronous capture");
+    result(wait_for_marker(&session, "Loading exact review", 1000) && wait_for_file(&session, fixture.pids, 1000), "slow evidence runs as tracked asynchronous capture");
     write_input(session.master, "\033", 1U); sleep_ms(60); write_input(session.master, "j\r", 2U);
     result(wait_for_marker(&session, "Selection or revision changed", 1000), "changing candidate invalidates pending review");
     result(pids_gone_within(fixture.pids, PIDS_GONE_GRACE_MS), "candidate change removes review process and descendant");
@@ -429,7 +429,7 @@ static void review_cancellation_case(const char *tui, const char *hydra, const c
     setenv("HYDRA_REVIEW_CANCEL_MODE", i < 2U ? "nested" : i == 2U ? "ignore" : i == 5U ? "orphan" : "resistant", 1);
     if (!review_start(&session, tui, hydra, &fixture, 80, 24)) { close_session(&session); goto cleanup; }
     write_input(session.master, "r", 1U);
-    result(wait_for_marker(&session, "Loading exact review", 1000) && wait_for_file(fixture.pids, 1000), "cancellable producer is live");
+    result(wait_for_marker(&session, "Loading exact review", 1000) && wait_for_file(&session, fixture.pids, 1000), "cancellable producer is live");
     cancel_active_review(&session, &fixture, scratch, cleaned, i);
 cleanup:
     cleanup_review_child(fixture.pids, session.pid);

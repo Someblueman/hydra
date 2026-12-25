@@ -139,11 +139,31 @@ static void draft_cases(void) {
     free(d);
 }
 
+/* Text too long for the page is cut with the missing amount in words, so what
+ * the user approves never looks shorter than it is. */
+static void long_draft_cases(void) {
+    char fill[1101], text[8000];
+    struct plan_draft *d = calloc(1, sizeof(*d));
+    if (!d) { check(false, "draft account memory"); return; }
+    memset(fill, 'x', sizeof(fill) - 1U); fill[sizeof(fill) - 1U] = '\0';
+    snprintf(text, sizeof(text), "{\"envelope\":{\"tools\":[\"sh\"],\"writes\":[\"a:%s\",\"b:src\"]},\"steps\":[{\"id\":\"a\",\"agent\":\"%s\"},"
+        "{\"id\":\"b\",\"run\":[\"sh\",\"-c\",\"%s\",\"last\"]},{\"id\":\"c\",\"kind\":\"exec\",\"args\":{\"profile\":\"codex\",\"prompt\":\"%s\"}}]}",
+        fill, fill, fill, fill);
+    check(plan_draft_parse(text, strlen(text), d) && d->step_count == 3U, "a draft with long texts is read");
+    check(!strncmp(d->steps[0].what, "xxxx", 4U) && strstr(d->steps[0].what, " more bytes]"), "long instructions are shown with how much is missing");
+    check(!strncmp(d->steps[1].what, "runs sh -c xxxx", 15U) && strstr(d->steps[1].what, " more bytes]") && strstr(d->steps[1].what, "and 1 more"),
+          "a long argument is shown cut and the ones after it are counted");
+    check(!strncmp(d->steps[2].what, "codex: xxxx", 11U) && strstr(d->steps[2].what, " more bytes]"), "a long prompt is shown with how much is missing");
+    check(!strncmp(d->writes, "a:xxxx", 6U) && strstr(d->writes, " more bytes]") && strstr(d->writes, "and 1 more"), "a long write path is never dropped");
+    free(d);
+}
+
 int main(void) {
     branch_cases();
     profile_cases();
     summary_cases();
     execution_cases();
     draft_cases();
+    long_draft_cases();
     return failures ? 1 : 0;
 }

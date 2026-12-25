@@ -341,6 +341,21 @@ test_completion_includes_shipped_commands() {
     assert_success "$tui_option_status" "tui completion offers --capabilities in every shell"
 }
 
+# Each shell reads its own script without a syntax error. A shell that is not
+# installed is skipped; bash is on every CI host.
+test_completion_scripts_parse() {
+    echo "Testing completion scripts parse..."
+
+    parse_file="$(test_mktemp_file)"
+    for shell in bash zsh fish; do
+        command -v "$shell" >/dev/null 2>&1 || { echo "[SKIP] $shell is not installed"; continue; }
+        generate_completion "$shell" > "$parse_file"
+        "$shell" -n "$parse_file"
+        assert_success $? "$shell parses its completion script"
+    done
+    rm -f "$parse_file"
+}
+
 # Run all tests
 echo "=== Completion Tests ==="
 echo ""
@@ -358,6 +373,8 @@ echo ""
 test_generate_completion_empty
 echo ""
 test_completion_includes_shipped_commands
+echo ""
+test_completion_scripts_parse
 echo ""
 
 # Print summary

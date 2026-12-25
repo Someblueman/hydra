@@ -203,9 +203,7 @@ done:
 static void block(const char *prefix, const char *text) {
     while (text && *text) {
         size_t length = strcspn(text, "\n");
-        printf("%s", prefix);
-        for (size_t i = 0; i < length; i++) putchar((unsigned char)text[i] < 32 || text[i] == 127 ? ' ' : text[i]);
-        putchar('\n');
+        printf("%s%.*s\n", prefix, (int)length, text);
         text += length + (text[length] == '\n');
     }
 }
@@ -266,8 +264,8 @@ static void text_inputs(json_object *summary) {
         putchar('\n');
     }
 }
-void plan_summary_text(json_object *summary) {
-    json_object *questions = f_field(summary, "questions");
+void plan_summary_text(json_object *raw) {
+    json_object *summary = plan_printable(raw), *questions = f_field(summary, "questions");
     printf("Plan %s\n", f_string(summary, "plan"));
     block("", f_string(summary, "objective"));
     if (json_object_array_length(questions)) { puts("\nOpen questions (resolve them before approving):"); for (size_t i = 0; i < json_object_array_length(questions); i++) block("  - ", f_text(json_object_array_get_idx(questions, i))); }
@@ -276,6 +274,7 @@ void plan_summary_text(json_object *summary) {
     text_changes(summary);
     text_inputs(summary);
     printf("\nPlan fingerprint %.12s (the approval binds exactly this compiled plan)\n", f_string(summary, "sha256"));
+    json_object_put(summary);
 }
 
 /* summary <compiled.json> [--json]: the readable plan. */

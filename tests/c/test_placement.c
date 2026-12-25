@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700
 #include "fleet/placement/placement.h"
 #include "fleet/support/files.h"
 #include "fleet/fleet.h"
@@ -152,6 +153,7 @@ static void policy_file(void) {
     assert(!f_write(path, "{\"max_queued\":999}", 18, true)); assert(!placement_policy_load());
     unlink(path);
 }
+#include "test_placement_crash.inc"
 int main(void) {
     char dir[] = "/tmp/hydra-placement-unit.XXXXXX", fleet_dir[F_PATH]; json_object *spec, *inputs, *policy;
     assert(mkdtemp(dir)); f_home = dir; f_hydra = "hydra";
@@ -170,8 +172,9 @@ int main(void) {
     validator_headroom(inputs, policy);
     record_store();
     policy_file();
+    crash_during_dispatch();
     json_object_put(policy); json_object_put(inputs); json_object_put(spec);
     assert(!f_remove_tree(dir));
-    puts("Placement filtering, ranking ties, stale capacity, replay identity, fencing and policy passed");
+    puts("Placement filtering, ranking ties, stale capacity, replay identity, fencing, policy and a crash during dispatch passed");
     return 0;
 }

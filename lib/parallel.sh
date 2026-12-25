@@ -234,6 +234,21 @@ parallel_collision_claim_rows() {
     done | LC_ALL=C sort -u
 }
 
+# Paths that conflict when git merges two commits. Git before 2.38 has no
+# --write-tree; there, the paths whose trial merge holds conflict markers.
+parallel_commit_conflicts() {
+    _pcc_status=0
+    git -C "$1" merge-tree --write-tree -z --name-only --no-messages "$3" "$4" > "$5" 2>/dev/null || _pcc_status=$?
+    case "$_pcc_status" in
+        0) return 0 ;;
+        1) tr '\000' '\n' < "$5" | sed 1d; return ;;
+    esac
+    git -C "$1" merge-tree "$2" "$3" "$4" 2>/dev/null | awk '
+        /^[a-z]/ { path = "" }
+        /^  (base|our|their) +[0-7]+ [0-9a-f]+ / { path = $0; sub(/^  [a-z]+ +[0-7]+ [0-9a-f]+ /, "", path) }
+        /^\+<<<<<<< / { print path }'
+}
+
 parallel_collision_rows() {
     _pcol_left_branch="$1"
     _pcol_right_branch="$2"
@@ -263,21 +278,19 @@ parallel_collision_rows() {
         [ -f "$_pcol_left_file" ] || : > "$_pcol_left_file"
         [ ! -f "$_pcol_right_worktree/$_pcol_path" ] || cp "$_pcol_right_worktree/$_pcol_path" "$_pcol_right_file"
         [ -f "$_pcol_right_file" ] || : > "$_pcol_right_file"
-        if git merge-file -p "$_pcol_left_file" "$_pcol_base_file" "$_pcol_right_file" >/dev/null 2>&1; then
-            :
-        else
-            _pcol_status=$?
-            [ "$_pcol_status" -gt 1 ] || printf 'predicted-conflict\t%s\n' "$_pcol_path"
-        fi
+        cmp -s "$_pcol_left_file" "$_pcol_right_file" && continue
+        # The status is the number of conflicts, or 255 for a file git cannot
+        # merge, such as a binary: neither merges by itself.
+        git merge-file -p "$_pcol_left_file" "$_pcol_base_file" "$_pcol_right_file" >/dev/null 2>&1 || \
+            printf 'predicted-conflict\t%s\n' "$_pcol_path"
     done
     _pcol_left_commit="$(git -C "$_pcol_left_worktree" rev-parse HEAD)" || { rm -rf "$_pcol_tmp"; return 1; }
     _pcol_right_commit="$(git -C "$_pcol_right_worktree" rev-parse HEAD)" || { rm -rf "$_pcol_tmp"; return 1; }
     _pcol_merge_base="$(git -C "$_pcol_left_worktree" merge-base "$_pcol_left_commit" "$_pcol_right_commit")" || {
         rm -rf "$_pcol_tmp"; return 1;
     }
-    git -C "$_pcol_left_worktree" merge-tree "$_pcol_merge_base" "$_pcol_left_commit" "$_pcol_right_commit" 2>/dev/null | \
-        awk '/^(changed in both|added in both)$/ { if (getline > 0) { sub(/^[^ ]+ [^ ]+ [^ ]+ /, ""); print "observed-conflict\t" $0 } }'
     {
+        parallel_commit_conflicts "$_pcol_left_worktree" "$_pcol_merge_base" "$_pcol_left_commit" "$_pcol_right_commit" "$_pcol_tmp/merged"
         git -C "$_pcol_left_worktree" diff --name-only --diff-filter=U --
         git -C "$_pcol_right_worktree" diff --name-only --diff-filter=U --
     } | LC_ALL=C sort -u | while IFS= read -r _pcol_path; do

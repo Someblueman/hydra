@@ -32,9 +32,11 @@ int sj_item(const struct sj_doc *doc, int array, int n);
 int sj_member(const struct sj_doc *doc, int object, int n, int *key);
 enum sj_type sj_type_of(const struct sj_doc *doc, int token);
 /* Terminal-safe text of a string, number or literal: escapes are decoded and
- * control characters become '?'. False (with empty out) for other tokens or
- * truncation. */
+ * control characters become '?'. False with empty out for other tokens, and
+ * with the text that fits when it is cut short. */
 bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size);
+/* The same text whole, for the caller to free. NULL for other tokens. */
+char *sj_text_dup(const struct sj_doc *doc, int token);
 /* Convenience: text of a dotted path under token. */
 bool sj_path_text(const struct sj_doc *doc, int token, const char *path, char *out, size_t size);
 bool sj_true(const struct sj_doc *doc, int token);

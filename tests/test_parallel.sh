@@ -16,7 +16,7 @@ export HYDRA_NO_SWITCH=1
 . "$(dirname "$0")/helpers.sh"
 
 cleanup() {
-    for _tp_session in parallel-left parallel-right; do
+    for _tp_session in parallel-left parallel-right merge-left merge-right; do
         tmux kill-session -t "$_tp_session" 2>/dev/null || true
     done
     if [ -d "$repo/.git" ]; then
@@ -144,6 +144,33 @@ else
 fi
 "$HYDRA_BIN" kill parallel-right >/dev/null
 assert_success $? "right head teardown succeeds"
+
+# Only files git cannot merge are conflicts, however many places conflict and
+# whatever the name; a file both sides changed apart from each other is not.
+printf '%s\n' 1 2 3 4 5 6 7 8 9 > 'two words.txt'
+cp 'two words.txt' apart.txt
+git add 'two words.txt' apart.txt
+git commit -qm merge-base
+for side in left right; do
+    "$HYDRA_BIN" spawn "merge-$side" --no-agent >/dev/null
+    side_worktree="$("$HYDRA_BIN" path "merge-$side")"
+    printf '%s\n' "$side" 2 3 4 "$side" 6 7 8 "$side" > "$side_worktree/two words.txt"
+    case "$side" in left) line=1 ;; right) line=9 ;; esac
+    awk -v line="$line" -v side="$side" '{ print NR == line ? side : $0 }' apart.txt > "$side_worktree/apart.txt"
+    git -C "$side_worktree" add .
+    git -C "$side_worktree" commit -qm "merge-$side"
+done
+mkdir "$test_root/old-git"
+cat > "$test_root/old-git/git" <<EOF
+#!/bin/sh
+# git before 2.38 has no merge-tree --write-tree.
+for arg do [ "\$arg" != --write-tree ] || exit 129; done
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$test_root/old-git/git"
+conflicts="$(printf 'observed-conflict\ttwo words.txt\npredicted-conflict\ttwo words.txt')"
+assert_equal "$conflicts" "$("$HYDRA_BIN" collision merge-left merge-right | grep conflict | LC_ALL=C sort)" "collision names each conflicting file once"
+assert_equal "$conflicts" "$(PATH="$test_root/old-git:$PATH" "$HYDRA_BIN" collision merge-left merge-right | grep conflict | LC_ALL=C sort)" "collision agrees with a git that lacks --write-tree"
 
 echo "=========================================="
 echo "Test Results:"

@@ -5,6 +5,7 @@
 #include "fleet/support/json.h"
 #include "fleet/transport/remote.h"
 #include <dirent.h>
+#include <errno.h>
 #include <pwd.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -55,35 +56,62 @@ static bool record_valid(json_object *record, const char *scope, const char *id)
         f_string(record, "id") && !strcmp(f_string(record, "id"), id) &&
         hd_text(f_string(record, "reason"), REVOCATION_REASON) && json_object_is_type(f_field(record, "revoked_at"), json_type_int);
 }
-static bool scope_present(const char *scope) {
-    char directory[F_PATH], scoped[F_PATH]; struct stat st;
-    return !f_path(directory, sizeof(directory), f_home, "fleet/revocations") && !f_path(scoped, sizeof(scoped), directory, scope) &&
-        !stat(scoped, &st) && S_ISDIR(st.st_mode);
+/* Only a path that does not exist means there is no decision; any other
+ * failure to look at it is not an answer. */
+static bool absent(const char *path) {
+    struct stat st;
+    return lstat(path, &st) && errno == ENOENT;
+}
+static bool scope_absent(const char *scope) {
+    char directory[F_PATH], scoped[F_PATH];
+    return !f_path(directory, sizeof(directory), f_home, "fleet/revocations") && !f_path(scoped, sizeof(scoped), directory, scope) && absent(scoped);
+}
+static json_object *record_read(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) return NULL;
+    return f_read_json(path, 65536);
+}
+/* Stands for a record that is there and cannot be used. It blocks like the
+ * decision it may hold. id may be NULL: a record names itself only inside. */
+static json_object *unreadable(const char *scope, const char *id, const char *path) {
+    json_object *record = json_object_new_object();
+    f_string_add(record, "scope", scope);
+    json_object_object_add(record, "id", id ? json_object_new_string(id) : NULL);
+    f_string_add(record, "reason", "the revocation record cannot be read (it must be a valid private file, mode 0600, owned by you), so it counts as revoked");
+    json_object_object_add(record, "unreadable", json_object_new_boolean(true));
+    f_string_add(record, "record", path);
+    return record;
 }
 json_object *revocation_find(const char *scope, const char *id) {
-    char canonical[REVOCATION_ID], path[F_PATH], directory[F_PATH]; struct stat st; json_object *record;
+    char canonical[REVOCATION_ID], path[F_PATH] = "", directory[F_PATH]; json_object *record;
     /* No decision of this scope exists on most alias loads, and then there
      * is no record to name or read. */
-    if (!revocation_normalize(scope, id, canonical) || !scope_present(scope) || record_path(scope, canonical, path, directory)) return NULL;
-    if (lstat(path, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) return NULL;
-    record = f_read_json(path, 65536);
+    if (!revocation_normalize(scope, id, canonical) || scope_absent(scope)) return NULL;
+    if (record_path(scope, canonical, path, directory)) return unreadable(scope, canonical, path);
+    if (absent(path)) return NULL;
+    record = record_read(path);
     if (record_valid(record, scope, canonical)) return record;
-    json_object_put(record); return NULL;
+    json_object_put(record); return unreadable(scope, canonical, path);
 }
 bool revocation_blocked(const char *scope, const char *id) {
     json_object *record = revocation_find(scope, id);
     json_object_put(record); return record != NULL;
 }
 json_object *revocation_detail(json_object *record) {
-    static const char *const keys[] = {"scope", "id", "reason", "revoked_at", "revoked_by", NULL};
+    static const char *const keys[] = {"scope", "id", "reason", "revoked_at", "revoked_by", "unreadable", "record", NULL};
     json_object *detail = json_object_new_object(); size_t i;
     for (i = 0; keys[i]; i++) if (f_field(record, keys[i])) json_object_object_add(detail, keys[i], json_object_get(f_field(record, keys[i])));
     return detail;
 }
 json_object *revocation_error(const char *command, const char *scope, const char *id) {
     json_object *record = revocation_find(scope, id), *error;
-    error = f_error(command, "revoked", "this identity was explicitly revoked; revocation is final for it and blocks new operations");
-    f_string_add(f_field(error, "error"), "recovery", "inspect hydra fleet revoke list; re-qualify and review enrollment under a new identity or alias");
+    if (f_field(record, "unreadable")) {
+        error = f_error(command, "revoked", "a revocation record for this identity exists but cannot be read; it counts as revoked and blocks new operations");
+        f_string_add(f_field(error, "error"), "recovery", "make the file named in data.record a private file you own (chmod 600), or restore its content from a backup");
+    } else {
+        error = f_error(command, "revoked", "this identity was explicitly revoked; revocation is final for it and blocks new operations");
+        f_string_add(f_field(error, "error"), "recovery", "inspect hydra fleet revoke list; re-qualify and review enrollment under a new identity or alias");
+    }
     if (record) { json_object_object_add(error, "data", revocation_detail(record)); json_object_put(record); }
     return error;
 }
@@ -126,27 +154,35 @@ json_object *revocation_find_key(const char *fingerprint) {
     for (i = 0; i < json_object_array_length(list) && !found; i++) {
         json_object *record = json_object_array_get_idx(list, i);
         const char *key = f_string(f_field(record, "superseded"), "accepted_host_key");
-        if (key && !strcmp(key, fingerprint)) found = json_object_get(record);
+        /* An unreadable record may hold this very key. */
+        if ((key && !strcmp(key, fingerprint)) || f_field(record, "unreadable")) found = json_object_get(record);
     }
     json_object_put(list); return found;
+}
+static const char *order_text(json_object *record, const char *key) {
+    const char *text = f_string(record, key); return text ? text : "";
 }
 static int record_order(const void *left, const void *right) {
     json_object *a = *(json_object *const *)left, *b = *(json_object *const *)right;
     int64_t at = json_object_get_int64(f_field(a, "revoked_at")), bt = json_object_get_int64(f_field(b, "revoked_at"));
     int order = at < bt ? -1 : at > bt;
-    if (!order) order = strcmp(f_string(a, "scope"), f_string(b, "scope"));
-    return order ? order : strcmp(f_string(a, "id"), f_string(b, "id"));
+    if (!order) order = strcmp(order_text(a, "scope"), order_text(b, "scope"));
+    if (!order) order = strcmp(order_text(a, "id"), order_text(b, "id"));
+    return order ? order : strcmp(order_text(a, "record"), order_text(b, "record"));
 }
 static void list_scope(json_object *out, const char *scope) {
     char directory[F_PATH], scoped[F_PATH], path[F_PATH]; DIR *dir; struct dirent *entry;
-    if (f_path(directory, sizeof(directory), f_home, "fleet/revocations") || f_path(scoped, sizeof(scoped), directory, scope) || !(dir = opendir(scoped))) return;
+    if (f_path(directory, sizeof(directory), f_home, "fleet/revocations") || f_path(scoped, sizeof(scoped), directory, scope)) return;
+    if (!(dir = opendir(scoped))) {
+        if (!absent(scoped)) json_object_array_add(out, unreadable(scope, NULL, scoped));
+        return;
+    }
     while ((entry = readdir(dir))) {
-        size_t n = strlen(entry->d_name); json_object *record; struct stat st;
+        size_t n = strlen(entry->d_name); json_object *record;
         if (n != 69 || strcmp(entry->d_name + 64, ".json") || f_path(path, sizeof(path), scoped, entry->d_name)) continue;
-        if (lstat(path, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) continue;
-        record = f_read_json(path, 65536);
+        record = record_read(path);
         if (record && record_valid(record, scope, f_string(record, "id") ? f_string(record, "id") : "")) json_object_array_add(out, record);
-        else json_object_put(record);
+        else { json_object_put(record); json_object_array_add(out, unreadable(scope, NULL, path)); }
     }
     closedir(dir);
 }
