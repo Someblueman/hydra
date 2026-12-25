@@ -24,10 +24,6 @@ setup() {
 }
 
 teardown() {
-    # kill sessions created by this test
-    tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^yaml-' | while read -r s; do
-        tmux kill-session -t "$s" 2>/dev/null || true
-    done
     rm -rf "$base_dir"
 }
 

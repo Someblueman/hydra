@@ -79,8 +79,5 @@ t3_ssh_start() {
     t3_ssh_host host-a $((20000 + $$ % 20000)) || return 1
     t3_ssh_host host-b $((t3_port + 1)) || return 1
     cat "$fixture/ssh/host-a-config" "$fixture/ssh/host-b-config" > "$fixture/ssh/config"
-    cat "$fixture/ssh/host-a-known" "$fixture/ssh/host-b-known" > "$fixture/ssh/known_hosts"
-    sed 's|UserKnownHostsFile .*|UserKnownHostsFile '"$fixture/ssh/known_hosts"'|' "$fixture/ssh/config" > "$fixture/ssh/config.tmp"
-    mv "$fixture/ssh/config.tmp" "$fixture/ssh/config"
     ssh_config="$fixture/ssh/config"
 }

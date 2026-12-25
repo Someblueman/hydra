@@ -8,7 +8,6 @@ export HYDRA_TEST_ROOT="$REPO"
 . "$REPO/tests/fixture-tools.sh"
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
-fail_count=0
 # shellcheck disable=SC1091
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
@@ -18,7 +17,6 @@ cleanup() {
         (cd "$ROOT/repo" && "$HYDRA_BIN" kill "$head" --force >/dev/null 2>&1) || true
     done
     test_tmux_fixture_cleanup "$ROOT" || return 1
-    if [ "$fail_count" -ne 0 ]; then printf 'Failure evidence: %s\n' "$ROOT"; return; fi
     rm -rf "$ROOT"
 }
 test_code=0

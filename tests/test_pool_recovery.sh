@@ -24,10 +24,6 @@ cleanup() {
 trap cleanup EXIT
 test_exit_on_signals
 
-json_field() {
-    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
-}
-
 state_is() {
     [ "$(sed -n '1p' "$1" 2>/dev/null)" = "$2" ]
 }
@@ -227,6 +223,5 @@ WAIT_FOR_TIMEOUT=30 wait_for "the workflow run to end cancelled" state_is "$slow
 assert_equal cancelled "$(sed -n '1p' "$slow_run_dir/state")" "cancellation reached the workflow run through hydra workflow cancel"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies after pool execution"
-"$HYDRA_BIN" kill rec-head --force >/dev/null 2>&1 || true
 
 test_summary

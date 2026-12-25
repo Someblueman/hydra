@@ -87,6 +87,24 @@ test_git_repo() {
     git init -q "$1" && git -C "$1" config user.name Test && git -C "$1" config user.email test@example.invalid
 }
 
+# test_run_dir RUN: the state directory of a workflow run.
+test_run_dir() {
+    find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$1" -print | sed -n '1p'
+}
+
+# json_field JSON NAME: the first value of a member, without its quotes.
+json_field() {
+    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
+}
+
+# assert_envelope JSON COMMAND OK MESSAGE
+assert_envelope() {
+    case "$1" in
+        *'"schema_version":1'*'"ok":'"$3"*'"command":"'"$2"'"'*) assert_success 0 "$4" ;;
+        *) assert_success 1 "$4"; echo "  Output: $1" ;;
+    esac
+}
+
 # Private temporary paths. A bare `mktemp -d` ignores TMPDIR on macOS; the test
 # runner points TMPDIR at a per-case directory that it removes after the case,
 # including after a failure.

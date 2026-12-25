@@ -24,17 +24,6 @@ cleanup() {
 trap cleanup EXIT
 test_exit_on_signals
 
-json_field() {
-    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
-}
-
-assert_envelope() {
-    case "$1" in
-        *'"schema_version":1'*'"ok":'"$3"*'"command":"'"$2"'"'*) assert_success 0 "$4" ;;
-        *) assert_success 1 "$4"; echo "  Output: $1" ;;
-    esac
-}
-
 schedule_path() {
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/schedules/$1" | sed -n '1p'
 }
@@ -268,6 +257,5 @@ assert_success $? "remove deletes the schedule record"
 assert_failure $? "a removed schedule cannot fire"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies with schedule records present"
-"$HYDRA_BIN" kill sched-head --force >/dev/null 2>&1 || true
 
 test_summary

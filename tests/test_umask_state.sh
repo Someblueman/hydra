@@ -27,13 +27,6 @@ writable() {
     find "$@" ! -type l \( -perm -0020 -o -perm -0002 \) -print 2>/dev/null
 }
 
-# Print the permission string of one entry (for example -rw-rw-r--).
-mode_of() {
-    # stat(1) differs between GNU and BSD; ls -ld is portable for one entry.
-    # shellcheck disable=SC2012
-    ls -ld "$1" | awk '{ print substr($1, 1, 10) }'
-}
-
 echo "Testing Hydra state under umask 002..."
 
 "$HYDRA_BIN" admission configure 2 2 0 8 - >/dev/null
@@ -94,16 +87,16 @@ assert_success $? "headless spawn passes admission under umask 002"
 "$HYDRA_BIN" exec --branch umask-head -- sh -c 'printf created > created.txt' >/dev/null 2>&1
 assert_success $? "exec runs in the head worktree"
 worktree="$("$HYDRA_BIN" path umask-head 2>/dev/null)"
-assert_equal "-rw-rw-r--" "$(mode_of "$worktree/created.txt")" "worktree files keep the user's umask"
-assert_equal "drwxrwxr-x" "$(mode_of "$worktree")" "worktree directories keep the user's umask"
+assert_equal "664" "$(test_file_mode "$worktree/created.txt")" "worktree files keep the user's umask"
+assert_equal "775" "$(test_file_mode "$worktree")" "worktree directories keep the user's umask"
 
 run="$("$HYDRA_BIN" workflow run umask-run 2>/dev/null)"
 assert_success $? "workflow run completes under umask 002"
 run_dir="$(find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$run" -print | sed -n '1p')"
 assert_equal succeeded "$(sed -n '1p' "$run_dir/state" 2>/dev/null)" "workflow run records success"
-assert_equal "drwx------" "$(mode_of "$run_dir/steps/write")" "workflow run creates a private steps directory"
+assert_equal "700" "$(test_file_mode "$run_dir/steps/write")" "workflow run creates a private steps directory"
 workflow_tree="$("$HYDRA_BIN" path umask-workflow 2>/dev/null)"
-assert_equal "-rw-rw-r--" "$(mode_of "$workflow_tree/workflow.txt")" "workflow step commands keep the user's umask"
+assert_equal "664" "$(test_file_mode "$workflow_tree/workflow.txt")" "workflow step commands keep the user's umask"
 "$HYDRA_BIN" pool create umask-pool --max-tasks 2 >/dev/null 2>&1 &&
     "$HYDRA_BIN" pool add umask-pool --exec umask-head --id t1 --idempotent --seal -- sh -c 'printf pooled' >/dev/null 2>&1 &&
     "$HYDRA_BIN" pool run umask-pool --worker umask-worker --max 1 >/dev/null 2>&1
@@ -159,12 +152,13 @@ assert_failure $? "doctor does not follow links out of the state tree"
 "$HYDRA_BIN" doctor --fix-permissions > "$base/repair.out" 2>&1
 grep -q 'Removed group and other write from 3 Hydra state entries' "$base/repair.out"
 assert_success $? "repair removes group write from owned entries"
-assert_equal "drwx------" "$(mode_of "$HYDRA_HOME")" "repair keeps the home private"
-assert_equal "-rw-------" "$(mode_of "$run_dir/events.jsonl")" "repair clears group write on files"
-assert_equal "-rw-rw-r--" "$(mode_of "$outside/file")" "repair does not follow a file link"
-assert_equal "-rw-rw-r--" "$(mode_of "$outside/dir/file")" "repair does not follow a directory link"
-assert_equal "drwxrwxr-x" "$(mode_of "$outside/dir")" "repair leaves a linked directory unchanged"
-assert_equal "prw-rw--w-" "$(mode_of "$HYDRA_HOME/shared-pipe")" "repair leaves entries that are not files or directories"
+assert_equal "700" "$(test_file_mode "$HYDRA_HOME")" "repair keeps the home private"
+assert_equal "600" "$(test_file_mode "$run_dir/events.jsonl")" "repair clears group write on files"
+assert_equal "664" "$(test_file_mode "$outside/file")" "repair does not follow a file link"
+assert_equal "664" "$(test_file_mode "$outside/dir/file")" "repair does not follow a directory link"
+assert_equal "775" "$(test_file_mode "$outside/dir")" "repair leaves a linked directory unchanged"
+assert_equal "662" "$(test_file_mode "$HYDRA_HOME/shared-pipe")" "repair leaves entries that are not files or directories"
+[ -p "$HYDRA_HOME/shared-pipe" ]; assert_success $? "the pipe is still a pipe"
 
 rm -f "$HYDRA_HOME/shared-pipe" "$HYDRA_HOME/link-file" "$HYDRA_HOME/link-dir"
 assert_equal "" "$(writable "$HYDRA_HOME")" "no writable state remains after repair"

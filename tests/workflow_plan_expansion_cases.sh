@@ -1,7 +1,7 @@
 #!/bin/sh
 # Expansion cases sourced by tests/test_workflow_plan_expansion.sh after the
 # base run succeeded. Uses: $HYDRA_BIN, $ROOT, $run, $base_sha, sha_of,
-# code_of, run_dir_of and the assertion helpers.
+# code_of, test_run_dir and the assertion helpers.
 # shellcheck disable=SC2154
 
 # proposal <file> <base-sha> <n> <claims-json> <input> <dependency> <deliverable> <requirement> <criterion> <check> <definition> [<work-argv-json>]
@@ -87,7 +87,7 @@ sed 's/"data":{"steps"/"envelope":{"hosts":["local"],"tools":["sh","make"],"effe
 refuse "$ROOT/enlarged2.json" 'an expansion envelope that adds a tool is refused' authority_enlarged
 printf '{"schema_version":1}\n' > "$ROOT/empty.json"
 refuse "$ROOT/empty.json" 'a document outside the closed schema is refused' invalid_expansion
-state_file="$(run_dir_of "$run")/state"
+state_file="$(test_run_dir "$run")/state"
 cp "$state_file" "$ROOT/state.keep"; printf 'running\n' > "$state_file"
 refuse "$ROOT/enlarged.json" 'a base run without a recorded terminal outcome blocks dependents' unknown_outcome
 expand_cli --json > "$ROOT/unknown.json"
@@ -102,9 +102,9 @@ assert_failure $? 'a round refuses another accepted digest'
 assert_success $? 'round 1 runs through the ordinary exact-digest path'
 run1="$(sed -n '1p' "$ROOT/run1.out")"
 assert_equal "$run1" "$(sed -n '1p' "$chain_dir/run-id")" 'the round records its run'
-cmp -s "$chain_dir/expansion.json" "$(run_dir_of "$run1")/plan-expansion.json"
+cmp -s "$chain_dir/expansion.json" "$(test_run_dir "$run1")/plan-expansion.json"
 assert_success $? 'the run records the round that admitted it'
-cmp -s "$(run_dir_of "$run1")/steps/compose1/attempt-1/artifacts/report" "$(run_dir_of "$run")/steps/compose/attempt-1/artifacts/report"
+cmp -s "$(test_run_dir "$run1")/steps/compose1/attempt-1/artifacts/report" "$(test_run_dir "$run")/steps/compose/attempt-1/artifacts/report"
 assert_success $? 'the round consumed the exact sealed base bytes'
 "$HYDRA_BIN" workflow plan result "$run1" > "$ROOT/result1.json"
 assert_success $? 'the round result is verified by the public result gate'
@@ -134,7 +134,7 @@ run2="$(sed -n '1p' "$ROOT/run2.out")"
 "$HYDRA_BIN" workflow status "$run2" --json > "$ROOT/status2.json"
 grep -q '"state":"failed"' "$ROOT/status2.json" && grep -q '"step_id":"compose2","state":"cancelled","attempts":0' "$ROOT/status2.json"
 assert_success $? 'the join behind the failed branch never ran'
-if [ ! -f "$(run_dir_of "$run2")/delivery.json" ]; then check=0; else check=1; fi
+if [ ! -f "$(test_run_dir "$run2")/delivery.json" ]; then check=0; else check=1; fi
 assert_success "$check" 'a skipped join produces no delivery'
 expand_cli --json > "$ROOT/chain2.json"
 grep -q '"id":"third","kind":"new","of":null,"deliverable":"report3","status":"fail"' "$ROOT/chain2.json"
@@ -192,7 +192,7 @@ expand_cli --json > "$ROOT/restored.json"
 grep -q '"integrity":"intact"' "$ROOT/restored.json"
 assert_success $? 'restoring the admitted bytes restores the chain'
 # Changed dependency bytes invalidate exactly the round that consumed them.
-report4="$(run_dir_of "$(sed -n '1p' "$expansions/round-3/run-id")")/steps/compose3/attempt-1/artifacts/report"
+report4="$(test_run_dir "$(sed -n '1p' "$expansions/round-3/run-id")")/steps/compose3/attempt-1/artifacts/report"
 cp "$report4" "$ROOT/report4.keep"; printf 'tampered\n' > "$report4"
 "$HYDRA_BIN" workflow plan run "$expansions/round-4/compiled.json" --accept "$sha4" > "$ROOT/dep-run.out" 2> "$ROOT/dep-run.err"
 assert_failure $? 'a round whose sealed dependency changed does not execute'

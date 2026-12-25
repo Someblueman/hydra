@@ -23,10 +23,6 @@ setup() {
 }
 
 teardown() {
-    # Kill any sessions created
-    tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^hooks-' | while read -r s; do
-        tmux kill-session -t "$s" 2>/dev/null || true
-    done
     rm -rf "$base_dir"
 }
 
@@ -41,12 +37,7 @@ chmod +x .hydra/hooks/pre-spawn
 printf '%s\n' "echo post > \"$HYDRA_HOME/post.txt\"" > .hydra/hooks/post-spawn
 chmod +x .hydra/hooks/post-spawn
 
-# Custom layout hook (should not error)
-printf '%s\n' "# no-op layout" > .hydra/hooks/layout
-chmod +x .hydra/hooks/layout
-
-# Startup commands file (not asserting execution due to non-interactive)
-printf '%s\n' "echo from-startup" > .hydra/startup
+printf '%s\n' "echo startup > \"$HYDRA_HOME/startup.txt\"" > .hydra/startup
 
 "$HYDRA_BIN" init --no-agent --trust >/dev/null 2>&1 || exit 1
 
@@ -57,6 +48,7 @@ assert_contains "$out" "Session 'hooks-test' created successfully" "spawn comple
 # Verify hooks side-effects
 [ -f "$HYDRA_HOME/pre.txt" ]; assert_success $? "pre-spawn hook executed"
 [ -f "$HYDRA_HOME/post.txt" ]; assert_success $? "post-spawn hook executed"
+wait_for "the startup command" test -f "$HYDRA_HOME/startup.txt"; assert_success $? "startup command executed in the session"
 
 teardown
 

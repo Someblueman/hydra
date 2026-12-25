@@ -72,6 +72,24 @@ recorded_form() {
         END { flush() }' "$1"
 }
 
+# Usage: compare_rows <case> <message> <reader-status>
+# Compares the rows just read with the ones recorded for the case.
+compare_rows() {
+    recorded_form "$test_root/native.tsv" > "$test_root/native.recorded"
+    if [ -n "${HYDRA_STORE_ROWS_RECORD:-}" ]; then
+        mkdir -p "$recorded_rows"
+        cp "$test_root/native.recorded" "$recorded_rows/$1.tsv"
+    fi
+    if [ "$3" -eq 0 ] && cmp -s "$recorded_rows/$1.tsv" "$test_root/native.recorded"; then
+        assert_success 0 "$2: the rows recorded as $1"
+    else
+        assert_success 1 "$2: the rows recorded as $1"
+        echo "  store reader status $3; recorded rows (<) against the store reader's (>):"
+        diff "$recorded_rows/$1.tsv" "$test_root/native.recorded" | sed -n '1,20p'
+        sed -n '1,5p' "$test_root/native.err"
+    fi
+}
+
 # Usage: read_rows <case> <message> [NAME=value ...]
 # Reads the records of $repo against $home and compares the rows with the ones
 # recorded for the case.
@@ -80,20 +98,7 @@ read_rows() {
     _rr_message="$2"
     shift 2
     (cd "$repo" && env HYDRA_HOME="$home" "$@" "$tui" --hydra "$hydra" --data) > "$test_root/native.tsv" 2> "$test_root/native.err"
-    _rr_status=$?
-    recorded_form "$test_root/native.tsv" > "$test_root/native.recorded"
-    if [ -n "${HYDRA_STORE_ROWS_RECORD:-}" ]; then
-        mkdir -p "$recorded_rows"
-        cp "$test_root/native.recorded" "$recorded_rows/$_rr_case.tsv"
-    fi
-    if [ "$_rr_status" -eq 0 ] && cmp -s "$recorded_rows/$_rr_case.tsv" "$test_root/native.recorded"; then
-        assert_success 0 "$_rr_message: the rows recorded as $_rr_case"
-    else
-        assert_success 1 "$_rr_message: the rows recorded as $_rr_case"
-        echo "  store reader status $_rr_status; recorded rows (<) against the store reader's (>):"
-        diff "$recorded_rows/$_rr_case.tsv" "$test_root/native.recorded" | sed -n '1,20p'
-        sed -n '1,5p' "$test_root/native.err"
-    fi
+    compare_rows "$_rr_case" "$_rr_message" $?
 }
 
 # Usage: row_fields <branch> <field-number>... -> those fields of the branch's
@@ -457,17 +462,7 @@ fixture_store() {
     assert_success $? "rows-store.sh builds the store of $1.tsv"
     (cd "$_fs_store/repo" && HYDRA_HOME="$_fs_store/home" HYDRA_TEST_STORE="$_fs_store" \
         "$tui" --hydra "$repo_root/tests/fixtures/tui/fake-hydra.sh" --data) > "$test_root/native.tsv" 2> "$test_root/native.err"
-    _fs_status=$?
-    recorded_form "$test_root/native.tsv" > "$test_root/native.recorded"
-    if [ -n "${HYDRA_STORE_ROWS_RECORD:-}" ]; then cp "$test_root/native.recorded" "$recorded_rows/fixture-$1.tsv"; fi
-    if [ "$_fs_status" -eq 0 ] && cmp -s "$recorded_rows/fixture-$1.tsv" "$test_root/native.recorded"; then
-        assert_success 0 "the store of $1.tsv reads as the rows recorded as fixture-$1"
-    else
-        assert_success 1 "the store of $1.tsv reads as the rows recorded as fixture-$1"
-        echo "  store reader status $_fs_status; recorded rows (<) against the store reader's (>):"
-        diff "$recorded_rows/fixture-$1.tsv" "$test_root/native.recorded" | sed -n '1,20p'
-        sed -n '1,5p' "$test_root/native.err"
-    fi
+    compare_rows "fixture-$1" "the store of $1.tsv" $?
     assert_equal "$(head_values "$_fs_rows")" "$(head_values "$test_root/native.tsv")" \
         "the store of $1.tsv keeps every name, state and count of its rows"
 }

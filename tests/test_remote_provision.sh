@@ -79,20 +79,11 @@ PROVISION_SSH_LOG="$fixture/ssh.log" PROVISION_DROP="$fixture/drop" PROVISION_SE
 HYDRA_FLEET_BIN="$fleet" HYDRA_FLEET_ASSET_BASE="file://$fixture/assets" HYDRA_FLEET_ASSETS_FILE="$fixture/assets.tsv"
 export PATH PROVISION_REAL_SSH PROVISION_SSH_LOG PROVISION_DROP PROVISION_SERVE_FAIL HYDRA_FLEET_BIN HYDRA_FLEET_ASSET_BASE HYDRA_FLEET_ASSETS_FILE
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
-# run EXPECTED_STATUS OUTPUT_FILE ARGS...: hydra remote ARGS through bin/hydra.
-run() {
-    expected=$1 out=$2; shift 2
-    code=0
-    "$root/bin/hydra" remote "$@" > "$out" 2> "$out.err" < /dev/null || code=$?
-    [ "$code" -eq "$expected" ] || { cat "$out" "$out.err" >&2; fail "remote $* exited $code, expected $expected"; }
-}
-has() { grep -q -- "$2" "$1" || { cat "$1" >&2; fail "$1 lacks $2"; }; }
-lacks() { if grep -q -- "$2" "$1"; then cat "$1" >&2; fail "$1 unexpectedly has $2"; fi; }
-exact_mode() { [ -n "$(find "$1" -prune -perm "$2")" ]; }
+export remote_command="$root/bin/hydra"
+# shellcheck source=/dev/null
+. "$root/tests/remote_helpers.sh"
 plan_hash() { sed -n 's/.*"plan_sha256":"\([0-9a-f]*\)".*/\1/p' "$1"; }
 installs() { grep -c "install '" "$PROVISION_SSH_LOG" || true; }
-state() { printf '%s/fleet/setup/%s.json' "$HYDRA_HOME" "$1"; }
 private_dirs() {
     for dir in "$HYDRA_HOME" "$HYDRA_HOME/fleet" "$HYDRA_HOME/fleet/setup"; do
         [ -d "$dir" ] || mkdir -m 700 "$dir"

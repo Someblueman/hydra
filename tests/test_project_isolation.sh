@@ -84,7 +84,5 @@ assert_success $? "repository A teardown cannot kill repository B session"
 run_hydra "$repo_b" kill shared-branch >/dev/null
 assert_success $? "repository B teardown succeeds"
 
-git -C "$repo_a" branch -D shared-branch >/dev/null 2>&1
-git -C "$repo_b" branch -D shared-branch >/dev/null 2>&1
 
 test_summary

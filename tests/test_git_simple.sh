@@ -2,8 +2,6 @@
 # Simple unit tests for lib/git.sh
 # POSIX-compliant test framework
 
-# Original working directory
-
 # Source the library under test
 # shellcheck source=../lib/git.sh
 # shellcheck disable=SC1091

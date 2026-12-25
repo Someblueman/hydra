@@ -297,6 +297,18 @@ printf 'HYDRA_STATISTICS\t6\t1788789600\nX\tProject identity unavailable\nZ\t0\t
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$test_root/statistics-unregistered.tsv" --size 140x40 --view stats > "$test_root/stats-unregistered.out"
 contains "Partial sample: Project identity unavailable" "$test_root/stats-unregistered.out" "an unregistered repository's statistics name the missing identity"
 contains "No sessions recorded yet" "$test_root/stats-unregistered.out" "an unregistered repository's statistics say nothing was recorded"
+# golden NAME ARGS...: the frame in Unicode and ASCII is the one recorded in
+# tests/fixtures/tui/screens/NAME-plain.txt and NAME-ascii.txt.
+golden() {
+    golden_file="$1"; shift
+    for golden_mode in plain ascii; do
+        golden_flag=
+        [ "$golden_mode" = ascii ] && golden_flag=--ascii
+        "$tui" $golden_flag --headless-fixture "$fixture" "$@" > "$test_root/golden.out"
+        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/$golden_file-$golden_mode.txt"
+        assert_success $? "golden frame $golden_file ($golden_mode)"
+    done
+}
 # Golden frames of every screen at 140x40 and 80x24 (Work also at 100x30
 # and 60x20, where its panes share one), in Unicode and ASCII: the frame (top
 # bar, titled rules, status chip, generated footer) is pinned. The earlier
@@ -305,44 +317,25 @@ contains "No sessions recorded yet" "$test_root/stats-unregistered.out" "an unre
 for golden_case in work:140x40 work:100x30 work:80x24 work:60x20 detail:80x24 overview:140x40 overview:80x24 \
     hosts:140x40 hosts:80x24 inbox:140x40 inbox:80x24 stats:140x40 stats:80x24; do
     golden_view="${golden_case%%:*}"; golden_size="${golden_case#*:}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --headless-fixture "$fixture" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-v1.tsv" \
-            --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6.tsv" \
-            --attention-fixture "$repo_root/tests/fixtures/tui/inbox-v1.tsv" --size "$golden_size" --view "$golden_view" \
-            > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/$golden_view-$golden_size-$golden_mode.txt"
-        assert_success $? "golden frame $golden_view at $golden_size ($golden_mode)"
-    done
+    golden "$golden_view-$golden_size" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-v1.tsv" \
+        --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6.tsv" \
+        --attention-fixture "$repo_root/tests/fixtures/tui/inbox-v1.tsv" --size "$golden_size" --view "$golden_view"
 done
 # Golden Stats frames: head sessions at every layout (tiles and charts,
 # tiles, summary line, list only), an empty sample, and the fleet's hosts.
 for golden_case in sessions:v6-sessions:140x40 sessions:v6-sessions:100x30 sessions:v6-sessions:80x24 \
     sessions:v6-sessions:60x20 empty:v6-empty:80x24; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-${golden_rest%%:*}.tsv" \
-            --size "${golden_rest##*:}" --view stats > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/statistics-$golden_name-${golden_rest##*:}-$golden_mode.txt"
-        assert_success $? "golden Stats frame $golden_name at ${golden_rest##*:} ($golden_mode)"
-    done
+    golden "statistics-$golden_name-${golden_rest##*:}" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-${golden_rest%%:*}.tsv" \
+        --size "${golden_rest##*:}" --view stats
 done
 # Golden Stats frames of a sample with sessions, runs and remote steps: the
 # three pages ([ from Runs is Sessions, C is Cohorts) and the location chip.
 for golden_case in remote-runs:140x40: remote-runs:80x24: remote-sessions:140x40:[ remote-cohorts:140x40:C \
     remote-cohorts:80x24:C remote-location:140x40:CLL remote-location:80x24:CLL; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --keys "${golden_rest#*:}" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6-remote.tsv" \
-            --size "$golden_size" --view stats > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/statistics-$golden_name-$golden_size-$golden_mode.txt"
-        assert_success $? "golden Stats frame $golden_name at $golden_size ($golden_mode)"
-    done
+    golden "statistics-$golden_name-$golden_size" --keys "${golden_rest#*:}" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6-remote.tsv" \
+        --size "$golden_size" --view stats
 done
 # Golden Hosts frames: This machine beside the observed hosts at every layout
 # (side by side from 90 columns, stacked from 70, the list alone below), a
@@ -351,14 +344,8 @@ done
 for golden_case in remote:140x40: remote:100x30: remote:80x24: remote:60x20: remote-offline:140x40:jjj \
     remote-offline:80x24:jjj add-host:140x40:A add-host:80x24:A; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
-    for golden_mode in plain ascii; do
-        golden_flag=
-        [ "$golden_mode" = ascii ] && golden_flag=--ascii
-        "$tui" $golden_flag --keys "${golden_rest#*:}" --headless-fixture "$fixture" --remote-fixture "$repo_root/tests/fixtures/tui/remote-v3.tsv" \
-            --size "$golden_size" --view hosts > "$test_root/golden.out"
-        cmp -s "$test_root/golden.out" "$repo_root/tests/fixtures/tui/screens/hosts-$golden_name-$golden_size-$golden_mode.txt"
-        assert_success $? "golden Hosts frame $golden_name at $golden_size ($golden_mode)"
-    done
+    golden "hosts-$golden_name-$golden_size" --keys "${golden_rest#*:}" --remote-fixture "$repo_root/tests/fixtures/tui/remote-v3.tsv" \
+        --size "$golden_size" --view hosts
 done
 # The list's AGE counts from now, so the recorded times move to 28.5 days
 # before this run: the golden frame shows 28d whatever the date (it once

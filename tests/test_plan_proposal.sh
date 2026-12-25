@@ -258,6 +258,5 @@ grep -q '"type":"step.check_unbound"' "$runs/$moved_run/events.jsonl"
 assert_success $? 'the run records that the check was not bound to its commit'
 if [ ! -e "$runs/$moved_run/steps/check/attempt-1/outputs/report.json" ]; then check=0; else check=1; fi
 assert_success "$check" 'no report stands for the unbound check'
-for e2e_head in greet-work moved-work; do PATH="$e2e/bin:$PATH" "$HYDRA_BIN" kill "$e2e_head" --force >/dev/null 2>&1; done
 cd "$root" || exit 1
 test_summary

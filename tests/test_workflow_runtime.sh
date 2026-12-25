@@ -20,18 +20,9 @@ cleanup() {
     for _twr_session in workflow-a workflow-b; do
         tmux kill-session -t "$_twr_session" 2>/dev/null || true
     done
-    if [ "${HYDRA_TEST_KEEP:-0}" = 1 ]; then
-        echo "Preserved workflow runtime fixture: $test_root" >&2
-    else
-        rm -rf "$test_root"
-    fi
+    rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
-
-run_dir_for() {
-    _trf_run="$1"
-    find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$_trf_run" -print | sed -n '1p'
-}
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
@@ -116,7 +107,7 @@ EOF
 "$HYDRA_BIN" workflow run "$test_root/parallel.yml" > "$test_root/parallel.out"
 assert_success $? "static DAG executes successfully"
 parallel_run="$(sed -n '1p' "$test_root/parallel.out")"
-parallel_dir="$(run_dir_for "$parallel_run")"
+parallel_dir="$(test_run_dir "$parallel_run")"
 assert_equal succeeded "$(sed -n '1p' "$parallel_dir/state")" "run records a terminal success"
 # A reaped command's pid can be reused at once, so no step keeps naming it
 # for a later cancel to signal.
@@ -194,7 +185,7 @@ EOF
 "$HYDRA_BIN" workflow run "$test_root/retry.yml" > "$test_root/retry.out"
 assert_success $? "idempotent failure retries within its declared bound"
 retry_run="$(sed -n '1p' "$test_root/retry.out")"
-retry_dir="$(run_dir_for "$retry_run")"
+retry_dir="$(test_run_dir "$retry_run")"
 assert_equal 2 "$(sed -n '1p' "$retry_dir/steps/retry/attempts")" "retry count is authoritative"
 assert_equal 2 "$(sed -n '1p' "$test_root/retry-count")" "retry side effect ran exactly twice"
 # shellcheck source=/dev/null
@@ -214,7 +205,7 @@ assert_success $? "optional run start timestamp failure does not block execution
 if [ -f "$test_root/start.fault" ]; then statistics_marker_status=0; else statistics_marker_status=1; fi
 assert_success "$statistics_marker_status" "run start timestamp write failure was exercised"
 start_fault_run="$(sed -n '1p' "$test_root/start-fault.out")"
-start_fault_dir="$(run_dir_for "$start_fault_run")"
+start_fault_dir="$(test_run_dir "$start_fault_run")"
 assert_equal succeeded "$(cat "$start_fault_dir/state")" "run without start timing still succeeds"
 statistics_evidence "$HYDRA_BIN" "$start_fault_dir" 0 unverified
 assert_success $? "missing start timestamp remains unknown in native duration coverage"
@@ -225,7 +216,7 @@ sed 's/retry: 1/retry: 1\n    retry_on: [failure]\n    retry_backoff: 4/; s/retr
 backoff_runner=$!
 wait_for "$test_root/backoff-count" test -f "$test_root/backoff-count" || exit 1
 backoff_run="$(sed -n '1p' "$test_root/backoff.out")"
-backoff_dir="$(run_dir_for "$backoff_run")"
+backoff_dir="$(test_run_dir "$backoff_run")"
 wait_for "$backoff_dir/steps/retry/attempt-1/retry-at" test -f "$backoff_dir/steps/retry/attempt-1/retry-at" || exit 1
 backoff_at="$(cat "$backoff_dir/steps/retry/attempt-1/retry-at")"
 assert_equal failure "$(cat "$backoff_dir/steps/retry/attempt-1/failure-class")" "failed attempt records its failure class"
@@ -254,7 +245,7 @@ sed 's/retry: 1/retry: 1\n    retry_on: [timeout]/; s@argv: .*@argv: [sleep, 3]\
 "$HYDRA_BIN" workflow run "$test_root/timeout.yml" > "$test_root/timeout.out" 2>&1
 assert_failure $? "timeout retry budget eventually exhausts"
 timeout_run="$(sed -n '1p' "$test_root/timeout.out")"
-timeout_dir="$(run_dir_for "$timeout_run")"
+timeout_dir="$(test_run_dir "$timeout_run")"
 assert_equal timeout "$(cat "$timeout_dir/steps/retry/attempt-1/failure-class")" "supervised timeout is classified from command status"
 assert_equal 2 "$(cat "$timeout_dir/steps/retry/attempts")" "timeout class permits its bounded retry"
 
@@ -292,7 +283,7 @@ EOF
 cancel_runner=$!
 wait_for "$test_root/cancel-started" test -f "$test_root/cancel-started" || exit 1
 cancel_run="$(sed -n '1p' "$test_root/cancel.out")"
-cancel_dir="$(run_dir_for "$cancel_run")"
+cancel_dir="$(test_run_dir "$cancel_run")"
 # Hold event publication so the worker stays alive after writing its terminal
 # step state. This exposes a residual snapshot taken before that transition.
 mkdir "$cancel_dir/.events.lock" || exit 1
@@ -421,7 +412,7 @@ EOF
 resume_runner=$!
 wait_for "$test_root/resume-started" test -f "$test_root/resume-started" || exit 1
 resume_run="$(sed -n '1p' "$test_root/resume.out")"
-resume_dir="$(run_dir_for "$resume_run")"
+resume_dir="$(test_run_dir "$resume_run")"
 kill -KILL "$resume_runner" 2>/dev/null || true
 resume_worker="$(sed -n '1p' "$resume_dir/steps/resumable/worker-pid")"
 resume_command="$(sed -n '1p' "$resume_dir/steps/resumable/command-pid")"

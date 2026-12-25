@@ -18,18 +18,6 @@ export HYDRA_NO_SWITCH=1
 trap 'rm -rf "$base"' EXIT
 test_exit_on_signals
 
-json_field() {
-    printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
-}
-
-assert_envelope() {
-    case "$1" in
-        *'"schema_version":1'*'"ok":'"$3"*'"command":"'"$2"'"'*)
-            assert_success 0 "$4" ;;
-        *) assert_success 1 "$4"; echo "  Output: $1" ;;
-    esac
-}
-
 mkdir -p "$repo"
 cd "$repo" || exit 1
 test_git_repo .
@@ -192,6 +180,5 @@ assert_success $? "a pool with no open work reports drained"
 assert_success $? "text status lists tasks with attempts and expansion"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies with pool records present"
-"$HYDRA_BIN" kill pool-head --force >/dev/null 2>&1 || true
 
 test_summary

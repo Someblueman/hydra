@@ -7,19 +7,16 @@ set -u
 REPO="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO/bin/hydra"
 FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=<name>}"
-case "$FLEET_BIN" in /*) ;; *) FLEET_BIN="$REPO/$FLEET_BIN" ;; esac
 export HYDRA_TEST_ROOT="$REPO"
 root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 export CODEX_HOME="$root/codex-home"
-fail_count=0
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
 . "$REPO/tests/headless_path.sh"
 cleanup() {
     rm -f "$root/hold"
-    if [ "$fail_count" -ne 0 ]; then printf 'Failure evidence: %s\n' "$root"; return; fi
     rm -rf "$root"
 }
 test_code=0
