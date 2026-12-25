@@ -5,18 +5,6 @@
 # Provides session kill capabilities for single and bulk operations.
 # Dependencies: paths.sh, git.sh, tmux.sh, state.sh
 
-# Load message cleanup if available
-if ! command -v cleanup_messages_for_branch >/dev/null 2>&1; then
-    _kill_lib_dir="${HYDRA_LIB_DIR:-}"
-    if [ -z "$_kill_lib_dir" ]; then
-        _kill_lib_dir="$(cd "$(dirname "$0")/../lib" 2>/dev/null && pwd)" || true
-    fi
-    if [ -n "$_kill_lib_dir" ] && [ -f "$_kill_lib_dir/messages.sh" ]; then
-        # shellcheck disable=SC1090,SC1091
-        . "$_kill_lib_dir/messages.sh"
-    fi
-fi
-
 # Get the worktree path recorded for a durable head.
 get_head_worktree_path() {
     _branch="$1"
@@ -173,15 +161,7 @@ kill_single_head() {
         return 1
     fi
 
-    if ! _kill_preflight "$branch"; then
-        return 1
-    fi
-
-    if ! _kill_teardown "$branch" "$session"; then
-        return 1
-    fi
-
-    return 0
+    _kill_preflight "$branch" && _kill_teardown "$branch" "$session"
 }
 
 # Kill all active hydra sessions
@@ -196,16 +176,9 @@ kill_all_sessions() {
         return 0
     fi
 
-    # Get all mappings
     mappings="$(state_list_heads)"
     count="$(echo "$mappings" | wc -l | tr -d ' ')"
 
-    if [ "$count" -eq 0 ]; then
-        echo "No active Hydra heads to kill"
-        return 0
-    fi
-
-    # Display what will be killed
     echo "The following hydra heads will be killed:"
     while IFS=' ' read -r branch session _ai _group _ts; do
         if [ -n "$branch" ] && [ -n "$session" ]; then
@@ -240,7 +213,6 @@ EOF
         echo "Killing all $count hydra heads (--force specified)..."
     fi
 
-    # Kill each session
     succeeded=0
     failed=0
 
@@ -254,12 +226,7 @@ EOF
         echo ""
         echo "Killing hydra head '$branch' (session: $session)..."
 
-        if ! _kill_preflight "$branch"; then
-            failed=$((failed + 1))
-            continue
-        fi
-
-        if _kill_teardown "$branch" "$session"; then
+        if kill_single_head "$branch" "$session"; then
             succeeded=$((succeeded + 1))
             echo "  Successfully killed hydra head '$branch'"
         else
@@ -269,7 +236,6 @@ EOF
 $mappings
 EOF
 
-    # Summary
     echo ""
     echo "Kill all complete:"
     echo "  Succeeded: $succeeded"

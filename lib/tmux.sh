@@ -1,6 +1,5 @@
 #!/bin/sh
 # tmux helper functions for Hydra
-# POSIX-compliant shell script
 
 # Validate AI command against allowlist
 # Usage: validate_ai_command <command>
@@ -162,29 +161,6 @@ tmux_clear_snapshot() {
 # Only call with trusted, validated input - never with user input.
 # Commands are executed with the user's shell privileges.
 #
-# Send keys to an explicit tmux target (session:window.pane).
-# Usage: send_keys_to_target <session_name> <pane_target> <keys>
-# Returns: 0 on success, 1 on failure
-send_keys_to_target() {
-    session="$1"
-    pane_target="$2"
-    keys="$3"
-
-    if [ -z "$session" ] || [ -z "$pane_target" ] || [ -z "$keys" ]; then
-        echo "Error: Session name, pane target, and keys are required" >&2
-        return 1
-    fi
-
-    if ! tmux_session_exists "$session"; then
-        echo "Error: Session does not exist: $session" >&2
-        return 1
-    fi
-
-    tmux send-keys -t "$(tmux_exact_target "$pane_target")" "$keys" Enter || return 1
-
-    return 0
-}
-
 # Send keys to the primary pane (session:0.0), never "whatever is active".
 # Usage: send_keys_to_session <session_name> <keys>
 # Returns: 0 on success, 1 on failure
@@ -197,7 +173,12 @@ send_keys_to_session() {
         return 1
     fi
 
-    send_keys_to_target "$session" "${session}:0.0" "$keys"
+    if ! tmux_session_exists "$session"; then
+        echo "Error: Session does not exist: $session" >&2
+        return 1
+    fi
+
+    tmux send-keys -t "$(tmux_exact_target "${session}:0.0")" "$keys" Enter || return 1
 }
 
 # Resolve a shell pane for broadcast. Prefer a non-agent pane.
@@ -315,7 +296,6 @@ create_session() {
         done
     fi
     _cs_target="$(tmux_exact_target "$session")"
-    # Create detached session with specified working directory
     if [ "$_cs_env_flags" -eq 1 ]; then
         if [ -n "$_cs_command" ]; then
             tmux new-session -d -s "$session" -c "$start_dir" "$@" "$_cs_command" || return 1
@@ -516,21 +496,25 @@ create_head_session() {
     create_session "$_chsn_session" "$_chsn_worktree" "$(session_launcher_command "$_chsn_launcher")" "$@"
 }
 
+# Usage: _tmux_require_session <session_name>
+_tmux_require_session() {
+    if [ -z "$1" ]; then
+        echo "Error: Session name is required" >&2
+        return 1
+    fi
+    if ! tmux_session_exists "$1"; then
+        echo "Error: Session does not exist: $1" >&2
+        return 1
+    fi
+}
+
 # Kill a tmux session
 # Usage: kill_session <session_name>
 # Returns: 0 on success, 1 on failure
 kill_session() {
     session="$1"
     
-    if [ -z "$session" ]; then
-        echo "Error: Session name is required" >&2
-        return 1
-    fi
-    
-    if ! tmux_session_exists "$session"; then
-        echo "Error: Session does not exist: $session" >&2
-        return 1
-    fi
+    _tmux_require_session "$session" || return 1
     
     tmux kill-session -t "$(tmux_exact_target "$session")" || return 1
     tmux_clear_snapshot
@@ -543,22 +527,11 @@ kill_session() {
 switch_to_session() {
     session="$1"
     
-    if [ -z "$session" ]; then
-        echo "Error: Session name is required" >&2
-        return 1
-    fi
+    _tmux_require_session "$session" || return 1
     
-    if ! tmux_session_exists "$session"; then
-        echo "Error: Session does not exist: $session" >&2
-        return 1
-    fi
-    
-    # Check if we're inside tmux
     if [ -n "${TMUX:-}" ]; then
-        # Inside tmux, use switch-client
         tmux switch-client -t "$(tmux_exact_target "$session")" || return 1
     else
-        # Outside tmux, attach to session
         tmux attach-session -t "$(tmux_exact_target "$session")" || return 1
     fi
     

@@ -1,8 +1,5 @@
 #!/bin/sh
 # Path utility functions for Hydra
-# POSIX-compliant shell script
-#
-# Provides consolidated path operations to eliminate code duplication.
 
 # Get the repository root directory
 # Usage: get_repo_root
@@ -14,17 +11,6 @@ get_repo_root() {
         return 1
     fi
     git rev-parse --show-toplevel
-}
-
-# Get parent directory used for hydra worktrees (sibling to repo root)
-# Usage: get_hydra_worktree_parent [repo_root]
-# Returns: Parent directory path on stdout
-get_hydra_worktree_parent() {
-    repo_root="${1:-}"
-    if [ -z "$repo_root" ]; then
-        repo_root="$(get_repo_root)" || return 1
-    fi
-    dirname "$repo_root"
 }
 
 # Normalize a path to absolute form

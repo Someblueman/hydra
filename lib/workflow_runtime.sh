@@ -317,9 +317,7 @@ workflow_start_step() {
     IFS="$_wss_oldifs"
     case "$_wss_oldflags" in *f*) ;; *) set +f ;; esac
     shift
-    _wss_id="$1"
     _wss_kind="$2"
-    _wss_needs="$3"
     _wss_retry="$4"
     _wss_idem="$5"
     shift 5

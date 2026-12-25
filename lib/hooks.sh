@@ -66,7 +66,6 @@ run_setup_commands() {
         _cfgpath="$HYDRA_HOME/config.yaml"
     fi
 
-    # No config found
     if [ -z "$_cfgpath" ]; then
         return 0
     fi
@@ -94,16 +93,13 @@ run_setup_commands() {
     _tmpfile="$(mktemp)"
     parse_setup_commands "$_cfgpath" > "$_tmpfile"
 
-    # Check if any commands to run
     if [ ! -s "$_tmpfile" ]; then
         rm -f "$_tmpfile"
         return 0
     fi
 
-    # Count commands for progress
     _total="$(wc -l < "$_tmpfile" | tr -d ' ')"
     _current=0
-    _failed=0
 
     echo "[setup] Running $_total setup command(s)..." >&2
 
@@ -125,7 +121,6 @@ run_setup_commands() {
         rm -f "$_statusfile"
 
         if [ "$_exit_code" -ne 0 ]; then
-            _failed=1
             echo "[setup] Command failed (exit code $_exit_code): $_cmd" >&2
 
             if [ -z "${HYDRA_SETUP_CONTINUE:-}" ]; then
@@ -138,10 +133,6 @@ run_setup_commands() {
     done < "$_tmpfile"
 
     rm -f "$_tmpfile"
-
-    if [ "$_failed" -eq 1 ] && [ -z "${HYDRA_SETUP_CONTINUE:-}" ]; then
-        return 1
-    fi
 
     echo "[setup] Complete ($_total command(s) executed)" >&2
     return 0

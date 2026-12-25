@@ -21,28 +21,6 @@ fail_count=0
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Test apply_layout parameter validation
-test_apply_layout_validation() {
-    echo "Testing apply_layout parameter validation..."
-    
-    # Test empty layout name
-    apply_layout "" 2>/dev/null
-    assert_failure $? "apply_layout should fail with empty layout name"
-    
-    # Test without tmux session (outside tmux)
-    apply_layout "default" 2>/dev/null
-    assert_failure $? "apply_layout should fail when not in tmux session"
-}
-
-# Test get_current_layout function
-test_get_current_layout() {
-    echo "Testing get_current_layout..."
-    
-    # Test outside tmux
-    get_current_layout >/dev/null 2>&1
-    assert_failure $? "get_current_layout should fail when not in tmux session"
-}
-
 # Test cycle_layout function
 test_cycle_layout() {
     echo "Testing cycle_layout..."
@@ -56,8 +34,6 @@ test_cycle_layout() {
 echo "Running layout.sh unit tests..."
 echo "=================================="
 
-test_apply_layout_validation
-test_get_current_layout
 test_cycle_layout
 
 echo "=================================="

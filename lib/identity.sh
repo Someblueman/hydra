@@ -2,11 +2,7 @@
 # Durable project/head/instance identity helpers for state v2.
 
 hydra_hash() {
-    if command -v git >/dev/null 2>&1; then
-        git hash-object --stdin
-    else
-        cksum | awk '{printf "%08x\n", $1}'
-    fi
+    git hash-object --stdin
 }
 
 hydra_new_id() {
@@ -91,7 +87,6 @@ hydra_ensure_project_id() {
         rm -f "$_hepi_tmp"
         return 1
     fi
-    chmod 600 "$_hepi_tmp" 2>/dev/null || true
     if ! mv "$_hepi_tmp" "$_hepi_dir/project-id"; then
         rm -f "$_hepi_tmp"
         return 1

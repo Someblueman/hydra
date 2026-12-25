@@ -1,6 +1,5 @@
 #!/bin/sh
 # Dashboard management functions for Hydra
-# POSIX-compliant shell script
 
 # Dashboard session name and restoration tracking
 DASHBOARD_SESSION="hydra-dashboard"
@@ -15,14 +14,12 @@ create_dashboard_session() {
         return 1
     fi
     
-    # Check if dashboard already exists
     if tmux_session_exists "$DASHBOARD_SESSION"; then
         echo "Error: Dashboard session already exists" >&2
         echo "Use 'hydra dashboard-exit' to restore its panes and close it" >&2
         return 1
     fi
     
-    # Create dashboard session in background
     tmux new-session -d -s "$DASHBOARD_SESSION" -c "$(pwd)" || return 1
     
     # Optionally skip key bindings (demo/CI environments)
@@ -58,7 +55,6 @@ collect_session_panes() {
         return 1
     fi
     
-    # Clear restoration map
     (umask 077; : > "$DASHBOARD_RESTORE_MAP")
     
     # Determine how many panes to collect per session
@@ -75,11 +71,9 @@ collect_session_panes() {
             ;;
     esac
 
-    # Counter for collected panes (informational)
     collected=0
     
     while IFS=' ' read -r branch session _ai _group _ts; do
-        # Skip if session doesn't exist
         if ! tmux_session_exists "$session"; then
             continue
         fi
@@ -121,35 +115,21 @@ collect_session_panes() {
                 pane_id="${line%% *}"
                 window_id="${line#* }"
                 [ -z "$pane_id" ] && continue
-                # Move pane to dashboard first
-                if tmux join-pane -s "$pane_id" -t "$(tmux_exact_target "$DASHBOARD_SESSION")" 2>/dev/null; then
-                    # Record original location for restoration only on success
-                    echo "$pane_id $session $window_id $branch" >> "$DASHBOARD_RESTORE_MAP"
-                    # Set pane title to show branch name
-                    tmux select-pane -t "$pane_id" -T "$branch" 2>/dev/null || true
-                    pane_count_for_session=$((pane_count_for_session + 1))
-                    collected=$((collected + 1))
-                else
-                    # Retry join with configurable attempts
-                    _join_retries="${HYDRA_DASHBOARD_JOIN_RETRIES:-3}"
-                    _join_attempt=0
-                    _joined=0
-                    while [ "$_join_attempt" -lt "$_join_retries" ]; do
-                        sleep 0.1
-                        if tmux join-pane -s "$pane_id" -t "$(tmux_exact_target "$DASHBOARD_SESSION")" 2>/dev/null; then
-                            echo "$pane_id $session $window_id $branch" >> "$DASHBOARD_RESTORE_MAP"
-                            tmux select-pane -t "$pane_id" -T "$branch" 2>/dev/null || true
-                            pane_count_for_session=$((pane_count_for_session + 1))
-                            collected=$((collected + 1))
-                            _joined=1
-                            break
-                        fi
-                        _join_attempt=$((_join_attempt + 1))
-                    done
-                    if [ "$_joined" -eq 0 ]; then
+                _join_attempt=0
+                until tmux join-pane -s "$pane_id" -t "$(tmux_exact_target "$DASHBOARD_SESSION")" 2>/dev/null; do
+                    if [ "$_join_attempt" -ge "${HYDRA_DASHBOARD_JOIN_RETRIES:-3}" ]; then
                         echo "Warning: Failed to collect pane from session '$session'" >&2
+                        continue 2
                     fi
-                fi
+                    _join_attempt=$((_join_attempt + 1))
+                    sleep 0.1
+                done
+                # Record original location for restoration only on success
+                echo "$pane_id $session $window_id $branch" >> "$DASHBOARD_RESTORE_MAP"
+                # Set pane title to show branch name
+                tmux select-pane -t "$pane_id" -T "$branch" 2>/dev/null || true
+                pane_count_for_session=$((pane_count_for_session + 1))
+                collected=$((collected + 1))
             done
         done
         IFS="$OLDIFS"
@@ -192,29 +172,12 @@ arrange_dashboard_layout() {
             tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" main-horizontal
             tmux resize-pane -t "$(tmux_exact_target "$DASHBOARD_SESSION").0" -y 20 2>/dev/null || true
             ;;
-        4)
-            # Four panes (25%/25%/25%/25%) in a 2x2 grid
-            tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" tiled
-            ;;
-        5|6)
-            # 5-6 panes: use 2x3 grid (tiled with manual adjustments)
-            tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" tiled
-            ;;
-        7|8)
-            # 7-8 panes: use 2x4 grid
-            tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" tiled
-            ;;
-        9)
-            # 9 panes: perfect 3x3 grid
-            tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" tiled
-            ;;
         *)
             # Many panes, use tiled and let tmux handle it
             tmux select-layout -t "$(tmux_exact_target "$DASHBOARD_SESSION")" tiled
             ;;
     esac
 
-    # Set window title
     tmux rename-window -t "$(tmux_exact_target "$DASHBOARD_SESSION")" "Hydra Dashboard ($pane_count heads)"
     
     return 0
@@ -280,7 +243,6 @@ cleanup_dashboard() {
         return 1
     fi
 
-    # Kill dashboard session
     if tmux_session_exists "$DASHBOARD_SESSION"; then
         tmux kill-session -t "$(tmux_exact_target "$DASHBOARD_SESSION")" 2>/dev/null || true
     fi
@@ -325,24 +287,20 @@ cmd_dashboard() {
                 ;;
         esac
     done
-    # Apply panes-per-session if provided
     if [ -n "$panes_per" ]; then
         HYDRA_DASHBOARD_PANES_PER_SESSION="$panes_per"
         export HYDRA_DASHBOARD_PANES_PER_SESSION
     fi
-    # Check tmux availability
     if ! check_tmux_version; then
         exit 1
     fi
     
-    # Check if we have any active sessions
     if ! state_has_heads; then
         echo "No active Hydra sessions found"
         echo "Use 'hydra spawn <branch>' to create sessions first"
         exit 1
     fi
     
-    # Count active sessions
     active_count=0
     while IFS=' ' read -r branch session _ai _group _ts; do
         if tmux_session_exists "$session"; then
@@ -363,24 +321,19 @@ EOF
     
     echo "Creating dashboard for $active_count active sessions..."
     
-    # Create dashboard session
     if ! create_dashboard_session; then
         exit 1
     fi
     
-    # Collect panes from active sessions
     if ! collect_session_panes; then
-        cleanup_dashboard
         exit 1
     fi
     
-    # Arrange layout
     if ! arrange_dashboard_layout; then
         cleanup_dashboard
         exit 1
     fi
     
-    # Display instructions
     echo ""
     echo "Dashboard created successfully!"
     echo "Controls:"

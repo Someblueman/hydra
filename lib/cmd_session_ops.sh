@@ -1,6 +1,5 @@
 #!/bin/sh
 # Hydra command handlers
-# POSIX-compliant shell script
 
 cmd_tail() {
     # Watch output from a session's pane
@@ -42,7 +41,6 @@ cmd_tail() {
         return 1
     fi
 
-    # Get session for branch
     session="$(get_session_for_branch "$branch" 2>/dev/null || true)"
     if [ -z "$session" ]; then
         echo "Error: No session found for branch '$branch'" >&2
@@ -62,7 +60,6 @@ cmd_tail() {
     fi
 
     if [ "$follow" = true ]; then
-        # Follow mode - continuously capture and display
         echo "Tailing session '$session' (Ctrl-C to exit)..."
         echo "---"
         trap 'echo ""; echo "---"; echo "Stopped tailing."; exit 0' INT
@@ -79,7 +76,6 @@ cmd_tail() {
             sleep 1
         done
     else
-        # One-shot capture
         echo "=== $branch ($session) - last $lines lines ==="
         tmux capture-pane -t "$(tmux_exact_target "$session")" -p -S -"$lines" 2>/dev/null || true
     fi
@@ -114,7 +110,6 @@ cmd_broadcast() {
                 return 1
                 ;;
             *)
-                # Remaining args are the command
                 command_text="$*"
                 break
                 ;;
@@ -127,7 +122,6 @@ cmd_broadcast() {
         return 1
     fi
 
-    # Get sessions to broadcast to
     if [ -n "$broadcast_group" ]; then
         mappings="$(state_list_heads_for_group "$broadcast_group")"
         if [ -z "$mappings" ]; then
@@ -146,13 +140,7 @@ cmd_broadcast() {
 
     # Cache all tmux sessions once to avoid repeated subprocess calls (perf).
     # Headless rows have no terminal resource and must not probe tmux.
-    _cached_tmux_sessions=""
-    if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then
-        _cached_tmux_sessions="$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)"
-    fi
-    _session_exists_cached() {
-        echo "$_cached_tmux_sessions" | grep -qx "$1" 2>/dev/null
-    }
+    if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then tmux_load_snapshot; else tmux_clear_snapshot; fi
 
     count=0
     failed=0
@@ -161,7 +149,7 @@ cmd_broadcast() {
             echo "  Skipping $branch: headless heads have no terminal pane" >&2
             continue
         fi
-        if _session_exists_cached "$session"; then
+        if tmux_snapshot_has_session "$session"; then
             _target=""
             if [ -n "$explicit_pane" ]; then
                 case "$explicit_pane" in
@@ -238,7 +226,6 @@ cmd_wait_idle() {
         esac
     done
 
-    # Get sessions to monitor
     if [ -n "$wait_group" ]; then
         mappings="$(state_list_heads_for_group "$wait_group")"
         if [ -z "$mappings" ]; then
@@ -265,22 +252,15 @@ cmd_wait_idle() {
 
     # Cache tmux sessions for initialization (perf), when any selected head
     # actually owns an interactive terminal.
-    _cached_tmux_sessions=""
-    if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then
-        _cached_tmux_sessions="$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)"
-    fi
-    _session_exists_cached() {
-        echo "$_cached_tmux_sessions" | grep -qx "$1" 2>/dev/null
-    }
+    if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then tmux_load_snapshot; else tmux_clear_snapshot; fi
 
-    # Initialize tracking
     echo "$mappings" | while IFS=' ' read -r branch session _ai _group; do
         if [ "$(get_terminal_mode_for_branch "$branch" 2>/dev/null || echo interactive)" = headless ] || [ "$session" = - ]; then
             # A headless head is already terminal-idle; its lifecycle
             # observation remains authoritative for command/agent progress.
             continue
         fi
-        if _session_exists_cached "$session"; then
+        if tmux_snapshot_has_session "$session"; then
             echo "$start_time" > "$tmpdir/$session.time"
             tmux capture-pane -t "$(tmux_exact_target "$session")" -p 2>/dev/null | cksum > "$tmpdir/$session.hash"
         fi
@@ -296,10 +276,7 @@ cmd_wait_idle() {
         fi
 
         # Refresh session cache once per poll iteration (perf: avoid N subprocess calls)
-        _cached_tmux_sessions=""
-        if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then
-            _cached_tmux_sessions="$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)"
-        fi
+        if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then tmux_load_snapshot; else tmux_clear_snapshot; fi
 
         # Use file to track idle state across subshell
         echo "idle" > "$tmpdir/status"
@@ -308,21 +285,18 @@ cmd_wait_idle() {
             if [ "$(get_terminal_mode_for_branch "$_branch" 2>/dev/null || echo interactive)" = headless ] || [ "$session" = - ]; then
                 continue
             fi
-            if ! _session_exists_cached "$session"; then
+            if ! tmux_snapshot_has_session "$session"; then
                 continue
             fi
 
-            # Get current output hash
             current_hash="$(tmux capture-pane -t "$(tmux_exact_target "$session")" -p 2>/dev/null | cksum)"
             last_hash="$(cat "$tmpdir/$session.hash" 2>/dev/null || echo "")"
 
             if [ "$current_hash" != "$last_hash" ]; then
-                # Output changed, reset idle timer
                 echo "$current_time" > "$tmpdir/$session.time"
                 echo "$current_hash" > "$tmpdir/$session.hash"
                 echo "busy" > "$tmpdir/status"
             else
-                # Check if idle long enough
                 last_change="$(cat "$tmpdir/$session.time" 2>/dev/null || echo "$current_time")"
                 idle_time=$((current_time - last_change))
                 if [ "$idle_time" -lt "$idle_seconds" ]; then

@@ -84,10 +84,6 @@ pool_unlock() {
     release_lock "$(pool_lock_name "$1")"
 }
 
-pool_now() {
-    date +%s
-}
-
 pool_event() {
     _pe_dir="$1" _pe_task="$2" _pe_type="$3" _pe_detail="${4:-}"
     _pe_file="$_pe_dir/events.jsonl"
@@ -104,7 +100,7 @@ pool_new_token() {
     if [ -r /dev/urandom ]; then
         _pnt="$(head -c 12 /dev/urandom 2>/dev/null | od -An -tx1 | tr -d ' \n')"
     fi
-    [ -n "$_pnt" ] || _pnt="$(printf '%s\n' "$1|$(pool_now)|$$" | hydra_hash | cut -c1-24)"
+    [ -n "$_pnt" ] || _pnt="$(printf '%s\n' "$1|$(date +%s)|$$" | hydra_hash | cut -c1-24)"
     printf '%s\n' "$_pnt"
 }
 
@@ -124,7 +120,7 @@ pool_create() {
     }
     _pc_tmp="$(mktemp -d "$POOL_ROOT/.pool.XXXXXX")" || return 1
     chmod 700 "$_pc_tmp" 2>/dev/null || true
-    _pc_created="$(pool_now)"
+    _pc_created="$(date +%s)"
     hydra_private_mkdir "$_pc_tmp/tasks" "$_pc_tmp/expansions" || { rm -rf "$_pc_tmp"; return 1; }
     hydra_private_touch "$_pc_tmp/order" "$_pc_tmp/events.jsonl" "$_pc_tmp/manifest.json" || { rm -rf "$_pc_tmp"; return 1; }
     printf '{"schema_version":1,"pool":"%s","project_id":"%s","created_at":%s,"bounds":{"max_tasks":%s,"max_outstanding":%s,"max_expansions":%s,"max_artifact_bytes":%s,"max_repair_rounds":%s,"lease_seconds":%s,"retry":%s}}\n' \
@@ -215,7 +211,7 @@ pool_add() {
         ! pool_write "$_pa_tmp/attempts" 0 ||
         ! pool_write "$_pa_tmp/expansion" "$_pa_open" ||
         ! pool_write "$_pa_tmp/bytes" "$_pa_bytes" ||
-        ! pool_write "$_pa_tmp/created-at" "$(pool_now)" ||
+        ! pool_write "$_pa_tmp/created-at" "$(date +%s)" ||
         ! mv "$_pa_tmp" "$_pa_dir/tasks/$_pa_id"; then
         rm -rf "$_pa_tmp"
         return 1
@@ -247,7 +243,7 @@ pool_seal() {
     done < "$_ps_edir/tasks"
     hydra_private_touch "$_ps_edir/manifest.json" || return 1
     printf '{"schema_version":1,"pool":"%s","expansion":%s,"sealed_at":%s,"task_count":%s,"artifact_bytes":%s,"tasks":[%s]}\n' \
-        "$(json_escape "$(pool_read "$_ps_dir/pool-id")")" "$_ps_open" "$(pool_now)" "$_ps_count" "$_ps_bytes" "$_ps_list" > "$_ps_edir/manifest.json"
+        "$(json_escape "$(pool_read "$_ps_dir/pool-id")")" "$_ps_open" "$(date +%s)" "$_ps_count" "$_ps_bytes" "$_ps_list" > "$_ps_edir/manifest.json"
     pool_write "$_ps_edir/manifest-digest" "$(hydra_hash < "$_ps_edir/manifest.json")" || return 1
     pool_write "$_ps_edir/state" sealed || return 1
     pool_write "$_ps_dir/expansion-open" "" || return 1
@@ -268,7 +264,7 @@ pool_claim_stale() {
     [ -d "$_pcs_claim" ] || return 1
     _pcs_expires="$(pool_read "$_pcs_claim/expires-at")"
     case "$_pcs_expires" in ''|*[!0-9]*) return 0 ;; esac
-    [ "$(pool_now)" -gt "$_pcs_expires" ] && return 0
+    [ "$(date +%s)" -gt "$_pcs_expires" ] && return 0
     lock_dir_is_stale "$_pcs_claim"
 }
 
@@ -321,7 +317,7 @@ pool_task_resolve_stale() {
             failed|cancelled) _prs_outcome=failed _prs_source=workflow-record ;;
         esac
     fi
-    pool_write "$_prs_attempt/stale-at" "$(pool_now)" || return 1
+    pool_write "$_prs_attempt/stale-at" "$(date +%s)" || return 1
     pool_write "$_prs_attempt/outcome" "$_prs_outcome" || return 1
     pool_write "$_prs_attempt/source" "$_prs_source" || return 1
     rm -rf "$_prs_td/claim"
@@ -395,7 +391,7 @@ pool_claim() {
     _pcl_td="$_pcl_dir/tasks/$_pcl_task"
     _pcl_attempt=$(($(pool_read "$_pcl_td/attempts") + 1))
     _pcl_token="$(pool_new_token "$_pcl_task")"
-    _pcl_now="$(pool_now)"
+    _pcl_now="$(date +%s)"
     [ "$_pcl_pid" != - ] || _pcl_pid=""
     _pcl_host="$(hostname 2>/dev/null || uname -n 2>/dev/null || echo unknown)"
     rm -rf "$_pcl_td/claim.tmp"
@@ -438,7 +434,7 @@ pool_claim_check() {
 # Usage: pool_renew <pool-dir> <task> <token> <lease-seconds>
 pool_renew() {
     pool_claim_check "$1" "$2" "$3" || return 1
-    pool_write "$1/tasks/$2/claim/expires-at" "$(($(pool_now) + $4))"
+    pool_write "$1/tasks/$2/claim/expires-at" "$(($(date +%s) + $4))"
 }
 
 # Usage: pool_complete <pool-dir> <task> <token> <succeeded|failed> <run-id|->
@@ -449,7 +445,7 @@ pool_complete() {
     _pco_attempt="$_pco_td/attempt-$(pool_read "$_pco_td/attempts")"
     pool_write "$_pco_attempt/outcome" "$_pco_outcome" || return 1
     pool_write "$_pco_attempt/source" worker || return 1
-    pool_write "$_pco_attempt/completed-at" "$(pool_now)" || return 1
+    pool_write "$_pco_attempt/completed-at" "$(date +%s)" || return 1
     [ "$_pco_run" = - ] || pool_write "$_pco_attempt/run-id" "$_pco_run" || return 1
     rm -rf "$_pco_td/claim"
     if [ "$_pco_outcome" = succeeded ]; then

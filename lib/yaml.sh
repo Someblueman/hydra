@@ -42,16 +42,14 @@ yaml_config_records() {
       BEGIN{ ctx=""; subctx=""; penv_mode=0; wenv_mode=0 }
       /^[[:space:]]*#/ { next }
       /^[[:space:]]*$/ { next }
-      { i=indent($0); line=$0 }
+      { i=indent($0) }
       /^windows:/ { flush_pane(); ctx="windows"; next }
       /^startup:/ { flush_pane(); ctx="startup"; wenv_mode=0; penv_mode=0; next }
 
       # Windows entries
       ctx=="windows" && i>=2 && $0 ~ /- name:/ {
         flush_pane();
-        # Emit previous pending window by resetting state
         w_name=$0; sub(/.*- name:[[:space:]]*/,"",w_name); w_name=trim(w_name);
-        # Reset window-level attributes
         w_dir=""; w_env=""; subctx="window"; penv_mode=0; wenv_mode=0;
         print "WIN\t" w_name "\t" w_dir "\t" w_env;
         next
@@ -71,8 +69,6 @@ yaml_config_records() {
       }
       ctx=="windows" && wenv_mode==1 && i>=6 && $0 ~ /:/ {
         kv=$0; sub(/^[[:space:]]*/,"",kv); k=kv; sub(/:.*/,"",k); sub(/^[^:]*:[[:space:]]*/,"",kv);
-        if(w_env!=""){ w_env=w_env ";" }
-        w_env=w_env k "=" kv;
         print "WATTR\tENV\t" k "=" kv;
         next
       }

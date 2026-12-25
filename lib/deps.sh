@@ -1,6 +1,5 @@
 #!/bin/sh
 # Dependency management functions for Hydra
-# POSIX-compliant shell script
 
 # =============================================================================
 # Dependency Validation
@@ -79,7 +78,6 @@ _check_circular_helper() {
         [ -z "$dep" ] && continue
         dep="${dep%%:*}"
 
-        # Check if already visited (cycle!)
         case "$_DEPS_VISITED" in
             *",$dep,"*)
                 echo "Error: Circular dependency detected: '$dep' already in chain" >&2
@@ -87,10 +85,8 @@ _check_circular_helper() {
                 ;;
         esac
 
-        # Add to visited
         _DEPS_VISITED="${_DEPS_VISITED}${dep},"
 
-        # Get this branch's dependencies and recurse
         next_deps="$(get_deps_for_branch "$dep" 2>/dev/null || true)"
         if [ -n "$next_deps" ] && [ "$next_deps" != "-" ]; then
             _check_circular_helper "$next_deps" || return 1
@@ -111,7 +107,6 @@ check_circular_deps() {
         return 0
     fi
 
-    # Reset module-level visited tracker
     _DEPS_VISITED=",$target,"
 
     _check_circular_helper "$deps_spec"
@@ -148,7 +143,6 @@ wait_for_deps() {
     start_time="$(date +%s)"
 
     while true; do
-        # Check timeout
         now="$(date +%s)"
         elapsed=$((now - start_time))
         if [ "$elapsed" -ge "$timeout" ]; then
@@ -156,7 +150,6 @@ wait_for_deps() {
             return 1
         fi
 
-        # Check if all dependencies are complete
         all_complete=1
         pending=""
         remaining="$deps_spec"
@@ -184,7 +177,6 @@ wait_for_deps() {
             return 0
         fi
 
-        # Show progress
         printf "\rWaiting for: %s (%ds elapsed)..." "$pending" "$elapsed" >&2
 
         sleep "$poll_interval"
@@ -196,20 +188,17 @@ wait_for_deps() {
 # =============================================================================
 
 # Build a simple dependency tree for a branch
-# Usage: build_dep_tree <branch> [indent]
+# Usage: build_dep_tree <branch>
 # Returns: Formatted tree on stdout
 build_dep_tree() {
     branch="$1"
-    indent="${2:-}"
 
     deps="$(get_deps_for_branch "$branch" 2>/dev/null || true)"
+    echo "$branch"
     if [ -z "$deps" ] || [ "$deps" = "-" ]; then
-        echo "${indent}$branch"
         return
     fi
-
-    echo "${indent}$branch"
-    echo "${indent}  depends on:"
+    echo "  depends on:"
 
     remaining="$deps"
     while [ -n "$remaining" ]; do
@@ -222,11 +211,10 @@ build_dep_tree() {
 
         [ -z "$dep" ] && continue
 
-        # Check if dependency is complete
         if is_dep_complete "$dep"; then
-            echo "${indent}    [done] $dep"
+            echo "    [done] $dep"
         else
-            echo "${indent}    [wait] $dep"
+            echo "    [wait] $dep"
         fi
     done
 }
@@ -239,29 +227,13 @@ build_full_dep_tree() {
         return 0
     fi
 
-    # Collect all branches that have dependencies
-    has_deps=""
-
     while IFS=' ' read -r map_branch _session _ai _group _timestamp map_deps _pr; do
         [ -z "$map_branch" ] && continue
-
         if [ -n "$map_deps" ] && [ "$map_deps" != "-" ]; then
-            if [ -n "$has_deps" ]; then
-                has_deps="$has_deps $map_branch"
-            else
-                has_deps="$map_branch"
-            fi
+            build_dep_tree "$map_branch"
+            echo ""
         fi
     done <<EOF
 $(state_list_heads)
 EOF
-
-    # Print sessions with dependencies
-    if [ -n "$has_deps" ]; then
-        # shellcheck disable=SC2086
-        for branch in $has_deps; do
-            build_dep_tree "$branch"
-            echo ""
-        done
-    fi
 }

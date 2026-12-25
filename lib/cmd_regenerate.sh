@@ -1,6 +1,5 @@
 #!/bin/sh
 # Hydra regenerate command handler
-# POSIX-compliant shell script
 
 cmd_regenerate() {
     echo "Regenerating dead heads as new lifecycle instances..."

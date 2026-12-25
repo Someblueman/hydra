@@ -25,10 +25,6 @@ cmd_pool_help() {
         'unknown outcome waits for `complete --by <label>`.'
 }
 
-cmd_pool_json_bool() {
-    [ "$1" = true ] && printf true || printf false
-}
-
 cmd_pool_task_json() {
     _cptj_td="$1/tasks/$2"
     _cptj_attempts="$(pool_read "$_cptj_td/attempts")"
@@ -50,7 +46,7 @@ cmd_pool_task_json() {
     printf '{"task_id":"%s","state":"%s","kind":"%s","definition":"%s","argv":[%s],"idempotent":%s,"retry":%s,"attempts":%s,"expansion":%s,"cancel_requested":%s,"claim":%s,"run_id":%s,"last_outcome":%s,"outcome_source":%s}' \
         "$(json_escape "$2")" "$(pool_read "$_cptj_td/state")" "$(pool_read "$_cptj_td/kind")" \
         "$(json_escape "$(pool_read "$_cptj_td/definition")")" "$_cptj_argv" \
-        "$(cmd_pool_json_bool "$(pool_read "$_cptj_td/idempotent")")" "$(pool_read "$_cptj_td/retry")" \
+        "$(pool_read "$_cptj_td/idempotent")" "$(pool_read "$_cptj_td/retry")" \
         "$_cptj_attempts" "$(pool_read "$_cptj_td/expansion")" "$_cptj_cancel" "$_cptj_claim" \
         "$(json_string_or_null "$_cptj_run")" \
         "$(json_string_or_null "$(pool_read "$_cptj_attempt/outcome")")" \
@@ -137,12 +133,10 @@ cmd_pool_create() {
             --max-repair-rounds) cmd_pool_number_option "$1" "${2:-}" 0 10 || return 1; _cpc_repairs="$2"; shift 2 ;;
             --lease) cmd_pool_number_option "$1" "${2:-}" 1 86400 || return 1; _cpc_lease="$2"; shift 2 ;;
             --retry) cmd_pool_number_option "$1" "${2:-}" 0 10 || return 1; _cpc_retry="$2"; shift 2 ;;
-            -j|--json) shift ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;
         esac
     done
     [ -n "$_cpc_name" ] || { cli_error pool invalid_input "pool name is required" "run hydra pool --help"; return 1; }
-    pool_valid_name "$_cpc_name" || { cli_error pool invalid_input "invalid pool name '$_cpc_name'" "use lowercase letters, digits, single hyphens or underscores"; return 1; }
     pool_create "$_cpc_name" "$_cpc_tasks" "$_cpc_outstanding" "$_cpc_expansions" "$_cpc_bytes" "$_cpc_repairs" "$_cpc_lease" "$_cpc_retry" || return 1
     if [ "$CMD_POOL_JSON" -eq 1 ]; then
         json_success "pool create" "$(cmd_pool_status_json "$POOL_ROOT/$_cpc_name")"
@@ -163,7 +157,6 @@ cmd_pool_add() {
             --idempotent) _cpa_idempotent=true; shift ;;
             --retry) cmd_pool_number_option "$1" "${2:-}" 0 10 || return 1; _cpa_retry="$2"; shift 2 ;;
             --seal) _cpa_seal=1; shift ;;
-            -j|--json) shift ;;
             --) shift; break ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;
         esac
@@ -222,7 +215,6 @@ cmd_pool_claim() {
             --worker) [ -n "${2:-}" ] || { cli_error pool invalid_input "--worker requires a label" "run hydra pool --help"; return 1; }; _cpcl_worker="$2"; shift 2 ;;
             --owner-pid) cmd_pool_number_option "$1" "${2:-}" 1 4194304 || return 1; _cpcl_pid="$2"; shift 2 ;;
             --lease) cmd_pool_number_option "$1" "${2:-}" 1 86400 || return 1; _cpcl_lease="$2"; shift 2 ;;
-            -j|--json) shift ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;
         esac
     done
@@ -258,7 +250,6 @@ cmd_pool_complete() {
             --by) [ -n "${2:-}" ] || return 1; _cpco_by="$2"; shift 2 ;;
             --outcome) [ -n "${2:-}" ] || return 1; _cpco_outcome="$2"; shift 2 ;;
             --run) hydra_valid_id "${2:-}" || { cli_error pool invalid_input "--run requires a workflow run ID" "copy the ID printed by hydra workflow run"; return 1; }; _cpco_run="$2"; shift 2 ;;
-            -j|--json) shift ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;
         esac
     done
@@ -338,7 +329,6 @@ cmd_pool_run() {
             --worker) [ -n "${2:-}" ] || return 1; _cpr_worker="$2"; shift 2 ;;
             --max) cmd_pool_number_option "$1" "${2:-}" 1 1024 || return 1; _cpr_max="$2"; shift 2 ;;
             --lease) cmd_pool_number_option "$1" "${2:-}" 1 86400 || return 1; _cpr_lease="$2"; shift 2 ;;
-            -j|--json) shift ;;
             *) cli_error pool invalid_input "unknown option '$1'" "run hydra pool --help"; return 1 ;;
         esac
     done

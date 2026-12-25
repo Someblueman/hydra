@@ -207,20 +207,8 @@ cmd_diff() {
 }
 
 cmd_review() {
-    _crv_branch="${1:-}"
-    if [ -z "$_crv_branch" ] || [ "$_crv_branch" = --json ]; then
-        cli_error review invalid_input "head is required" "run hydra review <head> --json"
-        return 1
-    fi
-    shift
-    _crv_json=0
-    if [ $# -eq 1 ] && [ "$1" = --json ]; then
-        _crv_json=1
-    elif [ $# -ne 0 ]; then
-        cli_error review invalid_input "unexpected arguments" "run hydra review <head> --json"
-        return 1
-    fi
-    lifecycle_load_head "$_crv_branch" || { cli_error review not_found "Head '$_crv_branch' is unavailable" "inspect with hydra list"; return 1; }
+    lifecycle_head_args review "$@" || return 1
+    _crv_branch="$HEAD_ARG_BRANCH" _crv_json="$HEAD_ARG_JSON"
     git_isolate_config
     _crv_worktree="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/worktree")"
     _crv_base="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/base-ref")"
@@ -251,20 +239,8 @@ EOF
 }
 
 cmd_provenance() {
-    _cpv_branch="${1:-}"
-    if [ -z "$_cpv_branch" ] || [ "$_cpv_branch" = --json ]; then
-        cli_error provenance invalid_input "head is required" "run hydra provenance <head> --json"
-        return 1
-    fi
-    shift
-    _cpv_json=0
-    if [ $# -eq 1 ] && [ "$1" = --json ]; then
-        _cpv_json=1
-    elif [ $# -ne 0 ]; then
-        cli_error provenance invalid_input "unexpected arguments" "run hydra provenance <head> --json"
-        return 1
-    fi
-    lifecycle_load_head "$_cpv_branch" || { cli_error provenance not_found "Head '$_cpv_branch' is unavailable" "inspect with hydra list"; return 1; }
+    lifecycle_head_args provenance "$@" || return 1
+    _cpv_branch="$HEAD_ARG_BRANCH" _cpv_json="$HEAD_ARG_JSON"
     _cpv_dir="$LIFECYCLE_HEAD_DIR/provenance"
     [ -d "$_cpv_dir" ] || { cli_error provenance unavailable "provenance is unavailable for this migrated head" "resume or recreate the head to capture provenance"; return 1; }
     if [ "$_cpv_json" -eq 1 ]; then

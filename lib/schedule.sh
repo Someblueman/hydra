@@ -88,7 +88,7 @@ schedule_create() {
     }
     _sc_tmp="$(mktemp -d "$SCHEDULE_ROOT/.schedule.XXXXXX")" || return 1
     chmod 700 "$_sc_tmp" 2>/dev/null || true
-    _sc_created="$(pool_now)"
+    _sc_created="$(date +%s)"
     hydra_private_mkdir "$_sc_tmp/firings" || { rm -rf "$_sc_tmp"; return 1; }
     hydra_private_touch "$_sc_tmp/events.jsonl" "$_sc_tmp/manifest.json" || { rm -rf "$_sc_tmp"; return 1; }
     printf '{"schema_version":1,"schedule":"%s","project_id":"%s","created_at":%s,"every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s}\n' \
@@ -127,7 +127,7 @@ schedule_firing_record() {
     [ ! -e "$_sfr_dir/firings/$_sfr_token" ] || return 0
     hydra_private_mkdir "$_sfr_dir/firings/$_sfr_token" || return 1
     pool_write "$_sfr_dir/firings/$_sfr_token/slot" "$_sfr_slot" || return 1
-    pool_write "$_sfr_dir/firings/$_sfr_token/fired-at" "$(pool_now)" || return 1
+    pool_write "$_sfr_dir/firings/$_sfr_token/fired-at" "$(date +%s)" || return 1
     pool_write "$_sfr_dir/firings/$_sfr_token/trigger" "$_sfr_trigger" || return 1
     pool_write "$_sfr_dir/firings/$_sfr_token/state" submitting || return 1
     pool_write "$_sfr_dir/firings/$_sfr_token/owner-pid" "$$" || return 1
@@ -143,7 +143,7 @@ schedule_plan_firings() {
     _spf_dir="$1" _spf_token="$2"
     _spf_name="$(pool_read "$_spf_dir/schedule-id")"
     _spf_interval="$(pool_read "$_spf_dir/interval-seconds")"
-    _spf_now="$(pool_now)"
+    _spf_now="$(date +%s)"
     SCHEDULE_SLOT=$((_spf_now - _spf_now % _spf_interval))
     SCHEDULE_FIRE="" SCHEDULE_DEDUP="" SCHEDULE_MISSED=0 SCHEDULE_CAUGHT_UP=0 SCHEDULE_SKIPPED=0
     _spf_candidates=""
@@ -225,7 +225,7 @@ schedule_submit() {
             ;;
     esac
     pool_write "$_ss_fdir/exit-code" "$SCHEDULE_SUBMIT_CODE" || return 1
-    pool_write "$_ss_fdir/completed-at" "$(pool_now)" || return 1
+    pool_write "$_ss_fdir/completed-at" "$(date +%s)" || return 1
     if [ "$SCHEDULE_SUBMIT_CODE" -eq 0 ]; then
         pool_write "$_ss_fdir/state" finished || return 1
     else

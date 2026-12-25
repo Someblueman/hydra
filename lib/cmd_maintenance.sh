@@ -1,6 +1,4 @@
 #!/bin/sh
-# Hydra command handlers
-# POSIX-compliant shell script
 
 # Print a doctor failure with a concrete next action
 # Usage: doctor_fail <message> <next_action>
@@ -38,7 +36,7 @@ doctor_state_permissions() {
     _dsp_owned="$(state_writable_entries owned "$@")"
     if [ -n "$_dsp_owned" ] && [ "$_dsp_repair" -eq 1 ]; then
         _dsp_count="$(printf '%s\n' "$_dsp_owned" | grep -c .)"
-        state_repair_permissions "$@" || true
+        hydra_private_tree "$@" || true
         _dsp_owned="$(state_writable_entries owned "$@")"
         _dsp_left="$(printf '%s' "$_dsp_owned" | grep -c . || true)"
         print_success "Removed group and other write from $((_dsp_count - _dsp_left)) Hydra state entries (chmod go-w)"
@@ -168,7 +166,8 @@ cmd_doctor() {
         errors=$((errors + 1))
     fi
 
-    _doctor_project_dir="$(_state_project_dir 2>/dev/null || true)"
+    _doctor_project_dir=""
+    ! _state_load_project || _doctor_project_dir="$STATE_PROJECT_DIR"
     if [ -d "$_doctor_project_dir" ]; then
         echo "  [OK] State v2 project exists: $_doctor_project_dir"
         echo "    Active heads: $(state_list_heads | wc -l | tr -d ' ')"
@@ -181,7 +180,7 @@ cmd_doctor() {
     if git rev-parse --git-dir >/dev/null 2>&1; then
         _repo_root="$(get_repo_root 2>/dev/null || git rev-parse --show-toplevel)"
         print_success "Git repository: $_repo_root"
-        _wt_parent="$(get_hydra_worktree_parent "$_repo_root" 2>/dev/null || dirname "$_repo_root")"
+        _wt_parent="$(dirname "$_repo_root")"
         if [ -d "$_wt_parent" ] && [ -w "$_wt_parent" ]; then
             print_success "Worktree parent writable: $_wt_parent"
         else
@@ -252,7 +251,6 @@ cmd_doctor() {
         print_success "No leftover worktrees"
     fi
 
-    # Check for stale locks
     stale_lock_count="$(count_stale_locks)"
     if [ "$stale_lock_count" -gt 0 ]; then
         print_warning "Stale locks: $stale_lock_count (run 'hydra cleanup' to remove)"
@@ -271,14 +269,12 @@ cmd_doctor() {
             echo "[INFO] Found $consistency_issues consistency issue(s). Auto-fixing..."
             echo ""
 
-            # Run regenerate if there are dead sessions
             if [ "$dead_count" -gt 0 ]; then
                 echo "Regenerating dead sessions..."
                 cmd_regenerate
                 echo ""
             fi
 
-            # Run cleanup for orphaned worktrees and stale locks
             if [ "$orphan_wt" -gt 0 ] || [ "$stale_lock_count" -gt 0 ]; then
                 echo "Cleaning up..."
                 cmd_cleanup --auto
@@ -324,13 +320,11 @@ cmd_cleanup() {
 
     cleaned_total=0
 
-    # Clean stale locks
     echo "Cleaning stale locks..."
     stale_cleaned="$(clean_stale_locks)"
     print_info "Cleaned $stale_cleaned stale lock(s)"
     cleaned_total=$((cleaned_total + stale_cleaned))
 
-    # Clean dead head records
     echo ""
     echo "Cleaning dead head records..."
     dead_cleaned="$(clean_dead_heads)"

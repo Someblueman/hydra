@@ -1,12 +1,8 @@
 #!/bin/sh
 # Strict reader for Hydra static workflow schema version 1.
 
-workflow_repo_root() {
-    git rev-parse --show-toplevel 2>/dev/null
-}
-
 workflow_dir() {
-    _wd_root="$(workflow_repo_root)" || {
+    _wd_root="$(get_repo_root 2>/dev/null)" || {
         cli_error workflow not_in_repository "workflow IDs require a Git repository" "pass an explicit workflow path"
         return 1
     }
@@ -39,7 +35,7 @@ workflow_resolve() {
 
 workflow_require_trust() {
     _wrt_file="$1"
-    _wrt_root="$(workflow_repo_root 2>/dev/null || true)"
+    _wrt_root="$(get_repo_root 2>/dev/null || true)"
     [ -n "$_wrt_root" ] || return 0
     case "$_wrt_file" in
         "$_wrt_root"/.hydra/*)

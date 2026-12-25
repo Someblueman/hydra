@@ -45,6 +45,14 @@ ensure_message_dir() {
 # Send Message
 # =============================================================================
 
+# Print the ID of a branch's current instance, or nothing without a head.
+# Usage: message_current_instance <branch>
+message_current_instance() {
+    _mci_project="$(hydra_get_project_id 2>/dev/null)" || return 0
+    _mci_head="$(state_v2_find_head_by_branch "$_mci_project" "$1" 2>/dev/null)" || return 0
+    sed -n '1p' "$(state_v2_head_dir "$_mci_project" "$_mci_head")/current-instance" 2>/dev/null || true
+}
+
 # Send a message to a session's queue
 # Usage: send_message <target_branch> <message> [sender_branch] [type] [delivery]
 # Returns: 0 on success, 1 on failure
@@ -68,7 +76,6 @@ send_message() {
         sender="$(get_current_branch 2>/dev/null || echo 'unknown')"
     fi
 
-    # Ensure message directory exists
     ensure_message_dir "$target" || return 1
 
     msg_dir="$(get_message_dir "$target")" || return 1
@@ -83,15 +90,7 @@ send_message() {
     msg_file="$msg_dir/queue/$filename"
     meta_file="$msg_dir/metadata/$filename"
     receipt_file="$msg_dir/receipts/$filename"
-    target_instance=""
-    if command -v hydra_get_project_id >/dev/null 2>&1 && command -v state_v2_find_head_by_branch >/dev/null 2>&1; then
-        _sm_project="$(hydra_get_project_id 2>/dev/null || true)"
-        _sm_head="$(state_v2_find_head_by_branch "$_sm_project" "$target" 2>/dev/null || true)"
-        if [ -n "$_sm_head" ]; then
-            _sm_head_dir="$(state_v2_head_dir "$_sm_project" "$_sm_head")"
-            target_instance="$(sed -n '1p' "$_sm_head_dir/current-instance" 2>/dev/null || true)"
-        fi
-    fi
+    target_instance="$(message_current_instance "$target")"
 
     # The shared lock path: it retries, and takes over a lock whose owner died
     # on this host (a sender that was killed while it held the lock).
@@ -128,7 +127,6 @@ send_message() {
         release_lock "$msg_lock"
         return 1
     fi
-    chmod 600 "$_sm_body_tmp" "$_sm_meta_tmp" "$_sm_receipt_tmp" 2>/dev/null || true
     if ! atomic_replace "$meta_file" "$_sm_meta_tmp" || \
        ! atomic_replace "$receipt_file" "$_sm_receipt_tmp" || \
        ! atomic_replace "$msg_file" "$_sm_body_tmp"; then
@@ -164,7 +162,6 @@ _message_write_receipt_locked() {
         rm -f "$_mwr_tmp"
         return 1
     fi
-    chmod 600 "$_mwr_tmp" 2>/dev/null || true
     if ! atomic_replace "$_mwr_path" "$_mwr_tmp"; then
         rm -f "$_mwr_tmp"
         return 1
@@ -176,7 +173,6 @@ recv_messages() {
     peek=0
     archive=0
 
-    # Parse arguments
     while [ $# -gt 0 ]; do
         case "$1" in
             --peek) peek=1; shift ;;
@@ -227,15 +223,7 @@ recv_messages() {
         target_instance="$(sed -n 's/^target_instance=//p' "$meta_file" 2>/dev/null || true)"
         msg_type="${msg_type:-note}"
         delivery="${delivery:-inbox}"
-        current_instance=""
-        if command -v hydra_get_project_id >/dev/null 2>&1 && command -v state_v2_find_head_by_branch >/dev/null 2>&1; then
-            _rm_project="$(hydra_get_project_id 2>/dev/null || true)"
-            _rm_head="$(state_v2_find_head_by_branch "$_rm_project" "$branch" 2>/dev/null || true)"
-            if [ -n "$_rm_head" ]; then
-                _rm_head_dir="$(state_v2_head_dir "$_rm_project" "$_rm_head")"
-                current_instance="$(sed -n '1p' "$_rm_head_dir/current-instance" 2>/dev/null || true)"
-            fi
-        fi
+        current_instance="$(message_current_instance "$branch")"
         if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
             _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || { release_lock "$msg_lock"; return 1; }
             mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "$msg_file"
@@ -250,7 +238,6 @@ recv_messages() {
             printf 'FROM %s: %s\n' "$sender" "$message"
         fi
 
-        # Handle message cleanup
         if [ "$peek" -eq 0 ]; then
             if [ "$archive" -eq 1 ]; then
                 mv "$msg_file" "$msg_dir/archive/" 2>/dev/null || rm -f "$msg_file"
@@ -297,7 +284,6 @@ message_receipts() {
     [ "$_mr_json" != --json ] || printf ']}}\n'
 }
 
-# Count pending messages for a branch
 # Drain only messages addressed to this exact instance at a turn boundary.
 # A receipt means copied into the caller's prompt transport, not model obedience.
 messages_safe_point() (
@@ -356,18 +342,13 @@ cleanup_messages_for_branch() {
 
     msg_dir="$(get_message_dir "$branch")" || return 1
     if [ -d "$msg_dir" ]; then
-        case "$msg_dir" in
-            "$HYDRA_HOME"/state/v2/projects/*/heads/*/messages)
-                _cmb_lock="$(get_message_lock "$branch")"
-                acquire_lock "$_cmb_lock" "archive messages on teardown" || return 1
-                for _cmb_file in "$msg_dir"/queue/*; do
-                    [ -f "$_cmb_file" ] || continue
-                    mv "$_cmb_file" "$msg_dir/archive/" 2>/dev/null || true
-                done
-                release_lock "$_cmb_lock"
-                ;;
-            *) rm -rf "$msg_dir" 2>/dev/null || true ;;
-        esac
+        _cmb_lock="$(get_message_lock "$branch")"
+        acquire_lock "$_cmb_lock" "archive messages on teardown" || return 1
+        for _cmb_file in "$msg_dir"/queue/*; do
+            [ -f "$_cmb_file" ] || continue
+            mv "$_cmb_file" "$msg_dir/archive/" 2>/dev/null || true
+        done
+        release_lock "$_cmb_lock"
     fi
 
     return 0

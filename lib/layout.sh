@@ -8,17 +8,6 @@
 apply_layout() {
     layout="$1"
     
-    if [ -z "$layout" ]; then
-        echo "Error: Layout name is required" >&2
-        return 1
-    fi
-    
-    # Check if we're in a tmux session
-    if [ -z "${TMUX:-}" ]; then
-        echo "Error: Not in a tmux session" >&2
-        return 1
-    fi
-    
     case "$layout" in
         default)
             # Single pane, full screen
@@ -58,11 +47,6 @@ apply_layout() {
 # Usage: get_current_layout
 # Returns: Layout name on stdout, "custom" if not recognized
 get_current_layout() {
-    if [ -z "${TMUX:-}" ]; then
-        return 1
-    fi
-    
-    # Get pane count
     pane_count="$(tmux list-panes | wc -l | tr -d ' ')"
     
     case "$pane_count" in

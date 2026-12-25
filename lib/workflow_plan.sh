@@ -34,10 +34,6 @@ cmd_workflow_plan() (
             if [ "$_cwp_action" = --workspace-owner ]; then workflow_plan_launch_owner "$@"
             else workflow_plan_launch_status "$@"; fi
             ;;
-        schema)
-            [ "$#" -eq 1 ] || exit 1
-            workflow_plan_tool schema
-            ;;
         validate|compile)
             if [ "$_cwp_action" = validate ]; then _cwp_count=3; else _cwp_count=4; fi
             _cwp_usage='use validate <plan.json> <policy.json> or compile <plan.json> <policy.json> <new-output.json>, each with an optional --assets-dir <dir>'
@@ -48,7 +44,7 @@ cmd_workflow_plan() (
             # directory, never from the source checkout.
             if [ "$#" -eq 2 ] && [ "$1" = --assets-dir ]; then set -- --assets-dir "$2"
             elif [ "$#" -ne 0 ]; then cli_error 'workflow plan' invalid_arguments "$_cwp_usage" 'run hydra workflow plan --help'; exit 1; fi
-            _cwp_root="$(workflow_repo_root)" || {
+            _cwp_root="$(get_repo_root 2>/dev/null)" || {
                 cli_error 'workflow plan' invalid_source "source $(pwd) is not a Git repository" "run validation from the project's main checkout"
                 exit 1
             }
@@ -60,12 +56,7 @@ cmd_workflow_plan() (
             elif [ "$#" -eq 3 ] && [ "$3" = --json ]; then workflow_plan_tool show "$2"
             else exit 1; fi
             ;;
-        obligations)
-            if [ "$#" -eq 2 ]; then workflow_plan_tool obligations "$2"
-            elif [ "$#" -eq 3 ] && [ "$3" = --json ]; then workflow_plan_tool obligations "$2" --json
-            else exit 1; fi
-            ;;
-        explain|compare|evaluate)
+        schema|obligations|explain|compare|evaluate|tui-data|check-definition|check-recipe)
             workflow_plan_tool "$@"
             ;;
         observed)
@@ -82,18 +73,6 @@ cmd_workflow_plan() (
             shift
             workflow_plan_expansion "$@"
             ;;
-        tui-data)
-            [ "$#" -eq 2 ] || exit 1
-            workflow_plan_tool tui-data "$2"
-            ;;
-        check-definition)
-            [ "$#" -eq 3 ] || exit 1
-            workflow_plan_tool check-definition "$2" "$3"
-            ;;
-        check-recipe)
-            [ "$#" -eq 3 ] || exit 1
-            workflow_plan_tool check-recipe "$2" "$3"
-            ;;
         result)
             [ "$#" -eq 2 ] && hydra_valid_id "$2" || exit 1
             workflow_plan_tool result "$(workflow_runs_dir)/$2"
@@ -105,7 +84,7 @@ cmd_workflow_plan() (
             fi
             # A launch owner was already checked when it started.
             [ -n "${_workflow_plan_launch:-}" ] || workflow_plan_agent_guard 'workflow plan' 'run a plan' || exit 1
-            _cwp_root="$(workflow_repo_root)" || exit 1
+            _cwp_root="$(get_repo_root 2>/dev/null)" || exit 1
             _workflow_plan_stage="$(mktemp -d)" || exit 1
             trap 'rm -rf "$_workflow_plan_stage"' EXIT
             trap 'exit 130' INT

@@ -312,11 +312,6 @@ lifecycle_snapshot() {
     export LIFECYCLE_SNAPSHOT_TERMINAL_MODE
 }
 
-lifecycle_completion_satisfied() {
-    lifecycle_load_head "$1" || return 1
-    _lifecycle_completion_loaded
-}
-
 # True when the head that lifecycle_load_head loaded meets its completion policy.
 _lifecycle_completion_loaded() {
     state_v2_read_scalar "$LIFECYCLE_HEAD_DIR/completion-policy"
@@ -340,7 +335,7 @@ lifecycle_condition_met() {
     _lcm_condition="${2:-complete}"
     lifecycle_load_head "$_lcm_branch" || return 1
     case "$_lcm_condition" in
-        complete) lifecycle_completion_satisfied "$_lcm_branch" ;;
+        complete) _lifecycle_completion_loaded ;;
         outcome=terminal)
             case "$(lifecycle_read declared-outcome)" in done|failed|blocked|abandoned|canceled) return 0 ;; *) return 1 ;; esac
             ;;
@@ -448,7 +443,6 @@ lifecycle_new_instance() {
         release_lock "$_lni_lock"
         return 1
     }
-    chmod 700 "$_lni_rollback" 2>/dev/null || true
     if ! _lifecycle_backup_scalar "$LIFECYCLE_HEAD_DIR/current-instance" "$_lni_rollback" head-current || \
        ! _lifecycle_backup_scalar "$LIFECYCLE_HEAD_DIR/session" "$_lni_rollback" head-session || \
        ! _lifecycle_backup_scalar "$LIFECYCLE_HEAD_DIR/desired-state" "$_lni_rollback" head-desired || \
@@ -459,7 +453,6 @@ lifecycle_new_instance() {
         release_lock "$_lni_lock"
         return 1
     fi
-    chmod 700 "$_lni_new_dir" 2>/dev/null || true
     _lni_now="$(date +%s)"
     if ! state_v2_write_scalar "$_lni_new_dir/instance-id" "$_lni_new" || \
        ! state_v2_write_scalar "$_lni_new_dir/session" "$_lni_session" || \
@@ -515,7 +508,6 @@ lifecycle_archive_transcript() {
     else
         tmux capture-pane -p -S -2000 -t "=$_lat_session:0.0" 2>/dev/null | tail -c "$_lat_max" > "$_lat_tmp"
     fi
-    chmod 600 "$_lat_tmp" 2>/dev/null || true
     atomic_replace "$_lat_dir/$LIFECYCLE_INSTANCE_ID.txt" "$_lat_tmp" || return 1
     lifecycle_write_instance_scalar "$_lat_branch" transcript-policy "$_lat_policy" || return 1
     lifecycle_write_instance_scalar "$_lat_branch" transcript-path "$LIFECYCLE_HEAD_DIR/transcripts/$LIFECYCLE_INSTANCE_ID.txt" || return 1
@@ -562,4 +554,23 @@ lifecycle_finish_teardown() {
     event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.torn-down hydra local '{}' >/dev/null || return 1
     lifecycle_summarise_sessions "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID"
     run_hook post-teardown "" "$_lft_repo" "$_lft_session" "$_lft_branch"
+}
+
+# Arguments of the commands that show one head: <head> [--json].
+# Sets HEAD_ARG_BRANCH and HEAD_ARG_JSON, and loads the head.
+# Usage: lifecycle_head_args <command> "$@"
+lifecycle_head_args() {
+    _lha_command="$1" HEAD_ARG_BRANCH="${2:-}" HEAD_ARG_JSON=0
+    if [ -z "$HEAD_ARG_BRANCH" ] || [ "$HEAD_ARG_BRANCH" = --json ]; then
+        cli_error "$_lha_command" invalid_input "head is required" "run hydra $_lha_command <head> --json"
+        return 1
+    fi
+    if [ $# -eq 3 ] && [ "$3" = --json ]; then
+        # shellcheck disable=SC2034 # read by the callers
+        HEAD_ARG_JSON=1
+    elif [ $# -gt 2 ]; then
+        cli_error "$_lha_command" invalid_input "unexpected arguments" "run hydra $_lha_command <head> --json"
+        return 1
+    fi
+    lifecycle_load_head "$HEAD_ARG_BRANCH" || { cli_error "$_lha_command" not_found "Head '$HEAD_ARG_BRANCH' is unavailable" "inspect with hydra list"; return 1; }
 }

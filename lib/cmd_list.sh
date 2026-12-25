@@ -1,6 +1,5 @@
 #!/bin/sh
 # Hydra list command handler
-# POSIX-compliant shell script
 
 # Populate LIST_* and the existing lifecycle/Git snapshots once per row.
 # Arguments: branch, timestamp, PR, include Git, skip PR status, refresh PR status.
@@ -15,7 +14,6 @@ list_row_details() {
     LIST_DURATION="$STATE_DURATION"
     LIST_PR_STATUS=""
     if [ -n "$3" ] && [ "$3" != - ] && [ -z "$5" ]; then
-        _load_lib github
         LIST_PR_STATUS="$(get_pr_status_cached "$3" "$6" 2>/dev/null || echo "")"
     fi
     lifecycle_snapshot "$1"
@@ -75,7 +73,6 @@ list_print_table() {
 }
 
 cmd_list() {
-    # Parse arguments
     filter_group=""
     show_groups=""
     json_output=""
@@ -132,7 +129,6 @@ cmd_list() {
         esac
     done
 
-    # Show dependency tree if requested
     if [ -n "$show_deps" ]; then
         [ -z "$json_output" ] || { cli_error list unsupported_combination "--deps does not have a JSON representation" "use hydra list --json without --deps"; return 1; }
         _load_lib deps
@@ -142,7 +138,6 @@ cmd_list() {
         return 0
     fi
 
-    # List all groups if requested
     if [ -n "$show_groups" ]; then
         groups="$(list_groups)"
         if [ -n "$json_output" ]; then
@@ -155,15 +150,7 @@ cmd_list() {
                 printf '{"name": "%s", "count": %s}\n' "$(json_escape "$g")" "$count" >> "$tmpjson"
             done
             printf '{"schema_version":1,"ok":true,"command":"list","data":{"groups":['
-            first=1
-            while IFS= read -r line; do
-                if [ "$first" -eq 1 ]; then
-                    first=0
-                else
-                    printf ','
-                fi
-                printf '%s' "$line"
-            done < "$tmpjson"
+            json_join_lines "$tmpjson"
             printf ']}}\n'
             rm -f "$tmpjson"
             trap - EXIT
@@ -213,7 +200,7 @@ cmd_list() {
         echo ""
     fi
     total=0 active=0 dead=0
-    LIST_NOW="$(get_timestamp)"
+    LIST_NOW="$(date +%s)"
     while IFS=' ' read -r branch session ai group timestamp deps pr; do
         [ -z "$filter_group" ] || [ "$group" = "$filter_group" ] || continue
         total=$((total + 1))
@@ -231,21 +218,9 @@ cmd_list() {
         if [ -n "$timestamp" ] && [ "$timestamp" != - ]; then duration_str="$LIST_DURATION"; fi
         if [ -n "$json_output" ]; then
             # Handle null/empty values for JSON
-            ai_json="null"
-            if [ -n "$ai" ] && [ "$ai" != "-" ]; then
-                ai_json="\"$(json_escape "$ai")\""
-            fi
-            group_json="null"
-            if [ -n "$group" ] && [ "$group" != "-" ]; then
-                group_json="\"$(json_escape "$group")\""
-            fi
             ts_json="null"
             if [ -n "$timestamp" ] && [ "$timestamp" != "-" ]; then
                 ts_json="$timestamp"
-            fi
-            deps_json="null"
-            if [ -n "$deps" ] && [ "$deps" != "-" ]; then
-                deps_json="\"$(json_escape "$deps")\""
             fi
             pr_json="null"
             pr_status_json="null"
@@ -260,14 +235,14 @@ cmd_list() {
                 "$(json_escape "$branch")" \
                 "$(json_escape "$session")" \
                 "$(json_escape "$_row_mode")" \
-                "$ai_json" \
-                "$group_json" \
+                "$(json_field_or_null "$ai")" \
+                "$(json_field_or_null "$group")" \
                 "$status" \
                 "$LIST_DURATION_SECONDS" \
                 "$LIST_DURATION" \
                 "$ts_json" \
                 "$is_current" \
-                "$deps_json" \
+                "$(json_field_or_null "$deps")" \
                 "$pr_json" \
                 "$pr_status_json" \
                 "$(json_string_or_null "$LIFECYCLE_SNAPSHOT_INSTANCE")" \
@@ -278,32 +253,15 @@ cmd_list() {
                 "$LIFECYCLE_SNAPSHOT_COMPLETE" \
                 "$LIST_GIT_JSON" >> "$tmpjson"
         elif [ -n "$verbose" ]; then
-            # Build the full bracketed status line
-            status_line=""
-            if [ -n "$duration_str" ]; then
-                status_line="($duration_str)"
-            fi
+            status_line="${duration_str:+($duration_str)}"
             if [ -n "$ai" ] && [ "$ai" != "-" ]; then
-                if [ -n "$status_line" ]; then
-                    status_line="$status_line [ai: $ai]"
-                else
-                    status_line="[ai: $ai]"
-                fi
+                status_line="${status_line:+$status_line }[ai: $ai]"
             fi
             if [ -n "$group" ] && [ "$group" != "-" ]; then
-                if [ -n "$status_line" ]; then
-                    status_line="$status_line [group: $group]"
-                else
-                    status_line="[group: $group]"
-                fi
+                status_line="${status_line:+$status_line }[group: $group]"
             fi
-            # Show dependencies if present
             if [ -n "$deps" ] && [ "$deps" != "-" ]; then
-                if [ -n "$status_line" ]; then
-                    status_line="$status_line --after $deps"
-                else
-                    status_line="--after $deps"
-                fi
+                status_line="${status_line:+$status_line }--after $deps"
             fi
             # Show PR if linked (with status if available)
             if [ -n "$pr" ] && [ "$pr" != "-" ]; then
@@ -311,14 +269,9 @@ cmd_list() {
                 if [ -n "$LIST_PR_STATUS" ] && [ "$LIST_PR_STATUS" != UNKNOWN ]; then
                     pr_display="PR #$pr $LIST_PR_STATUS"
                 fi
-                if [ -n "$status_line" ]; then
-                    status_line="$status_line [$pr_display]"
-                else
-                    status_line="[$pr_display]"
-                fi
+                status_line="${status_line:+$status_line }[$pr_display]"
             fi
 
-            # Check if session still exists (use snapshot loaded above)
             status_line="$status_line [declared: ${LIFECYCLE_SNAPSHOT_OUTCOME:-none}] [observed: $LIFECYCLE_SNAPSHOT_OBSERVED/$LIFECYCLE_SNAPSHOT_CONFIDENCE] [live: $LIFECYCLE_SNAPSHOT_LIVENESS]"
             if [ -n "$show_git" ] && [ -n "$LIFECYCLE_SNAPSHOT_INSTANCE" ]; then
                 if [ "$LIST_GIT_JSON" != null ]; then
@@ -328,7 +281,6 @@ cmd_list() {
                 fi
             fi
             if [ "$status" = active ]; then
-                # Check if it's the current session
                 if [ "$session" = "$current_session" ]; then
                     echo "* $branch -> $session $status_line (current)"
                 else
@@ -368,17 +320,8 @@ EOF
         fi
     fi
     if [ -n "$json_output" ]; then
-        # Output JSON
         printf '{"schema_version":1,"ok":true,"command":"list","data":{"sessions":['
-        first=1
-        while IFS= read -r line; do
-            if [ "$first" -eq 1 ]; then
-                first=0
-            else
-                printf ','
-            fi
-            printf '%s' "$line"
-        done < "$tmpjson"
+        json_join_lines "$tmpjson"
         printf '],"total":%s,"active":%s,"dead":%s}}\n' "$total" "$active" "$dead"
 
         rm -f "$tmpjson"

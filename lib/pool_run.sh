@@ -69,7 +69,7 @@ pool_run_execute() {
     _pre_signalled=0
     _pre_renew_every=$((_pre_lease / 2))
     [ "$_pre_renew_every" -ge 1 ] || _pre_renew_every=1
-    _pre_last_renew="$(pool_now)"
+    _pre_last_renew="$(date +%s)"
     while [ ! -f "$_pre_attempt/exit-code" ]; do
         # A recording subshell that died without its record (killed outright)
         # leaves an unknown exit; do not wait for it forever.
@@ -81,8 +81,8 @@ pool_run_execute() {
             if [ "$POOL_RUN_STOP" -eq 1 ] || [ -f "$_pre_td/cancel-requested" ] || [ -f "$_pre_dir/cancel-requested" ]; then
                 pool_run_signal_children "$_pre_child" TERM
                 _pre_signalled=1
-            elif [ "$(($(pool_now) - _pre_last_renew))" -ge "$_pre_renew_every" ]; then
-                _pre_last_renew="$(pool_now)"
+            elif [ "$(($(date +%s) - _pre_last_renew))" -ge "$_pre_renew_every" ]; then
+                _pre_last_renew="$(date +%s)"
                 if pool_lock "$_pre_name" >/dev/null 2>&1; then
                     if ! pool_renew "$_pre_dir" "$_pre_task" "$_pre_token" "$_pre_lease" >/dev/null 2>&1; then
                         # The claim is no longer ours: stop working on it.

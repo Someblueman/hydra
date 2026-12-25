@@ -12,6 +12,25 @@ notify_validate_event() {
     return 1
 }
 
+# Replace the configuration line of an event, or drop it without a new line.
+# Usage: _notify_rewrite <event> [new-line]
+_notify_rewrite() {
+    _nr_file="$(notify_config_file)" || return 1
+    hydra_private_mkdir "$(dirname "$_nr_file")" || return 1
+    _nr_lock="notify_config_$(printf '%s' "$_nr_file" | cksum | cut -d' ' -f1)"
+    acquire_lock "$_nr_lock" "notification configuration" || return 1
+    _nr_tmp="$(mktemp_adjacent "$_nr_file")" || { release_lock "$_nr_lock"; return 1; }
+    if { [ ! -f "$_nr_file" ] || awk -v event="$1" '$1 != event { print }' "$_nr_file"; } > "$_nr_tmp" &&
+        { [ -z "${2:-}" ] || printf '%s\n' "$2" >> "$_nr_tmp"; } &&
+        atomic_replace "$_nr_file" "$_nr_tmp"; then
+        release_lock "$_nr_lock"
+        return 0
+    fi
+    rm -f "$_nr_tmp"
+    release_lock "$_nr_lock"
+    return 1
+}
+
 notify_enable() {
     _ne_event="$1"
     _ne_sink="$2"
@@ -19,50 +38,14 @@ notify_enable() {
     notify_validate_event "$_ne_event" || return 1
     case "$_ne_sink" in terminal|desktop) ;; *) return 1 ;; esac
     case "$_ne_interval" in ''|*[!0-9]*) return 1 ;; esac
-    _ne_file="$(notify_config_file)" || return 1
-    hydra_private_mkdir "$(dirname "$_ne_file")" || return 1
-    _ne_lock="notify_config_$(printf '%s' "$_ne_file" | cksum | cut -d' ' -f1)"
-    acquire_lock "$_ne_lock" "notification configuration" || return 1
-    _ne_tmp="$(mktemp_adjacent "$_ne_file")" || { release_lock "$_ne_lock"; return 1; }
-    if [ -f "$_ne_file" ]; then
-        if ! awk -v event="$_ne_event" '$1 != event { print }' "$_ne_file" > "$_ne_tmp"; then
-            rm -f "$_ne_tmp"
-            release_lock "$_ne_lock"
-            return 1
-        fi
-    fi
-    if ! printf '%s %s %s\n' "$_ne_event" "$_ne_sink" "$_ne_interval" >> "$_ne_tmp"; then
-        rm -f "$_ne_tmp"
-        release_lock "$_ne_lock"
-        return 1
-    fi
-    chmod 600 "$_ne_tmp" 2>/dev/null || true
-    if ! atomic_replace "$_ne_file" "$_ne_tmp"; then
-        release_lock "$_ne_lock"
-        return 1
-    fi
-    release_lock "$_ne_lock"
+    _notify_rewrite "$_ne_event" "$_ne_event $_ne_sink $_ne_interval"
 }
 
 notify_disable() {
-    _nd_event="$1"
-    notify_validate_event "$_nd_event" || return 1
+    notify_validate_event "$1" || return 1
     _nd_file="$(notify_config_file)" || return 1
     [ -f "$_nd_file" ] || return 0
-    _nd_lock="notify_config_$(printf '%s' "$_nd_file" | cksum | cut -d' ' -f1)"
-    acquire_lock "$_nd_lock" "notification configuration" || return 1
-    _nd_tmp="$(mktemp_adjacent "$_nd_file")" || { release_lock "$_nd_lock"; return 1; }
-    if ! awk -v event="$_nd_event" '$1 != event { print }' "$_nd_file" > "$_nd_tmp"; then
-        rm -f "$_nd_tmp"
-        release_lock "$_nd_lock"
-        return 1
-    fi
-    chmod 600 "$_nd_tmp" 2>/dev/null || true
-    if ! atomic_replace "$_nd_file" "$_nd_tmp"; then
-        release_lock "$_nd_lock"
-        return 1
-    fi
-    release_lock "$_nd_lock"
+    _notify_rewrite "$1"
 }
 
 notify_deliver() {

@@ -45,8 +45,7 @@ tui_native_find_binary() {
     fi
     for _tnfb_candidate in \
         "$HYDRA_BIN_DIR/../build/hydra-tui" \
-        "$HYDRA_BIN_DIR/../libexec/hydra/hydra-tui" \
-        "$HYDRA_BIN_DIR/../lib/hydra/hydra-tui"; do
+        "$HYDRA_BIN_DIR/../libexec/hydra/hydra-tui"; do
         if tui_native_candidate_is_qualified "$_tnfb_candidate"; then
             printf '%s\n' "$_tnfb_candidate"
             return 0

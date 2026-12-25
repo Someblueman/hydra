@@ -396,29 +396,6 @@ test_cleanup_dead_local_lock() {
     rm -rf "$foreign_lock"
 }
 
-# Test release_session_lock function
-test_release_session_lock() {
-    echo "Testing release_session_lock..."
-
-    # Acquire a session lock
-    try_lock "test_session"
-    assert_success $? "Setup: acquire session lock"
-
-    # Release using release_session_lock
-    release_session_lock "test_session"
-    assert_success $? "release_session_lock should succeed"
-
-    # Verify lock is released
-    if [ ! -d "$HYDRA_HOME/locks/test_session.lock" ]; then
-        echo "[PASS] Session lock should be released"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Session lock should be released"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
-}
-
 # Test lock behavior without HYDRA_HOME
 test_lock_without_home() {
     echo "Testing lock behavior without HYDRA_HOME..."
@@ -517,7 +494,6 @@ test_subshell_lock_survives_its_command
 test_remove_stale_lock_dir_paths
 test_acquire_lock_breaks_once_under_contention
 test_cleanup_dead_local_lock
-test_release_session_lock
 test_lock_without_home
 test_private_mkdir
 test_lock_with_lenient_mkdir

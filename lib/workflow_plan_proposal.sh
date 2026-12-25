@@ -111,17 +111,11 @@ workflow_plan_proposal_check() {
     printf 'Proposal saved for %s; it passes the project'"'"'s plan policy. The user reviews it with hydra plan show and approves it with hydra plan approve, or in the control centre. Nothing has run.\n' "$3"
 }
 
-# Usage: workflow_plan_draft_digest <file>
-workflow_plan_draft_digest() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
-    else shasum -a 256 "$1" | awk '{print $1}'; fi
-}
-
 # Usage: workflow_plan_returned <planning-dir>
 # Succeeds while the current draft is the exact revision the user sent back.
 workflow_plan_returned() {
     [ -f "$1/returned" ] && [ -f "$1/draft.json" ] || return 1
-    [ "$(sed -n '1p' "$1/returned")" = "$(workflow_plan_draft_digest "$1/draft.json")" ]
+    [ "$(sed -n '1p' "$1/returned")" = "$(_event_digest "$1/draft.json")" ]
 }
 
 # Records that the user requested changes to the current draft. The marker binds
@@ -130,7 +124,7 @@ workflow_plan_returned() {
 workflow_plan_return() {
     [ -f "$1/draft.json" ] || { echo 'No proposal to return: the agent has not published a draft for this head.' >&2; return 1; }
     [ "${#2}" -le 4096 ] || { echo 'Feedback is limited to 4096 bytes.' >&2; return 1; }
-    _wpr_digest="$(workflow_plan_draft_digest "$1/draft.json")" || return 1
+    _wpr_digest="$(_event_digest "$1/draft.json")" || return 1
     state_v2_write_text "$1/feedback" "$2
 " || return 1
     workflow_atomic_scalar "$1/returned" "$_wpr_digest" || return 1

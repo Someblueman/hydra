@@ -211,19 +211,6 @@ release_lock() {
     fi
 }
 
-# Release any acquired session name lock (safe to call even if not held)
-# Usage: release_session_lock <session_name>
-# Returns: 0 always (best-effort cleanup)
-release_session_lock() {
-    name="$1"
-    if [ -z "$name" ] || [ -z "${HYDRA_HOME:-}" ]; then
-        return 0
-    fi
-    if [ -d "$HYDRA_HOME/locks/$name.lock" ]; then
-        release_lock "$name"
-    fi
-}
-
 # Acquire a lock with retries, then fail closed.
 # Usage: acquire_lock <name> [operation]
 # HYDRA_LOCK_RETRIES (default 5). Sleep 0.05s between tries when supported.

@@ -47,7 +47,7 @@ cmd_schedule_status_json() {
     done
     _cssj_last="$(pool_read "$_cssj_dir/last-slot")"
     _cssj_interval="$(pool_read "$_cssj_dir/interval-seconds")"
-    _cssj_now="$(pool_now)"
+    _cssj_now="$(date +%s)"
     _cssj_next=$((_cssj_now - _cssj_now % _cssj_interval + _cssj_interval))
     _cssj_workflow="$(pool_read "$_cssj_dir/workflow")" _cssj_pool="$(pool_read "$_cssj_dir/pool")"
     printf '{"schedule":"%s","state":"%s","created_at":%s,"manifest_digest":"%s","every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"execution_owner":"%s","missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s,"last_slot":%s,"next_slot":%s,"missed_total":%s,"firings":[%s],"timer":%s}' \
@@ -107,7 +107,6 @@ cmd_schedule_add() {
             --catch-up-limit) pool_valid_number "${2:-}" 1 16 || { cli_error schedule invalid_input "--catch-up-limit must be between 1 and 16" "run hydra schedule --help"; return 1; }; _csa_limit="$2"; shift 2 ;;
             --reboot-recovery) _csa_reboot=true; shift ;;
             --format) cmd_schedule_format_ok "${2:-}" || return 1; _csa_format="$2"; shift 2 ;;
-            -j|--json) shift ;;
             *) cli_error schedule invalid_input "unknown option '$1'" "run hydra schedule --help"; return 1 ;;
         esac
     done
@@ -143,7 +142,6 @@ cmd_schedule_run_now() {
     while [ $# -gt 0 ]; do
         case "$1" in
             --token) [ -n "${2:-}" ] || return 1; _csr_token="$2"; shift 2 ;;
-            -j|--json) shift ;;
             *) cli_error schedule invalid_input "unknown option '$1'" "run hydra schedule --help"; return 1 ;;
         esac
     done
@@ -241,7 +239,6 @@ cmd_schedule() {
             while [ $# -gt 0 ]; do
                 case "$1" in
                     --format) cmd_schedule_format_ok "${2:-}" || return 1; _cs_format="$2"; shift 2 ;;
-                    -j|--json) shift ;;
                     *) cli_error schedule invalid_input "unknown option '$1'" "run hydra schedule --help"; return 1 ;;
                 esac
             done

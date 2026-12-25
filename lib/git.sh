@@ -167,12 +167,8 @@ git_branch_exists() {
     fi
     
     # Check both local and remote branches
-    if git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1 || \
-       git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null 2>&1; then
-        return 0
-    else
-        return 1
-    fi
+    git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1 ||
+        git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null 2>&1
 }
 
 # Create a new git worktree
@@ -187,24 +183,20 @@ create_worktree() {
         return 1
     fi
     
-    # Validate branch name for security
     if ! validate_branch_name "$branch"; then
         return 1
     fi
     
-    # Check if worktree already exists
     if [ -d "$path" ]; then
         echo "Error: Worktree path already exists: $path" >&2
         return 1
     fi
     
-    # Create parent directory if needed
     parent_dir="$(dirname "$path")"
     if [ ! -d "$parent_dir" ]; then
         mkdir -p "$parent_dir" || return 1
     fi
     
-    # Create worktree
     if git_branch_exists "$branch"; then
         # Branch exists, create worktree from it
         git worktree add -- "$path" "$branch" >&2 || return 1
@@ -269,7 +261,6 @@ delete_worktree() {
         return 1
     fi
     
-    # Validate path for security
     if ! validate_worktree_path "$path"; then
         return 1
     fi
@@ -286,12 +277,9 @@ delete_worktree() {
     fi
 
     if [ "$force" != "skip_preflight" ]; then
-        if ! check_worktree_removable "$path"; then
-            return 1
-        fi
+        check_worktree_removable "$path" || return 1
     fi
     
-    # Remove the worktree
     git worktree remove -- "$path" || return 1
 
     return 0

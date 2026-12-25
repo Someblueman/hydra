@@ -80,7 +80,6 @@ cmd_workflow() {
         plan) shift; cmd_workflow_plan "$@" ;;
         review)
             shift
-            _load_lib workflow_review
             git_isolate_config
             workflow_review "$@"
             ;;
@@ -159,7 +158,6 @@ cmd_workflow() {
             _cw_tmp="$(mktemp -d "$_cw_runs/.run.XXXXXX")" || return 1
             _cw_dir="$_cw_runs/$_cw_run"
             hydra_private_mkdir "$_cw_tmp/steps" || { rm -rf "$_cw_tmp"; return 1; }
-            chmod 700 "$_cw_tmp" 2>/dev/null || true
             # Run records are private whatever the caller's umask.
             hydra_private_touch "$_cw_tmp/resolved.yml" "$_cw_tmp/graph.tsv" "$_cw_tmp/manifest.tsv" \
                 "$_cw_tmp/events.jsonl" || { rm -rf "$_cw_tmp"; return 1; }
@@ -169,7 +167,6 @@ cmd_workflow() {
             _cw_hash="$(git hash-object "$_cw_tmp/resolved.yml")" _cw_created="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             workflow_atomic_scalar "$_cw_tmp/run-id" "$_cw_run"
             workflow_atomic_scalar "$_cw_tmp/schema-version" 1
-            workflow_atomic_scalar "$_cw_tmp/runtime-version" 1
             workflow_atomic_scalar "$_cw_tmp/recovery-count" 0
             workflow_atomic_scalar "$_cw_tmp/project-id" "$_cw_project"
             workflow_atomic_scalar "$_cw_tmp/definition-path" "$_cw_file"
@@ -201,7 +198,6 @@ cmd_workflow() {
             workflow_plan_initialize "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
             workflow_task_initialize "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
             workflow_atomic_scalar "$_cw_tmp/state" queued
-            : > "$_cw_tmp/events.jsonl"
             mv "$_cw_tmp" "$_cw_dir" || { rm -rf "$_cw_tmp"; return 1; }
             workflow_event "$_cw_dir" "" run.created
             if [ -n "${_workflow_plan_launch:-}" ]; then

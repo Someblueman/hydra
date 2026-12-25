@@ -1,6 +1,5 @@
 #!/bin/sh
 # Hydra command handlers
-# POSIX-compliant shell script
 
 
 cmd_switch() {
@@ -66,7 +65,6 @@ EOF
             printf "Select session (1-%d): " "$session_count"
             read -r choice
 
-            # Validate numeric input
             case "$choice" in
                 ''|*[!0-9]*)
                     echo "Invalid selection: must be a number" >&2
@@ -74,7 +72,6 @@ EOF
                     ;;
             esac
 
-            # Validate range
             if [ "$choice" -lt 1 ] || [ "$choice" -gt "$session_count" ]; then
                 echo "Invalid selection: must be between 1 and $session_count" >&2
                 return 1
@@ -97,7 +94,6 @@ EOF
 }
 
 cmd_kill() {
-    # Parse arguments
     branch=""
     kill_all=false
     dry_run=false
@@ -171,7 +167,6 @@ cmd_kill() {
                 ;;
         esac
     done
-    # Check mutual exclusivity
     if [ "$kill_all" = true ] && [ -n "$branch" ]; then
         echo "Error: Cannot specify both branch name and --all" >&2
         usage_command kill >&2
@@ -209,13 +204,11 @@ cmd_kill() {
     HYDRA_TEARDOWN_TRANSCRIPT_POLICY="$transcript_policy"
     export HYDRA_TEARDOWN_TRANSCRIPT_POLICY
 
-    # If --all flag is set, delegate to kill_all_sessions
     if [ "$kill_all" = true ]; then
         kill_all_sessions "$force"
         return $?
     fi
 
-    # If --group is set, kill all sessions in the group
     if [ -n "$kill_group" ]; then
         mappings="$(state_list_heads_for_group "$kill_group")"
         if [ -z "$mappings" ]; then
@@ -225,7 +218,6 @@ cmd_kill() {
 
         count="$(echo "$mappings" | wc -l | tr -d ' ')"
 
-        # Confirm unless forced
         if [ "$force" != true ] && [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
             printf "Kill all %s sessions in group '%s'? [y/N] " "$count" "$kill_group"
             read -r response
@@ -251,14 +243,12 @@ EOF
         return 0
     fi
 
-    # Original single branch kill logic
     if [ -z "$branch" ]; then
         echo "Error: Branch name required" >&2
         usage_command kill >&2
         return 1
     fi
     
-    # Get session for branch
     session="$(get_session_for_branch "$branch" 2>/dev/null || true)"
     
     if [ -z "$session" ]; then
@@ -268,7 +258,6 @@ EOF
     
     # Skip confirmation in non-interactive environments (CI, tests)
     if [ "$force" != true ] && [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
-        # Interactive mode - ask for confirmation
         printf "Remove head %s? This closes its terminal and deletes its worktree; branch %s is kept. [y/N] " "$branch" "$branch"
         read -r response
         case "$response" in
@@ -280,11 +269,9 @@ EOF
                 ;;
         esac
     else
-        # Non-interactive mode - proceed without confirmation
         echo "Removing head $branch (session: $session) [non-interactive mode]"
     fi
 
-    # Use kill_single_head helper for the actual kill
     if kill_single_head "$branch" "$session"; then
         echo "Removed $branch. Branch kept; 'hydra lifecycle $branch' shows its history."
     else
@@ -294,7 +281,6 @@ EOF
 }
 
 cmd_status() {
-    # Parse arguments
     json_output=""
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -313,7 +299,6 @@ cmd_status() {
         esac
     done
 
-    # Collect system info
     # Probe tmux whenever it is on PATH; headless-only state must not hide an install.
     tmux_ver="Not installed"
     if command -v tmux >/dev/null 2>&1; then
@@ -321,7 +306,6 @@ cmd_status() {
     fi
     git_ver="$(git --version 2>/dev/null | sed 's/git version //' || echo "Not installed")"
 
-    # Repository info
     repo_path=""
     current_branch=""
     if git rev-parse --git-dir >/dev/null 2>&1; then
@@ -330,7 +314,6 @@ cmd_status() {
     fi
 
     if [ -n "$json_output" ]; then
-        # JSON output mode
         tmpjson="$(mktemp)"
         trap 'rm -f "$tmpjson"' EXIT
         active=0
@@ -338,16 +321,14 @@ cmd_status() {
 
         if state_has_heads; then
             if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then tmux_load_snapshot; else tmux_clear_snapshot; fi
-            _status_now="$(get_timestamp)"
+            _status_now="$(date +%s)"
             while IFS=' ' read -r branch session ai _group timestamp _deps _pr; do
-                # Calculate duration
                 duration_secs=0
                 if [ -n "$timestamp" ] && [ "$timestamp" != "-" ]; then
                     state_load_age "$timestamp" "$_status_now"
                     duration_secs="$STATE_AGE_SECONDS"
                 fi
 
-                # Determine status
                 _status_mode=interactive
                 if _state_load_terminal_mode "$branch"; then _status_mode="$STATE_TERMINAL_MODE"; fi
                 if [ "$_status_mode" = headless ] || tmux_snapshot_has_session "$session"; then
@@ -358,18 +339,12 @@ cmd_status() {
                     dead=$((dead + 1))
                 fi
 
-                # Handle null/empty values
-                ai_json="null"
-                if [ -n "$ai" ] && [ "$ai" != "-" ]; then
-                    ai_json="\"$(json_escape "$ai")\""
-                fi
-
                 lifecycle_snapshot "$branch"
                 printf '{"branch": "%s", "session": "%s", "terminal_mode": "%s", "ai": %s, "status": "%s", "duration_seconds": %s, "instance_id": %s, "declared_outcome": %s, "observed_status": "%s", "observed_confidence": "%s", "liveness": "%s", "complete": %s}\n' \
                     "$(json_escape "$branch")" \
                     "$(json_escape "$session")" \
                     "$(json_escape "$_status_mode")" \
-                    "$ai_json" \
+                    "$(json_field_or_null "$ai")" \
                     "$status" \
                     "$duration_secs" \
                     "$(json_string_or_null "$LIFECYCLE_SNAPSHOT_INSTANCE")" \
@@ -383,7 +358,6 @@ $(state_list_heads)
 EOF
         fi
 
-        # Build final JSON
         printf '{"schema_version":1,"ok":true,"command":"status","data":{'
         printf '"system": {"hydra_version": "%s", "tmux_version": "%s", "git_version": "%s"}' \
             "$(json_escape "$HYDRA_VERSION")" \
@@ -394,17 +368,7 @@ EOF
             "$(json_escape "$current_branch")"
         printf ', "sessions": ['
 
-        first=1
-        if [ -f "$tmpjson" ]; then
-            while IFS= read -r line; do
-                if [ "$first" -eq 1 ]; then
-                    first=0
-                else
-                    printf ','
-                fi
-                printf '%s' "$line"
-            done < "$tmpjson"
-        fi
+        [ ! -f "$tmpjson" ] || json_join_lines "$tmpjson"
 
         printf '], "summary": {"active": %s, "dead": %s}' "$active" "$dead"
         printf '}}\n'
@@ -412,7 +376,6 @@ EOF
         rm -f "$tmpjson"
         trap - EXIT
     else
-        # Human-readable output
         echo "Hydra Status Report"
         echo "=================="
         echo ""
@@ -440,9 +403,8 @@ EOF
         dead=0
 
         if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then tmux_load_snapshot; else tmux_clear_snapshot; fi
-        _status_now="$(get_timestamp)"
+        _status_now="$(date +%s)"
         while IFS=' ' read -r branch session ai _group timestamp _deps _pr; do
-            # Calculate duration if timestamp exists
             duration_str=""
             if [ -n "$timestamp" ] && [ "$timestamp" != "-" ]; then
                 state_load_age "$timestamp" "$_status_now"
@@ -451,7 +413,6 @@ EOF
                 duration_str="$STATE_DURATION"
             fi
 
-            # Build info string
             info=""
             if [ -n "$duration_str" ]; then
                 info="($duration_str)"

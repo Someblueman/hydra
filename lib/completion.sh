@@ -1,6 +1,5 @@
 #!/bin/sh
 # Shell completion generation for Hydra
-# POSIX-compliant shell script
 
 # Generate completion script for specified shell
 # Usage: generate_completion <shell>

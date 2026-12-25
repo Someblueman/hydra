@@ -104,11 +104,11 @@ cmd_plan_compile() {
     fi
     _cpc_revision="$(sed -n '1p' "$_cpc_dir/revision" 2>/dev/null || true)"
     case "$_cpc_revision" in ''|*[!0-9]*) _cpc_revision=1 ;; esac
-    _cpc_draft="$(workflow_plan_draft_digest "$_cpc_dir/draft.json")" || return 1
+    _cpc_draft="$(_event_digest "$_cpc_dir/draft.json")" || return 1
     workflow_plan_head_policy "$_cpc_head_dir" "$_cpc_dir" || return 1
     _cpc_project="$(hydra_get_project_id)" || return 1
     _cpc_root="$(sed -n '1p' "$(state_v2_project_dir "$_cpc_project")/repo-root" 2>/dev/null || true)"
-    [ -d "$_cpc_root" ] || _cpc_root="$(workflow_repo_root)" || return 1
+    [ -d "$_cpc_root" ] || _cpc_root="$(get_repo_root 2>/dev/null)" || return 1
     if ! (cd "$_cpc_root" && workflow_plan_tool compile "$_cpc_dir/draft.json" "$_cpc_dir/policy.json" "$_cpc_root" "$2/compiled.json" \
         --assets-dir "$_cpc_dir/assets") > "$2/compile.json" 2>&1; then
         printf 'Revision %s of the plan from %s cannot be approved:\n' "$_cpc_revision" "$1" >&2
@@ -242,7 +242,7 @@ cmd_plan_approve() {
         esac
     fi
     # The approval stands only for the revision just shown.
-    if [ "$(workflow_plan_draft_digest "$_cpc_head_dir/planning/draft.json" 2>/dev/null)" != "$_cpc_draft" ] ||
+    if [ "$(_event_digest "$_cpc_head_dir/planning/draft.json" 2>/dev/null)" != "$_cpc_draft" ] ||
         workflow_plan_returned "$_cpc_head_dir/planning"; then
         rm -rf "$_cpa_tmp"
         cli_error plan proposal_changed 'the agent published a new revision while you were reviewing; nothing ran' 'review the new revision with hydra plan show'
@@ -304,7 +304,6 @@ cmd_plan_review() {
 }
 
 cmd_plan_policy() {
-    _load_lib workflow_plan_proposal
     _cpp_file="$(workflow_plan_project_policy)" || { cli_error plan not_initialized 'Hydra project identity is unavailable' 'run hydra init'; return 1; }
     case "${1:-}" in
         '')
