@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-25
+
+Hydra 5.1.0 is a fix release, and upgrading is recommended: in 5.0.1 a revoked host
+could work again if its revocation record became unreadable. It fixes that and
+many other defects, most of them found in an audit of the code base, in approvals, fleet
+tasks, workflow runs, the shell commands and the control centre. The state and event schemas,
+the fleet protocol and the installation layout are the same as in 5.0.1. It is a minor
+release because some commands behave differently; read the upgrade notes first.
+
+### Upgrade notes
+- **Run existing gates again.** A gate approval now covers the content of the worktree,
+  not only the names of its changed files, so an approval given before this version no
+  longer matches. Run `hydra gate run` again for each head that needs one.
+- **Templates that set `ai_tool:` now start that agent.** A template's `layout:` and
+  `ai_tool:` were read and ignored. Remove the `ai_tool:` line from a template that
+  should not choose an agent; a choice made on the command line still wins.
+- **Scripts may see new failures.** `hydra cleanup` and `hydra doctor` refuse options
+  they do not know, `hydra fleet task submit --separate-from` needs `--placement`, and a
+  bulk `hydra spawn` exits 1 when a head could not be started.
+
 ### Security
 - Plan text written by an agent can no longer hide itself from the person approving it.
   `hydra plan show`, `approve` and `review` and `workflow plan show` replace terminal
@@ -28,13 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and uses at most the five macOS runners the repository gets at a time: the fleet cases
   run there once, in the sanitizer build, and the shell syntax check is a step of the
   native job (`scripts/check-shell-compat.sh`).
-- A gate approval covers the content of the worktree, not only the names of its changed
-  files. An approval given before this version no longer matches: run the gate again.
-- A template's `layout:` and `ai_tool:` take effect; they were read and ignored. A
-  template that names an `ai_tool` now starts it.
-- `hydra cleanup` and `hydra doctor` refuse options they do not know, `hydra fleet task
-  submit --separate-from` needs `--placement`, and a bulk `hydra spawn` exits 1 when a head
-  could not be started.
 - Every fleet command follows `HYDRA_STATE_V2_ROOT`.
 - The control centre does not approve a remote setup plan that is too long to show.
 - `install.sh` brings an earlier local build of the native programs up to date before it
@@ -3156,7 +3169,8 @@ the roadmap; dated evidence is intentionally not stored in the repository.
 [0.1.0]: https://github.com/yourusername/hydra/releases/tag/v0.1.0
 [1.2.0]: https://github.com/yourusername/hydra/compare/release/v1.1.0...release/v1.2.0
 
-[Unreleased]: https://github.com/Someblueman/hydra/compare/v5.0.1...HEAD
+[Unreleased]: https://github.com/Someblueman/hydra/compare/v5.1.0...HEAD
+[5.1.0]: https://github.com/Someblueman/hydra/compare/v5.0.1...v5.1.0
 [5.0.1]: https://github.com/Someblueman/hydra/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/Someblueman/hydra/compare/v4.0.0...v5.0.0
 [4.0.0]: https://github.com/Someblueman/hydra/compare/v3.0.0...v4.0.0

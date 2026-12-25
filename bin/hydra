@@ -20,7 +20,7 @@ if [ -z "${HOME:-}" ] || [ ! -d "${HOME:-}" ]; then
     export HOME
 fi
 HYDRA_HOME="${HYDRA_HOME:-$HOME/.hydra}"
-HYDRA_VERSION="5.0.1"
+HYDRA_VERSION="5.1.0"
 export HYDRA_VERSION
 
 # Source helper libraries
