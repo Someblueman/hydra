@@ -132,12 +132,13 @@ static void on_exit_restore(void) {
     }
 }
 
-static void signal_install(struct kt_posix *b, size_t slot, int number, void (*handler)(int), int flags) {
+
+static bool disposition(int number, void (*handler)(int), int flags, struct sigaction *previous) {
     struct sigaction action;
     memset(&action, 0, sizeof(action));
     action.sa_handler = handler; action.sa_flags = flags;
     (void)sigemptyset(&action.sa_mask);
-    b->installed[slot] = sigaction(number, &action, &b->previous[slot]) == 0;
+    return sigaction(number, &action, previous) == 0;
 }
 
 /* A signal the parent arranged to ignore (nohup, a shell without job
@@ -156,26 +157,24 @@ static void signals_install(struct kt_posix *b) {
     for (i = 0; i < WAKE_COUNT; i++) {
         int flags = wake_signals[i] == SIGCHLD ? SA_RESTART | SA_NOCLDSTOP : SA_RESTART;
         caught[i] = 0;
-        if (!keeps_ignored(wake_signals[i])) signal_install(b, i, wake_signals[i], on_wake, flags);
+        if (!keeps_ignored(wake_signals[i])) b->installed[i] = disposition(wake_signals[i], on_wake, flags, &b->previous[i]);
     }
-    for (i = 0; i < FATAL_COUNT; i++) signal_install(b, WAKE_COUNT + i, fatal_signals[i], on_fatal, 0);
+    for (i = WAKE_COUNT; i < PIPE_SLOT; i++)
+        b->installed[i] = disposition(fatal_signals[i - WAKE_COUNT], on_fatal, 0, &b->previous[i]);
     /* A vanished terminal is a failed write, not a silent death. */
-    signal_install(b, PIPE_SLOT, SIGPIPE, SIG_IGN, 0);
-}
-
-static int slot_signal(size_t slot) {
-    if (slot < WAKE_COUNT) return wake_signals[slot];
-    return slot < PIPE_SLOT ? fatal_signals[slot - WAKE_COUNT] : SIGPIPE;
+    b->installed[PIPE_SLOT] = disposition(SIGPIPE, SIG_IGN, 0, &b->previous[PIPE_SLOT]);
 }
 
 int kt_child_signal(size_t index) {
-    return index < SIGNAL_SLOTS ? slot_signal(index) : 0;
+    if (index < WAKE_COUNT) return wake_signals[index];
+    if (index < PIPE_SLOT) return fatal_signals[index - WAKE_COUNT];
+    return index == PIPE_SLOT ? SIGPIPE : 0;
 }
 
 static void signals_restore(struct kt_posix *b) {
     size_t slot;
     for (slot = 0; slot < SIGNAL_SLOTS; slot++) {
-        if (b->installed[slot]) (void)sigaction(slot_signal(slot), &b->previous[slot], NULL);
+        if (b->installed[slot]) (void)sigaction(kt_child_signal(slot), &b->previous[slot], NULL);
         b->installed[slot] = false;
     }
 }
@@ -426,13 +425,9 @@ static void owned_remove(struct kt_posix *b, pid_t pid) {
 /* Runs in the forked child: handlers do not survive exec but ignored signals
  * and the signal mask do. */
 static void child_signals(void) {
-    struct sigaction action;
     sigset_t none;
     size_t slot;
-    memset(&action, 0, sizeof(action));
-    action.sa_handler = SIG_DFL;
-    (void)sigemptyset(&action.sa_mask);
-    for (slot = 0; slot < SIGNAL_SLOTS; slot++) (void)sigaction(slot_signal(slot), &action, NULL);
+    for (slot = 0; slot < SIGNAL_SLOTS; slot++) (void)disposition(kt_child_signal(slot), SIG_DFL, 0, NULL);
     (void)sigemptyset(&none);
     (void)sigprocmask(SIG_SETMASK, &none, NULL);
 }
@@ -448,24 +443,21 @@ static bool child_stdio(const struct kt_spawn *spawn, int out) {
 /* Never returns. A failure before exec is reported through `report`, which
  * exec closes on success. */
 static void child_run(const struct kt_spawn *spawn, int out, int report) {
-    int error;
     if (setsid() >= 0 && child_stdio(spawn, out) && (!spawn->directory || chdir(spawn->directory) == 0)) {
         child_signals();
         if (spawn->envp) environ = (char **)spawn->envp;
         (void)execvp(spawn->argv[0], spawn->argv);
     }
-    error = errno;
-    if (write(report, &error, sizeof(error)) < 0) _exit(127);
+    if (write(report, "", 1) < 0) _exit(127);
     _exit(127);
 }
 
 /* Blocks for the short time between fork and exec, as posix_spawn does. */
-static int start_error(int report) {
-    int error = 0;
+static bool start_failed(int report) {
+    char failed;
     ssize_t count;
-    do count = read(report, &error, sizeof(error)); while (count < 0 && errno == EINTR);
-    if (count == 0) return 0;
-    return count == (ssize_t)sizeof(error) && error ? error : EIO;
+    do count = read(report, &failed, 1); while (count < 0 && errno == EINTR);
+    return count != 0;
 }
 
 static void reap_blocking(pid_t pid) {
@@ -476,7 +468,8 @@ static void reap_blocking(pid_t pid) {
 static bool posix_start(void *context, const struct kt_spawn *spawn, uint64_t id, uint64_t tag,
                         pid_t *pid, int *fd) {
     struct kt_posix *b = context;
-    int out[2], report[2], error;
+    int out[2], report[2];
+    bool failed;
     pid_t child;
     (void)id; (void)tag;
     if (!pair_open(out)) return false;
@@ -485,12 +478,11 @@ static bool posix_start(void *context, const struct kt_spawn *spawn, uint64_t id
     if (child == 0) child_run(spawn, out[1], report[1]);
     (void)close(out[1]); (void)close(report[1]);
     out[1] = report[1] = -1;
-    error = child < 0 ? errno : start_error(report[0]);
+    failed = child < 0 || start_failed(report[0]);
     pair_close(report);
-    if (error || fcntl(out[0], F_SETFL, O_NONBLOCK) != 0) {
+    if (failed || fcntl(out[0], F_SETFL, O_NONBLOCK) != 0) {
         pair_close(out);
         if (child > 0) { (void)kill(child, SIGKILL); reap_blocking(child); }
-        errno = error;
         return false;
     }
     if (spawn->on_exit == KT_SPAWN_KILL) owned_add(b, child);
@@ -543,14 +535,6 @@ static void exec_child(const struct kt_posix *b, char *const argv[]) {
     _exit(127);
 }
 
-static void disposition(int number, void (*handler)(int), struct sigaction *previous) {
-    struct sigaction action;
-    memset(&action, 0, sizeof(action));
-    action.sa_handler = handler;
-    (void)sigemptyset(&action.sa_mask);
-    (void)sigaction(number, &action, previous);
-}
-
 /* The child shares the foreground process group, so the keyboard's signals
  * reach both. Like system(3), only the child acts on interrupt and quit; a
  * suspend stops both, so the shell sees its job stop, and both continue
@@ -560,9 +544,9 @@ static int posix_exec(void *context, char *const argv[]) {
     struct sigaction interrupt, quit, stop;
     int status = 0, result = -1;
     pid_t child, waited;
-    disposition(SIGINT, SIG_IGN, &interrupt);
-    disposition(SIGQUIT, SIG_IGN, &quit);
-    disposition(SIGTSTP, b->stop_ignored ? SIG_IGN : SIG_DFL, &stop);
+    disposition(SIGINT, SIG_IGN, 0, &interrupt);
+    disposition(SIGQUIT, SIG_IGN, 0, &quit);
+    disposition(SIGTSTP, b->stop_ignored ? SIG_IGN : SIG_DFL, 0, &stop);
     child = fork();
     if (child == 0) exec_child(b, argv);
     if (child > 0) {
@@ -583,7 +567,7 @@ static void posix_suspend(void *context) {
     struct kt_posix *b = context;
     struct sigaction previous;
     if (b->stop_ignored) return;
-    disposition(SIGTSTP, SIG_DFL, &previous);
+    disposition(SIGTSTP, SIG_DFL, 0, &previous);
     (void)kill(0, SIGTSTP);
     (void)sigaction(SIGTSTP, &previous, NULL);
     caught[CONTINUE_SLOT] = 0; caught[STOP_SLOT] = 0;

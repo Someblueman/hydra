@@ -28,7 +28,6 @@ static size_t limit_of(const struct kt_toasts *t) {
 }
 
 static void remove_at(struct kt_toasts *t, struct kt_cmds *cmds, size_t i) {
-    if (i >= t->count) return;
     if (cmds && t->items[i].timer) kt_cmd_cancel(cmds, t->items[i].timer);
     memmove(&t->items[i], &t->items[i + 1], (t->count - i - 1) * sizeof(t->items[0]));
     t->count--;
@@ -55,10 +54,7 @@ void kt_toasts_clear(struct kt_toasts *t, struct kt_cmds *cmds) {
 void kt_toasts_place(struct kt_toasts *t, struct kt_rect area) { t->area = area; }
 
 struct kt_keymap kt_toasts_keymap(struct kt_toasts *t) {
-    struct kt_keymap map;
-    map.bindings = t->keys;
-    map.count = KT_TOASTS_ACTIONS;
-    return map;
+    return (struct kt_keymap){t->keys, KT_TOASTS_ACTIONS};
 }
 
 /* Toast i's row in an area: as wide as its text, the newest on the bottom
@@ -76,8 +72,7 @@ static enum kt_toasts_result expire(struct kt_toasts *t, const struct kt_msg *ms
     size_t i;
     for (i = 0; i < t->count; i++) {
         if (t->items[i].timer != msg->u.timer.id) continue;
-        t->items[i].timer = 0;   /* a one-shot timer is finished once it fires */
-        remove_at(t, NULL, i);
+        remove_at(t, NULL, i);   /* a one-shot timer is finished once it fires */
         return KT_TOASTS_EXPIRED;
     }
     return KT_TOASTS_IGNORED;

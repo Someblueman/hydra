@@ -41,7 +41,7 @@ void kt_term_scroll(struct kt_terminal_model *t, int top, int bottom, int amount
                 memcpy(t->history + slot * stride, c->cells + (size_t)i * stride, stride * sizeof(*c->cells));
                 if (t->history_count == t->history_rows) t->history_start = (t->history_start + 1) % t->history_rows;
                 else t->history_count++;
-                if (t->history_serial != UINT64_MAX) t->history_serial++;
+                t->history_serial++;
             }
         }
         memmove(c->cells + (size_t)top * stride, c->cells + (size_t)(top + count) * stride,

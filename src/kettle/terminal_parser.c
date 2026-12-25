@@ -48,7 +48,7 @@ static void escape(struct kt_terminal_model *t, unsigned char b) {
     case 'M': kt_term_index(t, true); break;
     case 'c': kt_term_reset(t); break;
     case '=': case '>': break; /* numeric keypad has no separate demo key source */
-    default: if (t->unsupported != UINT64_MAX) t->unsupported++; break;
+    default: t->unsupported++; break;
     }
 }
 

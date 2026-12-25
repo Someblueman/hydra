@@ -1,11 +1,10 @@
-#include "kettle.h"
+#include "output_internal.h"
 #include <limits.h>
 #include <string.h>
 
 bool kt_init(struct kt_canvas *out, struct kt_cell *cells, size_t capacity,
              int width, int height, bool unicode) {
     if (!out || !cells || width < 1 || height < 1 || width > 4096 || height > 4096 ||
-        (size_t)width > SIZE_MAX / (size_t)height ||
         (size_t)width * (size_t)height > capacity) return false;
     out->cells = cells; out->stride = width; out->width = width; out->height = height; out->unicode = unicode;
     kt_clear(out, KT_BASE);
@@ -76,6 +75,11 @@ static struct kt_rect visible(const struct kt_canvas *c, struct kt_rect r) {
     out.width = (int)(right < c->width ? right : c->width) - out.x;
     out.height = (int)(bottom < c->height ? bottom : c->height) - out.y;
     return out;
+}
+
+struct kt_rect kt_visible_row(const struct kt_canvas *c, struct kt_rect r) {
+    r.height = r.height > 0;
+    return visible(c, r);
 }
 
 void kt_fill(struct kt_canvas *c, struct kt_rect r, struct kt_style style) {
@@ -154,19 +158,17 @@ void kt_put(struct kt_canvas *c, int x, int y, uint32_t glyph, struct kt_style s
 }
 
 void kt_text(struct kt_canvas *c, struct kt_rect r, const char *text, struct kt_style style) {
-    int64_t x = r.x, end = (int64_t)r.x + r.width;
+    int64_t x = r.x;
     struct kt_rect area;
     size_t remaining;
-    if (!text || r.width <= 0 || r.height <= 0 || r.y < 0 || r.y >= c->height || end <= 0) return;
-    area.x = r.x < 0 ? 0 : r.x; area.y = r.y;
-    area.width = (int)((end < c->width ? end : c->width) - area.x);
-    if (area.width <= 0) return;
+    if (!text) return;
+    area = kt_visible_row(c, r);
+    if (!area.width) return;
     remaining = strlen(text);
     while (remaining && x <= (int64_t)area.x + area.width) {
         uint32_t cp;
-        size_t used = kt_utf8_decode(text, remaining, &cp);
+        size_t used = kt_next_scalar(text, remaining, &cp);
         int advance;
-        if (!used) { used = 1; cp = '?'; }
         text += used; remaining -= used;
         if (x < 0) { int width = kt_codepoint_width(cp); x += width < 0 ? 1 : width; continue; }
         advance = kt_put_scalar(c, area, (int)x, cp, style);
@@ -175,30 +177,10 @@ void kt_text(struct kt_canvas *c, struct kt_rect r, const char *text, struct kt_
     }
 }
 
-static uint32_t panel_corner(bool unicode, bool top, bool left) {
-    if (!unicode) return '+';
-    if (top) return left ? 0x256dU : 0x256eU;
-    return left ? 0x2570U : 0x256fU;
-}
-
-static void panel_cell(struct kt_canvas *c, struct kt_rect r, int64_t right, int64_t bottom,
-                       int x, int y, struct kt_style border) {
-    bool horizontal = (y == r.y || y == bottom) && x >= r.x && x <= right;
-    bool vertical = (x == r.x || x == right) && y >= r.y && y <= bottom;
-    uint32_t glyph;
-    if (!horizontal && !vertical) return;
-    if (horizontal && vertical) glyph = panel_corner(c->unicode, y == r.y, x == r.x);
-    else if (horizontal) glyph = c->unicode ? 0x2500U : '-';
-    else glyph = c->unicode ? 0x2502U : '|';
-    kt_put(c, x, y, glyph, border);
-}
-
 void kt_panel_styled(struct kt_canvas *c, struct kt_rect r, const char *title,
                      struct kt_style border, struct kt_style title_style) {
-    int x, y;
-    int64_t right = (int64_t)r.x + r.width - 1, bottom = (int64_t)r.y + r.height - 1;
     if (r.width < 2 || r.height < 2) return;
-    for (y = 0; y < c->height; y++) for (x = 0; x < c->width; x++) panel_cell(c, r, right, bottom, x, y, border);
+    kt_box(c, r, &kt_border_rounded, border);
     if (title && title[0] && r.x <= INT_MAX - 2 && r.width > 5) {
         char padded[512];
         int used = snprintf(padded, sizeof(padded), " %s ", title);

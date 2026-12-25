@@ -158,6 +158,9 @@ bool kt_chord_parse(const char *text, size_t length, struct kt_chord *out) {
     return out->count > 0;
 }
 
+/* How a chord is written: for the configuration file, on screen, or in a hint. */
+enum spelling { CONFIG, DISPLAY, HINT };
+
 static const struct key_name *named(uint32_t key) {
     size_t i;
     for (i = 0; i < KEY_NAMES; i++) if (key_names[i].key == key) return &key_names[i];
@@ -170,43 +173,6 @@ static const char *key_word(uint32_t key, bool display) {
     const struct key_name *name = named(key);
     if (!name) return NULL;
     return display ? name->display : name->name;
-}
-
-static void put_key(struct writer *w, const struct kt_keystroke *k, bool display) {
-    const char *word = key_word(k->key, display);
-    char text[16];
-    uint32_t cp = k->key;
-    if (word) { put(w, word); return; }
-    /* Ctrl with a letter reads as it is spoken: Ctrl-B. */
-    if (display && (k->mods & KT_MOD_CTRL)) cp = upper(cp);
-    if (cp >= KT_KEY_F1 && cp <= KT_KEY_F12) snprintf(text, sizeof(text), "%c%u", display ? 'F' : 'f', (unsigned)(cp - KT_KEY_F1) + 1U);
-    else if (cp < 0x20 || cp >= KT_KEY_UP) snprintf(text, sizeof(text), "?");
-    else text[kt_utf8_encode(cp, text)] = '\0';
-    put(w, text);
-}
-
-static void put_keystroke(struct writer *w, const struct kt_keystroke *k, bool display) {
-    size_t i;
-    for (i = 0; i < MODIFIER_NAMES; i++) {
-        if (!modifier_names[i].display || !(k->mods & modifier_names[i].mod)) continue;
-        put(w, display ? modifier_names[i].display : modifier_names[i].name);
-        put(w, display ? "-" : "+");
-    }
-    put_key(w, k, display);
-}
-
-static void put_chord(struct writer *w, const struct kt_chord *chord, bool display) {
-    unsigned i;
-    for (i = 0; i < chord->count && i < KT_CHORD_MAX; i++) {
-        if (i) put(w, " ");
-        put_keystroke(w, &chord->keys[i], display);
-    }
-}
-
-static size_t chord_text(const struct kt_chord *chord, char *out, size_t capacity, bool display) {
-    struct writer w = {out, capacity, 0, 0, false};
-    put_chord(&w, chord, display);
-    return finish(&w);
 }
 
 /* The hint spelling of a named key: arrows as glyphs, page keys short, the
@@ -224,34 +190,53 @@ static const char *hint_word(uint32_t key) {
     }
 }
 
-static void put_hint(struct writer *w, const struct kt_keystroke *k) {
-    const char *word = hint_word(k->key);
+static void put_key(struct writer *w, const struct kt_keystroke *k, enum spelling spelling) {
+    const char *word = spelling == HINT ? hint_word(k->key) : key_word(k->key, spelling == DISPLAY);
+    char text[16];
+    uint32_t cp = k->key;
+    if (word) { put(w, word); return; }
+    /* Ctrl with a letter reads as it is spoken: Ctrl-B. */
+    if (spelling == DISPLAY && (k->mods & KT_MOD_CTRL)) cp = upper(cp);
+    if (cp >= KT_KEY_F1 && cp <= KT_KEY_F12) snprintf(text, sizeof(text), "%c%u", spelling == DISPLAY ? 'F' : 'f', (unsigned)(cp - KT_KEY_F1) + 1U);
+    else if (cp < 0x20 || cp >= KT_KEY_UP) snprintf(text, sizeof(text), "?");
+    else text[kt_utf8_encode(cp, text)] = '\0';
+    put(w, text);
+}
+
+static void put_keystroke(struct writer *w, const struct kt_keystroke *k, enum spelling spelling) {
     size_t i;
     for (i = 0; i < MODIFIER_NAMES; i++) {
         if (!modifier_names[i].display || !(k->mods & modifier_names[i].mod)) continue;
-        put(w, modifier_names[i].name);
-        put(w, "+");
+        put(w, spelling == DISPLAY ? modifier_names[i].display : modifier_names[i].name);
+        put(w, spelling == DISPLAY ? "-" : "+");
     }
-    if (word) put(w, word);
-    else put_key(w, k, false);
+    put_key(w, k, spelling);
 }
 
-size_t kt_chord_hint(const struct kt_chord *chord, char *out, size_t capacity) {
-    struct writer w = {out, capacity, 0, 0, false};
+static void put_chord(struct writer *w, const struct kt_chord *chord, enum spelling spelling) {
     unsigned i;
     for (i = 0; i < chord->count && i < KT_CHORD_MAX; i++) {
-        if (i) put(&w, " ");
-        put_hint(&w, &chord->keys[i]);
+        if (i) put(w, " ");
+        put_keystroke(w, &chord->keys[i], spelling);
     }
+}
+
+static size_t chord_text(const struct kt_chord *chord, char *out, size_t capacity, enum spelling spelling) {
+    struct writer w = {out, capacity, 0, 0, false};
+    put_chord(&w, chord, spelling);
     return finish(&w);
 }
 
+size_t kt_chord_hint(const struct kt_chord *chord, char *out, size_t capacity) {
+    return chord_text(chord, out, capacity, HINT);
+}
+
 size_t kt_chord_format(const struct kt_chord *chord, char *out, size_t capacity) {
-    return chord_text(chord, out, capacity, true);
+    return chord_text(chord, out, capacity, DISPLAY);
 }
 
 size_t kt_chord_config(const struct kt_chord *chord, char *out, size_t capacity) {
-    return chord_text(chord, out, capacity, false);
+    return chord_text(chord, out, capacity, CONFIG);
 }
 
 static bool starts_with(const struct kt_chord *chord, const struct kt_chord *prefix) {

@@ -66,7 +66,6 @@ enum kt_modals_result kt_modals_update(struct kt_modals *m, const struct kt_msg 
     int result;
     if (!m->count) return KT_MODALS_IGNORED;
     top = &m->stack[m->count - 1];
-    /* A new size moves the modals; the application still hears of it. */
     result = top->update(top->component, msg, cmds);
     m->id = top->id;
     if (result > 1) { m->result = result; return KT_MODALS_RESULT; }
@@ -98,11 +97,8 @@ static void confirm_place(void *c, struct kt_rect area) { kt_confirm_place(c, ar
 static int confirm_height(const void *c, int width) { return kt_confirm_height(c, width); }
 
 struct kt_modal kt_confirm_modal(struct kt_confirm *confirm, uint32_t id, int width) {
-    struct kt_modal modal = {0, NULL, confirm_update, confirm_view, confirm_place, confirm_height, 0, 0};
-    modal.id = id;
-    modal.component = confirm;
-    modal.width = width > 0 ? width : 58;
-    return modal;
+    return (struct kt_modal){id, confirm, confirm_update, confirm_view, confirm_place, confirm_height,
+                             width > 0 ? width : 58, 0};
 }
 
 static int form_update(void *f, const struct kt_msg *msg, struct kt_cmds *cmds) { return (int)kt_form_update(f, msg, cmds); }
@@ -111,11 +107,8 @@ static void form_place(void *f, struct kt_rect area) { kt_form_place(f, area); }
 static int form_height(const void *f, int width) { return kt_form_height(f, width); }
 
 struct kt_modal kt_form_modal(struct kt_form *form, uint32_t id, int width) {
-    struct kt_modal modal = {0, NULL, form_update, form_view, form_place, form_height, 0, 0};
-    modal.id = id;
-    modal.component = form;
-    modal.width = width > 0 ? width : 58;
-    return modal;
+    return (struct kt_modal){id, form, form_update, form_view, form_place, form_height,
+                             width > 0 ? width : 58, 0};
 }
 
 static int palette_update(void *p, const struct kt_msg *msg, struct kt_cmds *cmds) {
@@ -126,11 +119,8 @@ static void palette_place(void *p, struct kt_rect area) { kt_palette_place(p, ar
 static int palette_height(const void *p, int width) { return kt_palette_height(p, width); }
 
 struct kt_modal kt_palette_modal(struct kt_palette *palette, uint32_t id, int width) {
-    struct kt_modal modal = {0, NULL, palette_update, palette_view, palette_place, palette_height, 0, 0};
-    modal.id = id;
-    modal.component = palette;
-    modal.width = width > 0 ? width : 64;
-    return modal;
+    return (struct kt_modal){id, palette, palette_update, palette_view, palette_place, palette_height,
+                             width > 0 ? width : 64, 0};
 }
 
 /* The help screen: its own keys close it; everything else is taken. */
@@ -162,9 +152,6 @@ static void help_view(const void *h, struct kt_canvas *canvas, struct kt_rect ar
 static int help_height(const void *h, int width) { return kt_help_full_height(h, width - 6) + 4; }
 
 struct kt_modal kt_help_modal(struct kt_help *help, uint32_t id, int width) {
-    struct kt_modal modal = {0, NULL, help_update, help_view, NULL, help_height, 0, 0};
-    modal.id = id;
-    modal.component = help;
-    modal.width = width > 0 ? width : kt_help_full_width(help, 2) + 6;
-    return modal;
+    return (struct kt_modal){id, help, help_update, help_view, NULL, help_height,
+                             width > 0 ? width : kt_help_full_width(help, 2) + 6, 0};
 }

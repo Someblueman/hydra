@@ -170,6 +170,7 @@ struct kt_program {
 struct kt_program *kt_program_new_backend(const struct kt_app *app, void *model,
                                           const struct kt_options *options,
                                           const struct kt_backend *backend, void *context);
+void *kt_library_resize(void *context, void *pointer, size_t size);
 void *kt_program_allocate(struct kt_program *p, void *pointer, size_t size);
 /* Grows an array to hold `needed` items; returns the array or NULL. */
 void *kt_program_grow(struct kt_program *p, void *items, size_t *capacity, size_t needed, size_t size);

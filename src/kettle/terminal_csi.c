@@ -26,7 +26,7 @@ static void mode(struct kt_terminal_model *t, unsigned value, bool enabled) {
     struct kt_screen *s = kt_term_screen(t);
     if (!t->private_mode) {
         if (value == 4) t->insert = enabled;
-        else if (t->unsupported != UINT64_MAX) t->unsupported++;
+        else t->unsupported++;
         return;
     }
     switch (value) {
@@ -49,7 +49,7 @@ static void mode(struct kt_terminal_model *t, unsigned value, bool enabled) {
     case 1000: case 1002: case 1003: t->mouse_mode = enabled ? value : 0; break;
     case 1006: t->mouse_sgr = enabled; break;
     case 2004: t->bracketed_paste = enabled; break;
-    default: if (t->unsupported != UINT64_MAX) t->unsupported++; break;
+    default: t->unsupported++; break;
     }
 }
 
@@ -78,12 +78,9 @@ void kt_term_csi(struct kt_terminal_model *t, unsigned char final) {
     int top = t->origin ? s->top : 0, bottom = t->origin ? s->bottom : s->canvas.height - 1;
     unsigned i;
     char reply[64];
-    if (t->invalid_sequence) { if (t->unsupported != UINT64_MAX) t->unsupported++; return; }
+    if (t->invalid_sequence) { t->unsupported++; return; }
     if (final != 'm' && final != 'n' && final != 'c') s->wrap_pending = false;
-    if (t->private_mode && final != 'h' && final != 'l' && final != 'n') {
-        if (t->unsupported != UINT64_MAX) t->unsupported++;
-        return;
-    }
+    if (t->private_mode && final != 'h' && final != 'l' && final != 'n') { t->unsupported++; return; }
     switch (final) {
     case 'A': s->y -= n; break;
     case 'B': case 'e': s->y += n; break;
@@ -133,9 +130,9 @@ void kt_term_csi(struct kt_terminal_model *t, unsigned char final) {
     case 'c': if (!value) kt_term_reply(t, "\033[?1;0c"); break;
     case 't':
         if (value == 18) { snprintf(reply, sizeof(reply), "\033[8;%d;%dt", s->canvas.height, s->canvas.width); kt_term_reply(t, reply); }
-        else if (t->unsupported != UINT64_MAX) t->unsupported++;
+        else t->unsupported++;
         break;
-    default: if (t->unsupported != UINT64_MAX) t->unsupported++; break;
+    default: t->unsupported++; break;
     }
     if (s->x < 0) s->x = 0;
     if (s->x >= s->canvas.width) s->x = s->canvas.width - 1;

@@ -11,8 +11,6 @@ bool kt_present_init(struct kt_presenter *p, struct kt_cell *previous, size_t ca
 
 void kt_present_invalidate(struct kt_presenter *p) { if (p) p->valid = false; }
 
-/* Compare fields rather than padding. A failed output leaves the cache invalid,
- * so the next attempt cannot mistake an incomplete paint for a delivered frame. */
 /* End (exclusive) of the changed run starting at x: bridge short spans of
  * unchanged cells so words stay contiguous in the output stream. */
 static int present_run_end(const struct kt_presenter *p, const struct kt_canvas *c, int y, int x, bool full) {
@@ -88,6 +86,7 @@ bool kt_present(struct kt_presenter *p, const struct kt_canvas *c, FILE *out, co
     if (count > p->capacity) return false;
     frame.presenter = p; frame.canvas = c; frame.out = out;
     frame.full = !p->valid || p->width != c->width || p->height != c->height || present_repainted(p, paint);
+    /* Until the whole frame is out, so that a failed output repaints. */
     p->valid = false;
     if (!present_erase(p, out, frame.full)) return false;
     /* A repaint cannot rely on the rendition it finds, unless it is not going

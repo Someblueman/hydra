@@ -64,10 +64,7 @@ uint32_t kt_form_scope(const struct kt_form *f) {
 }
 
 struct kt_keymap kt_form_keymap(struct kt_form *f) {
-    struct kt_keymap map;
-    map.bindings = f->keys;
-    map.count = KT_FORM_ACTIONS;
-    return map;
+    return (struct kt_keymap){f->keys, KT_FORM_ACTIONS};
 }
 
 void kt_form_place(struct kt_form *f, struct kt_rect area) {

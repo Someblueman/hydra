@@ -1,4 +1,4 @@
-#include "kettle.h"
+#include "output_internal.h"
 #include <string.h>
 
 /* Measured text, borders and rules: the pieces a view is laid out with. */
@@ -47,7 +47,7 @@ static bool walk_scalar(struct walk *w, uint32_t cp) {
     return true;
 }
 
-static size_t next_scalar(const char *text, size_t remaining, uint32_t *cp) {
+size_t kt_next_scalar(const char *text, size_t remaining, uint32_t *cp) {
     size_t used = kt_utf8_decode(text, remaining, cp);
     if (!used) { used = 1; *cp = '?'; }
     return used;
@@ -65,7 +65,7 @@ static struct fit measure_bytes(const char *text, size_t length, bool unicode, i
     w.unicode = unicode;
     while (at < length) {
         uint32_t cp;
-        size_t used = next_scalar(text + at, length - at, &cp);
+        size_t used = kt_next_scalar(text + at, length - at, &cp);
         int before = w.width;
         /* The text up to a new cell is whole: it fits if it is short enough. */
         if (walk_scalar(&w, cp) && before <= limit) { fit.bytes = at; fit.width = before; }
@@ -93,16 +93,6 @@ size_t kt_text_fit(const char *text, size_t length, int columns, int *width) {
 
 /* ---- aligned text ------------------------------------------------------- */
 
-/* The first row of an area, cut down to what is on the canvas. */
-static struct kt_rect row_on_canvas(const struct kt_canvas *c, struct kt_rect r) {
-    int64_t end = (int64_t)r.x + r.width;
-    struct kt_rect row = {0, r.y, 0, 1};
-    if (r.width <= 0 || r.height <= 0 || r.y < 0 || r.y >= c->height || end <= 0 || r.x >= c->width) return row;
-    row.x = r.x < 0 ? 0 : r.x;
-    row.width = (int)(end < c->width ? end : c->width) - row.x;
-    return row;
-}
-
 /* Draws the first `bytes` of text from column x; returns the next column. */
 static int draw_bytes(struct kt_canvas *c, struct kt_rect row, int x, const char *text, size_t bytes,
                       struct kt_style style) {
@@ -110,7 +100,7 @@ static int draw_bytes(struct kt_canvas *c, struct kt_rect row, int x, const char
     while (at < bytes) {
         uint32_t cp;
         int advance;
-        at += next_scalar(text + at, bytes - at, &cp);
+        at += kt_next_scalar(text + at, bytes - at, &cp);
         advance = kt_put_scalar(c, row, x, cp, style);
         if (advance < 0) break;
         x += advance;
@@ -147,7 +137,7 @@ static int fitted_width(const struct kt_canvas *c, const char *text, int room, s
 
 int kt_text_aligned(struct kt_canvas *c, struct kt_rect r, const char *text, enum kt_align align,
                     struct kt_style style) {
-    struct kt_rect row = row_on_canvas(c, r);
+    struct kt_rect row = kt_visible_row(c, r);
     struct fit fit;
     int used, x;
     if (!text || row.width < 1) return 0;
@@ -165,7 +155,7 @@ static int spans_width(const struct kt_canvas *c, const struct kt_span *spans, s
 }
 
 int kt_spans(struct kt_canvas *c, struct kt_rect r, const struct kt_span *spans, size_t count) {
-    struct kt_rect row = row_on_canvas(c, r);
+    struct kt_rect row = kt_visible_row(c, r);
     int x = row.x, end = row.x + row.width;
     bool cut;
     size_t i;
@@ -223,8 +213,8 @@ static void box_row(struct kt_canvas *c, struct kt_rect r, bool top, const struc
 
 static void box_sides(struct kt_canvas *c, struct kt_rect r, const struct kt_border_glyphs *g, struct kt_style style) {
     int64_t right = (int64_t)r.x + r.width - 1, bottom = (int64_t)r.y + r.height - 1;
-    int y, first = r.y < -1 ? -1 : r.y, last = bottom < c->height ? (int)bottom : c->height;
-    for (y = first + 1; y < last; y++) {
+    int y, first = r.y < 0 ? 0 : r.y + (r.y < c->height), last = bottom < c->height ? (int)bottom : c->height;
+    for (y = first; y < last; y++) {
         if (g->left && r.x >= 0) kt_put(c, r.x, y, g->left, style);
         if (g->right && right > r.x && right < c->width) kt_put(c, (int)right, y, g->right, style);
     }
@@ -257,7 +247,7 @@ void kt_box_title(struct kt_canvas *c, struct kt_rect r, const char *title, enum
     /* Room for a corner and one cell of edge at each end, a space on each
      * side of the title, and at least one column of it. */
     if (!title || !title[0] || r.width < 7 || r.height < 1) return;
-    row = row_on_canvas(c, (struct kt_rect){r.x + 2, r.y, r.width - 4, 1});
+    row = kt_visible_row(c, (struct kt_rect){r.x + 2, r.y, r.width - 4, 1});
     if (row.width < 3) return;
     used = fitted_width(c, title, row.width - 2, &fit);
     x = row.x + align_offset(align, row.width - 2 - used);
@@ -275,7 +265,7 @@ static void rule_line(struct kt_canvas *c, int y, int from, int to, struct kt_st
 
 void kt_rule_styled(struct kt_canvas *c, struct kt_rect r, const char *title, enum kt_align align,
                     struct kt_style title_style, struct kt_style line_style) {
-    struct kt_rect row = row_on_canvas(c, r);
+    struct kt_rect row = kt_visible_row(c, r);
     struct fit fit;
     int end = row.x + row.width, used, x;
     if (row.width < 1) return;

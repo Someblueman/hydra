@@ -94,10 +94,7 @@ const struct kt_binding *kt_palette_chosen(const struct kt_palette *p) { return 
 uint32_t kt_palette_scope(const struct kt_palette *p) { (void)p; return ALL; }
 
 struct kt_keymap kt_palette_keymap(struct kt_palette *p) {
-    struct kt_keymap map;
-    map.bindings = p->keys;
-    map.count = KT_PALETTE_ACTIONS;
-    return map;
+    return (struct kt_keymap){p->keys, KT_PALETTE_ACTIONS};
 }
 
 int kt_palette_height(const struct kt_palette *p, int width) {

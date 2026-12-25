@@ -30,11 +30,7 @@ static size_t columns_of(const struct kt_table *t) {
 }
 
 static struct kt_ui_rows rows_of(const struct kt_table *t) {
-    struct kt_ui_rows rows;
-    rows.count = t->count;
-    rows.height = NULL;
-    rows.context = NULL;
-    return rows;
+    return (struct kt_ui_rows){t->count, NULL, NULL};
 }
 
 /* The area less the header, the status line and the scroll bar's column. */
@@ -149,10 +145,7 @@ uint32_t kt_table_scope(const struct kt_table *t) {
 }
 
 struct kt_keymap kt_table_keymap(struct kt_table *t) {
-    struct kt_keymap map;
-    map.bindings = t->keys;
-    map.count = KT_TABLE_ACTIONS;
-    return map;
+    return (struct kt_keymap){t->keys, KT_TABLE_ACTIONS};
 }
 
 void kt_table_init(struct kt_table *t, const struct kt_table_column *columns, size_t column_count,

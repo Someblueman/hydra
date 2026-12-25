@@ -1,4 +1,5 @@
 #include "component_internal.h"
+#include "output_internal.h"
 #include <string.h>
 
 /* What the components share: paragraphs, key dispatch, row scrolling and
@@ -98,7 +99,7 @@ int kt_ui_action(const struct kt_binding *keys, size_t count, struct kt_keymap_s
 
 /* ---- rows --------------------------------------------------------------- */
 
-int kt_ui_row_height(const struct kt_ui_rows *rows, size_t row) {
+static int row_height(const struct kt_ui_rows *rows, size_t row) {
     int height = rows->height ? rows->height(rows->context, row) : 1;
     return height < 1 ? 1 : height;
 }
@@ -106,14 +107,14 @@ int kt_ui_row_height(const struct kt_ui_rows *rows, size_t row) {
 size_t kt_ui_rows_shown(const struct kt_ui_rows *rows, size_t top, int height) {
     size_t row = top;
     int used = 0;
-    while (row < rows->count && used < height) used += kt_ui_row_height(rows, row++);
+    while (row < rows->count && used < height) used += row_height(rows, row++);
     return row - top;
 }
 
 size_t kt_ui_bottom_top(const struct kt_ui_rows *rows, int height) {
     size_t top = rows->count;
     int used = 0;
-    while (top > 0 && used + kt_ui_row_height(rows, top - 1) <= height) used += kt_ui_row_height(rows, --top);
+    while (top > 0 && used + row_height(rows, top - 1) <= height) used += row_height(rows, --top);
     if (top == rows->count && top > 0) top--;
     return top;
 }
@@ -124,8 +125,8 @@ size_t kt_ui_scroll_to(const struct kt_ui_rows *rows, size_t top, size_t selecte
     if (selected >= rows->count) return top > kt_ui_bottom_top(rows, height) ? kt_ui_bottom_top(rows, height) : top;
     if (selected < top) return selected;
     /* Walk back from the selection while the rows still fit below top. */
-    used = kt_ui_row_height(rows, selected);
-    while (first > top && used + kt_ui_row_height(rows, first - 1) <= height) used += kt_ui_row_height(rows, --first);
+    used = row_height(rows, selected);
+    while (first > top && used + row_height(rows, first - 1) <= height) used += row_height(rows, --first);
     return first > top ? first : top;
 }
 
@@ -141,7 +142,7 @@ size_t kt_ui_row_at(const struct kt_ui_rows *rows, size_t top, int line, int hei
     int used = 0;
     if (line < 0 || line >= height) return KT_NONE;
     while (row < rows->count) {
-        used += kt_ui_row_height(rows, row);
+        used += row_height(rows, row);
         if (line < used) return row;
         row++;
     }
@@ -175,12 +176,6 @@ static void marked_run(struct marked *m, const char *text, size_t length, struct
     m->used += length + 1;
 }
 
-static size_t scalar_length(const char *text) {
-    uint32_t cp;
-    size_t used = kt_utf8_decode(text, strlen(text), &cp);
-    return used ? used : 1;
-}
-
 int kt_ui_marked(struct kt_canvas *canvas, struct kt_rect area, const char *text, const char *pattern,
                  struct kt_style style, struct kt_style mark) {
     struct marked m;
@@ -192,7 +187,8 @@ int kt_ui_marked(struct kt_canvas *canvas, struct kt_rect area, const char *text
     if (score < 0) return kt_text_aligned(canvas, area, text, KT_ALIGN_LEFT, style);
     m.count = m.used = 0;
     for (i = 0; i < KT_FUZZY_POSITIONS && positions[i] != KT_NONE && positions[i] >= at; i++) {
-        size_t length = scalar_length(text + positions[i]);
+        uint32_t cp;
+        size_t length = kt_next_scalar(text + positions[i], strlen(text + positions[i]), &cp);
         marked_run(&m, text + at, positions[i] - at, style);
         marked_run(&m, text + positions[i], length, mark);
         at = positions[i] + length;
@@ -270,10 +266,9 @@ static void dialog_hints(struct kt_canvas *canvas, struct kt_rect area, const st
 struct kt_rect kt_ui_dialog(struct kt_canvas *canvas, struct kt_rect area, const char *title, struct kt_style border,
                             struct kt_style title_style, const struct kt_help_source *hints, size_t hint_count,
                             const struct kt_help_style *hint_style) {
-    struct kt_help_style stock = kt_ui_hint_style();
     kt_fill(canvas, area, KT_BASE);
     kt_box(canvas, area, &kt_border_rounded, border);
     if (title) kt_box_title(canvas, area, title, KT_ALIGN_LEFT, title_style);
-    dialog_hints(canvas, area, hints, hint_count, hint_style ? hint_style : &stock, border);
+    dialog_hints(canvas, area, hints, hint_count, hint_style, border);
     return kt_rect_inset(area, 2, 3, 2, 3);
 }
