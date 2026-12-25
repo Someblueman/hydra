@@ -16,9 +16,7 @@ export HYDRA_NONINTERACTIVE=1
 export HYDRA_SKIP_AI=1
 export HYDRA_NO_SWITCH=1
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 json_field() {
     printf '%s\n' "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p" | sed -n '1p'
@@ -34,9 +32,7 @@ assert_envelope() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 git add README
 git commit -qm base

@@ -10,8 +10,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=revocation}"
 export HYDRA_FLEET_BIN HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1
 hydra="$root/bin/hydra"

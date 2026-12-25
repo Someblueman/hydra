@@ -10,16 +10,10 @@ export HYDRA_HOME HYDRA_STATE_V2_ROOT HYDRA_LIB_DIR
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state.sh"
+for library in output locks identity state_v2 state; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 
 cleanup() {
     cd / 2>/dev/null || true
@@ -28,9 +22,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo"
-git -C "$repo" init -q
-git -C "$repo" config user.name Test
-git -C "$repo" config user.email test@example.com
+test_git_repo "$repo"
 git -C "$repo" commit --allow-empty -qm init
 cd "$repo" || exit 1
 project_id="$(hydra_ensure_project_id)"
@@ -149,9 +141,7 @@ assert_equal "1::" "$?:$STATE_V2_HEAD_ID:$STATE_V2_HEAD_DIR" "an unknown branch 
 # The project id lookup asks Git once per working directory, not per call.
 other="$test_root/other"
 mkdir -p "$other" "$test_root/plain" "$test_root/bin"
-git -C "$other" init -q
-git -C "$other" config user.name Test
-git -C "$other" config user.email test@example.com
+test_git_repo "$other"
 git -C "$other" commit --allow-empty -qm init
 # A git on PATH that records each call before running the real one.
 git_calls="$test_root/git-calls"

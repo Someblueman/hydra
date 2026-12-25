@@ -30,9 +30,7 @@ trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 git commit --allow-empty -qm init
 mkdir -p .hydra/hooks
 export HOOK_LOG="$test_root/teardown-hooks"

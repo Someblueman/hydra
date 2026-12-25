@@ -8,9 +8,7 @@ ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tests/helpers.sh"
 TEST_DIR="$(test_mktemp_dir)"
 trap 'test_stop_processes_naming "$TEST_DIR"; rm -rf "$TEST_DIR"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HYDRA_HOME="$TEST_DIR/home"
 CLI="$ROOT/bin/hydra"
 admit() { "$CLI" admission "$@"; }

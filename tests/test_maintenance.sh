@@ -5,24 +5,10 @@
 HYDRA_HOME="${TMPDIR:-/tmp}/hydra-maintenance-unused"
 
 HYDRA_LIB_DIR="$(cd "$(dirname "$0")/../lib" && pwd)"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/tmux.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/messages.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/maintenance.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/worktree_ops.sh"
+for library in locks output identity state_v2 tmux state messages maintenance worktree_ops; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 

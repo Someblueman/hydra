@@ -13,9 +13,7 @@ setup_env() {
     export HYDRA_HOME="$test_dir/.hydra"
     export HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
     (umask 077; mkdir -p "$HYDRA_HOME"); mkdir -p "$test_dir/repo"
-    git -C "$test_dir/repo" init -q
-    git -C "$test_dir/repo" config user.name Test
-    git -C "$test_dir/repo" config user.email test@example.com
+    test_git_repo "$test_dir/repo"
     git -C "$test_dir/repo" commit --allow-empty -qm init
     cd "$test_dir/repo" || exit 1
     "$HYDRA_BIN" init --no-agent --trust >/dev/null

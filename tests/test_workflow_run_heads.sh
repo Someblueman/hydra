@@ -24,9 +24,7 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 contains() {
     if printf '%s\n' "$2" | grep -Fq -- "$1"; then assert_success 0 "$3"; else assert_success 1 "$3"; fi

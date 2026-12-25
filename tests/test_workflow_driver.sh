@@ -24,11 +24,6 @@ cleanup() {
     test_stop_processes_naming "$test_root"
     (cd "$test_root/plan/repo" 2>/dev/null && "$HYDRA_BIN" kill plan-smoke --force >/dev/null 2>&1) || true
     (cd "$repo" 2>/dev/null && "$HYDRA_BIN" kill driver-head --force >/dev/null 2>&1) || true
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _twd_worktree; do
-            [ "$_twd_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_twd_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
@@ -45,9 +40,7 @@ event_trace() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm base

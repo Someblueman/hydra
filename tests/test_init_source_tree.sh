@@ -11,9 +11,7 @@ HYDRA_BIN="$root/bin/hydra"
 
 fixture="$(test_mktemp_dir)"
 trap 'tmux kill-session -t parsed-head 2>/dev/null || true; rm -rf "$fixture"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HOME="$fixture"
 export HYDRA_HOME="$fixture/home"
 export HYDRA_NONINTERACTIVE=1
@@ -30,9 +28,7 @@ assert_cond() {
 new_repo() {
     mkdir -p "$1"
     cd "$1" || exit 1
-    git init -q
-    git config user.name Test
-    git config user.email test@example.com
+    test_git_repo .
     printf 'base\n' > tracked.txt
     git add tracked.txt
     git commit -qm init

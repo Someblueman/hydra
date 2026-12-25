@@ -16,15 +16,12 @@ unset TMUX TMUX_PANE
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Test tmux_session_exists parameter validation
 test_tmux_session_exists_validation() {
     echo "Testing tmux_session_exists parameter validation..."
     
-    # Test empty session name
     tmux_session_exists ""
     assert_failure $? "tmux_session_exists should fail with empty session name"
     
-    # Test non-existent session (assuming this session doesn't exist)
     tmux_session_exists "hydra-test-definitely-does-not-exist-$(date +%s)"
     assert_failure $? "tmux_session_exists should fail for non-existent session"
 }
@@ -46,11 +43,9 @@ test_tmux_exact_target() {
     assert_equal '' "$(tmux_exact_target '')" "an empty target stays empty"
 }
 
-# Test create_session parameter validation
 test_create_session_validation() {
     echo "Testing create_session parameter validation..."
     
-    # Test empty parameters
     create_session "" "" 2>/dev/null
     assert_failure $? "create_session should fail with empty session name and directory"
     
@@ -60,7 +55,6 @@ test_create_session_validation() {
     create_session "" "/tmp" 2>/dev/null
     assert_failure $? "create_session should fail with empty session name"
     
-    # Test non-existent directory
     create_session "test" "/definitely/does/not/exist" 2>/dev/null
     assert_failure $? "create_session should fail with non-existent directory"
 }
@@ -75,24 +69,19 @@ test_create_session_normalizes_pane_target() {
     tmux kill-session -t "$test_session" 2>/dev/null || true
 }
 
-# Test kill_session parameter validation
 test_kill_session_validation() {
     echo "Testing kill_session parameter validation..."
     
-    # Test empty session name
     kill_session "" 2>/dev/null
     assert_failure $? "kill_session should fail with empty session name"
     
-    # Test non-existent session
     kill_session "hydra-test-definitely-does-not-exist-$(date +%s)" 2>/dev/null
     assert_failure $? "kill_session should fail for non-existent session"
 }
 
-# Test send_keys_to_session parameter validation
 test_send_keys_validation() {
     echo "Testing send_keys_to_session parameter validation..."
     
-    # Test empty parameters
     send_keys_to_session "" "" 2>/dev/null
     assert_failure $? "send_keys_to_session should fail with empty session and keys"
     
@@ -102,38 +91,30 @@ test_send_keys_validation() {
     send_keys_to_session "" "ls" 2>/dev/null
     assert_failure $? "send_keys_to_session should fail with empty session name"
     
-    # Test non-existent session
     send_keys_to_session "hydra-test-definitely-does-not-exist-$(date +%s)" "ls" 2>/dev/null
     assert_failure $? "send_keys_to_session should fail for non-existent session"
 }
 
-# Test switch_to_session parameter validation
 test_switch_to_session_validation() {
     echo "Testing switch_to_session parameter validation..."
     
-    # Test empty session name
     switch_to_session "" 2>/dev/null
     assert_failure $? "switch_to_session should fail with empty session name"
     
-    # Test non-existent session (this will fail gracefully)
     switch_to_session "hydra-test-definitely-does-not-exist-$(date +%s)" 2>/dev/null
     assert_failure $? "switch_to_session should fail for non-existent session"
 }
 
-# Test get_current_session (outside tmux)
 test_get_current_session() {
     echo "Testing get_current_session..."
     
-    # Outside tmux, this should fail
     get_current_session >/dev/null 2>&1
     assert_failure $? "get_current_session should fail when not in tmux"
 }
 
-# Test validate_ai_command function
 test_validate_ai_command() {
     echo "Testing validate_ai_command..."
     
-    # Test valid AI commands
     validate_ai_command "claude" 2>/dev/null
     assert_success $? "validate_ai_command should accept 'claude'"
     
@@ -158,7 +139,6 @@ test_validate_ai_command() {
     validate_ai_command "gemini" 2>/dev/null
     assert_success $? "validate_ai_command should accept 'gemini'"
     
-    # Test invalid AI commands
     validate_ai_command "invalid-ai" 2>/dev/null
     assert_failure $? "validate_ai_command should reject 'invalid-ai'"
     
@@ -311,18 +291,10 @@ EOF
 
     create_session "hydra-env-cmd" "$_cse_dir" "printf '%s\\n' \"\$FOO\" > '$_cse_dir/seen'; sleep 30" "FOO=first-pane" >/dev/null 2>&1
     assert_success $? "create_session accepts a pane command"
-    _cse_tries=0
-    while [ ! -s "$_cse_dir/seen" ] && [ "$_cse_tries" -lt 50 ]; do
-        sleep 0.1 2>/dev/null || sleep 1
-        _cse_tries=$((_cse_tries + 1))
-    done
+    wait_for "$_cse_dir/seen" test -s "$_cse_dir/seen"
     assert_equal "first-pane" "$(cat "$_cse_dir/seen" 2>/dev/null)" "the first pane's command sees the session environment"
     tmux split-window -t hydra-env-cmd:0.0 -h "printf '%s\\n' \"\$FOO\" > '$_cse_dir/split'; sleep 30" 2>/dev/null
-    _cse_tries=0
-    while [ ! -s "$_cse_dir/split" ] && [ "$_cse_tries" -lt 50 ]; do
-        sleep 0.1 2>/dev/null || sleep 1
-        _cse_tries=$((_cse_tries + 1))
-    done
+    wait_for "$_cse_dir/split" test -s "$_cse_dir/split"
     assert_equal "first-pane" "$(cat "$_cse_dir/split" 2>/dev/null)" "panes created later inherit the session environment"
 
     # tmux itself resolves a bare prefix to the one session that starts with it.

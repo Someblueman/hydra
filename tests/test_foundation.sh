@@ -18,24 +18,10 @@ mkdir -p "$HYDRA_HOME" "$repo"
 # shellcheck source=helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-# shellcheck source=../lib/output.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/output.sh"
-# shellcheck source=../lib/locks.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck source=../lib/identity.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck source=../lib/state_v2.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck source=../lib/events.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/events.sh"
-# shellcheck source=../lib/cmd_foundation.sh
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/cmd_foundation.sh"
+for library in output locks identity state_v2 events cmd_foundation; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 
 cleanup() {
     cd / 2>/dev/null || true
@@ -43,9 +29,7 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.com
-git -C "$repo" config user.name Test
+test_git_repo "$repo"
 printf 'fixture\n' > "$repo/file"
 git -C "$repo" add file
 git -C "$repo" commit -qm init

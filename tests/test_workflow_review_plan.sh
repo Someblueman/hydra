@@ -11,9 +11,7 @@ native="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or mak
 review_fixture_environment
 mkdir -p "$repo"
 cp "$root/tests/fixtures/plan/repo/"* "$repo/"
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.invalid
-git -C "$repo" config user.name test
+test_git_repo "$repo"
 git -C "$repo" add .
 git -C "$repo" commit -qm fixture
 export HYDRA_HOME="$fixture/home"

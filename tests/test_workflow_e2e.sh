@@ -15,11 +15,6 @@ cleanup() {
     for _twe_session in e2e-implementation e2e-review; do
         tmux kill-session -t "$_twe_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _twe_worktree; do
-            [ "$_twe_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_twe_worktree" 2>/dev/null || true
-        done
-    fi
     if [ "${HYDRA_TEST_KEEP:-0}" = 1 ]; then
         echo "Preserved workflow E2E fixture: $test_root" >&2
     else
@@ -38,9 +33,7 @@ integration_dir_for() {
 
 mkdir -p "$repo/.hydra/workflows"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > product.txt
 git add product.txt
 git commit -qm base

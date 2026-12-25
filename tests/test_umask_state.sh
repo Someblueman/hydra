@@ -20,9 +20,7 @@ export HYDRA_NO_SWITCH=1
 export HYDRA_SETUP_CONTINUE=1
 export HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-umask or make test-one T=umask_state}"
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 # Print group- or other-writable entries, never following links.
 writable() {
@@ -47,9 +45,7 @@ assert_success $? "admission releases the request"
 
 mkdir -p "$repo/.hydra/workflows"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 writer="$base/write.sh"
 # shellcheck disable=SC2016 # The generated script expands its own arguments.

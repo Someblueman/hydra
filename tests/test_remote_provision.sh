@@ -12,8 +12,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-fleet or make test-one T=remote_provision}"
 [ -x "$fleet" ] || { echo 'Build the fleet helper before this test' >&2; exit 1; }
 # Helpers that go into packages: sanitizer builds exceed the package size

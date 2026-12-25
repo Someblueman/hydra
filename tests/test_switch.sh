@@ -25,9 +25,7 @@ setup_test_env() {
     (umask 077; mkdir -p "$HYDRA_HOME") && mkdir -p "$TEST_DIR/repo" || exit 1
     # Never fall through to spawning in the source checkout.
     cd "$TEST_DIR/repo" || exit 1
-    git init -q
-    git config user.name Test
-    git config user.email test@example.com
+    test_git_repo .
     git commit --allow-empty -qm init
     "$HYDRA_BIN" init --no-agent --trust >/dev/null
 }

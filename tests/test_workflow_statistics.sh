@@ -19,18 +19,14 @@ export HYDRA_NO_SWITCH=1
 export HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test or make test-one T=workflow_statistics}"
 export HYDRA_CORE="${HYDRA_CORE:?HYDRA_CORE is required: run via make test or make test-one T=workflow_statistics}"
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 tab="$(printf '\t')"
 
 echo "Testing remote workflow cohorts in statistics..."
 
 mkdir -p "$repo/.hydra/workflows"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 printf '%s\n' \
     'version: 1' \

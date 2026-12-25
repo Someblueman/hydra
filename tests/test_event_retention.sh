@@ -8,23 +8,15 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-# shellcheck source=/dev/null
-. "$root/lib/output.sh"
-# shellcheck source=/dev/null
-. "$root/lib/locks.sh"
-# shellcheck source=/dev/null
-. "$root/lib/identity.sh"
-# shellcheck source=/dev/null
-. "$root/lib/state_v2.sh"
-# shellcheck source=/dev/null
-. "$root/lib/events.sh"
+for library in output locks identity state_v2 events; do
+    # shellcheck source=/dev/null
+    . "$root/lib/$library.sh"
+done
 
 cleanup() { rm -rf "$test_root"; }
 trap cleanup EXIT HUP INT TERM
 
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.invalid
-git -C "$repo" config user.name Test
+test_git_repo "$repo"
 printf 'fixture\n' > "$repo/file"
 git -C "$repo" add file
 git -C "$repo" commit -qm fixture

@@ -23,9 +23,7 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 # Parallel plan variants reuse head names; keep every tmux command on this fixture's socket.
 if [ "${HYDRA_TEST_HEADLESS:-0}" != 1 ]; then
     HYDRA_PLAN_TEST_TMUX="$(command -v tmux)" || exit 1

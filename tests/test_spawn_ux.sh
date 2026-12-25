@@ -31,9 +31,7 @@ trap cleanup EXIT
 mkdir -p "$test_base_dir/repo"
 cd "$test_base_dir/repo" || exit 1
 export HYDRA_HOME="$test_base_dir/.hydra"
-git init >/dev/null 2>&1
-git config user.name "Test User"
-git config user.email "test@example.com"
+test_git_repo .
 echo "# Test" > README.md
 git add README.md
 git commit -m init >/dev/null 2>&1

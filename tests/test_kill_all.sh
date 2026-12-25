@@ -6,7 +6,6 @@
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Get the absolute path to hydra binary
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 export HYDRA_SKIP_AI=1
 
@@ -17,13 +16,11 @@ if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CI:-}" ]; then
     export HYDRA_NONINTERACTIVE=1
 fi
 
-# Store original directory
 original_dir="$(pwd)"
 test_base_dir=""
 suffix=""
 
 # Test helper functions
-# Setup test environment
 setup_test_env() {
     # Create a unique parent directory to avoid worktree collisions
     test_base_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
@@ -38,9 +35,7 @@ setup_test_env() {
     mkdir -p "$TMUX_TMPDIR"
     
     # Initialize a git repository
-    git init >/dev/null 2>&1
-    git config user.name "Test User"
-    git config user.email "test@example.com"
+    test_git_repo .
     
     # Create initial commit
     echo "# Test Project" > README.md
@@ -71,7 +66,6 @@ cleanup_test_sessions() {
     fi
 }
 
-# Test: kill --all with no sessions
 test_kill_all_no_sessions() {
     echo ""
     echo "Test: kill --all with no sessions"
@@ -85,12 +79,10 @@ test_kill_all_no_sessions() {
     assert_contains "$output" "No active Hydra heads selected" "Dry-run with no heads reports empty selection"
 }
 
-# Test: kill --all with multiple sessions (force mode)
 test_kill_all_force() {
     echo ""
     echo "Test: kill --all with multiple sessions (force mode)"
     
-    # Create test sessions with unique names
     BR1="test-kill-1-$suffix"
     BR2="test-kill-2-$suffix"
     BR3="test-kill-3-$suffix"
@@ -98,7 +90,6 @@ test_kill_all_force() {
     "$HYDRA_BIN" spawn "$BR2" >/dev/null 2>&1
     "$HYDRA_BIN" spawn "$BR3" >/dev/null 2>&1
     
-    # Verify sessions were created
     sessions_before="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E -c "^(${BR1}|${BR2}|${BR3})$")"
     assert_equal "3" "$sessions_before" "Should have 3 test sessions before kill"
     
@@ -110,7 +101,6 @@ test_kill_all_force() {
     assert_contains "$output" "Killing all 3 hydra heads" "Should report killing 3 heads"
     assert_contains "$output" "Succeeded: 3" "Should report 3 successful kills"
     
-    # Verify sessions were killed
     sessions_after="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E -c "^(${BR1}|${BR2}|${BR3})$")"
     assert_equal "0" "$sessions_after" "Should have 0 test sessions after kill"
     
@@ -121,36 +111,29 @@ test_kill_all_force() {
     esac
 }
 
-# Test: kill --all in non-interactive mode without force
 test_kill_all_non_interactive_no_force() {
     echo ""
     echo "Test: kill --all in non-interactive mode without force"
     
-    # Create a test session
     NOFORCE="test-kill-noforce-$suffix"
     "$HYDRA_BIN" spawn "$NOFORCE" >/dev/null 2>&1
     
-    # Try to kill all without force in non-interactive mode
     output="$(HYDRA_NONINTERACTIVE=1 "$HYDRA_BIN" kill --all 2>&1)"
     exit_code=$?
     
     assert_equal "1" "$exit_code" "Should exit with error code 1"
     assert_contains "$output" "Cannot kill all sessions in non-interactive mode without --force" "Should show error message"
     
-    # Verify session still exists
     tmux has-session -t "$NOFORCE" 2>/dev/null
     assert_success $? "Session was not killed"
     
-    # Cleanup
     "$HYDRA_BIN" kill "$NOFORCE" --force >/dev/null 2>&1
 }
 
-# Test: kill --all with partial failures
 test_kill_all_partial_failure() {
     echo ""
     echo "Test: kill --all with partial failures"
     
-    # Create test sessions with unique names
     K1="killtest-success1-$suffix"
     K2="killtest-success2-$suffix"
     "$HYDRA_BIN" spawn "$K1" >/dev/null 2>&1
@@ -169,12 +152,10 @@ test_kill_all_partial_failure() {
     assert_contains "$output" "Session '$phantom' not found" "Should report dead session not found"
     assert_contains "$output" "Succeeded: 3" "Should count dead-head cleanup as success"
     
-    # Verify real sessions were killed
     sessions_after="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E -c "^(${K1}|${K2})$")"
     assert_equal "0" "$sessions_after" "Should have 0 killtest sessions after kill"
 }
 
-# Test: kill with both --all and branch name should fail
 test_kill_all_with_branch_fails() {
     echo ""
     echo "Test: kill with both --all and branch name should fail"
@@ -186,7 +167,6 @@ test_kill_all_with_branch_fails() {
     assert_contains "$output" "Cannot specify both branch name and --all" "Should show mutual exclusivity error"
 }
 
-# Main test runner
 main() {
     echo "Running hydra kill --all tests..."
     setup_test_env
@@ -198,7 +178,6 @@ main() {
     fi
     tmux kill-session -t killall-sanity 2>/dev/null || true
     
-    # Run tests
     test_kill_all_no_sessions
     test_kill_all_force
     test_kill_all_non_interactive_no_force
@@ -217,5 +196,4 @@ main() {
     test_summary
 }
 
-# Run main
 main

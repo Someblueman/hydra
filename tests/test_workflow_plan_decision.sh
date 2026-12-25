@@ -18,8 +18,7 @@ cleanup() {
     rm -rf "$root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+test_exit_on_signals
 mkdir "$root/repo"
 cp -R "$REPO/tests/fixtures/plan/repo/." "$root/repo/"
 cd "$root/repo" || exit 1

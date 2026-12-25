@@ -8,14 +8,10 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home"
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-# shellcheck source=/dev/null
-. "$REPO/lib/locks.sh"
-# shellcheck source=/dev/null
-. "$REPO/lib/state_v2.sh"
-# shellcheck source=/dev/null
-. "$REPO/lib/workflow_runtime.sh"
-# shellcheck source=/dev/null
-. "$REPO/lib/workflow_plan.sh"
+for library in locks state_v2 workflow_runtime workflow_plan; do
+    # shellcheck source=/dev/null
+    . "$REPO/lib/$library.sh"
+done
 trap 'rm -rf "$root"' EXIT
 
 echo "Testing what Hydra leaves out of an agent step's commit"

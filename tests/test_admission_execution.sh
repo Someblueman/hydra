@@ -21,9 +21,7 @@ cleanup() {
     rm -rf "$fixture"
 }
 trap cleanup 0
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 for name in a b; do
     mkdir "$fixture/$name"
     (

@@ -16,20 +16,13 @@ cleanup() {
     for _tis_session in integration-head conflict-head; do
         tmux kill-session -t "$_tis_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _tis_worktree; do
-            [ "$_tis_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_tis_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm init

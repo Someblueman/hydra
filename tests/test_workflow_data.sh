@@ -18,14 +18,10 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 mkdir "$ROOT/repo"
 cd "$ROOT/repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked
 git add tracked && git commit -qm base
 "$HYDRA_BIN" init --no-agent --trust >/dev/null

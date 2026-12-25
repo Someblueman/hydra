@@ -73,8 +73,7 @@ cleanup() {
     rm -rf "$stage" "$base"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 
 echo "U10 loopback acceptance"
 echo "======================="
@@ -165,9 +164,7 @@ chmod 600 "$HYDRA_HOME/fleet/agent-recipes.json"
 project="$base/project"
 mkdir "$project"
 cd "$project" || exit 1
-git init -q
-git config user.email u10@example.invalid
-git config user.name "U10 fixture"
+test_git_repo .
 printf 'local project\n' > README
 git add README
 git -c commit.gpgSign=false commit -qm fixture

@@ -21,9 +21,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo"
-git -C "$repo" init -q
-git -C "$repo" config user.name Test
-git -C "$repo" config user.email test@example.com
+test_git_repo "$repo"
 printf 'clean\n' > "$repo/tracked"
 printf 'ignored\n' > "$repo/.gitignore"
 git -C "$repo" add tracked .gitignore

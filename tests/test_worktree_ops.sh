@@ -14,20 +14,13 @@ export HYDRA_NO_SWITCH=1
 
 cleanup() {
     tmux kill-session -t storage-head 2>/dev/null || true
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _two_worktree; do
-            [ "$_two_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_two_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm init

@@ -32,14 +32,10 @@ cleanup() {
     rm -rf "$base"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 mkdir -p "$repo" "$base/ready" "$base/runs"
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.invalid
-git -C "$repo" config user.name "Hydra test"
+test_git_repo "$repo"
 printf 'observation\n' > "$repo/README"
 git -C "$repo" add README
 git -C "$repo" commit -qm initial

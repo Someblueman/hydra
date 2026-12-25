@@ -15,30 +15,13 @@ cleanup() {
     for _tvi_session in verified-one verified-two conflict-one conflict-two conflict-late; do
         tmux kill-session -t "$_tvi_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r _tvi_wt; do
-            [ "$_tvi_wt" = "$repo" ] || git -C "$repo" worktree remove --force "$_tvi_wt" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
 
-wait_for_file() {
-    _tvif_file="$1"
-    _tvif_count=0
-    while [ ! -f "$_tvif_file" ] && [ "$_tvif_count" -lt 100 ]; do
-        sleep 0.1
-        _tvif_count=$((_tvif_count + 1))
-    done
-    [ -f "$_tvif_file" ]
-}
-
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > base.txt
 git add base.txt
 git commit -qm base
@@ -94,7 +77,7 @@ chmod +x "$test_root/crash-gate.sh"
     --gate "sh $test_root/crash-gate.sh $test_root/crash-once $test_root/crash-started $test_root/crash-child" \
     > "$test_root/crash-run.out" 2>&1 &
 crash_owner=$!
-wait_for_file "$test_root/crash-started" || exit 1
+wait_for "$test_root/crash-started" test -f "$test_root/crash-started" || exit 1
 crash_run="$(sed -n '1p' "$test_root/crash-run.out")"
 crash_dir="$(find "$HYDRA_HOME/state/v2/projects" -type d -path "*/integrations/$crash_run" -print | sed -n '1p')"
 kill -KILL "$crash_owner" 2>/dev/null || true

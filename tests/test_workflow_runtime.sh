@@ -20,11 +20,6 @@ cleanup() {
     for _twr_session in workflow-a workflow-b; do
         tmux kill-session -t "$_twr_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _twr_worktree; do
-            [ "$_twr_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_twr_worktree" 2>/dev/null || true
-        done
-    fi
     if [ "${HYDRA_TEST_KEEP:-0}" = 1 ]; then
         echo "Preserved workflow runtime fixture: $test_root" >&2
     else
@@ -33,16 +28,6 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-wait_for_file() {
-    _twf_file="$1"
-    _twf_count=0
-    while [ ! -f "$_twf_file" ] && [ "$_twf_count" -lt 100 ]; do
-        sleep 0.1
-        _twf_count=$((_twf_count + 1))
-    done
-    [ -f "$_twf_file" ]
-}
-
 run_dir_for() {
     _trf_run="$1"
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$_trf_run" -print | sed -n '1p'
@@ -50,9 +35,7 @@ run_dir_for() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm base
@@ -242,10 +225,10 @@ assert_success $? "missing start timestamp remains unknown in native duration co
 sed 's/retry: 1/retry: 1\n    retry_on: [failure]\n    retry_backoff: 4/; s/retry-count/backoff-count/' "$test_root/retry.yml" > "$test_root/backoff.yml"
 "$HYDRA_BIN" workflow run "$test_root/backoff.yml" > "$test_root/backoff.out" 2>&1 &
 backoff_runner=$!
-wait_for_file "$test_root/backoff-count" || exit 1
+wait_for "$test_root/backoff-count" test -f "$test_root/backoff-count" || exit 1
 backoff_run="$(sed -n '1p' "$test_root/backoff.out")"
 backoff_dir="$(run_dir_for "$backoff_run")"
-wait_for_file "$backoff_dir/steps/retry/attempt-1/retry-at" || exit 1
+wait_for "$backoff_dir/steps/retry/attempt-1/retry-at" test -f "$backoff_dir/steps/retry/attempt-1/retry-at" || exit 1
 backoff_at="$(cat "$backoff_dir/steps/retry/attempt-1/retry-at")"
 assert_equal failure "$(cat "$backoff_dir/steps/retry/attempt-1/failure-class")" "failed attempt records its failure class"
 assert_equal 1 "$(cat "$test_root/backoff-count")" "retry does not run before backoff"
@@ -311,7 +294,7 @@ EOF
 # be cancelled: the run reaches the terminal state with no residual child.
 "$HYDRA_BIN" workflow run "$test_root/cancel.yml" > "$test_root/cancel.out" 2>&1 &
 cancel_runner=$!
-wait_for_file "$test_root/cancel-started" || exit 1
+wait_for "$test_root/cancel-started" test -f "$test_root/cancel-started" || exit 1
 cancel_run="$(sed -n '1p' "$test_root/cancel.out")"
 cancel_dir="$(run_dir_for "$cancel_run")"
 # Hold event publication so the worker stays alive after writing its terminal
@@ -376,7 +359,7 @@ steps:
 EOF
 "$HYDRA_BIN" workflow run "$test_root/gate-cancel.yml" > "$test_root/gate-cancel.out" 2>&1 &
 gate_runner=$!
-wait_for_file "$test_root/gate-started" || exit 1
+wait_for "$test_root/gate-started" test -f "$test_root/gate-started" || exit 1
 gate_run="$(sed -n '1p' "$test_root/gate-cancel.out")"
 "$HYDRA_BIN" workflow cancel "$gate_run" >/dev/null
 assert_success $? "gate workflow cancellation reaches the command tree"
@@ -440,7 +423,7 @@ steps:
 EOF
 "$HYDRA_BIN" workflow run "$test_root/resume.yml" > "$test_root/resume.out" 2>&1 &
 resume_runner=$!
-wait_for_file "$test_root/resume-started" || exit 1
+wait_for "$test_root/resume-started" test -f "$test_root/resume-started" || exit 1
 resume_run="$(sed -n '1p' "$test_root/resume.out")"
 resume_dir="$(run_dir_for "$resume_run")"
 kill -KILL "$resume_runner" 2>/dev/null || true

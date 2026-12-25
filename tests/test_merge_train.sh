@@ -15,24 +15,9 @@ cleanup() {
     for _tmt_session in train-one train-two fail-one fail-two; do
         tmux kill-session -t "$_tmt_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _tmt_worktree; do
-            [ "$_tmt_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_tmt_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
-
-wait_for_file() {
-    _tmt_file="$1"
-    _tmt_wait=0
-    while [ ! -f "$_tmt_file" ] && [ "$_tmt_wait" -lt 100 ]; do
-        sleep 0.1
-        _tmt_wait=$((_tmt_wait + 1))
-    done
-    [ -f "$_tmt_file" ]
-}
 
 integration_dir() {
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/integrations/$1" -print | sed -n '1p'
@@ -40,9 +25,7 @@ integration_dir() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > base.txt
 git add base.txt
 git commit -qm base
@@ -80,7 +63,7 @@ chmod +x "$gate"
 before="$(git rev-parse main)"
 "$HYDRA_BIN" integrate train train-success --base "$base_commit" --target main --execute --gate "$apply_gate" > "$test_root/train.out" 2>&1 &
 train_pid=$!
-wait_for_file "$test_root/pause-started" || exit 1
+wait_for "$test_root/pause-started" test -f "$test_root/pause-started" || exit 1
 train_run="$(sed -n '1p' "$test_root/train.out")"
 train_dir="$(integration_dir "$train_run")"
 merged_before_cancel="$(sed -n '1p' "$train_dir/last-result-commit")"

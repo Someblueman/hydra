@@ -24,9 +24,7 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 HYDRA_PLAN_TEST_TMUX="$(command -v tmux)" || exit 1
 HYDRA_PLAN_TEST_TMUX_SOCKET="$ROOT/tmux.sock"
 export HYDRA_PLAN_TEST_TMUX HYDRA_PLAN_TEST_TMUX_SOCKET

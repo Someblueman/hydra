@@ -14,9 +14,7 @@ setup() {
     repo_dir="$base_dir/repo"
     mkdir -p "$repo_dir"
     cd "$repo_dir" || exit 1
-    git init >/dev/null 2>&1
-    git config user.email test@example.com
-    git config user.name "Test User"
+    test_git_repo .
     echo hi > one.txt
     git add one.txt
     git commit -m init >/dev/null 2>&1

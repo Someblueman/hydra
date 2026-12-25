@@ -32,15 +32,11 @@ cleanup() {
     rm -rf "$test_root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 git commit --allow-empty -qm init
 
 echo "Running terminal restore tests..."

@@ -16,20 +16,13 @@ cleanup() {
     for _tp_session in parallel-left parallel-right merge-left merge-right; do
         tmux kill-session -t "$_tp_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _tp_worktree; do
-            [ "$_tp_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_tp_worktree" 2>/dev/null || true
-        done
-    fi
     rm -rf "$test_root"
 }
 trap cleanup EXIT HUP INT TERM
 
 mkdir -p "$repo/src" "$repo/docs"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > src/shared.txt
 printf 'docs\n' > docs/readme.md
 git add src/shared.txt docs/readme.md

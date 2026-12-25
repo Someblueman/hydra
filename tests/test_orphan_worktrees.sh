@@ -18,11 +18,6 @@ cleanup() {
     for _session in orphan-live gone-clean gone-dirty; do
         tmux kill-session -t "$_session" 2>/dev/null || true
     done
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= read -r _worktree; do
-            [ "$_worktree" = "$repo" ] || git -C "$repo" worktree remove --force "$_worktree" 2>/dev/null || true
-        done
-    fi
     cd / 2>/dev/null || true
     rm -rf "$test_root"
 }
@@ -44,9 +39,7 @@ lacks() {
 
 mkdir -p "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 printf 'base\n' > tracked.txt
 git add tracked.txt
 git commit -qm init

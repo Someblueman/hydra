@@ -183,9 +183,7 @@ main() {
     
     # Set up cleanup trap
     trap cleanup_test_env EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    trap 'exit 129' HUP
+    test_exit_on_signals
 
     # A dashboard test run must not sweep unrelated hydra-* resources.
     mkdir -p "$UNRELATED_TEST_DIR"

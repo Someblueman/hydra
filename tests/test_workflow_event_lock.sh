@@ -12,9 +12,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 
 base="$(test_mktemp_dir)"
 trap 'test_stop_processes_naming "$base"; rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 echo "Testing the workflow event lock owner..."
 

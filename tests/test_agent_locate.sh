@@ -22,8 +22,7 @@ cleanup() {
     rm -rf "$fixture"
 }
 trap cleanup 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 export HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1 LOCATE_TEST_ROOT="$fixture"
 unset HYDRA_SKIP_AI CI
 

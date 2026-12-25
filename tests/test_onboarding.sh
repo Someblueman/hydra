@@ -61,9 +61,7 @@ assert_contains "$path_ver_out" "Hydra version" "PATH-resolved hydra runs from s
 # --- throwaway repo first head ---
 echo "Testing throwaway-repository first head..."
 cd "$repo_dir" || exit 1
-git init >/dev/null 2>&1
-git config user.name "Onboarding Test"
-git config user.email "onboarding@example.com"
+test_git_repo .
 echo "# throwaway" > README.md
 git add README.md
 git commit -m "init" >/dev/null 2>&1

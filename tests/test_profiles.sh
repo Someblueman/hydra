@@ -9,14 +9,10 @@ mkdir -p "$HYDRA_HOME"
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/locks.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/identity.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/state_v2.sh"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/profiles.sh"
+for library in locks identity state_v2 profiles; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
 
 cleanup() {
     rm -rf "$test_root"

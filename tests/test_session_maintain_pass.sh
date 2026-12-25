@@ -30,14 +30,10 @@ acquire_lock() {
     printf '%s\n' "$1" >> "$test_root/acquired"
     real_acquire_lock "$@"
 }
-# shellcheck source=/dev/null
-. "$root/lib/identity.sh"
-# shellcheck source=/dev/null
-. "$root/lib/state_v2.sh"
-# shellcheck source=/dev/null
-. "$root/lib/events.sh"
-# shellcheck source=/dev/null
-. "$root/lib/workflow_sessions.sh"
+for library in identity state_v2 events workflow_sessions; do
+    # shellcheck source=/dev/null
+    . "$root/lib/$library.sh"
+done
 
 cleanup() {
     tmux kill-server 2>/dev/null || true
@@ -46,9 +42,7 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-git -C "$repo" init -q
-git -C "$repo" config user.email test@example.invalid
-git -C "$repo" config user.name Test
+test_git_repo "$repo"
 git -C "$repo" commit --allow-empty -qm fixture
 cd "$repo" || exit 1
 "$hydra" init --no-agent --trust >/dev/null || exit 1

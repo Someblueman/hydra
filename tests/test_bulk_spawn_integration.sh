@@ -27,9 +27,7 @@ setup_test_env() {
     # (<parent>/.hydra-worktrees) stays inside the directory teardown deletes.
     mkdir "$test_dir/repo" || exit 1
     cd "$test_dir/repo" || exit 1
-    git init >/dev/null 2>&1
-    git config user.email "test@example.com"
-    git config user.name "Test User"
+    test_git_repo .
     echo "test" > test.txt
     git add test.txt
     git commit -m "Initial commit" >/dev/null 2>&1

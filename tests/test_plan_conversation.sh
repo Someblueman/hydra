@@ -20,9 +20,7 @@ cleanup() {
 }
 test_code=0
 trap 'test_code=$?; cleanup; exit "$test_code"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 mkdir "$root/repo"
 cp "$REPO/tests/fixtures/plan/repo/"* "$root/repo/"
 printf 'Unexpected report\n' > "$root/repo/wrong.txt"

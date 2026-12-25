@@ -6,9 +6,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 . "$root/tests/helpers.sh"
 fixture="$(test_mktemp_dir)"
 trap 'rm -rf "$fixture"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 export HYDRA_HOME="$fixture/home"
 mkdir -p "$fixture/repo/.hydra/workflows"
 cd "$fixture/repo" || exit 1

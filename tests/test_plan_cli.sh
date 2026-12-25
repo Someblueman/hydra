@@ -21,8 +21,7 @@ cleanup() {
     rm -rf "$root"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+test_exit_on_signals
 mkdir -p "$root/bin" "$root/repo"
 cp "$bundle/codex" "$root/bin/codex"
 printf '#!/bin/sh\nexec "%s" -S "%s" -f /dev/null "$@"\n' "$(command -v tmux)" "$root/tmux.sock" > "$root/bin/tmux"

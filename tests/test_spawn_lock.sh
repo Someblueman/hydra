@@ -18,9 +18,7 @@ setup() {
     export HYDRA_HOME="$test_base_dir/.hydra"
     (umask 077; mkdir -p "$HYDRA_HOME/locks")
 
-    git init >/dev/null 2>&1
-    git config user.name "Test User"
-    git config user.email "test@example.com"
+    test_git_repo .
     echo "# Test" > README.md
     git add README.md
     git commit -m "init" >/dev/null 2>&1
@@ -74,24 +72,10 @@ test_post_commit_rollback_retires_head() {
 
     HYDRA_LIB_DIR="$REPO_ROOT/lib"
     export HYDRA_LIB_DIR
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/locks.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/identity.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state_v2.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/tmux.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/git.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/lifecycle.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/events.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/spawn.sh"
+    for library in locks identity state_v2 state tmux git lifecycle events spawn; do
+        # shellcheck source=/dev/null
+        . "$HYDRA_LIB_DIR/$library.sh"
+    done
 
     session_name="$(get_session_for_branch "$branch")"
     spawn_rollback_session "$session_name" "$branch" "$worktree_path"

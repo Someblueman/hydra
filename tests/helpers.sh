@@ -75,6 +75,18 @@ test_summary() {
     [ "$fail_count" -eq 0 ]
 }
 
+# Turns INT, TERM and HUP into an exit, so the EXIT trap cleans up once.
+test_exit_on_signals() {
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+}
+
+# test_git_repo DIR: an empty repository with a commit identity.
+test_git_repo() {
+    git init -q "$1" && git -C "$1" config user.name Test && git -C "$1" config user.email test@example.invalid
+}
+
 # Private temporary paths. A bare `mktemp -d` ignores TMPDIR on macOS; the test
 # runner points TMPDIR at a per-case directory that it removes after the case,
 # including after a failure.

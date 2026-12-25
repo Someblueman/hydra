@@ -2,19 +2,14 @@
 # shellcheck disable=SC1091
 . "$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/helpers.sh"
 # Tests for JSON output functionality
-# POSIX-compliant test framework
-# shellcheck disable=SC1091
 
 set -eu
 
-# Get the absolute path to hydra binary and lib
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$SCRIPT_DIR/bin/hydra"
 
-# Source the output library for testing
 . "$SCRIPT_DIR/lib/output.sh"
 
-# Test helper functions
 
 
 assert_envelope() {
@@ -91,9 +86,7 @@ setup_test_env() {
     HYDRA_NO_SWITCH=1
     export HYDRA_HOME HYDRA_NONINTERACTIVE HYDRA_NO_SWITCH
     (umask 077; mkdir -p "$HYDRA_HOME"); mkdir -p "$_TEST_DIR/repo"
-    git -C "$_TEST_DIR/repo" init -q
-    git -C "$_TEST_DIR/repo" config user.name Test
-    git -C "$_TEST_DIR/repo" config user.email test@example.com
+    test_git_repo "$_TEST_DIR/repo"
     git -C "$_TEST_DIR/repo" commit --allow-empty -qm init
     cd "$_TEST_DIR/repo"
     "$HYDRA_BIN" init --no-agent --trust >/dev/null
@@ -124,11 +117,9 @@ test_list_json_with_sessions() {
 
     output="$("$HYDRA_BIN" list --json 2>&1)" || true
 
-    # Verify output is valid JSON structure
     code=0; validate_json "$output" || code=$?
     assert_success "$code" "list --json produces balanced JSON"
 
-    # Verify it contains expected fields
     assert_contains "$output" "branch" "JSON contains 'branch' field"
     assert_contains "$output" "session" "JSON contains 'session' field"
 

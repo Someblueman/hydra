@@ -14,9 +14,7 @@ HYDRA_BIN="$root/bin/hydra"
 
 base="$(test_mktemp_dir)"
 trap 'rm -rf "$base"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
 # set_default_acl DIR: user::rwx group::rwx other::rwx as the inherited
 # default ACL (the binary system.posix_acl_default format, version 2).
@@ -83,9 +81,7 @@ assert_success $? "admission releases the request"
 repo="$base/repo"
 mkdir "$repo"
 cd "$repo" || exit 1
-git init -q
-git config user.email test@example.invalid
-git config user.name "Hydra test"
+test_git_repo .
 printf 'base\n' > README
 git add README
 git -c commit.gpgSign=false commit -qm base

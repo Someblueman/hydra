@@ -19,9 +19,7 @@ trap cleanup EXIT HUP INT TERM
 
 for repo in "$repo_a" "$repo_b"; do
     mkdir -p "$repo"
-    git -C "$repo" init -q
-    git -C "$repo" config user.name Isolation
-    git -C "$repo" config user.email isolation@example.com
+    test_git_repo "$repo"
     printf 'fixture\n' > "$repo/file"
     git -C "$repo" add file
     git -C "$repo" commit -qm init

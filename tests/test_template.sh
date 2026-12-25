@@ -343,9 +343,7 @@ test_template_create_from_head_session() {
         export HYDRA_HOME HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1
         unset HYDRA_TEMPLATES_DIR TMUX TMUX_PANE
         mkdir -p "$_tcs_root/repo" && cd "$_tcs_root/repo" || exit 1
-        git init -q
-        git config user.name Test
-        git config user.email test@example.com
+        test_git_repo .
         git commit --allow-empty -qm init
         "$_tcs_bin" init --no-agent >/dev/null 2>&1 || exit 1
         "$_tcs_bin" spawn tpl-head --no-agent >/dev/null 2>&1 || exit 1

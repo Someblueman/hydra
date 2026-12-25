@@ -2,67 +2,52 @@
 # Unit tests for lib/locks.sh
 # POSIX-compliant test framework
 
-# Set up test environment
 test_home="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 HYDRA_HOME="$test_home"
 export HYDRA_HOME
 
-# Source the library under test
 # shellcheck source=../lib/locks.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/locks.sh"
 
-# Common test helpers
 # shellcheck source=./helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Cleanup function
 cleanup_test_locks() {
     test_stop_processes_naming "$test_home"
     rm -rf "$test_home"
 }
 trap cleanup_test_locks EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+test_exit_on_signals
 
-# Test try_lock function
 test_try_lock() {
     echo "Testing try_lock..."
 
-    # Test acquiring a lock
     try_lock "test_lock_1"
     assert_success $? "try_lock should succeed acquiring new lock"
 
-    # Verify lock directory exists
     [ -d "$HYDRA_HOME/locks/test_lock_1.lock" ]
     assert_success $? "Lock directory should exist after try_lock"
 
     assert_equal "$$" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/pid")" "lock records owner PID"
     assert_equal "test_lock_1" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/operation")" "lock records operation"
 
-    # Test acquiring same lock fails (already held)
     try_lock "test_lock_1"
     assert_failure $? "try_lock should fail when lock already held"
 
-    # Clean up
     release_lock "test_lock_1"
 }
 
-# Test release_lock function
 test_release_lock() {
     echo "Testing release_lock..."
 
-    # Acquire a lock first
     try_lock "test_lock_2"
     assert_success $? "Setup: acquire lock"
 
-    # Release the lock
     release_lock "test_lock_2"
     assert_success $? "release_lock should succeed"
 
-    # Verify lock directory is removed
     [ ! -d "$HYDRA_HOME/locks/test_lock_2.lock" ]
     assert_success $? "Lock directory should be removed after release"
 
@@ -443,7 +428,6 @@ LENIENT
     assert_success $? "a held lock and a claimed directory are refused, and release removes the claim"
 }
 
-# Run all tests
 echo "Running locks.sh unit tests..."
 echo "================================"
 
@@ -469,7 +453,6 @@ test_lock_without_home
 test_private_mkdir
 test_lock_with_lenient_mkdir
 
-# Clean up
 cleanup_test_locks
 
 test_summary

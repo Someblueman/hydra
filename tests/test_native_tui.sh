@@ -33,12 +33,10 @@ seed_state_head() (
     HYDRA_HOME="$_ssh_home"
     HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
     export HYDRA_HOME HYDRA_STATE_V2_ROOT
-    # shellcheck disable=SC1091
-    . "$repo_root/lib/locks.sh"
-    # shellcheck disable=SC1091
-    . "$repo_root/lib/identity.sh"
-    # shellcheck disable=SC1091
-    . "$repo_root/lib/state_v2.sh"
+    for library in locks identity state_v2; do
+        # shellcheck source=/dev/null
+        . "$repo_root/lib/$library.sh"
+    done
     state_v2_create_head "$_ssh_project" "$_ssh_branch" "$_ssh_session" \
         "$_ssh_profile" - 1 - - "$_ssh_repo"
 )

@@ -64,39 +64,26 @@ export PATH
 
 mkdir -p "$base/repo"
 cd "$base/repo" || exit 1
-git init -q
-git config user.name Test
-git config user.email test@example.com
+test_git_repo .
 git commit -q --allow-empty -m init
 "$HYDRA_BIN" init --no-agent --trust >/dev/null || exit 1
 "$HYDRA_BIN" agent init fake --executable "$base/bin/fakeagent" --prompt-mode task-file >/dev/null || exit 1
 
 mkfifo "$FAKE_AGENT_RELEASE" || exit 1
 
-# Poll an observable condition until it holds or a wall-clock deadline passes.
-# Usage: wait_until <seconds> <command...>
-wait_until() {
-    _wu_end=$(($(date +%s) + $1))
-    shift
-    until "$@"; do
-        [ "$(date +%s)" -lt "$_wu_end" ] || { "$@"; return; }
-        sleep 0.1 2>/dev/null || sleep 1
-    done
-}
-
-# shellcheck disable=SC2329,SC2317 # called through wait_until
+# shellcheck disable=SC2329,SC2317 # called through wait_for
 file_has_content() { [ -s "$1" ]; }
 
-wait_for_file() { wait_until 30 file_has_content "$1"; }
+wait_for_file() { wait_for "$1" file_has_content "$1"; }
 
 pane_command() { tmux display-message -p -t "$1" '#{pane_current_command}' 2>/dev/null; }
 
 pane_runs() { [ "$(pane_command "$1")" = "$2" ]; }
 
-# shellcheck disable=SC2329,SC2317 # called through wait_until
+# shellcheck disable=SC2329,SC2317 # called through wait_for
 pane_runs_shell() { is_shell_command "$(pane_command "$1")"; }
 
-# shellcheck disable=SC2329,SC2317 # called through wait_until
+# shellcheck disable=SC2329,SC2317 # called through wait_for
 pane_shows() {
     case "$(tmux capture-pane -p -t "$1" 2>/dev/null)" in
         *"$2"*) return 0 ;;
@@ -113,7 +100,7 @@ head_dir_for() {
     return 1
 }
 
-# shellcheck disable=SC2329,SC2317 # called through wait_until
+# shellcheck disable=SC2329,SC2317 # called through wait_for
 is_shell_command() {
     case "$1" in sh|bash|dash|zsh|fish|-sh|-bash|-dash|-zsh|-fish) return 0 ;; esac
     return 1
@@ -123,7 +110,7 @@ pane_value() {
     # Ask the interactive shell in session:0.0 for one variable, via a file.
     # Input typed before the shell is ready waits in the terminal for it.
     rm -f "$base/pane-value"
-    wait_until 30 pane_runs_shell "$1:0.0"
+    wait_for "$1:0.0" pane_runs_shell "$1:0.0"
     tmux send-keys -t "$1:0.0" "printf '%s\\n' \"\$$2\" > '$base/pane-value'" Enter
     wait_for_file "$base/pane-value" && sed -n '1p' "$base/pane-value"
 }
@@ -148,9 +135,9 @@ case "$(tmux show-environment -t plain HYDRA_PROJECT_ID 2>/dev/null)" in
     HYDRA_PROJECT_ID=project_*) assert_success 0 "session environment carries the project id" ;;
     *) assert_success 1 "session environment carries the project id" ;;
 esac
-wait_until 30 pane_runs_shell plain:0.0
+wait_for plain:0.0 pane_runs_shell plain:0.0
 assert_success $? "shell-only head opens an interactive shell in session:0.0"
-wait_until 30 pane_shows plain:0.0 "Details: hydra provenance plain"
+wait_for plain:0.0 pane_shows plain:0.0 "Details: hydra provenance plain"
 assert_equal "$head_id" "$(pane_value plain HYDRA_HEAD_ID)" "the interactive shell inherits the head id"
 assert_equal "$worktree" "$(pane_value plain PWD)" "the interactive shell starts in the worktree"
 screen="$(tmux capture-pane -p -t plain:0.0)"
@@ -194,7 +181,7 @@ assert_equal "argc=1" "$(sed -n '5p' "$FAKE_AGENT_OUT")" "task is delivered as o
 assert_equal "arg1=Do the thing" "$(sed -n '6p' "$FAKE_AGENT_OUT")" "task bytes reach the agent"
 assert_equal "cwd=$agent_worktree" "$(sed -n '7p' "$FAKE_AGENT_OUT")" "agent starts inside the worktree"
 # The agent writes its record just before exec, so wait for the exec itself.
-wait_until 30 pane_runs agent:0.0 cat
+wait_for agent:0.0 pane_runs agent:0.0 cat
 assert_equal cat "$(pane_command agent:0.0)" "the agent is the pane's foreground process"
 [ -e "$agent_dir/instances/$agent_instance/agent-exit" ]
 assert_failure $? "a running agent has no exit record"
@@ -207,14 +194,14 @@ grep -Fq "'$base/bin/fakeagent'" "$agent_dir/instances/$agent_instance/launcher"
 assert_success $? "launcher runs the executable provenance reported, by absolute path"
 tmux split-window -t agent:0.0 -h -c "$agent_worktree" 2>/dev/null
 rm -f "$base/pane-value"
-wait_until 30 pane_runs_shell agent:0.1
+wait_for agent:0.1 pane_runs_shell agent:0.1
 tmux send-keys -t agent:0.1 "printf '%s\\n' \"\$HYDRA_HEAD_ID\" > '$base/pane-value'" Enter
 wait_for_file "$base/pane-value"
 assert_equal "$agent_head" "$(sed -n '1p' "$base/pane-value")" "panes created after spawn inherit the head environment"
 # Release the agent: opening the FIFO for writing ends its blocked read.
 ! pane_runs agent:0.0 cat || : > "$FAKE_AGENT_RELEASE"
-wait_until 30 pane_shows agent:0.0 "exited with status"
-wait_until 30 pane_runs_shell agent:0.0
+wait_for agent:0.0 pane_shows agent:0.0 "exited with status"
+wait_for agent:0.0 pane_runs_shell agent:0.0
 assert_success $? "session:0.0 returns to a shell after the agent exits"
 assert_contains "$(tmux capture-pane -p -t agent:0.0)" "agent fake exited with status 0" "the pane reports the agent exit before the prompt"
 assert_equal "$agent_head" "$(pane_value agent HYDRA_HEAD_ID)" "the shell after the agent keeps the head environment"

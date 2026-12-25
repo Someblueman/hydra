@@ -128,18 +128,10 @@ test_broadcast_session_qualified_pane() {
     HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
     export HYDRA_HOME HYDRA_STATE_V2_ROOT
 
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/output.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/locks.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/identity.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state_v2.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/cmd_session_ops.sh"
+    for library in output locks identity state_v2 state cmd_session_ops; do
+        # shellcheck source=/dev/null
+        . "$HYDRA_LIB_DIR/$library.sh"
+    done
 
     TEST_PROJECT_ID=project_0123456789abcdefabcd
     export HYDRA_HOME HYDRA_STATE_V2_ROOT TEST_PROJECT_ID

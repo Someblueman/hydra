@@ -13,8 +13,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(test_mktemp_dir)"
 fixture="$(cd "$fixture" && pwd -P)"
 trap 'rm -rf "$fixture"' 0
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+test_exit_on_signals
 fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-fleet or make test-one T=remote_agents}"
 AGENTS_REAL_SSH="$(command -v ssh)"
 export HYDRA_FLEET_BIN="$fleet" AGENTS_TEST_ROOT="$fixture" AGENTS_REAL_SSH
