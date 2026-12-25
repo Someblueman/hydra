@@ -181,7 +181,8 @@ static void attach_and_type(int cycle, const char *marker) {
     CHECK(agent_contains(marker), "typed input reached the agent session");
     /* Esc belongs to the agent (it interrupts providers): /bin/cat -v shows the
      * delivered byte and input stays attached. */
-    kt_send(&s, "/bin/cat -v\r");
+    kt_send(&s, "echo CAT_$((1+1)); /bin/cat -v\r");
+    kt_until(&s, "CAT_2", 5);
     kt_pump(&s, .3);
     kt_send(&s, "\033\r");
     kt_until(&s, "^[", 3);
@@ -199,8 +200,7 @@ static void leave_input(int cycle, const char *marker) {
     int cursor;
     int i;
     kt_send(&s, "\035");
-    kt_pump(&s, .3);
-    if (kt_contains(&s, TYPING)) fail_with("Ctrl-] left input");
+    kt_until_gone(&s, TYPING, 3);
     if (s.screen.cols >= 80 && !kt_contains(&s, marker))
         fail_with("leaving input hid the conversation");
     cursor = agent_cursor();
@@ -212,8 +212,7 @@ static void leave_input(int cycle, const char *marker) {
     for (i = 0; i < 8 && !kt_contains(&s, TYPING); i++) { kt_send(&s, "\t"); kt_pump(&s, .2); }
     CHECK(kt_contains(&s, TYPING), "Tab focus returns to the agent");
     kt_send(&s, "\034\t");
-    kt_pump(&s, .3);
-    if (kt_contains(&s, TYPING)) fail_with("Ctrl-\\ Tab left input");
+    kt_until_gone(&s, TYPING, 3);
 }
 
 /* Ctrl-\ x closes only the view: no attached view remains on screen. Where
@@ -224,7 +223,8 @@ static void leave_input(int cycle, const char *marker) {
  * content at all. */
 static void close_view(int cycle, const char *marker) {
     kt_send(&s, "\034x");
-    kt_pump(&s, .4);
+    kt_until_gone(&s, TYPING, 3);
+    kt_pump(&s, .3);
     if (kt_contains(&s, "live \xc2\xb7 tab here") || kt_contains(&s, TYPING) ||
         (s.screen.cols < 70 && kt_contains(&s, marker)))
         fail_with("closed view left agent content");
@@ -247,7 +247,6 @@ static void disconnected_client(void) {
     kt_format(quoted, sizeof(quoted), "=%s", session);
     (void)tmux_out(argv);
     kt_until(&s, "disconnected \xc2\xb7 a reconnects", 5);
-    if (!kt_contains(&s, "a reconnect")) fail_with("reconnect key hidden");
     save("disconnected", 90);
     kt_send(&s, "\t");
     kt_pump(&s, .4);
@@ -293,7 +292,7 @@ static void shared_session(void) {
     kt_until(&s, "HYDRA_42", 5);
     kt_pump(&s, .5);
     if (kt_contains(&s, "sized by another client")) fail_with("Hydra lost the size it took back");
-    CHECK(!row_has_run(kt_text(&s), "\xc2\xb7", 8), "no dotted fill once Hydra sets the size");
+    SOON(&s, !row_has_run(kt_text(&s), "\xc2\xb7", 8), "no dotted fill once Hydra sets the size");
     save("shared-size-restored", 92);
     kt_send(&other, "\002d"); /* the other client detaches itself */
     {
@@ -352,7 +351,8 @@ static void agent_keeps_ctrl_b(void) {
     CHECK(!kt_contains(&s, "is not bound"), "Ctrl-B starts no Hydra chord");
     kt_send(&s, "q");
     wait_agent_mode("0", "keys after the prefix reach the agent's tmux");
-    kt_send(&s, "/bin/cat -v\r");
+    kt_send(&s, "echo CAT_$((1+1)); /bin/cat -v\r");
+    kt_until(&s, "CAT_2", 5);
     kt_pump(&s, .3);
     kt_send(&s, "\002\002\r");
     kt_until(&s, "^B", 3);
@@ -405,7 +405,7 @@ static void literal_keys(void) {
     CHECK(kt_contains(&s, TYPING), "a literal Ctrl-] does not leave input");
     kt_send(&s, "\r");
     kt_pump(&s, .3);
-    CHECK(agent_contains("^\\^]"), "the agent received exactly the two literal keys");
+    SOON(&s, agent_contains("^\\^]"), "the agent received exactly the two literal keys");
     kt_send(&s, "\004");
     kt_pump(&s, .3);
     kt_send(&s, "\034x");
@@ -510,14 +510,6 @@ static void malformed_keys(void) {
     CHECK(clients() == 0, "no attach clients leaked by the keys-file runs");
 }
 
-static void write_raw(void) {
-    char path[4096];
-    FILE *out;
-    kt_format(path, sizeof(path), "%s/session.raw", evidence);
-    out = fopen(path, "wb");
-    CHECK(out && fwrite(s.raw, 1, s.raw_size, out) == s.raw_size && !fclose(out), "raw PTY log");
-}
-
 static void fixture(void) {
     char path[4096], rows[65536];
     const char *p;
@@ -563,7 +555,6 @@ int main(void) {
         kt_format(marker, sizeof(marker), "MARK_%zu", i * 1000 + 7);
         CHECK(agent_contains(marker), "work typed in every cycle is retained");
     }
-    write_raw();
     kt_close(&s, "\034q", 0, 0);
     owner_alive("closing Hydra killed the agent");
     CHECK(clients() == 0, "no leaked attach clients");

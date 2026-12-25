@@ -42,14 +42,16 @@ assert_success "$?" "workflow list uses a POSIX directory scan"
 grep -q '^review-change$' "$TEST_ROOT/list"
 assert_success "$?" "workflow list reports repository definitions"
 
+# The named rule refuses the definition: its message, not any other error.
 reject() {
     _r_name="$1"
     _r_text="$2"
+    _r_message="$3"
     printf '%s\n' "$_r_text" > "$TEST_ROOT/$_r_name.yml"
     "$HYDRA_BIN" workflow validate "$TEST_ROOT/$_r_name.yml" > "$TEST_ROOT/reject" 2>&1
     assert_failure "$?" "rejects $_r_name"
-    grep -q "$TEST_ROOT/$_r_name.yml" "$TEST_ROOT/reject"
-    assert_success "$?" "$_r_name error identifies definition"
+    grep -qF "$TEST_ROOT/$_r_name.yml: $_r_message" "$TEST_ROOT/reject"
+    assert_success "$?" "$_r_name error names the definition and the rule"
 }
 
 base='version: 1
@@ -61,7 +63,7 @@ steps:
     args:
       head: one'
 reject unknown_top "$base
-extra: no"
+extra: no" 'extra: unknown top-level key'
 reject unknown_step 'version: 1
 id: sample
 steps:
@@ -69,57 +71,63 @@ steps:
     kind: wait
     mystery: no
     args:
-      head: one'
+      head: one' 'steps[1].mystery: unknown step key'
 reject unsupported_yaml 'version: &v 1
 id: sample
-steps: []'
+steps: []' 'line 1: unsupported YAML construct'
 reject duplicate_id 'version: 1
 id: sample
 steps:
   - id: same
     kind: wait
+    idempotent: true
     args:
       head: one
   - id: same
     kind: wait
+    idempotent: true
     args:
-      head: two'
+      head: two' 'steps[same].id: duplicate ID'
 reject missing_dependency 'version: 1
 id: sample
 steps:
   - id: first
     kind: wait
+    idempotent: true
     needs: [absent]
     args:
-      head: one'
+      head: one' 'steps[first].needs: missing dependency absent'
 reject self_dependency 'version: 1
 id: sample
 steps:
   - id: first
     kind: wait
+    idempotent: true
     needs: [first]
     args:
-      head: one'
+      head: one' 'steps[first].needs: self-dependency'
 reject cycle 'version: 1
 id: sample
 steps:
   - id: first
     kind: wait
+    idempotent: true
     needs: [second]
     args:
       head: one
   - id: second
     kind: wait
+    idempotent: true
     needs: [first]
     args:
-      head: two'
+      head: two' 'steps[first].needs: dependency cycle'
 reject invalid_name 'version: 1
 id: Bad Name
 steps:
   - id: first
     kind: wait
     args:
-      head: one'
+      head: one' 'id: invalid workflow ID'
 reject invalid_bound 'version: 1
 id: sample
 parallelism: 17
@@ -127,22 +135,24 @@ steps:
   - id: first
     kind: wait
     args:
-      head: one'
+      head: one' 'parallelism: must be an integer from 1 to 16'
 reject ambiguous_command 'version: 1
 id: sample
 steps:
   - id: first
     kind: exec
+    idempotent: true
     args:
+      head: one
       command: make test
-      argv: [make, test]'
+      argv: [make, test]' 'steps[first].args: command and argv are ambiguous'
 reject unsupported_kind 'version: 1
 id: sample
 steps:
   - id: first
     kind: daemon
     args:
-      head: one'
+      head: one' 'steps[first].kind: unsupported step kind daemon'
 
 retry_base='version: 1
 id: retry-policy
@@ -155,9 +165,9 @@ steps:
       head: one
       argv: [true]'
 reject invalid_retry_class "$retry_base
-    retry_on: [guess]"
+    retry_on: [guess]" 'steps[1].retry_on: unknown failure class guess'
 reject invalid_retry_backoff "$retry_base
-    retry_backoff: 86401"
+    retry_backoff: 86401" 'steps[1].retry_backoff: must be an integer from 0 to 86400'
 printf '%s\n' "$retry_base
     retry_on: [failure, timeout]
     retry_backoff: 2" > "$TEST_ROOT/retry.yml"

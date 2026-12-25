@@ -124,6 +124,7 @@ static void same_content(const struct kt_canvas *c, int rows, const char *expect
         if (!got || strcmp(got, want)) fprintf(stderr, "expected [%s]\n     got [%s]\n", want, got ? got : "");
         assert(got && !strcmp(got, want));
     }
+    assert(!got);
     free(joined); free(copy);
 }
 

@@ -65,12 +65,6 @@ test_delete_worktree_validation() {
 test_git_functions_integration() {
     echo "Testing git functions integration..."
     
-    # Only run if we're in a git repository
-    if ! git rev-parse --git-dir >/dev/null 2>&1; then
-        echo "[WARN] Skipping integration tests - not in a git repository"
-        return
-    fi
-    
     # Check if current branch exists
     current_branch="$(git branch --show-current 2>/dev/null || echo "main")"
     if [ -n "$current_branch" ]; then

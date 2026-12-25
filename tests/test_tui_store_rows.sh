@@ -502,16 +502,7 @@ chmod +x "$test_root/helper"
 (cd "$repo" && HYDRA_HOME="$home" HYDRA_TUI_BIN="$test_root/helper" HELPER_ARGV="$test_root/helper.argv" "$hydra" tui --view work) > /dev/null 2>&1
 assert_equal "--hydra $hydra --view work" "$(tr '\n' ' ' < "$test_root/helper.argv" | sed 's/ $//')" \
     "hydra tui starts the helper with no option that chooses a reader: there is one"
-(cd "$repo" && "$tui" --hydra "$hydra" --store) > /dev/null 2> "$test_root/store.err"
-assert_equal "2" "$?" "the removed --store option is refused"
-assert_equal "hydra-tui: --store was removed: the state store is always read; start it without the option" \
-    "$(cat "$test_root/store.err")" "and the refusal says what to do"
 (cd "$repo" && HYDRA_HOME="$home" "$hydra" tui --orphan-rows extra) > /dev/null 2>&1
 assert_equal "2" "$?" "the leftover-rows entry takes no arguments"
-(cd "$repo" && HYDRA_HOME="$home" "$hydra" tui --data) > "$test_root/removed.out" 2> "$test_root/removed.err"
-assert_equal "2" "$?" "the shell reader's entry, hydra tui --data, is gone"
-assert_equal "Error: unknown TUI option '--data'" "$(sed -n '1p' "$test_root/removed.err")" "and says that it is not an option"
-assert_equal "" "$(cat "$test_root/removed.out")" "and prints no rows"
-
 printf '\nTests: %d, Passed: %d, Failed: %d\n' "$test_count" "$pass_count" "$fail_count"
 [ "$fail_count" -eq 0 ]

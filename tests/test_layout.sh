@@ -29,10 +29,6 @@ test_apply_layout_validation() {
     apply_layout "" 2>/dev/null
     assert_failure $? "apply_layout should fail with empty layout name"
     
-    # Test unknown layout
-    apply_layout "unknown-layout" 2>/dev/null
-    assert_failure $? "apply_layout should fail with unknown layout"
-    
     # Test without tmux session (outside tmux)
     apply_layout "default" 2>/dev/null
     assert_failure $? "apply_layout should fail when not in tmux session"

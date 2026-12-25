@@ -156,14 +156,14 @@ main() {
     
     # Check dependencies
     if ! command -v tmux >/dev/null 2>&1; then
-        print_warning "tmux not found, skipping dashboard tests"
-        exit 0  # Exit successfully since this is expected in some CI environments
+        print_error "tmux not found"
+        exit 1
     fi
     
     # Verify tmux can actually create sessions in this environment
     if ! tmux new-session -d -s hydra-dash-sanity 2>/dev/null; then
-        print_warning "tmux cannot create sessions in this environment; skipping dashboard tests"
-        exit 0
+        print_error "tmux cannot create sessions in this environment"
+        exit 1
     fi
     # The server always keeps a session until cleanup: a client started just
     # as the last session closes can reach the exiting server and fail with
@@ -210,10 +210,6 @@ main() {
     
     if [ "$test_failed" -eq 0 ]; then
         test_dashboard_creation || test_failed=1
-    fi
-    
-    if [ "$test_failed" -eq 0 ]; then
-        test_dashboard_dry_run || test_failed=1
     fi
     
     if [ "$test_failed" -eq 0 ]; then

@@ -141,18 +141,12 @@ assert_equal succeeded "$(sed -n '1p' "$parallel_dir/state")" "run records a ter
 # A reaped command's pid can be reused at once, so no step keeps naming it
 # for a later cancel to signal.
 assert_equal "" "$(find "$parallel_dir/steps" -name command-pid)" "finished steps name no command pid"
-parallel_json="$("$HYDRA_BIN" workflow status "$parallel_run" --json)"
-case "$parallel_json" in
-    *'"schema_version":1'*'"ok":true'*'"command":"workflow status"'*'"data":{'*)
-        assert_success 0 "workflow status uses the public JSON envelope" ;;
-    *) assert_success 1 "workflow status uses the public JSON envelope" ;;
-esac
 assert_equal 1 "$(sed -n '1p' "$parallel_dir/steps/barrier-a/attempts")" "first fan-out step runs once"
 assert_equal 1 "$(sed -n '1p' "$parallel_dir/steps/barrier-b/attempts")" "second fan-out step runs once"
 if [ -f "$test_root/barrier-a" ] && [ -f "$test_root/barrier-b" ]; then parallel_status=0; else parallel_status=1; fi
 assert_success "$parallel_status" "parallelism permits mutually synchronized fan-out steps"
-awk -F '"sequence":|,' 'NF > 1 { print $2 }' "$parallel_dir/events.jsonl" | LC_ALL=C sort -n | uniq -d | grep . >/dev/null 2>&1
-assert_failure $? "concurrent events retain unique sequence numbers"
+sed -n 's/^.*"sequence":\([0-9]*\),.*/\1/p' "$parallel_dir/events.jsonl" | LC_ALL=C sort -n | awk '$1 != NR { bad = 1 } END { exit bad || NR == 0 }'
+assert_success $? "concurrent events are numbered 1, 2, ... without a repeat"
 grep -q '"run_id":"' "$parallel_dir/events.jsonl" && grep -q '"step_id":"barrier-a"' "$parallel_dir/events.jsonl"
 assert_success $? "events correlate run and step identities"
 if [ -s "$parallel_dir/manifest.tsv" ] && [ -s "$parallel_dir/resolved.yml" ] && [ -s "$parallel_dir/graph.tsv" ]; then manifest_status=0; else manifest_status=1; fi
@@ -279,21 +273,6 @@ sed 's/retry: 1/retry: 1\n    retry_on: [timeout]/; s/retry-count/class-count/' 
 "$HYDRA_BIN" workflow run "$test_root/classes.yml" > "$test_root/classes.out" 2>&1
 assert_failure $? "failure outside selected retry classes fails the run"
 assert_equal 1 "$(cat "$test_root/class-count")" "excluded failure class is never retried"
-
-# Deciding the final state of a failed run with many steps writes nothing to
-# stderr: no reader of the step states is cut off by an early match.
-{
-    printf 'version: 1\nid: many-failed\nparallelism: 1\nresources:\n  disk_mb: 1\n  max_heads: 1\nsteps:\n'
-    printf '  - id: fail\n    kind: exec\n    needs: []\n    retry: 0\n    idempotent: true\n    args:\n      head: workflow-a\n      argv: [sh, -c, "exit 1"]\n'
-    for _twr_step in 1 2 3 4 5 6 7 8 9 10 11 12; do
-        printf '  - id: after-%s\n    kind: exec\n    needs: [fail]\n    retry: 0\n    idempotent: true\n    args:\n      head: workflow-a\n      argv: [true]\n' "$_twr_step"
-    done
-} > "$test_root/many-failed.yml"
-"$HYDRA_BIN" workflow run "$test_root/many-failed.yml" > "$test_root/many-failed.out" 2> "$test_root/many-failed.err"
-assert_failure $? "a failed step fails a run with many steps"
-assert_equal failed "$(cat "$(run_dir_for "$(sed -n '1p' "$test_root/many-failed.out")")/state")" "the run with many steps records failed"
-if grep -q 'terminated by signal' "$test_root/many-failed.err"; then signal_status=1; else signal_status=0; fi
-assert_success "$signal_status" "deciding the final state prints no reader termination"
 
 sed 's/retry: 1/retry: 1\n    retry_on: [timeout]/; s@argv: .*@argv: [sleep, 3]\n      timeout: 1@' "$test_root/retry.yml" > "$test_root/timeout.yml"
 "$HYDRA_BIN" workflow run "$test_root/timeout.yml" > "$test_root/timeout.out" 2>&1

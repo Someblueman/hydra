@@ -55,6 +55,7 @@ static void drain_start_output(struct session *);
 static void session_feed(struct session *, const char *, size_t);
 static void session_drain(struct session *);
 static bool session_visible(struct session *, const char *);
+static bool inbox_argv(struct session *, const char *, const char *, long);
 static bool measure_unsigned(const char *value, unsigned *result) {
     char *end; unsigned long parsed;
     if (!value || !*value) return false;
@@ -547,8 +548,14 @@ static bool wait_for_model(struct session *session) {
      * once the first snapshot is drawn. */
     long long deadline = monotonic_ms() + 12000;
     while (monotonic_ms() < deadline) {
-        if (wait_for_marker(session, " heads \xc2\xb7", 100) || wait_for_marker(session, " head \xc2\xb7", 1) ||
-            wait_for_marker(session, "1 head ", 1) || wait_for_marker(session, " heads ", 1)) return true;
+        if (!wait_for_marker(session, " heads \xc2\xb7", 100) && !wait_for_marker(session, " head \xc2\xb7", 1) &&
+            !wait_for_marker(session, "1 head ", 1) && !wait_for_marker(session, " heads ", 1)) continue;
+        /* The frames before the first snapshot match too: "Reading heads" in
+         * the list and "0 heads" below it. */
+        if (!session->screen || session_visible(session, "Nothing here yet") ||
+            (!session_visible(session, " 0 heads") && !session_visible(session, "Reading heads") &&
+             !session_visible(session, "Loading snapshot"))) return true;
+        session_drain(session); sleep_ms(10);
     }
     return false;
 }
@@ -599,12 +606,19 @@ static void compact_capture(char *captured, size_t *used, size_t size) {
     captured[*used] = '\0';
 }
 
+/* A wait under a second probes or checks that nothing appears and is kept. A
+ * longer one ends as soon as the text is there, so a busy machine gets more
+ * time at no cost to a passing run. */
+static long long wait_deadline(long timeout_ms) {
+    return monotonic_ms() + (timeout_ms < 1000 || timeout_ms > 10000 ? timeout_ms : 10000);
+}
+
 static bool wait_for_markers(struct session *session, const char *marker,
                              const char *second, long timeout_ms) {
     bool found = false, found_second = second == NULL;
     char captured[16384] = "";
     size_t used = 0U;
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     while (monotonic_ms() < deadline) {
         ssize_t length = read_marker_output(session, captured + used, sizeof(captured) - used - 1U);
         if (length > 0) {
@@ -628,7 +642,7 @@ static bool wait_for_marker(struct session *session, const char *marker, long ti
 
 static bool wait_for_marker_capture(struct session *session, const char *marker, long timeout_ms,
                                     char *captured, size_t *used) {
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     while (monotonic_ms() < deadline) {
         char buffer[4096];
         ssize_t length = read_marker_output(session, buffer, sizeof(buffer));
@@ -652,7 +666,7 @@ static bool still_running(struct session *session) {
 
 static int wait_for_exit(struct session *session) {
     int attempt, status = 0;
-    for (attempt = 0; attempt < 150; attempt++) {
+    for (attempt = 0; attempt < 500; attempt++) {
         pid_t waited;
         drain_output(session);
         waited = waitpid(session->pid, &status, WNOHANG);
@@ -671,7 +685,7 @@ static int wait_for_exit(struct session *session) {
 /* Like wait_for_exit with a bound of its own: 254 when the session had to be
  * killed because it was still running after timeout_ms. */
 static int wait_for_exit_within(struct session *session, long timeout_ms) {
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     int status = 0;
     for (;;) {
         drain_output(session);
@@ -717,31 +731,6 @@ static void close_session(struct session *session) {
 #include "test_tui_mouse.inc"
 #include "test_tui_themes.inc"
 #include "test_tui_palette.inc"
-
-static void test_session_failure(void) {
-    pid_t pid = fork();
-    int status = 0;
-    if (pid == 0) {
-        struct rlimit limit = {0, 0};
-        struct session session;
-        if (setrlimit(RLIMIT_NOFILE, &limit) != 0) _exit(2);
-        int opened = open_session(&session, "/usr/bin/false", "/usr/bin/false", "", 80, 24);
-        _exit(opened == -1 && session.pid == -1 && session.master == -1 && session.slave == -1 ? 0 : 1);
-    }
-    result(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0,
-           "failed PTY setup leaves no live session handles");
-    pid = fork();
-    if (pid == 0) {
-        struct session session;
-        if (setenv("HYDRA_FIXTURE_REPO", "/dev/null", 1) != 0 ||
-            open_session(&session, "/bin/sh", "/usr/bin/false", "", 80, 24) != 0) _exit(2);
-        bool stopped = wait_for_exit(&session) == 122 && terminal_restored(&session);
-        close_session(&session);
-        _exit(stopped ? 0 : 1);
-    }
-    result(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0,
-           "invalid fixture directory fails before launch and preserves the terminal");
-}
 
 /* The whole of a small file equals text. */
 static bool file_has(const char *path, const char *text) {
@@ -793,7 +782,6 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     const char paste[] = "\033[200~pasted-q-:kill\033[201~";
     char large_paste[8300];
     size_t paste_offset;
-    const char mouse[] = "\033[<0;12;4M";
     char spawn_path[128], group_path[128], spawned[16384] = "";
     FILE *spawn_file;
     snprintf(spawn_path, sizeof(spawn_path), "/tmp/hydra-pty-spawn-argv-%ld", (long)getpid());
@@ -858,12 +846,6 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     result(wait_for_marker(&session, "KEYBOARD HELP", 2000), "oversized paste cannot inject quit and preserves the next key");
     write_input(session.master, "?", 1U);
     result(wait_for_marker(&session, "\xe2\x97\x86 hydra", 1000), "keyboard input resumes after oversized paste");
-    write_input(session.master, mouse, sizeof(mouse) - 1U);
-    sleep_ms(100);
-    result(still_running(&session), "mouse over a non-list view is inert");
-    write_input(session.master, "p", 1U);
-    sleep_ms(150);
-    result(still_running(&session), "untrusted pane output cannot enter the input parser");
     write_input(session.master, "?", 1U);
     result(wait_for_marker(&session, "KEYBOARD HELP", 1000), "keyboard help is available in-product");
     write_input(session.master, "?", 1U);
@@ -962,9 +944,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
 
 static void test_fleet_attach(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
-    char argv_path[128], captured[512] = "";
-    FILE *argv_file;
-    size_t length;
+    char argv_path[128];
     snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-i1-fleet-attach-%ld", (long)getpid());
     (void)unlink(argv_path);
     (void)setenv("HYDRA_TEST_FLEET_ATTACH", "1", 1);
@@ -979,17 +959,11 @@ static void test_fleet_attach(const char *tui, const char *hydra, const char *fa
     }
     result(wait_for_raw(&session), "fleet view enters raw mode");
     (void)wait_for_model(&session);
+    (void)wait_for_selected(&session, "builder/feature-bui", 5000);
     write_input(session.master, "a", 1U);
-    sleep_ms(200);
-    argv_file = fopen(argv_path, "r");
-    if (argv_file != NULL) {
-        length = fread(captured, 1U, sizeof(captured) - 1U, argv_file);
-        captured[length] = '\0';
-        fclose(argv_file);
-    }
-    result(strstr(captured, "fleet\nattach\nbuilder\n--project\n/work/project\n--instance\ninstance_aaaaaaaaaaaaaaaaaaaa\n--\nfeature-build\n") != NULL,
+    result(inbox_argv(&session, argv_path, "fleet\nattach\nbuilder\n--project\n/work/project\n--instance\ninstance_aaaaaaaaaaaaaaaaaaaa\n--\nfeature-build\n", 10000),
            "fleet attach uses exact host, project, and instance argv");
-    result(wait_for_screen_text(&session, "FAKE REMOTE ATTACH", 80, 24, 2000), "fleet attachment renders its terminal in the initialized workspace");
+    result(wait_for_marker(&session, "FAKE REMOTE ATTACH", 2000), "fleet attachment renders its terminal in the initialized workspace");
     write_input(session.master, "\034q", 2U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "fleet attachment exits normally and restores terminal state");
     close_session(&session);
@@ -1370,7 +1344,7 @@ static bool wait_for_selected(struct session *session, const char *text, long ti
 /* Workspace redraws can place cursor controls between the words of a label. */
 static bool wait_for_screen_text(struct session *session, const char *text, int columns, int rows, long timeout_ms) {
     struct measure_screen *screen = measure_screen_create(columns, rows);
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     bool found = false;
     if (!screen) return false;
     while (!found && monotonic_ms() < deadline) {
@@ -1458,10 +1432,13 @@ static int selected_tests(const char *only, char **argv) {
         {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected}},
     };
     size_t i, j;
+    bool named = false;
     for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
         if (strcmp(only, groups[i].name)) continue;
+        named = true;
         for (j = 0; j < 3 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
     }
+    if (!named) { fprintf(stderr, "HYDRA_TEST_ONLY=%s names no group\n", only); return 2; }
     printf("Selected tests: %d passed, %d failed\n", tests - failures, failures);
     return failures ? 1 : 0;
 }
@@ -1564,16 +1541,29 @@ static void failure_tests(char **argv) {
     (void)unlink(timeout_pids);
 }
 
-static int all_tests(char **argv) {
-    printf("Running native TUI pseudo-terminal tests...\n");
-    test_session_failure();
-    screen_tests(argv);
-    review_and_remote_tests(argv);
-    workspace_and_signal_tests(argv);
-    failure_tests(argv);
+static void ending_tests(char **argv) {
     test_quit_with_held_output(argv[1], argv[2], argv[3]);
     test_delayed_initial_snapshot(argv[1], argv[2], argv[3]);
     test_crash_report(getenv("HYDRA_TEST_CRASH_DISPATCH"), argv[3]);
+}
+
+/* Every case, or the part HYDRA_TEST_PART names: the parts share nothing, so
+ * make test-tui-pty runs them side by side. Together they are every case. */
+static int all_tests(char **argv) {
+    static const struct { const char *name; void (*run)(char **); } parts[] = {
+        {"screens", screen_tests}, {"review", review_and_remote_tests}, {"workspace", workspace_and_signal_tests},
+        {"failures", failure_tests}, {"endings", ending_tests},
+    };
+    const char *part = getenv("HYDRA_TEST_PART");
+    size_t i;
+    int ran = 0;
+    printf("Running native TUI pseudo-terminal tests...\n");
+    for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        if (part && strcmp(part, parts[i].name)) continue;
+        parts[i].run(argv);
+        ran++;
+    }
+    if (!ran) { fprintf(stderr, "test-tui-pty: no part named %s\n", part); return 2; }
     printf("Tests: %d, Failed: %d\n", tests, failures);
     return failures == 0 ? 0 : 1;
 }

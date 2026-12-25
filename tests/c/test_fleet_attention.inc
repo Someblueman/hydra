@@ -109,7 +109,7 @@ static void test_attention(void) {
     size_t i;
     assert(json_object_get_boolean(f_field(left, "ok")));
     assert(json_object_array_length(items) == 3);
-    assert(!strcmp(f_string(json_object_array_get_idx(items, 0), "kind"), "approval") ||
+    assert(!strcmp(f_string(json_object_array_get_idx(items, 0), "kind"), "approval") &&
            !strcmp(f_string(json_object_array_get_idx(items, 1), "kind"), "approval"));
     assert(!strcmp(f_string(json_object_array_get_idx(items, 2), "kind"), "result"));
     assert(!strcmp(f_string(attention_request_item(items, "request_a"), "attempt_id"), "attempt-a"));
@@ -160,7 +160,7 @@ static void test_attention_unknowns(void) {
     assert(!json_object_get_boolean(f_field(attention_request_item(tasks, "request_invalid_state"), "accepted")));
     assert(!strcmp(f_string(attention_task_item(tasks, missing_id), "reason"), "missing_identity"));
     assert(!strcmp(f_string(attention_task_item(tasks, unrelated_id), "kind"), "result"));
-    assert(json_object_array_length(tasks) >= 6); json_object_put(result); json_object_put(aggregate);
+    assert(json_object_array_length(tasks) == 11); json_object_put(result); json_object_put(aggregate);
 }
 
 /* A failed remote task carries the failure kind with its exact step and

@@ -30,7 +30,10 @@ in a disposable Git repository with isolated `HYDRA_HOME`, preserving real work.
 For the first-run path, use `make smoke-onboarding`.
 
 `make test` and `make test-fleet` use four workers by default. Set `TEST_JOBS=1`
-for serial diagnosis or choose another bounded worker count. Recursive runs
+for serial diagnosis or choose another bounded worker count. The terminal
+programs wait more than they compute and run `PTY_JOBS` (8) at a time; one runs
+alone as `make pty-case-<name>`. `make test-all` builds, lints and then runs
+everything in one pool of `TEST_ALL_JOBS` (8). Recursive runs
 share an existing Make jobserver rather than starting another worker pool.
 Shell cases have private temporary directories and tmux sockets and start
 slowest first. Full per-case output is retained under `build/test-logs/` (or the

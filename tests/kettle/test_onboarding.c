@@ -127,7 +127,6 @@ static void launch(struct kt_session *s, int cols, int rows) {
     kt_until(s, "+ Add a host", 4);
     kt_send(s, "O");
     kt_until(s, "ONBOARDING", 6);
-    CHECK(called("--onboarding-home") || true, "the onboarding directory is asked from the CLI");
     capture(s, "01-empty");
 }
 

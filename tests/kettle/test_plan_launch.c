@@ -172,8 +172,7 @@ static void review_approval(struct kt_session *s, const char *digest) {
     kt_until(s, "Execution not approved", 3);
     /* The confirmation is part of the frame: opening it, resizing under it
      * and closing it overwrite cells and never erase the display. */
-    kt_pump(s, .3);
-    CHECK(!kt_contains(s, "Execute plan"), "approval closed");
+    kt_until_gone(s, "Execute plan", 3);
     CHECK(hf_count(s->raw, "\033[2J") == 1, "a confirmation opens, resizes and closes without erasing the display");
 }
 /* Whether a row of Work's list (its first 32 columns) shows text. */
@@ -194,14 +193,18 @@ static bool listed(struct kt_session *s, const char *text) {
     }
     return false;
 }
-/* Pages the Run page's evidence from its start until both texts show. */
+/* Pages the Run page's evidence from its start until both texts show, and
+ * starts again when a slow redraw was paged past. */
 static bool evidence_shows(struct kt_session *s, const char *a, const char *b) {
-    int i;
-    kt_repeat(s, "\033[5~", 60);
-    kt_pump(s, .3);
-    for (i = 0; i < 80 && !(kt_contains(s, a) && kt_contains(s, b)); i++) {
-        kt_send(s, "\033[6~");
-        kt_pump(s, .1);
+    double end = kt_now() + 30;
+    while (!(kt_contains(s, a) && kt_contains(s, b)) && kt_now() < end) {
+        int i;
+        kt_repeat(s, "\033[5~", 60);
+        kt_pump(s, .3);
+        for (i = 0; i < 80 && !(kt_contains(s, a) && kt_contains(s, b)); i++) {
+            kt_send(s, "\033[6~");
+            kt_pump(s, .1);
+        }
     }
     if (!(kt_contains(s, a) && kt_contains(s, b))) fprintf(stderr, "Evidence lacks %s or %s:\n%s\n", a, b, kt_text(s));
     return kt_contains(s, a) && kt_contains(s, b);
@@ -219,13 +222,13 @@ static void run_rows(struct kt_session *s) {
     kt_send(s, "k");
     kt_until(s, "succeeded \xc2\xb7 plan run plan-fixture", 3); /* the run's Run page */
     kt_pump(s, .3);
-    CHECK(!listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
+    SOON(s, !listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
     kt_send(s, "l");
     kt_pump(s, .3);
-    CHECK(listed(s, "worker plan-sm"), "l expands the run");
+    SOON(s, listed(s, "worker plan-sm"), "l expands the run");
     kt_send(s, "h");
     kt_pump(s, .3);
-    CHECK(!listed(s, "worker plan-sm"), "h collapses it again");
+    SOON(s, !listed(s, "worker plan-sm"), "h collapses it again");
 }
 /* The screen at each size, saved as evidence. */
 static void sizes_saved(struct kt_session *s, const char *name, const char *what) {

@@ -371,24 +371,6 @@ CONTENDER
     assert_equal "" "$(lock_entries contended)" "contention leaves no lock, claim or leftover behind"
 }
 
-# Test cleanup_stale_locks function
-test_cleanup_stale_locks() {
-    echo "Testing cleanup_stale_locks..."
-
-    # Create locks directory
-    mkdir -p "$HYDRA_HOME/locks"
-
-    # Create a "stale" lock (we'll test the function runs without error)
-    mkdir -p "$HYDRA_HOME/locks/stale_test.lock"
-
-    # Run cleanup (won't actually clean new lock, just tests the function)
-    cleanup_stale_locks
-    assert_success $? "cleanup_stale_locks should succeed"
-
-    # Clean up
-    rmdir "$HYDRA_HOME/locks/stale_test.lock" 2>/dev/null || true
-}
-
 test_cleanup_dead_local_lock() {
     echo "Testing evidence-based stale lock cleanup..."
 
@@ -534,7 +516,6 @@ _LOCK_PROC_SELF="$lock_proc_self"
 test_subshell_lock_survives_its_command
 test_remove_stale_lock_dir_paths
 test_acquire_lock_breaks_once_under_contention
-test_cleanup_stale_locks
 test_cleanup_dead_local_lock
 test_release_session_lock
 test_lock_without_home

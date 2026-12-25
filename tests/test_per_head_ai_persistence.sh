@@ -61,13 +61,6 @@ assert_contains "$list_output" "AGENT" "list header names the agent column"
 assert_contains "$list_output" "REPORTED" "list header names the reported outcome column"
 feature_x_row="$(printf '%s\n' "$list_output" | grep -F 'feature-x' || true)"
 assert_contains "$feature_x_row" "aider" "list table shows persisted aider profile"
-if printf '%s\n' "$list_output" | grep -q -- '->'; then
-    echo "[FAIL] default list table has no arrow rows"; fail_count=$((fail_count + 1))
-else
-    echo "[PASS] default list table has no arrow rows"; pass_count=$((pass_count + 1))
-fi
-test_count=$((test_count + 1))
-
 # --verbose restores the full bracketed fields
 verbose_output="$("$HYDRA_BIN" list --verbose 2>&1)"
 assert_contains "$verbose_output" "feature-x -> feature-x" "list --verbose shows feature-x with its session"

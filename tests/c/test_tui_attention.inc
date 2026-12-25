@@ -195,6 +195,7 @@ static void test_attention_failure(const char *tui, const char *hydra, const cha
     setenv("HYDRA_ATTENTION_FIXTURE", path, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open failure attention terminal")) goto cleanup;
     result(wait_for_raw(&session), "failure attention terminal enters raw mode");
+    (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     result(wait_for_markers(&session, "Failed 1", "Check failed: plan-x", 3000), "a failed check is listed under Failed, named by its plan");
     result(wait_for_markers(&session, "step repo-check", "req-a, req-b", 1000), "the failure names its step and the requirements it decides");
@@ -275,6 +276,7 @@ static void test_inbox_decisions(const char *tui, const char *hydra, const char 
     setenv("HYDRA_TEST_CONTROL_ARGV", argv_path, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open Inbox decision terminal")) goto cleanup;
     (void)wait_for_raw(&session);
+    (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     result(wait_for_markers(&session, "Approve S-1: T-1", "Request     request-1", 3000), "the 2 tab opens Inbox on the approval and its request");
     write_input(session.master, "Y", 1U);
@@ -315,6 +317,7 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     setenv("HYDRA_TEST_RESUME_ARGV", argv_path, 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open Inbox restart terminal")) goto cleanup;
     (void)wait_for_raw(&session);
+    (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     (void)wait_for_marker(&session, "Terminal stopped: feature-stale", 3000);
     for (i = 0; i < 8 && !wait_for_marker(&session, "R Restart terminal", 300); i++) { drain_output(&session); write_input(session.master, "j", 1U); }
@@ -327,6 +330,8 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     (void)wait_for_marker(&session, "Restart the terminal of feature-stale?", 1000);
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, "resume\n--terminal\nfeature-stale\n", 3000), "y runs hydra resume --terminal for exactly that head");
+    /* Keys typed while the command runs are not kept, q included. */
+    result(wait_for_marker(&session, "Terminal of feature-stale restarted", 10000), "the finished restart is reported");
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "Inbox restart terminal restores");
     close_session(&session);
@@ -384,7 +389,7 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * waits for its frame, so a slow one is not taken for a miss and moved
      * past; the check reads the screen. */
     (void)wait_for_default_decision(&session, 12000);
-    for (i = 0; i < 8 && !wait_for_markers(&session, "L Land", "Worker      kill-dry-run-worker", 1000); i++) {
+    for (i = 0; i < 8 && !wait_for_markers(&session, "L Land", "Worker      kill-dry-run-worker", 900); i++) {
         drain_output(&session);
         write_input(session.master, "j", 1U);
     }

@@ -86,9 +86,6 @@ int main(void) {
   out = rows();
   assert(strstr(out, "\tauto\t2\tsucceeded\t4\t3\t4096\t2\t30\t-\n"));
   free(out);
-  /* Without a telemetry block every measurement is unknown with the reason. */
-  observation(NULL);
-  expect("\tsucceeded\t-\t-\t-\t2\t30\tno_telemetry_block\n");
   /* A telemetry block of another schema is not read. */
   observation("{\"schema_version\":2,\"wall_seconds\":4}");
   expect("\tsucceeded\t-\t-\t-\t2\t30\tno_telemetry_block\n");

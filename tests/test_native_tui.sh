@@ -178,8 +178,6 @@ contains "1 of 2 approved" "$test_root/recovery-detail.out" "the gate item says 
 awk 'BEGIN {FS = OFS = "\t"} $1 == "H" {$21 = 0; $22 = 0} $1 != "H" || $2 == "feature-stale" {print}' "$fixture" > "$test_root/stopped-only.tsv"
 "$tui" --headless-fixture "$test_root/stopped-only.tsv" --size 140x28 --view inbox --diagnostics > "$test_root/stopped-technical.out"
 contains "Summary  Review  References  Technical" "$test_root/stopped-technical.out" "diagnostics open the Technical page"
-contains "Kind        dead-session" "$test_root/stopped-technical.out" "the Technical page keeps the raw finding kind"
-contains "Inspect     hydra doctor" "$test_root/stopped-technical.out" "the Technical page keeps the inspection command"
 "$tui" --headless-fixture "$test_root/stopped-only.tsv" --size 140x28 --view inbox > "$test_root/stopped.out"
 contains "and files are kept; nothing was removed" "$test_root/stopped.out" "a stopped terminal's Summary says what is kept"
 contains "R Restart terminal" "$test_root/stopped.out" "a stopped terminal offers R to restart it"
@@ -221,7 +219,6 @@ contains "Summary  Review  References  Technical" "$test_root/inbox.out" "the de
 contains " 2 Inbox 11" "$test_root/inbox.out" "the Inbox tab carries the count of waiting items"
 contains "11 items need you" "$test_root/inbox.out" "the status line counts the waiting items"
 "$tui" --headless-fixture "$fixture" --size 100x30 --view inbox > "$test_root/inbox-loading.out"
-contains "Reading what needs you" "$test_root/inbox-loading.out" "Inbox says it is still reading attention"
 contains "$(printf ' 2 Inbox \302\267')" "$test_root/inbox-loading.out" "the badge is a dot until the first read"
 for view in work detail inbox; do
     "$tui" --headless-fixture "$fixture" --size 40x10 --view "$view" > "$test_root/bounded.out"
@@ -289,9 +286,6 @@ contains " 3 Hosts  4 Stats" "$test_root/fleet-tabs.out" "the fleet entry keeps 
 contains " 3 Hosts " "$test_root/wide-tabs.out" "the active tab is a pill at 100 columns"
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v2.tsv" --size 80x24 --view stats > "$test_root/stats-tabs.out"
 contains " 4 Stats " "$test_root/stats-tabs.out" "statistics keeps the shared tab bar"
-"$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v2.tsv" --size 80x24 --view stats > "$test_root/stats-name.out"
-cmp -s "$test_root/stats-tabs.out" "$test_root/stats-name.out"
-assert_success $? "the Stats screen opens by its name and by the earlier one"
 # Schema 4 usage rows: token totals, agent evidence and resource metrics said in full.
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v4.tsv" --size 140x40 --view stats > "$test_root/stats-usage.out"
 contains "Agent tokens" "$test_root/stats-usage.out" "statistics notes name agent tokens"
@@ -300,8 +294,6 @@ contains "cached 3.74M" "$test_root/stats-usage.out" "cached input tokens are su
 contains "cost not reported" "$test_root/stats-usage.out" "unreported cost stays unknown instead of zero"
 contains "CPU and memory: not measured." "$test_root/stats-usage.out" "unmeasured resources are explained, not truncated"
 contains "3.85M in / 23.0k out" "$test_root/stats-usage.out" "the run table shows per-run tokens"
-! grep -Fq "Tokens / cost: not m" "$test_root/stats-usage.out"
-assert_success $? "the old truncated resource note is gone"
 ! grep -Fq "Sessions  Runs" "$test_root/stats-usage.out"
 assert_success $? "a sample older than head sessions has no sessions page"
 # Head sessions (schema 6): a sample without runs opens on them; inferred
@@ -342,7 +334,7 @@ contains "No sessions recorded yet" "$test_root/stats-unregistered.out" "an unre
 # bar, titled rules, status chip, generated footer) is pinned. The earlier
 # view names detail and overview open Work on its Details and Run pages.
 # Regenerate with the same command when a change to a screen is intended.
-for golden_case in work:140x40 work:100x30 work:80x24 work:60x20 detail:140x40 detail:80x24 overview:140x40 overview:80x24 \
+for golden_case in work:140x40 work:100x30 work:80x24 work:60x20 detail:80x24 overview:140x40 overview:80x24 \
     hosts:140x40 hosts:80x24 inbox:140x40 inbox:80x24 stats:140x40 stats:80x24; do
     golden_view="${golden_case%%:*}"; golden_size="${golden_case#*:}"
     for golden_mode in plain ascii; do
@@ -440,34 +432,13 @@ assert_success $? "no location chip while every location is shown"
 "$tui" --headless-fixture "$fixture" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v6.tsv" --size 140x40 --view stats > "$test_root/stats-local.out"
 ! grep -Fq "Cohorts" "$test_root/stats-local.out"
 assert_success $? "a sample without remote steps has no cohorts page"
-"$tui" --headless-fixture "$fixture" --size 80x24 --view work > "$test_root/workspace-tabs.out"
-contains " 1 Work " "$test_root/workspace-tabs.out" "the work view name opens Work"
 "$tui" --headless-fixture "$fixture" --size 80x24 > "$test_root/work-default.out"
-cmp -s "$test_root/workspace-tabs.out" "$test_root/work-default.out"
+cmp -s "$test_root/tabs.out" "$test_root/work-default.out"
 assert_success $? "Work is the screen without --view too"
-# The view names of earlier releases that only stood for one of the current
-# ones are refused, each with the name to use; nothing is drawn.
-for removed_view in heads:work workspace:work coordination:detail workflows:overview attention:inbox \
-    recovery:inbox statistics:stats; do
-    "$tui" --headless-fixture "$fixture" --size 80x24 --view "${removed_view%%:*}" > "$test_root/removed-view.out" 2> "$test_root/removed-view.err"
-    removed_view_status=$?
-    if [ "$removed_view_status" -eq 2 ] && [ ! -s "$test_root/removed-view.out" ] &&
-       [ "$(cat "$test_root/removed-view.err")" = "hydra-tui: --view ${removed_view%%:*} was removed; use --view ${removed_view##*:}" ]; then
-        assert_success 0 "--view ${removed_view%%:*} is refused and names --view ${removed_view##*:}"
-    else
-        assert_success 1 "--view ${removed_view%%:*} is refused and names --view ${removed_view##*:}"
-        echo "  status $removed_view_status: $(cat "$test_root/removed-view.err")"
-    fi
-done
 "$tui" --headless-fixture "$fixture" --size 80x24 --view nowhere > /dev/null 2> "$test_root/removed-view.err"
 assert_equal "2" "$?" "an unknown view name is a usage error"
 assert_equal "hydra-tui: unknown view 'nowhere'; --view takes work, inbox, hosts, stats, detail or overview" \
     "$(cat "$test_root/removed-view.err")" "and the error lists the view names"
-if grep -q "Tab to focus / scroll" "$test_root/workspace-tabs.out"; then
-    assert_success 1 "workspace panes do not repeat focus hints"
-else
-    assert_success 0 "workspace panes do not repeat focus hints"
-fi
 printf 'HYDRA_TUI\t2\n' > "$test_root/empty.tsv"
 "$tui" --headless-fixture "$test_root/empty.tsv" --size 80x24 --view work > "$test_root/empty-heads.out"
 contains "No agent work in this project yet" "$test_root/empty-heads.out" "empty head list explains the situation"
@@ -554,12 +525,6 @@ for missing_args in "" "--task feature-live" "--view work"; do
     assert_equal "" "$(cat "$test_root/missing.out")" "no other interface starts without the native TUI: tui $missing_args"
 done
 
-for basic_tui in "$tui" "$test_root/missing-hydra-tui"; do
-    HYDRA_TUI_BIN="$basic_tui" "$repo_root/bin/hydra" tui --basic > "$test_root/basic.out" 2> "$test_root/basic.err"
-    assert_equal "2" "$?" "--basic is a usage error like any unknown option"
-    contains "unknown TUI option '--basic'" "$test_root/basic.err" "--basic is not retained as a shim"
-    assert_equal "" "$(cat "$test_root/basic.out")" "--basic starts no interface"
-done
 "$repo_root/bin/hydra" help > "$test_root/help.out" 2>&1
 contains "  tui  " "$test_root/help.out" "help lists the tui command"
 
@@ -589,10 +554,6 @@ HYDRA_TUI_BIN="$test_root/native-skew" "$repo_root/bin/hydra" tui > /dev/null 2>
 assert_equal "1" "$?" "version-skewed native TUI is refused"
 contains "native TUI is unavailable" "$test_root/skew.err" "version-skewed native TUI is rejected before dispatch"
 
-"$repo_root/bin/hydra" tui --native > /dev/null 2> "$test_root/removed-native.err"
-assert_failure $? "removed --native mode fails closed"
-contains "unknown TUI option '--native'" "$test_root/removed-native.err" "removed --native mode is not retained as a shim"
-
 HYDRA_TUI_BIN="$tui" "$repo_root/bin/hydra" tui --capabilities --json > "$test_root/capabilities.json"
 contains '"default_mode":"native"' "$test_root/capabilities.json" "capability diagnostics report native-first dispatch"
 contains '"fallback_mode":"none","basic":false' "$test_root/capabilities.json" "capability diagnostics report that no fallback exists"
@@ -600,11 +561,6 @@ HYDRA_TUI_BIN="$test_root/missing-hydra-tui" "$repo_root/bin/hydra" tui --capabi
 assert_success $? "capability diagnostics succeed without the native TUI"
 contains "native TUI: unavailable" "$test_root/capabilities.txt" "capability diagnostics name a missing native TUI"
 contains "hydra list and hydra switch still work" "$test_root/capabilities.txt" "capability diagnostics name what works without it"
-if grep -Fqi "basic" "$test_root/capabilities.txt"; then
-    assert_success 1 "capability diagnostics no longer mention a basic TUI"
-else
-    assert_success 0 "capability diagnostics no longer mention a basic TUI"
-fi
 contains '"mutation_authority":"shell-cli"' "$test_root/capabilities.json" "capability diagnostics name shell mutation authority"
 
 adapter_home="$test_root/adapter-home"

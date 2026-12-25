@@ -250,6 +250,7 @@ static bool terminal_restore(struct app *app, const struct head *h) {
     if (snprintf(app->notice, sizeof(app->notice), "Terminal for %s restarted in its worktree; opening it...", branch) >= (int)sizeof(app->notice))
         copy_text(app->notice, sizeof(app->notice), "Terminal restarted in its worktree; opening it...");
     copy_text(app->pending_task, sizeof(app->pending_task), branch);
+    app->restart_pending = true;
     native_observations_cancel(app, 0);
     native_observations_tick(app, true);
     return false;

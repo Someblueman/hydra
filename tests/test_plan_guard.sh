@@ -31,20 +31,20 @@ start_case() {
     cp "$REPO/tests/fixtures/plan/repo/"* "$_dir/"
     {
         printf '#!/bin/sh\nset -eu\n: > %s\n' "$root/$1.started"
-        printf 'while [ ! -f %s ]; do sleep 1; done\n' "$root/$1.release"
+        printf 'while [ ! -f %s ]; do sleep 0.1; done\n' "$root/$1.release"
         printf "printf 'Delivered report\\\\n' > \"\$HYDRA_WORKFLOW_OUTPUTS_DIR/report.txt\"\n"
     } > "$_dir/compose.sh"
     (cd "$_dir" && git init -q && git config user.name Test && git config user.email test@example.invalid &&
         git add . && git -c commit.gpgSign=false commit -qm base && "$HYDRA_BIN" init --no-agent --trust >/dev/null) || return 1
     sed -e "s/\"branch\": \"plan-smoke\"/\"branch\": \"guard-$1\", \"terminal_mode\": \"headless\"/" \
-        -e "s/\"head\": \"plan-smoke\"/\"head\": \"guard-$1\"/g" -e 's/"timeout_seconds": 180/"timeout_seconds": 180/' \
+        -e "s/\"head\": \"plan-smoke\"/\"head\": \"guard-$1\"/g" \
         "$REPO/tests/fixtures/plan/plan.json" > "$root/$1.plan.json"
     (cd "$_dir" && "$HYDRA_BIN" workflow plan compile "$root/$1.plan.json" "$REPO/tests/fixtures/plan/policy.json" "$root/$1.compiled.json") > "$root/$1.compile.out" || return 1
     _digest="$(sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p' "$root/$1.compile.out")"
     (cd "$_dir" && exec "$HYDRA_BIN" workflow plan run "$root/$1.compiled.json" --accept "$_digest") > "$root/$1.run.out" 2> "$root/$1.run.err" &
     case_pid=$!
     _tries=0
-    until [ -f "$root/$1.started" ] || [ "$_tries" -ge 60 ]; do _tries=$((_tries + 1)); sleep 1; done
+    until [ -f "$root/$1.started" ] || [ "$_tries" -ge 600 ]; do _tries=$((_tries + 1)); sleep 0.1; done
     run_dir="$(find "$HYDRA_HOME/state/v2/projects" -path "*/workflows/runs/*" -name compiled.json -newer "$root/$1.compile.out" 2>/dev/null |
         while read -r _path; do _run="$(dirname "$_path")"; [ "$(sed -n '1p' "$_run/workflow-id")" = plan-fixture ] && grep -q "guard-$1" "$_run/graph.tsv" && printf '%s\n' "$_run"; done | head -n 1)"
     [ -f "$root/$1.started" ] && [ -n "$run_dir" ]

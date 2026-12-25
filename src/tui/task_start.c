@@ -4,6 +4,7 @@
 
 /* Launch is explicit. Opening the control centre only observes the repository. */
 void new_task_attach(struct app *app) {
+    bool attached;
     if (!app->pending_task[0]) return;
     for (size_t i = 0; i < app->model.head_count; i++) {
         if (strcmp(app->model.heads[i].branch, app->pending_task)) continue;
@@ -12,7 +13,10 @@ void new_task_attach(struct app *app) {
         app->search[0] = '\0';
         app->pending_task[0] = '\0';
         enter_view(app, 7);
-        if (native_terminal_attach(app)) native_workspace_show_terminal(app, true);
+        /* A terminal that stopped again right after its restart stays stopped. */
+        attached = app->restart_pending ? native_terminal_attach_head(app, selected_head(app)) : native_terminal_attach(app);
+        app->restart_pending = false;
+        if (attached) native_workspace_show_terminal(app, true);
         return;
     }
 }
@@ -161,6 +165,7 @@ static void task_started(struct app *app, const char *name, const char *branch) 
     if (n < 0 || (size_t)n >= sizeof(app->notice))
         copy_text(app->notice, sizeof(app->notice), "Task started; opening its agent pane...");
     copy_text(app->pending_task, sizeof(app->pending_task), branch);
+    app->restart_pending = false;
 }
 
 void new_task_action(struct app *app) {

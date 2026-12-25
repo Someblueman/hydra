@@ -59,13 +59,15 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
   running whose arguments name its private `TMPDIR` fails with a `LEAK` report
   (the processes are then stopped); stop what a case starts on every exit path,
   for example with `test_stop_processes_naming` from `tests/helpers.sh`.
-- Cases and the native PTY lanes run with git and tmux isolated from your own
-  configuration (`scripts/test-env.sh`, applied by `scripts/run-test.sh` and, for
-  the PTY lanes, `$(TEST_ENV)` in the `Makefile`): `HOME` and `XDG_CONFIG_HOME`
+- `tests/good-tests.md` lists the tests that caught real defects. Keep them.
+- Cases, the native PTY programs among them, run with git and tmux isolated from your own
+  configuration (`scripts/test-env.sh`, applied by `scripts/run-test.sh`): `HOME` and `XDG_CONFIG_HOME`
   point at an empty private directory, `GIT_CONFIG_NOSYSTEM=1` (not
   `GIT_CONFIG_GLOBAL`, which review refuses), and `scripts/test-env/tmux` first on
   `PATH` starts every tmux server with `-f /dev/null`, so `~/.tmux.conf`
   plugins (tmux-continuum restoring saved sessions) never run in a test server.
+  Add a new PTY program to `PTY_NAMES` in `scripts/native-tests.mk`; it then runs
+  as `make pty-case-<name>`.
   A new native test binary started from a `Makefile` recipe needs `$(TEST_ENV)`.
 - Waiting for CI: `sh scripts/ci-wait.sh [<commit>]` returns as soon as one job
   fails, with that job's name, link and last log lines (exit 1), when every run of the

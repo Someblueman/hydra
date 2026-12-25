@@ -137,28 +137,6 @@ cleanup_test_env() {
     _TEST_DIR=""
 }
 
-test_list_json_empty() {
-    echo ""
-    echo "Testing hydra list --json with no sessions..."
-
-    setup_test_env
-
-    output="$("$HYDRA_BIN" list --json 2>&1)" || true
-
-    # Should output empty array or handle gracefully
-    if validate_json "$output" || echo "$output" | grep -qi "no.*heads\|no.*sessions\|\[\]"; then
-        echo "[PASS] Empty list --json handles gracefully"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] Empty list --json should produce valid output"
-        echo "  Output: $output"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
-
-    cleanup_test_env
-}
-
 test_list_json_with_sessions() {
     echo ""
     echo "Testing hydra list --json with mock sessions..."
@@ -182,28 +160,6 @@ test_list_json_with_sessions() {
     # Verify it contains expected fields
     assert_contains "$output" "branch" "JSON contains 'branch' field"
     assert_contains "$output" "session" "JSON contains 'session' field"
-
-    cleanup_test_env
-}
-
-test_status_json() {
-    echo ""
-    echo "Testing hydra status --json..."
-
-    setup_test_env
-
-    output="$("$HYDRA_BIN" status --json 2>&1)" || true
-
-    # Verify output is valid JSON structure
-    if validate_json "$output"; then
-        echo "[PASS] status --json produces balanced JSON"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] status --json should produce valid JSON"
-        echo "  Output: $output"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
 
     cleanup_test_env
 }
@@ -340,9 +296,7 @@ main() {
     echo "=========================================="
     echo "Integration tests"
     echo "=========================================="
-    test_list_json_empty
     test_list_json_with_sessions
-    test_status_json
 test_status_json_with_dead_head
     test_versioned_command_envelopes
 

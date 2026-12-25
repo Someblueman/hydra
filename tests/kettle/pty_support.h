@@ -47,6 +47,16 @@ void kt_fail(const char *file, int line, const char *message);
         if (!(condition))                                                                          \
             kt_fail(__FILE__, __LINE__, (message));                                                \
     } while (0)
+/* CHECK for something the program is still drawing or writing: keep reading its
+ * output until the condition holds. Use CHECK to assert that nothing happened. */
+#define SOON(session, condition, message)                                                          \
+    do {                                                                                           \
+        double soon_end = kt_now() + 20;                                                           \
+        while (kt_unmet((session), (condition), soon_end, __FILE__, __LINE__, (message))) {}       \
+    } while (0)
+/* False once the condition is met; fails the test after the deadline. */
+bool kt_unmet(struct kt_session *s, bool met, double deadline, const char *file, int line,
+              const char *message);
 void kt_open(struct kt_session *s, const char *const argv[], int cols, int rows, const char *cwd);
 /* Like kt_open, and the PTY is the child's controlling terminal, as under a
  * terminal emulator: kt_resize then raises SIGWINCH in the child. */
@@ -59,7 +69,9 @@ void kt_repeat(struct kt_session *s, const char *text, int count);
 const char *kt_text(struct kt_session *s);
 const char *kt_row(struct kt_session *s, int row, char *buffer, size_t capacity);
 bool kt_contains(struct kt_session *s, const char *marker);
+/* Waits of a second or less are exact; longer ones are at least 20 seconds. */
 void kt_until(struct kt_session *s, const char *marker, double timeout);
+void kt_until_gone(struct kt_session *s, const char *marker, double timeout);
 bool kt_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count);
 void kt_until_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count,
                     double timeout);

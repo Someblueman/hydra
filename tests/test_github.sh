@@ -219,31 +219,6 @@ test_parse_json_value() {
     fi
 }
 
-# Test check_gh_cli
-test_check_gh_cli() {
-    echo "Testing check_gh_cli..."
-    
-    tests=$((tests + 1))
-    if command -v gh >/dev/null 2>&1; then
-        # If gh is installed, it should pass or fail based on auth
-        if check_gh_cli 2>/dev/null; then
-            echo "  [PASS]GitHub CLI check passed (authenticated)"
-            passed=$((passed + 1))
-        else
-            echo "  [WARN] GitHub CLI found but not authenticated"
-            passed=$((passed + 1))  # Still pass the test
-        fi
-    else
-        # If gh is not installed, it should fail
-        if ! check_gh_cli 2>/dev/null; then
-            echo "  [PASS]Correctly reports missing GitHub CLI"
-            passed=$((passed + 1))
-        else
-            echo "  [FAIL]Failed to detect missing GitHub CLI"
-        fi
-    fi
-}
-
 # create_pr_for_branch prints the PR number and nothing else, although git
 # push reports its tracking branch on stdout.
 test_create_pr_for_branch() {
@@ -287,9 +262,6 @@ test_generate_branch_from_issue
 echo ""
 
 test_parse_json_value
-echo ""
-
-test_check_gh_cli
 echo ""
 
 test_create_pr_for_branch

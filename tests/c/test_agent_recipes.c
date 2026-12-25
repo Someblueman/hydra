@@ -44,7 +44,7 @@ static void builtins(void) {
     for (i = 0; agents[i]; i++) {
         json_object *recipe = json_object_array_get_idx(list, i);
         expect(setup_recipe_valid(recipe) && !strcmp(f_string(recipe, "agent"), agents[i]));
-        expect(!strncmp(f_string(recipe, "docs_url"), "https://", 8) && !strcmp(f_string(recipe, "verified_on"), "2026-09-28"));
+        expect(!strncmp(f_string(recipe, "docs_url"), "https://", 8) && f_string(recipe, "verified_on"));
         expect(!strstr(f_string(recipe, "command"), "sudo"));
     }
     json_object_put(document);

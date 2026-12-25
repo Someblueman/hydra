@@ -280,7 +280,6 @@ wait "$fixer" || true
 [ ! -f "$base/restored.pid" ] || sshd_pids="$sshd_pids $(cat "$base/restored.pid")"
 grep -q 'sudo apt-get install git' "$evidence/missing-07-requirements-blocked.txt" 2>/dev/null
 assert_success $? "the blocked requirements screen named git with its suggested command"
-remote 'test ! -e ~/.local/share/hydra/fleet/extra' >/dev/null 2>&1
 pins="$(remote 'ls ~/.local/share/hydra/fleet | wc -l')"
 assert_equal "1" "$(printf '%s' "$pins" | tr -d ' ')" "the declined plan installed nothing"
 

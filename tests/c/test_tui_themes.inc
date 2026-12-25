@@ -65,6 +65,8 @@ static bool theme_switch(struct session *session, const char *base, const char *
 
 static void test_themes(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
+    char output[65536] = "";
+    size_t used = 0U;
     (void)setenv("HYDRA_TEST_COLOR", "1", 1);
     (void)setenv("HYDRA_TUI_THEME", "dark", 1);
     if (!result(open_session(&session, tui, hydra, fake_bin, 80, 24) == 0, "open themed terminal")) goto done;
@@ -73,8 +75,8 @@ static void test_themes(const char *tui, const char *hydra, const char *fake_bin
     /* The first cell is painted from a reset; after it only the difference
      * from the rendition in effect is written, here both colours of a
      * selection. */
-    result(wait_for_markers(&session, "\033[?1049h\033[H\033[2J", "\033[1;1H\033[0;38;5;252;48;5;234m", 2000) &&
-           wait_for_marker(&session, "\033[38;5;16;48;5;117m", 2000),
+    result(wait_for_marker_capture(&session, "\033[38;5;16;48;5;117m", 2000, output, &used) &&
+           strstr(output, "\033[?1049h\033[H\033[2J") && strstr(output, "\033[1;1H\033[0;38;5;252;48;5;234m"),
            "dark startup paints background and contrasting emphasis");
     (void)wait_for_model(&session);
     result(theme_switch(&session, "\033[0;38;5;16;48;5;255m", "Theme: light"),
@@ -99,9 +101,11 @@ static void test_themes(const char *tui, const char *hydra, const char *fake_bin
     (void)wait_for_selected(&session, "feature-stale", 1000);
     mouse_input(&session, "k");
     result(wait_for_selected(&session, "feature-live", 1000), "NO_COLOR retains the selection bar with a configured theme");
+    drain_output(&session);
+    output[0] = '\0'; used = 0U;
     mouse_input(&session, "t");
-    result(wait_for_marker(&session, "Theme: light (NO_COLOR)", 1000), "NO_COLOR remains authoritative when cycling themes");
-    result(!wait_for_marker(&session, "38;5;", 600) && !wait_for_marker(&session, "48;5;", 100),
+    result(wait_for_marker_capture(&session, "Theme: light (NO_COLOR)", 1000, output, &used), "NO_COLOR remains authoritative when cycling themes");
+    result(!strstr(output, "38;5;") && !strstr(output, "48;5;"),
            "NO_COLOR emits no palette escapes in any theme");
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "NO_COLOR session restores terminal state");

@@ -323,11 +323,13 @@ test_group_create_validation() {
     HYDRA_BIN="$(cd "$(dirname "$0")" && pwd)/../bin/hydra"
 
     # Test missing arguments
-    output="$("$HYDRA_BIN" group create 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" group create 2>&1)" || status=$?
+    assert_failure "$status" "group create fails without arguments with a failing status"
     assert_contains "$output" "Error" "group create fails without arguments"
 
     # Test invalid group name
-    output="$("$HYDRA_BIN" group create 'bad@name!' branch1 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" group create 'bad@name!' branch1 2>&1)" || status=$?
+    assert_failure "$status" "group create rejects invalid name with a failing status"
     assert_contains "$output" "Invalid group name" "group create rejects invalid name"
 }
 
@@ -336,7 +338,8 @@ test_group_wait_validation() {
     HYDRA_BIN="$(cd "$(dirname "$0")" && pwd)/../bin/hydra"
 
     # Test missing arguments
-    output="$("$HYDRA_BIN" group wait 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" group wait 2>&1)" || status=$?
+    assert_failure "$status" "group wait fails without arguments with a failing status"
     assert_contains "$output" "Error" "group wait fails without arguments"
 
     # Test empty group (should succeed immediately)
@@ -351,7 +354,8 @@ test_group_status_validation() {
     HYDRA_BIN="$(cd "$(dirname "$0")" && pwd)/../bin/hydra"
 
     # Test missing arguments
-    output="$("$HYDRA_BIN" group status 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" group status 2>&1)" || status=$?
+    assert_failure "$status" "group status fails without arguments with a failing status"
     assert_contains "$output" "Error" "group status fails without arguments"
 
     # Test empty group
@@ -370,14 +374,17 @@ test_send_recv_validation() {
     HYDRA_BIN="$(cd "$(dirname "$0")" && pwd)/../bin/hydra"
 
     # Test send missing arguments
-    output="$("$HYDRA_BIN" send 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" send 2>&1)" || status=$?
+    assert_failure "$status" "send fails without arguments with a failing status"
     assert_contains "$output" "Error" "send fails without arguments"
 
-    output="$("$HYDRA_BIN" send branch-only 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" send branch-only 2>&1)" || status=$?
+    assert_failure "$status" "send fails without message with a failing status"
     assert_contains "$output" "Error" "send fails without message"
 
     # Test recv outside tmux
-    output="$("$HYDRA_BIN" recv 2>&1)" || true
+    status=0; output="$("$HYDRA_BIN" recv 2>&1)" || status=$?
+    assert_failure "$status" "recv fails outside tmux session with a failing status"
     assert_contains "$output" "Error" "recv fails outside tmux session"
 }
 

@@ -281,7 +281,7 @@ to another worker count. Case timings appear in the console; complete output
 is retained in `build/test-logs/` (under the selected `BUILD_DIR` for sanitizer
 builds). Failed cases print their output and fail the target.
 CI splits the same case list between `FLEET_SHARD=odd` and `FLEET_SHARD=even`,
-with two workers per runner to limit process contention;
+with four workers per runner;
 the default `FLEET_SHARD=all` retains the complete local suite.
 
 Contributions should include checks appropriate to their scope. Versions are

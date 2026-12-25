@@ -21,26 +21,6 @@ fail_count=0
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Test check_tmux_version function
-test_check_tmux_version() {
-    echo "Testing check_tmux_version..."
-    
-    # This test depends on tmux being available
-    if command -v tmux >/dev/null 2>&1; then
-        if check_tmux_version >/dev/null 2>&1; then
-            echo "[PASS] check_tmux_version succeeds with available tmux"
-            pass_count=$((pass_count + 1))
-        else
-            echo "[WARN] check_tmux_version fails - tmux version may be too old"
-            pass_count=$((pass_count + 1))
-        fi
-    else
-        echo "[WARN] Skipping tmux version test - tmux not available"
-        pass_count=$((pass_count + 1))
-    fi
-    test_count=$((test_count + 1))
-}
-
 # Test tmux_session_exists parameter validation
 test_tmux_session_exists_validation() {
     echo "Testing tmux_session_exists parameter validation..."
@@ -93,20 +73,10 @@ test_create_session_validation() {
 test_create_session_normalizes_pane_target() {
     echo "Testing create_session normalizes the primary pane target..."
 
-    if ! command -v tmux >/dev/null 2>&1; then
-        echo "[WARN] Skipping pane target normalization - tmux not available"
-        pass_count=$((pass_count + 1))
-        test_count=$((test_count + 1))
-        return
-    fi
-
     test_session="hydra-index-test-$$"
-    if create_session "$test_session" "/tmp" >/dev/null 2>&1 && \
-       tmux display-message -p -t "$test_session:0.0" '#{pane_index}' >/dev/null 2>&1; then
-        assert_success 0 "create_session provides session:0.0 regardless of global tmux indexes"
-    else
-        assert_failure 1 "create_session provides session:0.0 regardless of global tmux indexes"
-    fi
+    create_session "$test_session" "/tmp" >/dev/null 2>&1 &&
+        tmux display-message -p -t "$test_session:0.0" '#{pane_index}' >/dev/null 2>&1
+    assert_success $? "create_session provides session:0.0 regardless of global tmux indexes"
     tmux kill-session -t "$test_session" 2>/dev/null || true
 }
 
@@ -350,12 +320,6 @@ EOF
 test_create_session_environment() {
     echo "Testing create_session delivers environment and pane command..."
 
-    if ! command -v tmux >/dev/null 2>&1; then
-        echo "[WARN] Skipping create_session environment - tmux not available"
-        pass_count=$((pass_count + 1))
-        test_count=$((test_count + 1))
-        return
-    fi
     _cse_dir="$(test_mktemp_dir)"
     mkdir -p "$_cse_dir/bin"
     _cse_real="$(command -v tmux)"
@@ -414,7 +378,6 @@ EOF
 echo "Running tmux.sh unit tests (parameter validation)..."
 echo "=============================================="
 
-test_check_tmux_version
 test_tmux_version_at_least
 test_tmux_exact_target
 test_tmux_session_exists_validation

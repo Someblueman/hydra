@@ -96,7 +96,7 @@ static void no_agent(void) {
     U("No agent work in this project yet", 10);
     S("n");
     U("New task", 5);
-    kt_pump(&s, .5);
+    U("project default", 5);
     CHECK(kt_contains(&s, "project default") && kt_contains(&s, "none") && !kt_contains(&s, "codex"),
           "the new-task form offers only agents that are available");
     S("\033");

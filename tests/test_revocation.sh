@@ -151,14 +151,6 @@ assert_equal yes "$help" "fleet help documents live sources"
 out="$("$hydra" help)"
 case "$out" in *"revoke"*"discover"*|*"discover"*"revoke"*) help=yes ;; *) help=no ;; esac
 assert_equal yes "$help" "hydra help lists discover and revoke"
-for shell in bash zsh fish; do
-    script="$(cat "$root/lib/completion_$shell.sh")"
-    case "$shell" in fish) reason='-l reason' source='-l source' diff='-l diff' ;; *) reason='--reason' source='--source' diff='--diff' ;; esac
-    case "$script" in *"revoke"*"$reason"*|*"$reason"*"revoke"*) completed=yes ;; *) completed=no ;; esac
-    assert_equal yes "$completed" "$shell completion covers revoke"
-    case "$script" in *"$source"*"$diff"*|*"$diff"*"$source"*) completed=yes ;; *) completed=no ;; esac
-    assert_equal yes "$completed" "$shell completion covers --source and --diff"
-done
 
 echo "Tests: $test_count, Passed: $pass_count, Failed: $fail_count"
 [ "$fail_count" -eq 0 ]

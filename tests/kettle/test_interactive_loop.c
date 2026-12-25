@@ -87,7 +87,7 @@ static void burst(struct kt_session *s) {
     CHECK(frames >= 1 && frames <= 4, "a burst of keys is drawn once, not once per key");
     kt_send(s, "?");
     kt_pump(s, .3);
-    CHECK(!kt_contains(s, "KEYBOARD HELP"), "help closed");
+    SOON(s, !kt_contains(s, "KEYBOARD HELP"), "help closed");
 }
 
 /* An open prompt is part of the frame: it appears without an erase, is not
@@ -102,7 +102,7 @@ static void prompt(struct kt_session *s) {
     kt_until(s, "\xe2\x94\x83 on", 3);
     kt_send(s, "\033");
     kt_pump(s, .5);
-    CHECK(!kt_contains(s, "Filter heads"), "prompt closed");
+    SOON(s, !kt_contains(s, "Filter heads"), "prompt closed");
     CHECK(!strstr(s->raw + mark, ERASE), "a prompt opens and closes without erasing the display");
 }
 

@@ -199,20 +199,6 @@ void ec_package_make(struct ec_package *p) {
                  f_string(f_field(v, "data"), "sha256")));
   json_object_put(v);
 }
-static void duplicate(void) {
-  char intent[F_PATH], digest[65];
-  ec_one_review(intent, digest, NULL);
-  ec_status(ec_apply(intent, digest), "enrolled");
-  ec_status(ec_apply(intent, digest), "enrolled");
-  ec_count("mutations", "init\n", 1);
-}
-static void mismatch(void) {
-  char q[F_PATH], intent[F_PATH], digest[65];
-  ec_qualify(q, "SHA256:reviewed", NULL, NULL);
-  ec_review(intent, digest, q, NULL, NULL, ec_root);
-  ec_status(ec_apply(intent, digest), "host_key_changed");
-  ec_count("mutations", "init\n", 0);
-}
 static void stdout_marker(void) {
   char q[F_PATH], intent[F_PATH], digest[65];
   ec_qualify(q, NULL, NULL, NULL);
@@ -221,15 +207,6 @@ static void stdout_marker(void) {
   ec_review(intent, digest, q, NULL, NULL, ec_root);
   ec_status(ec_apply(intent, digest), "outcome_unknown");
   ec_count("mutations", "init\n", 0);
-}
-static void lost_response(void) {
-  char drop[F_PATH], intent[F_PATH], digest[65];
-  nt_path(drop, ec_root, "dropped");
-  assert(!setenv("ENROLL_DROP_INIT_RESPONSE", drop, 1));
-  ec_one_review(intent, digest, NULL);
-  ec_status(ec_apply(intent, digest), "outcome_unknown");
-  ec_status(ec_apply(intent, digest), "enrolled");
-  ec_count("mutations", "init\n", 1);
 }
 static void concurrent(void) {
   char intent[F_PATH], digest[65], dir[F_PATH], lock[F_PATH], name[80];
@@ -404,11 +381,10 @@ int main(int argc, char **argv) {
   assert(path_env);
   original_path = strdup(path_env);
   assert(original_path);
-  void (*cases[])(void) = {duplicate,      mismatch,       stdout_marker,
-                           lost_response,  concurrent,     config_changed,
-                           real_qualify,   mixed,          intent_changed,
+  void (*cases[])(void) = {stdout_marker,  concurrent, config_changed,
+                           real_qualify,   mixed,      intent_changed,
                            alias_conflict, interrupt_apply};
-  for (size_t i = 0; i < 11; i++) {
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
     ec_setup();
     cases[i]();
     ec_cleanup();

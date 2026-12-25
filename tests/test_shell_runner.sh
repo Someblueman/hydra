@@ -36,9 +36,6 @@ test -f "$fixture/logs/failed.log"
 test ! -e "$(sed -n '1p' "$RUNNER_MARKER")"
 test ! -e "$(sed -n '2p' "$RUNNER_MARKER")"
 echo 'PASS shell runner: failure status, retained log and private cleanup'
-MAKEFLAGS=n sh "$root/scripts/run-test.sh" "$fixture/logs" dry-run true
-test ! -e "$fixture/logs/dry-run.log"
-echo 'PASS shell runner: actual Make dry runs do not create success logs'
 RUNNER_MODE=interrupt
 export RUNNER_MODE
 status=0

@@ -87,7 +87,8 @@ assert_success $? "state v2 creates a head"
 head_dir="$(state_v2_head_dir "$project_id" "$head_id")"
 assert_equal "feature-x" "$(sed -n '1p' "$head_dir/branch")" "head keeps its human branch label"
 instance_id="$(sed -n '1p' "$head_dir/current-instance")"
-assert_success 0 "head records a current instance"
+if [ -n "$instance_id" ] && [ -d "$head_dir/instances/$instance_id" ]; then instance_status=0; else instance_status=1; fi
+assert_success "$instance_status" "head records a current instance"
 state_v2_verify
 assert_success $? "state v2 verifies complete records"
 printf 'running\nstopped\n' > "$head_dir/desired-state"
@@ -313,10 +314,6 @@ state_v2_rollback "$backup_path" >/dev/null 2>&1
 assert_success $? "rollback succeeds beside a leftover 1.x map"
 assert_equal "left over" "$(sed -n '1p' "$HYDRA_HOME/map")" "rollback leaves a leftover 1.x map as it is"
 rm -f "$HYDRA_HOME/map" "$backup_project_dir/compat-map"
-
-refusal="$(HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" state migrate 2>&1)"
-assert_equal 1 "$?" "state migrate is not a state action any more"
-assert_equal "Usage: hydra state <verify|backup|rollback>" "$refusal" "state migrate prints the state usage"
 
 echo "====================================="
 echo "Test Results:"

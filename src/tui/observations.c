@@ -65,7 +65,8 @@ static void complete_remote(struct app *app, FILE *input, bool timed_out) {
         copy_text(app->snapshot_error,sizeof(app->snapshot_error),saved);
         if (app->fleet && app->statistics) statistics_visible(app);
         if (app->view==6) native_setup_hosts_refresh(app);
-        new_task_attach(app);
+        /* The local rows are still those from before a restart. */
+        if (!app->restart_pending) new_task_attach(app);
         /* Nothing to follow remotely: look again later rather than every cycle. */
         app->remote_next=time(NULL)+(app->model.host_count ? 0 : HYDRA_TUI_REMOTE_IDLE_SECONDS);
         return;

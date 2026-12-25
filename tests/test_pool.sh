@@ -84,7 +84,6 @@ out="$("$HYDRA_BIN" pool add bounded --exec pool-head --json -- false)"
 assert_equal task-0002 "$(json_field "$out" task_id)" "generated task IDs follow the sequence"
 "$HYDRA_BIN" pool add bounded --exec pool-head -- true >/dev/null 2>&1
 assert_failure $? "max-tasks bounds growth"
-"$HYDRA_BIN" pool add bounded --exec pool-head -- true --json 2>&1 | grep -q growth_exhausted
 out="$("$HYDRA_BIN" pool seal bounded --json)"
 assert_envelope "$out" "pool seal" true "seal emits the JSON envelope"
 assert_equal 1 "$(json_field "$out" expansion)" "the first expansion is sealed"

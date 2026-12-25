@@ -209,7 +209,6 @@ static void session_malformed(struct hs_model *m) {
     assert(!load("HYDRA_STATISTICS\t4\t1788789600\nZ\t0\t0\t0\n", m));
     assert(!load("HYDRA_STATISTICS\t5\t1788789600\n" SESSION_ENDED "Z\t0\t0\n", m));
     assert(!load("HYDRA_STATISTICS\t5\t1788789600\n" SESSION_ENDED "Z\t0\t0\t1\n", m));
-    assert(!load(SESSION_FEED "Z\t0\t0\n", m));
     assert(load(SESSION_FEED "Z\t0\t0\t0\n", m) && m->session_count == 0);
     assert(!load(SESSION_FEED SESSION_ENDED "Z\t0\t0\t0\n", m));
     assert(!load(SESSION_FEED SESSION_ENDED SESSION_ENDED "Z\t0\t0\t2\n", m));

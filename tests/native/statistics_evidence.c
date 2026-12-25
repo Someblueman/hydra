@@ -166,11 +166,7 @@ int main(int argc, char **argv) {
   } else
     path(build, sizeof build, root, base);
   path(binary, sizeof binary, build, "test-statistics");
-  if (!regular(binary)) {
-    puts("SKIP native aggregate comparison: build test-statistics; durable "
-         "boundaries passed");
-    return 0;
-  }
+  assert(regular(binary));
   fd = mkstemp(feed);
   outfd = mkstemp(observed);
   assert(fd >= 0 && outfd >= 0);

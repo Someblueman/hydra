@@ -186,13 +186,27 @@ void kt_repeat(struct kt_session *s, const char *text, int count) {
     while (count-- > 0)
         kt_send(s, text);
 }
+/* A wait of a second or less checks that something is prompt and is kept. A
+ * longer one only says "eventually": it ends as soon as the text is there, so
+ * a busy machine gets more time at no cost to a passing run. */
+static double wait_end(double timeout) { return kt_now() + (timeout <= 1 || timeout > 20 ? timeout : 20); }
 void kt_until(struct kt_session *s, const char *marker, double timeout) {
-    double end = kt_now() + timeout;
+    double end = wait_end(timeout);
     while (!kt_contains(s, marker) && kt_now() < end)
         kt_pump(s, .05);
     if (!kt_contains(s, marker)) {
         fprintf(stderr, "Missing '%s':\n%s\n", marker, kt_text(s));
         CHECK(false, "screen marker");
+    }
+}
+/* The counterpart of kt_until for text an action takes off the screen. */
+void kt_until_gone(struct kt_session *s, const char *marker, double timeout) {
+    double end = wait_end(timeout);
+    while (kt_contains(s, marker) && kt_now() < end)
+        kt_pump(s, .05);
+    if (kt_contains(s, marker)) {
+        fprintf(stderr, "Still shown '%s':\n%s\n", marker, kt_text(s));
+        CHECK(false, "screen marker gone");
     }
 }
 bool kt_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count) {
@@ -215,9 +229,16 @@ bool kt_match(struct kt_session *s, const char *pattern, char groups[][256], siz
     regfree(&r);
     return status == 0;
 }
+bool kt_unmet(struct kt_session *s, bool met, double deadline, const char *file, int line,
+              const char *message) {
+    if (met) return false;
+    if (kt_now() >= deadline) kt_fail(file, line, message);
+    kt_pump(s, .05);
+    return true;
+}
 void kt_until_match(struct kt_session *s, const char *pattern, char groups[][256], size_t count,
                     double timeout) {
-    double end = kt_now() + timeout;
+    double end = wait_end(timeout);
     while (!kt_match(s, pattern, groups, count) && kt_now() < end)
         kt_pump(s, .05);
     CHECK(kt_match(s, pattern, groups, count), "screen pattern");
@@ -235,7 +256,7 @@ void kt_resize(struct kt_session *s, int cols, int rows) {
     size.ws_row = (unsigned short)rows;
     CHECK(!ioctl(s->slave, TIOCSWINSZ, &size), "resize");
     kt_pump(s, .25);
-    end = kt_now() + 3;
+    end = wait_end(3);
     while (s->screen.awaiting_clear && kt_now() < end)
         kt_pump(s, .05);
     CHECK(!s->screen.awaiting_clear, "resize full redraw acknowledgement");
@@ -287,7 +308,7 @@ static bool terminal_settings(const struct kt_session *s, struct termios *out) {
 void kt_close(struct kt_session *s, const char *keys, int signum, int expected) {
     struct termios after;
     if (!poll_exit(s)) {
-        double end = kt_now() + 3;
+        double end = wait_end(3);
         if (signum)
             kill(s->pid, signum);
         else if (keys)

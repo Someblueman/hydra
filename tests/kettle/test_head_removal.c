@@ -38,11 +38,15 @@ static bool selected(struct kt_session *s, const char *head) {
 }
 static void select_head(struct kt_session *s, const char *head) {
     int tries;
+    char row[512], before[512];
     kt_repeat(s, "k", 8);
     kt_pump(s, .3);
     for (tries = 0; tries < 8 && !selected(s, head); tries++) {
+        double end = kt_now() + 5;
+        strcpy(before, kt_row(s, 2, row, sizeof(row)));
         kt_send(s, "j");
-        kt_pump(s, .2);
+        do kt_pump(s, .2);
+        while (!strcmp(before, kt_row(s, 2, row, sizeof(row))) && kt_now() < end);
     }
     CHECK(selected(s, head), "the Work list selects the head");
 }

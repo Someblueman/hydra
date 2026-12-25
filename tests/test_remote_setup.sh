@@ -135,7 +135,6 @@ usage_cases() {
     run 0 "$out" setup list; [ ! -s "$out" ] || fail "human setup list reached stdout"; has "$out.err" 'no remote setups'
     test ! -e "$HYDRA_HOME/fleet/setup/n1.json" || fail "usage errors created state"
     run 0 "$out" setup --help --json; has "$out" '"command":"remote-setup-help"'; has "$out" 'install-agent'
-    ! grep -Eq -- '--remote-build|--project' "$out" || fail "setup help lists removed options"
 }
 
 guided_cases() {

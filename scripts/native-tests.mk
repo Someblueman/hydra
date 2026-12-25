@@ -24,30 +24,19 @@ $(addprefix $(BUILD_DIR)/native-tests/pty-,plan-workspace plan-launch plan-conve
 $(addprefix $(BUILD_DIR)/native-tests/pty-,plan-workspace plan-launch plan-conversation plan-assets fleet-recovery): PTY_JSON_LIB = $(FLEET_JSON_LIB)
 $(PTY_BINS): $(PTY_SUPPORT_OBJECTS) $(wildcard tests/kettle/*.h) | $(BUILD_DIR)/native-tests
 	$(CC) $(CORE_CFLAGS) $(PTY_JSON_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) $(PTY_JSON_LIB) -o $@
-test-workspace-pty: $(BUILD_DIR)/native-tests/pty-pty
-test-program-pty: $(BUILD_DIR)/native-tests/pty-program-pty
-test-statistics: $(BUILD_DIR)/native-tests/pty-statistics-pty
-test-fleet-controls: $(BUILD_DIR)/native-tests/pty-fleet-controls
-test-fleet-recovery: $(BUILD_DIR)/native-tests/pty-fleet-recovery
-test-attached-pty: $(BUILD_DIR)/native-tests/pty-attached-pty
-test-attached-pty: $(BUILD_DIR)/native-tests/pty-attach-cycles
-test-attached-pty: $(BUILD_DIR)/native-tests/pty-output-fidelity
-test-attached-pty: $(BUILD_DIR)/native-tests/pty-terminal-restore
-test-attached-pty: $(BUILD_DIR)/native-tests/pty-interactive-loop
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-plan-workspace
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-plan-launch
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-plan-conversation
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-plan-assets
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-workflow-controls
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-runs-heads
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-first-entry
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-head-removal
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-sign-in-recovery
-test-plan-workspace: $(BUILD_DIR)/native-tests/pty-head-changes
-test-tui-pty: $(BUILD_DIR)/native-tests/pty-remote-setup
-test-tui-pty: $(BUILD_DIR)/native-tests/pty-responsive-reads
-test-tui-pty: $(BUILD_DIR)/native-tests/pty-refresh-cost
-test-tui-pty: $(BUILD_DIR)/native-tests/pty-onboarding
+PTY_ATTACHED = attach-cycles attached-pty interactive-loop output-fidelity terminal-restore
+PTY_PLAN = workflow-controls plan-launch runs-heads plan-conversation head-removal sign-in-recovery plan-workspace plan-assets first-entry head-changes
+PTY_TUI = refresh-cost remote-setup onboarding responsive-reads
+test-attached-pty: $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_ATTACHED))
+test-plan-workspace: $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_PLAN))
+test-tui-pty: $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_TUI))
+
+# One program, through scripts/run-test.sh like every case that runs beside
+# others: one line per case, and the log of one that fails. The lists above are
+# longest first. A program run directly needs the UTF-8 locale its target sets.
+.PHONY: $(addprefix pty-case-,$(PTY_NAMES))
+$(addprefix pty-case-,$(PTY_NAMES)): pty-case-%: $(BUILD_DIR)/native-tests/pty-%
+	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" "$<"
 
 NATIVE_TEST_NAMES = statistics-export task-announce retention workflow-task-metrics workflow-task-cohorts plan-inspection plan-evaluate plan-reuse-invalidation retention-accepted discovery enrollment enrollment-receiver enrollment-ssh plan-patterns plan-manifest plan-staged research-outcome performance-outcome plan-staged-public remote-setup-ssh
 NATIVE_TEST_BINS = $(addprefix $(BUILD_DIR)/native-tests/test-,$(NATIVE_TEST_NAMES)) $(BUILD_DIR)/native-tests/workflow-contract-cases

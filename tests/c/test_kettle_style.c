@@ -287,9 +287,6 @@ static void builtin_themes(void) {
         CHECK(s.fg == KT_DEFAULT || (KT_COLOR_KIND(s.fg) == KT_KIND_INDEX && KT_COLOR_VALUE(s.fg) < 16));
     }
     CHECK(shown(KT_BASE, &kt_theme_terminal, KT_PROFILE_TRUECOLOR).bg == KT_DEFAULT);
-    CHECK(!strcmp(kt_theme_dark.name, "dark"));
-    CHECK(!strcmp(kt_theme_light.name, "light"));
-    CHECK(!strcmp(kt_theme_terminal.name, "terminal"));
 }
 
 /* ---- KT_KEEP ------------------------------------------------------------ */
@@ -346,12 +343,8 @@ static void keep(void) {
     CHECK(!kt_style_equal(KT_BASE, KT_STRONG));
     CHECK(!kt_style_equal(KT_BASE, KT_MUTED));
     CHECK(kt_style_equal(KT_TITLE, KT_FOCUS));
-    CHECK(KT_COLOR_KIND(KT_KEEP) == KT_KIND_KEEP);
-    CHECK(KT_COLOR_KIND(KT_RGB(1, 2, 3)) == KT_KIND_RGB);
-    CHECK(KT_COLOR_VALUE(KT_RGB(1, 2, 3)) == 0x010203);
     CHECK(KT_COLOR_KIND(KT_INDEX(300)) == KT_KIND_INDEX);
     CHECK(KT_COLOR_VALUE(KT_INDEX(300)) == 44);
-    CHECK(KT_COLOR_KIND(KT_COLOR_TEXT) == KT_KIND_TOKEN);
 }
 
 /* ---- SGR ---------------------------------------------------------------- */

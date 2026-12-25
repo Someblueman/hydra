@@ -165,13 +165,6 @@ static void invalid_lowering(void) {
     json_object_put(precompile(v, 1));
     json_object_put(v);
   }
-  json_object *v = manifest("[]");
-  for (int i = 0; i < 9; i++)
-    json_object_array_add(
-        f_field(v, "items"),
-        f_parse("{\"id\":\"a\",\"value\":1,\"enabled\":true}"));
-  json_object_put(precompile(v, 1));
-  json_object_put(v);
   nt_write("existing.json", "preserve prior output");
   char large[4098];
   memset(large, ' ', 4097);

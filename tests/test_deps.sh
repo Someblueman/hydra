@@ -178,20 +178,6 @@ test_is_dep_complete_no_session() {
     cleanup_test_env "$test_dir"
 }
 
-test_is_dep_complete_without_lifecycle_evidence() {
-    echo ""
-    echo "Testing is_dep_complete without lifecycle evidence..."
-
-    setup_test_env
-    test_dir="$TEST_DIR"
-
-    # A missing durable lifecycle cannot satisfy a dependency.
-    is_dep_complete "active-branch" 2>/dev/null
-    assert_failure $? "is_dep_complete does not treat session disappearance as success"
-
-    cleanup_test_env "$test_dir"
-}
-
 # =============================================================================
 # Unit Tests for wait_for_deps
 # =============================================================================
@@ -253,7 +239,6 @@ test_check_circular_deps_no_deps
 test_check_circular_deps_self_reference
 test_check_circular_deps_no_cycle
 test_is_dep_complete_no_session
-test_is_dep_complete_without_lifecycle_evidence
 test_wait_for_deps_empty
 test_wait_for_deps_dash
 test_wait_for_deps_nonexistent

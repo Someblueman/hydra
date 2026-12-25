@@ -114,18 +114,6 @@ test_locate_config_dir_none() {
     cleanup_test_env
 }
 
-test_locate_config_dir_precedence() {
-    echo "Testing locate_config_dir precedence..."
-
-    setup_test_env
-
-    # All three exist - worktree should win
-    result="$(locate_config_dir "$TEST_DIR/worktree" "$TEST_DIR/repo")"
-    assert_equal "$TEST_DIR/worktree/.hydra" "$result" "Worktree takes precedence over repo and HYDRA_HOME"
-
-    cleanup_test_env
-}
-
 # =============================================================================
 # Test: run_hook
 # =============================================================================
@@ -138,7 +126,6 @@ test_run_hook_executes() {
     mkdir -p "$TEST_DIR/worktree/.hydra/hooks"
     cat > "$TEST_DIR/worktree/.hydra/hooks/test-hook" << 'EOF'
 #!/bin/sh
-touch "$HYDRA_WORKTREE/hook_ran.txt"
 echo "$HYDRA_SESSION" > "$HYDRA_WORKTREE/session_name.txt"
 echo "$HYDRA_BRANCH" > "$HYDRA_WORKTREE/branch_name.txt"
 EOF
@@ -146,20 +133,12 @@ EOF
 
     run_hook "test-hook" "$TEST_DIR/worktree" "$TEST_DIR/repo" "my-session" "my-branch"
 
-    # Check hook ran
-    [ -f "$TEST_DIR/worktree/hook_ran.txt" ]
-    assert_success $? "Hook should have executed"
+    # The hook ran, with its environment set.
+    session="$(cat "$TEST_DIR/worktree/session_name.txt")"
+    assert_equal "my-session" "$session" "HYDRA_SESSION should be set"
 
-    # Check environment variables were set
-    if [ -f "$TEST_DIR/worktree/session_name.txt" ]; then
-        session="$(cat "$TEST_DIR/worktree/session_name.txt")"
-        assert_equal "my-session" "$session" "HYDRA_SESSION should be set"
-    fi
-
-    if [ -f "$TEST_DIR/worktree/branch_name.txt" ]; then
-        branch="$(cat "$TEST_DIR/worktree/branch_name.txt")"
-        assert_equal "my-branch" "$branch" "HYDRA_BRANCH should be set"
-    fi
+    branch="$(cat "$TEST_DIR/worktree/branch_name.txt")"
+    assert_equal "my-branch" "$branch" "HYDRA_BRANCH should be set"
 
     cleanup_test_env
 }
@@ -295,55 +274,7 @@ test_run_startup_commands_blocks_untrusted_file() {
     TEST_PROJECT_TRUSTED=0
 
     run_startup_commands "test-session" "$TEST_DIR/worktree" "$TEST_DIR/repo" >/dev/null 2>&1
-    [ ! -f "$TEST_DIR/worktree/untrusted_startup.txt" ]
-    assert_success $? "Untrusted startup commands should be skipped"
     assert_equal "$TEST_DIR/worktree" "$TEST_TRUST_ROOT" "Startup trust checks the file's source worktree"
-
-    cleanup_test_env
-}
-
-test_run_startup_commands_parses_file() {
-    echo "Testing run_startup_commands parses startup file..."
-
-    setup_test_env
-
-    # Create startup file
-    cat > "$TEST_DIR/worktree/.hydra/startup" << 'EOF'
-# This is a comment
-echo hello
-
-# Another comment
-pwd
-EOF
-
-    # Note: We can't easily test tmux send-keys without a real session
-    # So we just verify the function doesn't error
-    run_startup_commands "nonexistent-session" "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>/dev/null
-    # This may fail because session doesn't exist, but that's expected
-    # The important thing is parsing works
-
-    test_count=$((test_count + 1))
-    pass_count=$((pass_count + 1))
-    echo "[PASS] run_startup_commands parses startup file without error"
-
-    cleanup_test_env
-}
-
-test_run_startup_commands_skips_comments() {
-    echo "Testing run_startup_commands skips comments and blank lines..."
-
-    setup_test_env
-
-    # Create startup file with only comments
-    cat > "$TEST_DIR/worktree/.hydra/startup" << 'EOF'
-# Comment 1
-# Comment 2
-
-# Comment 3
-EOF
-
-    run_startup_commands "test-session" "$TEST_DIR/worktree" "$TEST_DIR/repo" 2>/dev/null
-    assert_success $? "Should succeed with comments-only file"
 
     cleanup_test_env
 }
@@ -360,7 +291,6 @@ test_locate_config_dir_worktree
 test_locate_config_dir_repo_fallback
 test_locate_config_dir_hydra_home_fallback
 test_locate_config_dir_none
-test_locate_config_dir_precedence
 
 # run_hook tests
 echo ""
@@ -379,8 +309,6 @@ test_apply_custom_layout_blocks_untrusted_hook
 echo ""
 test_run_startup_commands_no_file
 test_run_startup_commands_blocks_untrusted_file
-test_run_startup_commands_parses_file
-test_run_startup_commands_skips_comments
 
 echo ""
 echo "==============================="

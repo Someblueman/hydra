@@ -81,10 +81,7 @@ FLEET_NATIVE_CASE_BINS = $(addprefix $(BUILD_DIR)/native-tests/,test-discovery t
 fleet-test-build: build-fleet build-core build-tui build-test-fixture $(BUILD_DIR)/test-shell-exec build-plan-example build-plan-precompile $(FLEET_TEST_BINS) $(FLEET_NATIVE_CASE_BINS) $(BUILD_DIR)/test-statistics $(BUILD_DIR)/fixture-lock
 
 test-fleet: fleet-test-build
-	+@case "$(MAKEFLAGS)" in \
-		*jobserver*) exec $(MAKE) test-fleet-cases ;; \
-		*) exec $(MAKE) -j$(TEST_JOBS) test-fleet-cases ;; \
-	esac
+	+@$(call run_parallel,$(TEST_JOBS),test-fleet-cases)
 
 .PHONY: test-fleet-cases $(addprefix fleet-case-,$(FLEET_CASES))
 # CI divides this same ordered inventory across two runners; local runs keep all cases.

@@ -20,9 +20,13 @@ static char evidence[4096];
 static void proof_path(char *out, size_t capacity, const char *dir, const char *name) {
     kt_format(out, capacity, "%s/%s", dir, name);
 }
-static void proof(const char *dir, const char *name, const char *value) {
+/* Waits for what an attached command writes, keeping the screen drained. */
+static void proof(struct kt_session *s, const char *dir, const char *name, const char *value) {
     char path[4096];
+    double end = kt_now() + 10;
     proof_path(path, sizeof(path), dir, name);
+    while (!kt_file_equals(path, value) && kt_now() < end)
+        kt_pump(s, .05);
     if (!kt_file_equals(path, value))
         fprintf(stderr, "Expected %s to contain %s\n", path, value);
     CHECK(kt_file_equals(path, value), "attached command evidence");
@@ -68,6 +72,20 @@ static void history(const char *screen, char *out, size_t cap) {
     out[at] = 0;
     regfree(&r);
 }
+/* The first agent's lines, once they have stopped scrolling. */
+static void settled_history(struct kt_session *s, char *out, size_t cap) {
+    char before[4096];
+    double end = kt_now() + 20, still = kt_now();
+    history(kt_text(s), before, sizeof(before));
+    do {
+        kt_pump(s, .05);
+        history(kt_text(s), out, cap);
+        if (strcmp(before, out)) {
+            strcpy(before, out);
+            still = kt_now();
+        }
+    } while ((!*out || strstr(out, "HISTORY_A:49") || kt_now() - still < .5) && kt_now() < end);
+}
 static void styled_output(struct kt_session *s) {
     bool colored = false;
     kt_send(s, "printf '\\033[31mCOLORED\\033[0m\\n\\033(0lqqk\\033(B\\ncaf\\303\\251 \\347\\225\\214\\n'\r");
@@ -92,7 +110,7 @@ static bool pane_title_at(struct kt_session *s, int y, int x, const char *name) 
 
 int main(void) {
     struct kt_session s;
-    char path[4096], one[4096], two[4096], pids[8192], branch[2][256], session[256], head[256],
+    char path[4096], one[4096], two[4096], branch[2][256], session[256], head[256],
         rows[65536], slow[4096], started[4096], record[2][2][4096], recorded[2][2][256], script[32768],
         hist_a[8192], hist_after[8192];
     int sizes[][2] = {{80, 24}, {40, 10}, {140, 40}};
@@ -108,7 +126,6 @@ int main(void) {
     hf_commit_init(&f);
     H("spawn", "one", "--no-agent");
     H("spawn", "two", "--no-agent");
-    kt_format(pids, sizeof(pids), "%s", RUN("tmux", "list-panes", "-a", "-F", "#{pane_pid}"));
     kt_format(rows, sizeof(rows), "%s", RUN(f.tui, "--hydra", f.hydra, "--data"));
     {
         const char *p = rows;
@@ -189,26 +206,25 @@ int main(void) {
     U("shell · session running", 8);
     kt_pump(&s, .5);
     S("printf 'one' > attachment-proof\r");
-    kt_pump(&s, .5);
-    proof(one, "attachment-proof", "one");
+    proof(&s, one, "attachment-proof", "one");
     styled_output(&s);
     kt_write(slow, "");
     for (i = 0; i < 30 && !kt_exists(started); i++)
         kt_pump(&s, .1);
     CHECK(kt_exists(started), "delayed observation started");
     S("printf 'responsive' > latency-proof\r");
-    kt_pump(&s, .4);
-    proof(one, "latency-proof", "responsive");
+    proof(&s, one, "latency-proof", "responsive");
     U("last good snapshot", snapshot_delay);
     CHECK(!unlink(slow), "remove delay trigger");
     U("\xe2\x97\x8f live", 6);
-    S("(sleep 1; printf 'FORM_LIVE' > form-proof; printf 'FORM_LIVE\\n') &\r");
+    /* Printed below the rows the form covers, whatever the length of the
+     * prompt, and spelled so that the echoed command does not show it. */
+    S("(sleep 1; printf 'FORM_%s' LIVE > form-proof; printf '\\n\\n\\n\\n\\n\\n\\n\\n\\nFORM_%s\\n' LIVE) &\r");
     kt_pump(&s, .2);
     S("\035/");
     U("Filter heads", 3);
-    kt_pump(&s, 1.2);
-    proof(one, "form-proof", "FORM_LIVE");
-    CHECK(kt_contains(&s, "FORM_LIVE"), "form does not block output");
+    proof(&s, one, "form-proof", "FORM_LIVE");
+    U("FORM_LIVE", 5); /* the open form does not block output */
     S("\033[200~search\nq\033[201~");
     U("search q", 3); /* a pasted line break is a blank in a text field */
     CHECK(kt_contains(&s, "Filter heads"), "paste did not submit form");
@@ -216,7 +232,7 @@ int main(void) {
     U("界earch q", 3);
     S("\033");
     kt_pump(&s, .2);
-    CHECK(!kt_contains(&s, "Filter heads"), "form dismiss");
+    SOON(&s, !kt_contains(&s, "Filter heads"), "form dismiss");
     S("\t"); /* leaving input focused the list; Tab goes on to the agent */
     U("typing to ", 3);
     S("sleep 15\r");
@@ -224,15 +240,13 @@ int main(void) {
     S("\003");
     kt_pump(&s, .2);
     S("printf 'interrupted' > interruption-proof\r");
-    kt_pump(&s, .4);
-    proof(one, "interruption-proof", "interrupted");
+    proof(&s, one, "interruption-proof", "interrupted");
     {
         int status;
         CHECK(waitpid(s.pid, &status, WNOHANG) == 0, "Ctrl-C targets attachment");
     }
     S("\033[200~printf 'paste' > paste-proof\033[201~\r");
-    kt_pump(&s, .4);
-    proof(one, "paste-proof", "paste");
+    proof(&s, one, "paste-proof", "paste");
     S("printf 'draft' > draft-proof");
     kt_pump(&s, .2);
     /* The page chords: a head without a plan or run has neither page; A
@@ -245,26 +259,23 @@ int main(void) {
     U("Session     running", 3);
     S("\034D");
     kt_pump(&s, .4);
-    CHECK(!kt_contains(&s, "Heads \xe2\x94\x80"), "Ctrl-\\ D shows Stats");
+    SOON(&s, !kt_contains(&s, "Heads \xe2\x94\x80"), "Ctrl-\\ D shows Stats");
     CHECK(!exists(one, "draft-proof"), "page and screen switching preserves unsent draft");
     S("D\t\t");
     U("typing to ", 3);
     S("\r");
-    kt_pump(&s, .5);
-    proof(one, "draft-proof", "draft");
+    proof(&s, one, "draft-proof", "draft");
     S("\035j");
     kt_pump(&s, .2);
     S("a");
     U("typing to ", 3);
     kt_pump(&s, .5);
     S("printf 'two' > attachment-proof\r");
-    kt_pump(&s, .5);
-    proof(two, "attachment-proof", "two");
+    proof(&s, two, "attachment-proof", "two");
     S("\034n");
     kt_pump(&s, .2);
     S("printf 'returned' > returned-proof\r");
-    kt_pump(&s, .5);
-    proof(one, "returned-proof", "returned");
+    proof(&s, one, "returned-proof", "returned");
     S("printf 'multi-one' > multi-proof");
     kt_pump(&s, .1);
     S("\034S");
@@ -272,15 +283,15 @@ int main(void) {
     S("\034n");
     S("printf 'multi-two' > multi-proof");
     kt_pump(&s, .2);
-    CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two attached panes");
+    SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two attached panes");
     S("\034A");
     kt_pump(&s, .3);
-    CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes beside the Details page");
+    SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes beside the Details page");
     S("\034D");
     kt_pump(&s, .4);
     S("D");
     kt_pump(&s, .3);
-    CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes after Stats and back");
+    SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes after Stats and back");
     for (i = 0; i < 3; i++) {
         kt_resize(&s, sizes[i][0], sizes[i][1]);
         kt_pump(&s, .3);
@@ -291,24 +302,20 @@ int main(void) {
     }
     CHECK(hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two agents remain attached");
     S("\r");
-    kt_pump(&s, .4);
-    proof(two, "multi-proof", "multi-two");
+    proof(&s, two, "multi-proof", "multi-two");
     CHECK(!exists(one, "multi-proof"), "other agent draft unsent");
     S("\034n\r");
-    kt_pump(&s, .4);
-    proof(one, "multi-proof", "multi-one");
+    proof(&s, one, "multi-proof", "multi-one");
     S("i=0; while [ \"$i\" -lt 50 ]; do echo HISTORY_A:$i; i=$((i+1)); done\r");
-    kt_pump(&s, .4);
+    U("HISTORY_A:49", 5);
     S("\034[kkkkk");
-    kt_pump(&s, .2);
-    history(kt_text(&s), hist_a, sizeof(hist_a));
+    settled_history(&s, hist_a, sizeof(hist_a));
     CHECK(*hist_a, "first agent history");
     S("\034n");
     S("i=0; while [ \"$i\" -lt 50 ]; do echo HISTORY_B:$i; i=$((i+1)); done\r");
-    kt_pump(&s, .4);
+    U("HISTORY_B:49", 5);
     S("\034[kkkkk\034n");
-    kt_pump(&s, .2);
-    history(kt_text(&s), hist_after, sizeof(hist_after));
+    settled_history(&s, hist_after, sizeof(hist_after));
     CHECK(!strcmp(hist_a, hist_after), "independent scrollback");
     S("\034]\034n\034]\034n");
     kt_pump(&s, .2);
@@ -327,8 +334,7 @@ int main(void) {
         S(script);
     }
     S("printf 'mouse-focus' > mouse-multi-proof\r");
-    kt_pump(&s, .4);
-    proof(two, "mouse-multi-proof", "mouse-focus");
+    proof(&s, two, "mouse-multi-proof", "mouse-focus");
     CHECK(!exists(one, "mouse-multi-proof"), "mouse focus exact agent");
     S("\034n\034S");
     kt_pump(&s, .2);
@@ -341,13 +347,12 @@ int main(void) {
     U("typing to ", 3);
     kt_pump(&s, .4);
     S("\r");
-    kt_pump(&s, .4);
-    proof(one, "reconnect-proof", "reconnected");
+    proof(&s, one, "reconnect-proof", "reconnected");
     S("printf 'zoom-draft' > zoom-proof");
     kt_pump(&s, .1);
     S("\034z");
     U("z restores the panes", 3);
-    CHECK(!kt_contains(&s, "Heads \xe2\x94\x80"), "zoom hides panes");
+    SOON(&s, !kt_contains(&s, "Heads \xe2\x94\x80"), "zoom hides panes");
     S("\034D");
     kt_pump(&s, .4);
     S("D");
@@ -356,8 +361,7 @@ int main(void) {
     U("Heads \xe2\x94\x80", 3);
     CHECK(!exists(one, "zoom-proof"), "zoom retains draft");
     S("\r");
-    kt_pump(&s, .4);
-    proof(one, "zoom-proof", "zoom-draft");
+    proof(&s, one, "zoom-proof", "zoom-draft");
     save(&s, "attached", 140, 40);
     for (i = 0; i < 3; i++) {
         int term_rows = 0, term_cols = 0;
@@ -365,10 +369,12 @@ int main(void) {
         kt_resize(&s, sizes[i][0], sizes[i][1]);
         kt_pump(&s, .3);
         CHECK(!s.screen.overflow, "attached resize bounds");
-        S("stty size > size-proof\r");
-        kt_pump(&s, .3);
+        /* Renamed into place, so what is read is this size and complete. */
         proof_path(path, sizeof(path), one, "size-proof");
+        S("stty size > size-new; mv size-new size-proof\r");
+        for (double end = kt_now() + 5; !kt_exists(path) && kt_now() < end;) kt_pump(&s, .05);
         kt_read(path, dimensions, sizeof(dimensions));
+        CHECK(!unlink(path), "remove the measured size");
         CHECK(sscanf(dimensions, "%d %d", &term_rows, &term_cols) == 2, "terminal dimensions");
         if (sizes[i][0] == 40) {
             CHECK(term_rows >= 6 && term_cols >= 35, "compact conversation usable");
@@ -385,11 +391,8 @@ int main(void) {
     U("typing to ", 3);
     kt_pump(&s, .4);
     S("printf 'resumed' > resumed-proof\r");
-    kt_pump(&s, .4);
-    proof(one, "resumed-proof", "resumed");
+    proof(&s, one, "resumed-proof", "resumed");
     kt_close(&s, "\034q", 0, 0);
-    CHECK(!strcmp(RUN("tmux", "list-panes", "-a", "-F", "#{pane_pid}"), pids),
-          "client exit preserves shell PIDs");
     RUN("tmux", "list-clients", "-F", "#{client_pid}");
     hf_trim(f.output);
     CHECK(!*f.output, "no leaked attached clients");

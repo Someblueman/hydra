@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# Nothing waits for lint: release-gate requires it with every other job, and a
+# job that waits adds lint's minute to the run. At most five macOS jobs run at
+# once for this repository, so there are five of them here; a sixth would queue
+# until one of the others ends.
 jobs:
   lint:
     name: Lint POSIX Compliance
@@ -66,7 +70,6 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    needs: lint
     timeout-minutes: 20
     
     steps:
@@ -83,7 +86,8 @@ jobs:
       run: |
         mkdir -p "$TMUX_TMPDIR"
         sudo ln -sf /bin/dash /bin/sh
-        make test
+        make -j"$(nproc)" build-tests
+        make TEST_JOBS=8 test
 
     # make test already runs the install and onboarding shell cases.
     - name: Run extended CLI and recovery acceptance
@@ -91,7 +95,7 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-test
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make test-fleet-controls test-fleet-recovery test-plan-inspection \
+        make -j8 test-fleet-controls test-fleet-recovery test-plan-inspection \
           test-plan-outcomes test-statistics-export test-task-announce \
           test-plan-reuse
 
@@ -99,7 +103,6 @@ jobs:
     name: Group-writable umask (002)
     # Ubuntu's default umask; hosted runners otherwise use 022.
     runs-on: ubuntu-latest
-    needs: lint
     timeout-minutes: 25
 
     steps:
@@ -110,63 +113,43 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y git tmux dash shellcheck build-essential libjson-c-dev pkg-config
 
-    - name: Run fast checks, umask state and DAG fleet cases under umask 002
+    # What `make test-umask` covers and every other shell case; the lint job
+    # has already checked the sources.
+    - name: Run shell, native unit and DAG fleet cases under umask 002
       env:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-umask
       run: |
         mkdir -p "$TMUX_TMPDIR"
         sudo ln -sf /bin/dash /bin/sh
-        make test-umask
-
-    - name: Run shell tests under umask 002
-      env:
-        TMUX_TMPDIR: ${{ runner.temp }}/hydra-umask
-      run: |
         umask 002
-        make test
+        make -j"$(nproc)" build-tests
+        make TEST_JOBS=8 test
+        make -j4 test-fast-native fleet-case-dag-crash-2 fleet-case-dag-parallelism-1
 
   compatibility:
     name: Shell Compatibility
-    runs-on: ${{ matrix.os }}
-    needs: lint
+    runs-on: ubuntu-latest
     timeout-minutes: 5
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        shell: [sh, dash, bash]
-        exclude:
-          # dash is not available on macOS by default
-          - os: macos-latest
-            shell: dash
-    
+    # The native macOS job checks the same against that system's sh and bash.
     steps:
     - uses: actions/checkout@v4
-    
-    - name: Install dash (Ubuntu)
-      if: matrix.os == 'ubuntu-latest' && matrix.shell == 'dash'
-      run: sudo apt-get install -y dash
-    
-    - name: Test spawn command
+
+    - name: Check help and syntax with sh, dash and bash
       run: |
-        export SHELL=${{ matrix.shell }}
-        $SHELL -c 'bin/hydra --help'
-    
-    - name: Check syntax with shell
-      run: |
-        for script in bin/hydra lib/*.sh; do
-          echo "Checking $script with ${{ matrix.shell }}..."
-          ${{ matrix.shell }} -n "$script"
-        done
+        sudo apt-get install -y dash
+        sh scripts/check-shell-compat.sh sh dash bash
 
   native:
     name: Native Core and TUI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: lint
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+    env:
+      # macOS runners have three cores; terminal programs mostly wait, not compute.
+      PTY_JOBS: ${{ matrix.os == 'macos-latest' && 4 || 8 }}
 
     steps:
     - uses: actions/checkout@v4
@@ -184,7 +167,8 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-native
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make build-fleet build-core build-tui
+        if [ "$RUNNER_OS" = macOS ]; then sh scripts/check-shell-compat.sh sh bash; fi
+        make -j4 build-native-tests build/test-tui-pty
         make test-c test-tui test-tui-pty test-parity
 
     - name: Qualify native workspace, statistics and standalone export
@@ -192,7 +176,7 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-workspace
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make test-visualization test-workspace-pty test-attached-pty test-plan-workspace test-statistics test-kettle-export
+        make -j"$PTY_JOBS" test-attached-pty test-plan-workspace test-kettle-export test-workspace-pty test-statistics test-visualization
 
     - name: Package exact source commit
       run: |
@@ -222,12 +206,14 @@ jobs:
   sanitize:
     name: Native sanitizers (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: lint
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+
+    env:
+      PTY_JOBS: ${{ matrix.os == 'macos-latest' && 4 || 8 }}
 
     steps:
     - uses: actions/checkout@v4
@@ -247,12 +233,12 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-sanitize
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make sanitize SANITIZE_LANES="core tui workspace attached plan-workspace statistics"
+        make -j4 sanitize-build SANITIZE_BUILD_GOALS=build-native-tests
+        make -j8 sanitize SANITIZE_LANES="core tui workspace attached plan-workspace statistics"
 
   opt-levels:
     name: Warnings at every optimisation level
     runs-on: ubuntu-latest
-    needs: lint
     timeout-minutes: 10
 
     steps:
@@ -268,7 +254,6 @@ jobs:
   fleet:
     name: Fleet ${{ matrix.mode }} (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    needs: lint
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -276,6 +261,13 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         mode: [sanitizers, acceptance]
         shard: [odd, even]
+        # Both modes run the same cases. On macOS they run once, built with the
+        # sanitizer: in every CI run that failed there from September to
+        # November 2026 the two modes failed in the same cases, apart from one
+        # timing-sensitive unit test.
+        exclude:
+        - os: macos-latest
+          mode: acceptance
 
     steps:
     - uses: actions/checkout@v4
@@ -294,7 +286,8 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-fleet
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make TEST_JOBS=2 FLEET_SHARD=${{ matrix.shard }} test-fleet
+        make -j4 fleet-test-build
+        make TEST_JOBS=4 FLEET_SHARD=${{ matrix.shard }} test-fleet
 
     # Real loopback sshd with ephemeral keys. The tests print SKIP and exit 0
     # without sshd, so require their final pass lines rather than exit codes.
@@ -330,7 +323,8 @@ jobs:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-fleet-sanitize
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make TEST_JOBS=2 FLEET_SHARD=${{ matrix.shard }} sanitize-fleet
+        make -j4 sanitize-build SANITIZE_BUILD_GOALS=fleet-test-build
+        make TEST_JOBS=4 FLEET_SHARD=${{ matrix.shard }} sanitize-fleet
 
   # U10 loopback acceptance: a throwaway account behind a private sshd is
   # onboarded through the control centre over a PTY (tests/test_u10_loopback.sh
@@ -340,7 +334,6 @@ jobs:
   u10-loopback:
     name: U10 loopback onboarding through the control centre
     runs-on: ubuntu-latest
-    needs: lint
     timeout-minutes: 10
 
     steps:
@@ -372,7 +365,6 @@ jobs:
   fleet-static:
     name: Static fleet helper (linux-${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    needs: lint
     timeout-minutes: 10
     strategy:
       fail-fast: false

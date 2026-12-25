@@ -158,7 +158,7 @@ static void attached(void) {
     kt_pump(&s, .5);
     clean_screen("attached pane");
     if (find_row("-w\xc3\xb6rld", NULL) < 0) attached_diagnostics();
-    CHECK(fg_of("-w\xc3\xb6rld") == RED_FG, "attached pane keeps provider red");
+    SOON(&s, fg_of("-w\xc3\xb6rld") == RED_FG, "attached pane keeps provider red");
     save("attached");
     /* Ctrl-\ [ opens the agent's own tmux history: output that scrolled past
      * is reachable with PgUp, wide characters intact. */
@@ -243,14 +243,6 @@ int main(void) {
     kt_until(&s, "for agents", 5);
     clean_screen("attached after resize");
     save("attached");
-    {
-        /* The whole PTY byte stream, replayable with cat, for human review. */
-        char path[4096];
-        FILE *out;
-        kt_format(path, sizeof(path), "%s/session.raw", evidence);
-        out = fopen(path, "wb");
-        CHECK(out && fwrite(s.raw, 1, s.raw_size, out) == s.raw_size && !fclose(out), "raw PTY log");
-    }
     kt_close(&s, "\034q", 0, 0);
     hf_finish(&f);
     printf("PASS output fidelity: real Claude/Codex output in Details and the attached pane at 140x40 and 80x24, "

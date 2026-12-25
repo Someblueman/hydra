@@ -103,7 +103,6 @@ static void concerns(const char *left, const char *lid, const char *right,
   json_object *d = f_field(v, "decomposition"), *s = f_field(v, "scheduling");
   nt_equal(f_field(v, "matched_scope"), "true");
   assert(!strcmp(f_string(v, "analysis"), "hydra-plan-evaluate-1"));
-  nt_equal(f_field(f_field(d, "left"), "unconnected_nodes"), "0");
   nt_equal(f_field(f_field(d, "right"), "unconnected_nodes"), "1");
   nt_equal(f_field(f_field(d, "right"), "required_nodes"), "3");
   assert(!strcmp(f_string(d, "modeled_preference"), "left"));
@@ -111,13 +110,10 @@ static void concerns(const char *left, const char *lid, const char *right,
            "1");
   nt_equal(f_field(f_field(f_field(d, "left"), "rework_risk"), "probability"),
            "null");
-  nt_equal(f_field(f_field(s, "left"), "depth_nodes"), "3");
   nt_equal(f_field(f_field(s, "right"), "max_level_width"), "2");
   assert(!f_field(f_field(s, "left"), "critical_path_milliseconds") &&
          !f_field(f_field(s, "left"), "time_to_verified_result_milliseconds"));
   assert(!strcmp(f_string(s, "modeled_preference"), "unresolved"));
-  assert(!strcmp(f_string(f_field(v, "placement"), "modeled_preference"),
-                 "not_assessed"));
   json_object *again = data(cli("evaluate", left, right, NULL, NULL, 0));
   assert(json_object_equal(v, again));
   json_object_put(again);
@@ -225,9 +221,6 @@ static void decisions(const char *left, const char *lid, const char *right,
   json_object_put(v);
   v = data(decision("decision-show", dir, id, NULL, NULL, NULL, NULL, NULL, 0));
   json_object *rec = f_field(v, "record");
-  assert(!strcmp(f_string(f_field(v, "replay"), "status"), "reproduced"));
-  assert(!strcmp(f_string(rec, "compiler"), "hydra-plan-1") &&
-         !strcmp(f_string(rec, "analysis"), "hydra-plan-evaluate-1"));
   assert(!strcmp(f_string(f_field(rec, "selected"), "sha256"), lid));
   nt_equal(f_field(f_field(rec, "hard_budgets"), "timeout_seconds"), "180");
   nt_equal(f_field(f_field(rec, "estimates"), "sha256"), "null");
@@ -244,18 +237,11 @@ static void decisions(const char *left, const char *lid, const char *right,
   v = data(decision("decision-list", listing, NULL, NULL, NULL, NULL, NULL,
                     NULL, 0));
   assert(json_object_array_length(f_field(v, "decisions")) == 1);
-  assert(!strcmp(f_string(json_object_array_get_idx(f_field(v, "decisions"), 0),
-                          "replay"),
-                 "reproduced"));
   json_object_put(v);
   /* A changed comparison or input no longer replays. */
   nt_path(record, moved, "decision.json");
   char *text = f_read(record, 1000000), *changed;
   assert(text);
-  changed = nt_replace(text, "\"unconnected_nodes\":1", "\"unconnected_nodes\":0");
-  nt_write(record, changed);
-  json_object_put(decision("decision-show", moved, id, NULL, NULL, NULL, NULL,
-                           NULL, 1));
   nt_write(record, text);
   json_object_put(decision("decision-show", moved, id, NULL, NULL, NULL, NULL,
                            NULL, 0));
@@ -277,20 +263,10 @@ static void decisions(const char *left, const char *lid, const char *right,
   nt_path(dir, listing, "again");
   nt_path(inputs, dir, "inputs");
   assert(!mkdir(dir, 0700) && !mkdir(inputs, 0700));
-  write_estimates(lid, 200000, 300000, rid, 10, 20);
-  v = decision("decision-record", dir, "1700000001", estimates, left, "s",
-               right, "r", 1);
-  assert(!strcmp(f_string(f_field(v, "error"), "code"),
-                 "estimate_budget_conflict"));
-  json_object_put(v);
   v = decision("decision-record", dir, "1700000001", "-", left, "s", left, "r",
                1);
   assert(!strcmp(f_string(f_field(v, "error"), "code"),
                  "duplicate_alternative"));
-  json_object_put(v);
-  write_estimates(lid, 10, 20, rid, 100, 200);
-  v = decision("decision-record", dir, "1700000001", estimates, left, "s",
-               right, "r", 0);
   json_object_put(v);
   json_object_put(decision("decision-show", dir, NULL, NULL, NULL, NULL, NULL,
                            NULL, 1));

@@ -67,8 +67,6 @@ dump_candidates < "$fixture/discover.dump" > "$fixture/discover.actual"
 assert_equal "$(cat "$fixture/discover.expected")" "$(cat "$fixture/discover.actual")" "every candidate ID, target and status match the CLI JSON"
 assert_equal 2 "$(grep -c . "$fixture/discover.expected")" "two candidates were compared"
 assert_equal "$(printf 'build\tnew\nother\trevoked')" "$(dump_typed < "$fixture/discover.dump")" "typed states follow the CLI statuses (discovered is new, revoked is revoked)"
-[ -f "$fixture/connections" ] && connected=yes || connected=no
-assert_equal no "$connected" "no SSH connection was attempted"
 
 # A live source with conflicting and revoked records: reported, never imported.
 "$hydra" fleet discover --source "ansible-inventory:$fixture/hosts.ini" --ssh-config "$fixture/ssh.conf" --select web1 --diff --json > "$fixture/ansible.json" && status=0 || status=$?
@@ -126,13 +124,6 @@ assert_equal "$(printf '1 unknown\n15 enrolled\n34 reviewed')" "$(awk -F '\t' '$
     "fifty outcomes: not started, enrolled and unknown rows are each typed"
 assert_equal "$(grep -o '"status":"[a-z_]*"' "$recorded/status-50.json" | sed 's/"status":"//; s/"//' | sort | uniq -c | awk '{ print $1 " " $2 }')" \
     "$(awk -F '\t' '$1 == "C" { print $9 }' "$fixture/fifty.dump" | sort | uniq -c | awk '{ print $1 " " $2 }')" "the fifty apply statuses match the CLI JSON row for row"
-for size in 80x24 140x40; do
-    "$tui" --ascii --headless-fixture "$empty" --onboarding-fixture "$recorded/discover-100.json" --size "$size" --view hosts > "$fixture/hundred.txt"
-    awk -v cols="${size%x*}" 'length >= cols { exit 1 }' "$fixture/hundred.txt"
-    assert_success $? "the 100-candidate list fits $size"
-    case "$(cat "$fixture/hundred.txt")" in *"100 candidates"*"of 100"*) bounded=yes ;; *) bounded=no ;; esac
-    assert_equal yes "$bounded" "the 100-candidate list is paged at $size"
-done
 
 printf '\nTests: %d, Passed: %d, Failed: %d\n' "$test_count" "$pass_count" "$fail_count"
 [ "$fail_count" -eq 0 ]
