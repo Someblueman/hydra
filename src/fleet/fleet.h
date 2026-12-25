@@ -11,7 +11,7 @@
 #define F_LIMIT (8U * 1024U * 1024U)
 #define F_PATH 4096
 #define F_PROTOCOL 1
-#define F_VERSION "5.0.1"
+#define F_VERSION "5.1.0"
 /* Process configuration is initialized by main before dispatch. */
 extern const char *f_home, *f_hydra;
 /* Where projects are recorded: HYDRA_STATE_V2_ROOT, or state/v2 in f_home. */
