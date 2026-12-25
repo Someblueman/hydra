@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
-#include <sys/stat.h>
 
 static char root[4096], build[4096], base[4096], tui[4096], state[4096], evidence[4096], label[64];
 static const char *fingerprint = "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8";
@@ -43,11 +42,11 @@ static bool flagged(const char *name) {
     return kt_exists(path);
 }
 
+/* The control centre starts outside a repository, with a HYDRA_HOME of its own
+ * that holds no record. */
 static void reset(const char *const *flags) {
-    const char *remove[] = {"rm", "-rf", state, NULL};
     char home[4096];
-    kt_command_ok(NULL, remove);
-    kt_mkdir(state);
+    kt_remove(state);
     kt_format(home, sizeof(home), "%s/home", state);
     kt_mkdir(home);
     setenv("HYDRA_HOME", home, 1);
@@ -293,9 +292,6 @@ static void changed_key(int cols, int rows) {
     kt_close(&s, "q", 0, 0);
 }
 
-/* A hanging step shows what runs and for how long, and c stops it: the
- * child is gone and the recorded status is shown instead. Esc leaves it
- * running and gives the list the focus; Enter on its row shows it again. */
 /* Starts setup from the form with a ~/ SSH config, which reaches the CLI
  * as an absolute path. */
 static void add_host_tilde(struct kt_session *s) {
@@ -325,6 +321,9 @@ static void escape_keeps_running(struct kt_session *s, long pid) {
     kt_until(s, "c cancel step", 4);
 }
 
+/* A hanging step shows what runs and for how long, and c stops it: the
+ * child is gone and the recorded status is shown instead. Esc leaves it
+ * running and gives the list the focus; Enter on its row shows it again. */
 static void cancel_running(int cols, int rows, bool escape_first) {
     struct kt_session s;
     const char *flags[] = {"slow_host_key", NULL};
@@ -430,7 +429,7 @@ static void duplicate_name(int cols, int rows) {
 }
 
 int main(void) {
-    char fake[4096], home[4096];
+    char fake[4096];
     kt_init();
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_temp(base, sizeof(base), "hydra-remote-setup");
@@ -439,15 +438,10 @@ int main(void) {
     kt_format(evidence, sizeof(evidence), "%s/remote-setup-evidence", build);
     kt_mkdir(evidence);
     kt_format(fake, sizeof(fake), "%s/tests/fixtures/tui/setup/fake-hydra-setup.sh", root);
-    /* No head: the control centre starts outside a repository, with a
-     * HYDRA_HOME of its own that holds no record. */
-    kt_format(home, sizeof(home), "%s/home", base);
     plan_hash("provision-approval.json", provision_hash, sizeof(provision_hash));
     plan_hash("install-approval.json", install_hash, sizeof(install_hash));
     setenv("HYDRA_BIN_CMD", fake, 1);
     setenv("HYDRA_SETUP_FAKE", state, 1);
-    setenv("HYDRA_HOME", home, 1);
-    setenv("TERM", "xterm-256color", 1);
     unsetenv("HYDRA_NONINTERACTIVE");
     journey(140, 40, true);
     journey(80, 24, false);
@@ -461,10 +455,7 @@ int main(void) {
     edit_setup(80, 24);
     remove_setup(140, 40);
     duplicate_name(80, 24);
-    {
-        const char *remove[] = {"rm", "-rf", base, NULL};
-        kt_command_ok(NULL, remove);
-    }
+    kt_remove(base);
     puts("PASS remote setup: add host, typed-yes key trust, blocking requirements, a missing-tmux pause, declined and "
          "approved provision, agent choice (the recommended agent first when none can run), installer and sign-in terminal hand-off (with a failed attempt), done; changed "
          "key refused; known key checked; a hanging step shown with its time, left running by Esc and cancelled by c; an unfinished setup edited, removed (and kept), and a duplicate name caught; 140x40 and 80x24");

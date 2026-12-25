@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 /* No key waits on a subprocess. The control centre runs against a CLI and a
  * tmux whose read-only answers take seconds, and every case presses the key
@@ -54,15 +53,6 @@ static const char tmux_script[] =
     "esac\n"
     "exec \"$RR_TMUX\" \"$@\"\n";
 
-static void executable(const char *path, const char *text) {
-    kt_write(path, text);
-    CHECK(!chmod(path, 0755), "fixture script is executable");
-}
-
-static void environment(const char *name, const char *value) {
-    CHECK(!setenv(name, value, 1), "fixture environment");
-}
-
 static void fixture(void) {
     char path[8192], value[8192];
     kt_paths(root, sizeof(root), build, sizeof(build));
@@ -73,21 +63,21 @@ static void fixture(void) {
     kt_format(path, sizeof(path), "%s/bin", base);
     kt_mkdir(path);
     kt_format(hydra, sizeof(hydra), "%s/hydra", base);
-    executable(hydra, hydra_script);
+    kt_executable(hydra, hydra_script);
     kt_format(path, sizeof(path), "%s/bin/tmux", base);
-    executable(path, tmux_script);
+    kt_executable(path, tmux_script);
     kt_format(slow, sizeof(slow), "%s/slow", base);
     kt_format(calls, sizeof(calls), "%s/calls", base);
     kt_format(value, sizeof(value), "%s/tests/fixtures/tui/fake-hydra.sh", root);
-    environment("RR_FAKE", value);
+    kt_environment("RR_FAKE", value);
     kt_format(value, sizeof(value), "%s/tests/fixtures/tui/fake-bin/tmux", root);
-    environment("RR_TMUX", value);
-    environment("RR_SLOW", slow);
-    environment("RR_CALLS", calls);
+    kt_environment("RR_TMUX", value);
+    kt_environment("RR_SLOW", slow);
+    kt_environment("RR_CALLS", calls);
     kt_format(value, sizeof(value), "%s/bin:%s", base, getenv("PATH") ? getenv("PATH") : "");
-    environment("PATH", value);
-    environment("FAKE_TMUX_SESSIONS", "hydra-feature-live");
-    environment("TERM", "xterm-256color");
+    kt_environment("PATH", value);
+    kt_environment("FAKE_TMUX_SESSIONS", "hydra-feature-live");
+    kt_environment("TERM", "xterm-256color");
     unsetenv("TMUX");
     unsetenv("NO_COLOR");
 }
@@ -210,13 +200,12 @@ static void history(void) {
 }
 
 int main(void) {
-    const char *remove[] = {"rm", "-rf", base, NULL};
     kt_init();
     fixture();
     workflows();
     statistics();
     preview();
     history();
-    kt_command_ok(NULL, remove);
+    kt_remove(base);
     return 0;
 }

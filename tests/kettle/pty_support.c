@@ -2,7 +2,6 @@
 #include "pty_support.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <locale.h>
 
 #include <regex.h>
@@ -15,7 +14,6 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#include <wchar.h>
 
 static struct kt_session *active[16];
 static void cleanup_sessions(void) {
@@ -62,20 +60,16 @@ static bool poll_exit(struct kt_session *s) {
     }
     return s->exited;
 }
-static bool controlling_terminal;
-/* Runs in the child: a new session, which optionally adopts the PTY. */
-static void session_begin(int slave) {
+/* Runs in the child: a new session on the PTY, in cwd. */
+static void child_terminal(int slave, const char *cwd) {
     (void)setsid();
-    if (controlling_terminal && ioctl(slave, TIOCSCTTY, 0) != 0)
+    if (ioctl(slave, TIOCSCTTY, 0) != 0 || (cwd && chdir(cwd)))
+        _exit(125);
+    if (dup2(slave, 0) < 0 || dup2(slave, 1) < 0 || dup2(slave, 2) < 0)
         _exit(125);
 }
 void kt_open_terminal(struct kt_session *s, const char *const argv[], int cols, int rows,
                       const char *cwd) {
-    controlling_terminal = true;
-    kt_open(s, argv, cols, rows, cwd);
-    controlling_terminal = false;
-}
-void kt_open(struct kt_session *s, const char *const argv[], int cols, int rows, const char *cwd) {
     struct winsize size;
     const char *slave;
     size_t i;
@@ -102,11 +96,7 @@ void kt_open(struct kt_session *s, const char *const argv[], int cols, int rows,
     s->pid = fork();
     CHECK(s->pid >= 0, "fork PTY child");
     if (!s->pid) {
-        session_begin(s->slave);
-        if (cwd && chdir(cwd))
-            _exit(125);
-        if (dup2(s->slave, 0) < 0 || dup2(s->slave, 1) < 0 || dup2(s->slave, 2) < 0)
-            _exit(125);
+        child_terminal(s->slave, cwd);
         close(s->master);
         if (s->slave > 2)
             close(s->slave);
@@ -182,22 +172,21 @@ size_t kt_pump(struct kt_session *s, double seconds) {
     } while (time_left(s, end) > 0);
     return total;
 }
-void kt_send_n(struct kt_session *s, const void *bytes, size_t length) {
-    const char *p = bytes;
+void kt_send(struct kt_session *s, const char *text) {
+    size_t length = strlen(text);
     double deadline = kt_now() + 3;
     while (length) {
-        ssize_t n = write(s->master, p, length);
+        ssize_t n = write(s->master, text, length);
         if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
             CHECK(kt_now() < deadline, "PTY input deadline");
             kt_sleep(.005);
             continue;
         }
         CHECK(n > 0, "PTY write");
-        p += n;
+        text += n;
         length -= (size_t)n;
     }
 }
-void kt_send(struct kt_session *s, const char *text) { kt_send_n(s, text, strlen(text)); }
 void kt_repeat(struct kt_session *s, const char *text, int count) {
     while (count-- > 0)
         kt_send(s, text);

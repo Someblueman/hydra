@@ -36,11 +36,11 @@ static void flag(const char *name) {
     kt_write(path, "");
 }
 
+/* The control centre starts outside a repository, with a HYDRA_HOME of its own
+ * that holds no record. */
 static void reset(const char *set) {
-    const char *remove[] = {"rm", "-rf", state, NULL};
     char home[4096], path[4096];
-    kt_command_ok(NULL, remove);
-    kt_mkdir(state);
+    kt_remove(state);
     kt_format(home, sizeof(home), "%s/home", state);
     kt_mkdir(home);
     setenv("HYDRA_HOME", home, 1);
@@ -119,7 +119,7 @@ static void see(struct kt_session *s, const char *text) { kt_until(s, text, 4); 
 static void launch(struct kt_session *s, int cols, int rows) {
     const char *argv[] = {tui, NULL};
     kt_format(label, sizeof(label), "%dx%d", cols, rows);
-    kt_open(s, argv, cols, rows, base);
+    kt_open_terminal(s, argv, cols, rows, base);
     /* Work is up (its list or its empty state): 3 opens Hosts. */
     kt_until(s, "4 Stats", 8);
     kt_pump(s, .3);
@@ -325,13 +325,7 @@ static void fifty(int cols, int rows) {
     kt_until(&s, "\xe2\x96\x8c fifty49", 6);   /* the selection bar */
     see(&s, "of 50");
     capture(&s, "31-fifty-last");
-    kt_send(&s, "s");
-    kt_send(&s, "s");
-    kt_send(&s, "s");
-    kt_send(&s, "s");
-    kt_send(&s, "s");
-    kt_send(&s, "s");
-    kt_send(&s, "s");
+    kt_repeat(&s, "s", 7);
     kt_until(&s, "state:unknown", 4);
     see(&s, "of 1");
     capture(&s, "32-fifty-unknown");
@@ -347,7 +341,7 @@ static void fifty(int cols, int rows) {
 }
 
 int main(void) {
-    char fake[4096], home[4096];
+    char fake[4096];
     kt_init();
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_temp(base, sizeof(base), "hydra-onboarding");
@@ -357,14 +351,9 @@ int main(void) {
     kt_format(fixtures, sizeof(fixtures), "%s/tests/fixtures/tui/onboarding", root);
     kt_mkdir(evidence);
     kt_format(fake, sizeof(fake), "%s/fake-hydra-onboarding.sh", fixtures);
-    /* No head: the control centre starts outside a repository, with a
-     * HYDRA_HOME of its own that holds no record. */
-    kt_format(home, sizeof(home), "%s/home", base);
     intent_digest("review-one.json", digest, sizeof(digest));
     setenv("HYDRA_BIN_CMD", fake, 1);
     setenv("HYDRA_ONBOARDING_FAKE", state, 1);
-    setenv("HYDRA_HOME", home, 1);
-    setenv("TERM", "xterm-256color", 1);
     unsetenv("HYDRA_NONINTERACTIVE");
     journey(140, 40);
     journey(80, 24);
@@ -372,10 +361,7 @@ int main(void) {
     uncertain_apply(100, 30);
     fifty(140, 40);
     fifty(80, 24);
-    {
-        const char *remove[] = {"rm", "-rf", base, NULL};
-        kt_command_ok(NULL, remove);
-    }
+    kt_remove(base);
     puts("PASS onboarding: Q qualifies a named alias into a recorded export, r reviews it into an intent with its bindings and "
          "exact apply command, confirming the dialog that names the digest applies it exactly once (Cancel and Esc run nothing), status is read "
          "through the CLI, a hanging qualification is cancelled without a rerun, a cancelled or result-less apply is followed only "

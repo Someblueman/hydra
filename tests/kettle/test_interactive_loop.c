@@ -11,29 +11,9 @@
  * synchronized update that never erases the display. */
 
 static struct hf_fixture f;
-#define H(...) hf_run(&f, NULL, 0, (const char *[]){f.hydra, __VA_ARGS__, NULL})
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, timeout) kt_until(&s, (marker), (timeout))
 
-#define FRAME_BEGIN "\033[?2026h"
-#define FRAME_END "\033[?2026l"
 #define ERASE "\033[2J"
 
-/* Everything written is a sequence of complete synchronized updates: no byte
- * outside one, none nested, none left open. */
-static bool frames_whole(const char *raw) {
-    while (*raw) {
-        const char *end, *nested;
-        if (strncmp(raw, FRAME_BEGIN, 8))
-            return false;
-        end = strstr(raw + 8, FRAME_END);
-        nested = strstr(raw + 8, FRAME_BEGIN);
-        if (!end || (nested && nested < end))
-            return false;
-        raw = end + 8;
-    }
-    return true;
-}
 static size_t frames_since(const struct kt_session *s, size_t mark) {
     return hf_count(s->raw + mark, FRAME_BEGIN);
 }
@@ -210,7 +190,7 @@ int main(void) {
     latency(&s);
     attached_burst(&s);
     CHECK(hf_count(s.raw, ERASE) == 1, "the display is erased once, when the control centre takes the screen");
-    CHECK(frames_whole(s.raw), "all output is whole synchronized updates");
+    CHECK(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     kt_close(&s, "\034q", 0, 0);
     hf_finish(&f);
     puts("PASS interactive loop: silent and asleep when idle, prompt in the frame, overwrite repaints, "

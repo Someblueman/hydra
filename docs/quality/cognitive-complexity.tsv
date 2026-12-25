@@ -255,9 +255,9 @@ tests/kettle/hydra_fixture.c	quote	24
 tests/kettle/pty_support.c	kt_abort	17
 tests/kettle/pty_support.c	kt_close	23
 tests/kettle/pty_support.c	kt_match	17
-tests/kettle/pty_support.c	kt_open	39
+tests/kettle/pty_support.c	kt_open_terminal	39
 tests/kettle/pty_support.c	kt_pump	54
-tests/kettle/pty_support.c	kt_send_n	17
+tests/kettle/pty_support.c	kt_send	17
 tests/kettle/screen_support.c	character	41
 tests/kettle/screen_support.c	escape_end	32
 tests/kettle/screen_support.c	kt_screen_feed	21

@@ -20,8 +20,6 @@
 static struct hf_fixture f;
 static struct kt_session s;
 static char session[256], target[300], evidence[4096], pane_pid[64];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
 
 /* The page chord each cycle starts with: Ctrl-\ A shows the Details page
  * (in the side pane, or in the shared pane below 120 columns), Ctrl-\ B
@@ -45,25 +43,18 @@ static void fail_with(const char *message) {
     CHECK(false, message);
 }
 
-static const char *tmux_out(const char *const argv[]) {
-    return hf_run(&f, NULL, 0, argv);
-}
-
 /* The head's own pane: its shell PID and screen, read from tmux directly. */
 static void agent_pid(char *out, size_t size) {
-    const char *argv[] = {"tmux", "display-message", "-p", "-t", target, "#{pane_pid}", NULL};
-    kt_format(out, size, "%s", tmux_out(argv));
+    kt_format(out, size, "%s", RUN("tmux", "display-message", "-p", "-t", target, "#{pane_pid}"));
     hf_trim(out);
 }
 
 static bool agent_contains(const char *marker) {
-    const char *argv[] = {"tmux", "capture-pane", "-p", "-J", "-S", "-", "-t", target, NULL};
-    return strstr(tmux_out(argv), marker) != NULL;
+    return strstr(RUN("tmux", "capture-pane", "-p", "-J", "-S", "-", "-t", target), marker) != NULL;
 }
 
 static int agent_cursor(void) {
-    const char *argv[] = {"tmux", "display-message", "-p", "-t", target, "#{cursor_x}:#{cursor_y}", NULL};
-    const char *out = tmux_out(argv);
+    const char *out = RUN("tmux", "display-message", "-p", "-t", target, "#{cursor_x}:#{cursor_y}");
     int x = -1, y = -1;
     CHECK(sscanf(out, "%d:%d", &x, &y) == 2, "agent cursor");
     return y * 1000 + x;
@@ -73,13 +64,12 @@ static int agent_cursor(void) {
  * once the shell has been sent the resize. tmux rate-limits pane resizes (one
  * soon after another waits up to 250ms) but passes keys on at once. */
 static bool agent_size_applied(void) {
-    const char *argv[] = {"tmux", "display-message", "-p", "-t", target, "#{pane_tty} #{pane_width} #{pane_height}", NULL};
     char tty[256];
     unsigned cols = 0, rows = 0;
     struct winsize size;
     bool applied;
     int fd;
-    if (sscanf(tmux_out(argv), "%255s %u %u", tty, &cols, &rows) != 3) return false;
+    if (sscanf(RUN("tmux", "display-message", "-p", "-t", target, "#{pane_tty} #{pane_width} #{pane_height}"), "%255s %u %u", tty, &cols, &rows) != 3) return false;
     fd = open(tty, O_RDONLY | O_NOCTTY | O_NONBLOCK);
     if (fd < 0) return false;
     applied = !ioctl(fd, TIOCGWINSZ, &size) && size.ws_col == cols && size.ws_row == rows;
@@ -88,11 +78,10 @@ static bool agent_size_applied(void) {
 }
 
 static size_t clients(void) {
-    const char *argv[] = {"tmux", "list-clients", "-F", "#{client_pid}", NULL};
     char out[4096];
     size_t n = 0;
     const char *p;
-    kt_format(out, sizeof(out), "%s", tmux_out(argv));
+    kt_format(out, sizeof(out), "%s", RUN("tmux", "list-clients", "-F", "#{client_pid}"));
     for (p = out; *p; p++) n += *p == '\n';
     return n;
 }
@@ -100,8 +89,7 @@ static size_t clients(void) {
 /* The owner session and its shell outlive every client close. */
 static void owner_alive(const char *when) {
     char now[64];
-    const char *argv[] = {"tmux", "has-session", "-t", target, NULL};
-    (void)tmux_out(argv);
+    RUN("tmux", "has-session", "-t", target);
     agent_pid(now, sizeof(now));
     if (strcmp(now, pane_pid)) fail_with(when);
 }
@@ -240,12 +228,11 @@ static void close_view(int cycle, const char *marker) {
  * Tab moves focus in Hydra and a reattaches. */
 static void disconnected_client(void) {
     char quoted[300];
-    const char *argv[] = {"tmux", "detach-client", "-s", quoted, NULL};
     kt_send(&s, "a");
     kt_until(&s, TYPING, 5);
     wait_clients(1);
     kt_format(quoted, sizeof(quoted), "=%s", session);
-    (void)tmux_out(argv);
+    RUN("tmux", "detach-client", "-s", quoted);
     kt_until(&s, "disconnected \xc2\xb7 a reconnects", 5);
     save("disconnected", 90);
     kt_send(&s, "\t");
@@ -278,7 +265,7 @@ static void run_after_resize(const char *command) {
 static void shared_session(void) {
     struct kt_session other;
     const char *argv[] = {"tmux", "attach-session", "-t", target, NULL};
-    if (s.screen.cols != 140 || s.screen.rows != 40) kt_resize(&s, 140, 40);
+    kt_resize(&s, 140, 40);
     kt_send(&s, "a");
     kt_until(&s, TYPING, 5);
     wait_clients(1);
@@ -328,8 +315,7 @@ static void stalled_terminal(void) {
 }
 
 static bool agent_in_mode(const char *expected) {
-    const char *argv[] = {"tmux", "display-message", "-p", "-t", target, "#{pane_in_mode}", NULL};
-    return !strncmp(tmux_out(argv), expected, 1);
+    return !strncmp(RUN("tmux", "display-message", "-p", "-t", target, "#{pane_in_mode}"), expected, 1);
 }
 
 static void wait_agent_mode(const char *expected, const char *message) {
@@ -414,10 +400,9 @@ static void literal_keys(void) {
 }
 
 static void open_tui(const char *keys) {
-    const char *argv[] = {f.tui, "--hydra", f.hydra, NULL};
     if (keys) CHECK(!setenv("HYDRA_TUI_KEYS", keys, 1), "keys file override");
     else unsetenv("HYDRA_TUI_KEYS");
-    kt_open_terminal(&s, argv, 140, 40, f.repo);
+    hf_open(&f, &s);
     kt_until(&s, "Session     running", 8);
 }
 

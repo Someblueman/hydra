@@ -2,11 +2,9 @@
 #include "hydra_fixture.h"
 #include <json-c/json.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 static struct hf_fixture f;
 #define STATUS (const char *[]){"git", "status", "--porcelain", NULL}
-#define U(marker, timeout) kt_until(&s, (marker), (timeout))
 /* The Plan page's state line: "READY · revision 1 · awaiting you". */
 #define STATE(word, n) word " \xc2\xb7 revision " #n
 /* z zooms the Plan page and restores the panes; ] and [ go round the side
@@ -45,7 +43,7 @@ static void resize_plan(struct kt_session *s) {
 }
 int main(void) {
     struct kt_session s;
-    char draft[4096], policy[4096], path[4096], text[8192];
+    char draft[4096], policy[4096], path[4096];
     char status_before[4096], exclude_before[4096], exclude_after[4096];
     json_object *changed;
     kt_init();
@@ -71,13 +69,7 @@ int main(void) {
     CHECK(!strcmp(exclude_before, exclude_after), "opening the control centre leaves .git/info/exclude unchanged");
     CHECK(!strstr(hf_run(&f, NULL, 0, (const char *[]){f.hydra, "list", "--json", NULL}), "\"branch\""),
           "opening the control centre creates no head");
-    kt_send(&s, ":import\r");
-    U("Draft JSON path", 3);
-    kt_send(&s, draft);
-    kt_send(&s, "\r");
-    U("Policy JSON path", 3);
-    kt_send(&s, policy);
-    kt_send(&s, "\r");
+    hf_import(&s, draft, policy);
     /* The import opens the Plan page with focus, so V applies at once. A
      * draft not validated yet reads as a plan: what each step does, not the
      * JSON it was published as. */
@@ -110,11 +102,9 @@ int main(void) {
     kt_until(&s, "Heads \xe2\x94\x80", 3);
     CHECK(kt_contains(&s, "Heads \xe2\x94\x80") && kt_contains(&s, "INVALID"), "the list beside the invalid plan");
     kt_close(&s, "q", 0, 0);
-    kt_format(text, sizeof(text),
-              "PASS plan workspace: compilation, revised scope, invalid JSON, reversible zoom and pages "
-              "and termios (%s)",
-              f.base);
     hf_finish(&f);
-    puts(text);
+    printf("PASS plan workspace: compilation, revised scope, invalid JSON, reversible zoom and pages "
+           "and termios (%s)\n",
+           f.base);
     return 0;
 }

@@ -12,8 +12,6 @@
 static struct hf_fixture f;
 static struct kt_session s;
 static char target[300], evidence[4096];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
 #define UNICODE_LINE "Unicode check: caf\xc3\xa9, na\xc3\xafve, \xe7\x95\x8c\xe9\x9d\xa2 (CJK), emoji " \
     "\xf0\x9f\x9a\x80\xe2\x9c\x85, arrows \xe2\x86\x92 \xe2\x86\x90, box \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x90" \
     "\xe2\x94\x94\xe2\x94\x80\xe2\x94\x98, combining \xc3\xa9."
@@ -21,11 +19,6 @@ static char target[300], evidence[4096];
 #define SUCCESS_FG 0x0dbc79U
 #define RED_FG 0xcd3131U
 
-static void save(const char *name) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/%s-%dx%d.html", evidence, name, s.screen.cols, s.screen.rows);
-    kt_save(&s, path);
-}
 
 static void fail_with(const char *message) {
     fprintf(stderr, "%s\n%s\n", message, kt_text(&s));
@@ -107,7 +100,7 @@ static void details_codex(bool full) {
     CHECK(kt_contains(&s, "\xe2\x86\xaa"), "long line continues with a marker");
     CHECK(kt_contains(&s, "-END"), "end of the long line is not clipped");
     if (full) codex_full();
-    save("details-codex");
+    kt_save_sized(&s, evidence, "details-codex");
 }
 
 /* Claude's own colors survive capture; its key hints are labelled live-only. */
@@ -120,7 +113,7 @@ static void details_claude(bool full) {
         CHECK(fg_of("-w\xc3\xb6rld") == RED_FG, "provider red kept");
         CHECK(fg_of("+world") == SUCCESS_FG, "provider green kept");
     }
-    save("details-claude");
+    kt_save_sized(&s, evidence, "details-claude");
 }
 
 static void resize(int cols, int rows) {
@@ -159,7 +152,7 @@ static void attached(void) {
     clean_screen("attached pane");
     if (find_row("-w\xc3\xb6rld", NULL) < 0) attached_diagnostics();
     SOON(&s, fg_of("-w\xc3\xb6rld") == RED_FG, "attached pane keeps provider red");
-    save("attached");
+    kt_save_sized(&s, evidence, "attached");
     /* Ctrl-\ [ opens the agent's own tmux history: output that scrolled past
      * is reachable with PgUp, wide characters intact. */
     kt_send(&s, "\034[");
@@ -171,7 +164,7 @@ static void attached(void) {
     }
     if (find_row("OpenAI Codex", NULL) < 0 || !wide) fail_with("scrollback lost streamed output");
     clean_screen("scrollback");
-    save("attached-scrollback");
+    kt_save_sized(&s, evidence, "attached-scrollback");
     kt_send(&s, "\034]");
     kt_until(&s, "Back to live agent output", 3);
     kt_until(&s, "for agents", 3);
@@ -206,10 +199,7 @@ int main(void) {
     setenv("HYDRA_TUI_THEME", "terminal", 1);
     fixture();
     show_in_head("codex-exec.raw");
-    {
-        const char *argv[] = {f.tui, "--hydra", f.hydra, NULL};
-        kt_open_terminal(&s, argv, 140, 40, f.repo);
-    }
+    hf_open(&f, &s);
     kt_until(&s, "Session     running", 8);
     /* Tab: the conversation holds the keys (scrolling it) while its head's
      * output is shown read-only. */
@@ -232,7 +222,7 @@ int main(void) {
     kt_send(&s, "\033[5~");
     kt_until(&s, "rows back", 3);
     clean_screen("scrolled transcript");
-    save("details-scrolled");
+    kt_save_sized(&s, evidence, "details-scrolled");
     kt_send(&s, "\033[6~\033[6~\033[6~");
     kt_until(&s, "enter to talk", 3);
     kt_until(&s, "for agents", 3);
@@ -242,7 +232,7 @@ int main(void) {
     kt_until(&s, "typing to ", 3);
     kt_until(&s, "for agents", 5);
     clean_screen("attached after resize");
-    save("attached");
+    kt_save_sized(&s, evidence, "attached");
     kt_close(&s, "\034q", 0, 0);
     hf_finish(&f);
     printf("PASS output fidelity: real Claude/Codex output in Details and the attached pane at 140x40 and 80x24, "

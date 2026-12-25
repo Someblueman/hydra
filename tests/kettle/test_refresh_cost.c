@@ -111,15 +111,10 @@ static const char tmux_script[] =
     "if [ \"${1:-}\" = list-sessions ] && [ -f \"$RC_SLOW\" ]; then sleep 30; fi\n"
     "exec \"$RC_TMUX\" \"$@\"\n";
 
-static void environment(const char *name, const char *value) {
-    CHECK(!setenv(name, value, 1), "fixture environment");
-}
-
 static void executable(const char *name, const char *text) {
     char path[8192];
     kt_format(path, sizeof(path), "%s/bin/%s", base, name);
-    kt_write(path, text);
-    CHECK(!chmod(path, 0755), "fixture script is executable");
+    kt_executable(path, text);
 }
 
 /* The wrappers, once: they outlive each project built under base. */
@@ -139,20 +134,20 @@ static void wrappers(void) {
     kt_format(hydra, sizeof(hydra), "%s/bin/hydra", base);
     kt_format(calls, sizeof(calls), "%s/calls", base);
     kt_format(slow, sizeof(slow), "%s/tmux-is-slow", base);
-    environment("RC_GIT", real_git);
-    environment("RC_CALLS", calls);
-    environment("RC_SLOW", slow);
+    kt_environment("RC_GIT", real_git);
+    kt_environment("RC_CALLS", calls);
+    kt_environment("RC_SLOW", slow);
     kt_format(slow_record, sizeof(slow_record), "%s/recording-is-slow", base);
-    environment("RC_SLOW_RECORD", slow_record);
+    kt_environment("RC_SLOW_RECORD", slow_record);
     kt_format(activity, sizeof(activity), "%s/window-activity", base);
     kt_format(value, sizeof(value), "%s/bin/hydra", root);
-    environment("RC_HYDRA", value);
+    kt_environment("RC_HYDRA", value);
     kt_format(value, sizeof(value), "%s/tests/fixtures/tui/fake-bin/tmux", root);
-    environment("RC_TMUX", value);
+    kt_environment("RC_TMUX", value);
     kt_format(value, sizeof(value), "%s/bin:%s", base, getenv("PATH") ? getenv("PATH") : "");
-    environment("PATH", value);
-    environment("TERM", "xterm-256color");
-    environment("HYDRA_NONINTERACTIVE", "1");
+    kt_environment("PATH", value);
+    kt_environment("TERM", "xterm-256color");
+    kt_environment("HYDRA_NONINTERACTIVE", "1");
     unsetenv("TMUX");
     unsetenv("HYDRA_STATE_V2_ROOT");
 }
@@ -170,9 +165,9 @@ static void build_project(const char *name, int heads, char *project, size_t cap
         size_t used = strlen(sessions);
         kt_format(sessions + used, sizeof(sessions) - used, "%ssession-%d", i > 1 ? "," : "", i);
     }
-    environment("FAKE_TMUX_SESSIONS", sessions);
+    kt_environment("FAKE_TMUX_SESSIONS", sessions);
     kt_format(home, sizeof(home), "%s/home", project);
-    environment("HYDRA_HOME", home);
+    kt_environment("HYDRA_HOME", home);
 }
 
 static void open_session(struct kt_session *s, const char *project) {
@@ -416,7 +411,12 @@ static void activity_unchanged(struct kt_session *s) {
     CHECK(c.hydra <= 1 && c.hydra == logged("hydra ", "adapter watch"), "the CLI is started only to note the observer, not per refresh");
 }
 
-static void activity_changed_once(const char *project);
+static void activity_changed_once(const char *project) {
+    CHECK(logged("hydra ", "adapter activity") == 1, "a change starts exactly one recorder");
+    CHECK(logged("hydra ", "adapter activity work-1") == 1, "the recorder is for the head that changed");
+    CHECK(recorded_events(project, 1, "\"state\":\"active\"") == 1, "the change is in the instance's activity log");
+    CHECK(recorded_events(project, 2, "\"state\":\"active\"") == 0, "the other heads record nothing");
+}
 
 /* One head starts producing output and keeps going: one recorder, once. */
 static void activity_change(struct kt_session *s, const char *project, long long silent_since) {
@@ -427,13 +427,6 @@ static void activity_change(struct kt_session *s, const char *project, long long
     CHECK(waited >= 3.5, "output shorter than four seconds is not yet a change");
     kt_pump(s, 4.5);
     activity_changed_once(project);
-}
-
-static void activity_changed_once(const char *project) {
-    CHECK(logged("hydra ", "adapter activity") == 1, "a change starts exactly one recorder");
-    CHECK(logged("hydra ", "adapter activity work-1") == 1, "the recorder is for the head that changed");
-    CHECK(recorded_events(project, 1, "\"state\":\"active\"") == 1, "the change is in the instance's activity log");
-    CHECK(recorded_events(project, 2, "\"state\":\"active\"") == 0, "the other heads record nothing");
 }
 
 /* The active head pauses for less than ten seconds and goes on: a spinner
@@ -460,7 +453,7 @@ static void activity_observed(void) {
     char first[32];
     kt_format(first, sizeof(first), "%lld", silent_since);
     window_activity(first, silent_since);
-    environment("FAKE_TMUX_ACTIVITY", activity);
+    kt_environment("FAKE_TMUX_ACTIVITY", activity);
     open_project(&s, "activity", 3, project, sizeof(project));
     activity_steady(&s, project, silent_since);
     activity_unchanged(&s);
@@ -500,7 +493,6 @@ int main(int argc, char **argv) {
         {"cost", refresh_cost}, {"rationing", rationing}, {"workflow-reads", workflow_reads},
         {"activity", activity_observed}, {"slow-read", slow_read},
     };
-    const char *remove[] = {"rm", "-rf", base, NULL};
     size_t i;
     int ran = 0;
     kt_init();
@@ -510,7 +502,7 @@ int main(int argc, char **argv) {
         cases[i].run();
         ran++;
     }
-    kt_command_ok(NULL, remove);
+    kt_remove(base);
     CHECK(ran > 0, "the named case exists");
     return 0;
 }

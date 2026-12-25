@@ -18,8 +18,6 @@ static void expect_at(bool passed, const char *file, int line, const char *messa
 }
 #define EXPECT(condition, message) expect_at((condition), __FILE__, __LINE__, (message))
 
-#define FRAME_BEGIN "\033[?2026h"
-#define FRAME_END "\033[?2026l"
 #define ENTER "\033[?1049h\033[H\033[2J"
 #define LEAVE "\033[0m\033[?1002l\033[?1006l\033[?2004l\033[?1004l\033[?25h\033[?1049l"
 
@@ -32,21 +30,6 @@ static size_t count(const char *text, const char *part) {
 static bool ends_with(const char *text, const char *tail) {
     size_t length = strlen(text), wanted = strlen(tail);
     return length >= wanted && !strcmp(text + length - wanted, tail);
-}
-/* Everything written so far is a sequence of complete synchronized updates:
- * no byte outside one, none nested, none left open. */
-static bool frames_whole(const char *raw) {
-    while (*raw) {
-        const char *end, *nested;
-        if (strncmp(raw, FRAME_BEGIN, 8))
-            return false;
-        end = strstr(raw + 8, FRAME_END);
-        nested = strstr(raw + 8, FRAME_BEGIN);
-        if (!end || (nested && nested < end))
-            return false;
-        raw = end + 8;
-    }
-    return true;
 }
 static void await_raw(struct kt_session *s, const char *marker, size_t from) {
     double end = kt_now() + 30; /* as long as await_exit allows a crash */
@@ -133,7 +116,7 @@ static void frames(void) {
     kt_send(&s, "c");
     await_raw(&s, "\033[?25l", mark);
     kt_until(&s, "keys 6", 3);
-    EXPECT(frames_whole(s.raw), "all output is whole synchronized updates");
+    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     finish(&s, "q", 0, 0);
     puts("PASS frames: one clear on entry, whole synchronized updates, silent when idle, overwrite repaint, "
          "paste, focus, cursor");
@@ -150,7 +133,7 @@ static void resizing(void) {
     EXPECT(bordered(&s) && !s.screen.overflow, "120x35 repaint fits the new size");
     EXPECT(kt_contains(&s, "resizes 3"), "one resize message per size change");
     EXPECT(count(s.raw, "\033[2J") == 1, "resize does not erase the display");
-    EXPECT(frames_whole(s.raw), "all output is whole synchronized updates");
+    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     finish(&s, "q", 0, 0);
     puts("PASS resize: SIGWINCH, one message per change, full repaint without erase at three sizes");
 }
@@ -227,7 +210,7 @@ static void asking(void) {
     kt_send(&s, "k");
     kt_until(&s, "keys 2", 3);
     EXPECT(count(s.raw, "\033[2J") == 1, "asking and answering erase nothing");
-    EXPECT(frames_whole(s.raw), "all output is whole synchronized updates");
+    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     kt_send(&s, "m");
     kt_until(&s, "really? y answers", 3);
     finish(&s, NULL, SIGTERM, 128 + SIGTERM);
@@ -294,7 +277,7 @@ static void components(void) {
     kt_until(&s, "Job finished", 10);
     kt_pump(&s, .2);
     EXPECT(kt_pump(&s, .3) == 0 && !kt_contains(&s, "building"), "nothing moves once the job is over");
-    EXPECT(frames_whole(s.raw), "all output is whole synchronized updates");
+    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     mark = s.raw_size;
     kt_send(&s, "q");
     await_raw(&s, "\033[?1049l", mark);

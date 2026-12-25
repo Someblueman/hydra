@@ -16,10 +16,6 @@
  * worker's spawn finished between its state refresh and its slot count. */
 static struct hf_fixture f;
 static char evidence[4096];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 static void save(struct kt_session *s, const char *name, int width, int height) {
     char path[4096];
     kt_resize(s, width, height);
@@ -55,12 +51,13 @@ static void write_fixture_codex(void) {
     CHECK(!chmod(path, 0755), "fixture codex executable");
 }
 static void write_plan(void) {
-    char path[4096], text[8192];
+    char path[4096];
     kt_format(path, sizeof(path), "%s/policy.json", f.base);
     kt_write(path, "{\"schema_version\":1,\"envelope\":{\"hosts\":[\"local\"],\"tools\":[\"sh\",\"git\",\"make\",\"profile:codex\"],"
                    "\"effects\":[\"execute\",\"worktree\"],\"writes\":[\"@spawned:*\"],\"parallelism\":1,\"timeout_seconds\":600,"
                    "\"artifact_bytes\":65536,\"max_heads\":4,\"disk_mb\":1,\"retry_budget\":0,\"repair_budget\":0}}");
-    kt_format(text, sizeof(text), "%s",
+    kt_format(path, sizeof(path), "%s/plan.json", f.base);
+    kt_write(path,
               "{\"schema_version\":1,\"id\":\"runs-demo\",\"objective\":\"Add a dry run and verify it\",\"context\":[],\"assumptions\":[],\"questions\":[],"
               "\"envelope\":{\"hosts\":[\"local\"],\"tools\":[\"sh\",\"git\",\"make\",\"profile:codex\"],\"effects\":[\"worktree\",\"execute\"],\"writes\":[],"
               "\"parallelism\":1,\"timeout_seconds\":300,\"artifact_bytes\":4096,\"max_heads\":2,\"disk_mb\":1,\"retry_budget\":0,\"repair_budget\":0},"
@@ -77,8 +74,6 @@ static void write_plan(void) {
               "\"steps\":{\"implement\":{\"outputs\":{\"report\":{\"type\":\"file\",\"path\":\"report\",\"max_bytes\":1024}}},"
               "\"verify\":{\"inputs\":{\"subject\":{\"step\":\"implement\",\"output\":\"report\"},\"expected\":{\"input\":\"expected\"}},"
               "\"outputs\":{\"check\":{\"type\":\"object\",\"path\":\"check.json\",\"max_bytes\":2048}}}}}}");
-    kt_format(path, sizeof(path), "%s/plan.json", f.base);
-    kt_write(path, text);
 }
 /* Starts the workspace owner for the compiled plan in the background. */
 static void launch(void) {
@@ -122,30 +117,6 @@ static void prepare(char *hold, size_t hold_size) {
     H("spawn", "planner", "--no-agent");
     write_plan();
 }
-/* Whether a row of Work's list (its first 32 columns) shows text. */
-static bool listed(struct kt_session *s, const char *text) {
-    char row[512];
-    int y, x;
-    for (y = 0; y < s->screen.rows; y++) {
-        size_t used = 0;
-        for (x = 0; x < 32 && x < s->screen.cols; x++) {
-            const char *cell = s->screen.cells[y * s->screen.cols + x].text;
-            size_t n = strlen(cell);
-            if (used + n + 1 >= sizeof(row)) break;
-            memcpy(row + used, cell, n);
-            used += n;
-        }
-        row[used] = 0;
-        if (strstr(row, text)) return true;
-    }
-    return false;
-}
-static void until_listed(struct kt_session *s, const char *text, double seconds) {
-    double deadline = kt_now() + seconds;
-    while (!listed(s, text) && kt_now() < deadline) kt_pump(s, .2);
-    if (!listed(s, text)) fprintf(stderr, "Not listed: %s\n%s\n", text, kt_text(s));
-    CHECK(listed(s, text), "listed in Work");
-}
 /* The side pane shows the Details page (Ctrl-\ A) with focus (Shift-Tab
  * from the list), zoomed so its rows do not wrap; zoom_out goes back. */
 #define DETAILS_ZOOMED "\034A\033[Zz"
@@ -160,7 +131,7 @@ static void wait_for_live_stream(struct kt_session *s) {
 }
 int main(void) {
     struct kt_session s;
-    char hold[4096], text[8192];
+    char hold[4096];
     kt_init();
     hf_init(&f, "hydra-runs-heads", "repo", true, true);
     prepare(hold, sizeof(hold));
@@ -178,10 +149,10 @@ int main(void) {
      * CI runners need far longer than the screen itself. */
     U("+1 in runs", 60);
     U("plan run runs", 60);
-    CHECK(!listed(&s, "worker runs-d"), "run heads start collapsed under their run");
+    CHECK(!hf_listed(&s, "worker runs-d"), "run heads start collapsed under their run");
     /* j selects the run and Enter expands it; its Run page says which step runs. */
     S("j\r");
-    until_listed(&s, "worker runs-d", 30);
+    hf_until_listed(&s, "worker runs-d", 30);
     U("running \xc2\xb7 step", 30);
     both(&s, "work-grouped-running");
     /* The worker: the conversation shows its step output (it is headless). */
@@ -232,9 +203,8 @@ int main(void) {
     both(&s, "technical-details");
     kt_close(&s, "q", 0, 0);
     RUN("sh", "-c", "\"$0\" list | grep -q ' runs-demo-worker ' && ! \"$0\" list | grep -q ' runs-demo-check '", f.hydra);
-    kt_format(text, sizeof(text), "PASS runs and heads: grouped run heads, headless worker details and live output, "
-              "run panel states and verifier retirement (%s; captures in %s)", f.base, evidence);
     hf_finish(&f);
-    puts(text);
+    printf("PASS runs and heads: grouped run heads, headless worker details and live output, "
+           "run panel states and verifier retirement (%s; captures in %s)\n", f.base, evidence);
     return 0;
 }

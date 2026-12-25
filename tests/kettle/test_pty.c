@@ -255,12 +255,11 @@ int main(int argc, char **argv) {
     shell_test();
     interruption();
     if (argc == 1) {
-        const char *remove[] = {"rm", "-rf", store, NULL};
         kt_format(store, sizeof(store), "%s/store", evidence);
         kt_fixture_store(root, NULL, store, repo, sizeof(repo));
         hydra();
         hydra_startup_selection();
-        kt_command_ok(NULL, remove);
+        kt_remove(store);
     }
     return 0;
 }

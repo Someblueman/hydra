@@ -42,7 +42,8 @@ static bool server_running(const struct hf_fixture *f) {
     const char *args[] = {"pgrep", "-f", "--", f->socket, NULL};
     return f->socket[0] && kt_command(NULL, NULL, output, sizeof(output), 10, args) == 0;
 }
-bool hf_server_gone(const struct hf_fixture *f) {
+/* Kills the private tmux server; true once no process names its socket. */
+static bool hf_server_gone(const struct hf_fixture *f) {
     char output[4096];
     const char *kill_server[] = {f->tmux, "-S", f->socket, "kill-server", NULL};
     const char *kill_rest[] = {"pkill", "-f", "--", f->socket, NULL};
@@ -56,15 +57,14 @@ bool hf_server_gone(const struct hf_fixture *f) {
     }
     return !server_running(f);
 }
-void hf_cleanup(void) {
+static void hf_cleanup(void) {
     if (owned)
         (void)hf_server_gone(owned);
 }
 void hf_finish(struct hf_fixture *f) {
-    const char *remove[] = {"rm", "-rf", f->base, NULL};
     CHECK(hf_server_gone(f), "the fixture's private tmux server is gone");
     if (!getenv("HYDRA_TEST_KEEP_FIXTURE"))
-        kt_command_ok(NULL, remove);
+        kt_remove(f->base);
 }
 /* A guardian outlives every exit path of the driver: success, a failed CHECK,
  * a signal or even SIGKILL close the driver's end of the pipe, and the guardian
@@ -238,4 +238,67 @@ size_t hf_count(const char *text, const char *needle) {
 }
 void hf_file(struct hf_fixture *f, const char *relative, char *out, size_t capacity) {
     kt_format(out, capacity, "%s/%s", f->repo, relative);
+}
+bool hf_state_is(const char *run_dir, const char *expected) {
+    char path[4096], value[256];
+    kt_format(path, sizeof(path), "%s/state", run_dir);
+    kt_read(path, value, sizeof(value));
+    hf_trim(value);
+    return !strcmp(value, expected);
+}
+bool hf_listed(struct kt_session *s, const char *text) {
+    char row[512];
+    int y, x;
+    for (y = 0; y < s->screen.rows; y++) {
+        size_t used = 0;
+        for (x = 0; x < 32 && x < s->screen.cols; x++) {
+            const char *cell = s->screen.cells[y * s->screen.cols + x].text;
+            size_t n = strlen(cell);
+            if (used + n + 1 >= sizeof(row)) break;
+            memcpy(row + used, cell, n);
+            used += n;
+        }
+        row[used] = 0;
+        if (strstr(row, text)) return true;
+    }
+    return false;
+}
+void hf_until_listed(struct kt_session *s, const char *text, double seconds) {
+    double deadline = kt_now() + seconds;
+    while (!hf_listed(s, text) && kt_now() < deadline) kt_pump(s, .2);
+    if (!hf_listed(s, text)) fprintf(stderr, "Not listed: %s\n%s\n", text, kt_text(s));
+    CHECK(hf_listed(s, text), "listed in Work");
+}
+bool hf_dialog_bounds(struct kt_session *s, const char *title, int *top, int *left,
+                      int *right) {
+    int y, x;
+    for (y = 0; y < s->screen.rows; y++) {
+        char row[2048];
+        if (!strstr(kt_row(s, y, row, sizeof(row)), title)) continue;
+        for (x = 0; x < s->screen.cols && strcmp(s->screen.cells[y * s->screen.cols + x].text, "\xe2\x95\xad"); x++) {}
+        *left = x;
+        for (x = *left + 1; x < s->screen.cols && strcmp(s->screen.cells[y * s->screen.cols + x].text, "\xe2\x95\xae"); x++) {}
+        *right = x; *top = y;
+        return *left < *right && *right < s->screen.cols;
+    }
+    return false;
+}
+void hf_sizes_saved(struct kt_session *s, const char *dir, const char *name, const char *what) {
+    int sizes[][2] = {{40, 10}, {80, 24}, {140, 40}};
+    size_t i;
+    for (i = 0; i < 3; i++) {
+        kt_resize(s, sizes[i][0], sizes[i][1]);
+        kt_pump(s, .3);
+        CHECK(!s->screen.overflow, what);
+        kt_save_sized(s, dir, name);
+    }
+}
+void hf_import(struct kt_session *s, const char *draft, const char *policy) {
+    kt_send(s, ":import\r");
+    kt_until(s, "Draft JSON path", 3);
+    kt_send(s, draft);
+    kt_send(s, "\r");
+    kt_until(s, "Policy JSON path", 3);
+    kt_send(s, policy);
+    kt_send(s, "\r");
 }

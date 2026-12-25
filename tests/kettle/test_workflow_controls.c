@@ -1,26 +1,9 @@
 #define _XOPEN_SOURCE 700
 #include "hydra_fixture.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 static struct hf_fixture f;
 static char evidence[4096];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
-static void save(struct kt_session *s, const char *name, int width, int height) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/%s-%dx%d.html", evidence, name, width, height);
-    kt_save(s, path);
-}
-static bool state_is(const char *run_dir, const char *expected) {
-    char path[4096], text[256];
-    kt_format(path, sizeof(path), "%s/state", run_dir);
-    kt_read(path, text, sizeof(text));
-    hf_trim(text);
-    return !strcmp(text, expected);
-}
 static size_t after_count(const char *effects) {
     char text[4096];
     kt_read(effects, text, sizeof(text));
@@ -55,14 +38,6 @@ static bool pane_contains(const char *capture, const char *needle) {
             joined[n++] = *capture;
     joined[n] = 0;
     return strstr(joined, needle) != NULL;
-}
-/* A redraw can lag its input under load: wait, within a deadline, for the
- * marker to leave the screen instead of judging one fixed-delay frame. */
-static bool until_absent(struct kt_session *s, const char *marker, double timeout) {
-    double end = kt_now() + timeout;
-    while (kt_contains(s, marker) && kt_now() < end)
-        kt_pump(s, .05);
-    return !kt_contains(s, marker);
 }
 static bool lines_subset(const char *before, const char *after) {
     const char *p = before;
@@ -199,14 +174,14 @@ int main(void) {
         U(run_id, 15);
         CHECK(page_until(&s, "Message: Review operator evidence", 15), "the request is in the evidence");
         kt_format(text, sizeof(text), "waiting-%s", action);
-        save(&s, text, 140, 40);
+        kt_save_sized(&s, evidence, text);
         if (i == 0) {
             for (j = 0; j < 3; j++) {
                 kt_resize(&s, sizes[j][0], sizes[j][1]);
                 kt_pump(&s, .3);
                 CHECK(!s.screen.overflow, "waiting approval resize");
                 U("waiting-approval", 10);
-                save(&s, "waiting", sizes[j][0], sizes[j][1]);
+                kt_save_sized(&s, evidence, "waiting");
             }
             decline(&s, request, decision);
         }
@@ -216,7 +191,7 @@ int main(void) {
             U("Control completed", 15);
             kt_format(text, sizeof(text), "%s\n", action);
             CHECK(kt_file_equals(decision, text), "exact decision durable");
-            CHECK(state_is(run_dir, "waiting-approval"), "decision separate from resume");
+            CHECK(hf_state_is(run_dir, "waiting-approval"), "decision separate from resume");
             CHECK(after_count(effects) == (i == 0 ? 0U : 1U), "decision has no implicit execution");
             ask(&s, "R", "Resume run");
             S("y");
@@ -226,34 +201,24 @@ int main(void) {
         }
         if (i == 0) {
             U("OBSERVED / running", 10);
-            for (j = 0; j < 3; j++) {
-                kt_resize(&s, sizes[j][0], sizes[j][1]);
-                kt_pump(&s, .3);
-                CHECK(!s.screen.overflow, "running resize");
-                save(&s, "running", sizes[j][0], sizes[j][1]);
-            }
-            CHECK(state_is(run_dir, "running"), "close UI while run active");
+            hf_sizes_saved(&s, evidence, "running", "running resize");
+            CHECK(hf_state_is(run_dir, "running"), "close UI while run active");
             kt_close(&s, "q", 0, 0);
         }
         deadline = kt_now() + 30;
-        while (kt_now() < deadline && !state_is(run_dir, terminal)) {
+        while (kt_now() < deadline && !hf_state_is(run_dir, terminal)) {
             if (s.closed)
                 kt_sleep(.1);
             else
                 kt_pump(&s, .1);
         }
-        CHECK(state_is(run_dir, terminal), "workflow terminal outcome");
+        CHECK(hf_state_is(run_dir, terminal), "workflow terminal outcome");
         if (!s.closed) {
             U(i == 1 ? "Control failed" : "Control completed", 15);
             kt_format(text, sizeof(text), "%s \xc2\xb7 run workspace-control", terminal);
             U(text, 15);
             CHECK(page_until(&s, run_id, 15), "the evidence names the run");
-            for (j = 0; j < 3; j++) {
-                kt_resize(&s, sizes[j][0], sizes[j][1]);
-                kt_pump(&s, .3);
-                CHECK(!s.screen.overflow, "terminal workflow resize");
-                save(&s, terminal, sizes[j][0], sizes[j][1]);
-            }
+            hf_sizes_saved(&s, evidence, terminal, "terminal workflow resize");
             /* R acts on the run list's recorded state, which can refresh after the
              * evidence text above; wait until the header (drawn from that list)
              * shows the terminal state before asking for a control. */
@@ -262,8 +227,7 @@ int main(void) {
             S("R");
             U("Terminal run: no resume or cancel", 10);
             S("\033k"); /* back to the list, another row */
-            CHECK(until_absent(&s, "Terminal run: no resume or cancel", 10),
-                  "changing selection clears footer");
+            kt_until_gone(&s, "Terminal run: no resume or cancel", 10); /* a new selection clears it */
             kt_close(&s, "q", 0, 0);
         }
     }

@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 /* Signing in and starting agents from the control centre, through the real CLI
  * and a fixture provider installed as `codex`. With no agent installed the
  * new-task form offers only "none", Hosts says which agents the machine lacks,
@@ -17,10 +16,6 @@
 static struct hf_fixture f;
 static const char *const TOP_BAR[] = {"1 Work", "2 Inbox", "3 Hosts", "4 Stats", NULL};
 static char normal_path[32768];
-#define RUN(...) hf_run(&f, NULL, 0, (const char *[]){__VA_ARGS__, NULL})
-#define H(...) RUN(f.hydra, __VA_ARGS__)
-#define S(keys) kt_send(&s, (keys))
-#define U(marker, seconds) kt_until(&s, (marker), (seconds))
 
 static void provider(const char *body) {
     char path[4096], text[4096];
