@@ -386,7 +386,7 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * waits for its frame, so a slow one is not taken for a miss and moved
      * past; the check reads the screen. */
     (void)wait_for_default_decision(&session, 12000);
-    for (i = 0; i < 8 && !wait_for_markers(&session, "L Land", "Worker      kill-dry-run-worker", 1000); i++) {
+    for (i = 0; i < 8 && !wait_for_markers(&session, "L Land", "Worker      kill-dry-run-worker", 900); i++) {
         drain_output(&session);
         write_input(session.master, "j", 1U);
     }

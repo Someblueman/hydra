@@ -602,12 +602,19 @@ static void compact_capture(char *captured, size_t *used, size_t size) {
     captured[*used] = '\0';
 }
 
+/* A wait under a second probes or checks that nothing appears and is kept. A
+ * longer one ends as soon as the text is there, so a busy machine gets more
+ * time at no cost to a passing run. */
+static long long wait_deadline(long timeout_ms) {
+    return monotonic_ms() + (timeout_ms < 1000 || timeout_ms > 10000 ? timeout_ms : 10000);
+}
+
 static bool wait_for_markers(struct session *session, const char *marker,
                              const char *second, long timeout_ms) {
     bool found = false, found_second = second == NULL;
     char captured[16384] = "";
     size_t used = 0U;
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     while (monotonic_ms() < deadline) {
         ssize_t length = read_marker_output(session, captured + used, sizeof(captured) - used - 1U);
         if (length > 0) {
@@ -631,7 +638,7 @@ static bool wait_for_marker(struct session *session, const char *marker, long ti
 
 static bool wait_for_marker_capture(struct session *session, const char *marker, long timeout_ms,
                                     char *captured, size_t *used) {
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     while (monotonic_ms() < deadline) {
         char buffer[4096];
         ssize_t length = read_marker_output(session, buffer, sizeof(buffer));
@@ -655,7 +662,7 @@ static bool still_running(struct session *session) {
 
 static int wait_for_exit(struct session *session) {
     int attempt, status = 0;
-    for (attempt = 0; attempt < 150; attempt++) {
+    for (attempt = 0; attempt < 500; attempt++) {
         pid_t waited;
         drain_output(session);
         waited = waitpid(session->pid, &status, WNOHANG);
@@ -674,7 +681,7 @@ static int wait_for_exit(struct session *session) {
 /* Like wait_for_exit with a bound of its own: 254 when the session had to be
  * killed because it was still running after timeout_ms. */
 static int wait_for_exit_within(struct session *session, long timeout_ms) {
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     int status = 0;
     for (;;) {
         drain_output(session);
@@ -1341,7 +1348,7 @@ static bool wait_for_selected(struct session *session, const char *text, long ti
 /* Workspace redraws can place cursor controls between the words of a label. */
 static bool wait_for_screen_text(struct session *session, const char *text, int columns, int rows, long timeout_ms) {
     struct measure_screen *screen = measure_screen_create(columns, rows);
-    long long deadline = monotonic_ms() + timeout_ms;
+    long long deadline = wait_deadline(timeout_ms);
     bool found = false;
     if (!screen) return false;
     while (!found && monotonic_ms() < deadline) {

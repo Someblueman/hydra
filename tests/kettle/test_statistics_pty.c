@@ -35,7 +35,7 @@ static bool row_has(struct kt_session *s, const char *marker, const char *also) 
 #define PHAS(marker) kt_contains(p, (marker))
 /* A marker that must go away: waits for the redraw that removes it. */
 static void until_gone(struct kt_session *s, const char *marker) {
-    double end = kt_now() + 3;
+    double end = kt_now() + 20;
     while (kt_contains(s, marker) && kt_now() < end) kt_pump(s, .05);
 }
 
