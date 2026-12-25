@@ -7,11 +7,6 @@
 
 set -eu
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Get the absolute path to hydra binary and lib
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$SCRIPT_DIR/bin/hydra"
@@ -21,23 +16,6 @@ HYDRA_BIN="$SCRIPT_DIR/bin/hydra"
 
 # Test helper functions
 
-
-assert_contains() {
-    text="$1"
-    pattern="$2"
-    message="$3"
-
-    test_count=$((test_count + 1))
-    if echo "$text" | grep -q "$pattern"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Text does not contain: '$pattern'"
-        echo "  Actual text: '$text'"
-    fi
-}
 
 assert_envelope() {
     output="$1"
@@ -147,15 +125,8 @@ test_list_json_with_sessions() {
     output="$("$HYDRA_BIN" list --json 2>&1)" || true
 
     # Verify output is valid JSON structure
-    if validate_json "$output"; then
-        echo "[PASS] list --json produces balanced JSON"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] list --json should produce valid JSON"
-        echo "  Output: $output"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    code=0; validate_json "$output" || code=$?
+    assert_success "$code" "list --json produces balanced JSON"
 
     # Verify it contains expected fields
     assert_contains "$output" "branch" "JSON contains 'branch' field"
@@ -174,24 +145,9 @@ test_status_json_with_dead_head() {
 
     output="$(env HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" status --json 2>&1)" || true
 
-    if echo "$output" | grep -q "Illegal number"; then
-        echo "[FAIL] status must not print Illegal number"
-        fail_count=$((fail_count + 1))
-    else
-        echo "[PASS] status must not print Illegal number"
-        pass_count=$((pass_count + 1))
-    fi
-    test_count=$((test_count + 1))
-
-    if validate_json "$output"; then
-        echo "[PASS] status --json with a dead head is valid JSON"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] status --json with a dead head is valid JSON"
-        echo "  Output: $output"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    assert_not_contains "$output" "Illegal number" "status must not print Illegal number"
+    code=0; validate_json "$output" || code=$?
+    assert_success "$code" "status --json with a dead head is valid JSON"
 
     assert_contains "$output" "duration_seconds" "JSON contains duration_seconds"
 
@@ -215,53 +171,53 @@ test_versioned_command_envelopes() {
 
     output="$("$HYDRA_BIN" list --bad --json 2>/dev/null)" || list_code=$?
     list_code="${list_code:-0}"
-    if [ "$list_code" -ne 0 ]; then assert_success 0 "JSON error exits nonzero"; else assert_success 1 "JSON error exits nonzero"; fi
+    assert_failure "$list_code" "JSON error exits nonzero"
     assert_envelope "$output" list false "list validation failure uses JSON v1"
 
     output="$(TMUX='' "$HYDRA_BIN" recv --json 2>/dev/null)" || recv_code=$?
     recv_code="${recv_code:-0}"
-    if [ "$recv_code" -ne 0 ]; then assert_success 0 "recv JSON error exits nonzero"; else assert_success 1 "recv JSON error exits nonzero"; fi
+    assert_failure "$recv_code" "recv JSON error exits nonzero"
     assert_envelope "$output" recv false "recv failure uses JSON v1"
 
     output="$("$HYDRA_BIN" lifecycle absent --json 2>/dev/null)" || lifecycle_code=$?
     lifecycle_code="${lifecycle_code:-0}"
-    if [ "$lifecycle_code" -ne 0 ]; then assert_success 0 "lifecycle JSON error exits nonzero"; else assert_success 1 "lifecycle JSON error exits nonzero"; fi
+    assert_failure "$lifecycle_code" "lifecycle JSON error exits nonzero"
     assert_envelope "$output" lifecycle false "lifecycle failure uses JSON v1"
 
     output="$("$HYDRA_BIN" wait absent --json 2>/dev/null)" || wait_code=$?
     wait_code="${wait_code:-0}"
-    if [ "$wait_code" -ne 0 ]; then assert_success 0 "wait JSON error exits nonzero"; else assert_success 1 "wait JSON error exits nonzero"; fi
+    assert_failure "$wait_code" "wait JSON error exits nonzero"
     assert_envelope "$output" wait false "wait failure uses JSON v1"
 
     output="$("$HYDRA_BIN" workflow status run_aaaaaaaaaaaaaaaa --json 2>/dev/null)" || workflow_code=$?
     workflow_code="${workflow_code:-0}"
-    if [ "$workflow_code" -ne 0 ]; then assert_success 0 "workflow JSON error exits nonzero"; else assert_success 1 "workflow JSON error exits nonzero"; fi
+    assert_failure "$workflow_code" "workflow JSON error exits nonzero"
     assert_envelope "$output" "workflow status" false "workflow failure uses JSON v1"
 
     output="$("$HYDRA_BIN" collision absent-left absent-right --json 2>/dev/null)" || collision_code=$?
     collision_code="${collision_code:-0}"
-    if [ "$collision_code" -ne 0 ]; then assert_success 0 "collision JSON error exits nonzero"; else assert_success 1 "collision JSON error exits nonzero"; fi
+    assert_failure "$collision_code" "collision JSON error exits nonzero"
     assert_envelope "$output" collision false "collision missing-head failure uses JSON v1"
 
     output="$("$HYDRA_BIN" resource status absent --json 2>/dev/null)" || resource_code=$?
     resource_code="${resource_code:-0}"
-    if [ "$resource_code" -ne 0 ]; then assert_success 0 "resource JSON error exits nonzero"; else assert_success 1 "resource JSON error exits nonzero"; fi
+    assert_failure "$resource_code" "resource JSON error exits nonzero"
     assert_envelope "$output" "resource status" false "resource missing-head failure uses JSON v1"
 
     output="$("$HYDRA_BIN" gate status absent --json 2>/dev/null)" || gate_code=$?
     gate_code="${gate_code:-0}"
-    if [ "$gate_code" -ne 0 ]; then assert_success 0 "gate JSON error exits nonzero"; else assert_success 1 "gate JSON error exits nonzero"; fi
+    assert_failure "$gate_code" "gate JSON error exits nonzero"
     assert_envelope "$output" "gate status" false "gate missing-head failure uses JSON v1"
 
     output="$("$HYDRA_BIN" exec --json --jobs invalid -- true 2>/dev/null)" || exec_code=$?
     exec_code="${exec_code:-0}"
-    if [ "$exec_code" -ne 0 ]; then assert_success 0 "exec JSON error exits nonzero"; else assert_success 1 "exec JSON error exits nonzero"; fi
+    assert_failure "$exec_code" "exec JSON error exits nonzero"
     assert_envelope "$output" exec false "exec validation failure uses JSON v1"
 
     mkdir -p "$_TEST_DIR/not-a-repo"
     output="$(cd "$_TEST_DIR/not-a-repo" && "$HYDRA_BIN" init --json 2>/dev/null)" || init_code=$?
     init_code="${init_code:-0}"
-    if [ "$init_code" -ne 0 ]; then assert_success 0 "init JSON error exits nonzero"; else assert_success 1 "init JSON error exits nonzero"; fi
+    assert_failure "$init_code" "init JSON error exits nonzero"
     assert_envelope "$output" init false "init failure uses JSON v1"
 
     cleanup_test_env
@@ -297,21 +253,10 @@ main() {
     echo "Integration tests"
     echo "=========================================="
     test_list_json_with_sessions
-test_status_json_with_dead_head
+    test_status_json_with_dead_head
     test_versioned_command_envelopes
 
-    # Report results
-    echo ""
-    echo "=========================================="
-    echo "Test Results: $pass_count/$test_count passed"
-    echo "=========================================="
-
-    if [ "$fail_count" -gt 0 ]; then
-        echo "$fail_count test(s) failed"
-        return 1
-    fi
-
-    return 0
+    test_summary
 }
 
 main "$@"

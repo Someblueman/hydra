@@ -16,7 +16,6 @@ export HYDRA_HOME="$root/home"
 . "$REPO/lib/workflow_runtime.sh"
 # shellcheck source=/dev/null
 . "$REPO/lib/workflow_plan.sh"
-test_count=0 pass_count=0 fail_count=0
 trap 'rm -rf "$root"' EXIT
 
 echo "Testing what Hydra leaves out of an agent step's commit"
@@ -74,5 +73,4 @@ assert_equal "$before" "$(git -C "$tree" rev-parse HEAD)" "nothing is committed 
 if grep -qx 'id_ed25519' "$attempt2/withheld"; then status=0; else status=1; fi
 assert_success "$status" "the secret is listed as withheld"
 
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

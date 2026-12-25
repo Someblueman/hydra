@@ -7,9 +7,6 @@
 # interval.
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1 HYDRA_SKIP_AI=1
@@ -64,10 +61,6 @@ coverage_closed() {
     printf 'HYDRA_ACTIVITY_COVERAGE\t1\t0\n%s\t%s\n' $(($1 - 600)) $(($1 - 300)) > "$project_dir/activity/coverage"
 }
 feed_row() { "$hydra" workflow statistics-data 2>/dev/null | awk -F '\t' -v id="$1" '$1 == "H" && $3 == id'; }
-assert_contains() {
-    case "$1" in *"$2"*) assert_success 0 "$3" ;; *) assert_success 1 "$3" ;; esac
-}
-
 echo "Running session summary tests..."
 echo "======================================"
 
@@ -196,9 +189,4 @@ printf '%s\n' $((stamp - 1)) > "$project_dir/activity/maintained"
 "$hydra" adapter watch >/dev/null 2>&1
 assert_equal $((stamp - 1)) "$(sed -n '1p' "$project_dir/activity/maintained")" "and not again within the interval"
 
-echo "======================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

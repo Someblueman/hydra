@@ -1,9 +1,6 @@
 #!/bin/sh
 # Local workflow -> gates -> verified integration -> explicit promotion acceptance.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -186,9 +183,4 @@ else
 fi
 assert_success "$report_status" "final manifest, recovered gate, and promotion evidence are inspectable"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

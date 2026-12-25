@@ -7,9 +7,6 @@ HYDRA_BIN="$ROOT_DIR/bin/hydra"
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/helpers.sh"
 
-test_count=0
-pass_count=0
-fail_count=0
 TEST_ROOT="$(test_mktemp_dir)"
 trap 'rm -rf "$TEST_ROOT"' EXIT INT TERM HUP
 export HYDRA_HOME="$TEST_ROOT/home"
@@ -182,5 +179,4 @@ before="$(find "$HYDRA_HOME" -type f -print | LC_ALL=C sort | xargs cksum 2>/dev
 after="$(find "$HYDRA_HOME" -type f -print | LC_ALL=C sort | xargs cksum 2>/dev/null || true)"
 assert_equal "$before" "$after" "dry-run does not mutate initialized Hydra state"
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

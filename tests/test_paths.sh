@@ -2,11 +2,6 @@
 # Unit tests for lib/paths.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source the library under test
 # shellcheck source=../lib/paths.sh
 # shellcheck disable=SC1091
@@ -25,14 +20,8 @@ test_get_repo_root() {
     result="$(get_repo_root)"
     assert_success $? "get_repo_root should succeed in git repo"
 
-    if [ -d "$result/.git" ] || [ -f "$result/.git" ]; then
-        echo "[PASS] get_repo_root should return valid git root"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] get_repo_root should return valid git root"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ -d "$result/.git" ] || [ -f "$result/.git" ]
+    assert_success $? "get_repo_root should return valid git root"
 }
 
 # Test normalize_path function
@@ -47,15 +36,8 @@ test_normalize_path() {
     result="$(normalize_path "/tmp")"
     assert_success $? "normalize_path should succeed with existing path"
 
-    if [ "$result" = "/tmp" ] || [ "$result" = "/private/tmp" ]; then
-        echo "[PASS] normalize_path should normalize existing path"
-        pass_count=$((pass_count + 1))
-    else
-        echo "[FAIL] normalize_path should normalize existing path"
-        echo "  Got: $result"
-        fail_count=$((fail_count + 1))
-    fi
-    test_count=$((test_count + 1))
+    [ "$result" = "/tmp" ] || [ "$result" = "/private/tmp" ]
+    assert_success $? "normalize_path should normalize existing path"
 
     # Test with non-existent path
     result="$(normalize_path "/non/existent/path")"
@@ -70,16 +52,4 @@ echo "================================"
 test_get_repo_root
 test_normalize_path
 
-echo "================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

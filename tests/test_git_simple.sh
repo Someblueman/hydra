@@ -2,13 +2,7 @@
 # Simple unit tests for lib/git.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Original working directory
-original_dir="$(pwd)"
 
 # Source the library under test
 # shellcheck source=../lib/git.sh
@@ -107,19 +101,4 @@ test_delete_worktree_validation
 test_git_functions_integration
 test_advanced_refs_mode
 
-echo "================================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-# Restore original directory
-cd "$original_dir" || exit 1
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

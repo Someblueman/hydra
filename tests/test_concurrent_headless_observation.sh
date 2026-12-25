@@ -7,11 +7,9 @@
 # HYDRA_TEST_OBSERVATION_HEADS (default 10) and HYDRA_TEST_OBSERVATION_LINES
 # (status lines per run after the shared start, default 40) scale the case.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
+fail_count=0
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
 
@@ -205,10 +203,4 @@ holder=""
 rm -f "$lock/pid" "$lock/host"
 rmdir "$lock"
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

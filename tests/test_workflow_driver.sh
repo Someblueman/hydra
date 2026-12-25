@@ -6,9 +6,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO/bin/hydra"
 export HYDRA_TEST_ROOT="$REPO"
@@ -479,9 +476,4 @@ assert_equal 'shell native ' "$(run_drivers "$shell_run_dir")" "the recovery rec
 "$HYDRA_BIN" workflow cancel "$shell_run_id" > /dev/null 2>&1
 assert_success $? "the recovered run can be cancelled"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

@@ -4,11 +4,6 @@
 # Integration tests for main hydra commands
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Get the absolute path to hydra binary
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 
@@ -41,23 +36,6 @@ cleanup_ci_environment() {
 # Test helper functions
 
 
-
-assert_contains() {
-    text="$1"
-    pattern="$2"
-    message="$3"
-    
-    test_count=$((test_count + 1))
-    if echo "$text" | grep -q "$pattern"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Text does not contain: '$pattern'"
-        echo "  Actual text: '$text'"
-    fi
-}
 
 # Setup test environment
 TEST_DIR=""
@@ -132,17 +110,10 @@ test_help_command() {
     assert_contains "$output" "Usage:" "No arguments should show help"
     assert_contains "$output" "Run 'hydra' inside a repository to start" "bare hydra explains the control centre entry"
     assert_contains "$output" "hydra help" "bare hydra points at the full command list"
-    if echo "$output" | grep -q "Environment:"; then
-        assert_failure 0 "bare hydra prints the short usage, not the full reference"
-    else
-        assert_success 0 "bare hydra prints the short usage, not the full reference"
-    fi
+    assert_not_contains "$output" "Environment:" "bare hydra prints the short usage, not the full reference"
     short_lines="$(printf '%s\n' "$output" | wc -l | tr -d ' ')"
-    if [ "$short_lines" -le 25 ]; then
-        assert_success 0 "short usage fits one screen ($short_lines lines)"
-    else
-        assert_failure 0 "short usage fits one screen ($short_lines lines)"
-    fi
+    [ "$short_lines" -le 25 ]
+    assert_success $? "short usage fits one screen ($short_lines lines)"
     assert_contains "$("$HYDRA_BIN" help 2>&1)" "Environment:" "hydra help still prints the full reference"
 
     command_help_status=0
@@ -161,11 +132,7 @@ test_help_command() {
         command_help="$("$HYDRA_BIN" "$command" -h 2>&1)"
         command_help_code=$?
         assert_success "$command_help_code" "hydra $command -h exits 0"
-        if echo "$command_help" | grep -q "Unknown option"; then
-            assert_failure 0 "hydra $command -h is not treated as an unknown option"
-        else
-            assert_success 0 "hydra $command -h is not treated as an unknown option"
-        fi
+        assert_not_contains "$command_help" "Unknown option" "hydra $command -h is not treated as an unknown option"
     done
     assert_contains "$("$HYDRA_BIN" list --help 2>&1)" "verbose" "list help documents --verbose"
 }
@@ -349,16 +316,4 @@ test_pr_command_optional_branch
 test_hydra_home_init
 test_issue_branch_cleanup
 
-echo "=================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

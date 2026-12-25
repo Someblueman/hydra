@@ -5,9 +5,6 @@
 # tasks execute through the public exec and workflow commands.
 
 set -u
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -236,10 +233,4 @@ assert_equal cancelled "$(sed -n '1p' "$slow_run_dir/state")" "cancellation reac
 assert_success $? "state verifies after pool execution"
 "$HYDRA_BIN" kill rec-head --force >/dev/null 2>&1 || true
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

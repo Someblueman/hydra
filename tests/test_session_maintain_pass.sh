@@ -8,9 +8,6 @@
 # than the horizon when the first pass runs.
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1 HYDRA_SKIP_AI=1
@@ -187,9 +184,4 @@ if [ "$checkpoint_sum" != "$(sum_of "$aging_dir/instances/$aging_i/session-check
 assert_success "$status" "the next pass decides it"
 assert_equal 0 "$(events_in "$aging_log")" "and removes the activity the checkpoint now covers"
 
-echo "======================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

@@ -5,15 +5,7 @@
 
 set -eu
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-NC='\033[0m'
+. "$(dirname "$0")/helpers.sh"
 
 # Setup test environment
 setup_test_env() {
@@ -45,63 +37,6 @@ setup_test_env() {
 
 cleanup_test_env() {
     rm -rf "$TEST_HOME" 2>/dev/null || true
-}
-
-assert_equal() {
-    expected="$1"
-    actual="$2"
-    msg="$3"
-    test_count=$((test_count + 1))
-    if [ "$expected" = "$actual" ]; then
-        printf "${GREEN}[PASS]${NC} %s\n" "$msg"
-        pass_count=$((pass_count + 1))
-    else
-        printf "${RED}[FAIL]${NC} %s (expected '%s', got '%s')\n" "$msg" "$expected" "$actual"
-        fail_count=$((fail_count + 1))
-    fi
-}
-
-assert_success() {
-    result="$1"
-    msg="$2"
-    test_count=$((test_count + 1))
-    if [ "$result" -eq 0 ]; then
-        printf "${GREEN}[PASS]${NC} %s\n" "$msg"
-        pass_count=$((pass_count + 1))
-    else
-        printf "${RED}[FAIL]${NC} %s (expected success, got %s)\n" "$msg" "$result"
-        fail_count=$((fail_count + 1))
-    fi
-}
-
-assert_failure() {
-    result="$1"
-    msg="$2"
-    test_count=$((test_count + 1))
-    if [ "$result" -ne 0 ]; then
-        printf "${GREEN}[PASS]${NC} %s\n" "$msg"
-        pass_count=$((pass_count + 1))
-    else
-        printf "${RED}[FAIL]${NC} %s (expected failure, got success)\n" "$msg"
-        fail_count=$((fail_count + 1))
-    fi
-}
-
-assert_contains() {
-    haystack="$1"
-    needle="$2"
-    msg="$3"
-    test_count=$((test_count + 1))
-    case "$haystack" in
-        *"$needle"*)
-            printf "${GREEN}[PASS]${NC} %s\n" "$msg"
-            pass_count=$((pass_count + 1))
-            ;;
-        *)
-            printf "${RED}[FAIL]${NC} %s (output does not contain '%s')\n" "$msg" "$needle"
-            fail_count=$((fail_count + 1))
-            ;;
-    esac
 }
 
 # =============================================================================
@@ -414,18 +349,4 @@ echo ""
 echo "--- Send/Recv Validation Tests ---"
 test_send_recv_validation
 
-echo ""
-echo "========================================================"
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-echo ""
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

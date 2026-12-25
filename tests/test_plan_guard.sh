@@ -10,7 +10,6 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     for case_name in untracked compiled input; do
         (cd "$root/$case_name" 2>/dev/null && "$HYDRA_BIN" kill "guard-$case_name" --force) >/dev/null 2>&1
@@ -88,5 +87,4 @@ grep -q '"step_id":"verify","type":"step.recovery_required","detail":"stale_plan
 assert_success $? 'the step after the change is refused'
 
 cd "$root" || exit 1
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

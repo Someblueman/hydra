@@ -1,9 +1,6 @@
 #!/bin/sh
 # Typed context packs and recoverable sync/land integration tests.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -84,11 +81,8 @@ assert_success $? "sync dry-run simulates without mutation"
 "$HYDRA_BIN" sync integration-head --from main --gate ready >/dev/null
 assert_success $? "approved clean head syncs"
 assert_equal "$upstream_commit" "$(sed -n '1p' "$(dirname "$(find "$HYDRA_HOME" -type f -path '*/heads/*/branch' -exec grep -l '^integration-head$' {} \;)")/base-ref")" "sync advances the recorded base"
-if [ -f "$worktree/upstream.txt" ] && find "$HYDRA_HOME" -path '*/archives/sync/*/result' -exec grep -q '^success$' {} \; -print | grep -q .; then
-    assert_success 0 "sync preserves an archive and records success"
-else
-    assert_success 1 "sync preserves an archive and records success"
-fi
+[ -f "$worktree/upstream.txt" ] && find "$HYDRA_HOME" -path '*/archives/sync/*/result' -exec grep -q '^success$' {} \; -print | grep -q .
+assert_success $? "sync preserves an archive and records success"
 
 "$HYDRA_BIN" land integration-head --into main --gate ready --dry-run >/dev/null 2>&1
 assert_failure $? "gate approval becomes stale when the head commit changes"
@@ -119,11 +113,8 @@ if [ "$(sed -n '1p' "$land_archive/pre-head")" = "$target_pre" ] && \
 else
     assert_success 1 "land archives the target commit before merging"
 fi
-if [ -f landed.txt ] && ! tmux has-session -t integration-head 2>/dev/null && [ ! -d "$worktree" ]; then
-    assert_success 0 "successful land merges and tears down the head"
-else
-    assert_success 1 "successful land merges and tears down the head"
-fi
+[ -f landed.txt ] && ! tmux has-session -t integration-head 2>/dev/null && [ ! -d "$worktree" ]
+assert_success $? "successful land merges and tears down the head"
 
 "$HYDRA_BIN" spawn conflict-head --no-agent >/dev/null
 assert_success $? "conflict recovery head spawns"
@@ -152,10 +143,4 @@ fi
 "$HYDRA_BIN" kill conflict-head >/dev/null
 assert_success $? "recovered conflict head tears down"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-[ "$fail_count" -eq 0 ]
+test_summary

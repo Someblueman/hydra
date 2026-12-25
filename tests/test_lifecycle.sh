@@ -1,9 +1,6 @@
 #!/bin/sh
 # Durable lifecycle, adapter correlation, wait, and resume integration.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -85,14 +82,14 @@ case "$receipts_json" in *'"command":"receipts"'*'"status":"queued"'*) assert_su
 assert_success $? "local lifecycle notification is configured"
 notify_output="$("$HYDRA_BIN" outcome lifecycle-test "done" --actor agent --summary "tests passed" 2>&1)"
 assert_success $? "current instance declares an outcome"
-case "$notify_output" in *'[notify]'*) assert_success 0 "named lifecycle event reaches the local sink" ;; *) assert_success 1 "named lifecycle event reaches the local sink" ;; esac
+assert_contains "$notify_output" '[notify]' "named lifecycle event reaches the local sink"
 try_lock "state_${project_id}" "test outcome contention"
 HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" outcome lifecycle-test failed --actor agent >/dev/null 2>&1
 assert_failure $? "explicit short outcome contention policy remains fail closed"
 release_lock "state_${project_id}"
 assert_equal "done" "$(sed -n '1p' "$head_dir/instances/$old_instance/declared-outcome")" "refused outcome preserves the recorded declaration"
 notify_repeat="$("$HYDRA_BIN" outcome lifecycle-test "done" --actor agent 2>&1)"
-case "$notify_repeat" in *'[notify]'*) assert_success 1 "notification sink is rate limited" ;; *) assert_success 0 "notification sink is rate limited" ;; esac
+assert_not_contains "$notify_repeat" '[notify]' "notification sink is rate limited"
 "$HYDRA_BIN" wait lifecycle-test --for outcome=done --timeout 1 >/dev/null
 assert_success $? "durable wait observes declared outcome"
 
@@ -144,11 +141,8 @@ case "$(sed -n '1p' "$wait_json_file")" in
     *) assert_success 1 "instance-change wait failure uses JSON v1" ;;
 esac
 new_instance="$(sed -n '1p' "$head_dir/current-instance")"
-if [ "$new_instance" != "$old_instance" ]; then
-    assert_success 0 "resume creates a new instance"
-else
-    assert_success 1 "resume creates a new instance"
-fi
+[ "$new_instance" != "$old_instance" ]
+assert_success $? "resume creates a new instance"
 assert_equal "$new_instance" "$(sed -n '1p' "$head_dir/instances/$old_instance/superseded-by")" "old instance retains successor history"
 
 printf '{"schema_version":1,"instance_id":"%s","kind":"outcome","status":"done"}\n' "$old_instance" | \
@@ -167,13 +161,10 @@ hook_lines_before="$(wc -l < "$HOOK_LOG" | tr -d ' ')"
 printf '%s\n' '# changed after trust' >> .hydra/hooks/pre-teardown
 teardown_output="$("$HYDRA_BIN" kill lifecycle-test 2>&1)"
 assert_success $? "resumed head tears down"
-case "$teardown_output" in *"skipped untrusted repository hook"*) assert_success 0 "changed hook content invalidates trust" ;; *) assert_success 1 "changed hook content invalidates trust" ;; esac
+assert_contains "$teardown_output" "skipped untrusted repository hook" "changed hook content invalidates trust"
 assert_equal "$hook_lines_before" "$(wc -l < "$HOOK_LOG" | tr -d ' ')" "untrusted teardown hooks do not execute"
-if [ ! -f "$head_dir/transcripts/$new_instance.txt" ]; then
-    assert_success 0 "default teardown persists no transcript"
-else
-    assert_success 1 "default teardown persists no transcript"
-fi
+[ ! -f "$head_dir/transcripts/$new_instance.txt" ]
+assert_success $? "default teardown persists no transcript"
 
 stable_instance="$(sed -n '1p' "$head_dir/current-instance")"
 stable_ended="$(sed -n '1p' "$head_dir/instances/$stable_instance/ended-at" 2>/dev/null || true)"
@@ -183,11 +174,8 @@ assert_failure $? "resume fails when durable state cannot commit"
 release_lock "state_${project_id}"
 assert_equal "$stable_instance" "$(sed -n '1p' "$head_dir/current-instance")" "failed resume restores the prior current instance"
 assert_equal "$stable_ended" "$(sed -n '1p' "$head_dir/instances/$stable_instance/ended-at" 2>/dev/null || true)" "failed resume restores prior lifecycle metadata"
-if [ ! -f "$head_dir/instances/$stable_instance/superseded-by" ] && ! tmux has-session -t lifecycle-test 2>/dev/null; then
-    assert_success 0 "failed resume leaves no ghost successor or session"
-else
-    assert_success 1 "failed resume leaves no ghost successor or session"
-fi
+[ ! -f "$head_dir/instances/$stable_instance/superseded-by" ] && ! tmux has-session -t lifecycle-test 2>/dev/null
+assert_success $? "failed resume leaves no ghost successor or session"
 
 replacement_instance=instance_aaaaaaaaaaaaaaaa
 race_observed="$(
@@ -283,9 +271,4 @@ tmux has-session -t '=regenerate-test' 2>/dev/null
 assert_success $? "the regenerated head has a session again"
 "$HYDRA_BIN" kill regenerate-test --force >/dev/null 2>&1
 
-echo "======================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

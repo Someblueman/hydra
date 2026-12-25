@@ -1,9 +1,6 @@
 #!/bin/sh
 # Hydra 1.7 disk usage, GC policy, and worktree doctor tests.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -52,7 +49,7 @@ case "$du_json" in *'"command":"du"'*'"branch":"storage-head"'*'"worktree_kib":'
 "$HYDRA_BIN" worktree doctor lock storage-head --reason maintenance >/dev/null
 assert_success $? "doctor locks a linked worktree"
 doctor_status="$("$HYDRA_BIN" worktree doctor status)"
-case "$doctor_status" in *'locked maintenance'*) assert_success 0 "doctor status exposes the lock reason" ;; *) assert_success 1 "doctor status exposes the lock reason" ;; esac
+assert_contains "$doctor_status" 'locked maintenance' "doctor status exposes the lock reason"
 "$HYDRA_BIN" worktree doctor unlock storage-head >/dev/null
 assert_success $? "doctor unlocks a linked worktree"
 
@@ -60,7 +57,7 @@ pack_output="$("$HYDRA_BIN" context create storage-head --note 'temporary archiv
 pack_path="$(printf '%s\n' "$pack_output" | sed -n 's/^  path: //p')"
 printf '1\n' > "$pack_path/created-at"
 archive_dry="$("$HYDRA_BIN" gc --policy archives --older-than 1)"
-case "$archive_dry" in *'would-remove-archive'*) assert_success 0 "archive GC is dry-run by default" ;; *) assert_success 1 "archive GC is dry-run by default" ;; esac
+assert_contains "$archive_dry" 'would-remove-archive' "archive GC is dry-run by default"
 if [ -d "$pack_path" ]; then assert_success 0 "archive dry-run preserves data"; else assert_success 1 "archive dry-run preserves data"; fi
 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null
 assert_success $? "archive GC applies only with explicit policy"
@@ -131,10 +128,4 @@ assert_success $? "moved stopped head tears down through its stored path"
 [ ! -d "$move_target" ]
 assert_success $? "teardown removes the moved worktree"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-[ "$fail_count" -eq 0 ]
+test_summary

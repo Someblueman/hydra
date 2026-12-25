@@ -7,7 +7,6 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 e2e="$root/e2e"
 cleanup() {
     if [ -x "$e2e/bin/tmux" ]; then
@@ -262,5 +261,4 @@ if [ ! -e "$runs/$moved_run/steps/check/attempt-1/outputs/report.json" ]; then c
 assert_success "$check" 'no report stands for the unbound check'
 for e2e_head in greet-work moved-work; do PATH="$e2e/bin:$PATH" "$HYDRA_BIN" kill "$e2e_head" --force >/dev/null 2>&1; done
 cd "$root" || exit 1
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

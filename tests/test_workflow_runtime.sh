@@ -3,9 +3,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 # The cancellation hook compares paths with the CLI's canonical home.
@@ -475,9 +472,4 @@ assert_equal 2 "$(sed -n '1p' "$test_root/resume-count")" "interrupted idempoten
 statistics_evidence "$HYDRA_BIN" "$resume_dir" 1 unverified
 assert_success $? "owner recovery counted once with whole-run duration and first queue delay"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

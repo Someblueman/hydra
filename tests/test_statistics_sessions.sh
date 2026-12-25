@@ -4,9 +4,6 @@
 # that override inferred activity, limits, malformed input and checkpoints.
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
@@ -75,10 +72,6 @@ row_for() { printf '%s\n' "$2" | awk -F '\t' -v branch="$1" '$1 == "H" && $4 == 
 assert_row() {
     assert_equal "$2" "$(row_for "$1" "$feed" | cut -f 5-)" "$3"
 }
-assert_contains() {
-    case "$1" in *"$2"*) assert_success 0 "$3" ;; *) assert_success 1 "$3" ;; esac
-}
-
 echo "Running statistics session tests..."
 echo "======================================"
 
@@ -459,9 +452,4 @@ if [ -f "$project_dir/sessions/$twin_i" ] && [ ! -e "$(event_activity_file "$pro
 assert_success "$status" "between them both heads are maintained"
 assert_equal "$twin_row" "$(row_for twin "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 60)))")" "and the summarised twin keeps its row"
 
-echo "======================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

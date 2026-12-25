@@ -1,8 +1,9 @@
 #!/bin/sh
 # Common test helper functions for Hydra tests (POSIX)
 
-# Functions rely on global counters:
-# - test_count, pass_count, fail_count
+test_count=0
+pass_count=0
+fail_count=0
 
 assert_equal() {
     expected="$1"
@@ -51,6 +52,27 @@ assert_failure() {
         echo "  Expected: failure (non-zero exit code)"
         echo "  Actual:   success (exit code 0)"
     fi
+}
+
+# assert_contains TEXT NEEDLE MESSAGE; the needle is a fixed string.
+assert_contains() {
+    case "$1" in
+        *"$2"*) assert_success 0 "$3" ;;
+        *) assert_success 1 "$3"; printf "  Expected to contain: '%s'\n  Actual: '%s'\n" "$2" "$1" ;;
+    esac
+}
+
+assert_not_contains() {
+    case "$1" in
+        *"$2"*) assert_success 1 "$3"; printf "  Expected not to contain: '%s'\n  Actual: '%s'\n" "$2" "$1" ;;
+        *) assert_success 0 "$3" ;;
+    esac
+}
+
+# The last command of a test: prints the totals and fails when a check failed.
+test_summary() {
+    printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
+    [ "$fail_count" -eq 0 ]
 }
 
 # Private temporary paths. A bare `mktemp -d` ignores TMPDIR on macOS; the test

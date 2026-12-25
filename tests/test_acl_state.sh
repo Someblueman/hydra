@@ -7,9 +7,6 @@
 # shared home it did not create is still refused. Linux only: SKIP where
 # default ACLs cannot be set.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -114,10 +111,4 @@ grep -q 'HYDRA_HOME must be owned by you and not group- or world-writable' "$bas
 assert_success $? "the refusal names the failed precondition"
 assert_equal "" "$(find "$HYDRA_HOME" -prune ! -perm 775 -print)" "the existing home keeps its mode"
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

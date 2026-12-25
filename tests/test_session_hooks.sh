@@ -1,29 +1,13 @@
 #!/bin/sh
 # Tests for Hydra session hooks and startup commands
 
-test_count=0
-pass_count=0
-fail_count=0
+# shellcheck source=./helpers.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
 
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 export HYDRA_SKIP_AI=1
 export HYDRA_NONINTERACTIVE=1
-
-assert_contains() {
-    haystack="$1"
-    needle="$2"
-    message="$3"
-    test_count=$((test_count + 1))
-    if echo "$haystack" | grep -q "$needle"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Expected to contain: '$needle'"
-        echo "  Actual: $haystack"
-    fi
-}
 
 setup() {
     base_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" || exit 1
@@ -73,23 +57,9 @@ assert_contains "$out" "Creating worktree for branch 'hooks-test'" "spawn starte
 assert_contains "$out" "Session 'hooks-test' created successfully" "spawn completed"
 
 # Verify hooks side-effects
-if [ -f "$HYDRA_HOME/pre.txt" ]; then
-    pass_count=$((pass_count + 1)); echo "[PASS] pre-spawn hook executed"; else fail_count=$((fail_count + 1)); echo "[FAIL] pre-spawn hook not executed"; fi
-test_count=$((test_count + 1))
-if [ -f "$HYDRA_HOME/post.txt" ]; then
-    pass_count=$((pass_count + 1)); echo "[PASS] post-spawn hook executed"; else fail_count=$((fail_count + 1)); echo "[FAIL] post-spawn hook not executed"; fi
-test_count=$((test_count + 1))
+[ -f "$HYDRA_HOME/pre.txt" ]; assert_success $? "pre-spawn hook executed"
+[ -f "$HYDRA_HOME/post.txt" ]; assert_success $? "post-spawn hook executed"
 
 teardown
 
-echo ""
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -gt 0 ]; then
-    exit 1
-else
-    exit 0
-fi
+test_summary

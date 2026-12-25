@@ -8,11 +8,11 @@ export HYDRA_TEST_ROOT="$REPO"
 . "$REPO/tests/fixture-tools.sh"
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
+fail_count=0
 # shellcheck disable=SC1091
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
 . "$REPO/tests/tmux_fixture_cleanup.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     for head in plan-smoke plan-negative plan-obligation plan-guard-graph plan-guard-limits plan-timing-verified-at plan-timing-verification-plan-sha256; do
         (cd "$ROOT/repo" && "$HYDRA_BIN" kill "$head" --force >/dev/null 2>&1) || true
@@ -286,5 +286,4 @@ for guard in graph limits; do
     assert_failure $? "runtime refuses $guard projections changed after admission"
     assert_equal recovery-required "$(cat "$run_dir/steps/verify/state")" "changed $guard cannot dispatch verification"
 done
-printf '\nTests: %s; Passed: %s; Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

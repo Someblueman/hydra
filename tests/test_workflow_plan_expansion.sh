@@ -9,11 +9,11 @@ HYDRA_BIN="$REPO/bin/hydra"
 export HYDRA_TEST_ROOT="$REPO"
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
+fail_count=0
 # shellcheck disable=SC1091
 . "$REPO/tests/helpers.sh"
 # shellcheck source=/dev/null
 . "$REPO/tests/tmux_fixture_cleanup.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     for head in plan-smoke plan-expansion-1 plan-expansion-2 plan-expansion-3 plan-expansion-4; do
         (cd "$ROOT/repo" && "$HYDRA_BIN" kill "$head" --force >/dev/null 2>&1) || true
@@ -104,5 +104,4 @@ assert_failure $? 'a missing proposal file is refused'
 # shellcheck source=/dev/null
 . "$REPO/tests/workflow_plan_expansion_cases.sh"
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

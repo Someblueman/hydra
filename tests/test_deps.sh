@@ -2,11 +2,6 @@
 # Unit tests for lib/deps.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source dependencies
 # shellcheck source=../lib/locks.sh
 # shellcheck disable=SC1091
@@ -243,18 +238,4 @@ test_wait_for_deps_empty
 test_wait_for_deps_dash
 test_wait_for_deps_nonexistent
 
-echo ""
-echo "================================"
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-echo ""
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

@@ -6,9 +6,6 @@
 # step workers are. A stale lock is broken by one writer at a time, and a lock
 # whose writer died before it recorded itself is recovered too.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
@@ -269,5 +266,4 @@ assert_success $? "a stale lock that another process is breaking is left to it (
 assert_equal '1 after.event ' "$(types "$announced/run")" 'the event is recorded once'
 assert_equal ".events.lock.breaking.$breaker " "$(lock_entries "$announced")" "a dead breaker's announcement is left alone"
 
-printf 'Total: %s\nPassed: %s\nFailed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

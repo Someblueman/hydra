@@ -2,9 +2,6 @@
 # Restarting a stopped interactive terminal keeps the worktree exactly as it is
 # and refuses, without recreating anything, when the worktree itself is gone.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 if ! command -v tmux >/dev/null 2>&1; then
     printf 'SKIP terminal restore: tmux unavailable\n'
@@ -87,6 +84,4 @@ holds "the refused restore started no terminal" [ -z "$(live_sessions)" ]
 "$HYDRA_BIN" resume --terminal 2>/dev/null
 assert_failure $? "resume --terminal requires a branch"
 
-echo ""
-echo "Tests run: $test_count  Passed: $pass_count  Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

@@ -16,9 +16,6 @@
 
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 tui="${HYDRA_TUI_BIN:?HYDRA_TUI_BIN is required: run via make test-parity or make test-one T=tui_store_rows}"
 hydra="$repo_root/bin/hydra"
@@ -370,11 +367,8 @@ mkdir -p "$worktrees/head_00000000000000cc" "$worktrees/not-a-head"
 read_rows leftover-worktrees "leftover worktrees are reported" FAKE_TMUX_SESSIONS="$live"
 assert_equal "1" "$(rows_of orphan-worktree)" "a clean leftover worktree is reported"
 assert_equal "1" "$(rows_of orphan-worktree-dirty)" "a leftover worktree with uncommitted files is reported as dirty"
-if grep -q "leftover-clean ($worktrees/head_00000000000000aa), [0-9]" "$test_root/native.tsv"; then
-    assert_success 0 "a leftover row names its branch, path and measured size"
-else
-    assert_success 1 "a leftover row names its branch, path and measured size"
-fi
+grep -q "leftover-clean ($worktrees/head_00000000000000aa), [0-9]" "$test_root/native.tsv"
+assert_success $? "a leftover row names its branch, path and measured size"
 
 # A stored worktree root replaces the default one.
 mkdir -p "$test_root/rich/elsewhere"
@@ -396,11 +390,8 @@ read_rows invalid-name "a directory whose name is no identity" FAKE_TMUX_SESSION
 assert_equal "2 unavailable" "$(awk -F '\t' '$1 == "H" && $2 == "later" && $25 == "head_000 bad\\name" && $24 == "" { n++; desired = $23 }
     END { print n + 0, desired }' "$test_root/native.tsv")" \
     "a branch first recorded under an invalid name keeps that name and no location"
-if grep -q 'head_0000000000000011' "$test_root/native.tsv"; then
-    assert_success 1 "the invalid first match does not fall through to a later valid head"
-else
-    assert_success 0 "the invalid first match does not fall through to a later valid head"
-fi
+grep -q 'head_0000000000000011' "$test_root/native.tsv"
+assert_failure $? "the invalid first match does not fall through to a later valid head"
 
 # ---- a state root outside HYDRA_HOME -------------------------------------------
 
@@ -504,5 +495,4 @@ assert_equal "--hydra $hydra --view work" "$(tr '\n' ' ' < "$test_root/helper.ar
     "hydra tui starts the helper with no option that chooses a reader: there is one"
 (cd "$repo" && HYDRA_HOME="$home" "$hydra" tui --orphan-rows extra) > /dev/null 2>&1
 assert_equal "2" "$?" "the leftover-rows entry takes no arguments"
-printf '\nTests: %d, Passed: %d, Failed: %d\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

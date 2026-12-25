@@ -2,10 +2,6 @@
 # Head session bootstrap: the HYDRA_* environment and the agent launch reach a
 # real tmux session without being typed into the shell or its history.
 
-test_count=0
-pass_count=0
-fail_count=0
-
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO_ROOT/bin/hydra"
 
@@ -162,10 +158,7 @@ case "$screen" in
     *"Hydra head plain"*"no agent"*"repo repo"*) assert_success 0 "banner shows head, agent, and repository" ;;
     *) assert_success 1 "banner shows head, agent, and repository" ;;
 esac
-case "$screen" in
-    *"Details: hydra provenance plain"*) assert_success 0 "banner points at provenance for exact details" ;;
-    *) assert_success 1 "banner points at provenance for exact details" ;;
-esac
+assert_contains "$screen" "Details: hydra provenance plain" "banner points at provenance for exact details"
 # The user's own prompt may show the worktree path, whose default layout embeds
 # the head id; only typed bootstrap text and state paths count as leaks.
 case "$screen" in
@@ -176,11 +169,8 @@ grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
 assert_failure $? "no HYDRA_ export is typed with send-keys"
 grep -q '^new-session .* -e HYDRA_HEAD_ID=' "$BOOTSTRAP_LOG"
 assert_success $? "tmux 3.2+ receives the environment at new-session"
-if [ -x "$head_dir/instances/$instance_id/launcher" ]; then
-    assert_success 0 "instance records its launcher"
-else
-    assert_success 1 "instance records its launcher"
-fi
+[ -x "$head_dir/instances/$instance_id/launcher" ]
+assert_success $? "instance records its launcher"
 "$HYDRA_BIN" provenance plain | grep -q "^  launcher: $head_dir/instances/$instance_id/launcher\$"
 assert_success $? "provenance lists the launcher path"
 "$HYDRA_BIN" provenance plain | grep -q "^  worktree: $worktree\$"
@@ -206,11 +196,8 @@ assert_equal "cwd=$agent_worktree" "$(sed -n '7p' "$FAKE_AGENT_OUT")" "agent sta
 # The agent writes its record just before exec, so wait for the exec itself.
 wait_until 30 pane_runs agent:0.0 cat
 assert_equal cat "$(pane_command agent:0.0)" "the agent is the pane's foreground process"
-if [ -e "$agent_dir/instances/$agent_instance/agent-exit" ]; then
-    assert_success 1 "a running agent has no exit record"
-else
-    assert_success 0 "a running agent has no exit record"
-fi
+[ -e "$agent_dir/instances/$agent_instance/agent-exit" ]
+assert_failure $? "a running agent has no exit record"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q fakeagent
 assert_failure $? "the agent command is not typed with send-keys"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
@@ -229,10 +216,7 @@ assert_equal "$agent_head" "$(sed -n '1p' "$base/pane-value")" "panes created af
 wait_until 30 pane_shows agent:0.0 "exited with status"
 wait_until 30 pane_runs_shell agent:0.0
 assert_success $? "session:0.0 returns to a shell after the agent exits"
-case "$(tmux capture-pane -p -t agent:0.0)" in
-    *"agent fake exited with status 0"*) assert_success 0 "the pane reports the agent exit before the prompt" ;;
-    *) assert_success 1 "the pane reports the agent exit before the prompt" ;;
-esac
+assert_contains "$(tmux capture-pane -p -t agent:0.0)" "agent fake exited with status 0" "the pane reports the agent exit before the prompt"
 assert_equal "$agent_head" "$(pane_value agent HYDRA_HEAD_ID)" "the shell after the agent keeps the head environment"
 # The launcher records the exit beside the instance, so it outlives the line
 # on the screen: "<status> <epoch>".
@@ -264,20 +248,14 @@ assert_success $? "shell-only head tears down"
 "$HYDRA_BIN" resume plain >/dev/null 2>&1
 assert_success $? "shell-only head resumes"
 resumed_instance="$(sed -n '1p' "$head_dir/current-instance")"
-if [ "$resumed_instance" != "$instance_id" ]; then
-    assert_success 0 "resume creates a new instance"
-else
-    assert_success 1 "resume creates a new instance"
-fi
+[ "$resumed_instance" != "$instance_id" ]
+assert_success $? "resume creates a new instance"
 assert_equal "HYDRA_INSTANCE_ID=$resumed_instance" "$(tmux show-environment -t plain HYDRA_INSTANCE_ID 2>/dev/null)" "resumed session environment carries the new instance id"
 assert_equal "$resumed_instance" "$(pane_value plain HYDRA_INSTANCE_ID)" "resumed shell inherits the new instance id"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
 assert_failure $? "resume types no HYDRA_ export"
-if [ -x "$head_dir/instances/$resumed_instance/launcher" ]; then
-    assert_success 0 "resumed instance records its own launcher"
-else
-    assert_success 1 "resumed instance records its own launcher"
-fi
+[ -x "$head_dir/instances/$resumed_instance/launcher" ]
+assert_success $? "resumed instance records its own launcher"
 
 # --- typed YAML startup commands keep their order ----------------------------
 mkdir -p .hydra
@@ -292,10 +270,7 @@ grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'from-startup'
 assert_success $? "YAML startup commands are still typed into the main pane"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q fakeagent
 assert_success $? "an agent that must follow typed commands is typed after them"
-case "$(grep '^send-keys' "$BOOTSTRAP_LOG" | grep 'from-startup\|fakeagent' | sed -n '1p')" in
-    *from-startup*) assert_success 0 "startup commands precede the typed agent launch" ;;
-    *) assert_success 1 "startup commands precede the typed agent launch" ;;
-esac
+assert_contains "$(grep '^send-keys' "$BOOTSTRAP_LOG" | grep 'from-startup\|fakeagent' | sed -n '1p')" from-startup "startup commands precede the typed agent launch"
 grep '^send-keys' "$BOOTSTRAP_LOG" | grep -q 'export HYDRA_'
 assert_failure $? "startup mode still types no HYDRA_ export"
 wait_for_file "$FAKE_AGENT_OUT"
@@ -304,16 +279,4 @@ assert_equal "head=$(sed -n '1p' "$(head_dir_for typed)/head-id")" "$(sed -n '1p
 
 "$HYDRA_BIN" kill --all --force >/dev/null 2>&1
 
-echo "======================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

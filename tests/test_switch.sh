@@ -6,34 +6,12 @@
 
 set -eu
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Get the absolute path to hydra binary
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 
 # Test helper functions
 
 
-
-assert_contains() {
-    text="$1"
-    pattern="$2"
-    message="$3"
-
-    test_count=$((test_count + 1))
-    if echo "$text" | grep -q "$pattern"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Text does not contain: '$pattern'"
-        echo "  Actual text: '$text'"
-    fi
-}
 
 # Setup test environment
 TEST_DIR=""
@@ -177,18 +155,7 @@ main() {
         echo "[SKIP] tmux not available, skipping integration tests"
     fi
 
-    # Report results
-    echo ""
-    echo "=========================================="
-    echo "Test Results: $pass_count/$test_count passed"
-    echo "=========================================="
-
-    if [ "$fail_count" -gt 0 ]; then
-        echo "$fail_count test(s) failed"
-        return 1
-    fi
-
-    return 0
+    test_summary
 }
 
 main "$@"

@@ -8,7 +8,6 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 # Print the permission string of one entry; ls -ld is portable for one entry.
 mode_of() {
     # shellcheck disable=SC2012
@@ -132,10 +131,4 @@ assert_failure $? 'an unknown head is refused'
 "$HYDRA_BIN" workflow plan observed run_00000000000000000000 >/dev/null 2>&1
 assert_failure $? 'observed refuses an unknown run'
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

@@ -2,10 +2,9 @@
 # Tests for hydra kill --all functionality
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
+# shellcheck source=./helpers.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
 
 # Get the absolute path to hydra binary
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
@@ -24,40 +23,6 @@ test_base_dir=""
 suffix=""
 
 # Test helper functions
-assert_equal() {
-    expected="$1"
-    actual="$2"
-    message="$3"
-    
-    test_count=$((test_count + 1))
-    if [ "$expected" = "$actual" ]; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Expected: $expected"
-        echo "  Actual: $actual"
-    fi
-}
-
-assert_contains() {
-    haystack="$1"
-    needle="$2"
-    message="$3"
-    
-    test_count=$((test_count + 1))
-    if echo "$haystack" | grep -q "$needle"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Output: $haystack"
-        echo "  Expected to contain: $needle"
-    fi
-}
-
 # Setup test environment
 setup_test_env() {
     # Create a unique parent directory to avoid worktree collisions
@@ -173,12 +138,8 @@ test_kill_all_non_interactive_no_force() {
     assert_contains "$output" "Cannot kill all sessions in non-interactive mode without --force" "Should show error message"
     
     # Verify session still exists
-    if tmux has-session -t "$NOFORCE" 2>/dev/null; then
-        echo "[PASS] Session was not killed (as expected)"
-    else
-        echo "[FAIL] Session was killed (unexpected)"
-        fail_count=$((fail_count + 1))
-    fi
+    tmux has-session -t "$NOFORCE" 2>/dev/null
+    assert_success $? "Session was not killed"
     
     # Cleanup
     "$HYDRA_BIN" kill "$NOFORCE" --force >/dev/null 2>&1
@@ -252,23 +213,8 @@ main() {
     if [ -n "${test_dir:-}" ] && [ -d "${test_dir:-}" ]; then
         rm -rf "$test_dir"
     fi
-    
-    # Summary
-    echo ""
-    echo "Test Summary:"
-    echo "  Total: $test_count"
-    echo "  Passed: $pass_count"
-    echo "  Failed: $fail_count"
-    
-    if [ "$fail_count" -eq 0 ]; then
-        echo ""
-        echo "All tests passed!"
-        exit 0
-    else
-        echo ""
-        echo "Some tests failed!"
-        exit 1
-    fi
+
+    test_summary
 }
 
 # Run main

@@ -2,11 +2,6 @@
 # Unit tests for setup command functionality in lib/hooks.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source the library under test and its dependencies
 # shellcheck source=../lib/hooks.sh
 # shellcheck disable=SC1091
@@ -316,19 +311,4 @@ test_run_setup_commands_no_config
 test_run_setup_commands_repo_config
 test_run_setup_commands_worktree_precedence
 
-echo ""
-echo "====================================="
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo ""
-    echo "All tests passed!"
-    exit 0
-else
-    echo ""
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

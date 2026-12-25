@@ -6,7 +6,6 @@ ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$ROOT/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-test_count=0 pass_count=0 fail_count=0
 cleanup() {
     canonical_root="$(cd "$ROOT" && pwd -P)"
     tmux list-sessions -F '#{session_name}|#{session_path}' 2>/dev/null | while IFS='|' read -r test_session test_path; do
@@ -170,5 +169,4 @@ assert_equal 3 "$?" "queued prompt steering invalidates an existing approval"
 assert_equal stale "$(cat "$run_dir/approvals/$request/state")" "steering changes preserve the stale decision evidence"
 "$HYDRA_BIN" workflow cancel "$run" >/dev/null
 
-printf '\nTests: %s, Passed: %s, Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

@@ -5,9 +5,6 @@
 # regular files and directories without following links.
 
 umask 002
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -184,10 +181,4 @@ assert_success $? "statistics count the repaired run record"
 "$HYDRA_BIN" kill umask-head >/dev/null 2>&1 || true
 "$HYDRA_BIN" kill umask-workflow >/dev/null 2>&1 || true
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

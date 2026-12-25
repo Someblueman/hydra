@@ -5,9 +5,6 @@
 # records the fleet protocol wrote. Unmeasured values stay "-"/null with a
 # reason; local steps form their own cohort and are never measured as zero.
 
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -161,6 +158,4 @@ assert_success $? "an unregistered repository's statistics report the project id
 
 "$HYDRA_BIN" kill --all --force >/dev/null 2>&1 || true
 
-echo ""
-echo "Tests run: $test_count, Passed: $pass_count, Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

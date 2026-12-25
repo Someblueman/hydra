@@ -4,9 +4,6 @@
 # executed here; execution is covered by test_pool_recovery.sh.
 
 set -u
-test_count=0
-pass_count=0
-fail_count=0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$root/bin/hydra"
 # shellcheck disable=SC1091
@@ -201,10 +198,4 @@ assert_success $? "text status lists tasks with attempts and expansion"
 assert_success $? "state verifies with pool records present"
 "$HYDRA_BIN" kill pool-head --force >/dev/null 2>&1 || true
 
-echo ""
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

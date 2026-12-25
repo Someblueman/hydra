@@ -1,28 +1,12 @@
 #!/bin/sh
 # Tests for per-head AI persistence and display
 
-test_count=0
-pass_count=0
-fail_count=0
+# shellcheck source=./helpers.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
 
 original_dir="$(pwd)"
 HYDRA_BIN="${HYDRA_BIN:-$original_dir/bin/hydra}"
-
-assert_contains() {
-    haystack="$1"
-    needle="$2"
-    message="$3"
-    test_count=$((test_count + 1))
-    if echo "$haystack" | grep -F -q "$needle"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Expected to contain: '$needle'"
-        echo "  Actual output: '$haystack'"
-    fi
-}
 
 setup_env() {
     test_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" || exit 1
@@ -74,14 +58,4 @@ assert_contains "$status_output" "ai: aider" "status annotates AI tool"
 
 teardown_env
 
-echo ""
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -gt 0 ]; then
-    exit 1
-else
-    exit 0
-fi
+test_summary

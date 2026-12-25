@@ -2,10 +2,6 @@
 # Fresh-prefix install, verification, and uninstall tests
 # Must not create branches or worktrees in the Hydra source repository.
 
-test_count=0
-pass_count=0
-fail_count=0
-
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
@@ -13,49 +9,18 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export HYDRA_INSTALL_CORE=never
 export HYDRA_INSTALL_TUI=never
 
-assert_contains() {
-    text="$1"
-    pattern="$2"
-    message="$3"
-
-    test_count=$((test_count + 1))
-    if echo "$text" | grep -q "$pattern"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Text does not contain: '$pattern'"
-        echo "  Actual text: '$text'"
-    fi
-}
-
 assert_file() {
     path="$1"
     message="$2"
-    test_count=$((test_count + 1))
-    if [ -f "$path" ]; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Missing: $path"
-    fi
+    [ -f "$path" ]
+    assert_success $? "$message"
 }
 
 assert_no_file() {
     path="$1"
     message="$2"
-    test_count=$((test_count + 1))
-    if [ ! -e "$path" ]; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Still exists: $path"
-    fi
+    [ ! -e "$path" ]
+    assert_success $? "$message"
 }
 
 snapshot_source_repo() {
@@ -217,27 +182,6 @@ assert_contains "$output" "HOME/.local" "recovery suggests PREFIX=\$HOME/.local"
 
 # --- source tree unchanged ---
 SRC_AFTER="$(snapshot_source_repo)"
-test_count=$((test_count + 1))
-if [ "$SRC_BEFORE" = "$SRC_AFTER" ]; then
-    pass_count=$((pass_count + 1))
-    echo "[PASS] source repository worktrees and branches are unchanged"
-else
-    fail_count=$((fail_count + 1))
-    echo "[FAIL] source repository worktrees or branches changed"
-    echo "  Before: $SRC_BEFORE"
-    echo "  After: $SRC_AFTER"
-fi
+assert_equal "$SRC_BEFORE" "$SRC_AFTER" "source repository worktrees and branches are unchanged"
 
-echo ""
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

@@ -2,32 +2,11 @@
 # Throwaway-repository, no-agent first-head onboarding smoke test.
 # Must not create branches or worktrees in the Hydra source repository.
 
-test_count=0
-pass_count=0
-fail_count=0
-
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO_ROOT/bin/hydra"
-
-assert_contains() {
-    text="$1"
-    pattern="$2"
-    message="$3"
-
-    test_count=$((test_count + 1))
-    if echo "$text" | grep -q "$pattern"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Text does not contain: '$pattern'"
-        echo "  Actual text: '$text'"
-    fi
-}
 
 snapshot_source_repo() {
     (cd "$REPO_ROOT" && git worktree list && git branch --list)
@@ -105,11 +84,8 @@ dry_out="$(hydra spawn dry-head --no-agent --prompt 'dry task' --dry-run 2>&1)"
 assert_success $? "spawn --dry-run should succeed after init"
 assert_contains "$dry_out" "no changes will be made" "dry-run states its non-mutating contract"
 assert_contains "$dry_out" "task_bytes: 8 (content redacted)" "dry-run reports but redacts task content"
-if git show-ref --verify --quiet refs/heads/dry-head; then
-    assert_failure 0 "dry-run does not create a branch"
-else
-    assert_success 0 "dry-run does not create a branch"
-fi
+git show-ref --verify --quiet refs/heads/dry-head
+assert_failure $? "dry-run does not create a branch"
 
 spawn_out="$(hydra spawn "$branch" --no-agent --prompt 'Inspect this task without pane typing' 2>&1)"
 assert_success $? "first-class --no-agent spawn should succeed"
@@ -120,18 +96,12 @@ list_out="$(hydra list 2>&1)"
 assert_success $? "hydra list should succeed after spawn"
 assert_contains "$list_out" "$branch" "list shows the first head"
 
-if tmux has-session -t "$branch" 2>/dev/null; then
-    assert_success 0 "tmux session exists for the first head"
-else
-    assert_failure 0 "tmux session exists for the first head"
-fi
+tmux has-session -t "$branch" 2>/dev/null
+assert_success $? "tmux session exists for the first head"
 
 wt_path="$(hydra path "$branch")"
-if [ -d "$wt_path" ]; then
-    assert_success 0 "stored identity-scoped worktree path exists"
-else
-    assert_failure 0 "stored identity-scoped worktree path exists"
-fi
+[ -d "$wt_path" ]
+assert_success $? "stored identity-scoped worktree path exists"
 project_id="$(sed -n '1p' "$(git rev-parse --git-common-dir)/hydra/project-id")"
 head_id="$(basename "$wt_path")"
 head_dir="$HYDRA_HOME/state/v2/projects/$project_id/heads/$head_id"
@@ -142,23 +112,14 @@ assert_success $? "spawn creates a verifiable lifecycle event"
 hydra kill "$branch" >/dev/null 2>&1
 assert_success $? "hydra kill should clean up the first head"
 
-if tmux has-session -t "$branch" 2>/dev/null; then
-    assert_failure 0 "tmux session is gone after kill"
-else
-    assert_success 0 "tmux session is gone after kill"
-fi
+tmux has-session -t "$branch" 2>/dev/null
+assert_failure $? "tmux session is gone after kill"
 
-if [ -d "$wt_path" ]; then
-    assert_failure 0 "worktree is gone after kill"
-else
-    assert_success 0 "worktree is gone after kill"
-fi
+[ -d "$wt_path" ]
+assert_failure $? "worktree is gone after kill"
 
-if [ "$(sed -n '1p' "$head_dir/desired-state")" != stopped ]; then
-    assert_failure 0 "durable state marks the first head stopped"
-else
-    assert_success 0 "durable state marks the first head stopped"
-fi
+[ "$(sed -n '1p' "$head_dir/desired-state")" != stopped ]
+assert_failure $? "durable state marks the first head stopped"
 
 # HYDRA_SKIP_SETUP suppresses setup commands but must not bypass trust for the
 # rest of repository-controlled YAML.
@@ -169,11 +130,8 @@ untrusted_out="$(HYDRA_SKIP_SETUP=1 hydra spawn untrusted-config --no-agent 2>&1
 untrusted_code=$?
 assert_failure "$untrusted_code" "skip-setup cannot bypass repository config trust"
 assert_contains "$untrusted_out" "not trusted or changed" "untrusted YAML names the trust boundary"
-if [ ! -e "$untrusted_marker" ] && ! tmux has-session -t untrusted-config 2>/dev/null; then
-    assert_success 0 "untrusted YAML executes no startup command"
-else
-    assert_failure 0 "untrusted YAML executes no startup command"
-fi
+[ ! -e "$untrusted_marker" ] && ! tmux has-session -t untrusted-config 2>/dev/null
+assert_success $? "untrusted YAML executes no startup command"
 git branch -D untrusted-config >/dev/null 2>&1 || true
 rm -f .hydra/config.yml
 
@@ -193,27 +151,6 @@ rm -rf "$nogit"
 
 # --- source tree unchanged ---
 SRC_AFTER="$(snapshot_source_repo)"
-test_count=$((test_count + 1))
-if [ "$SRC_BEFORE" = "$SRC_AFTER" ]; then
-    pass_count=$((pass_count + 1))
-    echo "[PASS] Hydra source repository has no new worktrees or branches"
-else
-    fail_count=$((fail_count + 1))
-    echo "[FAIL] Hydra source repository worktrees or branches changed"
-    echo "  Before: $SRC_BEFORE"
-    echo "  After: $SRC_AFTER"
-fi
+assert_equal "$SRC_BEFORE" "$SRC_AFTER" "Hydra source repository has no new worktrees or branches"
 
-echo ""
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

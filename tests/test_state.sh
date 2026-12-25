@@ -1,9 +1,6 @@
 #!/bin/sh
 # Authoritative state-v2 query and mutation tests.
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 HYDRA_HOME="$test_root/home"
@@ -272,9 +269,4 @@ printf 'feature-three\n' > "$(state_v2_head_dir "$project_id" "$third_head")/bra
 state_v2_verify
 assert_success $? "distinct branches verify again"
 
-echo "===================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

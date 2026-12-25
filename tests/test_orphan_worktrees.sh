@@ -2,9 +2,6 @@
 # Leftover (orphaned) worktree detection: doctor, cleanup, the native TUI rows
 # and gc share one authority, and never touch worktrees Hydra did not create.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" && pwd -P)"
 parent="$test_root/work"
@@ -32,7 +29,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 contains() {
-    case "$2" in *"$1"*) assert_success 0 "$3" ;; *) assert_success 1 "$3" ;; esac
+    assert_contains "$2" "$1" "$3"
 }
 
 check() {
@@ -42,7 +39,7 @@ check() {
 }
 
 lacks() {
-    case "$2" in *"$1"*) assert_success 1 "$3" ;; *) assert_success 0 "$3" ;; esac
+    assert_not_contains "$2" "$1" "$3"
 }
 
 mkdir -p "$repo"
@@ -131,11 +128,8 @@ slow_started="$(date +%s)"
 slow_out="$(PATH="$test_root/du-slow:$PATH" HYDRA_WORKTREE_SIZE_TIMEOUT=1 "$HYDRA_BIN" doctor 2>&1)"
 slow_elapsed=$(($(date +%s) - slow_started))
 contains "size unknown" "$slow_out" "a size measurement past its budget is unknown"
-if [ "$slow_elapsed" -lt 20 ]; then
-    assert_success 0 "a stalled size measurement does not stall doctor"
-else
-    assert_success 1 "a stalled size measurement does not stall doctor"
-fi
+[ "$slow_elapsed" -lt 20 ]
+assert_success $? "a stalled size measurement does not stall doctor"
 
 cleanup_out="$("$HYDRA_BIN" cleanup 2>&1)"
 assert_success $? "noninteractive cleanup succeeds"
@@ -150,11 +144,8 @@ done
 auto_out="$("$HYDRA_BIN" cleanup --auto 2>&1)"
 contains "Leftover worktrees were not removed" "$auto_out" "doctor --fix cleanup reports without removing"
 for _path in "$clean_path" "$dirty_path" "$user_sibling" "$user_legacy" "$user_in_root" "$live_path"; do
-    if [ -d "$_path" ]; then
-        assert_success 0 "cleanup leaves $(basename "$_path") in place"
-    else
-        assert_success 1 "cleanup leaves $(basename "$_path") in place"
-    fi
+    [ -d "$_path" ]
+    assert_success $? "cleanup leaves $(basename "$_path") in place"
 done
 
 # The rows the control centre asks the CLI for while a leftover could exist.
@@ -229,17 +220,8 @@ check "dirty leftover worktree removed only after opt-in" [ ! -d "$dirty_path" ]
 doctor_after="$("$HYDRA_BIN" doctor 2>&1)"
 contains "No leftover worktrees" "$doctor_after" "doctor is clear once leftovers are removed"
 for _path in "$user_sibling" "$user_legacy" "$user_in_root" "$live_path"; do
-    if git worktree list --porcelain | grep -Fqx "worktree $_path" && [ -d "$_path" ]; then
-        assert_success 0 "$(basename "$_path") survives every cleanup path"
-    else
-        assert_success 1 "$(basename "$_path") survives every cleanup path"
-    fi
+    git worktree list --porcelain | grep -Fqx "worktree $_path" && [ -d "$_path" ]
+    assert_success $? "$(basename "$_path") survives every cleanup path"
 done
 
-echo "=================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-[ "$fail_count" -eq 0 ]
+test_summary

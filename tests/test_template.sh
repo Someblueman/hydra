@@ -2,11 +2,6 @@
 # Unit tests for lib/template.sh
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source the library under test
 # shellcheck source=../lib/template.sh
 # shellcheck disable=SC1091
@@ -39,15 +34,8 @@ test_init_templates_dir() {
 
     # Test directory creation
     init_templates_dir
-    if [ -d "$HYDRA_TEMPLATES_DIR" ]; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] init_templates_dir creates directory"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] init_templates_dir should create directory"
-    fi
+    [ -d "$HYDRA_TEMPLATES_DIR" ]
+    assert_success $? "init_templates_dir creates directory"
 
     # Test idempotent (can call again)
     init_templates_dir
@@ -105,26 +93,12 @@ test_create_template() {
     create_template "test-tpl" >/dev/null 2>&1
     assert_success $? "create_template succeeds"
 
-    if [ -f "$HYDRA_TEMPLATES_DIR/test-tpl.yml" ]; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] create_template creates .yml file"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] create_template should create .yml file"
-    fi
+    [ -f "$HYDRA_TEMPLATES_DIR/test-tpl.yml" ]
+    assert_success $? "create_template creates .yml file"
 
     # Check template has expected content
-    if grep -q "layout: default" "$HYDRA_TEMPLATES_DIR/test-tpl.yml"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] create_template includes default layout"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] create_template should include default layout"
-    fi
+    grep -q "layout: default" "$HYDRA_TEMPLATES_DIR/test-tpl.yml"
+    assert_success $? "create_template includes default layout"
 
     # Create from source file
     source_file="$test_dir/source.yml"
@@ -132,15 +106,8 @@ test_create_template() {
     create_template "from-source" "$source_file" >/dev/null 2>&1
     assert_success $? "create_template from source succeeds"
 
-    if grep -q "layout: dev" "$HYDRA_TEMPLATES_DIR/from-source.yml"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] create_template copies source content"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] create_template should copy source content"
-    fi
+    grep -q "layout: dev" "$HYDRA_TEMPLATES_DIR/from-source.yml"
+    assert_success $? "create_template copies source content"
 
     # Invalid name should fail
     create_template "" >/dev/null 2>&1
@@ -168,36 +135,12 @@ test_list_templates() {
     printf 'layout: full\n' > "$HYDRA_TEMPLATES_DIR/gamma.yml"
 
     result="$(list_templates)"
-    if echo "$result" | grep -q "alpha"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] list_templates includes alpha.yml"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] list_templates should include alpha.yml"
-    fi
+    assert_contains "$result" "alpha" "list_templates includes alpha.yml"
 
-    if echo "$result" | grep -q "beta"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] list_templates includes beta.yaml"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] list_templates should include beta.yaml"
-    fi
+    assert_contains "$result" "beta" "list_templates includes beta.yaml"
 
     # Should strip extension
-    if echo "$result" | grep -q "\.yml"; then
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] list_templates should strip .yml extension"
-    else
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] list_templates strips extensions"
-    fi
+    assert_not_contains "$result" ".yml" "list_templates strips extensions"
 
     cleanup_test_env
 }
@@ -253,15 +196,7 @@ test_show_template() {
 
     # Test show_template
     result="$(show_template "showtest")"
-    if echo "$result" | grep -q "layout: dev"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] show_template displays content"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] show_template should display content"
-    fi
+    assert_contains "$result" "layout: dev" "show_template displays content"
 
     # Non-existent template
     show_template "nonexistent" >/dev/null 2>&1
@@ -284,15 +219,8 @@ test_delete_template() {
     delete_template "todelete" --force >/dev/null 2>&1
     assert_success $? "delete_template succeeds"
 
-    if [ ! -f "$HYDRA_TEMPLATES_DIR/todelete.yml" ]; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] delete_template removes file"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] delete_template should remove file"
-    fi
+    [ ! -f "$HYDRA_TEMPLATES_DIR/todelete.yml" ]
+    assert_success $? "delete_template removes file"
 
     # Delete non-existent
     delete_template "nonexistent" --force >/dev/null 2>&1
@@ -356,35 +284,11 @@ EOF
 
     result="$(expand_template_vars "$HYDRA_TEMPLATES_DIR/vars.yml" "my-branch" "my-session" "/path/to/wt" "/path/to/repo")"
 
-    if echo "$result" | grep -q "Template for my-branch"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] expand_template_vars expands BRANCH"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] expand_template_vars should expand BRANCH"
-    fi
+    assert_contains "$result" "Template for my-branch" "expand_template_vars expands BRANCH"
 
-    if echo "$result" | grep -q "worktree: \"/path/to/wt\""; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] expand_template_vars expands WORKTREE"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] expand_template_vars should expand WORKTREE"
-    fi
+    assert_contains "$result" "worktree: \"/path/to/wt\"" "expand_template_vars expands WORKTREE"
 
-    if echo "$result" | grep -q "session: \"my-session\""; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] expand_template_vars expands SESSION"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] expand_template_vars should expand SESSION"
-    fi
+    assert_contains "$result" "session: \"my-session\"" "expand_template_vars expands SESSION"
 
     cleanup_test_env
 }
@@ -407,26 +311,12 @@ EOF
 
     # Apply template
     merged_file="$(apply_template "apply" "/tmp/wt" "/tmp/repo" "test-branch" "test-session")"
-    if [ -f "$merged_file" ]; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] apply_template creates merged file"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] apply_template should create merged file"
-    fi
+    [ -f "$merged_file" ]
+    assert_success $? "apply_template creates merged file"
 
     # Check variables are expanded
-    if grep -q "branch_var: \"test-branch\"" "$merged_file"; then
-        test_count=$((test_count + 1))
-        pass_count=$((pass_count + 1))
-        echo "[PASS] apply_template expands variables in merged file"
-    else
-        test_count=$((test_count + 1))
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] apply_template should expand variables"
-    fi
+    grep -q "branch_var: \"test-branch\"" "$merged_file"
+    assert_success $? "apply_template expands variables in merged file"
 
     # Cleanup merged file
     rm -f "$merged_file"
@@ -496,18 +386,4 @@ test_expand_template_vars
 test_apply_template
 test_template_create_from_head_session
 
-echo ""
-echo "================================"
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-echo ""
-
-if [ "$fail_count" -gt 0 ]; then
-    echo "Some tests failed!"
-    exit 1
-else
-    echo "All tests passed!"
-    exit 0
-fi
+test_summary

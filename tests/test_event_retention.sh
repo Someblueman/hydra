@@ -1,9 +1,6 @@
 #!/bin/sh
 set -u
 
-test_count=0
-pass_count=0
-fail_count=0
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
 export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
@@ -45,7 +42,7 @@ event_emit "$project" "$head" "$instance" lifecycle.declared >/dev/null || exit 
 
 output="$(HYDRA_HOME="$HYDRA_HOME" "$root/bin/hydra" events retain --project "$project" --head "$head" --max-events 1 --archive-keep-seconds 60 --dry-run 2>&1)"
 assert_success $? "dry-run retention succeeds"
-case "$output" in *would-archive*) assert_success 0 "dry-run reports an archive" ;; *) assert_success 1 "dry-run reports an archive" ;; esac
+assert_contains "$output" would-archive "dry-run reports an archive"
 assert_equal 3 "$(wc -l < "$event_file" | tr -d ' ')" "dry-run preserves current stream"
 assert_equal 0 "$(find "$(dirname "$event_file")/archive" -name '*.jsonl' 2>/dev/null | wc -l | tr -d ' ')" "dry-run creates no archive"
 
@@ -153,11 +150,8 @@ cp "$test_root/foreign-events" "$event_file"
 assert_failure $? "foreign current stream cannot be archived with a local identity"
 cmp "$test_root/foreign-events" "$event_file"
 assert_success $? "foreign stream remains available for reconciliation"
-if [ ! -e "$HYDRA_HOME/locks/$event_lock.lock" ]; then
-    assert_success 0 "foreign stream rejection releases the event lock"
-else
-    assert_success 1 "foreign stream rejection releases the event lock"
-fi
+[ ! -e "$HYDRA_HOME/locks/$event_lock.lock" ]
+assert_success $? "foreign stream rejection releases the event lock"
 restore_archive
 event_emit "$project" "$head" "$instance" lifecycle.nested hydra local '{"sequence":999}' >/dev/null
 assert_success $? "nested payload sequence is permitted"
@@ -165,6 +159,4 @@ event_emit "$project" "$head" "$instance" lifecycle.after-nested >/dev/null
 assert_success $? "next envelope sequence ignores the payload sequence"
 assert_equal 8 "$(tail -n 1 "$event_file" | _event_sequence)" "envelope sequence remains monotonic"
 
-printf 'Event archive retention: dry-run/apply, expiry summary, zero-tail sequence, busy lock, and protected capacity passed\n'
-printf 'Total: %s  Passed: %s  Failed: %s\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary

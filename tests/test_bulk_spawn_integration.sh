@@ -2,10 +2,9 @@
 # Integration tests for bulk spawn functionality
 # POSIX-compliant test framework
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
+# shellcheck source=./helpers.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
 
 # Original working directory
 original_dir="$(pwd)"
@@ -17,24 +16,6 @@ export HYDRA_SKIP_AI=1
 export HYDRA_NONINTERACTIVE=1
 
 # Test helper functions
-# shellcheck disable=SC2317,SC2329
-assert_contains() {
-    haystack="$1"
-    needle="$2"
-    message="$3"
-    
-    test_count=$((test_count + 1))
-    if echo "$haystack" | grep -q "$needle"; then
-        pass_count=$((pass_count + 1))
-        echo "[PASS] $message"
-    else
-        fail_count=$((fail_count + 1))
-        echo "[FAIL] $message"
-        echo "  Expected to contain: '$needle'"
-        echo "  Actual output: '$haystack'"
-    fi
-}
-
 # Test setup and teardown
 setup_test_env() {
     # Create temporary test directory
@@ -132,29 +113,11 @@ test_valid_ai_tools() {
     
     # Test gemini is accepted
     output="$("$HYDRA_BIN" spawn test-gemini --agents 'gemini:2' 2>&1 || true)"
-    if echo "$output" | grep -q "Unsupported AI command"; then
-        fail_count=$((fail_count + 1))
-        test_count=$((test_count + 1))
-        echo "[FAIL] Should accept 'gemini' as valid AI tool"
-        echo "  Output: $output"
-    else
-        pass_count=$((pass_count + 1))
-        test_count=$((test_count + 1))
-        echo "[PASS] Should accept 'gemini' as valid AI tool"
-    fi
+    assert_not_contains "$output" "Unsupported AI command" "Should accept 'gemini' as valid AI tool"
     
     # Test mixed agents with gemini
     output="$("$HYDRA_BIN" spawn test-mixed --agents 'claude:2,gemini:1' 2>&1 || true)"
-    if echo "$output" | grep -q "Unsupported AI command"; then
-        fail_count=$((fail_count + 1))
-        test_count=$((test_count + 1))
-        echo "[FAIL] Should accept mixed agents with gemini"
-        echo "  Output: $output"
-    else
-        pass_count=$((pass_count + 1))
-        test_count=$((test_count + 1))
-        echo "[PASS] Should accept mixed agents with gemini"
-    fi
+    assert_not_contains "$output" "Unsupported AI command" "Should accept mixed agents with gemini"
 
     teardown_test_env
 }
@@ -168,16 +131,4 @@ test_invalid_agents_spec
 test_valid_ai_tools
 test_bulk_spawn_confirmation
 
-# Report results
-echo ""
-echo "Test Results:"
-echo "  Total:  $test_count"
-echo "  Passed: $pass_count"
-echo "  Failed: $fail_count"
-
-# Exit with appropriate code
-if [ "$fail_count" -gt 0 ]; then
-    exit 1
-else
-    exit 0
-fi
+test_summary

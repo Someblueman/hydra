@@ -6,11 +6,6 @@
 # server so running the file inside tmux neither skips them nor touches it.
 unset TMUX TMUX_PANE
 
-# Test framework setup
-test_count=0
-pass_count=0
-fail_count=0
-
 # Source the library under test
 # shellcheck source=../lib/tmux.sh
 # shellcheck disable=SC1091
@@ -226,11 +221,8 @@ EOF
     write_session_launcher "$_wsl_dir/launcher" "$_wsl_dir/worktree" "feature/it's" fixture repo-name \
         "$_wsl_agent" "HYDRA_HEAD_ID=head_1" "HYDRA_BRANCH=feature/it's" "HYDRA_WORKTREE=$_wsl_dir/worktree"
     assert_success $? "write_session_launcher writes the launcher"
-    if [ -x "$_wsl_dir/launcher" ]; then
-        assert_success 0 "launcher is executable"
-    else
-        assert_success 1 "launcher is executable"
-    fi
+    [ -x "$_wsl_dir/launcher" ]
+    assert_success $? "launcher is executable"
     grep -Fqx "HYDRA_BRANCH='feature/it'\\''s'" "$_wsl_dir/launcher"
     assert_success $? "launcher quotes head values for sh"
     grep -Fqx "export HYDRA_HEAD_ID HYDRA_BRANCH HYDRA_WORKTREE" "$_wsl_dir/launcher"
@@ -246,23 +238,10 @@ EOF
     _wsl_out="$(cd "$_wsl_dir" && LANG=en_US.UTF-8 LC_ALL='' LC_CTYPE='' sh ./launcher </dev/null 2>&1)"
     assert_equal "Hydra head feature/it's · agent fixture · repo repo-name" "$(printf '%s\n' "$_wsl_out" | sed -n '1p')" "banner names head, agent, and repo on one line"
     assert_equal "Details: hydra provenance feature/it's" "$(printf '%s\n' "$_wsl_out" | sed -n '2p')" "banner points at provenance for exact details"
-    case "$_wsl_out" in
-        *"agent-env head_1 feature/it's"*) assert_success 0 "agent inherits the exported head environment" ;;
-        *) assert_success 1 "agent inherits the exported head environment" ;;
-    esac
-    case "$_wsl_out" in
-        *"agent-arg do it"*) assert_success 0 "agent receives the task argument" ;;
-        *) assert_success 1 "agent receives the task argument" ;;
-    esac
-    case "$_wsl_out" in
-        *"agent-cwd $_wsl_dir/worktree"*) assert_success 0 "agent starts inside the worktree" ;;
-        *) assert_success 1 "agent starts inside the worktree" ;;
-    esac
-    case "$_wsl_out" in
-        *"Hydra: agent fixture exited with status 7; this pane is now a shell for head feature/it's."*)
-            assert_success 0 "exit line reports the agent status before the shell" ;;
-        *) assert_success 1 "exit line reports the agent status before the shell" ;;
-    esac
+    assert_contains "$_wsl_out" "agent-env head_1 feature/it's" "agent inherits the exported head environment"
+    assert_contains "$_wsl_out" "agent-arg do it" "agent receives the task argument"
+    assert_contains "$_wsl_out" "agent-cwd $_wsl_dir/worktree" "agent starts inside the worktree"
+    assert_contains "$_wsl_out" "Hydra: agent fixture exited with status 7; this pane is now a shell for head feature/it's." "exit line reports the agent status before the shell"
     _wsl_out="$(cd "$_wsl_dir" && LC_ALL=C sh ./launcher </dev/null 2>&1 | sed -n '1p')"
     assert_equal "Hydra head feature/it's | agent fixture | repo repo-name" "$_wsl_out" "banner falls back to ASCII separators outside UTF-8 locales"
 
@@ -282,25 +261,15 @@ EOF
     _wsl_before="$(date +%s)"
     _wsl_out="$(cd "$_wsl_dir" && LC_ALL=C sh ./recording </dev/null 2>&1)"
     _wsl_after="$(date +%s)"
-    case "$_wsl_out" in
-        *record-while-running*) assert_success 1 "starting the agent clears an earlier exit record" ;;
-        *) assert_success 0 "starting the agent clears an earlier exit record" ;;
-    esac
+    assert_not_contains "$_wsl_out" record-while-running "starting the agent clears an earlier exit record"
     _wsl_record="$(cat "$_wsl_dir/state/instances/instance_1/agent-exit" 2>/dev/null)"
     assert_equal 5 "${_wsl_record%% *}" "the exit record holds the agent's status"
     _wsl_time="${_wsl_record#* }"
     case "$_wsl_time" in ''|*[!0-9]*) _wsl_time=0 ;; esac
-    if [ "$_wsl_time" -ge "$_wsl_before" ] && [ "$_wsl_time" -le "$_wsl_after" ]; then
-        assert_success 0 "the exit record holds when the agent exited"
-    else
-        assert_success 1 "the exit record holds when the agent exited"
-    fi
+    [ "$_wsl_time" -ge "$_wsl_before" ] && [ "$_wsl_time" -le "$_wsl_after" ]
+    assert_success $? "the exit record holds when the agent exited"
     assert_equal "agent-exit" "$(ls -A "$_wsl_dir/state/instances/instance_1")" "no temporary file is left beside the record"
-    case "$_wsl_out" in
-        *"Hydra: agent fixture exited with status 5; this pane is now a shell for head feature/rec."*)
-            assert_success 0 "a recording launcher still reports the exit in the pane" ;;
-        *) assert_success 1 "a recording launcher still reports the exit in the pane" ;;
-    esac
+    assert_contains "$_wsl_out" "Hydra: agent fixture exited with status 5; this pane is now a shell for head feature/rec." "a recording launcher still reports the exit in the pane"
 
     _wsl_long="feature/a-long-branch-name-that-needs-its-own-line"
     write_session_launcher "$_wsl_dir/long" "$_wsl_dir/worktree" "$_wsl_long" none repo-name ""
@@ -391,16 +360,4 @@ test_switch_to_session_validation
 test_get_current_session
 test_validate_ai_command
 
-echo "=============================================="
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [ "$fail_count" -eq 0 ]; then
-    echo "All tests passed!"
-    exit 0
-else
-    echo "Some tests failed!"
-    exit 1
-fi
+test_summary

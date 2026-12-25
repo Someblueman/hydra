@@ -43,7 +43,6 @@ case "$(uname -s)" in Linux) ;; *) skip "useradd-based throwaway accounts are ex
 
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
-test_count=0; pass_count=0; fail_count=0
 
 base="$(test_mktemp_dir)"
 base="$(cd "$base" && pwd -P)"
@@ -290,22 +289,15 @@ while IFS= read -r line; do
     grep -Fqx "$line" "$base/after.txt" || { missing_lines=$((missing_lines + 1)); printf 'changed: %s\n' "$line"; }
 done < "$base/before.txt"
 assert_equal "0" "$missing_lines" "every file that was in the account before setup is byte-identical"
-if remote "grep -rl '$secret' ~ 2>/dev/null" | grep -q .; then
-    assert_success 1 "the local credential was not copied to the host"
-else
-    assert_success 0 "the local credential was not copied to the host"
-fi
-if grep -rl "$secret" "$HYDRA_HOME/fleet/packages" "$HYDRA_HOME/fleet/setup" 2>/dev/null | grep -q .; then
-    assert_success 1 "no package or setup record carries the local credential"
-else
-    assert_success 0 "no package or setup record carries the local credential"
-fi
+remote "grep -rl '$secret' ~ 2>/dev/null" | grep -q .
+assert_failure $? "the local credential was not copied to the host"
+grep -rl "$secret" "$HYDRA_HOME/fleet/packages" "$HYDRA_HOME/fleet/setup" 2>/dev/null | grep -q .
+assert_failure $? "no package or setup record carries the local credential"
 cp "$base/before.txt" "$base/after.txt" "$evidence/" 2>/dev/null || true
 
 # ---- teardown of the task before the account goes ----
 "$hydra" fleet cancel u10 --project "$home/project" --instance "$(sed -n 's/.*"current_instance":"\([^"]*\)".*/\1/p' "$evidence/list.json" | head -n 1)" -- u10-task --json > /dev/null 2>&1 || true
 remote 'tmux kill-server 2>/dev/null || true' >/dev/null 2>&1 || true
 
-printf '\nTests: %d, Passed: %d, Failed: %d\n' "$test_count" "$pass_count" "$fail_count"
-[ "$fail_count" -eq 0 ] || exit 1
+test_summary || exit 1
 echo "U10 loopback acceptance passed (evidence in $evidence)"

@@ -1,9 +1,6 @@
 #!/bin/sh
 # Isolated verified integration acceptance coverage in a throwaway repository.
 
-test_count=0
-pass_count=0
-fail_count=0
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 repo="$test_root/repo"
@@ -167,9 +164,4 @@ assert_failure $? "a group with an unfinished candidate is not previewed"
 printf '%s\n' "$partial" | grep -q "candidate 'conflict-late' is not completed"
 assert_success $? "the unfinished candidate is named"
 
-echo "============================================"
-echo "Test Results:"
-echo "Total:  $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-[ "$fail_count" -eq 0 ]
+test_summary
