@@ -63,6 +63,13 @@ static bool bordered(struct kt_session *s) {
     bool top = !strcmp(cell(s, 0, 0), "╭") && !strcmp(cell(s, right, 0), "╮");
     return top && !strcmp(cell(s, 0, bottom), "╰") && !strcmp(cell(s, right, bottom), "╯");
 }
+/* A marker can arrive in the first part of a frame: wait for the rest. */
+static bool repainted(struct kt_session *s) {
+    double end = kt_now() + 20;
+    while (!bordered(s) && kt_now() < end)
+        kt_pump(s, .05);
+    return bordered(s);
+}
 static void begin(struct kt_session *s, int cols, int rows) {
     const char *argv[] = {fixture, NULL};
     char size[32];
@@ -103,7 +110,7 @@ static void frames(void) {
     EXPECT(!strncmp(s.raw, FRAME_BEGIN ENTER, strlen(FRAME_BEGIN ENTER)), "screen entered in the first frame");
     EXPECT(strstr(s.raw, "\033[?1002h\033[?1006h\033[?2004h\033[?1004h"), "input modes enabled");
     EXPECT(strstr(s.raw, "\033[?25l") != NULL, "cursor hidden");
-    EXPECT(bordered(&s), "first frame reaches every edge");
+    EXPECT(repainted(&s), "first frame reaches every edge");
     kt_pump(&s, .1);
     EXPECT(kt_pump(&s, .3) == 0, "idle program wrote nothing");
     kt_send(&s, "kkk");
@@ -113,7 +120,7 @@ static void frames(void) {
     kt_until(&s, "keys 4", 3);
     EXPECT(strstr(s.raw + mark, "\033[1;1H") && strstr(s.raw + mark, "\033[24;1H"), "repaint rewrites every row");
     EXPECT(count(s.raw, "\033[2J") == 1 && s.screen.clears == 1, "repaint does not erase the display");
-    EXPECT(bordered(&s), "repaint leaves the same screen");
+    EXPECT(repainted(&s), "repaint leaves the same screen");
     kt_send(&s, "\033[200~clip\033[201~\033[I");
     kt_until(&s, "paste [clip] focus yes", 3);
     mark = s.raw_size;
@@ -133,10 +140,10 @@ static void resizing(void) {
     begin(&s, 80, 24);
     kt_resize(&s, 40, 10);
     kt_until(&s, "size 40x10", 3);
-    EXPECT(bordered(&s) && !s.screen.overflow, "40x10 repaint fits the new size");
+    EXPECT(repainted(&s) && !s.screen.overflow, "40x10 repaint fits the new size");
     kt_resize(&s, 120, 35);
     kt_until(&s, "size 120x35", 3);
-    EXPECT(bordered(&s) && !s.screen.overflow, "120x35 repaint fits the new size");
+    EXPECT(repainted(&s) && !s.screen.overflow, "120x35 repaint fits the new size");
     EXPECT(kt_contains(&s, "resizes 3"), "one resize message per size change");
     EXPECT(count(s.raw, "\033[2J") == 1, "resize does not erase the display");
     EXPECT(frames_whole(s.raw), "all output is whole synchronized updates");
@@ -182,16 +189,16 @@ static void lending(void) {
     EXPECT(child && strstr(s.raw + mark, LEAVE) && strstr(s.raw + mark, LEAVE) < child,
            "terminal released before the child ran in cooked mode");
     EXPECT(child && strstr(child, FRAME_BEGIN ENTER), "screen entered again after the child");
-    EXPECT(bordered(&s), "repaint after the child");
+    EXPECT(repainted(&s), "repaint after the child");
     mark = s.raw_size;
     kt_send(&s, "z");
     kt_until(&s, "resumes 1", 3);
-    EXPECT(strstr(s.raw + mark, LEAVE) && bordered(&s), "suspend releases and resume repaints");
+    EXPECT(strstr(s.raw + mark, LEAVE) && repainted(&s), "suspend releases and resume repaints");
     EXPECT(kill(s.pid, SIGCONT) == 0, "continue");
     kt_until(&s, "resumes 2", 3);
     EXPECT(kill(s.pid, SIGTSTP) == 0, "stop request");
     kt_until(&s, "resumes 3", 3);
-    EXPECT(bordered(&s), "screen intact after resuming");
+    EXPECT(repainted(&s), "screen intact after resuming");
     finish(&s, "q", 0, 0);
     puts("PASS hand-off: exec on a cooked terminal, suspend, SIGTSTP and SIGCONT re-enter and repaint");
 }
@@ -237,7 +244,7 @@ static void lent(void) {
     kt_send(&s, "typed while lent\n");
     kt_until(&s, "lends 1", 5);
     EXPECT(strstr(s.raw + cooked, FRAME_BEGIN ENTER) != NULL, "screen entered again after the reclaim");
-    EXPECT(bordered(&s) && kt_contains(&s, "keys 1"), "repaint after the reclaim; the line typed meanwhile is not keys");
+    EXPECT(repainted(&s) && kt_contains(&s, "keys 1"), "repaint after the reclaim; the line typed meanwhile is not keys");
     mark = s.raw_size;
     kt_send(&s, "l");
     await_raw(&s, "LENT_COOKED", mark);
