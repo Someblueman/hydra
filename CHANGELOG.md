@@ -34,8 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Flaky terminal tests. `test_tui_pty.c` waited for a capture to start without reading
   the control centre's output, so on macOS, where a terminal holds about 1 KiB, the
   control centre could block on its first frame and never start it ("early quit observes
-  a live capture owner"). `test_attached_pty.c` compared a file against a one second
-  shell job after a fixed wait. These and other fixed waits now wait for the screen or
+  a live capture owner"). `test_attached_pty.c` looked for output that an
+  open form covered whenever the shell prompt was short. These and other fixed waits now wait for the screen or
   the file itself. `test_schedule.sh` no longer starts just before a 15-minute slot ends.
 - The multi-pane case of `tests/test_dashboard.sh` worked out what to expect after the
   panes had moved, and so passed only when panes had been left behind; it now expects two

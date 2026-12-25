@@ -203,7 +203,9 @@ int main(void) {
     U("last good snapshot", snapshot_delay);
     CHECK(!unlink(slow), "remove delay trigger");
     U("\xe2\x97\x8f live", 6);
-    S("(sleep 1; printf 'FORM_LIVE' > form-proof; printf 'FORM_LIVE\\n') &\r");
+    /* Printed below the rows the form covers, whatever the length of the
+     * prompt, and spelled so that the echoed command does not show it. */
+    S("(sleep 1; printf 'FORM_%s' LIVE > form-proof; printf '\\n\\n\\n\\n\\n\\n\\n\\n\\nFORM_%s\\n' LIVE) &\r");
     kt_pump(&s, .2);
     S("\035/");
     U("Filter heads", 3);
