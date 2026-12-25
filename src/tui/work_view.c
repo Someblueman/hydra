@@ -102,7 +102,7 @@ static void draw_pane(struct app *app, int pane) {
     if (pane == WORK_PANE_LIST) work_list_draw(app, r, focused);
     else if (pane == WORK_PANE_CONVERSATION) draw_main(app, r, focused);
     else if (pane == WORK_PANE_SIDE) draw_side(app, r, focused);
-    else if (w->agents.first && pane >= w->agents.first && pane <= w->agents.first + 1) 
+    else if (w->agents.first && pane >= w->agents.first && pane <= w->agents.first + 1)
         work_agent_draw(app, r, native_workspace_terminal(app, pane), focused);
 }
 

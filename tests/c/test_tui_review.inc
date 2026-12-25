@@ -456,4 +456,3 @@ static void test_review_cancellation(const char *tui, const char *hydra, const c
     for (unsigned i = 0U; i < 6U; i++)
         for (int tries = 2; !review_cancellation_case(tui, hydra, executable, i, tries > 0); tries--) { }
 }
-

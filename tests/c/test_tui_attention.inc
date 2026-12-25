@@ -112,7 +112,7 @@ static void attention_seen_group(struct session *left, struct session *right) {
            "a seen result moves to the collapsed Seen group");
     session_drain(left); write_input(left->master, "jjjjjjjjjjjjjjjj", 16U); write_input(left->master, "\r", 1U);
     result(wait_for_marker(left, "enter hides them", 1000), "Enter expands the Seen group");
-   
+
     result(refresh_until(right, "Seen 1", "Approve S-1: T-1", 8000),
            "another client of the same user shows the marker after refresh");
 }
