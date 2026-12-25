@@ -56,7 +56,12 @@ static uint32_t junction_glyph(bool unicode, unsigned d) {
     return unicode ? glyphs[d & 15U] : '+';
 }
 
-/* Rounded corners match the panels in Unicode; '+' in ASCII. */
+/* The border of a 22 by 4 node at x, y; a space inside it. */
+static uint32_t node_glyph(const struct kt_border_glyphs *g, int x, int y) {
+    if (x == 0) return y == 0 ? g->top_left : y == 3 ? g->bottom_left : g->left;
+    if (x == 21) return y == 0 ? g->top_right : y == 3 ? g->bottom_right : g->right;
+    return y == 0 || y == 3 ? g->top : ' ';
+}
 
 void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes,
               size_t node_count, const struct kt_edge *edges, size_t edge_count,
@@ -95,12 +100,8 @@ void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes
     for (i = 0; i < node_count; i++) {
         int64_t nx = (int64_t)r.x + layout->x[i] - pan_x, ny = (int64_t)r.y + layout->y[i] - pan_y;
         struct kt_style tone = i == selected ? KT_SELECTED : nodes[i].style;
-        for (y = 0; y < 4; y++) for (x = 0; x < 22; x++) {
-            uint32_t glyph = y == 0 || y == 3 ? g->top : ' ';
-            if (x == 0) glyph = y == 0 ? g->top_left : y == 3 ? g->bottom_left : g->left;
-            if (x == 21) glyph = y == 0 ? g->top_right : y == 3 ? g->bottom_right : g->right;
-            point(c, r, nx + x, ny + y, glyph, tone);
-        }
+        for (y = 0; y < 4; y++) for (x = 0; x < 22; x++)
+            point(c, r, nx + x, ny + y, node_glyph(g, x, y), tone);
         for (y = 1; y <= 2; y++) {
             const unsigned char *label = (const unsigned char *)(y == 1 ? nodes[i].label : nodes[i].detail);
             if (!label) continue;
