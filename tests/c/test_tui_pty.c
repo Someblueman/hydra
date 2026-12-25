@@ -213,14 +213,6 @@ static void write_input(int fd, const char *data, size_t length) {
     }
 }
 
-/* Discard pending output from the marker stream, but still feed it to the
- * emulator: the incremental presenter never re-sends a cell it already drew,
- * so a frame read here and not fed would leave the reconstructed screen
- * permanently behind the real one. */
-static void drain_output(struct session *session) {
-    session_drain(session);
-}
-
 static bool same_terminal(const struct termios *left, const struct termios *right) {
     return left->c_iflag == right->c_iflag && left->c_oflag == right->c_oflag &&
            left->c_cflag == right->c_cflag && left->c_lflag == right->c_lflag &&
@@ -235,6 +227,24 @@ static bool same_terminal(const struct termios *left, const struct termios *righ
  * built so far. main names the fixture directory; without one (the measuring
  * modes, which bring a repository and a store of their own) no store is made. */
 static char fixture_dir[PATH_MAX], store_base[PATH_MAX];
+
+static void fixture_path(char *out, size_t size, const char *name) {
+    if (snprintf(out, size, "%s/%s", fixture_dir, name) >= (int)size) { fprintf(stderr, "fixture path is too long: %s\n", name); exit(1); }
+}
+
+/* The whole of a small file; false when it cannot be read or does not fit. */
+static bool read_small_file(const char *path, char *out, size_t size) {
+    FILE *file = fopen(path, "rb");
+    size_t length;
+    bool ok;
+    out[0] = '\0';
+    if (!file) return false;
+    length = fread(out, 1U, size - 1U, file);
+    out[length] = '\0';
+    ok = !ferror(file) && fgetc(file) == EOF;
+    fclose(file);
+    return ok;
+}
 static struct { char rows[PATH_MAX + 32], path[PATH_MAX + 32]; } stores[8];
 static size_t store_count;
 static pid_t store_owner;
@@ -511,31 +521,13 @@ static bool still_running(struct session *session) {
     return waitpid(session->pid, &status, WNOHANG) == 0;
 }
 
-static int wait_for_exit(struct session *session) {
-    int attempt, status = 0;
-    for (attempt = 0; attempt < 500; attempt++) {
-        pid_t waited;
-        drain_output(session);
-        waited = waitpid(session->pid, &status, WNOHANG);
-        if (waited == session->pid) {
-            if (WIFEXITED(status)) return WEXITSTATUS(status);
-            if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-            return 255;
-        }
-        sleep_ms(20);
-    }
-    kill(session->pid, SIGKILL);
-    (void)waitpid(session->pid, &status, 0);
-    return 254;
-}
-
-/* Like wait_for_exit with a bound of its own: 254 when the session had to be
- * killed because it was still running after timeout_ms. */
+/* The exit status, or 254 when the session had to be killed because it was
+ * still running after timeout_ms. */
 static int wait_for_exit_within(struct session *session, long timeout_ms) {
     long long deadline = wait_deadline(timeout_ms);
     int status = 0;
     for (;;) {
-        drain_output(session);
+        session_drain(session);
         if (waitpid(session->pid, &status, WNOHANG) == session->pid) break;
         if (monotonic_ms() >= deadline) {
             kill(session->pid, SIGKILL);
@@ -547,6 +539,7 @@ static int wait_for_exit_within(struct session *session, long timeout_ms) {
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 255;
 }
+static int wait_for_exit(struct session *session) { return wait_for_exit_within(session, 3000); }
 
 static bool terminal_restored(struct session *session) {
     struct termios current;
@@ -582,13 +575,7 @@ static void close_session(struct session *session) {
 /* The whole of a small file equals text. */
 static bool file_has(const char *path, const char *text) {
     char buffer[4096];
-    size_t length;
-    FILE *file = fopen(path, "r");
-    if (!file) return false;
-    length = fread(buffer, 1U, sizeof(buffer) - 1U, file);
-    buffer[length] = '\0';
-    fclose(file);
-    return !strcmp(buffer, text);
+    return read_small_file(path, buffer, sizeof(buffer)) && !strcmp(buffer, text);
 }
 
 /* The model is several megabytes and is not kept on the stack: the control
@@ -630,7 +617,6 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     char large_paste[8300];
     size_t paste_offset;
     char spawn_path[128], group_path[128], spawned[16384] = "";
-    FILE *spawn_file;
     snprintf(spawn_path, sizeof(spawn_path), "/tmp/hydra-pty-spawn-argv-%ld", (long)getpid());
     snprintf(group_path, sizeof(group_path), "/tmp/hydra-pty-group-argv-%ld", (long)getpid());
     (void)unlink(spawn_path);
@@ -687,7 +673,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     for (paste_offset = 0U; paste_offset < sizeof(large_paste); paste_offset += 100U) {
         write_input(session.master, large_paste + paste_offset, 100U);
         sleep_ms(2);
-        drain_output(&session);
+        session_drain(&session);
     }
     write_input(session.master, "?", 1U);
     result(wait_for_marker(&session, "KEYBOARD HELP", 2000), "oversized paste cannot inject quit and preserves the next key");
@@ -717,12 +703,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     write_input(session.master, "\n", 1U);
     result(wait_for_marker(&session, "Task \"Feature Native\" started on branch feature-native", 2000),
            "new task launches through captured CLI without a return acknowledgement");
-    spawn_file = fopen(spawn_path, "r");
-    if (spawn_file != NULL) {
-        size_t length = fread(spawned, 1U, sizeof(spawned) - 1U, spawn_file);
-        spawned[length] = '\0';
-        fclose(spawn_file);
-    }
+    (void)read_small_file(spawn_path, spawned, sizeof(spawned));
     (void)unlink(spawn_path);
     result(strstr(spawned, "spawn\nfeature-native\n--profile\ncodex\n--prompt\nTask: Feature Native\nBranch: feature-native\n") != NULL,
            "spawn receives the derived branch while the prompt keeps the task name");
@@ -742,13 +723,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     result(wait_for_marker(&session, "Just do it", 1000), "the new task form offers Plan first or Just do it");
     write_input(session.master, "\n", 1U);
     (void)wait_for_marker(&session, "started on branch direct-task", 2000);
-    spawned[0] = '\0';
-    spawn_file = fopen(spawn_path, "r");
-    if (spawn_file != NULL) {
-        size_t length = fread(spawned, 1U, sizeof(spawned) - 1U, spawn_file);
-        spawned[length] = '\0';
-        fclose(spawn_file);
-    }
+    (void)read_small_file(spawn_path, spawned, sizeof(spawned));
     (void)unlink(spawn_path);
     result(strstr(spawned, "--prompt\nTask: Direct Task\nBranch: direct-task\nObjective: fix the totals\n") != NULL &&
            strstr(spawned, "planning handoff") == NULL && strstr(spawned, "Never change the user's checkout") != NULL,
@@ -817,7 +792,6 @@ static void test_fleet_attach(const char *tui, const char *hydra, const char *fa
     (void)unlink(argv_path);
     (void)unsetenv("HYDRA_TEST_FLEET_FRESH");
 
-    (void)unlink(argv_path);
     if (!result(open_session(&session, tui, hydra, fake_bin, 80, 24) == 0,
                 "open unknown-freshness fleet attachment terminal")) {
         (void)unsetenv("HYDRA_TEST_FLEET_ATTACH");
@@ -867,7 +841,7 @@ static void test_signal_ignored_at_start(const char *tui, const char *hydra, con
 
 static void test_preflight_failure(const char *tui, const char *hydra, const char *fake_bin,
                                    unsigned short cols, unsigned short rows, int expected,
-                                   bool await_failure, const char *failure_marker,
+                                   const char *failure_marker,
                                    const char *pid_file, bool quit_while_running,
                                    const char *message) {
     struct session session;
@@ -885,9 +859,8 @@ static void test_preflight_failure(const char *tui, const char *hydra, const cha
             close_session(&session);
             return;
         }
-        if (await_failure)
-            result(wait_for_marker(&session, failure_marker, 12000),
-                   "failed observation reaches a bounded failure state");
+        result(wait_for_marker(&session, failure_marker, 12000),
+               "failed observation reaches a bounded failure state");
         if (pid_file) {
             char recorded[200];
             /* Only the owner that timed out, and its descendant, must be gone here. */
@@ -897,9 +870,7 @@ static void test_preflight_failure(const char *tui, const char *hydra, const cha
             (void)unlink(recorded);
         }
         write_input(session.master, "q", 1U);
-        result(wait_for_exit(&session) == 0, await_failure ?
-               "bounded failed observation is reaped before quit" :
-               "bounded failed observation quits cleanly");
+        result(wait_for_exit(&session) == 0, "bounded failed observation is reaped before quit");
         if (pid_file) result(pids_gone_within(pid_file, PIDS_GONE_GRACE_MS), "timed-out capture has no owner after quit");
     } else result(wait_for_exit(&session) == expected, message);
     result(terminal_restored(&session), "preflight failure preserves terminal state");
@@ -951,13 +922,12 @@ static pid_t pipe_holder_started(struct session *session, const char *path, long
     return (pid_t)pid;
 }
 
-static bool pipe_holder_session(struct session *session, const char *tui, const char *hydra, const char *fake_bin,
+static bool pipe_holder_session(struct session *session, const char *tui, const char *fake_bin,
                                 const char *pids) {
     char script[4096], helper[PATH_MAX];
-    const char *slash = strrchr(hydra, '/');
     bool opened;
-    if (!slash || !test_program || !realpath(test_program, helper) ||
-        snprintf(script, sizeof(script), "%.*s/holder-hydra.sh", (int)(slash - hydra), hydra) >= (int)sizeof(script)) return false;
+    if (!test_program || !realpath(test_program, helper)) return false;
+    fixture_path(script, sizeof(script), "holder-hydra.sh");
     (void)setenv("HYDRA_TEST_HOLDER", helper, 1);
     (void)setenv("HYDRA_TEST_HOLDER_PIDS", pids, 1);
     opened = open_session(session, tui, script, fake_bin, 80, 24) == 0;
@@ -977,7 +947,8 @@ static void test_quit_with_held_output(const char *tui, const char *hydra, const
     int status;
     snprintf(pids, sizeof(pids), "/tmp/hydra-holder-pid-%ld", (long)getpid());
     (void)unlink(pids);
-    if (!result(pipe_holder_session(&session, tui, hydra, fake_bin, pids), "open held-output terminal")) return;
+    (void)hydra;
+    if (!result(pipe_holder_session(&session, tui, fake_bin, pids), "open held-output terminal")) return;
     result(wait_for_raw(&session), "held output reaches raw mode");
     /* The holder is started by the CLI the first refresh runs, after raw mode
      * and after git and the store read: the same wait as the capture owner's. */
@@ -1114,7 +1085,10 @@ static void session_feed(struct session *session, const char *bytes, size_t leng
     kt_term_feed(&screen->terminal, bytes, length);
 }
 
-/* Drain pending PTY output into the emulator without blocking. */
+/* Drain pending PTY output into the emulator without blocking. The output is
+ * dropped from the marker stream but always fed: the incremental presenter
+ * never re-sends a cell it already drew, so a frame read and not fed would
+ * leave the reconstructed screen permanently behind the real one. */
 static void session_drain(struct session *session) {
     char buffer[4096];
     ssize_t length;
@@ -1259,26 +1233,26 @@ static int special_test_mode(int argc, char **argv) {
 /* The groups HYDRA_TEST_ONLY names; each runs its cases in order. */
 typedef void (*pty_case)(const char *, const char *, const char *);
 static int selected_tests(const char *only, char **argv) {
-    static const struct { const char *name; pty_case cases[3]; } groups[] = {
-        {"layout", {test_workspace_layout, test_workspace_enter, NULL}},
-        {"mouse", {test_mouse, NULL, NULL}},
+    static const struct { const char *name; pty_case cases[4]; } groups[] = {
+        {"layout", {test_workspace_layout, test_workspace_enter}},
+        {"mouse", {test_mouse}},
         {"visualization", {test_visualization, test_visualization_short, test_visualization_hosts}},
-        {"details", {test_details_agent_exited, NULL, NULL}},
-        {"attention", {test_attention, test_inbox_decisions, NULL}},
-        {"interaction", {test_small_list, test_interaction, NULL}},
-        {"stack", {test_small_stack, NULL, NULL}},
-        {"themes", {test_themes, NULL, NULL}},
-        {"signals", {test_child_signals, NULL, NULL}},
-        {"held-output", {test_quit_with_held_output, NULL, NULL}},
-        {"land", {test_inbox_land, NULL, NULL}},
-        {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected}},
+        {"details", {test_details_agent_exited}},
+        {"attention", {test_attention, test_inbox_decisions}},
+        {"interaction", {test_small_list, test_interaction}},
+        {"stack", {test_small_stack}},
+        {"themes", {test_themes}},
+        {"signals", {test_child_signals}},
+        {"held-output", {test_quit_with_held_output}},
+        {"land", {test_inbox_land}},
+        {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected, test_inbox_remote_decision}},
     };
     size_t i, j;
     bool named = false;
     for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
         if (strcmp(only, groups[i].name)) continue;
         named = true;
-        for (j = 0; j < 3 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
+        for (j = 0; j < 4 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
     }
     if (!named) { fprintf(stderr, "HYDRA_TEST_ONLY=%s names no group\n", only); return 2; }
     printf("Selected tests: %d passed, %d failed\n", tests - failures, failures);
@@ -1289,15 +1263,6 @@ static void set_fixture_dir(const char *hydra) {
     const char *slash = strrchr(hydra, '/');
     snprintf(fixture_dir, sizeof(fixture_dir), "%.*s", slash ? (int)(slash - hydra) : 1, slash ? hydra : ".");
     store_owner = getpid();
-}
-
-static int remote_only_tests(char **argv) {
-    test_remote_side_by_side(argv[1], argv[2], argv[3]);
-    test_remote_actions(argv[1], argv[2], argv[3]);
-    test_remote_stale_and_disconnected(argv[1], argv[2], argv[3]);
-    test_inbox_remote_decision(argv[1], argv[2], argv[3]);
-    printf("Native remote workspace tests: %d passed, %d failed\n", tests - failures, failures);
-    return failures ? 1 : 0;
 }
 
 static int lifecycle_only_tests(char **argv) {
@@ -1313,14 +1278,14 @@ static void slow_preflight_tests(char **argv, const char *timeout_pids) {
     if (getenv("HYDRA_TEST_SLOW_HYDRA") != NULL) {
         (void)unlink(timeout_pids);
         test_preflight_failure(argv[1], getenv("HYDRA_TEST_SLOW_HYDRA"), argv[3], 80, 24, 0,
-                               true, "state read timed out",
+                               "state read timed out",
                                timeout_pids, true,
                                "a CLI that does not answer the snapshot leaves raw mode responsive");
     }
     if (getenv("HYDRA_TEST_EOF_HYDRA") != NULL) {
         (void)unlink(timeout_pids);
         test_preflight_failure(argv[1], getenv("HYDRA_TEST_EOF_HYDRA"), argv[3], 80, 24, 0,
-                               true, "state read timed out",
+                               "state read timed out",
                                timeout_pids, false,
                                "a CLI that closes its output without ending leaves raw mode responsive");
     }
@@ -1373,8 +1338,8 @@ static void workspace_and_signal_tests(char **argv) {
 
 static void failure_tests(char **argv) {
     char timeout_pids[128];
-    test_preflight_failure(argv[1], argv[2], argv[3], 39, 9, 3, false,
-                           "state read", NULL, false,
+    test_preflight_failure(argv[1], argv[2], argv[3], 39, 9, 3,
+                           NULL, NULL, false,
                            "narrow terminal fails before raw mode");
     test_failing_cli(argv[1], argv[3]);
     snprintf(timeout_pids, sizeof(timeout_pids), "/tmp/hydra-timeout-pids-%ld", (long)getpid());
@@ -1421,8 +1386,6 @@ int main(int argc, char **argv) {
         return 2;
     }
     set_fixture_dir(argv[2]);
-    if (getenv("HYDRA_TEST_REVIEW_ONLY")) return review_tests_only(argv[1], argv[2], argv[0]);
-    if (getenv("HYDRA_TEST_REMOTE_ONLY")) return remote_only_tests(argv);
     /* One group of cases by name, for working on it: HYDRA_TEST_ONLY=layout. */
     if (getenv("HYDRA_TEST_ONLY")) return selected_tests(getenv("HYDRA_TEST_ONLY"), argv);
     if (getenv("HYDRA_TEST_LIFECYCLE_ONLY")) return lifecycle_only_tests(argv);

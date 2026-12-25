@@ -58,14 +58,6 @@ static int review_cancel_owner(const char *pids, const char *scratch, const char
     return rmdir(scratch) || !write_marker_file(cleaned, "nested child reaped; scratch removed\n") ? 2 : 0;
 }
 
-static bool review_read(const char *path, char *text, size_t capacity) {
-    FILE *file = fopen(path, "rb"); size_t length;
-    if (!file) return false;
-    length = fread(text, 1U, capacity - 1U, file); text[length] = '\0';
-    bool ok = !ferror(file) && fgetc(file) == EOF;
-    fclose(file); return ok;
-}
-
 static bool review_header(const struct review_fixture *fixture, char *header, size_t capacity) {
     const char *end = strchr(fixture->original, '\n');
     size_t length;
@@ -86,8 +78,8 @@ static bool review_attention(struct review_fixture *fixture, char revision, cons
     return write_attention_fixture(fixture->attention, text);
 }
 
-static bool review_setup(struct review_fixture *fixture, const char *hydra) {
-    char source[4096], *slash; FILE *file;
+static bool review_setup(struct review_fixture *fixture) {
+    char source[4096]; FILE *file;
     char *paths[] = {fixture->attention, fixture->document, fixture->fail, fixture->delay,
         fixture->started, fixture->calls, fixture->pids, fixture->opener, fixture->opened};
     const char *names[] = {"attention", "review", "fail", "delay", "started", "calls", "pids",
@@ -103,10 +95,8 @@ static bool review_setup(struct review_fixture *fixture, const char *hydra) {
     snprintf(fixture->directory, sizeof(fixture->directory), "/tmp/hydra-review-pty-XXXXXX");
     if (!mkdtemp(fixture->directory)) return false;
     for (size_t i = 0U; i < 9U; i++) snprintf(paths[i], 160U, "%s/%s", fixture->directory, names[i]);
-    snprintf(source, sizeof(source), "%s", hydra); slash = strrchr(source, '/');
-    if (!slash) return false;
-    snprintf(slash + 1U, sizeof(source) - (size_t)(slash + 1U - source), "review-v1.tsv");
-    if (!review_read(source, fixture->original, sizeof(fixture->original)) ||
+    fixture_path(source, sizeof(source), "review-v1.tsv");
+    if (!read_small_file(source, fixture->original, sizeof(fixture->original)) ||
         !write_attention_fixture(fixture->document, fixture->original) || !review_attention(fixture, '1', "attempt-1")) return false;
     for (size_t i = 0U; i < 7U; i++) setenv(env[i], paths[i], 1);
     file = fopen(fixture->opener, "w");
@@ -148,7 +138,7 @@ static void review_stop(struct session *session) {
 
 static bool review_reload(struct session *session, struct review_fixture *fixture, const char *document, const char *marker) {
     if (!write_attention_fixture(fixture->document, document)) return false;
-    drain_output(session); write_input(session->master, "r", 1U);
+    session_drain(session); write_input(session->master, "r", 1U);
     return wait_for_marker(session, marker, 3000);
 }
 
@@ -184,14 +174,14 @@ static void review_references_test(struct session *session, struct review_fixtur
     char opened[4096], calls[32768];
     write_input(session->master, "]\r", 2U);
     result(wait_for_marker(session, "EXPLICIT-LOCAL-PREVIEW", 1000), "selected local reference opens bounded data preview");
-    drain_output(session); write_input(session->master, "\033", 1U);
+    session_drain(session); write_input(session->master, "\033", 1U);
     (void)wait_for_marker(session, "REFERENCES  3 recorded", 1000); write_input(session->master, "j\r", 2U);
     result(wait_for_marker(session, "Reference inaccessible", 1000), "missing reference has explicit inaccessible state");
-    drain_output(session); write_input(session->master, "\033", 1U);
+    session_drain(session); write_input(session->master, "\033", 1U);
     (void)wait_for_marker(session, "REFERENCES  3 recorded", 1000); write_input(session->master, "j\r", 2U);
     result(wait_for_marker(session, "Opened in browser; content not verified", 2000), "explicit http reference dispatches read-only opener");
-    result(review_read(fixture->opened, opened, sizeof(opened)) && !strcmp(opened, "https://example.invalid/review/123\n"), "opener receives only exact supplied URL as one argument");
-    result(review_read(fixture->calls, calls, sizeof(calls)) && strstr(calls, "workflow\nreview-data\nresult\n/project\n-\n-\nR-1\nS-1\nattempt-1\nhead-1\ninstance-1\n-\n") != NULL &&
+    result(read_small_file(fixture->opened, opened, sizeof(opened)) && !strcmp(opened, "https://example.invalid/review/123\n"), "opener receives only exact supplied URL as one argument");
+    result(read_small_file(fixture->calls, calls, sizeof(calls)) && strstr(calls, "workflow\nreview-data\nresult\n/project\n-\n-\nR-1\nS-1\nattempt-1\nhead-1\ninstance-1\n-\n") != NULL &&
         !strstr(calls, "\napprove\n") && !strstr(calls, "\ncollect\n") && !strstr(calls, "\nintegrate\n"), "review/reference navigation uses exact public arguments without mutation commands");
 }
 
@@ -203,7 +193,7 @@ static void review_supplied_reference_test(struct session *session, struct revie
     write_input(session->master, "\t", 1U);
     write_input(session->master, locator, strlen(locator)); write_input(session->master, "\r", 1U);
     result(wait_for_marker(session, "Reference 1/3", 3000), "explicit reference reload returns selectable references");
-    result(review_read(fixture->calls, calls, sizeof(calls)) &&
+    result(read_small_file(fixture->calls, calls, sizeof(calls)) &&
         strstr(calls, "[{\"kind\":\"log\",\"locator\":\"/tmp/explicit \\\"quoted\\\" \\\\ $(literal)\"}]\n"), "reference quotes/backslashes are encoded in one literal JSON argument");
     write_input(session->master, "+", 1U);
     (void)wait_for_marker(session, "Add a reference", 1000);
@@ -218,7 +208,7 @@ static void review_bound_cases(struct session *session, struct review_fixture *f
     file = fopen(fixture->document, "wb");
     if (!file) { result(false, "binary review fixture opens"); return; }
     fputs(text, file); fputs("TEXT\tready", file); fputc(0, file); fputs("\nEND\t1\t0\t0\n", file); fclose(file);
-    drain_output(session); write_input(session->master, "r", 1U);
+    session_drain(session); write_input(session->master, "r", 1U);
     result(wait_for_marker(session, "Review unavailable", 3000), "embedded NUL cannot hide malformed evidence");
     if (!result(review_reload(session, fixture, fixture->original, "readiness: ready"), "valid review is shown again")) return;
     file = fopen(fixture->document, "wb");
@@ -226,7 +216,7 @@ static void review_bound_cases(struct session *session, struct review_fixture *f
     fputs(text, file); fputs("TEXT\t", file);
     for (i = 0U; i < 8192U; i++) fputc('x', file);
     fputs("\nEND\t1\t0\t0\n", file); fclose(file);
-    drain_output(session); write_input(session->master, "r", 1U);
+    session_drain(session); write_input(session->master, "r", 1U);
     result(wait_for_marker(session, "Review unavailable", 3000), "overlong review line refused before display");
     if (!result(review_reload(session, fixture, fixture->original, "readiness: ready"), "valid review is shown again")) return;
     file = fopen(fixture->document, "wb");
@@ -234,7 +224,7 @@ static void review_bound_cases(struct session *session, struct review_fixture *f
     fputs(text, file); memset(text, 'x', 1024U); text[1024] = '\0';
     for (i = 0U; i < 1024U; i++) fprintf(file, "TEXT\t%s\n", text);
     fputs("END\t1024\t0\t0\n", file); fclose(file);
-    drain_output(session); write_input(session->master, "r", 1U);
+    session_drain(session); write_input(session->master, "r", 1U);
     result(wait_for_marker(session, "Review unavailable", 3000), "whole review byte cap enforced independently of line cap");
 }
 
@@ -316,7 +306,7 @@ static void review_result_case(struct session *session, struct review_fixture *f
 
 static void test_review_navigation(const char *tui, const char *hydra) {
     struct review_fixture fixture; struct session session;
-    if (!result(review_setup(&fixture, hydra), "prepare review fixtures")) return;
+    if (!result(review_setup(&fixture), "prepare review fixtures")) return;
     if (!review_start(&session, tui, hydra, &fixture, 80, 24)) { close_session(&session); goto cleanup; }
     write_input(session.master, "r", 1U);
     result(wait_for_markers(&session, "readiness: ready", "accepted: false", 3000), "readiness is separate from acceptance");
@@ -334,7 +324,7 @@ static void test_review_navigation(const char *tui, const char *hydra) {
     review_negative_cases(&session, &fixture);
     review_bound_cases(&session, &fixture);
     if (result(review_exact_cap(&fixture), "construct exact 1MiB valid document")) {
-        drain_output(&session); write_input(session.master, "r", 1U);
+        session_drain(&session); write_input(session.master, "r", 1U);
         result(wait_for_marker(&session, "CAP-FIRST", 3000), "exact 1MiB review is accepted");
         write_input(session.master, "G", 1U);
         result(wait_for_marker(&session, "CAP-LAST", 1000), "exact byte-cap review remains scrollable");
@@ -350,7 +340,7 @@ cleanup: review_cleanup(&fixture);
 
 static void test_review_stale(const char *tui, const char *hydra) {
     struct review_fixture fixture; struct session session;
-    if (!review_setup(&fixture, hydra)) { result(false, "prepare slow review fixture"); return; }
+    if (!review_setup(&fixture)) { result(false, "prepare slow review fixture"); return; }
     write_marker_file(fixture.delay, "4\n");
     if (!review_start(&session, tui, hydra, &fixture, 80, 24)) { close_session(&session); goto cleanup; }
     write_input(session.master, "r", 1U);
@@ -362,7 +352,7 @@ static void test_review_stale(const char *tui, const char *hydra) {
     result(review_reload(&session, &fixture, fixture.original, "Review unavailable"), "previous candidate response cannot satisfy new selection");
     write_input(session.master, "\033", 1U); sleep_ms(60); write_input(session.master, "k\r", 2U);
     result(review_reload(&session, &fixture, fixture.original, "readiness: ready"), "return to original candidate loads exact evidence");
-    review_attention(&fixture, '2', "attempt-2"); drain_output(&session); write_input(session.master, "\022", 1U);
+    review_attention(&fixture, '2', "attempt-2"); session_drain(&session); write_input(session.master, "\022", 1U);
     result(wait_for_marker(&session, "Selection or revision changed", 3000), "attempt/revision refresh invalidates displayed review");
     result(review_reload(&session, &fixture, fixture.original, "Review unavailable"), "old attempt/revision response rejected");
     review_stop(&session);
@@ -371,7 +361,7 @@ cleanup: review_cleanup(&fixture);
 
 static void test_review_narrow(const char *tui, const char *hydra) {
     struct review_fixture fixture; struct session session;
-    if (!review_setup(&fixture, hydra)) { result(false, "prepare narrow review fixture"); return; }
+    if (!review_setup(&fixture)) { result(false, "prepare narrow review fixture"); return; }
     if (!review_start(&session, tui, hydra, &fixture, 40, 10)) { close_session(&session); goto cleanup; }
     write_input(session.master, "r", 1U);
     result(wait_for_marker(&session, "readiness: ready", 3000), "review works at supported minimum terminal size");
@@ -410,7 +400,7 @@ static bool cancel_active_review(struct session *session, struct review_fixture 
                                  const char *scratch, const char *cleaned, unsigned i, bool retry) {
     const char *keys[] = {"\033j\r", "\033q", "q", "\033j\r", "\033q", ""};
     if (i != 2U && i != 5U) result(review_separate_group(fixture->pids), "nested capture child has its own process group");
-    drain_output(session); long long started = monotonic_ms();
+    session_drain(session); long long started = monotonic_ms();
     write_input(session->master, keys[i], strlen(keys[i]));
     wait_review_cancellation(session, i);
     /* The cancellation bound covers the UI's reaction; the owner's descendants
@@ -442,7 +432,7 @@ static void cleanup_review_child(const char *path, pid_t ui_session) {
 static bool review_cancellation_case(const char *tui, const char *hydra, const char *executable, unsigned i, bool retry) {
     bool finished = true;
     struct review_fixture fixture; struct session session; char scratch[160], cleaned[160];
-    if (!review_setup(&fixture, hydra)) { result(false, "prepare cancellation fixture"); return true; }
+    if (!review_setup(&fixture)) { result(false, "prepare cancellation fixture"); return true; }
     snprintf(scratch, sizeof(scratch), "%s/scratch", fixture.directory);
     snprintf(cleaned, sizeof(cleaned), "%s/cleaned", fixture.directory);
     setenv("HYDRA_REVIEW_CANCEL_OWNER", executable, 1); setenv("HYDRA_REVIEW_CANCEL_SCRATCH", scratch, 1);
@@ -467,11 +457,3 @@ static void test_review_cancellation(const char *tui, const char *hydra, const c
         for (int tries = 2; !review_cancellation_case(tui, hydra, executable, i, tries > 0); tries--) { }
 }
 
-static int review_tests_only(const char *tui, const char *hydra, const char *self) {
-    test_review_navigation(tui, hydra);
-    test_review_stale(tui, hydra);
-    test_review_narrow(tui, hydra);
-    test_review_cancellation(tui, hydra, self);
-    printf("Review tests: %d passed, %d failed\n", tests - failures, failures);
-    return failures ? 1 : 0;
-}

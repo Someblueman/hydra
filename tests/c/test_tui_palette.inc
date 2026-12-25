@@ -169,7 +169,7 @@ static void test_recovery_actions(const char *tui, const char *hydra, const char
     (void)wait_for_markers(&session, "Repairs 3", "Approve S-1: T-1", 3000);
     write_input(session.master, "jjjjjj", 6U);
     result(wait_for_selected(&session, "Leftover lock", 1000), "a repair is selectable in Inbox");
-    drain_output(&session);
+    session_drain(&session);
     write_input(session.master, "x", 1U);
     result(!wait_for_marker(&session, "Remove leftover worktree", 500) && wait_for_selected(&session, "Leftover lock", 500),
            "x on a non-worktree finding removes nothing");

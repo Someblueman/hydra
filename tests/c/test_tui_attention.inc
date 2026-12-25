@@ -56,20 +56,8 @@ static bool write_attention_fixture(const char *path, const char *contents) {
     if (rename(temporary, path) != 0) { unlink(temporary); return false; }
     return true;
 }
-static bool write_reordered_fixture(const char *path, const char *contents) {
-    const char *end = strstr(contents, "END\t3\t0\t0\n");
-    const char *extra = "ITEM\tfleet\tunknown\tprovider\t/project\tremote\tT-3\tR-3\tS-3\t1\thead-3\tinstance-3\t-\t-\t3333333333333333333333333333333333333333333333333333333333333333\t3333333333333333333333333333333333333333333333333333333333333333\tunknown\tunavailable\t0\n";
-    char merged[8192]; size_t prefix;
-    if (!end) return false;
-    prefix = (size_t)(end - contents);
-    if (prefix + strlen(extra) + strlen("END\t4\t0\t0\n") >= sizeof(merged)) return false;
-    memcpy(merged, contents, prefix);
-    memcpy(merged + prefix, extra, strlen(extra));
-    memcpy(merged + prefix + strlen(extra), "END\t4\t0\t0\n", strlen("END\t4\t0\t0\n") + 1U);
-    return write_attention_fixture(path, merged);
-}
 /* ctrl+r reads everything again, attention included. */
-static void attention_refresh(struct session *session) { drain_output(session); write_input(session->master, "\022", 1U); }
+static void attention_refresh(struct session *session) { session_drain(session); write_input(session->master, "\022", 1U); }
 static void attention_expect_stale(struct session *session, const char *path, const char *contents, const char *label) {
     const char *good = "HYDRA_ATTENTION\t1\nITEM\tworkflow\tapproval\tknown-good\t/project\tlocal\tGOOD\tR\tS\t1\thead\tinstance\trequest\tbinding\t1111111111111111111111111111111111111111111111111111111111111111\t9999999999999999999999999999999999999999999999999999999999999999\tfresh\tworkflow-request\t1\nEND\t1\t0\t0\n";
     (void)write_attention_fixture(path, good); attention_refresh(session);
@@ -117,15 +105,14 @@ static bool refresh_until(struct session *session, const char *marker, const cha
 }
 /* A seen result collapses into the Seen group and leaves Ready for review;
  * another client of the same user shows it after its next refresh. */
-static void attention_seen_group(struct session *left, struct session *right, const char *done) {
+static void attention_seen_group(struct session *left, struct session *right) {
     /* From the top: the approval, the two gates, then the result. */
-    drain_output(left); write_input(left->master, "kkkkkkkkjjj", 11U); write_input(left->master, "s", 1U);
+    session_drain(left); write_input(left->master, "kkkkkkkkjjj", 11U); write_input(left->master, "s", 1U);
     result(wait_for_markers(left, "Seen 1", "marked seen; enter shows them", 1500) && !wait_for_marker(left, "Ready for review 1", 300),
            "a seen result moves to the collapsed Seen group");
-    drain_output(left); write_input(left->master, "jjjjjjjjjjjjjjjj", 16U); write_input(left->master, "\r", 1U);
+    session_drain(left); write_input(left->master, "jjjjjjjjjjjjjjjj", 16U); write_input(left->master, "\r", 1U);
     result(wait_for_marker(left, "enter hides them", 1000), "Enter expands the Seen group");
-    /* The left client persists the marker asynchronously. */
-    unlink(done);
+   
     result(refresh_until(right, "Seen 1", "Approve S-1: T-1", 8000),
            "another client of the same user shows the marker after refresh");
 }
@@ -141,41 +128,39 @@ static void attention_restart(const char *tui, const char *hydra, const char *fa
 }
 static void test_attention_clients(const char *tui, const char *hydra, const char *fake_bin) {
     struct session left, right;
-    char path[256], fail[256], done[256], seen[256]; FILE *file;
+    char path[256], fail[256], seen[256]; FILE *file;
     const char *initial = "HYDRA_ATTENTION\t1\nITEM\tworkflow\tapproval\tdecision-needed\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead-1\tinstance-1\trequest-1\tspec-1\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nITEM\tworkflow\tresult\tverification-ready\t/project\tlocal\tT-2\tR-2\tS-2\t1\thead-2\tinstance-2\t-\tspec-2\t2222222222222222222222222222222222222222222222222222222222222222\t2222222222222222222222222222222222222222222222222222222222222222\tfresh\tworkflow-evidence\t1\nITEM\tfleet\tunknown\tprovider\t/project\tremote\tT-3\tR-3\tS-3\t1\thead-3\tinstance-3\t-\t-\t3333333333333333333333333333333333333333333333333333333333333333\t3333333333333333333333333333333333333333333333333333333333333333\tunknown\tunavailable\t0\nEND\t3\t0\t0\n";
-    const char *reordered = "HYDRA_ATTENTION\t1\nITEM\tworkflow\tresult\tverification-ready\t/project\tlocal\tT-2\tR-2\tS-2\t1\thead-2\tinstance-2\t-\tspec-2\t2222222222222222222222222222222222222222222222222222222222222222\t2222222222222222222222222222222222222222222222222222222222222222\tfresh\tworkflow-evidence\t1\nITEM\tworkflow\tapproval\tdecision-needed\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead-1\tinstance-1\trequest-1\tspec-1\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nITEM\tworkflow\tapproval\tdecision-needed\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead-1\tinstance-1\trequest-1\tspec-1\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nEND\t3\t0\t0\n";
+    const char *reordered = "HYDRA_ATTENTION\t1\nITEM\tworkflow\tresult\tverification-ready\t/project\tlocal\tT-2\tR-2\tS-2\t1\thead-2\tinstance-2\t-\tspec-2\t2222222222222222222222222222222222222222222222222222222222222222\t2222222222222222222222222222222222222222222222222222222222222222\tfresh\tworkflow-evidence\t1\nITEM\tworkflow\tapproval\tdecision-needed\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead-1\tinstance-1\trequest-1\tspec-1\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nITEM\tworkflow\tapproval\tdecision-needed\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead-1\tinstance-1\trequest-1\tspec-1\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nITEM\tfleet\tunknown\tprovider\t/project\tremote\tT-3\tR-3\tS-3\t1\thead-3\tinstance-3\t-\t-\t3333333333333333333333333333333333333333333333333333333333333333\t3333333333333333333333333333333333333333333333333333333333333333\tunknown\tunavailable\t0\nEND\t4\t0\t0\n";
     const char *mutated = "HYDRA_ATTENTION\t1\nITEM\tworkflow\tresult\tverification-ready\t/project\tlocal\tT-2\tR-2\tS-2\t1\thead-2\tinstance-2\t-\tspec-2\t2222222222222222222222222222222222222222222222222222222222222222\t2222222222222222222222222222222222222222222222222222222222222222\tfresh\tworkflow-evidence\t1\nITEM\tworkflow\tapproval\trevision-mutated\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead-1\tinstance-1\trequest-1\tspec-1\t4444444444444444444444444444444444444444444444444444444444444444\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nEND\t2\t0\t0\n";
     if (attention_paths(path, sizeof(path), fail, sizeof(fail))) return;
     if (!write_attention_fixture(path, initial)) return;
-    if (snprintf(done, sizeof(done), "%s.done", path) >= (int)sizeof(done)) return;
     if (snprintf(seen, sizeof(seen), "%s.seen", path) >= (int)sizeof(seen)) return;
     unlink(seen);
     setenv("HYDRA_TEST_SEEN_FILE", seen, 1);
     setenv("HYDRA_ATTENTION_FIXTURE", path, 1);
-    setenv("HYDRA_ATTENTION_DONE_FILE", done, 1);
     (void)setenv("HYDRA_TEST_ATTENTION_FAIL_FILE", fail, 1);
     if (!result(open_session(&left, tui, hydra, fake_bin, 100, 30) == 0, "open first attention client")) goto cleanup;
     if (!result(open_session(&right, tui, hydra, fake_bin, 100, 30) == 0, "open second attention client")) { close_session(&left); goto cleanup; }
     result(wait_for_raw(&left) && wait_for_raw(&right), "both attention clients enter raw mode"); write_input(left.master, "2", 1U); write_input(right.master, "2", 1U);
     result(wait_for_markers(&left, "Decisions 3", "Ready for review 1", 3000) && wait_for_markers(&right, "Decisions 3", "Ready for review 1", 3000), "both clients list the approval and the result");
     write_input(left.master, "s", 1U); result(wait_for_markers(&left, "Seen, but still needs your decision", "Decisions 3", 1500), "a seen approval stays listed until decided"); result(wait_for_marker(&right, "step S-1   attempt 1   new", 1500), "second client is unchanged until it refreshes");
-    drain_output(&left); unlink(done); write_reordered_fixture(path, reordered); attention_refresh(&left); result(wait_for_attention_order(&left), "pure reorder applies with unchanged sections"); write_input(left.master, "[", 1U); result(wait_for_marker(&left, "Task        T-1", 1000), "pure reorder retains selected LEFT identity"); write_input(left.master, "]", 1U);
-    drain_output(&left); unlink(done); write_attention_fixture(path, mutated); attention_refresh(&left); result(wait_for_markers(&left, "Repairs 2", "step S-1   attempt 1   new", 3000), "semantic revision mutation is unseen in applied refresh");
-    write_attention_fixture(path, "HYDRA_ATTENTION\t1\nITEM\tbroken\n"); drain_output(&left); unlink(done); attention_refresh(&left); result(wait_for_marker(&left, "reading it failed", 3000), "malformed refresh preserves last good snapshot");
+    session_drain(&left); write_attention_fixture(path, reordered); attention_refresh(&left); result(wait_for_attention_order(&left), "pure reorder applies with unchanged sections"); write_input(left.master, "[", 1U); result(wait_for_marker(&left, "Task        T-1", 1000), "pure reorder retains selected LEFT identity"); write_input(left.master, "]", 1U);
+    session_drain(&left); write_attention_fixture(path, mutated); attention_refresh(&left); result(wait_for_markers(&left, "Repairs 2", "step S-1   attempt 1   new", 3000), "semantic revision mutation is unseen in applied refresh");
+    write_attention_fixture(path, "HYDRA_ATTENTION\t1\nITEM\tbroken\n"); session_drain(&left); attention_refresh(&left); result(wait_for_marker(&left, "reading it failed", 3000), "malformed refresh preserves last good snapshot");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nITEM\tworkflow\tapproval\tbad\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead\tinstance\trequest\tbinding\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\n", "missing END rejects atomically");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\ntrailing\n", "trailing bytes reject atomically");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nITEM\tworkflow\tapproval\tbad\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead\tinstance\trequest\tbinding\tZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nEND\t1\t0\t0\n", "bad digest rejects atomically");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nITEM\tworkflow\tapproval\tbad\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead\tinstance\trequest\tbinding\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nITEM\tworkflow\tapproval\tother\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead\tinstance\trequest\tbinding\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\nEND\t2\t0\t0\n", "conflicting duplicate rejects atomically");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nEND\t0\t0\t1\n", "contradictory END flags reject atomically");
     attention_capacity_cases(&left, path);
-    drain_output(&left); write_attention_fixture(path, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\n"); attention_refresh(&left); result(wait_for_markers(&left, "Decisions 2", "Repairs 2", 3000), "empty complete snapshot is accepted");
-    write_attention_fixture(path, initial); file = fopen(fail, "w"); if (file) fclose(file); drain_output(&left); unlink(done); attention_refresh(&left); result(wait_for_marker(&left, "reading it failed", 3000), "failed reconnect is explicit unavailable"); unlink(fail);
+    session_drain(&left); write_attention_fixture(path, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\n"); attention_refresh(&left); result(wait_for_markers(&left, "Decisions 2", "Repairs 2", 3000), "empty complete snapshot is accepted");
+    write_attention_fixture(path, initial); file = fopen(fail, "w"); if (file) fclose(file); session_drain(&left); attention_refresh(&left); result(wait_for_marker(&left, "reading it failed", 3000), "failed reconnect is explicit unavailable"); unlink(fail);
     result(refresh_until(&right, "Decisions 3", "Ready for review 1", 8000), "second client recovers the restored snapshot");
-    drain_output(&left); unlink(done); attention_refresh(&left); result(wait_for_markers(&left, "Decisions 3", "seen   run R-1   step S-1", 3000), "successful LEFT reconnect keeps the seen approval listed");
-    attention_seen_group(&left, &right, done);
+    session_drain(&left); attention_refresh(&left); result(wait_for_markers(&left, "Decisions 3", "seen   run R-1   step S-1", 3000), "successful LEFT reconnect keeps the seen approval listed");
+    attention_seen_group(&left, &right);
     write_input(left.master, "q", 1U); write_input(right.master, "q", 1U); result(wait_for_exit(&left) == 0 && terminal_restored(&left), "first attention client restores terminal"); result(wait_for_exit(&right) == 0 && terminal_restored(&right), "second attention client restores terminal"); close_session(&left); close_session(&right);
     attention_restart(tui, hydra, fake_bin);
-cleanup: unlink(path); unlink(done); unlink(seen); unsetenv("HYDRA_ATTENTION_FIXTURE"); unsetenv("HYDRA_ATTENTION_DONE_FILE"); unsetenv("HYDRA_TEST_ATTENTION_FAIL_FILE"); unsetenv("HYDRA_TEST_SEEN_FILE");
+cleanup: unlink(path); unlink(seen); unsetenv("HYDRA_ATTENTION_FIXTURE"); unsetenv("HYDRA_TEST_ATTENTION_FAIL_FILE"); unsetenv("HYDRA_TEST_SEEN_FILE");
 }
 /* A failed check is listed under Failed as a sentence naming the plan, the
  * step and the requirements it decides; marking it seen keeps it listed until
@@ -200,7 +185,7 @@ static void test_attention_failure(const char *tui, const char *hydra, const cha
     result(wait_for_markers(&session, "Failed 1", "Check failed: plan-x", 3000), "a failed check is listed under Failed, named by its plan");
     result(wait_for_markers(&session, "step repo-check", "req-a, req-b", 1000), "the failure names its step and the requirements it decides");
     result(screen_row_order(&session, "Failed 1", "Ready for review 1"), "failures are listed before results to review");
-    drain_output(&session);
+    session_drain(&session);
     write_input(session.master, "jj", 2U);
     result(wait_for_marker(&session, "failed its check; review the log", 1000),
            "the failure can be selected and explains itself in plain language");
@@ -252,7 +237,7 @@ static bool inbox_argv(struct session *session, const char *path, const char *ex
     char text[4096] = ""; long long end = monotonic_ms() + timeout_ms;
     bool read = false;
     while (monotonic_ms() < end) {
-        drain_output(session);
+        session_drain(session);
         FILE *file = fopen(path, "r");
         if (file) {
             size_t length = fread(text, 1U, sizeof(text) - 1U, file);
@@ -320,7 +305,7 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     (void)wait_for_marker(&session, "Terminal stopped: feature-stale", 3000);
-    for (i = 0; i < 8 && !wait_for_marker(&session, "R Restart terminal", 300); i++) { drain_output(&session); write_input(session.master, "j", 1U); }
+    for (i = 0; i < 8 && !wait_for_marker(&session, "R Restart terminal", 300); i++) { session_drain(&session); write_input(session.master, "j", 1U); }
     result(wait_for_marker(&session, "R Restart terminal", 1000), "a stopped terminal offers R to restart it");
     write_input(session.master, "R", 1U);
     result(wait_for_markers(&session, "Restart terminal", "Restart the terminal of feature-stale?", 1000), "R asks first, naming the head");
@@ -356,18 +341,13 @@ static bool wait_for_default_decision(struct session *session, long timeout_ms) 
  * land" in Inbox; L asks first, n lands nothing, y runs hydra land with
  * exactly that worker. */
 /* A fixture file in the fake hydra's directory. */
-static void beside_hydra(char *out, size_t size, const char *hydra, const char *name) {
-    const char *slash = strrchr(hydra, '/');
-    snprintf(out, size, "%.*s/%s", slash ? (int)(slash - hydra) : 1, slash ? hydra : ".", name);
-}
-
 static void test_inbox_land(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char argv_path[256], heads[4096], runs[4096];
     int i;
     snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-inbox-land-%ld", (long)getpid());
-    beside_hydra(heads, sizeof(heads), hydra, "native-runs.tsv");
-    beside_hydra(runs, sizeof(runs), hydra, "workflow-runs.tsv");
+    fixture_path(heads, sizeof(heads), "native-runs.tsv");
+    fixture_path(runs, sizeof(runs), "workflow-runs.tsv");
     unlink(argv_path);
     setenv("HYDRA_TEST_LAND_ARGV", argv_path, 1);
     setenv("HYDRA_TUI_FIXTURE", heads, 1);
@@ -390,7 +370,7 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * past; the check reads the screen. */
     (void)wait_for_default_decision(&session, 12000);
     for (i = 0; i < 8 && !wait_for_markers(&session, "L Land", "Worker      kill-dry-run-worker", 900); i++) {
-        drain_output(&session);
+        session_drain(&session);
         write_input(session.master, "j", 1U);
     }
     result(session_visible(&session, "L Land") && session_visible(&session, "Worker      kill-dry-run-worker"),
@@ -407,7 +387,7 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * quitting; q then quits from the Inbox. */
     result(wait_for_marker(&session, "esc close", 3000), "the land's output opens in the viewer");
     write_input(session.master, "q", 1U);
-    for (i = 0; i < 40 && session_visible(&session, "esc close"); i++) { drain_output(&session); sleep_ms(50); }
+    for (i = 0; i < 40 && session_visible(&session, "esc close"); i++) { session_drain(&session); sleep_ms(50); }
     result(!session_visible(&session, "esc close") && still_running(&session), "q closes the land output and Hydra keeps running");
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "Inbox land terminal restores");

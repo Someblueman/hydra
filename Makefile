@@ -272,9 +272,9 @@ test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-actions
 	$(BUILD_DIR)/test-tui-planning
 	$(BUILD_DIR)/test-tui-transcript
-	$(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup "$(abspath $(BUILD_DIR))/setup-screens"
+	$(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup
 	$(BUILD_DIR)/test-tui-setup-upgrade tests/fixtures/tui/setup
-	$(BUILD_DIR)/test-tui-onboarding tests/fixtures/tui/onboarding "$(abspath $(BUILD_DIR))/onboarding-screens"
+	$(BUILD_DIR)/test-tui-onboarding tests/fixtures/tui/onboarding
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui.sh
 	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui_i4.sh
 
@@ -283,7 +283,7 @@ test-tui: build-tui $(TUI_TEST_BINS)
 # case and the log of one that fails; every log stays in $(BUILD_DIR)/test-logs.
 TUI_PTY_PARTS = review screens failures endings workspace
 # Naming a group of cases (HYDRA_TEST_ONLY=layout and the like) runs that alone.
-ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_REVIEW_ONLY)$(HYDRA_TEST_REMOTE_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
+ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
 TUI_PTY_PARTS = selected
 endif
 REFRESH_COST_CASES = activity rationing workflow-reads slow-read cost

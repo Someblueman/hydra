@@ -101,7 +101,7 @@ static void test_themes(const char *tui, const char *hydra, const char *fake_bin
     (void)wait_for_selected(&session, "feature-stale", 1000);
     mouse_input(&session, "k");
     result(wait_for_selected(&session, "feature-live", 1000), "NO_COLOR retains the selection bar with a configured theme");
-    drain_output(&session);
+    session_drain(&session);
     output[0] = '\0'; used = 0U;
     mouse_input(&session, "t");
     result(wait_for_marker_capture(&session, "Theme: light (NO_COLOR)", 1000, output, &used), "NO_COLOR remains authoritative when cycling themes");

@@ -17,4 +17,3 @@ bool snapshot_step(struct native_snapshot *s, FILE **rows, bool *timed_out) {
 void snapshot_cancel(struct native_snapshot *s) { (void)s; }
 char *snapshot_take_activity(struct native_snapshot *s) { (void)s; return NULL; }
 const struct store_location *snapshot_where(const struct native_snapshot *s) { (void)s; return NULL; }
-int snapshot_print(const char *hydra, FILE *out) { (void)hydra; (void)out; return 1; }

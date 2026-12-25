@@ -1,22 +1,13 @@
 /* Onboarding operator view (H5): recorded `hydra fleet discover|qualify|
  * enroll` envelopes read into the model, typed state and filters, the exact
  * argv of every delegated command and its guards, the screens at 80x24 and
- * 140x40, and a 100-candidate list within the frame budget. Screen captures
- * are written to the evidence directory given as argv[2]. */
+ * 140x40, and a 100-candidate list within the frame budget. */
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
-#include "../../src/tui/internal.h"
+#include "test_tui_screen.inc"
 #include "../../src/tui/onboarding_flow.h"
-
-static int failures;
-static const char *fixtures, *evidence;
-
-static void check(bool ok, const char *name) {
-    printf("[%s] %s\n", ok ? "PASS" : "FAIL", name);
-    if (!ok) failures++;
-}
 
 static bool load(struct onb_model *m, const char *name) {
     char path[4096];
@@ -195,30 +186,6 @@ static void argv_cases(struct onb_model *m) {
 
 /* ---- Screens ---- */
 
-static bool render_capture(struct app *app, char *out, size_t size) {
-    FILE *capture = tmpfile();
-    int saved = dup(STDOUT_FILENO);
-    size_t n;
-    if (!capture || saved < 0) { if (capture) fclose(capture); if (saved >= 0) close(saved); return false; }
-    fflush(stdout);
-    dup2(fileno(capture), STDOUT_FILENO);
-    render(app, 1, true);
-    fflush(stdout);
-    dup2(saved, STDOUT_FILENO); close(saved);
-    if (fseek(capture, 0, SEEK_SET)) { fclose(capture); return false; }
-    n = fread(out, 1, size - 1, capture);
-    out[n] = '\0';
-    fclose(capture);
-    return n > 0;
-}
-
-static void keep(const char *name, int cols, int rows, const char *text) {
-    char path[4096];
-    FILE *f;
-    snprintf(path, sizeof(path), "%s/%s-%dx%d.txt", evidence, name, cols, rows);
-    if ((f = fopen(path, "w"))) { fputs(text, f); fclose(f); }
-}
-
 /* Every rendered row fits the width (the frame marks each row with |). */
 static bool fits(const char *frame, int cols) {
     const char *line = frame;
@@ -253,7 +220,6 @@ static void screen_case(struct app *app, const char *label, enum onb_screen scre
     app->onboarding->open = true; app->onboarding->screen = screen; app->onboarding->notice[0] = '\0';
     render_all(app, all, sizeof(all));
     (void)render_capture(app, frame, sizeof(frame));
-    keep(label, cols, rows, frame);
     for (i = 0; i < count; i++) if (!strstr(all, must[i])) { ok = false; fprintf(stderr, "  missing: %s\n", must[i]); }
     snprintf(name, sizeof(name), "%s screen at %dx%d shows what it must and fits", label, cols, rows);
     check(ok && fits(frame, cols) && strstr(frame, " 3 Hosts "), name);
@@ -303,10 +269,8 @@ static void hundred_case(struct app *app, int cols, int rows) {
     check(load(s->model, "discover-100.json") && s->model->candidate_count == 100, "100-candidate fixture loads");
     s->open = true; s->screen = ONB_SCREEN_LIST; s->selected = 0; s->filter.typed = -1; s->notice[0] = '\0';
     check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "many00") && strstr(frame, "100 candidates") && fits(frame, cols), "the first page lists the first candidates");
-    keep("list-100-first", cols, rows, frame);
     s->selected = 99;
     check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "> many99") && strstr(frame, "of 100"), "the last page reaches the last candidate");
-    keep("list-100-last", cols, rows, frame);
     clock_gettime(CLOCK_MONOTONIC, &start);
     for (i = 0; i < 50; i++) { s->selected = (size_t)(i * 2); (void)render_capture(app, frame, sizeof(frame)); }
     clock_gettime(CLOCK_MONOTONIC, &end);
@@ -380,9 +344,8 @@ static void key_cases(struct app *app) {
 int main(int argc, char **argv) {
     struct app *app = calloc(1, sizeof(*app));
     struct onb_model *m = calloc(1, sizeof(*m));
-    if (argc != 3 || !app || !m) { free(app); free(m); fputs("usage: test-tui-onboarding FIXTURES EVIDENCE\n", stderr); return 2; }
-    fixtures = argv[1]; evidence = argv[2];
-    (void)mkdir(evidence, 0700);
+    if (argc != 2 || !app || !m) { free(app); free(m); fputs("usage: test-tui-onboarding FIXTURES\n", stderr); return 2; }
+    fixtures = argv[1];
     record_cases(m);
     intent_cases(m);
     filter_cases(m);
