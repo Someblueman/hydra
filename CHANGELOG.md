@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   definition in `tests/test_workflow_schema.sh` must name the rule that refused it.
 
 ### Fixed
+- A fleet task that ends while its status is being read is no longer reported as
+  `outcome_unknown` or its result as `unknown`. A workflow waiting for that task stopped
+  as `waiting-remote` and had to be resumed.
 - Opening a head whose terminal has gone no longer restarts it twice. When the remote
   observation finished just after the restart, the control centre still held the rows
   from before it, ran `hydra resume --terminal` again and showed "already live".
