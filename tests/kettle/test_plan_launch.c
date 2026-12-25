@@ -193,14 +193,18 @@ static bool listed(struct kt_session *s, const char *text) {
     }
     return false;
 }
-/* Pages the Run page's evidence from its start until both texts show. */
+/* Pages the Run page's evidence from its start until both texts show, and
+ * starts again when a slow redraw was paged past. */
 static bool evidence_shows(struct kt_session *s, const char *a, const char *b) {
-    int i;
-    kt_repeat(s, "\033[5~", 60);
-    kt_pump(s, .3);
-    for (i = 0; i < 80 && !(kt_contains(s, a) && kt_contains(s, b)); i++) {
-        kt_send(s, "\033[6~");
-        kt_pump(s, .1);
+    double end = kt_now() + 30;
+    while (!(kt_contains(s, a) && kt_contains(s, b)) && kt_now() < end) {
+        int i;
+        kt_repeat(s, "\033[5~", 60);
+        kt_pump(s, .3);
+        for (i = 0; i < 80 && !(kt_contains(s, a) && kt_contains(s, b)); i++) {
+            kt_send(s, "\033[6~");
+            kt_pump(s, .1);
+        }
     }
     if (!(kt_contains(s, a) && kt_contains(s, b))) fprintf(stderr, "Evidence lacks %s or %s:\n%s\n", a, b, kt_text(s));
     return kt_contains(s, a) && kt_contains(s, b);

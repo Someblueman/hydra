@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   definition in `tests/test_workflow_schema.sh` must name the rule that refused it.
 
 ### Fixed
+- Opening a head whose terminal has gone no longer restarts it twice. When the remote
+  observation finished just after the restart, the control centre still held the rows
+  from before it, ran `hydra resume --terminal` again and showed "already live".
 - Flaky terminal tests. `test_tui_pty.c` waited for a capture to start without reading
   the control centre's output, so on macOS, where a terminal holds about 1 KiB, the
   control centre could block on its first frame and never start it ("early quit observes

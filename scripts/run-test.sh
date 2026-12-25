@@ -34,6 +34,8 @@ else
     if [ ! -s "$log" ]; then
         printf '%s: the case log is empty (it exited without printing anything)\n' "$name" >&2
     elif [ "$lines" -gt 80 ]; then
+        # A check that failed earlier would be cut off with the rest.
+        head -n "$((lines - 80))" "$log" | grep -E '^ *(\[FAIL\]|FAIL)' >&2 || true
         printf '%s: last 80 of %s log lines:\n' "$name" "$lines" >&2
         tail -n 80 "$log" >&2
     else

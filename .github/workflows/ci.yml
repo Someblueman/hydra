@@ -212,6 +212,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
 
+    env:
+      PTY_JOBS: ${{ matrix.os == 'macos-latest' && 4 || 8 }}
+
     steps:
     - uses: actions/checkout@v4
 

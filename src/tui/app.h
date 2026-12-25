@@ -145,6 +145,7 @@ struct app {
     char current_session[TEXT];
     char search[TEXT];
     char pending_task[TEXT];
+    bool restart_pending; /* pending_task's terminal was restarted; only a newer local snapshot opens it */
     char notice[TEXT];
     /* A notice about the selection or the page shown ("No Run page for this
      * selection"); it goes when either changes (work_selection_notice). */
