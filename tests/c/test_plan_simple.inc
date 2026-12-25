@@ -66,6 +66,11 @@ static void simple_lowering_cases(void) {
     assert(lowered && !strcmp(f_string(lowered, "id"), "greeting") &&
            !strcmp(f_string(f_field(json_object_array_get_idx(f_field(lowered, "steps"), 0), "args"), "branch"), "greeting-worker"));
     json_object_put(lowered); json_object_put(errors); json_object_put(draft);
+    json_object_put(policy);
+}
+
+static void simple_default_cases(void) {
+    json_object *draft, *policy = simple_policy(), *errors, *lowered, *two;
     /* Steps run in order by default, so a second check still follows the agent step. */
     draft = simple_draft();
     json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"again\",\"run\":[\"make\",\"check\"]}"));

@@ -217,6 +217,14 @@ static struct attention_store *store_of(struct native_attention *view)
     }
     return view->store;
 }
+/* Takes the oldest waiting operation off the queue. */
+static struct attention_op next_op(struct attention_store *store)
+{
+    struct attention_op op = store->ops[0];
+    store->op_count--;
+    memmove(store->ops, store->ops + 1U, store->op_count * sizeof(store->ops[0]));
+    return op;
+}
 static void enqueue(struct native_attention *view, const struct attention_op *op)
 {
     struct attention_store *store = store_of(view);
@@ -225,20 +233,17 @@ static void enqueue(struct native_attention *view, const struct attention_op *op
         /* One listing may wait behind a running one: the running listing may
          * predate another client's mark. */
         size_t i;
-        for (i = store->job.pid ? 1U : 0U; i < store->op_count; i++) if (store->ops[i].list) return;
+        for (i = 0U; i < store->op_count; i++) if (store->ops[i].list) return;
     }
-    if (store->op_count == ATTENTION_OPS) {
-        memmove(store->ops, store->ops + 1U, (ATTENTION_OPS - 1U) * sizeof(store->ops[0]));
-        store->op_count--;
-    }
+    if (store->op_count == ATTENTION_OPS) (void)next_op(store);
     store->ops[store->op_count++] = *op;
 }
 static bool start_op(struct app *app, struct attention_store *store)
 {
-    struct attention_op *op = &store->ops[0];
-    char *argv[] = {(char *)app->hydra, "workflow", "attention-seen", op->list ? "list" : op->clear ? "clear" : "mark",
-        op->list ? NULL : op->identity, op->list || op->clear ? NULL : op->revision, NULL};
-    store->running_list = op->list;
+    struct attention_op op = next_op(store);
+    char *argv[] = {(char *)app->hydra, "workflow", "attention-seen", op.list ? "list" : op.clear ? "clear" : "mark",
+        op.list ? NULL : op.identity, op.list || op.clear ? NULL : op.revision, NULL};
+    store->running_list = op.list;
     return native_capture_start(&store->job, argv, 10000L);
 }
 static bool parse_seen_line(char *line, struct native_attention *next, unsigned *expected, bool *ended)
@@ -277,11 +282,9 @@ static void seen_notice(struct native_attention *view)
 static void complete_op(struct app *app, struct attention_store *store)
 {
     struct native_attention *view = app->attention;
-    bool success, pending = store->op_count > 1U;
+    bool success, pending = store->op_count > 0U;
     FILE *input = native_capture_result(&store->job, &success);
     struct native_attention *next = input && success ? calloc(1U, sizeof(*next)) : NULL;
-    memmove(store->ops, store->ops + 1U, (store->op_count - 1U) * sizeof(store->ops[0]));
-    store->op_count--;
     store->failed = !next || !parse_seen(input, next);
     if (input) fclose(input);
     if (!store->failed && !pending) {
@@ -298,10 +301,7 @@ static void store_tick(struct app *app)
     struct attention_store *store = view ? view->store : NULL;
     if (!store) return;
     if (store->job.pid && native_capture_step(&store->job)) complete_op(app, store);
-    if (!store->job.pid && store->op_count && !start_op(app, store)) {
-        memmove(store->ops, store->ops + 1U, (store->op_count - 1U) * sizeof(store->ops[0]));
-        store->op_count--; store->failed = true;
-    }
+    if (!store->job.pid && store->op_count && !start_op(app, store)) store->failed = true;
 }
 /* Let queued markers reach the store before the client exits (bounded); a
  * listing in flight answers nobody now and is stopped. */
@@ -311,13 +311,8 @@ static void store_flush(struct app *app)
     struct attention_store *store = app->attention ? app->attention->store : NULL;
     unsigned waited = 0U;
     while (store && (store->job.pid || store->op_count) && waited++ < 300U) {
-        if (store->job.pid && store->running_list && store->op_count) {
-            native_capture_destroy(&store->job);
-            memmove(store->ops, store->ops + 1U, (store->op_count - 1U) * sizeof(store->ops[0]));
-            store->op_count--;
-            continue;
-        }
-        if (!store->job.pid && store->ops[0].list) { store->op_count = 0U; break; }
+        if (store->job.pid && store->running_list) { native_capture_destroy(&store->job); continue; }
+        if (!store->job.pid && store->ops[0].list) { (void)next_op(store); continue; }
         store_tick(app);
         (void)nanosleep(&pause, NULL);
     }

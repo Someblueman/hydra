@@ -4,8 +4,8 @@ FRAME 1 140x40
  Heads ─────────────────────── 3  add-kill ─────────────────────── typing to codex · Ctrl-] leave  Details  Plan ────────────────────────  
  ▌● add-kill           codex      ● codex · session running                                        No plan on screen for this head.        
     ▸ ✓ plan run kill… 4/4                                                                                                                 
-  ▲ notes-cleanup      claude                                                                      L land worker…  r result review  s      
-                                                                                                   run status                              
+  ▲ notes-cleanup      claude                                                                      L land worker…  r result review  s run  
+                                                                                                   status                                  
                                                                                                                                            
                                                                                                    Runs it launched                        
                                                                                                    Plan    plan 60c5133478a6 approved      
@@ -15,9 +15,9 @@ FRAME 1 140x40
                                                                                                    Next    Worker branch kill-dry-run-wor  
                                                                                                            ker holds the result: review    
                                                                                                            (: diff) · land (hydra land     
-                                                                                                           kill-dry-run-worker) ·          
-                                                                                                           dismiss (x removes the worker   
-                                                                                                           head, keeps the branch)         
+                                                                                                           kill-dry-run-worker) · dismiss  
+                                                                                                           (x removes the worker head,     
+                                                                                                           keeps the branch)               
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

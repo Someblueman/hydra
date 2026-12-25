@@ -23,7 +23,7 @@ void new_task_attach(struct app *app) {
 /* The agents `hydra agent list` reports available, after the project's
  * default; "none" (a plain shell) is always last. */
 #define TASK_AGENTS 16
-struct task_agents { char names[TASK_AGENTS][32]; const char *options[TASK_AGENTS]; size_t count; };
+struct task_agents { char names[TASK_AGENTS][65]; const char *options[TASK_AGENTS]; size_t count; };
 
 static void agents_add(struct task_agents *a, const char *name) {
     size_t i;
@@ -44,8 +44,8 @@ static bool task_agents(struct app *app, struct task_agents *a) {
     }
     agents_add(a, "project default");
     for (line = strtok_r(output, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-        char name[32], available[16];
-        if (sscanf(line, "%31s %15s", name, available) == 2 && !strcmp(available, "yes") && strcmp(name, "none")) agents_add(a, name);
+        char name[65], available[16];
+        if (sscanf(line, "%64s %15s", name, available) == 2 && !strcmp(available, "yes") && strcmp(name, "none")) agents_add(a, name);
     }
     agents_add(a, "none");
     return true;

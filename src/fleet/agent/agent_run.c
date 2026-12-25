@@ -179,6 +179,11 @@ static bool invoke_agent(json_object *profile, json_object *args, const char *pr
 }
 
 /* Internal argv transport, invoked only by the shell exec supervisor. */
+static void record_events(json_object *record, const struct agent_stream *stream) {
+    json_object_object_add(record, "events", json_object_get(stream->events));
+    if (stream->events_truncated) json_object_object_add(record, "events_truncated", json_object_new_boolean(true));
+}
+
 json_object *agent_run_cli(int argc, char **argv) {
     json_object *profile = NULL, *probe = NULL, *result = NULL, *record = NULL, *values = NULL, *args = NULL, *prior = NULL;
     char *prompt = NULL, *branch = NULL, root[F_PATH], current[F_PATH], path[F_PATH], worktree[F_PATH], hash[65], prompt_hash[65];
@@ -257,8 +262,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     json_object_object_add(record, "exit_status", json_object_new_int(status));
     f_string_add(record, "state", end_state(status, &cap, &stream));
     json_object_object_add(record, "finished_at", json_object_new_int64((int64_t)time(NULL)));
-    json_object_object_add(record, "events", json_object_get(stream.events));
-    if (stream.events_truncated) json_object_object_add(record, "events_truncated", json_object_new_boolean(true));
+    record_events(record, &stream);
     json_object_object_add(record, "usage", json_object_get(stream.usage));
     record_model_observation(record, &stream);
     json_object_object_add(record, "observed", observations(&stream, &cap, invoked, *request.resume_run, status, steering_bytes, profile));

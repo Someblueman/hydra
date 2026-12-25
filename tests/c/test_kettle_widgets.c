@@ -252,6 +252,11 @@ static void text_input(void) {
     CHECK(e.input.cursor == 12 && e.input.offset == 0);
     kt_textinput_place(&e.input, (struct kt_rect){0, 7, 8, 1});
     CHECK(e.input.offset == 7);
+    /* Deleting at the end brings the hidden text back into the room. */
+    kt_test_type(t, "\x7f\x7f\x7f");
+    CHECK(e.input.cursor == 9 && e.input.offset == 4);
+    kt_test_type(t, "jkl");
+    CHECK(e.input.offset == 7);
     kt_test_type(t, "\033[H");
     CHECK(e.input.offset == 0);
     /* Suggestions: offered after the text, tab or right takes one. */

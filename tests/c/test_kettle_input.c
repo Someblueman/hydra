@@ -393,6 +393,7 @@ static void tree_cases(void) {
     kt_tree_draw(&tree, &c, &scroll, true); CHECK(scroll == 1);
     CHECK(kt_tree_click(&tree, scroll, 0));
     CHECK(tree.selected == 1);
+    nodes[1].expanded = false; kt_tree_expand(&tree, false); CHECK(tree.selected == 0);
     nodes[1].depth = 3; CHECK(!kt_tree_init(&tree, nodes, 4));
 }
 

@@ -9,8 +9,8 @@ FRAME 1 80x24
                                                                                
                           PLAN                                                 
                           Plan        plan 60c5133478a6 approved 2026-09-26    
-                                      10:21 UTC · run run_aaaaaaaaaaaaaaaaaa   
-                                      aa · succeeded                           
+                                      10:21 UTC · run run_aaaaaaaaaaaaaaaaaaa  
+                                      a · succeeded                            
                           Next        Worker branch kill-dry-run-worker holds  
                                       the result: review (: diff) · land       
                                       (hydra land kill-dry-run-worker) ·       

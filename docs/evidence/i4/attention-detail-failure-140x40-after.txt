@@ -3,8 +3,8 @@ FRAME 1 140x40
                                                                                                                                            
  Needs you ───────────────────────────────────── 8 · 0 seen ──   Summary  Review  References  Technical  ──────────────────────────────────
  Decisions 1                                                     ✗ Check failed: kill-dry-run                                              
-  ◐ Approve merge-gate: notes-cleanup                            run run_2cdf8bbe1a4e · step repo-check · req-dry-run-flag,                
-    run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new     req-no-removal · attempt 1 · new                                          
+  ◐ Approve merge-gate: notes-cleanup                            run run_2cdf8bbe1a4e · step repo-check · req-dry-run-flag, req-no-removal 
+    run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new     · attempt 1 · new                                                         
  Failed 1                                                                                                                                  
  ▌✗ Check failed: kill-dry-run                                   What failed                                                               
  ▌  run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    Step repo-check (attempt 1) failed its check; review the log, then send   

@@ -352,6 +352,12 @@ void labelled_at(struct app *app, int label_width, const char *label, const char
 void launched_runs(struct app *app, const struct head *head, size_t limit, const char *heading, int label);
 /* Bytes of text that fit in width columns, preferring to break at a space. */
 size_t wrap_length(const char *text, int width);
+/* The bytes of the first character of text; 0 at its end. */
+size_t character_length(const char *text, size_t length);
+/* The bytes of text that fit width columns, always at least one character. */
+size_t wrap_fit(const char *text, size_t length, size_t width);
+/* The same, broken at a space when one is near the end. */
+size_t wrap_chunk(const char *text, size_t length, size_t width);
 void labelled(struct app *app, const char *label, const char *text, struct kt_style tone);
 void labelled_skip(struct app *app, int label_width, const char *label, const char *text, struct kt_style tone, size_t *skip);
 void paragraph_skip(struct app *app, const char *text, struct kt_style tone, size_t *skip);
@@ -477,6 +483,7 @@ void native_onboarding_open(struct app *app);
 /* Text for a form's field and pastes; false for a key the binding table
  * takes (the page's own keys, Esc, the agent-layer chords). */
 bool native_onboarding_text(struct app *app, const struct kt_event *e);
+void native_onboarding_paste(struct app *app, const char *bytes, size_t length);
 /* The page's keys from the binding table: the chain of its screen, whether
  * a key applies there, what it does, the labels that follow the screen, and
  * Esc (a step back, or cancelling a command that runs). */

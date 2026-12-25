@@ -47,7 +47,7 @@ static void statistics_scope_tokens(const struct hs_summary *s, char *out, size_
 int statistics_wrap(struct kt_canvas *c, int x, int y, int width, int rows, struct kt_style tone, const char *text) {
     int used = 0;
     while (*text && used < rows && width > 0) {
-        size_t length = strlen(text), take = length <= (size_t)width ? length : (size_t)width;
+        size_t length = strlen(text), take = wrap_fit(text, length, (size_t)width);
         if (take < length) {
             size_t space = take;
             while (space > 0 && text[space] != ' ') space--;

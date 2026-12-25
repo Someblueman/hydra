@@ -380,12 +380,7 @@ void input_paste(struct app *app, const char *bytes, size_t length, bool truncat
     }
     if (hosts_modal_open(app)) { native_setup_paste(app, bytes, length); return; }
     if (native_onboarding_active(app) && app->view == 6) {
-        struct kt_event e;
-        memset(&e, 0, sizeof(e));
-        e.type = KT_PASTE;
-        e.length = length < sizeof(e.bytes) ? length : sizeof(e.bytes);
-        memcpy(e.bytes, bytes, e.length);
-        (void)native_onboarding_text(app, &e);
+        native_onboarding_paste(app, bytes, length);
         return;
     }
     if (statistics_paste(app, bytes, length)) return;

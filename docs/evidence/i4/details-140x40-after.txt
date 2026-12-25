@@ -11,9 +11,9 @@ FRAME 1 140x40
                                                                                                                                            
                                                                                                    PLAN                                    
                                                                                                    Plan        plan 60c5133478a6 approved  
-                                                                                                               2026-09-26 10:21 UTC ·      
-                                                                                                               run run_aaaaaaaaaaaaaaaaaa  
-                                                                                                               aa · succeeded              
+                                                                                                               2026-09-26 10:21 UTC · run  
+                                                                                                               run_aaaaaaaaaaaaaaaaaaaa ·  
+                                                                                                               succeeded                   
                                                                                                    Next        Worker branch kill-dry-run  
                                                                                                                -worker holds the result:   
                                                                                                                review (: diff) · land      

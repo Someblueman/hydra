@@ -66,16 +66,22 @@ static const char script_tail[] =
 /* The fixed script with the search directories as shell words: "~/" becomes
  * "$HOME"/ and the rest stays unquoted so the nvm "*" expands (the entries
  * are constants without spaces or other shell syntax). */
+/* Appends two texts; once one does not fit, used stays at size or above. */
+static void script_add(char *out, size_t size, size_t *used, const char *text, const char *more) {
+    if (*used < size) *used += (size_t)snprintf(out + *used, size - *used, "%s%s", text, more);
+}
+
 static int build_script(char *out, size_t size) {
-    size_t used = (size_t)snprintf(out, size, "%s", script_head), i;
-    for (i = 0; setup_agent_executable(i) && used < size; i++) used += (size_t)snprintf(out + used, size - used, " %s", setup_agent_executable(i));
-    if (used < size) used += (size_t)snprintf(out + used, size - used, "%s", script_agent);
-    for (i = 0; setup_agent_search_dirs[i] && used < size; i++) {
+    size_t used = 0, i;
+    script_add(out, size, &used, script_head, "");
+    for (i = 0; setup_agent_executable(i); i++) script_add(out, size, &used, " ", setup_agent_executable(i));
+    script_add(out, size, &used, script_agent, "");
+    for (i = 0; setup_agent_search_dirs[i]; i++) {
         const char *dir = setup_agent_search_dirs[i];
         bool home = !strncmp(dir, "~/", 2);
-        used += (size_t)snprintf(out + used, size - used, " %s%s", home ? "\"$HOME\"/" : "", home ? dir + 2 : dir);
+        script_add(out, size, &used, home ? " \"$HOME\"/" : " ", home ? dir + 2 : dir);
     }
-    if (used < size) used += (size_t)snprintf(out + used, size - used, "%s", script_tail);
+    script_add(out, size, &used, script_tail, "");
     return used < size ? 0 : -1;
 }
 

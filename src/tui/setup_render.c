@@ -6,7 +6,7 @@
  * plain language. Its form and approvals are modals (setup_modal.c). */
 
 /* A scrolled, word-wrapped body between fixed title and footer rows. */
-struct pen { struct app *app; size_t row, skip; int bottom; bool more; };
+struct pen { struct app *app; size_t row, skip; int top, bottom; bool more; };
 
 static void pen_emit(struct pen *p, int indent, struct kt_style tone, const char *text, size_t length) {
     char line[1024];
@@ -58,14 +58,16 @@ static void title(struct app *app, struct kt_style tone, const char *text) {
 
 static void pen_begin(struct pen *p, struct app *app, int footer) {
     p->app = app; p->row = 0; p->skip = app->setup->scroll; p->more = false;
-    p->bottom = app->limit - footer;
+    p->top = app->line; p->bottom = app->limit - footer;
 }
 
 /* The pane's last rows: the scroll marker, then the screen's notice or
  * what its keys do. */
 static void footer(struct app *app, struct pen *p, const char *prompt, struct kt_style tone) {
     struct native_setup *s = app->setup;
-    s->more = p->more;
+    size_t visible = p->bottom > p->top ? (size_t)(p->bottom - p->top) : 1U;
+    /* How far the body scrolls: its last row at the bottom of the area. */
+    s->scroll_limit = p->row > visible ? p->row - visible : 0U;
     app->line = app->limit - 2;
     if (p->more || p->skip) {
         column(app, 0, app->content_width, KT_MUTED, p->more ? (app->ascii ? "v more below: Down or PgDn scrolls" : "\xe2\x86\x93 more below: Down or PgDn scrolls")

@@ -44,33 +44,51 @@ static bool hidden_plan_key(const char *key) {
     return !strcmp(key, "schema") || !strcmp(key, "schema_version") || !strcmp(key, "kind");
 }
 
-static void join_items(const struct sj_doc *d, int array, char *out, size_t size) {
+/* A value that does not fit says so where it ends. */
+static bool cut(char *out, size_t size) {
+    static const char mark[] = "... [cut]";
+    size_t used = strlen(out), room = size - sizeof(mark);
+    if (used > room) used = room;
+    while (used && ((unsigned char)out[used] & 0xC0U) == 0x80U) used--;
+    memcpy(out + used, mark, sizeof(mark));
+    return false;
+}
+
+/* The array's members joined; false when the text does not hold them all. */
+static bool join_items(const struct sj_doc *d, int array, char *out, size_t size) {
     char item[256];
     int token, i;
     out[0] = '\0';
     for (i = 0; (token = sj_item(d, array, i)) >= 0; i++) {
         size_t used = strlen(out);
-        if (!sj_text(d, token, item, sizeof(item))) { snprintf(out, size, "%d entries", d->tokens[array].size); return; }
-        snprintf(out + used, size - used, "%s%s", i ? ", " : "", item);
+        bool whole = sj_text(d, token, item, sizeof(item));
+        if (!whole && !item[0]) { snprintf(out, size, "%d entries", d->tokens[array].size); return true; }
+        if (snprintf(out + used, size - used, "%s%s", i ? ", " : "", item) >= (int)(size - used) || !whole) return cut(out, size);
     }
+    return true;
 }
 
-/* One displayed plan row: arrays are joined, null reads "none". */
-static void plan_value(struct setup_row *row, const struct sj_doc *d, int value, const char *path) {
+/* One displayed plan row: arrays are joined, null reads "none". False when
+ * the row does not show the whole value. */
+static bool plan_value(struct setup_row *row, const struct sj_doc *d, int value, const char *path) {
     copy_text(row->key, sizeof(row->key), path);
-    if (sj_type_of(d, value) == SJ_ARRAY) join_items(d, value, row->value, sizeof(row->value));
-    else if (!sj_text(d, value, row->value, sizeof(row->value)) && sj_type_of(d, value) == SJ_NULL)
-        copy_text(row->value, sizeof(row->value), "none");
+    if (sj_type_of(d, value) == SJ_ARRAY) return join_items(d, value, row->value, sizeof(row->value));
+    if (sj_text(d, value, row->value, sizeof(row->value))) return true;
+    if (sj_type_of(d, value) != SJ_NULL) return cut(row->value, sizeof(row->value));
+    copy_text(row->value, sizeof(row->value), "none");
+    return true;
 }
 
 static void flatten(struct setup_envelope *e, const struct sj_doc *d, int object, const char *prefix, int depth) {
     int key, value, i;
-    for (i = 0; (value = sj_member(d, object, i, &key)) >= 0 && e->plan_count < SETUP_ROW_MAX; i++) {
+    for (i = 0; (value = sj_member(d, object, i, &key)) >= 0; i++) {
         char name[64], path[136];
-        if (!sj_text(d, key, name, sizeof(name)) || (!depth && hidden_plan_key(name))) continue;
+        if (!sj_text(d, key, name, sizeof(name))) { e->plan_cut = true; continue; }
+        if (!depth && hidden_plan_key(name)) continue;
         snprintf(path, sizeof(path), "%.63s%s%s", prefix, prefix[0] ? "." : "", name);
         if (sj_type_of(d, value) == SJ_OBJECT && depth < 3) flatten(e, d, value, path, depth + 1);
-        else plan_value(&e->plan[e->plan_count++], d, value, path);
+        else if (e->plan_count == SETUP_ROW_MAX) { e->plan_cut = true; return; }
+        else if (!plan_value(&e->plan[e->plan_count++], d, value, path)) e->plan_cut = true;
     }
 }
 
@@ -280,6 +298,7 @@ static const struct { const char *code; struct setup_explanation text; } explana
     {"version_mismatch", {"The remote runs a different Hydra version", "Remote setup needs the same Hydra version on both machines. Continuing provisions a matching runtime alongside any other installs.", "Enter continues"}},
     {"invalid_input", {"Hydra rejected the setup request", "A name, destination or option was not accepted.", NULL}},
     {"no_result", {"Hydra returned no readable result", "The setup command ended without a result Hydra could read, so its outcome is unknown. Checking status is read-only.", "Enter checks status"}},
+    {"plan_too_long", {"This plan is too long to approve here", "The dialog cannot show all of it, so nothing ran. In a terminal, hydra remote setup with this host's name shows the whole plan and asks there.", NULL}},
     {"refused_command", {"Hydra refused an unexpected next command", "The setup result named a next command that is not a remote setup step for this host, so the control centre did not run it.", NULL}},
 };
 

@@ -28,6 +28,9 @@ struct native_onboarding {
     /* detail_record: the detail screen shows a source record, not a candidate.
      * loaded: the records of the onboarding directory were read once.
  * form_qualify: the selection form was opened by Q and submits a qualify. */
+    /* unseen: a command finished while the view was closed; opening it again
+     * shows the screen and notice it ended on. */
+    bool unseen;
     bool open, more, detail_record, directory_known, loaded, form_qualify;
     char directory[ONB_PATH], intent_path[ONB_PATH], candidate[80], job_label[96], notice[256], problem[200], text[256];
 };
@@ -36,7 +39,7 @@ struct native_onboarding *native_onboarding_state(struct app *app);
 /* Form editing (onboarding_form.c). */
 struct onb_field *onb_form_fields(struct native_onboarding *s);
 bool onb_form_key(struct native_onboarding *s, const struct kt_event *e);
-void onb_form_insert(struct native_onboarding *s, const struct kt_event *e);
+void onb_form_insert(struct native_onboarding *s, const char *bytes, size_t length);
 /* The job a screen leads to, for the running label. */
 void onb_job_label(enum onb_job kind, char *out, size_t size);
 /* Opens the detail screen of the selected row (a candidate or a source record). */

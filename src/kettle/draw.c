@@ -213,7 +213,7 @@ static void box_row(struct kt_canvas *c, struct kt_rect r, bool top, const struc
 
 static void box_sides(struct kt_canvas *c, struct kt_rect r, const struct kt_border_glyphs *g, struct kt_style style) {
     int64_t right = (int64_t)r.x + r.width - 1, bottom = (int64_t)r.y + r.height - 1;
-    int y, first = r.y < 0 ? 0 : r.y + (r.y < c->height), last = bottom < c->height ? (int)bottom : c->height;
+    int y, first = r.y < 0 ? 0 : r.y >= c->height ? c->height : r.y + 1, last = bottom < c->height ? (int)bottom : c->height;
     for (y = first; y < last; y++) {
         if (g->left && r.x >= 0) kt_put(c, r.x, y, g->left, style);
         if (g->right && right > r.x && right < c->width) kt_put(c, (int)right, y, g->right, style);

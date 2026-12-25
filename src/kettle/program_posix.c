@@ -529,6 +529,8 @@ static void posix_child_close(void *context, pid_t pid, int fd) {
 
 static void exec_child(const struct kt_posix *b, char *const argv[]) {
     child_signals();
+    /* Without job control a child that stopped would leave nobody to go on. */
+    if (b->stop_ignored) (void)disposition(SIGTSTP, SIG_IGN, 0, NULL);
     if (b->input_fd != STDIN_FILENO && dup2(b->input_fd, STDIN_FILENO) < 0) _exit(126);
     if (b->output_fd != STDOUT_FILENO && dup2(b->output_fd, STDOUT_FILENO) < 0) _exit(126);
     (void)execvp(argv[0], argv);

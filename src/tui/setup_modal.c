@@ -135,6 +135,7 @@ static void plan_guarantees(struct body *b, const struct setup_envelope *e) {
 
 static void plan_body(struct body *b, const struct setup_envelope *e) {
     char text[200];
+    if (e->plan_cut) body_text(b, "This plan is too long to show here, so it cannot be approved here. In a terminal, hydra remote setup shows all of it and asks there.\n");
     if (!strcmp(e->code, "approval_mismatch")) body_text(b, "The plan changed since it was approved, so nothing ran. This is the new plan.\n");
     plan_rows(b, e);
     body_text(b, "");
@@ -209,6 +210,11 @@ static void modal_texts(const struct app *app, struct native_setup *s) {
     } else {
         plan_title(s, m->title, sizeof(m->title));
         plan_body(&b, s->current);
+        if (strlen(m->body) + 1 >= sizeof(m->body) && !s->current->plan_cut) {
+            s->current->plan_cut = true;
+            m->body[0] = '\0';
+            plan_body(&b, s->current);
+        }
     }
     /* The last line break would be a blank row. */
     if (m->body[0] && m->body[strlen(m->body) - 1] == '\n') m->body[strlen(m->body) - 1] = '\0';
@@ -293,7 +299,6 @@ void native_setup_modal(struct app *app) {
     kt_modals_init(&stack);
     if (!kt_modals_push(&stack, &modal)) return;
     kt_modals_place(&stack, whole);
-    if (plan) { s->scroll = m->question.scroll; s->more = kt_confirm_more(&m->question); }
-    else s->more = false;
+    if (plan) s->scroll = m->question.scroll;
     kt_modals_view(&stack, &app->frame, whole);
 }

@@ -227,14 +227,16 @@ static bool contains_none(const char *text, const char *const *never, size_t cou
 /* Scroll through the whole body so text below the fold is checked too. */
 static void render_all(struct app *app, char *all, size_t size) {
     char frame[65536];
+    bool more;
     all[0] = '\0';
     app->setup->scroll = 0;
     do {
-        app->setup->more = false;
         if (!render_capture(app, frame, sizeof(frame))) return;
         if (strlen(all) + strlen(frame) + 1 < size) strcat(all, frame);
+        more = app->setup->screen == SETUP_SCREEN_PLAN ? kt_confirm_more(&app->setup->modal.question) :
+            app->setup->scroll < app->setup->scroll_limit;
         app->setup->scroll += 4;
-    } while (app->setup->more && app->setup->scroll < 200);
+    } while (more && app->setup->scroll < 200);
     app->setup->scroll = 0;
 }
 
@@ -299,7 +301,7 @@ static void trust_fit_case(struct app *app, int cols, int rows) {
     s->screen = SETUP_SCREEN_TRUST_KEY; s->modal.screen = SETUP_SCREEN_NONE;
     check(render_capture(app, frame, sizeof(frame)), "host-key screen renders");
     snprintf(name, sizeof(name), "host-key modal at %dx%d fits its explanation above the field that takes yes", cols, rows);
-    check(!s->more && !strstr(frame, "more below") && strstr(frame, "machine itself") && strstr(frame, "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8") &&
+    check(!strstr(frame, "more below") && strstr(frame, "machine itself") && strstr(frame, "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8") &&
           strstr(frame, "ssh-keygen -lf") && strstr(frame, "/etc/ssh/ssh_host_ed25519_key.pub") &&
           strstr(frame, "appends exactly one line") && strstr(frame, "refuses to connect rather than") &&
           strstr(frame, "Type yes to trust this key") && strstr(frame, "Anything but yes leaves the key untrusted"), name);
@@ -774,6 +776,38 @@ static void config_path_cases(void) {
     check(strstr(setup_config_problem("relative/cfg"), "~/"), "the problem text offers ~/");
 }
 
+/* A plan the dialog cannot show whole is marked and cannot be approved. */
+static void long_plan_case(struct app *app) {
+    struct native_setup *s = app->setup;
+    static char text[8192];
+    char command[700], frame[65536];
+    memset(command, 'c', sizeof(command) - 1); command[sizeof(command) - 1] = '\0';
+    snprintf(text, sizeof(text), "{\"schema_version\":1,\"ok\":false,\"command\":\"remote-setup\",\"error\":{\"code\":\"approval_required\",\"message\":\"m\",\"recovery\":\"r\"},"
+        "\"data\":{\"plan\":{\"kind\":\"provision\",\"name\":\"ovh\",\"command\":\"%s | sh\"},\"plan_sha256\":\"%064d\",\"next\":{\"step\":\"provision\","
+        "\"argv\":[\"hydra\",\"remote\",\"provision\",\"ovh\",\"--approve\",\"%064d\",\"--json\"]},\"name\":\"ovh\"}}", command, 0, 0);
+    check(!setup_envelope_parse(s->current, text, strlen(text), 3) && s->current->plan_cut &&
+          strstr(s->current->plan[s->current->plan_count - 1].value, "[cut]"), "a plan value that does not fit is marked");
+    app->cols = 100; app->rows = 30; s->open = true; s->notice[0] = '\0'; s->scroll = 0;
+    s->screen = SETUP_SCREEN_PLAN; s->modal.screen = SETUP_SCREEN_NONE;
+    hosts_focus_detail(app, true);
+    check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "too long to show here"), "the dialog says that its plan is cut");
+    setup_keys(app, "y");
+    check(s->screen == SETUP_SCREEN_ERROR && !s->job.active && !strcmp(s->current->code, "plan_too_long"), "y on a cut plan runs nothing");
+}
+
+/* Page Down stops at the last full page, also between frames. */
+static void scroll_limit_case(struct app *app) {
+    struct native_setup *s = app->setup;
+    char frame[65536];
+    app->cols = 80; app->rows = 24;
+    check(load_envelope("host-key-changed.json", s->current, 1), "changed-key fixture loads");
+    s->open = true; s->notice[0] = '\0'; s->scroll = 0; s->screen = SETUP_SCREEN_KEY_CHANGED;
+    hosts_focus_detail(app, true);
+    check(render_capture(app, frame, sizeof(frame)) && s->scroll_limit > 0 && s->scroll_limit < 12, "the changed-key screen scrolls a little at 80x24");
+    setup_keys(app, "\033[6~\033[6~");
+    check(s->scroll == s->scroll_limit && render_capture(app, frame, sizeof(frame)) && !strstr(frame, "more below"), "Page Down stops at the end of the text");
+}
+
 int main(int argc, char **argv) {
     struct app *app = calloc(1, sizeof(*app));
     struct setup_envelope *e = calloc(1, sizeof(*e));
@@ -799,6 +833,8 @@ int main(int argc, char **argv) {
     fixable_cases(app);
     observed_cases(app);
     freshness_cases(app);
+    long_plan_case(app);
+    scroll_limit_case(app);
     native_setup_destroy(app);
     frame_free(app); transcript_free(app->transcript);
     free(app); free(e);

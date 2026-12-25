@@ -95,7 +95,7 @@ static enum kt_table_result perform(struct kt_table *t, int action) {
     case KT_TABLE_BOTTOM: return select_row(t, (long)t->count - 1);
     case KT_TABLE_CHOOSE: return t->selected != KT_NONE ? KT_TABLE_CHOSEN : KT_TABLE_HANDLED;
     case KT_TABLE_SORT: return sort(t, next < columns_of(t) ? next : 0, false);
-    case KT_TABLE_REVERSE: return sort(t, t->sort_column, t->sort_column != KT_NONE);
+    case KT_TABLE_REVERSE: return sort(t, t->sort_column == KT_NONE ? 0 : t->sort_column, t->sort_column != KT_NONE);
     default: return KT_TABLE_HANDLED;
     }
 }

@@ -166,19 +166,20 @@ static void refilter(struct kt_list *l, size_t keep) {
     if (filter_applied(l) && l->item)
         for (i = 0; i < l->count && l->match_count < l->match_capacity; i++) add_match(l, i, pattern);
     if (l->ranked) kt_fuzzy_rank(l->matches, l->match_count);
-    l->top = 0;
     l->selected = KT_NONE;
     if (keep == KT_NONE || !kt_list_select(l, keep)) l->selected = first_row(l);
     reveal(l);
 }
 
 static enum kt_list_result filtered(struct kt_list *l, size_t before) {
+    l->top = 0;
     refilter(l, before);
     return kt_list_index(l) != before ? KT_LIST_MOVED : KT_LIST_HANDLED;
 }
 
 void kt_list_set_filter(struct kt_list *l, const char *text) {
     kt_textinput_set(&l->filter, text);
+    l->top = 0;
     refilter(l, kt_list_index(l));
 }
 

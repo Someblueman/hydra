@@ -290,7 +290,7 @@ void kt_form_view(const struct kt_form *f, struct kt_canvas *canvas, struct kt_r
         struct kt_help_source hints;
         hints.bindings = f->keys;
         hints.count = KT_FORM_ACTIONS;
-        hints.scope = FIELDS;
+        hints.scope = kt_form_scope(f);
         inside = kt_ui_dialog(canvas, area, f->title, f->style.border, f->style.title, &hints, 1, &f->style.hints);
     }
     if (f->body && f->body[0]) (void)kt_paragraph(canvas, inside, f->body, f->style.body);

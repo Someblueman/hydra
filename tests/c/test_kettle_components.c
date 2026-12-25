@@ -322,6 +322,10 @@ static void list_view(void) {
     CHECK(list.top == 1);
     CHECK(kt_list_update(&list, &end, NULL) == KT_LIST_MOVED && kt_list_index(&list) == 9 && list.top == 4);
     CHECK(kt_list_update(&list, &down, NULL) == KT_LIST_HANDLED && kt_list_index(&list) == 9);
+    /* A refresh of the same rows does not scroll the list. */
+    CHECK(kt_list_update(&list, &up, NULL) == KT_LIST_MOVED && kt_list_index(&list) == 8 && list.top == 4);
+    kt_list_set_count(&list, HEADS + 2);
+    CHECK(kt_list_index(&list) == 8 && list.top == 4);
     CHECK(kt_list_update(&list, &home, NULL) == KT_LIST_MOVED && kt_list_index(&list) == 1 && list.top == 0);
     CHECK(kt_list_update(&list, &up, NULL) == KT_LIST_HANDLED && kt_list_index(&list) == 1);
     CHECK(kt_list_update(&list, &enter, NULL) == KT_LIST_CHOSEN);
@@ -445,6 +449,9 @@ static void table_keys(void) {
     CHECK(kt_table_update(t, &end, NULL) == KT_TABLE_MOVED && t->selected == HEADS - 1 && t->top == HEADS - 4);
     CHECK(kt_table_update(t, &down, NULL) == KT_TABLE_HANDLED);
     /* Sorting is asked for, not done: the next column, then the order. */
+    t->sort_column = KT_NONE;
+    CHECK(kt_table_update(t, &reverse, NULL) == KT_TABLE_SORTED && t->sort_column == 0 && !t->sort_descending);
+    t->sort_column = 1;
     CHECK(kt_table_update(t, &sort, NULL) == KT_TABLE_SORTED && t->sort_column == 2 && !t->sort_descending);
     CHECK(kt_table_update(t, &reverse, NULL) == KT_TABLE_SORTED && t->sort_column == 2 && t->sort_descending);
     CHECK(kt_table_update(t, &sort, NULL) == KT_TABLE_SORTED && t->sort_column == 0);

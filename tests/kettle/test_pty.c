@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 static char root[4096], build[4096], demo[4096], child[4096], evidence[4096], gate[4096];
 /* The state store of the fixture heads and its repository (kt_fixture_store). */
@@ -124,10 +125,17 @@ static void interruption(void) {
     kt_close(&s, NULL, SIGTERM, 143);
     {
         const char *ps[] = {"ps", "-o", "stat=", "-p", groups[0], NULL};
-        char *p = out;
-        (void)kt_command(NULL, NULL, out, sizeof(out), 5, ps);
-        while (*p == ' ' || *p == '\n')
-            p++;
+        const struct timespec pause = {0, 50000000L};
+        char *p;
+        int tries;
+        /* The kill is sent before the client exits; the job ends soon after. */
+        for (tries = 0;; tries++) {
+            out[0] = '\0';
+            (void)kt_command(NULL, NULL, out, sizeof(out), 5, ps);
+            for (p = out; *p == ' ' || *p == '\n'; p++) { }
+            if (!*p || *p == 'Z' || tries == 60) break;
+            (void)nanosleep(&pause, NULL);
+        }
         CHECK(!*p || *p == 'Z', "owned job stopped");
     }
     {
