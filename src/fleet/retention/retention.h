@@ -5,7 +5,6 @@
 
 #define RT_RECORDS 1024
 #define RT_FILES 16384
-#define RT_BYTES (16U * 1024U * 1024U)
 struct rt_record {
     char path[F_PATH], id[128], project[128], submission_key[160];
     bool task, protected, expired, selected;

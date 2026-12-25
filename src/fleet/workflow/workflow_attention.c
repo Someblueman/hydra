@@ -22,8 +22,9 @@
 struct wa_run {
     char            id[96];
     char           *workflow, *planning, *created;
-    bool            succeeded;
+    bool            succeeded, live;
 };
+struct wa_entry { char id[96]; time_t changed; };
 struct wa {
     json_object    *items;
     const char     *project;
@@ -622,6 +623,7 @@ index_run(struct wa *w, const char *run, const char *rd)
     r->created = created_at(rd);
     state = scalar_at(rd, "state");
     r->succeeded = state && !strcmp(state, "succeeded");
+    r->live = state && !r->succeeded && strcmp(state, "failed") && strcmp(state, "cancelled");
     free(state);
 }
 static void
@@ -819,12 +821,7 @@ static json_object    *
 attention_open(struct wa *w, const char *project, char runs[F_PATH], DIR **dir)
 {
     char projects[F_PATH], project_dir[F_PATH], workflows[F_PATH];
-    const char *root = getenv("HYDRA_STATE_V2_ROOT"), *home = getenv("HYDRA_HOME");
-    if (!root) {
-        if (!home) return f_error("workflow attention", "not_initialized", "workflow state root is unavailable");
-        snprintf(w->root, sizeof(w->root), "%s/state/v2", home);
-    } else snprintf(w->root, sizeof(w->root), "%s", root);
-    if (f_path(projects, sizeof(projects), w->root, "projects") || !directory(projects) ||
+    if (f_copy(w->root, sizeof(w->root), f_state_root()) || f_path(projects, sizeof(projects), w->root, "projects") || !directory(projects) ||
         f_path(project_dir, sizeof(project_dir), projects, project) || !directory(project_dir) ||
         f_path(workflows, sizeof(workflows), project_dir, "workflows") ||
         f_path(runs, F_PATH, workflows, "runs"))
@@ -836,27 +833,54 @@ attention_open(struct wa *w, const char *project, char runs[F_PATH], DIR **dir)
         return f_error("workflow attention", "not_initialized", "workflow run storage is unavailable");
     return NULL;
 }
-static void
-attention_index(struct wa *w, const char *runs, DIR *dir)
+/* The run directories in runs, the last changed first. */
+static int
+later_change(const void *left, const void *right)
 {
-    char p[F_PATH]; struct dirent *e;
+    const struct wa_entry *a = left, *b = right;
+    if (a->changed != b->changed) return a->changed < b->changed ? 1 : -1;
+    return strcmp(a->id, b->id);
+}
+static struct wa_entry *
+attention_entries(const char *runs, DIR *dir, size_t *count)
+{
+    char p[F_PATH]; struct dirent *e; struct stat st;
+    struct wa_entry *entries = NULL; size_t capacity = 0;
     while ((e = readdir(dir))) {
-        if (e->d_name[0] == '.' || !id(e->d_name, "run_")) continue;
-        if (!f_path(p, sizeof(p), runs, e->d_name) && directory(p)) index_run(w, e->d_name, p);
+        if (!id(e->d_name, "run_") || strlen(e->d_name) >= sizeof(entries->id) ||
+            f_path(p, sizeof(p), runs, e->d_name) || lstat(p, &st) || !S_ISDIR(st.st_mode)) continue;
+        if (*count == capacity) {
+            struct wa_entry *grown = realloc(entries, (capacity = capacity ? capacity * 2 : 64) * sizeof(*entries));
+            if (!grown) break;
+            entries = grown;
+        }
+        (void)f_copy(entries[*count].id, sizeof(entries->id), e->d_name);
+        entries[(*count)++].changed = st.st_mtime;
     }
-    rewinddir(dir);
+    if (*count) qsort(entries, *count, sizeof(*entries), later_change);
+    return entries;
+}
+/* Runs that still go or wait come first, then the newest: the bound on runs
+ * leaves out old finished ones. */
+static int
+more_urgent(const void *left, const void *right)
+{
+    const struct wa_run *a = left, *b = right;
+    int order = strcmp(b->created ? b->created : "", a->created ? a->created : "");
+    if (a->live != b->live) return a->live ? -1 : 1;
+    return order ? order : strcmp(a->id, b->id);
 }
 static void
 attention_scan(struct wa *w, const char *runs, DIR *dir)
 {
-    char p[F_PATH]; struct dirent *e;
-    attention_index(w, runs, dir);
-    while ((e = readdir(dir))) {
-        if (e->d_name[0] == '.' || !id(e->d_name, "run_")) continue;
-        if (f_path(p, sizeof(p), runs, e->d_name) || !directory(p)) continue;
-        run_one(w, e->d_name, p);
-        if (w->truncated) break;
-    }
+    char p[F_PATH]; size_t count = 0;
+    struct wa_entry *entries = attention_entries(runs, dir, &count);
+    for (size_t i = 0; i < count; i++)
+        if (!f_path(p, sizeof(p), runs, entries[i].id)) index_run(w, entries[i].id, p);
+    free(entries);
+    if (w->indexed) qsort(w->index, w->indexed, sizeof(w->index[0]), more_urgent);
+    for (size_t i = 0; i < w->indexed && !w->truncated; i++)
+        if (!f_path(p, sizeof(p), runs, w->index[i].id)) run_one(w, w->index[i].id, p);
 }
 json_object    *
 wd_attention(const char *project)

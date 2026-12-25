@@ -1,6 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_task.h"
 #include "fleet/workflow/workflow_data.h"
+#include "fleet/agent/agent.h"
 #include "fleet/placement/placement.h"
 #include "fleet/support/files.h"
 #include "fleet/task/task.h"
@@ -101,7 +102,7 @@ static void usage_row(const char *remote, const char *step) {
         json_object *cost = f_field(f_field(agent, "usage"), "cost_usd"); double usd;
         usage = f_field(agent, "usage");
         fputs("usage", stdout); text(step); text(f_string(agent, "profile")); text(f_string(f_field(agent, "probe"), "executable_version"));
-        text(f_string(agent, "model")); text(f_string(agent, "effort"));
+        text(agent_receipt_setting(agent, "model")); text(agent_receipt_setting(agent, "reasoning_effort"));
         count(usage, "input_tokens"); count(usage, "cached_input_tokens"); count(usage, "output_tokens");
         usd = cost ? json_object_get_double(cost) : -1.0;
         if (cost && isfinite(usd) && usd >= 0 && usd < 1e9) printf("\t%lld", (long long)llround(usd * 1e6)); else fputs("\t-", stdout);

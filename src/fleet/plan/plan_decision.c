@@ -37,9 +37,10 @@ static char *canonical_text(json_object *value) {
     char *text = strdup(json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN));
     json_object_put(canonical); return text;
 }
+/* plan_read refuses a file over PLAN_LIMIT, so a longer one is not written. */
 static int write_canonical(const char *directory, const char *name, json_object *value) {
     char path[F_PATH], *text = canonical_text(value); int status = -1;
-    if (text && !f_path(path, sizeof(path), directory, name)) status = f_write(path, text, strlen(text), false);
+    if (text && strlen(text) <= PLAN_LIMIT && !f_path(path, sizeof(path), directory, name)) status = f_write(path, text, strlen(text), false);
     free(text); return status;
 }
 static json_object *alternative_record(const struct alternative *a) {
@@ -94,7 +95,7 @@ static json_object *decision_id(const char *directory, char id[17]) {
     out = json_object_new_object(); f_string_add(out, "decision_id", id); return out;
 }
 static json_object *refuse(const char *code, const char *message) {
-    return f_error("workflow plan decision", code, message);
+    return plan_failure("workflow plan decision", code, message, PLAN_RECOVERY);
 }
 /* Reads the selected and rejected alternatives from argv pairs; NULL when all
  * are usable. The caller has refused more than DECISION_ALTERNATIVES pairs;
@@ -139,7 +140,7 @@ static json_object *record_command(int argc, char **argv) {
     if (!result) result = load_estimates(argv[3], alternatives, count, &estimates, estimates_id);
     if (!result && !(data = record_data(alternatives, count, recorded_at, estimates, estimates_id))) result = refuse("analysis_failed", "the deterministic comparison could not be computed");
     if (!result) result = write_inputs(argv[1], alternatives, count, estimates);
-    if (!result && (write_canonical(argv[1], "decision.json", data) || !(result = decision_id(argv[1], id)))) result = refuse("record_write_failed", "could not write the decision record");
+    if (!result && (write_canonical(argv[1], "decision.json", data) || !(result = decision_id(argv[1], id)))) result = refuse("record_write_failed", "could not write the decision record; it must fit 256 KiB");
     if (!f_field(result, "error")) {
         f_string_add(result, "selected_sha256", alternatives[0].digest);
         json_object_object_add(result, "rejected", json_object_new_int64((int64_t)count - 1));

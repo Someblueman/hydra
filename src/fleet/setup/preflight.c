@@ -50,7 +50,9 @@ static const char script_head[] =
     "for pin in \"${HOME-}\"/.local/share/hydra/fleet/*; do\n"
     "  if [ -x \"$pin/bin/hydra\" ]; then kv pin \"$pin\"; fi\n"
     "done\n"
-    "for name in claude codex opencode cursor-agent agy pi; do\n"
+    "for name in";
+static const char script_agent[] =
+    "; do\n"
     "  found=$(tool_path \"$name\")\n"
     "  case \"$found\" in /*) kv agent \"$name\t$found\tPATH\" ;; esac\n"
     "  for dir in";
@@ -66,6 +68,8 @@ static const char script_tail[] =
  * are constants without spaces or other shell syntax). */
 static int build_script(char *out, size_t size) {
     size_t used = (size_t)snprintf(out, size, "%s", script_head), i;
+    for (i = 0; setup_agent_executable(i) && used < size; i++) used += (size_t)snprintf(out + used, size - used, " %s", setup_agent_executable(i));
+    if (used < size) used += (size_t)snprintf(out + used, size - used, "%s", script_agent);
     for (i = 0; setup_agent_search_dirs[i] && used < size; i++) {
         const char *dir = setup_agent_search_dirs[i];
         bool home = !strncmp(dir, "~/", 2);

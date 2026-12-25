@@ -64,15 +64,23 @@ static bool private_file(int fd) {
     struct stat st;
     return !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 0077);
 }
-/* 0 locked, -1 unavailable, -2 busy, -3 unsafe lock file. */
-static int setup_lock(struct setup_ctx *ctx, const char *dir) {
-    char lock[F_PATH];
-    if (snprintf(lock, sizeof(lock), "%s/%s.lock", dir, ctx->name) >= (int)sizeof(lock)) return -1;
+/* 0 locked, -1 unavailable, -2 busy, -3 unsafe lock file, 1 the file was
+ * removed with its setup before the lock was taken. */
+static int lock_file(struct setup_ctx *ctx, const char *lock) {
+    struct stat held, named;
     ctx->lock_fd = open(lock, O_CREAT | O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
     if (ctx->lock_fd < 0) return errno == ELOOP ? -3 : -1;
     if (!private_file(ctx->lock_fd)) return -3;
     if (flock(ctx->lock_fd, LOCK_EX | LOCK_NB)) return errno == EWOULDBLOCK ? -2 : -1;
-    return 0;
+    if (!fstat(ctx->lock_fd, &held) && !lstat(lock, &named) && held.st_dev == named.st_dev && held.st_ino == named.st_ino) return 0;
+    close(ctx->lock_fd); ctx->lock_fd = -1;
+    return 1;
+}
+static int setup_lock(struct setup_ctx *ctx, const char *dir) {
+    char lock[F_PATH]; int status = 1;
+    if (snprintf(lock, sizeof(lock), "%s/%s.lock", dir, ctx->name) >= (int)sizeof(lock)) return -1;
+    for (int i = 0; status > 0 && i < 8; i++) status = lock_file(ctx, lock);
+    return status > 0 ? -2 : status;
 }
 int setup_private_read(const char *path, size_t limit, char **text) {
     struct stat st; int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
@@ -172,7 +180,19 @@ static json_object *binding_check(struct setup_ctx *ctx, const char *dest, const
                           "(it changes nothing on the remote)");
     return NULL;
 }
-static json_object *state_new(struct setup_ctx *ctx, const char *dest, const char *ssh_config, unsigned flags) {
+/* An alias that was enrolled without a setup: its identity and the upgrade
+ * marker belong to the first record written, not to a second write. */
+static void seed_from_alias(struct setup_ctx *ctx, const struct f_remote *alias) {
+    struct f_remote *remote = &ctx->remote; json_object *upgrade = json_object_new_object();
+    f_copy(remote->home, sizeof(remote->home), alias->home);
+    f_copy(remote->principal, sizeof(remote->principal), alias->principal);
+    f_copy(remote->project, sizeof(remote->project), alias->project);
+    f_copy(remote->accepted_host_key, sizeof(remote->accepted_host_key), alias->accepted_host_key);
+    remote->multiplex = alias->multiplex;
+    f_string_add(upgrade, "hydra", alias->hydra); f_string_add(upgrade, "target", alias->target);
+    json_object_object_add(ctx->state, "upgrade", upgrade);
+}
+static json_object *state_new(struct setup_ctx *ctx, const char *dest, const char *ssh_config, unsigned flags, const struct f_remote *alias) {
     if (!(flags & SETUP_CREATE) || !dest)
         return open_error(ctx, "setup_not_started", "no setup state exists for this remote",
                           "start with hydra remote setup NAME [USER@]HOST");
@@ -187,12 +207,13 @@ static json_object *state_new(struct setup_ctx *ctx, const char *dest, const cha
     f_string_add(ctx->state, "hydra_version", F_VERSION);
     json_object_object_add(ctx->state, "created_at", json_object_new_int64((int64_t)time(NULL)));
     json_object_object_add(ctx->state, "steps", json_object_new_object());
+    if (alias) seed_from_alias(ctx, alias);
     if (state_write(ctx)) return open_error(ctx, "state_unavailable", "cannot write private setup state", NULL);
     return NULL;
 }
-static json_object *state_load(struct setup_ctx *ctx, const char *dest, const char *ssh_config, unsigned flags) {
+static json_object *state_load(struct setup_ctx *ctx, const char *dest, const char *ssh_config, unsigned flags, const struct f_remote *alias) {
     char *text = NULL; int read_status = setup_private_read(ctx->path, SETUP_STATE_LIMIT, &text);
-    if (read_status > 0) return state_new(ctx, dest, ssh_config, flags);
+    if (read_status > 0) return state_new(ctx, dest, ssh_config, flags, alias);
     ctx->state = read_status ? NULL : f_parse(text);
     free(text);
     if (!ctx->state || !state_valid(ctx, ctx->state))
@@ -206,8 +227,8 @@ static json_object *arguments_error(struct setup_ctx *ctx, const char *name, con
     if (ssh_config && ssh_config[0] != '/') return open_error(ctx, "invalid_input", "--ssh-config requires an absolute path", NULL);
     return NULL;
 }
-json_object *setup_state_open(struct setup_ctx *ctx, const char *name, const char *dest,
-                              const char *ssh_config, unsigned flags) {
+static json_object *state_open(struct setup_ctx *ctx, const char *name, const char *dest,
+                               const char *ssh_config, unsigned flags, const struct f_remote *alias) {
     char dir[F_PATH], file[160]; const char *command = ctx->command; json_object *error; int locked;
     memset(ctx, 0, sizeof(*ctx));
     ctx->command = command ? command : "remote-setup"; ctx->lock_fd = -1;
@@ -219,7 +240,14 @@ json_object *setup_state_open(struct setup_ctx *ctx, const char *name, const cha
         return open_error(ctx, "state_unavailable", "cannot use the private setup directory",
                           "$HYDRA_HOME and $HYDRA_HOME/fleet must be yours and not group/world writable; fleet/setup must be 0700");
     if (!ctx->readonly && (locked = setup_lock(ctx, dir))) return lock_error(ctx, locked);
-    return state_load(ctx, dest, ssh_config, flags);
+    return state_load(ctx, dest, ssh_config, flags, alias);
+}
+json_object *setup_state_open(struct setup_ctx *ctx, const char *name, const char *dest,
+                              const char *ssh_config, unsigned flags) {
+    return state_open(ctx, name, dest, ssh_config, flags, NULL);
+}
+json_object *setup_state_open_alias(struct setup_ctx *ctx, const struct f_remote *alias) {
+    return state_open(ctx, alias->name, alias->target, alias->ssh_config[0] ? alias->ssh_config : NULL, SETUP_CREATE, alias);
 }
 void setup_state_close(struct setup_ctx *ctx) {
     json_object_put(ctx->state); ctx->state = NULL;

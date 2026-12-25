@@ -72,6 +72,16 @@ static bool queue_expired(json_object *data, json_object *checked, json_object *
     f_string_add(state, "state", "expired"); f_string_add(state, "failure", now < accepted_at ? "clock_changed" : "queue_deadline");
     return true;
 }
+/* What stops an accepted task from starting: a launch or a withdrawal that
+ * was recorded before its state update. */
+static json_object *earlier_claim(const char *directory) {
+    char path[F_PATH];
+    if (f_path(path, sizeof(path), directory, "withdrawal.json") || !access(path, F_OK))
+        return f_error("fleet-task-start", "withdrawn", "a withdrawal of this task was started; withdraw it again to confirm, nothing was launched");
+    if (f_path(path, sizeof(path), directory, "launch.json") || !access(path, F_OK))
+        return f_error("fleet-task-start", "outcome_unknown", "a previous launch claim exists; inspect its recorded evidence without replaying work");
+    return NULL;
+}
 static json_object *launch(const char *id, const char *trust, bool resume) {
     char root[F_PATH], directory[F_PATH], path[F_PATH]; int owner = -1;
     json_object *receipt = task_status(id), *package = NULL, *checked = NULL, *state = NULL, *claim = NULL, *result = NULL;
@@ -92,8 +102,7 @@ static json_object *launch(const char *id, const char *trust, bool resume) {
         }
         result = task_status(id); goto done;
     }
-    if (f_path(path, sizeof(path), directory, "launch.json")) goto io;
-    if (!resume && !access(path, F_OK)) { result = f_error("fleet-task-start", "outcome_unknown", "a previous launch claim exists; inspect its recorded evidence without replaying work"); goto done; }
+    if (!resume && (result = earlier_claim(directory))) goto done;
     if (f_path(path, sizeof(path), directory, "package.json") || !(package = f_read_json(path, TASK_PACKAGE_LIMIT))) goto io;
     checked = task_inspect(package);
     if (!json_object_get_boolean(f_field(checked, "ok")) || strcmp(f_string(package, "spec_sha256"), digest)) { result = f_error("fleet-task-start", "recovery_required", "the stored package no longer matches the acceptance digest"); goto done; }

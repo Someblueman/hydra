@@ -35,7 +35,7 @@ static void observe_run(void *context, const char *text, size_t length) {
     if (!end || (size = (size_t)(end - start)) >= sizeof(run)) return;
     memcpy(run, start, size); run[size] = '\0';
     if (!f_name(run) || strncmp(run, "run_", 4) || !f_name(project)) return;
-    if (snprintf(path, sizeof(path), "%s/state/v2/projects/%s/%s/%s", f_home, project, !strcmp(kind, "exec") ? "exec" : "workflows/runs", run) >= (int)sizeof(path) ||
+    if (snprintf(path, sizeof(path), "%s/projects/%s/%s/%s", f_state_root(), project, !strcmp(kind, "exec") ? "exec" : "workflows/runs", run) >= (int)sizeof(path) ||
         lstat(path, &st) || !S_ISDIR(st.st_mode)) return;
     f_string_add(control->state, "run_id", run);
     (void)task_write_json(control->directory, "state.json", control->state, true);
@@ -73,7 +73,7 @@ bool task_no_agent_workers(json_object *state) {
     char *project; DIR *dir; struct dirent *entry; bool quiet = true;
     if (!workspace) return true; /* No spawn step was reached. */
     if (f_path(common, sizeof(common), workspace, ".git/hydra") || !(project = scalar(common, "project-id"))) return false;
-    if (snprintf(root, sizeof(root), "%s/state/v2/projects/%s/heads", f_home, project) >= (int)sizeof(root)) { free(project); return false; }
+    if (snprintf(root, sizeof(root), "%s/projects/%s/heads", f_state_root(), project) >= (int)sizeof(root)) { free(project); return false; }
     free(project); dir = opendir(root); if (!dir) return false;
     while ((entry = readdir(dir))) {
         char head[F_PATH], instance_dir[F_PATH]; char *instance, *profile;

@@ -69,6 +69,7 @@ FLEET_CASES = shell-task-acceptance \
 	native-remote-setup \
 	shell-remote-setup \
 	native-fleet-assets \
+	native-fleet-edges \
 	native-placement \
 	shell-remote-provision \
 	native-workflow-drive

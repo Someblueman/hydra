@@ -49,7 +49,6 @@ int hs_statistics_cli_compare(const char *left_path, const char *right_path,
     if (result) { free(left); return result; }
     if (plain) result = hs_write_metrics_compare_text(out, left, right, &filter) ? 0 : 1;
     else result = hs_write_metrics_compare_json(out, left, right, &filter) && fputc('\n', out) != EOF ? 0 : 1;
-    if (fflush(out) != 0) result = 1;
     free(left); free(right);
     return result;
 }

@@ -95,15 +95,18 @@ static bool commands_on(const char *run, json_object *steps, int agent, const ch
 
 int plan_head_commit(const char *run, json_object *plan, const char *branch, char commit[65]) {
     json_object *steps = f_field(plan, "steps");
+    size_t order[PLAN_STEPS], count;
     int agent = -1;
     commit[0] = '\0';
     if (!branch || !plan_list(steps, 1, PLAN_STEPS)) return -1;
-    for (size_t i = 0; i < json_object_array_length(steps); i++) {
-        json_object *step = json_object_array_get_idx(steps, i);
+    /* The last agent step to run, which need not be the last one listed. */
+    count = plan_order(steps, order);
+    for (size_t i = 0; i < count; i++) {
+        json_object *step = json_object_array_get_idx(steps, order[i]);
         const char *head = step_head(step);
         char value[65];
         if (!agent_step(step) || !head || strcmp(head, branch)) continue;
-        if (recorded_commit(run, f_string(step, "id"), "commit", value)) { (void)f_copy(commit, 65, value); agent = (int)i; }
+        if (recorded_commit(run, f_string(step, "id"), "commit", value)) { (void)f_copy(commit, 65, value); agent = (int)order[i]; }
     }
     if (agent < 0) return -1;
     return commands_on(run, steps, agent, branch, commit) ? 0 : -2;

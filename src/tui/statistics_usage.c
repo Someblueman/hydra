@@ -84,7 +84,8 @@ static void statistics_step_agent(const struct hs_step *s, bool compact, char *o
         return;
     }
     statistics_tokens(u, compact, tokens, sizeof(tokens));
-    (void)snprintf(out, size, "%s  %s", u->profile[0] ? u->profile : "agent unknown", tokens);
+    copy_text(out, size, u->profile[0] ? u->profile : "agent unknown");
+    (void)snprintf(out + strlen(out), size - strlen(out), "  %.72s", tokens);
 }
 
 /* The expanded block for the first visible step of the selected run. */

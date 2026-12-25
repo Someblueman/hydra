@@ -368,7 +368,7 @@ static json_object *inspect_command(char **argv, bool *printed) {
 /* The recorded-duration estimates document itself, ready to save as a file. */
 static json_object *observed_command(char **argv, bool *printed) {
     json_object *document = plan_observed(argv[1]);
-    if (!document) return f_error("workflow plan observed", "no_recorded_durations", "the run has no supported compiled plan or no step with a recorded completed attempt");
+    if (!document) return plan_failure("workflow plan observed", "no_recorded_durations", "the run has no supported compiled plan or no step with a recorded completed attempt", "name a plan run in which at least one step completed");
     printf("%s\n", json_object_to_json_string_ext(document, JSON_C_TO_STRING_PLAIN));
     json_object_put(document); *printed = true; return NULL;
 }
@@ -409,9 +409,7 @@ static flow_call flow_command(const char *name) {
  * already carry recovery text keep their own. */
 static json_object *with_recovery(json_object *result) {
     if (!result) return plan_failure("workflow plan", "invalid_or_stale_plan", "plan is malformed, unaccepted, changed, unsupported, or lacks passing artifact-bound verification",
-                                     "inspect the compiled artifact, source, inputs, head availability and verification; compile and accept fresh scope when bindings change");
-    if (f_field(result, "error") && !f_field(result, "data") && !f_field(f_field(result, "error"), "recovery"))
-        f_string_add(f_field(result, "error"), "recovery", "inspect the compiled artifact, source, inputs, head availability and verification; compile and accept fresh scope when bindings change");
+                                     PLAN_RECOVERY);
     return result;
 }
 /* Decision and expansion operations own their argv shapes. */

@@ -71,10 +71,8 @@ done:
  * f_write syncs the directory for a record it publishes; a record that was
  * already there is synced here before it is reported as published. */
 static int sync_alias_directory(void) {
-    char directory[F_PATH]; int fd, status;
-    if (f_path(directory, sizeof(directory), f_home, "fleet/remotes")) return -1;
-    fd = open(directory, O_RDONLY); if (fd < 0) return -1;
-    status = fsync(fd); close(fd); return status;
+    char directory[F_PATH];
+    return f_path(directory, sizeof(directory), f_home, "fleet/remotes") ? -1 : f_sync_dir(directory);
 }
 int f_remote_enrolled(const struct f_remote *remote, bool publish) {
     char path[F_PATH], dir[F_PATH]; json_object *expected = remote_record(remote), *existing = NULL; int status = -1;

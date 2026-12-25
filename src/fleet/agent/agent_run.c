@@ -83,7 +83,7 @@ static int resume_session(json_object *profile, const struct run_request *reques
     char path[F_PATH];
     if (*request->resume_run) {
         if (!identity(request->resume_run, "run_") || !agent_capability(profile, "resume") ||
-            snprintf(path, sizeof(path), "%s/state/v2/projects/%s/exec/%s/%s/agent.json", f_home, request->project, request->resume_run, request->head) >= (int)sizeof(path)) return -1;
+            snprintf(path, sizeof(path), "%s/projects/%s/exec/%s/%s/agent.json", f_state_root(), request->project, request->resume_run, request->head) >= (int)sizeof(path)) return -1;
         *prior = f_read_json(path, AGENT_OUTPUT_LIMIT);
         if (!f_number_is(*prior, "schema_version", 1) || !f_string(*prior, "instance_id") || strcmp(f_string(*prior, "instance_id"), request->instance) ||
             !f_string(*prior, "project_id") || strcmp(f_string(*prior, "project_id"), request->project) || !f_string(*prior, "head_id") || strcmp(f_string(*prior, "head_id"), request->head) ||
@@ -195,7 +195,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     if (!*request.seconds_text || strspn(request.seconds_text, "0123456789") != strlen(request.seconds_text) || strtoul(request.seconds_text, NULL, 10) > 86400 ||
         (strcmp(request.retain_text, "0") && strcmp(request.retain_text, "1"))) goto invalid;
     if (!getcwd(worktree, sizeof(worktree)) || !identity(request.project, "project_") || !identity(request.head, "head_") || !identity(request.instance, "instance_") ||
-        snprintf(root, sizeof(root), "%s/state/v2/projects/%s/heads/%s", f_home, request.project, request.head) >= (int)sizeof(root) ||
+        snprintf(root, sizeof(root), "%s/projects/%s/heads/%s", f_state_root(), request.project, request.head) >= (int)sizeof(root) ||
         f_path(current, sizeof(current), root, "current-instance") || f_path(path, sizeof(path), root, "branch") || !(branch = f_read(path, 512))) goto invalid;
     branch[strcspn(branch, "\r\n")] = '\0';
     stream.adapter = f_string(profile, "adapter"); stream.branch = branch; stream.instance = request.instance; stream.current_path = current;
@@ -258,6 +258,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     f_string_add(record, "state", end_state(status, &cap, &stream));
     json_object_object_add(record, "finished_at", json_object_new_int64((int64_t)time(NULL)));
     json_object_object_add(record, "events", json_object_get(stream.events));
+    if (stream.events_truncated) json_object_object_add(record, "events_truncated", json_object_new_boolean(true));
     json_object_object_add(record, "usage", json_object_get(stream.usage));
     record_model_observation(record, &stream);
     json_object_object_add(record, "observed", observations(&stream, &cap, invoked, *request.resume_run, status, steering_bytes, profile));

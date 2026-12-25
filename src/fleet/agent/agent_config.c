@@ -34,7 +34,8 @@ static bool toml_string(const char *line, const char *key, char *out, size_t siz
     while (*cursor == ' ' || *cursor == '\t') cursor++;
     if (*cursor++ != '"' || !(end = strchr(cursor, '"')) || (size_t)(end - cursor) >= size) return false;
     memcpy(out, cursor, (size_t)(end - cursor)); out[end - cursor] = '\0';
-    return config_value_safe(out);
+    if (config_value_safe(out)) return true;
+    out[0] = '\0'; return false;
 }
 
 struct toml_keys { char model[CONFIG_VALUE], effort[CONFIG_VALUE], profile[CONFIG_VALUE]; };

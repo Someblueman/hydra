@@ -25,7 +25,7 @@ bool plan_utf8(const char *text, size_t length) {
     return true;
 }
 /* Reads an already opened descriptor as a bounded regular UTF-8 text file. */
-static json_object *text_file(int fd) {
+json_object *plan_text_file(int fd) {
     struct stat st; char *bytes = NULL; size_t length = 0; json_object *out = NULL;
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > (off_t)PLAN_ASSET_LIMIT ||
         !(bytes = malloc(PLAN_ASSET_LIMIT + 1))) goto done;
@@ -45,7 +45,7 @@ static json_object *asset_read(const char *directory, const char *name, bool *ab
     *absent = dir < 0 && errno == ENOENT;
     if (dir < 0) return NULL;
     if (fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT) *absent = true;
-    else text = text_file(openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
+    else text = plan_text_file(openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
     close(dir); return text;
 }
 static void asset_error(json_object *errors, const char *code, const char *message, const char *name) {
@@ -70,7 +70,7 @@ json_object *plan_proposal_asset(const char *name, const char *file, const char 
     char path[F_PATH]; json_object *text = NULL; const char *bytes; int length;
     if (!plan_id(name))
         return plan_failure("workflow plan propose", "invalid_asset", "asset names are plan IDs: lowercase letters, digits and single - or _ separators", ASSET_FIX);
-    text = text_file(open(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
+    text = plan_text_file(open(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
     if (!text) return plan_failure("workflow plan propose", "invalid_asset", "each --asset must name a regular UTF-8 text file of at most 64 KiB without NUL bytes; symlinks are refused", ASSET_FIX);
     bytes = json_object_get_string(text); length = json_object_get_string_len(text);
     if (f_path(path, sizeof(path), directory, name) || f_write(path, bytes, (size_t)length, false)) {

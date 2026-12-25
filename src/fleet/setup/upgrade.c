@@ -89,22 +89,7 @@ static json_object *upgrade_conflict(struct setup_ctx *ctx, const struct f_remot
              "--ssh-config to upgrade it, or choose another NAME", alias->name, alias->target, alias->name);
     return setup_error(ctx, "alias_conflict", "NAME is an existing alias with a different destination or SSH config", recovery, NULL);
 }
-static void seed_from_alias(struct f_remote *remote, const struct f_remote *alias) {
-    f_copy(remote->home, sizeof(remote->home), alias->home);
-    f_copy(remote->principal, sizeof(remote->principal), alias->principal);
-    f_copy(remote->project, sizeof(remote->project), alias->project);
-    f_copy(remote->accepted_host_key, sizeof(remote->accepted_host_key), alias->accepted_host_key);
-    remote->multiplex = alias->multiplex;
-}
 json_object *setup_open_enrolled(struct setup_ctx *ctx, const char *dest, const char *config, const struct f_remote *alias) {
-    json_object *result, *upgrade;
     if ((dest && strcmp(dest, alias->target)) || (config && strcmp(config, alias->ssh_config))) return upgrade_conflict(ctx, alias);
-    result = setup_state_open(ctx, alias->name, alias->target, alias->ssh_config[0] ? alias->ssh_config : NULL, SETUP_CREATE);
-    if (result) return result;
-    seed_from_alias(&ctx->remote, alias);
-    upgrade = json_object_new_object();
-    f_string_add(upgrade, "hydra", alias->hydra); f_string_add(upgrade, "target", alias->target);
-    if (setup_state_set(ctx, "upgrade", upgrade))
-        return setup_error(ctx, "state_unavailable", "cannot record the upgrade in setup state", NULL, NULL);
-    return NULL;
+    return setup_state_open_alias(ctx, alias);
 }

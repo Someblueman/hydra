@@ -227,6 +227,13 @@ assert_equal 2 "$(pane_count templated)" "a template's layout is applied"
 hydra spawn plain --template two --layout default
 assert_equal 1 "$(pane_count plain)" "--layout wins over the template"
 
+echo "Testing output that cannot be written..."
+if [ -c /dev/full ] && [ -x "${HYDRA_CORE:-}" ]; then
+    status=0
+    "$HYDRA_CORE" --version > /dev/full 2>&1 || status=$?
+    assert_equal 1 "$status" "hydra-core reports a full disk"
+fi
+
 echo "Testing the dashboard..."
 for head in d1 d2 d3 d4 d5 d6; do
     hydra spawn "$head"

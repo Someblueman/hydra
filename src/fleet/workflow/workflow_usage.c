@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WU_STEPS 128U
 #define WU_FIELD 79U
 
 /* Statistics rows are tab separated: every text value is single-line,
@@ -78,15 +77,12 @@ int wu_usage_tsv(const char *run)
     char project[F_PATH], steps[F_PATH];
     DIR *dir;
     struct dirent *entry;
-    size_t seen = 0;
     if (!project_of(run, project) || f_path(steps, sizeof(steps), run, "steps") || !(dir = opendir(steps)))
         return 1;
-    while ((entry = readdir(dir)) && seen < WU_STEPS) {
-        if (!plan_id(entry->d_name))
-            continue;
-        seen++;
-        step_usage(run, project, entry->d_name);
-    }
+    /* Every step: the reader keeps the ones in its own sample. */
+    while ((entry = readdir(dir)))
+        if (plan_id(entry->d_name))
+            step_usage(run, project, entry->d_name);
     closedir(dir);
     return ferror(stdout) ? 1 : 0;
 }

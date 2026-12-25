@@ -147,6 +147,7 @@ static json_object *parse_limits(struct remote_options *options) {
 /* The host is explicit unless automatic placement is requested; then the
  * placement record names the receiver and the positional alias is omitted. */
 static json_object *parse_placement(struct remote_options *options) {
+    if (options->separations && !options->placement) return f_error("fleet-task-submit", "invalid_input", "--separate-from needs --placement auto or --placement HOST");
     if (!options->submit) return options->host ? NULL : f_error("fleet-task", "invalid_input", "select a registered host alias");
     if (!options->placement) return options->host ? NULL : f_error("fleet-task", "invalid_input", "select a registered host alias or use --placement auto");
     if (!strcmp(options->placement, "auto")) return options->host ? f_error("fleet-task-submit", "invalid_input", "omit the host alias with --placement auto") : NULL;

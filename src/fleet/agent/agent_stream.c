@@ -63,6 +63,20 @@ static void observe_model(struct agent_stream *stream, json_object *input) {
     observed_text(stream->observed_model, sizeof(stream->observed_model), f_string(f_field(input, "message"), "model"));
     observed_text(stream->observed_effort, sizeof(stream->observed_effort), f_string(input, "reasoning_effort"));
 }
+/* Keeps one provider event for the receipt. An event that only repeats the
+ * known session says nothing new, and a long run stops at the bound: neither
+ * is a fault in the provider's output. */
+static void record_event(struct agent_stream *stream, const struct agent_event *event, bool repeated) {
+    json_object *record;
+    if (repeated) return;
+    if (json_object_array_length(stream->events) >= AGENT_EVENTS) { stream->events_truncated = true; return; }
+    record = json_object_new_object(); f_string_add(record, "kind", event->kind ? event->kind : "session");
+    if (event->status) f_string_add(record, "status", event->status);
+    if (event->session) f_string_add(record, "session_id", event->session);
+    if (event->permission) f_string_add(record, "request_id", event->permission);
+    if (event->usage) json_object_object_add(record, "usage", json_object_get(event->usage));
+    json_object_array_add(stream->events, record);
+}
 void agent_observe(void *context, const char *text, size_t size) {
     struct agent_stream *stream = context;
     if (stream->malformed || stream->stale || stream->permission || f_stopped) return;
@@ -75,13 +89,14 @@ void agent_observe(void *context, const char *text, size_t size) {
         if (length > AGENT_EVENT_LIMIT || memchr(start, '\0', length)) { stream->malformed = true; return; }
         if (!end) return;
         stream->consumed += length + 1;
-        char *line = malloc(length + 1); json_object *input, *record; struct agent_event event;
+        char *line = malloc(length + 1); json_object *input; struct agent_event event;
         if (!line) { stream->malformed = true; return; }
         memcpy(line, start, length); line[length] = '\0'; input = f_parse(line); free(line);
         int decoded = agent_decode(stream->adapter, input, &event);
         observe_model(stream, input);
-        if (decoded < 0 || json_object_array_length(stream->events) >= 1024) { stream->malformed = true; json_object_put(input); return; }
+        if (decoded < 0) { stream->malformed = true; json_object_put(input); return; }
         if (!decoded) { json_object_put(input); continue; }
+        bool repeated = !event.kind && *stream->session;
         if (event.session) {
             stream->session_seen = true;
             if (!f_name(event.session) || strlen(event.session) > 128 || (*stream->session && strcmp(stream->session, event.session))) stream->malformed = true;
@@ -94,15 +109,8 @@ void agent_observe(void *context, const char *text, size_t size) {
             if (!answer) stream->malformed = true;
             else { free(stream->answer); stream->answer = answer; }
         }
-        record = json_object_new_object(); f_string_add(record, "kind", event.kind ? event.kind : "session");
-        if (event.status) f_string_add(record, "status", event.status);
-        if (event.session) f_string_add(record, "session_id", event.session);
-        if (event.permission) f_string_add(record, "request_id", event.permission);
-        if (event.usage) {
-            json_object_put(stream->usage); stream->usage = event.usage;
-            json_object_object_add(record, "usage", json_object_get(event.usage));
-        }
-        json_object_array_add(stream->events, record);
+        record_event(stream, &event, repeated);
+        if (event.usage) { json_object_put(stream->usage); stream->usage = event.usage; }
         if (!stream->malformed && event.status && !f_stopped) observe_status(stream, event.status);
         json_object_put(input);
         if (stream->malformed || stream->stale || stream->permission) return;

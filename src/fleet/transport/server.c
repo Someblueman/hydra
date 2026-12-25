@@ -59,7 +59,7 @@ json_object *f_handshake(void) {
     }
     json_object_object_add(data, "capabilities", host_capabilities());
     json_object_object_add(data, "platform", host_platform());
-    if (!f_path(root, sizeof(root), f_home, "state/v2/projects") && (dir = opendir(root))) {
+    if (!f_path(root, sizeof(root), f_state_root(), "projects") && (dir = opendir(root))) {
         while ((entry = readdir(dir))) {
             char path[F_PATH], project[F_PATH], *value; json_object *item;
             if (strncmp(entry->d_name, "project_", 8) || !f_name(entry->d_name) || f_path(project, sizeof(project), root, entry->d_name) || f_path(path, sizeof(path), project, "repo-root")) continue;
@@ -102,7 +102,7 @@ json_object *f_run_hydra(char **argv, unsigned seconds) {
 static json_object *snapshot(void) {
     char *argv[] = {(char *)f_hydra, (char *)"snapshot", (char *)"--json", NULL};
     char path[F_PATH];
-    if (!f_path(path, sizeof(path), f_home, "state/v2/schema-version") && access(path, F_OK)) {
+    if (!f_path(path, sizeof(path), f_state_root(), "schema-version") && access(path, F_OK)) {
         json_object *data = json_object_new_object(); json_object_object_add(data, "heads", json_object_new_array());
         json_object_object_add(data, "projects", json_object_new_int(0)); return f_success("snapshot", data);
     }
@@ -112,7 +112,7 @@ static json_object *snapshot(void) {
         if (f_field(result, "data")) json_object_object_add(f_field(result, "data"), "admission", f_run_hydra(capacity, 5));
         for (i = 0; json_object_is_type(heads, json_type_array) && i < json_object_array_length(heads); i++) {
             json_object *head = json_object_array_get_idx(heads, i); const char *project = f_string(head, "project_id"); char *value;
-            if (!project || !f_name(project) || snprintf(path, sizeof(path), "%s/state/v2/projects/%s/repo-root", f_home, project) >= (int)sizeof(path)) continue;
+            if (!project || !f_name(project) || snprintf(path, sizeof(path), "%s/projects/%s/repo-root", f_state_root(), project) >= (int)sizeof(path)) continue;
             value = f_read(path, F_PATH - 1); if (!value) continue;
             value[strcspn(value, "\r\n")] = '\0'; f_string_add(head, "project_path", value); free(value);
         }
@@ -130,7 +130,7 @@ static json_object *workflow_runs(void) {
     f_capture_free(&cap); id = f_read(path, 128);
     if (!id) { json_object_put(data); return f_error("fleet-workflow", "not_initialized", "initialize this project first"); }
     id[strcspn(id, "\r\n")] = '\0';
-    if (!f_name(id) || snprintf(root, sizeof(root), "%s/state/v2/projects/%s/workflows/runs", f_home, id) >= (int)sizeof(root)) { free(id); json_object_put(data); return f_error("fleet-workflow", "invalid_project", "invalid project identity"); }
+    if (!f_name(id) || snprintf(root, sizeof(root), "%s/projects/%s/workflows/runs", f_state_root(), id) >= (int)sizeof(root)) { free(id); json_object_put(data); return f_error("fleet-workflow", "invalid_project", "invalid project identity"); }
     free(id); dir = opendir(root);
     if (dir) {
         while ((entry = readdir(dir))) {

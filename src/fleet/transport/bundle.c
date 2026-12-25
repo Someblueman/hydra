@@ -67,7 +67,7 @@ json_object *f_bundle_export(const char *project, json_object *selected, const c
         cap.out[strcspn(cap.out, "\r\n")] = '\0';
         if (!f_path(identity, sizeof(identity), cap.out, "hydra/project-id")) id = f_read(identity, 128);
         f_capture_free(&cap); if (!id) goto done; id[strcspn(id, "\r\n")] = '\0';
-        if (!f_name(id) || snprintf(root, sizeof(root), "%s/state/v2/projects/%s/workflows/runs/%s", f_home, id, run) >= (int)sizeof(root)) { free(id); goto done; }
+        if (!f_name(id) || snprintf(root, sizeof(root), "%s/projects/%s/workflows/runs/%s", f_state_root(), id, run) >= (int)sizeof(root)) { free(id); goto done; }
         free(id);
         if (!f_path(state, sizeof(state), root, "state")) value = f_read(state, 64);
         if (!value) goto done;

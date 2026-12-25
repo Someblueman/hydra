@@ -14,6 +14,8 @@
 #define F_VERSION "5.0.1"
 /* Process configuration is initialized by main before dispatch. */
 extern const char *f_home, *f_hydra;
+/* Where projects are recorded: HYDRA_STATE_V2_ROOT, or state/v2 in f_home. */
+const char *f_state_root(void);
 struct json_object;
 /* Caller owns the returned JSON; this projection is read-only. */
 struct json_object *f_attention_aggregate(struct json_object *aggregate);

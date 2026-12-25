@@ -66,6 +66,25 @@ static void simple_lowering_cases(void) {
     assert(lowered && !strcmp(f_string(lowered, "id"), "greeting") &&
            !strcmp(f_string(f_field(json_object_array_get_idx(f_field(lowered, "steps"), 0), "args"), "branch"), "greeting-worker"));
     json_object_put(lowered); json_object_put(errors); json_object_put(draft);
+    /* Steps run in order by default, so a second check still follows the agent step. */
+    draft = simple_draft();
+    json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"again\",\"run\":[\"make\",\"check\"]}"));
+    simple_step_set(draft, 1, "needs", NULL);
+    json_object_array_add(f_field(draft, "done_when"), f_parse("{\"criterion\":\"It still passes\",\"check\":\"again\"}"));
+    errors = json_object_new_array(); lowered = plan_simple_lower(draft, policy, errors);
+    if (!lowered) fprintf(stderr, "%s\n", json_object_to_json_string(errors));
+    assert(lowered && !plan_validate(lowered, policy, errors));
+    json_object_put(lowered); json_object_put(errors); json_object_put(draft);
+    /* A long ID is cut for the worker's name where the name stays an ID. */
+    draft = simple_draft();
+    json_object_object_add(draft, "id", json_object_new_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bcde"));
+    errors = json_object_new_array(); lowered = plan_simple_lower(draft, policy, errors);
+    assert(lowered && plan_id(f_string(f_field(json_object_array_get_idx(f_field(lowered, "steps"), 0), "args"), "branch")));
+    json_object_put(lowered); json_object_put(errors); json_object_put(draft);
+    /* A policy without tools is an error of the policy, not a crash. */
+    two = simple_policy(); json_object_object_del(f_field(two, "envelope"), "tools");
+    draft = simple_draft(); expect_simple(draft, two, "unsupported_profile");
+    json_object_put(two);
     json_object_put(policy);
 }
 /* A command check is schema 1 only and consumes an agent step's commit on its own head. */

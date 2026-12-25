@@ -15,7 +15,7 @@ json_object *task_cancel(const char *id) {
     json_object *response = task_status(id), *data = f_field(response, "data"), *request = NULL, *state = NULL;
     const char *current = f_string(f_field(data, "runtime"), "state"); char root[F_PATH], directory[F_PATH], path[F_PATH]; int owner = -1;
     if (!json_object_get_boolean(f_field(response, "ok"))) return response;
-    if (!strcmp(current, "succeeded") || !strcmp(current, "failed") || !strcmp(current, "expired") || !strcmp(current, "cancelled")) {
+    if (!strcmp(current, "succeeded") || !strcmp(current, "failed") || !strcmp(current, "expired") || !strcmp(current, "cancelled") || !strcmp(current, "withdrawn")) {
         f_string_add(f_field(data, "runtime"), "cancel_response", "already_terminal"); return response;
     }
     if (task_store_root(root) || f_path(directory, sizeof(directory), root, id)) goto bad;
