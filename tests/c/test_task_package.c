@@ -89,27 +89,31 @@ static void owner(const char *directory, const char *lock, int started) {
     assert(write(started, "x", 1) == 1);
     record(directory, SEALING); record(directory, READY); _exit(0);
 }
+static void end_under_read(const char *id, const char *directory, const char *lock) {
+    int started[2], status; char byte; pid_t child;
+    assert(!pipe(started)); child = fork(); assert(child >= 0);
+    if (!child) owner(directory, lock, started[1]);
+    assert(read(started[0], &byte, 1) == 1);
+    while (!finished(id)) { }
+    assert(waitpid(child, &status, 0) == child && !status); close(started[0]); close(started[1]);
+}
+static void lost(const char *id, const char *field, const char *expected) {
+    json_object *response = task_status(id);
+    assert(!strcmp(f_string(f_field(f_field(response, "data"), "runtime"), field), expected)); json_object_put(response);
+}
 /* A task that ends while its status is being read has ended; only one whose
  * owner is gone and left it unfinished has an unknown outcome. */
 static void ending_task(void) {
-    char root[F_PATH], directory[F_PATH], lock[F_PATH], id[70], byte; json_object *accepted, *response; int round, started[2], status;
+    char root[F_PATH], directory[F_PATH], lock[F_PATH], id[70]; json_object *accepted; int round;
     memcpy(id, "task_", 5); memset(id + 5, 'a', 64); id[69] = '\0';
     assert(!task_store_root(root) && !f_path(directory, sizeof(directory), root, id) && !mkdir(directory, 0700));
     assert(!f_path(lock, sizeof(lock), directory, "owner.lock"));
     accepted = f_parse("{\"schema_version\":1,\"project\":\"/p\",\"project_id\":\"p\",\"submission_key\":\"k\",\"accepted_at\":1}");
     f_string_add(accepted, "task_id", id); f_string_add(accepted, "spec_sha256", id + 5);
     assert(!task_write_json(directory, "acceptance.json", accepted, true)); json_object_put(accepted);
-    for (round = 0; round < 400; round++) {
-        pid_t child; assert(!pipe(started)); child = fork(); assert(child >= 0);
-        if (!child) owner(directory, lock, started[1]);
-        assert(read(started[0], &byte, 1) == 1);
-        while (!finished(id)) { }
-        assert(waitpid(child, &status, 0) == child && !status); close(started[0]); close(started[1]);
-    }
-    record(directory, RUNNING); response = task_status(id);
-    assert(!strcmp(f_string(f_field(f_field(response, "data"), "runtime"), "state"), "outcome_unknown")); json_object_put(response);
-    record(directory, SEALING); response = task_status(id);
-    assert(!strcmp(f_string(f_field(f_field(response, "data"), "runtime"), "result_state"), "unknown")); json_object_put(response);
+    for (round = 0; round < 400; round++) end_under_read(id, directory, lock);
+    record(directory, RUNNING); lost(id, "state", "outcome_unknown");
+    record(directory, SEALING); lost(id, "result_state", "unknown");
 }
 int main(void) {
     char dir[] = "/tmp/hydra-task-unit.XXXXXX";
