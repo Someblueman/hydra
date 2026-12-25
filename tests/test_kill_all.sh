@@ -8,13 +8,7 @@
 
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 export HYDRA_SKIP_AI=1
-
-# CI environment detection
-if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CI:-}" ]; then
-    echo "Running in CI environment"
-    # Set non-interactive mode for hydra commands in CI
-    export HYDRA_NONINTERACTIVE=1
-fi
+export HYDRA_NONINTERACTIVE=1
 
 original_dir="$(pwd)"
 test_base_dir=""
@@ -44,34 +38,11 @@ setup_test_env() {
     
     # Unique suffix for branch names
     suffix="$(date +%s%N 2>/dev/null || date +%s)"
-    
-    # Clean up any existing test sessions
-    cleanup_test_sessions
-}
-
-# Cleanup helper
-cleanup_test_sessions() {
-    # Kill any test sessions
-    tmux list-sessions -F '#{session_name}' 2>/dev/null | while IFS= read -r session; do
-        case "$session" in
-            test-kill-*|killtest-*)
-                tmux kill-session -t "$session" 2>/dev/null || true
-                ;;
-        esac
-    done
-    
-    # Remove any hydra-* worktrees under our unique base dir
-    if [ -n "$test_base_dir" ] && [ -d "$test_base_dir" ]; then
-        rm -rf "$test_base_dir"/hydra-*
-    fi
 }
 
 test_kill_all_no_sessions() {
     echo ""
     echo "Test: kill --all with no sessions"
-    
-    # Ensure no sessions exist
-    cleanup_test_sessions
     
     output="$("$HYDRA_BIN" kill --all 2>&1)"
     assert_contains "$output" "No active Hydra heads to kill" "Should report no sessions"
@@ -105,10 +76,7 @@ test_kill_all_force() {
     assert_equal "0" "$sessions_after" "Should have 0 test sessions after kill"
     
     list_after="$("$HYDRA_BIN" list --json)"
-    case "$list_after" in
-        *"$BR1"*|*"$BR2"*|*"$BR3"*) assert_equal clean dirty "Stopped heads are absent from active state" ;;
-        *) assert_equal clean clean "Stopped heads are absent from active state" ;;
-    esac
+    assert_not_contains "$list_after" "test-kill-" "Stopped heads are absent from active state"
 }
 
 test_kill_all_non_interactive_no_force() {
@@ -184,14 +152,9 @@ main() {
     test_kill_all_partial_failure
     test_kill_all_with_branch_fails
     
-    # Cleanup
-    cleanup_test_sessions
     tmux kill-server 2>/dev/null || true
     cd "$original_dir" || exit 1
     rm -rf "$test_base_dir"
-    if [ -n "${test_dir:-}" ] && [ -d "${test_dir:-}" ]; then
-        rm -rf "$test_dir"
-    fi
 
     test_summary
 }

@@ -20,6 +20,7 @@ cleanup() {
     test_stop_processes_naming "$fixture"
     rm -rf "$fixture"
 }
+admission_has() { "$CLI" admission status --json | grep "$1"; }
 trap cleanup 0
 test_exit_on_signals
 for name in a b; do
@@ -62,22 +63,10 @@ grep -q queue_deadline "$fixture/expired"
 # Cancel a queued CLI owner before it starts the command.
 (cd "$fixture/a" && exec "$CLI" exec --branch admission-a --json -- touch "$fixture/should-not-run") > "$fixture/cancelled" &
 pending=$!
-tries=0
-while :; do
-    "$CLI" admission status --json > "$fixture/status"
-    if grep -q '"queued":1' "$fixture/status"; then break; fi
-    tries=$((tries + 1)); [ "$tries" -lt 50 ]
-    sleep 0.1
-done
+wait_for 'admission status' admission_has '"queued":1'
 kill -TERM "$pending"
 if wait "$pending"; then exit 1; fi
-tries=0
-while :; do
-    "$CLI" admission status --json > "$fixture/status"
-    if grep -q '"reserved":1,"queued":0' "$fixture/status"; then break; fi
-    tries=$((tries + 1)); [ "$tries" -lt 50 ]
-    sleep 0.1
-done
+wait_for 'admission status' admission_has '"reserved":1,"queued":0'
 [ ! -e "$fixture/should-not-run" ]
 
 # Required host labels are checked before any command effects.
@@ -93,20 +82,14 @@ grep -q '"reserved":0,"queued":0' "$fixture/status"
 # shellcheck disable=SC2016
 (cd "$fixture/a" && exec "$CLI" exec --branch admission-a --json -- sh -c 'touch "$1"; sleep 2; touch "$2"' worker "$fixture/started" "$fixture/ended") > "$fixture/lost-owner" &
 owner=$!
-tries=0
-while [ ! -f "$fixture/started" ]; do
-    tries=$((tries + 1)); [ "$tries" -lt 50 ]; sleep 0.1
-done
+wait_for "$fixture/started" test -f "$fixture/started"
 project="$(cat "$fixture/a/.git/hydra/project-id")"
 run="$(sed -n 's/.*"run_id":"\([^"]*\)".*/\1/p' "$fixture/lost-owner")"
 [ -n "$run" ]
 worker="$(cat "$HYDRA_HOME/state/v2/projects/$project/exec/$run/worker-pids")"
 kill -KILL "$worker"
 if wait "$owner"; then exit 1; fi
-tries=0
-while [ ! -f "$fixture/ended" ]; do
-    tries=$((tries + 1)); [ "$tries" -lt 50 ]; sleep 0.1
-done
+wait_for "$fixture/ended" test -f "$fixture/ended"
 "$CLI" admission status --json > "$fixture/status"
 grep -q '"reserved":1,"queued":0' "$fixture/status"
 # The lost worker's timeout watchdog must not outlive it: no process of this

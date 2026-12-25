@@ -2,250 +2,29 @@
 # Dashboard integration test cases sourced by test_dashboard.sh
 # shellcheck disable=SC2317
 
-# Test basic dashboard creation
 test_dashboard_creation() {
+    # state_v2.sh needs HYDRA_HOME, which setup_test_repo has just set.
+    for library in output locks identity state_v2 tmux state dashboard; do
+        # shellcheck source=/dev/null
+        . "$SCRIPT_DIR/../lib/$library.sh"
+    done
     print_status "Testing dashboard creation..."
-    
-    # Check if tmux is available
-    if ! command -v tmux >/dev/null 2>&1; then
-        print_warning "tmux not available - skipping dashboard tests"
-        return 0
-    fi
-    
-    # Start tmux server if not running
-    if ! tmux list-sessions >/dev/null 2>&1; then
-        print_status "Starting tmux server..."
-        # In headless environments, we need to start tmux with a detached session
-        if ! tmux new-session -d -s test-init 2>&1; then
-            print_error "Could not start tmux server"
+    cd "$TEST_REPO_DIR" || exit 1
+    for branch in $TEST_BRANCHES; do
+        if ! output="$("$HYDRA_BIN" spawn "$branch" 2>&1)"; then
+            print_error "Spawn failed for $branch"
+            printf '%s\n' "$output"
             return 1
         fi
-        sleep 1
-        # Don't kill the init session yet - we need the server running
-    fi
-    
-    # Comprehensive cleanup of ALL hydra-related sessions
-    print_status "Cleaning up ALL hydra-related test sessions..."
-    
-    # Kill all sessions that match our test patterns
-    tmux list-sessions -F '#{session_name}' 2>/dev/null | while IFS= read -r session; do
-        case "$session" in
-            feature_test-*|test-init|hydra-dashboard|test-branch*)
-                print_status "  Killing leftover session: $session"
-                tmux kill-session -t "$session" 2>/dev/null || true
-                ;;
-            *hydra*)
-                # Be extra careful about hydra sessions in CI
-                if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CI:-}" ]; then
-                    print_status "  Killing leftover hydra session: $session"
-                    tmux kill-session -t "$session" 2>/dev/null || true
-                fi
-                ;;
-        esac
     done
-    
-    # Also clean up by our expected test session names
-    for branch in $TEST_BRANCHES; do
-        base_session="$(echo "$branch" | tr '/' '_' | tr '-' '_')"
-        # Kill base session and any numbered variants
-        for suffix in "" "_1" "_2" "_3" "_4" "_5"; do
-            session="${base_session}${suffix}"
-            if tmux has-session -t "$session" 2>/dev/null; then
-                print_status "  Killing test session: $session"
-                tmux kill-session -t "$session" 2>/dev/null || true
-            fi
-        done
-    done
-    
-    # Final check - list remaining sessions for debugging
-    remaining_sessions=$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)
-    if [ -n "$remaining_sessions" ]; then
-        print_status "Remaining tmux sessions after cleanup:"
-        echo "$remaining_sessions" | sed 's/^/    /'
-    fi
-    
-    cd "$TEST_REPO_DIR" || exit 1
-    
-    # Spawn test sessions
-    # Note: spawn will fail to attach in non-terminal environment, but sessions are created
-    for branch in $TEST_BRANCHES; do
-        print_status "Spawning session for branch: $branch"
-        session_name="$(echo "$branch" | tr '/' '_' | tr '-' '_')"
-        if tmux has-session -t "$session_name" 2>/dev/null; then
-            print_warning "Removing leftover session $session_name before spawn"
-            tmux kill-session -t "$session_name"
-        fi
-        
-        # Capture output for debugging
-        if output=$("$HYDRA_BIN" spawn "$branch" 2>&1); then
-            print_status "Spawn succeeded for $branch"
-        else
-            exit_code=$?
-            print_warning "Spawn exited with error code $exit_code for $branch (expected in non-terminal)"
-            # Check if session was created despite error
-            if echo "$output" | grep -q "Creating tmux session"; then
-                print_status "Session creation was attempted"
-                # Extract session name from output
-                session_name=$(echo "$output" | grep "Creating tmux session" | sed "s/.*session '\\([^']*\\)'.*/\\1/")
-                if [ -n "$session_name" ] && tmux has-session -t "$session_name" 2>/dev/null; then
-                    print_status "Session '$session_name' exists in tmux"
-                else
-                    print_error "Session was not created successfully"
-                fi
-            fi
-            # Show the full output for debugging
-            echo "$output" | sed 's/^/  /'
-        fi
-    done
-    
-    # Wait a moment for sessions to stabilize
-    sleep 2
-    
-    HYDRA_LIB_DIR="$SCRIPT_DIR/../lib"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/output.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/locks.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/identity.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state_v2.sh"
-    # shellcheck source=../lib/tmux.sh
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/tmux.sh"
-    
-    # Check that sessions were created
-    # Confirm the durable project state can be listed from the test repository.
-    if ! (cd "$TEST_REPO_DIR" && HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" list >/dev/null 2>&1); then
-        print_error "Hydra list command failed"
-        return 1
-    fi
-    
-    # Count active sessions - we need at least 2 out of 3
+
     # --verbose keeps the "branch -> session" rows this count relies on.
-    list_output=$(cd "$TEST_REPO_DIR" && HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" list --verbose 2>/dev/null || echo "")
-    # Count listed heads and coerce an empty result to zero.
-    active_count=$(printf '%s' "$list_output" | awk '/ -> /{c++} END{ if(c=="" || c==0){print 0}else{print c} }')
-    if [ "$active_count" -lt 2 ]; then
-        print_error "Not enough active sessions found after spawning (found: $active_count, expected: at least 2)"
-        # Additional debugging
-        print_status "Checking tmux sessions directly:"
-        tmux list-sessions 2>&1 || true
-        print_status "Checking Hydra durable state:"
-        (cd "$TEST_REPO_DIR" && "$HYDRA_BIN" list --json) 2>&1 || true
+    list_output="$("$HYDRA_BIN" list --verbose 2>&1)"
+    if [ "$(printf '%s\n' "$list_output" | grep -c ' -> ')" -ne 3 ]; then
+        print_error "Expected the three spawned heads to be listed"
+        printf '%s\n' "$list_output"
         return 1
     fi
-    
-    print_status "Found $active_count active sessions"
-    
-    print_status "Sessions spawned successfully"
-    return 0
-}
-
-# Test pane collection simulation
-test_pane_collection_and_restore() {
-    print_status "Testing pane collection and restoration..."
-    cd "$TEST_REPO_DIR" || exit 1
-
-    # Source libs
-    HYDRA_LIB_DIR="$SCRIPT_DIR/../lib"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/tmux.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/dashboard.sh"
-
-    state_rows="$(state_list_heads)"
-    if [ -z "$state_rows" ]; then
-        print_error "No active Hydra heads found"
-        return 1
-    fi
-
-    # Count active source sessions
-    expected_sessions=0
-    while IFS=' ' read -r branch session _ai _group _ts; do
-        if tmux_session_exists "$session"; then
-            expected_sessions=$((expected_sessions + 1))
-        fi
-    done <<EOF
-$state_rows
-EOF
-    if [ "$expected_sessions" -lt 1 ]; then
-        print_error "No active sessions found"
-        return 1
-    fi
-
-    # Create dashboard session
-    if ! create_dashboard_session; then
-        print_error "Failed to create dashboard session"
-        return 1
-    fi
-
-    # Record initial pane count in the dashboard (usually 1)
-    initial_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
-
-    # Ensure source sessions survive collection by adding an extra pane to each
-    while IFS=' ' read -r branch session _ai _group _ts; do
-        if tmux_session_exists "$session"; then
-            # Split a new pane in first window to keep the session alive
-            tmux split-window -t "$session" -d 2>/dev/null || true
-        fi
-    done <<EOF
-$state_rows
-EOF
-
-    # Collect panes
-    if ! collect_session_panes; then
-        print_error "collect_session_panes failed"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    # Verify restoration map populated
-    if [ ! -s "$DASHBOARD_RESTORE_MAP" ]; then
-        print_error "Restoration map not created or empty"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-    collected_lines=$(wc -l < "$DASHBOARD_RESTORE_MAP" | tr -d ' ')
-
-    # Verify panes joined into dashboard increased by collected count
-    after_collect_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
-    expected_after=$((initial_panes + collected_lines))
-    if [ "$after_collect_panes" -ne "$expected_after" ]; then
-        print_error "Unexpected pane count in dashboard (got $after_collect_panes, expected $expected_after)"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    print_status "Collected $collected_lines panes into dashboard (initial $initial_panes -> $after_collect_panes)"
-
-    # Restore panes back
-    if ! restore_panes; then
-        print_error "restore_panes reported failures"
-        # proceed to check counts but mark failure
-        failed_restore=1
-    else
-        failed_restore=0
-    fi
-
-    # After restore, the dashboard should be back to its initial pane count
-    after_restore_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$after_restore_panes" -ne "$initial_panes" ]; then
-        print_error "Dashboard pane count after restore is $after_restore_panes (expected $initial_panes)"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    # Cleanup dashboard session
-    tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-
-    if [ "$failed_restore" -ne 0 ]; then
-        return 1
-    fi
-    print_status "Pane collection and restoration verified"
-    return 0
 }
 
 # Allocate the exact test prerequisite without spinning on exhaustion or exit.
@@ -266,26 +45,11 @@ dashboard_test_ensure_panes() {
     done
 }
 
-# Test multi-pane collection via env
-test_multi_pane_collection_env() {
-    print_status "Testing multi-pane collection (env: 2 panes per session)..."
+# test_pane_collection_and_restore [PANES_PER_SESSION]; empty means the default of one.
+test_pane_collection_and_restore() {
+    panes_per_session="${1:-}"
+    print_status "Testing pane collection and restoration (panes per session: ${panes_per_session:-default})..."
     cd "$TEST_REPO_DIR" || exit 1
-
-    HYDRA_LIB_DIR="$SCRIPT_DIR/../lib"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/output.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/locks.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/identity.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state_v2.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/tmux.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/state.sh"
-    # shellcheck disable=SC1091
-    . "$HYDRA_LIB_DIR/dashboard.sh"
 
     state_rows="$(state_list_heads)"
     if [ -z "$state_rows" ]; then
@@ -293,7 +57,7 @@ test_multi_pane_collection_env() {
         return 1
     fi
 
-    # Ensure each source session has at least 3 panes so we can collect 2 and leave 1 behind
+    # Ensure each source session has at least 3 panes, so that collection leaves one behind
     expected_sessions=0
     while IFS=' ' read -r branch session _ai _group _ts; do
         if tmux_session_exists "$session"; then
@@ -319,17 +83,15 @@ EOF
     tmux resize-window -t "$DASHBOARD_SESSION" -x 200 -y 400
     initial_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
 
-    # Collect up to 2 panes per session
-    export HYDRA_DASHBOARD_PANES_PER_SESSION=2
+    [ -z "$panes_per_session" ] || export HYDRA_DASHBOARD_PANES_PER_SESSION="$panes_per_session"
     if ! collect_session_panes; then
-        print_error "collect_session_panes failed (env=2)"
+        print_error "collect_session_panes failed"
         tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
         return 1
     fi
 
     collected_lines=$(wc -l < "$DASHBOARD_RESTORE_MAP" | tr -d ' ')
-    # Every source session had at least three panes; two of each are collected.
-    expected_collected=$((expected_sessions * 2))
+    expected_collected=$((expected_sessions * ${panes_per_session:-1}))
     if [ "$collected_lines" -ne "$expected_collected" ]; then
         print_error "Expected to collect $expected_collected panes, got $collected_lines"
         tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
@@ -346,7 +108,7 @@ EOF
 
     # Restore
     if ! restore_panes; then
-        print_error "restore_panes reported failures (env=2)"
+        print_error "restore_panes reported failures"
         tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
         return 1
     fi
@@ -362,6 +124,6 @@ EOF
     # Clean up dashboard session
     tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
     unset HYDRA_DASHBOARD_PANES_PER_SESSION
-    print_status "Multi-pane collection via env verified"
+    print_status "Pane collection and restoration verified"
     return 0
 }

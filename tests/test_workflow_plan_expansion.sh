@@ -25,17 +25,6 @@ cleanup() {
 test_code=0
 trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' EXIT
 test_exit_on_signals
-HYDRA_PLAN_TEST_TMUX="$(command -v tmux)" || exit 1
-HYDRA_PLAN_TEST_TMUX_SOCKET="$ROOT/tmux.sock"
-export HYDRA_PLAN_TEST_TMUX HYDRA_PLAN_TEST_TMUX_SOCKET
-mkdir "$ROOT/bin" || exit 1
-cat > "$ROOT/bin/tmux" <<'EOF'
-#!/bin/sh
-exec "$HYDRA_PLAN_TEST_TMUX" -S "$HYDRA_PLAN_TEST_TMUX_SOCKET" -f /dev/null "$@"
-EOF
-chmod +x "$ROOT/bin/tmux" || exit 1
-PATH="$ROOT/bin:$PATH"
-export PATH
 mkdir "$ROOT/repo"
 cp "$REPO/tests/fixtures/plan/repo/"* "$ROOT/repo/"
 # Everything an expansion runs is in the source at the base commit: an

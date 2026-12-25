@@ -109,13 +109,14 @@ test_valid_ai_tools() {
     echo "Testing valid AI tools including gemini..."
     setup_test_env
     
-    # Test gemini is accepted
-    output="$("$HYDRA_BIN" spawn test-gemini --agents 'gemini:2' 2>&1 || true)"
-    assert_not_contains "$output" "Unsupported AI command" "Should accept 'gemini' as valid AI tool"
-    
-    # Test mixed agents with gemini
-    output="$("$HYDRA_BIN" spawn test-mixed --agents 'claude:2,gemini:1' 2>&1 || true)"
-    assert_not_contains "$output" "Unsupported AI command" "Should accept mixed agents with gemini"
+    # Stub agents, so that the spawns succeed and no installed agent starts.
+    mkdir "$test_dir/bin"
+    for tool in claude gemini; do
+        printf '#!/bin/sh\n' > "$test_dir/bin/$tool"
+        chmod +x "$test_dir/bin/$tool"
+    done
+    output="$(PATH="$test_dir/bin:$PATH" "$HYDRA_BIN" spawn test-mixed --agents 'claude:2,gemini:1' 2>&1)"
+    assert_contains "$output" "Succeeded: 3" "Should spawn mixed agents with gemini"
 
     teardown_test_env
 }

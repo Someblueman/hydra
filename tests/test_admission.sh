@@ -47,36 +47,9 @@ admit configure 1 0 0 30 - >/dev/null
 
 # A stale client observation is never used to grant capacity. Race 12 callers
 # from distinct projects; every accepted request has a unique FIFO sequence.
-# The lock wait is a deliberately short fail-closed budget (about 2s). Under a
-# loaded host a racer can exhaust it and get state_unavailable before it wrote
-# anything; that caller resubmits, which keeps all 12 callers contending while
-# the assertions below still prove single-grant, FIFO serialization.
-race_request() {
-    _race_try=0
-    while :; do
-        admit request "race_$1" "project_$1" 60 - > "$TEST_DIR/race_$1" 2>&1 || :
-        grep -q '"code":"state_unavailable"' "$TEST_DIR/race_$1" || return 0
-        _race_try=$((_race_try + 1))
-        [ "$_race_try" -lt 20 ] || return 0
-        sleep 0.1
-    done
-}
-i=0
-while [ "$i" -lt 12 ]; do
-    race_request "$i" &
-    i=$((i + 1))
-done
-wait
-reserved=0 queued=0
-i=0
-while [ "$i" -lt 12 ]; do
-    if grep -q '"state":"reserved"' "$TEST_DIR/race_$i"; then reserved=$((reserved + 1));
-    elif grep -q '"state":"queued"' "$TEST_DIR/race_$i"; then queued=$((queued + 1));
-    else cat "$TEST_DIR/race_$i"; exit 1; fi
-    i=$((i + 1))
-done
-[ "$reserved" -eq 1 ] && [ "$queued" -eq 11 ]
-[ "$(sed -n 's/.*"sequence":\([0-9]*\).*/\1/p' "$TEST_DIR"/race_* | sort -u | wc -l | tr -d ' ')" -eq 12 ]
+# shellcheck source=/dev/null
+. "$ROOT/tests/admission_race.sh"
+admission_race 12
 has "$(admit status)" '"reserved":1,"queued":11'
 
 # An existing policy must contain every key; absent fields never mean unlimited.

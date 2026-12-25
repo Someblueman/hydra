@@ -10,8 +10,6 @@ HYDRA_BIN="$SCRIPT_DIR/bin/hydra"
 
 . "$SCRIPT_DIR/lib/output.sh"
 
-
-
 assert_envelope() {
     output="$1"
     command="$2"
@@ -28,42 +26,18 @@ assert_envelope() {
     fi
 }
 
-# Validate JSON syntax (improved checks beyond just balanced braces)
 validate_json() {
-    json="$1"
+    printf '%s' "$1" | python3 -m json.tool >/dev/null
+}
 
-    # Empty or whitespace-only is invalid
-    case "$json" in
-        ''|*[!\ ]*) ;;
-        *) return 1 ;;
-    esac
-
-    # Must start with { or [ (after trimming whitespace)
-    trimmed="$(printf '%s' "$json" | sed 's/^[[:space:]]*//')"
-    case "$trimmed" in
-        '{'*|'['*) ;;
-        *) return 1 ;;
-    esac
-
-    # Check for balanced curly braces
-    open_curly="$(printf '%s' "$json" | tr -cd '{' | wc -c | tr -d ' ')"
-    close_curly="$(printf '%s' "$json" | tr -cd '}' | wc -c | tr -d ' ')"
-
-    # Check for balanced square brackets
-    open_bracket="$(printf '%s' "$json" | tr -cd '[' | wc -c | tr -d ' ')"
-    close_bracket="$(printf '%s' "$json" | tr -cd ']' | wc -c | tr -d ' ')"
-
-    # Check for balanced double quotes (should be even number)
-    quote_count="$(printf '%s' "$json" | tr -cd '"' | wc -c | tr -d ' ')"
-    quote_remainder=$((quote_count % 2))
-
-    if [ "$open_curly" -eq "$close_curly" ] && \
-       [ "$open_bracket" -eq "$close_bracket" ] && \
-       [ "$quote_remainder" -eq 0 ]; then
-        return 0
-    else
-        return 1
-    fi
+# assert_json_failure COMMAND ARG...: hydra exits nonzero with an error envelope.
+assert_json_failure() {
+    command="$1"
+    shift
+    code=0
+    output="$("$HYDRA_BIN" "$@" --json 2>/dev/null)" || code=$?
+    assert_failure "$code" "$command JSON error exits nonzero"
+    assert_envelope "$output" "$command" false "$command failure uses JSON v1"
 }
 
 # shellcheck disable=SC1091
@@ -160,56 +134,19 @@ test_versioned_command_envelopes() {
     output="$("$HYDRA_BIN" group status empty --json)"
     assert_envelope "$output" "group status" true "group status success uses JSON v1"
 
-    output="$("$HYDRA_BIN" list --bad --json 2>/dev/null)" || list_code=$?
-    list_code="${list_code:-0}"
-    assert_failure "$list_code" "JSON error exits nonzero"
-    assert_envelope "$output" list false "list validation failure uses JSON v1"
-
-    output="$(TMUX='' "$HYDRA_BIN" recv --json 2>/dev/null)" || recv_code=$?
-    recv_code="${recv_code:-0}"
-    assert_failure "$recv_code" "recv JSON error exits nonzero"
-    assert_envelope "$output" recv false "recv failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" lifecycle absent --json 2>/dev/null)" || lifecycle_code=$?
-    lifecycle_code="${lifecycle_code:-0}"
-    assert_failure "$lifecycle_code" "lifecycle JSON error exits nonzero"
-    assert_envelope "$output" lifecycle false "lifecycle failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" wait absent --json 2>/dev/null)" || wait_code=$?
-    wait_code="${wait_code:-0}"
-    assert_failure "$wait_code" "wait JSON error exits nonzero"
-    assert_envelope "$output" wait false "wait failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" workflow status run_aaaaaaaaaaaaaaaa --json 2>/dev/null)" || workflow_code=$?
-    workflow_code="${workflow_code:-0}"
-    assert_failure "$workflow_code" "workflow JSON error exits nonzero"
-    assert_envelope "$output" "workflow status" false "workflow failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" collision absent-left absent-right --json 2>/dev/null)" || collision_code=$?
-    collision_code="${collision_code:-0}"
-    assert_failure "$collision_code" "collision JSON error exits nonzero"
-    assert_envelope "$output" collision false "collision missing-head failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" resource status absent --json 2>/dev/null)" || resource_code=$?
-    resource_code="${resource_code:-0}"
-    assert_failure "$resource_code" "resource JSON error exits nonzero"
-    assert_envelope "$output" "resource status" false "resource missing-head failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" gate status absent --json 2>/dev/null)" || gate_code=$?
-    gate_code="${gate_code:-0}"
-    assert_failure "$gate_code" "gate JSON error exits nonzero"
-    assert_envelope "$output" "gate status" false "gate missing-head failure uses JSON v1"
-
-    output="$("$HYDRA_BIN" exec --json --jobs invalid -- true 2>/dev/null)" || exec_code=$?
-    exec_code="${exec_code:-0}"
-    assert_failure "$exec_code" "exec JSON error exits nonzero"
-    assert_envelope "$output" exec false "exec validation failure uses JSON v1"
+    assert_json_failure list list --bad
+    TMUX='' assert_json_failure recv recv
+    assert_json_failure lifecycle lifecycle absent
+    assert_json_failure wait wait absent
+    assert_json_failure "workflow status" workflow status run_aaaaaaaaaaaaaaaa
+    assert_json_failure collision collision absent-left absent-right
+    assert_json_failure "resource status" resource status absent
+    assert_json_failure "gate status" gate status absent
+    assert_json_failure exec exec --jobs invalid
 
     mkdir -p "$_TEST_DIR/not-a-repo"
-    output="$(cd "$_TEST_DIR/not-a-repo" && "$HYDRA_BIN" init --json 2>/dev/null)" || init_code=$?
-    init_code="${init_code:-0}"
-    assert_failure "$init_code" "init JSON error exits nonzero"
-    assert_envelope "$output" init false "init failure uses JSON v1"
+    cd "$_TEST_DIR/not-a-repo"
+    assert_json_failure init init
 
     cleanup_test_env
 }
@@ -233,7 +170,7 @@ main() {
     test_json_escape_other_c0
     test_json_escape_mixed_special
     test_json_escape_utf8
-    test_json_escape_matches_bytewise
+    test_json_escape_keeps_literal_bytes
 
     # Unit tests for JSON helpers
     test_json_envelopes

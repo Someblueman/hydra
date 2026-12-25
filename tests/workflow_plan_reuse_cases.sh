@@ -32,8 +32,6 @@ workflow_plan_reuse_assert() {
     make -s -C "$root" BUILD_DIR="$_reuse_build" "$_reuse_build/native-tests/test-plan-reuse-invalidation" \
         "$_reuse_build/native-tests/test-retention-accepted"
     (cd "$root" && "$_reuse_build/native-tests/test-plan-reuse-invalidation" "$fixture" --fleet-bin "$HYDRA_FLEET_BIN")
-    # shellcheck source=/dev/null
-    . "$root/tests/fixture-tools.sh"
     statistics_evidence "$root/bin/hydra" "$run_dir" "${HYDRA_TEST_PLAN_REPAIR_FAULT:-0}" verified
     # Retention expires and pins a copy of this real accepted run; the original
     # fixture is not mutated and the copy is removed with the fixture.

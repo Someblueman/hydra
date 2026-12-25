@@ -7,35 +7,7 @@
 # Get the absolute path to hydra binary
 HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 
-# CI environment detection
-if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CI:-}" ]; then
-    echo "Running in CI environment"
-    CI_ENV=1
-    # Set non-interactive mode for hydra commands in CI
-    export HYDRA_NONINTERACTIVE=1
-else
-    CI_ENV=0
-fi
-
-# Pre-test cleanup for CI
-cleanup_ci_environment() {
-    if [ "$CI_ENV" -eq 1 ]; then
-        echo "Performing CI-specific cleanup..."
-        # Kill any leftover tmux sessions
-        tmux list-sessions -F '#{session_name}' 2>/dev/null | while IFS= read -r session; do
-            case "$session" in
-                hydra-*|test-*|feature_*)
-                    echo "  Killing CI leftover session: $session"
-                    tmux kill-session -t "$session" 2>/dev/null || true
-                    ;;
-            esac
-        done
-    fi
-}
-
-# Test helper functions
-
-
+export HYDRA_NONINTERACTIVE=1
 
 # Setup test environment
 TEST_DIR=""
@@ -298,9 +270,6 @@ test_hydra_binary() {
 # Run all tests
 echo "Running hydra integration tests..."
 echo "=================================="
-
-# Perform CI cleanup if needed
-cleanup_ci_environment
 
 test_hydra_binary
 test_version_command

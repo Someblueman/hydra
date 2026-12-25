@@ -8,11 +8,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 : "${HYDRA_STATE_V2_ROOT:?}"
 # Approval rows expose their exact durable request context through the same
 # read-only review route, even though they cannot be ready evidence.
-approval_row="$(jq -c --arg run "$run" '.data.items[] | select(.kind == "approval" and .run_id == $run and .step_id == "approval" and .attempt_id == "attempt-1")' "$attention")"
-[ -n "$approval_row" ]
-approval_revision="$(printf '%s' "$approval_row" | jq -r '.revision')"
-printf '%s' "$approval_revision" > "$fixture/approval-revision"
-approval_digest="$(shasum -a 256 "$fixture/approval-revision" | awk '{print $1}')"
+approval_digest="$(review_revision "$run" approval)"
 HYDRA_FLEET_BIN="$native" "$root/bin/hydra" workflow review "$project" "$run" approval attempt-1 "$approval_digest" > "$fixture/approval-review" || { cat "$fixture/approval-review" >&2; exit 1; }
 jq -e --arg run "$run" '.ok and .data.readiness == "pending" and (.data.request.request_id | length) > 0 and .data.request.state == "pending" and .data.request.message == "Review output" and .data.actions.request_route == ("hydra workflow requests " + $run + " --json") and .data.actions.approve_argv == ["hydra","workflow","decide",$run,.data.request.request_id,"approve"] and .data.actions.reject_argv == ["hydra","workflow","decide",$run,.data.request.request_id,"reject"] and .data.request.context_state == "current" and (.data.request.evidence_locator | endswith("/binding.tsv"))' "$fixture/approval-review" >/dev/null
 reference="$(jq -cn --arg path "$fixture/run.out" '[{"kind":"log","locator":$path}]')"
@@ -21,12 +17,6 @@ HYDRA_FLEET_BIN="$native" "$root/bin/hydra" workflow review "$project" "$run" pr
 jq -e '.ok and .data.accepted == false and .data.readiness == "ready" and (.data.subjects.answer.sha256|length)==64 and (.data.references[0].preview|length)>0' "$review" >/dev/null
 # shellcheck source=/dev/null
 . "$root/tests/fixtures/workflow-review/projection.sh"
-# shellcheck source=/dev/null
-. "$root/tests/fixtures/workflow-review/manifest.sh"
-if [ "${HYDRA_REVIEW_FIXTURE_ONLY:-0}" = 1 ]; then
-    printf 'Review fixture manifest: %s/manifest.json\n' "$fixture"
-    exit 0
-fi
 # shellcheck source=/dev/null
 . "$root/tests/fixtures/workflow-review/approval.sh"
 # The implicit HYDRA_HOME state root is equivalent to the explicit root, while
@@ -83,10 +73,7 @@ cp "$run_dir/resolved.yml" "$fixture/resolved.saved"
 printf '\n# changed retained recipe\n' >> "$run_dir/resolved.yml"
 "$native" workflow-review "$project" "$run" produce attempt-1 "$digest" > "$fixture/recipe-change"
 jq -e '.ok and .data.readiness == "revoked" and .data.revision_state == "changed"' "$fixture/recipe-change" >/dev/null
-"$native" workflow-data attention "$project" > "$fixture/recipe-attention"
-fresh_revision="$(jq -r --arg run "$run" '.data.items[]|select(.run_id==$run and .step_id=="produce" and .attempt_id=="attempt-1")|.revision' "$fixture/recipe-attention" | sed -n '1p')"
-printf '%s' "$fresh_revision" > "$fixture/fresh-revision"
-fresh_digest="$(shasum -a 256 "$fixture/fresh-revision" | awk '{print $1}')"
+fresh_digest="$(review_revision "$run" produce)"
 "$native" workflow-review "$project" "$run" produce attempt-1 "$fresh_digest" > "$fixture/recipe-fresh"
 jq -e '.ok and .data.readiness == "revoked"' "$fixture/recipe-fresh" >/dev/null
 mv "$fixture/resolved.saved" "$run_dir/resolved.yml"
