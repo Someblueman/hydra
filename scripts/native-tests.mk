@@ -40,13 +40,14 @@ $(addprefix pty-case-,$(PTY_NAMES)): pty-case-%: $(BUILD_DIR)/native-tests/pty-%
 
 NATIVE_TEST_NAMES = statistics-export task-announce retention workflow-task-metrics workflow-task-cohorts plan-inspection plan-evaluate plan-reuse-invalidation retention-accepted discovery enrollment enrollment-receiver enrollment-ssh plan-patterns plan-manifest plan-staged research-outcome performance-outcome plan-staged-public remote-setup-ssh
 NATIVE_TEST_BINS = $(addprefix $(BUILD_DIR)/native-tests/test-,$(NATIVE_TEST_NAMES)) $(BUILD_DIR)/native-tests/workflow-contract-cases
-NATIVE_SUPPORT_OBJECTS = $(addprefix $(BUILD_DIR)/test-support/native/,support.o accepted_fixture.o outcome_support.o)
+NATIVE_SUPPORT_OBJECTS = $(addprefix $(BUILD_DIR)/test-support/native/,support.o accepted_fixture.o outcome_support.o plan_fixture.o)
 $(BUILD_DIR)/test-support/native/%.o: tests/native/%.c
 	@mkdir -p "$(@D)"
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) -MMD -MP -c $< -o $@
 -include $(NATIVE_SUPPORT_OBJECTS:.o=.d)
 $(foreach n,$(NATIVE_TEST_NAMES),$(eval $(BUILD_DIR)/native-tests/test-$(n): tests/native/test_$(subst -,_,$(n)).c))
 $(addprefix $(BUILD_DIR)/native-tests/test-,plan-reuse-invalidation retention-accepted): $(BUILD_DIR)/test-support/native/accepted_fixture.o
+$(addprefix $(BUILD_DIR)/native-tests/test-,plan-inspection plan-evaluate): $(BUILD_DIR)/test-support/native/plan_fixture.o
 $(BUILD_DIR)/native-tests/workflow-contract-cases: tests/native/workflow_contract_cases.c tests/native/contracts_data.c tests/native/contracts_plan.c tests/native/contracts_runtime.c
 $(NATIVE_TEST_BINS): $(BUILD_DIR)/test-support/native/support.o $(wildcard tests/native/*.h) $(BUILD_DIR)/libhydra-fleet.a | $(BUILD_DIR)/native-tests
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@

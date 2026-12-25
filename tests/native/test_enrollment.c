@@ -15,9 +15,7 @@ void ec_setup(void) {
   assert(!f_mkdirs(ec_home));
   nt_path(ec_project, ec_root, "project");
   char *args[] = {"git", "init", "-q", ec_project, NULL};
-  struct f_capture c = nt_run(args);
-  assert(!c.status);
-  f_capture_free(&c);
+  nt_status(args, 0);
   nt_path(ec_counter, ec_root, "mutations");
   nt_path(ssh, ec_root, "ssh");
   assert(!symlink(ssh_fixture, ssh));
@@ -362,11 +360,7 @@ static void interrupt_apply(void) {
 int main(int argc, char **argv) {
   assert(getcwd(ec_origin, sizeof ec_origin));
   nt_path(ec_cli_path, ec_origin, "bin/hydra");
-  const char *fleet = getenv("HYDRA_FLEET_BIN");
-  if (fleet)
-    assert(!f_copy(ec_fleet, sizeof ec_fleet, fleet));
-  else
-    nt_path(ec_fleet, ec_origin, "build/hydra-fleet");
+  nt_fleet(ec_fleet, ec_origin);
   if (argc > 1)
     assert(!f_copy(ssh_fixture, sizeof ssh_fixture, argv[1]));
   else

@@ -14,20 +14,13 @@ static char root[F_PATH], fleet[F_PATH], client_key[F_PATH], host_key[F_PATH], h
 static unsigned port;
 static struct nt_child daemon_child;
 
-static void run_ok(char *const argv[]) {
-  struct f_capture c = nt_run(argv);
-  if (c.status)
-    fprintf(stderr, "%s\n%s\n", c.out, c.err);
-  assert(!c.status);
-  f_capture_free(&c);
-}
 static void keygen(const char *path, const char *type) {
   char pub[F_PATH];
   char *args[] = {"ssh-keygen", "-q", "-t", (char *)type, "-N", "", "-f", (char *)path, NULL};
   assert(snprintf(pub, sizeof pub, "%s.pub", path) < (int)sizeof pub);
   unlink(path);
   unlink(pub);
-  run_ok(args);
+  nt_status(args, 0);
 }
 /* Caller-owned SHA256 fingerprint of a public key file. */
 static char *fingerprint(const char *pub) {
@@ -141,7 +134,7 @@ static const char *next_arg(json_object *v, size_t index) {
 }
 static void strict_ssh_ok(const char *config) {
   char *args[] = {"ssh", "-F", (char *)config, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "fixture", "exit 0", NULL};
-  run_ok(args);
+  nt_status(args, 0);
 }
 
 static void approval_required_first(const char *config, const char *known, const char *fp) {
@@ -397,16 +390,12 @@ static bool available(void) {
 }
 int main(void) {
   char origin[F_PATH], known[F_PATH], config[F_PATH], *fp;
-  const char *bin = getenv("HYDRA_FLEET_BIN");
   if (!available()) {
     puts("SKIP remote setup SSH: OpenSSH server or client unavailable");
     return 0;
   }
   assert(getcwd(origin, sizeof origin));
-  if (bin)
-    assert(!f_copy(fleet, sizeof fleet, bin));
-  else
-    nt_path(fleet, origin, "build/hydra-fleet");
+  nt_fleet(fleet, origin);
   assert(!atexit(stop_server));
   setup_fixture();
   nt_path(known, root, "known_hosts");

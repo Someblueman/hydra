@@ -52,10 +52,6 @@ static json_object *call(json_object *r) {
   f_capture_free(&c);
   return v;
 }
-static void error_is(json_object *v, const char *code) {
-  assert(!strcmp(f_string(f_field(v, "error"), "code"), code));
-  json_object_put(v);
-}
 static void count(bool one) {
   char *v = f_read(counter, 10000);
   if (one)
@@ -92,7 +88,7 @@ static void changed(void) {
       json_object_object_add(r, "args", f_parse_value("[\"--no-agent\"]"));
     else
       f_string_add(r, "expected_peer_fingerprint", "SHA256:changed");
-    error_is(call(r), "intent_changed");
+    nt_error(call(r), "intent_changed");
     json_object_put(r);
   }
   count(true);
@@ -103,7 +99,7 @@ static void concurrent(void) {
   assert(!setenv("ENROLL_HOLD", release, 1));
   struct nt_child child = start(NULL);
   nt_await_file(started, 10);
-  error_is(call(NULL), "outcome_unknown");
+  nt_error(call(NULL), "outcome_unknown");
   count(false);
   nt_write(release, "");
   struct f_capture c = nt_wait(&child, 30);
@@ -132,7 +128,7 @@ static void owner_loss(void) {
   struct f_capture c = nt_wait(&child, 10);
   f_capture_free(&c);
   assert(!unsetenv("ENROLL_HOLD"));
-  error_is(call(NULL), "outcome_unknown");
+  nt_error(call(NULL), "outcome_unknown");
   count(false);
 }
 static void invalid(void) {
@@ -143,7 +139,7 @@ static void invalid(void) {
     json_object *r = nt_clone(request);
     json_object_object_add(r, "enrollment_operation_id",
                            f_parse_value(values[i]));
-    error_is(call(r), "invalid_input");
+    nt_error(call(r), "invalid_input");
     json_object_put(r);
   }
   char dir[F_PATH], p[F_PATH];
@@ -151,7 +147,7 @@ static void invalid(void) {
   assert(!f_mkdirs(dir));
   nt_path(p, dir, "enrollment-ops");
   nt_write(p, "not a directory");
-  error_is(call(NULL), "state_unavailable");
+  nt_error(call(NULL), "state_unavailable");
   count(false);
 }
 static void corrupt(void) {
@@ -164,7 +160,7 @@ static void corrupt(void) {
   const char *values[] = {"succeeded", "pending", "{invalid"};
   for (size_t i = 0; i < 3; i++) {
     nt_write(p, values[i]);
-    error_is(call(NULL), "outcome_unknown");
+    nt_error(call(NULL), "outcome_unknown");
   }
   count(false);
 }
@@ -172,11 +168,7 @@ int main(int argc, char **argv) {
   char origin[F_PATH];
   assert(getcwd(origin, sizeof origin));
   nt_path(hydra, origin, "bin/hydra");
-  const char *f = getenv("HYDRA_FLEET_BIN");
-  if (f)
-    assert(!f_copy(fleet, sizeof fleet, f));
-  else
-    nt_path(fleet, origin, "build/hydra-fleet");
+  nt_fleet(fleet, origin);
   if (argc > 1)
     assert(!f_copy(fixture, sizeof fixture, argv[1]));
   else

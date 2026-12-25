@@ -1,38 +1,6 @@
 #include "outcome_support.h"
-void outcome_status(char *const argv[], int expected) {
-  struct f_capture c = nt_run(argv);
-  if (c.status != expected)
-    fprintf(stderr, "%s exit %d expected %d\n%s\n%s\n", argv[0], c.status,
-            expected, c.out, c.err);
-  assert(c.status == expected);
-  f_capture_free(&c);
-}
-void outcome_commit(void) {
-  char *init[] = {"git", "init", "-q", NULL},
-       *add[] = {"git", "add", ".", NULL};
-  char *commit[] = {"git",
-                    "-c",
-                    "user.name=Test",
-                    "-c",
-                    "user.email=test@example.invalid",
-                    "-c",
-                    "commit.gpgSign=false",
-                    "commit",
-                    "--allow-empty",
-                    "-qm",
-                    "outcome fixture",
-                    NULL};
-  outcome_status(init, 0);
-  outcome_status(add, 0);
-  outcome_status(commit, 0);
-}
-void outcome_setup(struct outcome_fixture *f, const char *example) {
-  char temp[] = "/tmp/hydra-outcome-XXXXXX", path[F_PATH], source[F_PATH],
-       home[F_PATH];
-  assert(getcwd(f->origin, sizeof f->origin));
-  assert(mkdtemp(temp));
-  assert(!f_copy(f->folder, sizeof f->folder, temp));
-  nt_path(f->repo, f->folder, "repo");
+void outcome_copy_example(struct outcome_fixture *f, const char *example) {
+  char path[F_PATH], source[F_PATH], home[F_PATH];
   nt_path(path, f->origin, "examples/planning");
   nt_path(source, path, example);
   nt_copy_tree(source, f->repo);
@@ -53,6 +21,14 @@ void outcome_setup(struct outcome_fixture *f, const char *example) {
     nt_path(path, f->origin, "build/hydra-fleet");
     assert(!setenv("HYDRA_FLEET_BIN", path, 1));
   }
+}
+void outcome_setup(struct outcome_fixture *f, const char *example) {
+  char temp[] = "/tmp/hydra-outcome-XXXXXX", path[F_PATH];
+  assert(getcwd(f->origin, sizeof f->origin));
+  assert(mkdtemp(temp));
+  assert(!f_copy(f->folder, sizeof f->folder, temp));
+  nt_path(f->repo, f->folder, "repo");
+  outcome_copy_example(f, example);
   const char *pre = getenv("HYDRA_PLAN_PRECOMPILE_BIN");
   if (pre)
     assert(!f_copy(f->precompiler, sizeof f->precompiler, pre));
@@ -72,7 +48,7 @@ void outcome_setup(struct outcome_fixture *f, const char *example) {
       "\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}");
   assert(!setenv("HYDRA_WORKFLOW_VALIDATION_FILE", path, 1));
   assert(!chdir(f->repo));
-  outcome_commit();
+  nt_commit("outcome fixture");
 }
 void outcome_finish(struct outcome_fixture *f, const char *message) {
   assert(!chdir(f->origin));
@@ -90,5 +66,5 @@ json_object *outcome_cli(struct outcome_fixture *f, const char *op,
 }
 void outcome_check(const char *command, int status) {
   char *argv[] = {"./plan-example", (char *)command, NULL};
-  outcome_status(argv, status);
+  nt_status(argv, status);
 }

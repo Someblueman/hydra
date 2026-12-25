@@ -1,5 +1,4 @@
 #include "outcome_support.h"
-#include <ctype.h>
 static struct outcome_fixture f;
 static json_object *commands;
 static char *call(char *const argv[], int status, const char *label) {
@@ -146,7 +145,7 @@ static json_object *choose_manifest(const char *choice) {
 }
 static void setup(const char *choice) {
   assert(getcwd(f.origin, sizeof f.origin));
-  char path[F_PATH], source[F_PATH], temp[F_PATH], home[F_PATH];
+  char path[F_PATH], temp[F_PATH];
   nt_path(path, f.origin, "build/qualification");
   assert(!f_mkdirs(path));
   char name[100];
@@ -155,28 +154,11 @@ static void setup(const char *choice) {
   assert(mkdtemp(temp));
   assert(!f_copy(f.folder, sizeof f.folder, temp));
   nt_path(f.repo, f.folder, "source");
-  nt_path(source, f.origin, "examples/planning/staged");
-  nt_copy_tree(source, f.repo);
-  nt_path(source, f.origin, "examples/planning/native/payload.sh");
-  nt_path(path, f.repo, "payload.sh");
-  nt_copy_tree(source, path);
-  const char *bin = getenv("HYDRA_PLAN_EXAMPLE_BIN");
-  if (!bin) {
-    nt_path(source, f.origin, "build/plan-example");
-    bin = source;
-  }
-  nt_path(path, f.repo, "plan-example");
-  nt_copy_tree(bin, path);
-  nt_path(f.hydra, f.origin, "bin/hydra");
-  nt_path(home, f.folder, "home");
-  assert(!setenv("HYDRA_HOME", home, 1) && !setenv("HYDRA_BIN", f.hydra, 1) &&
+  outcome_copy_example(&f, "staged");
+  assert(!setenv("HYDRA_BIN", f.hydra, 1) &&
          !setenv("HYDRA_NONINTERACTIVE", "1", 1) &&
          !setenv("HYDRA_SKIP_AI", "1", 1) &&
          !setenv("HYDRA_NO_SWITCH", "1", 1));
-  if (!getenv("HYDRA_FLEET_BIN")) {
-    nt_path(path, f.origin, "build/hydra-fleet");
-    assert(!setenv("HYDRA_FLEET_BIN", path, 1));
-  }
   assert(!chdir(f.repo));
   commands = json_object_new_array();
 }
@@ -234,7 +216,7 @@ static void assert_report(json_object *manifest, json_object *result) {
   json_object_put(expected);
 }
 int main(int argc, char **argv) {
-  const char *choice = "normal", *output = NULL, *fleet_arg = NULL,
+  const char *choice = "normal", *output = NULL,
              *pre = getenv("HYDRA_PLAN_PRECOMPILE_BIN");
   for (int i = 1; i < argc; i++) {
     assert(i + 1 < argc);
@@ -242,10 +224,6 @@ int main(int argc, char **argv) {
       choice = argv[++i];
     else if (!strcmp(argv[i], "--output"))
       output = argv[++i];
-    else if (!strcmp(argv[i], "--fleet"))
-      fleet_arg = argv[++i];
-    else if (!strcmp(argv[i], "--precompiler"))
-      pre = argv[++i];
     else
       assert(!"unknown argument");
   }
@@ -256,21 +234,10 @@ int main(int argc, char **argv) {
     assert(!f_copy(out, sizeof out, output));
   else
     nt_path(out, origin, output);
-  if (pre && pre[0] == '/')
+  if (pre)
     assert(!f_copy(f.precompiler, sizeof f.precompiler, pre));
-  else if (pre)
-    nt_path(f.precompiler, origin, pre);
   else
     nt_path(f.precompiler, origin, "build/plan-precompile");
-  const char *fleet = fleet_arg ? fleet_arg : getenv("HYDRA_FLEET_BIN");
-  if (fleet) {
-    char path[F_PATH];
-    if (fleet[0] == '/')
-      assert(!f_copy(path, sizeof path, fleet));
-    else
-      nt_path(path, origin, fleet);
-    assert(!setenv("HYDRA_FLEET_BIN", path, 1));
-  }
   setup(choice);
   json_object *manifest = choose_manifest(choice);
   char *init[] = {"git", "init", "-q", NULL};

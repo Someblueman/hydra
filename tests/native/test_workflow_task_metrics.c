@@ -4,11 +4,6 @@
 #include <sys/wait.h>
 static const char *fleet;
 static char root[F_PATH], step[F_PATH], remote[F_PATH];
-static void write_at(const char *base, const char *name, const char *text) {
-  char p[F_PATH];
-  nt_path(p, base, name);
-  nt_write(p, text);
-}
 static void events(bool actions) {
   char p[F_PATH];
   FILE *f;
@@ -44,7 +39,7 @@ static void attempt(int n, const char *state) {
   nt_path(p, r, "observation.json");
   nt_json_write(p, v);
   json_object_put(v);
-  write_at(r, "transport-metrics.json",
+  nt_write_at(r, "transport-metrics.json",
            "{\"schema_version\":1,\"calls\":2,\"request_bytes\":10,\"response_"
            "bytes\":20,\"complete\":true}");
 }
@@ -55,10 +50,10 @@ static void setup(void) {
   nt_path(step, root, "steps/work");
   assert(!f_mkdirs(step));
   nt_path(remote, step, "attempt-1/remote");
-  write_at(root, "run-id", "run_fixture\n");
-  write_at(root, "tasks.json",
+  nt_write_at(root, "run-id", "run_fixture\n");
+  nt_write_at(root, "tasks.json",
            "{\"schema_version\":1,\"steps\":{\"work\":{}}}");
-  write_at(step, "attempts", "1\n");
+  nt_write_at(step, "attempts", "1\n");
   attempt(1, "succeeded");
   events(false);
 }
@@ -230,12 +225,12 @@ int main(void) {
   clear();
   setup();
   attempt(2, "outcome_unknown");
-  write_at(step, "attempts", "2\n");
+  nt_write_at(step, "attempts", "2\n");
   d = read_metrics();
   nt_equal(f_field(d, "unknown_receiver_outcomes"),
            "{\"state\":\"known\",\"eligible\":2,\"known\":2,\"sum\":1}");
   json_object_put(d);
-  write_at(step, "attempts", "3\n");
+  nt_write_at(step, "attempts", "3\n");
   d = read_metrics();
   nt_equal(f_field(d, "unknown_receiver_outcomes"),
            "{\"state\":\"partial\",\"eligible\":3,\"known\":2,\"sum\":null}");
@@ -315,7 +310,7 @@ int main(void) {
   state_is("transport_stdio_bytes", "unknown");
   nt_json_write(p, v);
   json_object_put(v);
-  write_at(remote, "transport-incomplete", "incomplete\n");
+  nt_write_at(remote, "transport-incomplete", "incomplete\n");
   d = read_metrics();
   assert(!f_field(f_field(d, "transport_stdio_bytes"), "sum"));
   json_object_put(d);
@@ -325,9 +320,9 @@ int main(void) {
   nt_path(q, remote, "receipt.json");
   assert(!unlink(p) && !symlink(q, p));
   state_is("unknown_receiver_outcomes", "unknown");
-  write_at(step, "attempts", "4097\n");
+  nt_write_at(step, "attempts", "4097\n");
   state_is("transport_stdio_bytes", "unknown");
-  write_at(root, "retention.json", "{}");
+  nt_write_at(root, "retention.json", "{}");
   d = read_metrics();
   json_object_object_foreach(d, key, item) {
     (void)key;
@@ -337,7 +332,7 @@ int main(void) {
   json_object_put(d);
   clear();
   setup();
-  write_at(step, "attempts", "0\n");
+  nt_write_at(step, "attempts", "0\n");
   d = read_metrics();
   nt_equal(
       f_field(d, "transport_stdio_bytes"),

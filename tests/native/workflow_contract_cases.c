@@ -1,28 +1,15 @@
 #include "contracts.h"
 struct hc_fixture hc;
-void hc_write(const char *dir, const char *name, const char *text) {
-  char p[F_PATH];
-  nt_path(p, dir, name);
-  nt_write(p, text);
-}
-void hc_json(const char *dir, const char *name, json_object *v) {
-  char p[F_PATH];
-  nt_path(p, dir, name);
-  nt_json_write(p, v);
-}
-json_object *hc_read(const char *dir, const char *name) {
-  char p[F_PATH];
-  nt_path(p, dir, name);
-  json_object *v = f_read_json(p, 8000000);
-  assert(v);
-  return v;
-}
 struct f_capture hc_command(char *const args[], bool ok) {
   struct f_capture c = nt_run(args);
   if ((c.status == 0) != ok)
     fprintf(stderr, "%s\n%s\n", c.out, c.err);
   assert((c.status == 0) == ok);
   return c;
+}
+void hc_run(char *const args[], bool ok) {
+  struct f_capture c = hc_command(args, ok);
+  f_capture_free(&c);
 }
 void hc_native(const char *op, const char *a, const char *b, const char *c,
                const char *d, bool ok) {
@@ -46,9 +33,9 @@ void hc_setup(void) {
   nt_path(hc.graph, hc.root, "graph.tsv");
   nt_path(hc.run, hc.root, "run");
   assert(!f_mkdirs(hc.repo) && !f_mkdirs(hc.run));
-  hc_write(hc.root, "graph.tsv",
+  nt_write_at(hc.root, "graph.tsv",
            "step\tproduce\texec\t-\nstep\tconsume\texec\tproduce\n");
-  hc_write(hc.run, "graph.tsv",
+  nt_write_at(hc.run, "graph.tsv",
            "step\tproduce\texec\t-\nstep\tconsume\texec\tproduce\n");
   assert(!setenv("HYDRA_HOME", hc.home, 1) &&
          !setenv("HYDRA_SKIP_AI", "1", 1) &&
@@ -63,22 +50,18 @@ void hc_setup(void) {
        *commit[] = {"git",  "-c", "commit.gpgSign=false", "commit", "-qm",
                     "base", NULL};
   char **args[] = {init, name, email};
-  for (size_t i = 0; i < 3; i++) {
-    struct f_capture c = hc_command(args[i], true);
-    f_capture_free(&c);
-  }
-  hc_write(hc.repo, "base", "base\n");
-  struct f_capture c = hc_command(add, true);
-  f_capture_free(&c);
-  c = hc_command(commit, true);
-  f_capture_free(&c);
+  for (size_t i = 0; i < 3; i++)
+    hc_run(args[i], true);
+  nt_write_at(hc.repo, "base", "base\n");
+  hc_run(add, true);
+  hc_run(commit, true);
 }
 void hc_cleanup(void) {
   assert(!chdir(hc.origin));
   assert(!f_remove_tree(hc.root));
 }
 json_object *hc_data(void) {
-  return hc_read(hc.origin, "tests/fixtures/plan-9b/data.json");
+  return nt_read_at(hc.origin, "tests/fixtures/plan-9b/data.json");
 }
 json_object *hc_contract(const char *unit, const char *kind, const char *schema,
                          json_object *fields) {
@@ -136,19 +119,28 @@ void hc_seal(const char *step, const char *attempt, bool ok) {
     char dir[F_PATH], name[128];
     assert(snprintf(name, sizeof name, "steps/%s", step) > 0);
     nt_path(dir, hc.run, name);
-    hc_write(dir, "state", "succeeded\n");
-    hc_write(dir, "authoritative-attempt", "1\n");
+    nt_write_at(dir, "state", "succeeded\n");
+    nt_write_at(dir, "authoritative-attempt", "1\n");
   }
+}
+void hc_other_output(json_object *m) {
+  json_object_object_add(f_field(hc_step(m, "produce"), "outputs"), "other",
+                         hc_declaration(NULL, "other.json"));
+  json_object *ref = f_parse("{\"step\":\"produce\",\"output\":\"other\"}");
+  json_object_object_add(ref, "contract", hc_contract(NULL, NULL, NULL, NULL));
+  json_object_object_add(f_field(hc_step(m, "consume"), "inputs"), "other",
+                         ref);
+  json_object_object_add(
+      hc_step(m, "consume"), "invariants",
+      f_parse_value("[{\"phase\":\"before\",\"op\":\"equal\",\"left\":{"
+                    "\"input\":\"value\",\"field\":\"duration\"},\"right\":{"
+                    "\"input\":\"other\",\"field\":\"duration\"}}]"));
 }
 int main(int argc, char **argv) {
   assert(argc == 1 || (argc == 2 && !strcmp(argv[1], "--runtime")));
   assert(getcwd(hc.origin, sizeof hc.origin));
   nt_path(hc.hydra, hc.origin, "bin/hydra");
-  const char *fleet = getenv("HYDRA_FLEET_BIN");
-  if (fleet)
-    assert(!f_copy(hc.fleet, sizeof hc.fleet, fleet));
-  else
-    nt_path(hc.fleet, hc.origin, "build/hydra-fleet");
+  nt_fleet(hc.fleet, hc.origin);
   assert(!setenv("HYDRA_FLEET_BIN", hc.fleet, 1));
   hc_data_cases();
   hc_plan_cases();

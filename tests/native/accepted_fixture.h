@@ -8,5 +8,4 @@ void af_glob(glob_t *paths, const char *base, const char *suffix);
 void af_run_path(char out[F_PATH], const char *home);
 void af_environment(const char *run, const char *home, const char *fleet);
 void af_hash_json(json_object *value, char digest[65], bool canonical);
-void af_old(const char *directory);
 #endif

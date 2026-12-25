@@ -1,18 +1,7 @@
-#include "support.h"
+#include "plan_fixture.h"
 /* Public CLI cases for the three-concern evaluation, recorded-duration
- * estimates and replayable decision records. */
-static char folder[F_PATH], repo[F_PATH], hydra[F_PATH], fleet[F_PATH],
-    policy[F_PATH], estimates[F_PATH], origin[F_PATH];
-static json_object *plan;
-static json_object *cli(const char *op, const char *a, const char *b,
-                        const char *c, const char *d, int status) {
-  char *argv[] = {hydra,     "workflow", "plan",    (char *)op, (char *)a,
-                  (char *)b, (char *)c,  (char *)d, NULL};
-  struct f_capture r = nt_run(argv);
-  json_object *v = nt_output(&r, status);
-  f_capture_free(&r);
-  return v;
-}
+ * pf_estimates and replayable decision records. */
+static char fleet[F_PATH];
 /* Decision operations are head-scoped in the shell; the native operations
  * take an explicit private directory, which this test owns. */
 static json_object *decision(const char *op, const char *a, const char *b,
@@ -26,70 +15,19 @@ static json_object *decision(const char *op, const char *a, const char *b,
   f_capture_free(&r);
   return v;
 }
-static json_object *data(json_object *v) {
-  json_object *out = nt_clone(f_field(v, "data"));
-  json_object_put(v);
-  return out;
-}
-static void compile(const char *name, json_object *p, char output[F_PATH],
-                    char digest[65]) {
-  char source[F_PATH], file[128];
-  assert(snprintf(file, sizeof file, "%s.plan.json", name) > 0);
-  nt_path(source, folder, file);
-  nt_json_write(source, p ? p : plan);
-  assert(snprintf(file, sizeof file, "%s.compiled.json", name) > 0);
-  nt_path(output, folder, file);
-  json_object_put(cli("compile", source, policy, output, NULL, 0));
-  json_object *v = cli("show", output, "--json", NULL, NULL, 0);
-  assert(!f_copy(digest, 65, f_string(f_field(v, "data"), "sha256")));
-  json_object_put(v);
-}
-static void estimate(const char *id, int low, int high, json_object *plans) {
-  json_object *e = f_parse(
-      "{\"source\":\"Explicit test intervals\",\"cost_unit\":\"USD\","
-      "\"steps\":{}}");
-  const char *names[] = {"spawn", "compose", "verify"};
-  for (size_t i = 0; i < 3; i++) {
-    json_object *s = json_object_new_object();
-    const char *keys[] = {"milliseconds", "cost_microunits"};
-    for (size_t j = 0; j < 2; j++) {
-      json_object *a = json_object_new_array();
-      json_object_array_add(a, json_object_new_int(low));
-      json_object_array_add(a, json_object_new_int(high));
-      json_object_object_add(s, keys[j], a);
-    }
-    json_object_object_add(f_field(e, "steps"), names[i], s);
-  }
-  json_object_object_add(plans, id, e);
-}
-static void write_estimates(const char *a, int low, int high, const char *b,
-                            int blow, int bhigh) {
-  json_object *v = f_parse("{\"schema_version\":1,\"plans\":{}}");
-  estimate(a, low, high, f_field(v, "plans"));
-  if (b)
-    estimate(b, blow, bhigh, f_field(v, "plans"));
-  nt_json_write(estimates, v);
-  json_object_put(v);
-}
-/* Adds the unconnected step's row to one plan's estimates. */
+/* Adds the unconnected step's row to one pf_plan's pf_estimates. */
 static void with_extra(const char *id, int low, int high) {
-  json_object *v = f_read_json(estimates, 1000000), *row = json_object_new_object();
-  const char *keys[] = {"milliseconds", "cost_microunits"};
+  json_object *v = f_read_json(pf_estimates, 1000000), *row = json_object_new_object();
   assert(v);
-  for (size_t j = 0; j < 2; j++) {
-    json_object *a = json_object_new_array();
-    json_object_array_add(a, json_object_new_int(low));
-    json_object_array_add(a, json_object_new_int(high));
-    json_object_object_add(row, keys[j], a);
-  }
+  pf_range(row, low, high);
   json_object_object_add(f_field(f_field(f_field(v, "plans"), id), "steps"),
                          "extra", row);
-  nt_json_write(estimates, v);
+  nt_json_write(pf_estimates, v);
   json_object_put(v);
 }
 /* The fixture plus an exec step that reaches no deliverable or check. */
 static json_object *with_unconnected_step(void) {
-  json_object *changed = nt_clone(plan);
+  json_object *changed = nt_clone(pf_plan);
   json_object *extra = f_parse(
       "{\"id\":\"extra\",\"role\":\"work\",\"kind\":\"exec\",\"needs\":["
       "\"spawn\"],\"writes\":[],\"args\":{\"head\":\"plan-smoke\",\"argv\":["
@@ -99,7 +37,7 @@ static json_object *with_unconnected_step(void) {
 }
 static void concerns(const char *left, const char *lid, const char *right,
                      const char *rid) {
-  json_object *v = data(cli("evaluate", left, right, NULL, NULL, 0));
+  json_object *v = pf_data(pf_cli("evaluate", left, right, NULL, NULL, 0));
   json_object *d = f_field(v, "decomposition"), *s = f_field(v, "scheduling");
   nt_equal(f_field(v, "matched_scope"), "true");
   assert(!strcmp(f_string(v, "analysis"), "hydra-plan-evaluate-1"));
@@ -114,14 +52,14 @@ static void concerns(const char *left, const char *lid, const char *right,
   assert(!f_field(f_field(s, "left"), "critical_path_milliseconds") &&
          !f_field(f_field(s, "left"), "time_to_verified_result_milliseconds"));
   assert(!strcmp(f_string(s, "modeled_preference"), "unresolved"));
-  json_object *again = data(cli("evaluate", left, right, NULL, NULL, 0));
+  json_object *again = pf_data(pf_cli("evaluate", left, right, NULL, NULL, 0));
   assert(json_object_equal(v, again));
   json_object_put(again);
   json_object_put(v);
-  /* A partial estimates file leaves the other alternative unknown; the
+  /* A partial pf_estimates file leaves the other alternative unknown; the
    * verified-result path needs only required nodes. */
-  write_estimates(rid, 10, 20, NULL, 0, 0);
-  v = data(cli("evaluate", left, right, "--estimates", estimates, 0));
+  pf_write_estimates(rid, 10, 20, NULL, 0, 0);
+  v = pf_data(pf_cli("evaluate", left, right, "--estimates", pf_estimates, 0));
   s = f_field(v, "scheduling");
   assert(!f_field(f_field(s, "left"), "critical_path_milliseconds"));
   assert(!f_field(f_field(s, "right"), "critical_path_milliseconds"));
@@ -135,8 +73,8 @@ static void concerns(const char *left, const char *lid, const char *right,
            "[10,20]");
   assert(!strcmp(f_string(s, "modeled_preference"), "unresolved"));
   json_object_put(v);
-  write_estimates(lid, 10, 20, rid, 100, 200);
-  v = data(cli("evaluate", left, right, "--estimates", estimates, 0));
+  pf_write_estimates(lid, 10, 20, rid, 100, 200);
+  v = pf_data(pf_cli("evaluate", left, right, "--estimates", pf_estimates, 0));
   s = f_field(v, "scheduling");
   nt_equal(f_field(f_field(s, "left"), "critical_path_milliseconds"), "[30,60]");
   assert(!f_field(f_field(s, "right"), "critical_path_milliseconds"));
@@ -145,15 +83,15 @@ static void concerns(const char *left, const char *lid, const char *right,
   assert(!strcmp(f_string(s, "modeled_preference"), "unresolved"));
   json_object_put(v);
   with_extra(rid, 100, 200);
-  v = data(cli("evaluate", left, right, "--estimates", estimates, 0));
+  v = pf_data(pf_cli("evaluate", left, right, "--estimates", pf_estimates, 0));
   s = f_field(v, "scheduling");
   nt_equal(f_field(f_field(s, "right"), "critical_path_milliseconds"),
            "[300,600]");
   assert(!strcmp(f_string(s, "modeled_preference"), "left"));
   json_object_put(v);
   /* Estimates above the timeout mark a conflict and never change the budget. */
-  write_estimates(lid, 200000, 300000, rid, 10, 20);
-  v = data(cli("evaluate", left, right, "--estimates", estimates, 0));
+  pf_write_estimates(lid, 200000, 300000, rid, 10, 20);
+  v = pf_data(pf_cli("evaluate", left, right, "--estimates", pf_estimates, 0));
   s = f_field(v, "scheduling");
   nt_equal(f_field(f_field(s, "left"), "estimate_budget_conflict"), "true");
   nt_equal(f_field(f_field(f_field(s, "left"), "hard_budgets"),
@@ -169,7 +107,7 @@ static void scalar(const char *dir, const char *name, const char *value) {
 }
 static void observed(const char *left, const char *lid) {
   char run[F_PATH], steps[F_PATH], step[F_PATH], attempt[F_PATH], path[F_PATH];
-  nt_path(run, folder, "run");
+  nt_path(run, pf_folder, "run");
   nt_path(steps, run, "steps");
   nt_path(step, steps, "compose");
   nt_path(attempt, step, "attempt-1");
@@ -200,9 +138,9 @@ static void observed(const char *left, const char *lid) {
   assert(!f_field(f_field(entry, "steps"), "verify") &&
          !f_field(f_field(entry, "steps"), "spawn"));
   assert(strstr(f_string(entry, "source"), "1 of 3 steps"));
-  nt_json_write(estimates, v);
+  nt_json_write(pf_estimates, v);
   json_object_put(v);
-  v = data(cli("explain", left, "--estimates", estimates, NULL, 0));
+  v = pf_data(pf_cli("explain", left, "--estimates", pf_estimates, NULL, 0));
   assert(!f_field(f_field(v, "metrics"), "critical_path_milliseconds") &&
          !f_field(f_field(v, "metrics"), "cost_microunits"));
   json_object_put(v);
@@ -210,7 +148,7 @@ static void observed(const char *left, const char *lid) {
 static void decisions(const char *left, const char *lid, const char *right,
                       const char *rid) {
   char dir[F_PATH], inputs[F_PATH], record[F_PATH], listing[F_PATH], id[17];
-  nt_path(listing, folder, "decisions");
+  nt_path(listing, pf_folder, "decisions");
   nt_path(dir, listing, "new");
   nt_path(inputs, dir, "inputs");
   assert(!mkdir(listing, 0700) && !mkdir(dir, 0700) && !mkdir(inputs, 0700));
@@ -219,7 +157,7 @@ static void decisions(const char *left, const char *lid, const char *right,
   assert(!f_copy(id, sizeof id, f_string(f_field(v, "data"), "decision_id")));
   nt_equal(f_field(f_field(v, "data"), "rejected"), "1");
   json_object_put(v);
-  v = data(decision("decision-show", dir, id, NULL, NULL, NULL, NULL, NULL, 0));
+  v = pf_data(decision("decision-show", dir, id, NULL, NULL, NULL, NULL, NULL, 0));
   json_object *rec = f_field(v, "record");
   assert(!strcmp(f_string(f_field(rec, "selected"), "sha256"), lid));
   nt_equal(f_field(f_field(rec, "hard_budgets"), "timeout_seconds"), "180");
@@ -234,7 +172,7 @@ static void decisions(const char *left, const char *lid, const char *right,
   char moved[F_PATH];
   nt_path(moved, listing, id);
   assert(!rename(dir, moved));
-  v = data(decision("decision-list", listing, NULL, NULL, NULL, NULL, NULL,
+  v = pf_data(decision("decision-list", listing, NULL, NULL, NULL, NULL, NULL,
                     NULL, 0));
   assert(json_object_array_length(f_field(v, "decisions")) == 1);
   json_object_put(v);
@@ -252,14 +190,14 @@ static void decisions(const char *left, const char *lid, const char *right,
   assert(stored);
   changed = nt_replace(stored, "\"timeout\":30", "\"timeout\":31");
   nt_write(input, changed);
-  v = data(decision("decision-show", moved, id, NULL, NULL, NULL, NULL, NULL, 0));
+  v = pf_data(decision("decision-show", moved, id, NULL, NULL, NULL, NULL, NULL, 0));
   assert(!strcmp(f_string(f_field(v, "replay"), "status"), "diverged"));
   json_object_put(v);
   nt_write(input, stored);
   free(stored);
   free(text);
   /* Selecting an alternative whose estimate exceeds its hard budget is
-   * refused: estimates never relax budgets. Duplicates are refused too. */
+   * refused: pf_estimates never relax budgets. Duplicates are refused too. */
   nt_path(dir, listing, "again");
   nt_path(inputs, dir, "inputs");
   assert(!mkdir(dir, 0700) && !mkdir(inputs, 0700));
@@ -272,37 +210,16 @@ static void decisions(const char *left, const char *lid, const char *right,
                            NULL, 1));
 }
 int main(void) {
-  char tmp[] = "/tmp/hydra-plan-evaluate-XXXXXX", source[F_PATH], home[F_PATH],
-       left[F_PATH], right[F_PATH], lid[65], rid[65];
-  assert(getcwd(origin, sizeof origin));
-  nt_path(hydra, origin, "bin/hydra");
-  nt_path(policy, origin, "tests/fixtures/plan/policy.json");
-  nt_path(source, origin, "tests/fixtures/plan/plan.json");
-  plan = f_read_json(source, 1000000);
-  assert(plan);
-  assert(mkdtemp(tmp));
-  assert(!f_copy(folder, sizeof folder, tmp));
-  nt_path(repo, folder, "repo");
-  nt_path(source, origin, "tests/fixtures/plan/repo");
-  nt_repo(source, repo);
-  nt_path(home, folder, "home");
-  nt_path(estimates, folder, "estimates.json");
-  assert(!setenv("HYDRA_HOME", home, 1));
-  if (!getenv("HYDRA_FLEET_BIN")) {
-    nt_path(source, origin, "build/hydra-fleet");
-    assert(!setenv("HYDRA_FLEET_BIN", source, 1));
-  }
+  char left[F_PATH], right[F_PATH], lid[65], rid[65];
+  pf_setup();
   assert(!f_copy(fleet, sizeof fleet, getenv("HYDRA_FLEET_BIN")));
-  assert(!chdir(repo));
-  compile("left", NULL, left, lid);
+  pf_compile("left", NULL, left, lid);
   json_object *changed = with_unconnected_step();
-  compile("right", changed, right, rid);
+  pf_compile("right", changed, right, rid);
   json_object_put(changed);
   concerns(left, lid, right, rid);
   observed(left, lid);
   decisions(left, lid, right, rid);
-  json_object_put(plan);
-  assert(!chdir(origin));
-  nt_finish(folder, "Plan evaluation: concerns, observed durations and decisions passed");
+  pf_finish("Plan evaluation: concerns, observed durations and decisions passed");
   return 0;
 }

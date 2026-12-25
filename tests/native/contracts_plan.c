@@ -41,17 +41,14 @@ void hc_plan(json_object **p, json_object **policy) {
   char source[F_PATH];
   nt_path(source, hc.origin, "tests/fixtures/plan/repo/.");
   char *cp[] = {"cp", "-R", source, hc.repo, NULL};
-  struct f_capture c = hc_command(cp, true);
-  f_capture_free(&c);
+  hc_run(cp, true);
   char *add[] = {"git", "add", ".", NULL},
        *commit[] = {"git",     "-c", "commit.gpgSign=false", "commit", "-qm",
                     "fixture", NULL};
-  c = hc_command(add, true);
-  f_capture_free(&c);
-  c = hc_command(commit, true);
-  f_capture_free(&c);
-  *p = hc_read(hc.origin, "tests/fixtures/plan/plan.json");
-  *policy = hc_read(hc.origin, "tests/fixtures/plan/policy.json");
+  hc_run(add, true);
+  hc_run(commit, true);
+  *p = nt_read_at(hc.origin, "tests/fixtures/plan/plan.json");
+  *policy = nt_read_at(hc.origin, "tests/fixtures/plan/policy.json");
   json_object *d = f_field(*p, "data");
   json_object_object_add(d, "schema_version", json_object_new_int(2));
   add_contracts(f_field(d, "inputs"));
@@ -106,7 +103,7 @@ static void compatible(void) {
   assert(found);
   json_object_put(schema);
   f_capture_free(&c);
-  json_object *compiled = hc_read(hc.root, "compiled.json");
+  json_object *compiled = nt_read_at(hc.root, "compiled.json");
   assert(json_object_equal(f_field(f_field(compiled, "plan"), "data"),
                            f_field(p, "data")));
   json_object_put(compiled);
@@ -176,9 +173,9 @@ static void candidate_plan(json_object **p, json_object **policy) {
 static json_object *accept_run(json_object *p, json_object *policy,
                                bool simple) {
   json_object *response = hc_compile(p, policy, true),
-              *compiled = hc_read(hc.root, "compiled.json");
-  hc_json(hc.run, "compiled.json", compiled);
-  hc_write(hc.run, "plan-accepted",
+              *compiled = nt_read_at(hc.root, "compiled.json");
+  nt_json_at(hc.run, "compiled.json", compiled);
+  nt_write_at(hc.run, "plan-accepted",
            f_string(f_field(response, "data"), "sha256"));
   json_object_put(response);
   FILE *f = fopen(hc.graph, "w");
@@ -205,7 +202,7 @@ static json_object *accept_run(json_object *p, json_object *policy,
   assert(!fclose(f));
   char *rows = f_read(hc.graph, 1000000);
   assert(rows);
-  hc_write(hc.run, "graph.tsv", rows);
+  nt_write_at(hc.run, "graph.tsv", rows);
   free(rows);
   hc_initialize(f_field(compiled, "data"));
   return compiled;
@@ -225,7 +222,7 @@ static void candidate(bool stale) {
   nt_path(path, hc.repo, "expected.txt");
   assert(!f_hash(path, digest));
   f_string_add(payload, "config_sha256", digest);
-  hc_json(producer, "outputs/report.txt", payload);
+  nt_json_at(producer, "outputs/report.txt", payload);
   json_object_put(payload);
   hc_seal("compose", producer, true);
   hc_prepare("verify", consumer, !stale);
@@ -288,15 +285,15 @@ static void composed(void) {
   json_object *compiled = accept_run(p, policy, true);
   char attempt[F_PATH], consumer[F_PATH], path[F_PATH], digest[65];
   hc_prepare("compose", attempt, true);
-  json_object *source = hc_read(attempt, "inputs/source");
-  hc_write(attempt, "outputs/program.bin", "candidate program");
+  json_object *source = nt_read_at(attempt, "inputs/source");
+  nt_write_at(attempt, "outputs/program.bin", "candidate program");
   nt_path(path, attempt, "inputs/expected");
   assert(!f_hash(path, digest));
   f_string_add(source, "config_sha256", digest);
   nt_path(path, attempt, "outputs/program.bin");
   assert(!f_hash(path, digest));
   f_string_add(source, "program_sha256", digest);
-  hc_json(attempt, "outputs/report.txt", source);
+  nt_json_at(attempt, "outputs/report.txt", source);
   json_object_put(source);
   hc_seal("compose", attempt, true);
   hc_prepare("verify", consumer, true);

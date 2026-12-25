@@ -4,7 +4,7 @@ static json_object *input_contract(json_object *v) {
                  "contract");
 }
 static void output_value(const char *attempt, json_object *v) {
-  hc_json(attempt, "outputs/value.json", v);
+  nt_json_at(attempt, "outputs/value.json", v);
   json_object_put(v);
 }
 static void compatible(void) {
@@ -14,10 +14,10 @@ static void compatible(void) {
   char p[F_PATH], c[F_PATH];
   hc_prepare("produce", p, true);
   v = hc_value(1000, NULL, NULL);
-  hc_json(p, "outputs/value.json", v);
+  nt_json_at(p, "outputs/value.json", v);
   hc_seal("produce", p, true);
   hc_prepare("consume", c, true);
-  json_object *actual = hc_read(c, "inputs/value");
+  json_object *actual = nt_read_at(c, "inputs/value");
   assert(json_object_equal(v, actual));
   json_object_put(v);
   json_object_put(actual);
@@ -57,11 +57,11 @@ static void semantic(void) {
       }
     }
     if (i == 6)
-      hc_write(c, "value.json",
+      nt_write_at(c, "value.json",
                "{\"candidate\":\"current\",\"duration\":{\"value\":"
                "18446744073709551616,\"unit\":\"ms\"}}");
     else
-      hc_json(c, "value.json", payload);
+      nt_json_at(c, "value.json", payload);
     json_object_put(payload);
     json_object *manifest =
         f_parse("{\"schema_version\":2,\"inputs\":{},\"steps\":{}}");
@@ -71,7 +71,7 @@ static void semantic(void) {
             hc_contract(NULL, i >= 7 ? "array" : "object", NULL, NULL), NULL));
     nt_json_write(hc.manifest, manifest);
     json_object_put(manifest);
-    hc_write(c, "graph.tsv",
+    nt_write_at(c, "graph.tsv",
              "step\tproduce\texec\t-\nstep\tconsume\texec\tproduce\n");
     hc_native("init", c, c, hc.root, "data.json", false);
   }
@@ -123,24 +123,14 @@ static void lossy(void) { conversion(true); }
 static void lossless(void) { conversion(false); }
 static void shared(void) {
   json_object *v = hc_data();
-  json_object_object_add(f_field(hc_step(v, "produce"), "outputs"), "other",
-                         hc_declaration(NULL, "other.json"));
-  json_object *ref = f_parse("{\"step\":\"produce\",\"output\":\"other\"}");
-  json_object_object_add(ref, "contract", hc_contract(NULL, NULL, NULL, NULL));
-  json_object_object_add(f_field(hc_step(v, "consume"), "inputs"), "other",
-                         ref);
-  json_object_object_add(
-      hc_step(v, "consume"), "invariants",
-      f_parse_value("[{\"phase\":\"before\",\"op\":\"equal\",\"left\":{"
-                    "\"input\":\"value\",\"field\":\"duration\"},\"right\":{"
-                    "\"input\":\"other\",\"field\":\"duration\"}}]"));
+  hc_other_output(v);
   hc_initialize(v);
   json_object_put(v);
   char p[F_PATH], c[F_PATH];
   hc_prepare("produce", p, true);
   output_value(p, hc_value(1, NULL, NULL));
   v = hc_value(2, NULL, NULL);
-  hc_json(p, "outputs/other.json", v);
+  nt_json_at(p, "outputs/other.json", v);
   json_object_put(v);
   hc_seal("produce", p, true);
   hc_prepare("consume", c, false);
@@ -174,7 +164,7 @@ static void missing_input(void) {
   output_value(p, hc_value(1000, NULL, NULL));
   hc_seal("produce", p, true);
   hc_prepare("consume", c, true);
-  hc_write(c, "inputs/value", "{}");
+  nt_write_at(c, "inputs/value", "{}");
   hc_seal("consume", c, false);
 }
 static void legacy(void) {
@@ -235,7 +225,7 @@ static void duplicate_value(void) {
   json_object_put(v);
   char p[F_PATH];
   hc_prepare("produce", p, true);
-  hc_write(p, "outputs/value.json",
+  nt_write_at(p, "outputs/value.json",
            "{\"candidate\":\"previous\",\"candidate\":\"current\",\"duration\":"
            "{\"value\":1,\"unit\":\"ms\"}}");
   hc_seal("produce", p, false);
@@ -255,7 +245,7 @@ static void evidence(bool missing) {
   json_object_put(v);
   char p[F_PATH], c[F_PATH];
   hc_prepare("produce", p, true);
-  hc_write(p, "outputs/value.json",
+  nt_write_at(p, "outputs/value.json",
            missing ? "{\"evidence\":[\"test\"]}"
                    : "[{\"evidence\":[\"test\",\"source\"]}]");
   hc_seal("produce", p, !missing);
@@ -271,7 +261,7 @@ static void provenance(void) {
       f_parse("{\"provenance\":\"step\",\"step\":\"produce\"}"));
   const char *rows = "step\tproduce\ttask\t-\nstep\tconsume\texec\tproduce\n";
   nt_write(hc.graph, rows);
-  hc_write(hc.run, "graph.tsv", rows);
+  nt_write_at(hc.run, "graph.tsv", rows);
   hc_initialize(v);
   json_object_put(v);
   char p[F_PATH], c[F_PATH];

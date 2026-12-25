@@ -19,10 +19,7 @@ static void report(const char *subject, const char *validation, const char *outp
                                                                   : "pass";
     json_object *raw = json_object_new_object();
     if (assessment) {
-        f_string_add(raw, "verdict",
-                     is_mode(mode, "assessment-inconclusive") ? "inconclusive"
-                     : is_mode(mode, "assessment-fail")       ? "fail"
-                                                              : "pass");
+        f_string_add(raw, "verdict", domain);
         f_string_add(raw, "explanation", "Assessment fixture");
     } else
         f_string_add(raw, "actual", bytes);

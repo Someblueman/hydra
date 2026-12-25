@@ -195,7 +195,7 @@ static void nul_output(void) {
   /* Deliberately invalid stdout exercises capture, not a speedup experiment. */
   nt_write("baseline.sh", "#!/bin/sh\nprintf '4003\\000bad\\n'\n");
   nt_write("candidate.sh", "#!/bin/sh\nprintf '4003\\n'\n");
-  outcome_commit();
+  nt_commit("outcome fixture");
   assert(!setenv("HYDRA_PERFORMANCE_EXCLUSIVE", "1", 1));
   outcome_check("performance-measure", 0);
   assert(!unsetenv("HYDRA_PERFORMANCE_EXCLUSIVE"));

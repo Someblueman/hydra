@@ -75,7 +75,7 @@ static void execute(char *const argv[], int fd) {
   assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 int main(int argc, char **argv) {
-  char p[4096], value[256], other[256], build[4096], binary[4096], root[4096];
+  char p[4096], value[256], other[256], binary[4096];
   char feed[] = "/tmp/hydra-statistics-feed-XXXXXX",
        observed[] = "/tmp/hydra-statistics-observed-XXXXXX";
   long long expected[4][4] = {
@@ -149,23 +149,9 @@ int main(int argc, char **argv) {
   recoveries = decimal(argv[3]);
   expected[3][2] = recoveries >= 0;
   expected[3][3] = recoveries >= 0 ? recoveries : 0;
-  assert(strlen(argv[1]) < sizeof root);
-  memcpy(root, argv[1], strlen(argv[1]) + 1);
-  char *slash = strrchr(root, '/');
-  assert(slash);
-  *slash = 0;
-  slash = strrchr(root, '/');
-  assert(slash);
-  *slash = 0;
   base = getenv("BUILD_DIR");
-  if (!base || !*base)
-    base = "build";
-  if (*base == '/') {
-    assert(strlen(base) < sizeof build);
-    memcpy(build, base, strlen(base) + 1);
-  } else
-    path(build, sizeof build, root, base);
-  path(binary, sizeof binary, build, "test-statistics");
+  assert(base);
+  path(binary, sizeof binary, base, "test-statistics");
   assert(regular(binary));
   fd = mkstemp(feed);
   outfd = mkstemp(observed);
