@@ -153,6 +153,8 @@ static void human_simple_cases(void) {
     /* Nothing may change the head while the question is open. */
     step = plan_canonical(plan_find(f_field(plan, "steps"), "implement"));
     f_string_add(step, "id", "late"); json_object_array_add(f_field(plan, "steps"), step);
+    json_object_object_add(f_field(plan, "envelope"), "timeout_seconds", json_object_new_int(7200));
+    json_object_object_add(f_field(policy, "envelope"), "timeout_seconds", json_object_new_int(7200));
     expect(plan, policy, "write_conflict");
     json_object_put(plan);
     (void)snprintf(long_question, sizeof(long_question), "{\"id\":\"look\",\"human\":\"%0*d\"}", (int)PLAN_QUESTION_LIMIT + 1, 0);
