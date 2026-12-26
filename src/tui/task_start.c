@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "setup_json.h"
+#include "setup_model.h"
 #include "task_name.h"
 
 /* Launch is explicit. Opening the control centre only observes the repository. */
@@ -135,11 +137,8 @@ static bool planning_prompt(const char *name, const char *branch, const char *pr
 
 /* "Just do it": the objective as the agent's first instruction, kept to its
  * own worktree and branch. */
-static bool work_prompt(const char *name, const char *branch, const char *objective, char *out, size_t size) {
-    char source[4096];
-    int n;
-    if (!getcwd(source, sizeof(source))) copy_text(source, sizeof(source), "the checkout where Hydra runs");
-    n = snprintf(out, size,
+static bool work_prompt(const char *name, const char *branch, const char *objective, const char *source, char *out, size_t size) {
+    int n = snprintf(out, size,
         "Task: %s\nBranch: %s\nObjective: %s\n\n"
         "Work on this in this worktree and commit on branch %s when it is done. "
         "Never change the user's checkout at %s or any other branch.",
@@ -151,7 +150,9 @@ static bool work_prompt(const char *name, const char *branch, const char *object
  * objective; none when there is nothing to say. */
 static bool first_prompt(const char *name, const char *branch, const char *profile, const char *objective, bool direct,
                          char *out, size_t size) {
-    if (direct) return objective[0] && work_prompt(name, branch, objective, out, size);
+    char source[4096];
+    if (!getcwd(source, sizeof(source))) copy_text(source, sizeof(source), "the checkout where Hydra runs");
+    if (direct) return objective[0] && work_prompt(name, branch, objective, source, out, size);
     return (objective[0] || strcmp(profile, "none")) && planning_prompt(name, branch, profile, objective, out, size);
 }
 
@@ -197,4 +198,96 @@ void new_task_action(struct app *app) {
     task_started(app, name, branch);
     native_observations_cancel(app, 0);
     native_observations_tick(app, true);
+}
+
+/* ---- A task on another host ---- */
+
+/* The host's own agent inventory; the reason is shown when it cannot be read. */
+static bool host_inventory(struct app *app, const char *host, struct setup_envelope *e) {
+    char *argv[] = {(char *)app->hydra, "remote", "agents", (char *)host, "--json", NULL};
+    size_t capacity = 65536;
+    char *output = malloc(capacity);
+    int status;
+    bool read;
+    if (!output) return false;
+    status = run_captured(app, argv, output, capacity, 120000L);
+    read = !setup_envelope_parse(e, output, strlen(output), status) && e->ok;
+    if (!read) show_result(app, "Hydra could not read the host's agents", e->message[0] ? e->message : output);
+    free(output);
+    return read;
+}
+
+/* The agents that can run on the host: the ready one first, a plain shell last. */
+static bool host_agents(struct app *app, const char *host, const char *ready, struct task_agents *a) {
+    struct setup_envelope *e = calloc(1, sizeof(*e));
+    bool read = e && host_inventory(app, host, e);
+    const char *profile;
+    size_t i;
+    memset(a, 0, sizeof(*a));
+    if (read && ready && setup_starts_heads(ready)) agents_add(a, ready);
+    for (i = 0; read && i < e->agent_count; i++) if ((profile = setup_head_profile(&e->agents[i])) != NULL) agents_add(a, profile);
+    if (a->count == TASK_AGENTS) a->count--;
+    agents_add(a, "none");
+    free(e);
+    return read;
+}
+
+static bool host_task_form(struct app *app, const char *host, const char *project, struct task_agents *agents, char name[TEXT],
+                           char *objective, size_t objective_size, const char **profile) {
+    struct task_name_check check = {"Becomes the branch and worktree name"};
+    struct kt_textinput name_input, objective_input;
+    struct kt_field fields[3];
+    char title[160], body[700];
+    memset(fields, 0, sizeof(fields));
+    kt_textinput_init(&name_input, name, TEXT);
+    name_input.validate = task_name_valid; name_input.validate_context = &check;
+    kt_textinput_init(&objective_input, objective, objective_size);
+    objective_input.placeholder = "optional: leave empty to start with a conversation";
+    fields[0].kind = KT_FIELD_TEXT; fields[0].label = "Task"; fields[0].input = &name_input; fields[0].hint = check.hint;
+    fields[1].kind = KT_FIELD_CHOICE; fields[1].label = "Agent"; fields[1].options = agents->options;
+    fields[1].option_count = agents->count; fields[1].hint = "The agents that can run on this host.";
+    fields[2].kind = KT_FIELD_TEXT; fields[2].label = "Objective"; fields[2].input = &objective_input;
+    snprintf(title, sizeof(title), "New task on %.120s", host);
+    snprintf(body, sizeof(body), "Hydra creates the branch, its worktree and a terminal on %.120s, in %.300s, and starts the agent there.", host, project);
+    if (dialog_form_body(app, title, body, fields, 3) != 0) return false;
+    *profile = agents->names[fields[1].choice < agents->count ? fields[1].choice : agents->count - 1];
+    return true;
+}
+
+/* What the host said, from the fleet command's envelope, and how to trust
+ * the project's setup commands when that is what stopped it. */
+static void host_refusal(struct app *app, const char *title, const char *output, const char *host, const char *project) {
+    struct sj_token tokens[128];
+    struct sj_doc d;
+    char text[6000];
+    size_t used;
+    if (sj_parse(&d, output, strlen(output), tokens, 128) || (!sj_lines(&d, sj_path(&d, 0, "error.message"), text, sizeof(text)) && !text[0]))
+        text_set(text, sizeof(text), "%s", output);
+    used = strlen(text);
+    if (strstr(text, "setup config is not trusted"))
+        snprintf(text + used, sizeof(text) - used, "\nTo trust it on this host after your review:\nhydra fleet init %.120s --project %.300s -- --trust\n", host, project);
+    show_result(app, title, text);
+}
+
+bool new_task_on(struct app *app, const char *host, const char *project, const char *agent) {
+    struct task_agents agents;
+    const char *profile = "none";
+    char name[TEXT] = "", branch[TEXT] = "", objective[4096] = "", output[8192], prompt[8192];
+    char *init[] = {(char *)app->hydra, "fleet", "init", (char *)host, "--project", (char *)project, "--", "--profile", NULL, NULL};
+    char *argv[] = {(char *)app->hydra, "fleet", "spawn", (char *)host, "--project", (char *)project, "--", branch,
+                    "--profile", NULL, NULL, prompt, NULL};
+    if (!host_agents(app, host, agent, &agents)) return false;
+    if (!host_task_form(app, host, project, &agents, name, objective, sizeof(objective), &profile)) return false;
+    if (!task_branch_name(name, branch, sizeof(branch))) return false;
+    init[8] = argv[9] = (char *)profile;
+    if (objective[0] && work_prompt(name, branch, objective, project, prompt, sizeof(prompt))) argv[10] = "--prompt";
+    if (run_captured(app, init, output, sizeof(output), 60000L)) {
+        host_refusal(app, "Could not register the project on the host", output, host, project);
+        return false;
+    }
+    if (run_captured(app, argv, output, sizeof(output), 300000L)) {
+        host_refusal(app, "The task did not start; inspect the reported outcome", output, host, project);
+        return false;
+    }
+    return true;
 }

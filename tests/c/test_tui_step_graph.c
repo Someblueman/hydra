@@ -18,12 +18,25 @@ static struct step_graph graph;
 static struct step_graph_layout layout;
 
 /* The rows as text without trailing blanks. */
+/* One canvas row as text without trailing blanks, at out + used; the new length. */
+static size_t draw_row(const struct kt_canvas *c, int y, int width, char *out, size_t used, size_t size) {
+    size_t end = used;
+    int x;
+    for (x = 0; x < width && used + 8U < size; x++) {
+        const struct kt_cell *cell = &c->cells[y * c->stride + x];
+        used += kt_utf8_encode(cell->glyph ? cell->glyph : ' ', out + used);
+        if (out[used - 1U] != ' ') end = used;
+    }
+    out[end] = '\n';
+    return end + 1U;
+}
+
 static void draw(const struct step_graph_item *items, size_t count, int width, bool unicode, size_t selected, char *out, size_t size) {
     static struct kt_cell cells[200 * 64];
     struct step_graph_look looks[STEP_GRAPH_STEPS];
     struct kt_canvas c;
     size_t i, used = 0;
-    int x, y;
+    int y;
     out[0] = '\0';
     if (!step_graph_build(&graph, items, count)) { snprintf(out, size, "no graph"); return; }
     if (!step_graph_place(&graph, width, &layout)) { snprintf(out, size, "no room"); return; }
@@ -31,15 +44,7 @@ static void draw(const struct step_graph_item *items, size_t count, int width, b
     if (!kt_init(&c, cells, COUNT(cells), width, layout.height, unicode)) return;
     kt_clear(&c, KT_BASE);
     step_graph_draw(&c, 0, 0, &graph, &layout, looks, selected);
-    for (y = 0; y < layout.height; y++) {
-        size_t end = used;
-        for (x = 0; x < width && used + 8U < size; x++) {
-            used += kt_utf8_encode(c.cells[y * c.stride + x].glyph ? c.cells[y * c.stride + x].glyph : ' ', out + used);
-            if (out[used - 1U] != ' ') end = used;
-        }
-        used = end;
-        out[used++] = '\n';
-    }
+    for (y = 0; y < layout.height; y++) used = draw_row(&c, y, width, out, used, size);
     out[used] = '\0';
 }
 

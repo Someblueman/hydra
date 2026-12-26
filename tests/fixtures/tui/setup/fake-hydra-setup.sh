@@ -18,6 +18,12 @@ provision_hash="$(plan_hash provision-approval.json)"
 install_hash="$(plan_hash install-approval.json)"
 remove_hash="$(plan_hash remove-approval.json)"
 
+project_hash="$(plan_hash project-approval.json)"
+# A task on the host: registering its project and starting the head.
+case "${1:-}:${2:-}" in
+    fleet:init|fleet:spawn) printf '%s\n' "$*" >> "$state/calls.log"; echo "FAKE $2 on $3"; exit 0 ;;
+esac
+
 [ "${1:-}" = remote ] || exec "$here/../fake-hydra.sh" "$@"
 shift
 printf '%s\n' "$*" >> "$state/calls.log"
@@ -34,6 +40,7 @@ terminal_step() {
 }
 
 status() {
+    if has placed; then emit done-project.json 0; fi
     if has complete; then emit status-done.json 0; fi
     if has signed; then emit status-signed.json 0; fi
     if has sign_failed; then emit status-sign-failed.json 0; fi
@@ -62,6 +69,7 @@ guided() {
     has provisioned || emit provision-approval.json 3
     if has selected && ! has installed; then emit install-approval.json 3; fi
     if has installed && ! has signed; then emit sign-in-tty.json 1; fi
+    if has placed; then emit done-project.json 0; fi
     mark complete; emit done.json 0
 }
 
@@ -102,5 +110,11 @@ case "${1:-}:${2:-}" in
         # no_agent: nothing on the remote can run yet (every agent missing).
         if has no_agent; then emit agents-none.json 0; fi
         emit agents.json 0 ;;
+    project:ovh)
+        case " $* " in
+            *" --approve $project_hash "*) mark placed; emit done-project.json 0 ;;
+            *" --skip "*) if has placed; then emit done-project.json 0; fi; emit done.json 0 ;;
+            *) emit project-approval.json 3 ;;
+        esac ;;
     *) exit 1 ;;
 esac

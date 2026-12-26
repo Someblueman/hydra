@@ -240,6 +240,8 @@ json_object *setup_step_project(struct setup_ctx *ctx, const char *from, const c
 /* Records from as the project a guided run puts on the host (`remote setup
  * --project`). NULL, or the caller-owned error. */
 json_object *setup_project_select(struct setup_ctx *ctx, const char *from);
+/* `remote project NAME --skip`: a project still waiting is left out. */
+json_object *setup_project_skip(struct setup_ctx *ctx);
 bool setup_project_recorded(struct setup_ctx *ctx);
 /* Shows, on a terminal, the plan for the repository in the current directory.
  * NULL when there is none, it was declined, cannot be put there or is done;

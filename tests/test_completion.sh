@@ -180,7 +180,7 @@ test_completion_includes_shipped_commands() {
             case "$generated" in *"$word"*) ;; *) remote_setup_status=1 ;; esac
         done
     done
-    for option in fingerprint approve record agent ssh-config binary project from to; do
+    for option in fingerprint approve record agent ssh-config binary project from to skip; do
         case "$bash_out" in *"--$option"*) ;; *) remote_setup_status=1 ;; esac
         case "$zsh_out" in *"--$option"*) ;; *) remote_setup_status=1 ;; esac
         printf '%s\n' "$fish_out" | grep '__fish_seen_subcommand_from remote' | grep -Eq -- "-l $option([[:space:]]|$)" || remote_setup_status=1

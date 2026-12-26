@@ -21,7 +21,8 @@ struct setup_step { char id[80], status[24], detail[240], error_code[48], error_
 struct setup_row { char key[64], value[512]; };
 /* command: the requirement's suggestion (an example fix; Hydra never runs it). */
 struct setup_requirement { char name[64], status[16], detail[240], command[240]; bool blocking; };
-struct setup_agent { char name[64], status[24], path[240], version[64]; };
+/* name is the executable (cursor-agent), profile what --profile takes (cursor). */
+struct setup_agent { char name[64], profile[64], status[24], path[240], version[64]; };
 /* data.choices of `remote agents`: agents with an installer recipe; install
  * is true when the CLI offers install_argv (the agent is missing). */
 struct setup_choice { char agent[64]; bool install; };
@@ -35,7 +36,10 @@ struct setup_envelope {
     bool parsed, ok, complete;
     int exit_status;
     char command[48], name[128], destination[256];
-    char project_path[SETUP_ARG_TEXT]; /* data.project: the checkout setup put on the host, or "" */
+    /* data.project: the checkout setup put on the host (or ""), the local
+     * repository it came from, and whether it has a .hydra configuration. */
+    char project_path[SETUP_ARG_TEXT], project_repository[SETUP_ARG_TEXT];
+    bool project_config;
     char code[48], message[320], recovery[480];
     struct setup_step steps[SETUP_STEP_MAX];
     size_t step_count;
@@ -70,6 +74,19 @@ enum setup_screen {
 /* Plain-language account of an error code (U7): what happened, and what Enter
  * does next. action is NULL when Enter has nothing safe to offer. */
 struct setup_explanation { const char *title, *body, *action; };
+
+/* What a ready host offers next, the likeliest first: without a project there
+ * a task has nowhere to run, so putting one there leads. */
+enum setup_done_choice { SETUP_DONE_PROJECT, SETUP_DONE_TASK, SETUP_DONE_WORK, SETUP_DONE_CHOICES };
+enum setup_done_choice setup_done_choice(const struct setup_envelope *e, size_t row);
+/* The agent a first head on the host can use: the first one signed in during
+ * setup, else the first one installed; NULL for none. */
+const char *setup_ready_agent(const struct setup_envelope *e);
+/* Whether a head can start with this agent profile: pi runs headless only. */
+bool setup_starts_heads(const char *profile);
+/* The profile a head on the host can start with, or NULL when this agent is
+ * not where Hydra finds it there. */
+const char *setup_head_profile(const struct setup_agent *a);
 
 /* Parses text (length bytes, caller-owned) into *e. Returns 0, or -1 when the
  * text is not a version 1 Hydra envelope; *e then has parsed == false. */

@@ -35,6 +35,8 @@ enum sj_type sj_type_of(const struct sj_doc *doc, int token);
  * control characters become '?'. False with empty out for other tokens, and
  * with the text that fits when it is cut short. */
 bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size);
+/* The same text with its line breaks kept. */
+bool sj_lines(const struct sj_doc *doc, int token, char *out, size_t size);
 /* The same text whole, for the caller to free. NULL for other tokens. */
 char *sj_text_dup(const struct sj_doc *doc, int token);
 /* Convenience: text of a dotted path under token. */

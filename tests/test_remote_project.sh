@@ -162,6 +162,14 @@ path_cases() {
     # A revoked project stays out, and an unfinished host has no project step.
     "$fleet" fleet revoke project "$PROJECT_REMOTE_HOME/gone" --reason test --json > /dev/null
     run 1 "$out" project p2 --from "$repo" --to "$PROJECT_REMOTE_HOME/gone" --json; has "$out" '"code":"revoked"'
+    # A project that waits can be left out, without contacting the host; one that is there stays.
+    seed p4
+    run 3 "$out" project p4 --from "$repo" --to "$PROJECT_REMOTE_HOME/left-out" --json; has "$out" '"id":"project","status":"approval_required"'
+    : > "$PROJECT_SSH_LOG"
+    run 0 "$out" project p4 --skip --json; has "$out" '"id":"project","status":"skipped"'; has "$out" '"next":null'
+    run 0 "$out" project p1 --skip --json; has "$out" '"id":"project","status":"done"'
+    [ ! -s "$PROJECT_SSH_LOG" ] || fail "leaving a project out contacted the host"
+    run 1 "$out" preflight p4 --skip --json; has "$out" '"code":"invalid_input"'
     seed p3 pending
     run 1 "$out" project p3 --from "$repo" --json; has "$out" '"code":"prerequisite_missing"'
     [ ! -s "$PROJECT_SSH_LOG" ] || fail "an unfinished host was contacted"
