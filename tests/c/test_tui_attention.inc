@@ -503,10 +503,26 @@ cleanup:
     unsetenv("HYDRA_TEST_PR_ARGV"); unsetenv("HYDRA_TUI_FIXTURE"); unsetenv("HYDRA_ATTENTION_FIXTURE");
 }
 
+/* Moves down the list until the selected item's detail shows the text. Each
+ * move waits for its frame however slow it is: a second key sent meanwhile
+ * would go past the item. */
+static bool inbox_move_to(struct session *session, const char *text) {
+    for (int i = 0; i < 8; i++) {
+        long long deadline = monotonic_ms() + 10000;
+        int row = inbox_selected_row(session);
+        if (wait_for_marker(session, text, 300)) return true;
+        write_input(session->master, "j", 1U);
+        while (inbox_selected_row(session) == row && monotonic_ms() < deadline) {
+            char bytes[4096];
+            if (read_marker_output(session, bytes, sizeof(bytes)) <= 0) sleep_ms(10);
+        }
+    }
+    return wait_for_marker(session, text, 300);
+}
+
 static void test_inbox_restart(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char argv_path[256];
-    int i;
     snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-inbox-resume-%ld", (long)getpid());
     unlink(argv_path);
     setenv("HYDRA_TEST_RESUME_ARGV", argv_path, 1);
@@ -515,8 +531,7 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     (void)wait_for_marker(&session, "Terminal stopped: feature-stale", 3000);
-    for (i = 0; i < 8 && !wait_for_marker(&session, "R  Restart its terminal", 300); i++) { session_drain(&session); write_input(session.master, "j", 1U); }
-    result(wait_for_marker(&session, "R  Restart its terminal", 1000), "a stopped terminal offers R to restart it");
+    result(inbox_move_to(&session, "R  Restart its terminal"), "a stopped terminal offers R to restart it");
     write_input(session.master, "R", 1U);
     result(wait_for_markers(&session, "Restart terminal", "Restart the terminal of feature-stale?", 1000), "R asks first, naming the head");
     write_input(session.master, "n", 1U);
@@ -575,14 +590,9 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * still selected. Wait until the decision is the selected row, the state
      * the default settles in (its detail offers "Y  Approve"; the land item's
      * offers "L  Land it"), so the "j" below is the first move and chooses the
-     * land item for good, not a default the data then takes over. Each step
-     * waits for its frame, so a slow one is not taken for a miss and moved
-     * past; the check reads the screen. */
+     * land item for good, not a default the data then takes over. */
     (void)wait_for_default_decision(&session, 12000);
-    for (i = 0; i < 8 && !wait_for_marker(&session, "Land it in your branch", 900); i++) {
-        session_drain(&session);
-        write_input(session.master, "j", 1U);
-    }
+    (void)inbox_move_to(&session, "Land it in your branch");
     result(session_visible(&session, "L  Land it") && session_visible(&session, "Planned by"),
            "the item offers L to land it");
     write_input(session.master, "L", 1U);
