@@ -180,6 +180,20 @@ static bool simple_done(struct simple *s) {
     return true;
 }
 
+/* What the last agent step leaves is what lands, so a check must follow every one. */
+static bool agents_checked(struct simple *s) {
+    char path[64];
+    for (size_t i = 0; i < s->count; i++) {
+        bool checked = !agent_at(s, i);
+        for (size_t j = i + 1; j < s->count && !checked; j++) checked = s->check[j] && s->reach[j][i];
+        if (checked) continue;
+        (void)snprintf(path, sizeof(path), "steps[%zu]", i);
+        plan_error(s->errors, path, "unchecked_step", "no check runs after this agent step, so its work would land unchecked; add a run step after it and name that step in done_when");
+        return false;
+    }
+    return true;
+}
+
 static json_object *lowered_envelope(struct simple *s, int64_t seconds) {
     json_object *env = json_object_new_object(), *tools = json_object_new_array(), *allowed = f_field(s->policy, "envelope");
     char worker[80];
@@ -337,7 +351,7 @@ json_object *plan_simple_lower(json_object *draft, json_object *policy, json_obj
     policy_profile(&s);
     for (size_t i = 0; i < s.count; i++) if (!simple_step(&s, i)) return NULL;
     simple_subjects(&s);
-    if (!simple_done(&s) || json_object_array_length(errors) != before) return NULL;
+    if (!simple_done(&s) || !agents_checked(&s) || json_object_array_length(errors) != before) return NULL;
     return lowered_plan(&s);
 }
 

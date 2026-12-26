@@ -88,6 +88,22 @@ static void write_conflicts(json_object *writes, json_object *other_writes, json
         if (overlap(f_text(json_object_array_get_idx(writes, a)), f_text(json_object_array_get_idx(other_writes, b))))
             plan_error(errors, "steps.writes", "write_conflict", "overlapping mutable targets require dependency ordering");
 }
+/* A command that only verifies leaves its worktree alone; any other step on a
+ * head may change files there, whatever it declares. With parallelism 1 such
+ * steps run one by one in the listed order. */
+static bool changes_worktree(json_object *step) {
+    const char *role = f_string(step, "role");
+    return !role || strcmp(role, "verify") || f_string(f_field(step, "args"), "profile");
+}
+static bool worktree_race(json_object *a, json_object *b, json_object *errors) {
+    const char *head = f_string(f_field(a, "args"), "head"), *other = f_string(f_field(b, "args"), "head");
+    char message[512];
+    if (!head || !other || strcmp(head, other) || (!changes_worktree(a) && !changes_worktree(b))) return false;
+    (void)snprintf(message, sizeof(message), "steps %.64s and %.64s can run at the same time in the worktree of %.64s; make one need the other, or give them separate heads",
+                   f_string(a, "id"), f_string(b, "id"), head);
+    plan_error(errors, "steps.needs", "write_conflict", message);
+    return true;
+}
 /* An inline prompt becomes a generated input during compilation. */
 static void profile_handoff(json_object *plan, json_object *s, json_object *errors) {
     json_object *args = f_field(s, "args"), *decl = plan_output(plan, f_string(s, "id"), f_string(args, "result_file"));
@@ -97,7 +113,7 @@ static void profile_handoff(json_object *plan, json_object *s, json_object *erro
         plan_error(errors, "steps.args.profile", "invalid_profile_handoff", "an agent step needs an inline prompt or a prompt_input naming a declared step input; result_file must name a declared output with the same path");
 }
 int plan_graph(json_object *plan, json_object *errors) {
-    bool reach[PLAN_STEPS][PLAN_STEPS] = {{false}};
+    bool reach[PLAN_STEPS][PLAN_STEPS] = {{false}}, parallel = json_object_get_int64(f_field(f_field(plan, "envelope"), "parallelism")) > 1;
     json_object *steps = f_field(plan, "steps"); size_t n = json_object_array_length(steps), i, j;
     plan_reachability(steps, reach, errors);
     for (i = 0; i < n; i++) {
@@ -114,7 +130,7 @@ int plan_graph(json_object *plan, json_object *errors) {
             if (branch && f_string(f_field(s, "args"), "branch") && !strcmp(branch, f_string(f_field(s, "args"), "branch")))
                 plan_error(errors, "steps.args.branch", "duplicate_head", "each head has exactly one spawn recipe");
             if (reach[i][j] || reach[j][i]) continue;
-            write_conflicts(writes, f_field(t, "writes"), errors);
+            if (!parallel || !worktree_race(s, t, errors)) write_conflicts(writes, f_field(t, "writes"), errors);
         }
         if (head && producers != 1) plan_error(errors, "steps.args.head", "unbound_head", "initial plans create every execution head from the bound source");
     }

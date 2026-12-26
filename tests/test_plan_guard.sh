@@ -11,7 +11,7 @@ export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_S
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
 cleanup() {
-    for case_name in untracked compiled input; do
+    for case_name in untracked compiled input base; do
         (cd "$root/$case_name" 2>/dev/null && "$HYDRA_BIN" kill "guard-$case_name" --force) >/dev/null 2>&1
     done
     test_stop_processes_naming "$root" >/dev/null 2>&1 || :
@@ -20,7 +20,7 @@ cleanup() {
 trap cleanup EXIT
 test_exit_on_signals
 
-# Usage: start_case <name>
+# Usage: start_case <name> [late-head]
 # A repository whose compose step announces that it started and then waits for
 # a release file, so the test can change things while the run is in progress.
 start_case() {
@@ -37,7 +37,15 @@ start_case() {
     sed -e "s/\"branch\": \"plan-smoke\"/\"branch\": \"guard-$1\", \"terminal_mode\": \"headless\"/" \
         -e "s/\"head\": \"plan-smoke\"/\"head\": \"guard-$1\"/g" \
         "$REPO/tests/fixtures/plan/plan.json" > "$root/$1.plan.json"
-    (cd "$_dir" && "$HYDRA_BIN" workflow plan compile "$root/$1.plan.json" "$REPO/tests/fixtures/plan/policy.json" "$root/$1.compiled.json") > "$root/$1.compile.out" || return 1
+    _policy="$REPO/tests/fixtures/plan/policy.json"
+    if [ "${2:-}" = late-head ]; then
+        # A second spawn step that waits for compose, and room for its head.
+        sed -e 's/"max_heads": 1/"max_heads": 2/' -e 's/"steps": \[/"steps": [{"id": "late", "role": "work", "kind": "spawn", "needs": ["compose"], "writes": [], "args": {"branch": "guard-late", "terminal_mode": "headless"}},/' \
+            "$root/$1.plan.json" > "$root/$1.late.json" && mv "$root/$1.late.json" "$root/$1.plan.json"
+        sed 's/"max_heads": 1/"max_heads": 2/' "$_policy" > "$root/$1.policy.json"
+        _policy="$root/$1.policy.json"
+    fi
+    (cd "$_dir" && "$HYDRA_BIN" workflow plan compile "$root/$1.plan.json" "$_policy" "$root/$1.compiled.json") > "$root/$1.compile.out" || return 1
     _digest="$(sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p' "$root/$1.compile.out")"
     (cd "$_dir" && exec "$HYDRA_BIN" workflow plan run "$root/$1.compiled.json" --accept "$_digest") > "$root/$1.run.out" 2> "$root/$1.run.err" &
     case_pid=$!
@@ -66,6 +74,17 @@ assert_success $? 'the moved source commit is recorded as a warning'
 (cd "$root/untracked" && "$HYDRA_BIN" workflow plan result "$(basename "$run_dir")") > "$root/untracked.result" 2>&1
 grep -q '"verdict":"pass"' "$root/untracked.result"
 assert_success $? 'its result verifies against what the run copied at admission'
+
+# A head spawned after the source moved still starts from the approved commit.
+start_case base late-head
+assert_success $? 'a plan that creates a second head late is running its compose step'
+approved="$(git -C "$root/base" rev-parse HEAD)"
+printf 'more\n' >> "$root/base/expected.txt"
+(cd "$root/base" && git -c commit.gpgSign=false commit -qam 'moved on')
+finish_case base
+assert_equal 0 "$case_status" 'the plan with the late head succeeds'
+assert_equal "$approved" "$(git -C "$root/base" rev-parse refs/heads/guard-late)" 'the late head starts from the approved commit'
+(cd "$root/base" && "$HYDRA_BIN" kill guard-late --force) >/dev/null 2>&1
 
 start_case compiled
 assert_success $? 'the second plan is running its compose step'

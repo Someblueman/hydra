@@ -236,7 +236,10 @@ list `needs`. All of them run on one new worker branch (`worker`, by default
 `<id>-work`, with `id` taken from the objective's first words). After each agent
 step Hydra commits what the agent changed there, and a check passes when its
 command exits 0 on that commit: Hydra writes the check's evidence ("make check
-exited 0 on commit ...") itself. Hydra leaves out new files that look like
+exited 0 on commit ...") itself. Every agent step needs a check after it, because
+what the last one leaves is what lands. A `run` step's own file changes are not
+committed: when one changed tracked files, a later check fails without running,
+since it would vouch for a commit that lacks them. Hydra leaves out new files that look like
 secrets (`.env` files, private keys and key stores, `credentials`, `.netrc`
 and similar; not `*.example` or `*.sample`): they stay untracked in the
 worker's worktree and are listed in the step attempt's `withheld` file, and
@@ -312,6 +315,10 @@ plan's declared `<head>:<path>` or `<head>:*` scopes only for heads created by
 that plan's own spawn steps. Plans must still name those heads; admission refuses
 spawn branches that already exist, so the scope never covers the source checkout
 or an existing head.
+
+With `parallelism` above 1, two steps on one head need an order between them
+unless both are commands that only verify: they share a worktree, whatever
+`writes` they declare. Such a plan is refused as `write_conflict`.
 
 A schema 1 implementation plan spawns a headless worker head, runs an agent exec
 step there with `profile`, an inline `prompt`, `result_file` and `timeout`, then
@@ -396,7 +403,8 @@ compiled again: the check before every step, at the finish and on resume
 guards the plan as approved and the inputs the run copied, not your checkout.
 An untracked file, an edit or a new commit in the source while a plan runs
 does not stop it (a moved source commit is recorded once in the run's
-`plan-warnings`); a changed `compiled.json`, data manifest, definition or
+`plan-warnings`), and every head the plan creates starts from the approved
+commit, however late its spawn step runs; a changed `compiled.json`, data manifest, definition or
 copied input does, as a `stale_plan` step.
 The runtime materializes these inputs as workflow data declarations with
 `"source": "bundle"`, read from `bundle/` beside the admitted definition.

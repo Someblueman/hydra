@@ -169,7 +169,9 @@ json_object *plan_verified_commit_cli(int argc, char **argv) {
     if (!delivery)
         result = plan_failure("workflow plan verified-commit", "not_verified", "the run did not succeed with a verified result", "review it with hydra plan review; only a verified result can be landed");
     else if (bound == -2)
-        result = plan_failure("workflow plan verified-commit", "checks_elsewhere", "a command on this branch ran on another commit than the agent step left", "run the plan again; its checks must run on the committed result");
+        result = plan_failure("workflow plan verified-commit", "checks_elsewhere", "a command on this branch ran on another commit than the agent step left, or a check ran on uncommitted changes", "run the plan again; its checks must run on the committed result");
+    else if (bound == -3)
+        result = plan_failure("workflow plan verified-commit", "unchecked_commit", "no check of this run covers the last agent step's commit on this branch", "run a plan whose last agent step is followed by a check");
     else if (bound)
         result = plan_failure("workflow plan verified-commit", "no_commit", "no agent step of this run committed on that branch", "land the branch a plan's agent step worked on");
     else printf("%s\t%s\n", commit, f_string(f_field(compiled, "plan"), "id"));

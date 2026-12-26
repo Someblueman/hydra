@@ -205,6 +205,12 @@ workflow_step_command() {
     case "$_wsc_kind" in
         spawn)
             set -- spawn "$_wsc_branch"
+            # A plan's heads start from the commit it was approved at, wherever
+            # the checkout is by the time the step runs.
+            if [ -f "$_wsc_dir/compiled.json" ]; then
+                HYDRA_WORKFLOW_SPAWN_BASE="$(sed -n '1p' "$_wsc_dir/base-commit")"
+                export HYDRA_WORKFLOW_SPAWN_BASE
+            fi
             _wsc_terminal="$(awk -F '\t' -v id="$_wsc_id" '$1=="terminal_mode" && $2==id {print $3}' "$_wsc_dir/graph.tsv")"
             [ "$_wsc_terminal" != headless ] || set -- "$@" --headless
             [ -z "$_wsc_group" ] || set -- "$@" --group "$_wsc_group"
@@ -343,17 +349,25 @@ $(workflow_plan_step_hook "$_wss_dir" "$_wss_id")
 EOF
     if [ -n "$_ws_hook_kind" ]; then
         if ! _ws_tree="$(workflow_plan_worktree "$_wss_dir" "$_ws_hook_head")" ||
-            { [ "$_ws_hook_kind" != agent ] && ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit"; }; then
+            { [ "$_ws_hook_kind" != agent ] && {
+                ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit" ||
+                ! workflow_plan_record_tree "$_ws_tree" "$_wss_attempt_dir"; }; }; then
             workflow_step_refuse failed step.failed worker_head_unavailable
         fi
     fi
     # Attempt evidence is private; the step command keeps the user's umask.
     # Transcripts exist only once the command starts.
     hydra_private_touch "$_wss_attempt_dir/stdout" "$_wss_attempt_dir/stderr" || exit 1
-    workflow_step_command "$_wss_dir" "$_wss_id" "$_wss_kind" "$@" >"$_wss_attempt_dir/stdout" 2>"$_wss_attempt_dir/stderr" &
-    _ws_command_pid=$!
-    state_v2_write_scalar "$_wss_sd/command-pid" "$_ws_command_pid"
-    if wait "$_ws_command_pid"; then _ws_code=0; else _ws_code=$?; fi
+    if [ "$_ws_hook_kind" = command ] && [ -f "$_wss_attempt_dir/head-changes" ]; then
+        workflow_plan_check_refused "$_wss_attempt_dir" >"$_wss_attempt_dir/stderr"
+        workflow_event "$_wss_dir" "$_wss_id" step.check_unbound uncommitted_changes
+        _ws_code=1
+    else
+        workflow_step_command "$_wss_dir" "$_wss_id" "$_wss_kind" "$@" >"$_wss_attempt_dir/stdout" 2>"$_wss_attempt_dir/stderr" &
+        _ws_command_pid=$!
+        state_v2_write_scalar "$_wss_sd/command-pid" "$_ws_command_pid"
+        if wait "$_ws_command_pid"; then _ws_code=0; else _ws_code=$?; fi
+    fi
     trap - HUP INT TERM
     # The command is reaped, so its pid is free for the system to reuse while
     # the step is still running (committing, sealing). A cancel must not
