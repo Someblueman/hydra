@@ -116,7 +116,7 @@ static char *read_all(FILE *file, size_t *length) {
     return text;
 }
 
-static bool accept(struct native_diff *p, FILE *input) {
+static bool take_document(struct native_diff *p, FILE *input) {
     size_t length;
     char *text = input ? read_all(input, &length) : NULL;
     struct diff *next = text ? diff_parse(text, length) : NULL;
@@ -140,7 +140,7 @@ void diff_tick(struct app *app, bool request) {
     if (p->job.pid) {
         FILE *input = native_capture_take(&p->job);
         if (p->writing) { if (input) (void)fclose(input); }
-        else (void)accept(p, input);
+        else (void)take_document(p, input);
     }
     if (request && app->view == VIEW_DIFF && !p->writing && time(NULL) - p->read_at >= DIFF_SECONDS) read_start(app);
 }
@@ -200,7 +200,7 @@ bool diff_page_load(struct app *app, const char *branch, const char *path) {
     FILE *input = fopen(path, "r");
     if (!input) return false;
     if (!page_open(app, branch)) { (void)fclose(input); return false; }
-    return accept(app->diff, input);
+    return take_document(app->diff, input);
 }
 
 /* ---- writing a note ------------------------------------------------------------------- */
