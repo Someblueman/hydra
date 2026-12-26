@@ -242,16 +242,29 @@ _agent_output_parse() {
     case "$1" in
         agy) _aop_separator=bell ;;
         gemini) _aop_separator=bell _aop_titles=1 ;;
+        codex|copilot) ;;
+        # Either end is possible, and awk takes one separator.
+        *) [ -z "$(_agent_output_splitter)" ] || _aop_separator=line ;;
     esac
+    _aop_awk="awk"
     case "$(LC_ALL=C awk -W version 2>&1 </dev/null)" in
         # It fills a large buffer before it looks at a record, unless records
         # are lines and it is told to be interactive.
-        mawk*)
-            LC_ALL=C stdbuf -o0 tr '\033\007' '\n\n' |
-                LC_ALL=C awk -W interactive -v titles="$_aop_titles" -v separator=line "$_aop_program"
-            ;;
-        *) LC_ALL=C awk -v titles="$_aop_titles" -v separator="$_aop_separator" "$_aop_program" ;;
+        mawk*) _aop_awk="awk -W interactive" _aop_separator=line ;;
     esac
+    if [ "$_aop_separator" = line ]; then
+        # shellcheck disable=SC2046 # a command and its option
+        LC_ALL=C $(_agent_output_splitter) '\033\007' '\n\n' |
+            LC_ALL=C $_aop_awk -v titles="$_aop_titles" -v separator=line "$_aop_program"
+    else
+        LC_ALL=C $_aop_awk -v titles="$_aop_titles" -v separator="$_aop_separator" "$_aop_program"
+    fi
+}
+
+# Prints a tr that writes at once: GNU has a wrapper for it, BSD an option.
+_agent_output_splitter() {
+    if command -v stdbuf >/dev/null 2>&1; then printf 'stdbuf -o0 tr\n'
+    elif tr -u a a </dev/null >/dev/null 2>&1; then printf 'tr -u\n'; fi
 }
 
 # One printable line of at most 160 bytes, without a character cut in half.

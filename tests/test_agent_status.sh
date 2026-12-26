@@ -241,9 +241,21 @@ for name in mawk gawk busybox original-awk awk; do
     else
         ln -s "$path" "$test_root/awk/awk"
     fi
-    for ending in "codex st" "agy bel"; do
+    for ending in "codex st" "agy bel" "mine st" "mine bel"; do
         got="$(PATH="$test_root/awk:$PATH" sh -c '. "$1/lib/agent_status.sh"; _agent_output_parse "$2"' sh "$ROOT" "${ending% *}" < "$test_root/bytes.${ending#* }")"
         assert_equal "$expected" "$got" "$name reads the reports of ${ending% *}"
+    done
+    # The last report arrives while the agent is silent and its pane stays open.
+    for ending in "codex st" "agy bel" "mine st" "mine bel"; do
+        mkfifo "$test_root/silent"
+        PATH="$test_root/awk:$PATH" sh -c '. "$1/lib/agent_status.sh"; _agent_output_parse "$2"' sh "$ROOT" "${ending% *}" < "$test_root/silent" > "$test_root/heard" &
+        exec 9> "$test_root/silent"
+        rm -f "$test_root/silent"
+        printf '%b' "$("${ending#* }" 'state=blocked:kind=permission')" >&9
+        WAIT_FOR_TIMEOUT=10 wait_for "$name to hear ${ending% *}" test -s "$test_root/heard"
+        assert_success $? "$name hears ${ending% *} (${ending#* }) at once"
+        exec 9>&-
+        wait
     done
 done
 
