@@ -60,9 +60,12 @@ plan and changing the policy are refused from inside an agent's head (where
 agent approving its own plan and is not a security boundary, since the agent
 runs as you. `hydra plan policy` shows the project's plan policy (by default sh,
 git, make and the planning head's own agent profile, writes only inside branches
-the plan creates, one step at a time, at most 60 minutes and four heads, 1 MiB of
+the plan creates, two steps at a time, at most 120 minutes and four heads, 1 MiB of
 artifacts, a 1 GiB free-space floor, no retries or repairs) and
-`--allow-tool <tool>`, `--remove-tool <tool>` and `--reset` change it. Approval
+`--allow-tool <tool>`, `--remove-tool <tool>`, `--steps <n>`, `--minutes <n>`,
+`--heads <n>` and `--reset` change it. A project keeps the policy it was first given:
+one from before parallel steps still allows one step at a time and 60 minutes until
+you run `hydra plan policy --steps 2 --minutes 120`. Approval
 reads the checkout Hydra runs in at its current commit; commit or stash tracked
 changes there first. Once a plan runs, changes to your checkout do not affect
 it. The policy governs the compiled workflow, not the agent process's OS
@@ -189,7 +192,7 @@ hydra plan approve [HEAD]             # one y on the revision shown
 hydra plan status [RUN_ID]
 hydra plan review [RUN_ID] [--json]
 hydra land WORKER [--into BRANCH] [--dry-run] [--keep-head]
-hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | --reset]
+hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --reset]
 
 # Advanced plans: the full schema, explicit policies and compiled artifacts
 hydra workflow plan schema

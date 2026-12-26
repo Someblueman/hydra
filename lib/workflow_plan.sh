@@ -161,6 +161,9 @@ workflow_plan_initialize() {
     # commands record the commit they ran on (see workflow_plan_step_hook).
     hydra_private_touch "$1/plan-hooks.tsv" || return 1
     workflow_plan_tool hooks "$1/compiled.json" > "$1/plan-hooks.tsv" || return 1
+    # The one head whose verified commit is the run's result, when there is one.
+    _wpi_result="$(workflow_plan_tool result-head "$1/compiled.json")" || return 1
+    [ "$_wpi_result" = - ] || state_v2_write_scalar "$1/result-head" "$_wpi_result" || return 1
     _wpi_timeout="$(workflow_plan_tool timeout "$1/compiled.json")" || return 1
     # Repair rounds are an advanced schema 2 feature; a run that has none
     # never enters them (see workflow_plan_repair).
@@ -206,8 +209,8 @@ workflow_plan_projection_match() (
 )
 
 # Usage: workflow_plan_step_hook <run-dir> <step>
-# Prints "<kind><TAB><head>[<TAB><check>]" for an exec step on one of the
-# plan's own heads (kind agent, command or run), or nothing.
+# Prints "<kind><TAB><head>[<TAB><check or merged steps>]" for an exec step on
+# one of the plan's own heads (kind agent, merge, command or run), or nothing.
 workflow_plan_step_hook() {
     [ -f "$1/plan-hooks.tsv" ] || return 0
     awk -F '\t' -v id="$2" '$1 == id { sub(/^[^\t]*\t/, ""); print; exit }' "$1/plan-hooks.tsv"
@@ -320,11 +323,55 @@ workflow_plan_commit() (
             -m "Hydra committed what the agent step $_wpc_step of run $_wpc_run left in this worktree, so the plan's checks, its review and landing refer to this commit." \
             >/dev/null || exit 1
     fi
-    workflow_plan_record_commit "$_wpc_tree" "$_wpc_attempt/commit" || exit 1
+    workflow_plan_offer_commit "$_wpc_tree" "$_wpc_attempt"
+)
+
+# Usage: workflow_plan_offer_commit <worktree> <attempt-dir>
+# Records the commit a step left, and offers it as the step's "commit" output.
+workflow_plan_offer_commit() {
+    workflow_plan_record_commit "$1" "$2/commit" || return 1
     if [ -n "${HYDRA_WORKFLOW_OUTPUTS_DIR:-}" ] && [ -d "$HYDRA_WORKFLOW_OUTPUTS_DIR" ] &&
         [ ! -e "$HYDRA_WORKFLOW_OUTPUTS_DIR/commit" ] && [ ! -L "$HYDRA_WORKFLOW_OUTPUTS_DIR/commit" ]; then
-        cp "$_wpc_attempt/commit" "$HYDRA_WORKFLOW_OUTPUTS_DIR/commit" || exit 1
+        cp "$2/commit" "$HYDRA_WORKFLOW_OUTPUTS_DIR/commit" || return 1
     fi
+}
+
+# Usage: workflow_plan_merge <run-dir> <step> <worktree> <head> <timeout> <step,step>
+# Runs a plan's merge step: merges the commit each listed step recorded (the
+# step's bound input of that name) into the head, in the listed order. Hooks,
+# signing and recorded conflict resolutions are off, so the same commits always
+# merge the same way. A conflict is undone and fails the step; merges before it
+# stay on the head's branch, and the other branches are never changed.
+workflow_plan_merge() (
+    _wpm_dir="$1" _wpm_step="$2" _wpm_tree="$3" _wpm_head="$4" _wpm_timeout="$5"
+    _wpm_plan="$(sed -n '1p' "$_wpm_dir/graph.tsv" | cut -f2)"
+    set -f
+    IFS=,
+    # shellcheck disable=SC2086 # The projected list of step IDs.
+    set -- $6
+    unset IFS
+    for _wpm_source in "$@"; do
+        _wpm_commit="$(sed -n '1p' "$HYDRA_WORKFLOW_INPUTS_DIR/$_wpm_source")" || exit 1
+        case "$_wpm_commit" in ''|*[!0-9a-f]*) echo "Step $_wpm_source recorded no commit to merge." >&2; exit 1 ;; esac
+        set -- git -c rerere.enabled=false -c commit.gpgsign=false -c core.hooksPath=/dev/null
+        [ -n "$(git -C "$_wpm_tree" config user.name 2>/dev/null)" ] || set -- "$@" -c user.name=Hydra
+        [ -n "$(git -C "$_wpm_tree" config user.email 2>/dev/null)" ] || set -- "$@" -c user.email=hydra@localhost
+        if "$HYDRA_BIN_PATH" exec --exit-code --branch "$_wpm_head" --timeout "$_wpm_timeout" -- \
+            "$@" merge --no-ff --no-edit -m "Hydra plan $_wpm_plan: $_wpm_step merges $_wpm_source" "$_wpm_commit"; then
+            continue
+        fi
+        _wpm_conflicts="$(git -C "$_wpm_tree" -c core.quotePath=false diff --name-only --diff-filter=U 2>/dev/null)" || _wpm_conflicts=""
+        git -C "$_wpm_tree" merge --abort >/dev/null 2>&1 || true
+        if [ -n "$_wpm_conflicts" ]; then
+            workflow_event "$_wpm_dir" "$_wpm_step" step.merge_conflict "$_wpm_source"
+            echo "Merging the work of step $_wpm_source into $_wpm_head conflicts in:" >&2
+            printf '%s\n' "$_wpm_conflicts" | sed -n '1,20s/^/  /p' >&2
+            echo "Hydra undid that merge and stopped the run. Every branch is kept; resolve it yourself, or plan the work so that these files change on one branch only." >&2
+        else
+            echo "Git could not merge the work of step $_wpm_source into $_wpm_head; see this step's output." >&2
+        fi
+        exit 1
+    done
 )
 
 workflow_plan_finish() {

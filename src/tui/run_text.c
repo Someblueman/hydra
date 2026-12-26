@@ -50,6 +50,12 @@ static const struct workflow_node *run_step_in(const struct workflow_model *m, s
     return NULL;
 }
 
+const char *run_result_class(const struct workflow_model *m, size_t run) {
+    for (size_t i = 0; i < m->head_count; i++)
+        if (m->heads[i].run == run && !strcmp(m->heads[i].role, "result")) return "result";
+    return "worker";
+}
+
 static const struct workflow_head *run_head_of(const struct app *app, size_t run, const char *role, bool present) {
     const struct workflow_model *m = app->workflows;
     size_t i;
@@ -61,7 +67,7 @@ static const struct workflow_head *run_head_of(const struct app *app, size_t run
 }
 
 static void run_result_next(const struct app *app, size_t run, char *out, size_t size) {
-    const struct workflow_head *worker = run_head_of(app, run, "worker", true);
+    const struct workflow_head *worker = run_head_of(app, run, run_result_class(app->workflows, run), true);
     if (!worker) worker = run_head_of(app, run, "run", true);
     if (!worker) {
         snprintf(out, size, "%s; the heads it created are no longer active.",
