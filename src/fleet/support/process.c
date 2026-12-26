@@ -15,7 +15,7 @@ long f_milliseconds(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
-void f_capture_free(struct f_capture *cap) { free(cap->out); free(cap->err); memset(cap, 0, sizeof(*cap)); }
+void f_capture_free(struct f_capture *cap) { free(cap->out); free(cap->err); free(cap->log); memset(cap, 0, sizeof(*cap)); }
 static void capture_log(struct f_control *control, int stream, const char *bytes, size_t size) {
     if (!control || control->log_fd[stream] < 0) return;
     if (size > control->remaining[stream]) { size = control->remaining[stream]; control->truncated = true; }

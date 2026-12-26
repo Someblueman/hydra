@@ -93,6 +93,15 @@ cp "$fixture/key" "$key_file"
 rm "$fixture/slow"
 known_peer || fail 'a call reports the key of the connection that replaced its own'
 
+# Behind a jump host the key is the host's own, not the jump host's.
+{ sed 's/^Host host-a$/Host jumped/' "$fixture/ssh/host-a-config"; printf ' ProxyJump host-b\n'; cat "$fixture/ssh/host-b-config"; } > "$fixture/ssh/jump-config"
+hydra remote add jumped jumped --hydra "$root/bin/hydra" --home "$fixture/r" --ssh-config "$fixture/ssh/jump-config" >/dev/null
+expect_logins 1 list jumped
+known_peer || fail 'a login through a jump host does not name the host key'
+expect_logins 0 list jumped
+known_peer || fail 'a shared connection through a jump host does not name the host key'
+hydra remote remove jumped >/dev/null
+
 # Opting out logs in for every call and leaves nothing behind.
 add separate --no-multiplex
 expect_logins 1 list separate

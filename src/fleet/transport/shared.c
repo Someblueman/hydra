@@ -94,7 +94,7 @@ void f_shared_begin(const struct f_remote *remote, bool may_open, struct f_share
     shared->lock = -1;
 }
 static void record_master(const struct f_remote *remote, const char *path, const struct f_capture *cap) {
-    char key[F_PATH], *peer = f_peer_from_log(cap->err);
+    char key[F_PATH], *peer = f_peer_from_log(cap->log);
     /* A revocation made while the master was logging in found nothing to stop. */
     if (!peer || beside(key, path, ".key") || f_write(key, peer, strlen(peer), true) || revocation_blocked("transport", remote->name)) stop_master(path);
     free(peer);

@@ -206,6 +206,8 @@ json_object *setup_plan_gate(struct setup_ctx *ctx, const char *step, json_objec
  * binary is a path, record is EXECUTABLE=/absolute/path, agent satisfies
  * f_name. On success a step records done/skipped itself; if it returns ok
  * without doing so the orchestrator records done. */
+/* Refusal of a revoked host (revocation_key_error; host_key step blocked), or NULL. */
+json_object *setup_key_revoked(struct setup_ctx *ctx, const char *fingerprint);
 json_object *setup_step_trust_key(struct setup_ctx *ctx, const char *fingerprint);                /* hostkey.c */
 /* Directories searched for agents beyond PATH (design §6), NULL-terminated,
  * in order; a leading "~/" means the remote HOME and "*" matches every nvm
