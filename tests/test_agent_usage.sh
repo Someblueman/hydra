@@ -146,7 +146,20 @@ now="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
 rollout "$(cat "$FAKE_AGENT/cwd")" "$now" "$now" > "$CODEX_HOME/sessions/2026/rollout-1.jsonl"
 rollout /elsewhere "$now" "$now" > "$CODEX_HOME/sessions/2026/rollout-2.jsonl"
 : > "$FAKE_AGENT/say"
-wait_for "the limits of Codex" test -s "$HYDRA_HOME/limits/codex"
+WAIT_FOR_TIMEOUT=10 wait_for "the limits of Codex" test -s "$HYDRA_HOME/limits/codex"
+if [ ! -s "$HYDRA_HOME/limits/codex" ]; then # TEMPORARY: what CI sees
+    env | grep -iE 'codex|hydra|xdg|TZ|LANG|LC_' ; date; tmux show-environment -g | grep -iE 'codex|hydra'; tmux list-panes -a -F '#{session_name} #{pane_pipe} #{pane_dead} #{pane_current_command}'
+    tmux capture-pane -p -t "$(tmux list-sessions -F '#{session_name}' | grep writes):0.0" | head -20
+    find "$HYDRA_HOME" "$CODEX_HOME" "$FAKE_AGENT" -type f -exec ls -l --time-style=full-iso {} +
+    ps -ef | grep -E 'agent-output|awk|stdbuf' | head
+    for d in "$HYDRA_HOME"/state/v2/projects/*/heads/*/instances/*; do
+        echo "== $d"; cat "$d/started-at" "$d/../../worktree" "$d/../../profile" "$FAKE_AGENT/cwd"; ls -a "$d"
+        find "$CODEX_HOME/sessions" -type f -name 'rollout-*.jsonl' -newer "$d/started-at"
+        "$core" agent-usage codex "$(cat "$d/started-at")" "$(cat "$d/../../worktree")" "$CODEX_HOME"/sessions/2026/*.jsonl; echo "rc $?"
+        cat "$d"/*launch* 2>/dev/null | head -60
+    done
+    cat "$CODEX_HOME"/sessions/2026/*.jsonl
+fi
 assert_equal "- 1500 800 40/0 1500 800 40" "$(tokens | sed 's|- 121 100 56/0 121 100 56||; s|^/||; s|/$||')" "its tokens come from its own rollout only"
 assert_equal "300 14 1798293600/10080 88 1798693600" "$(cut -f3- "$HYDRA_HOME/limits/codex" | rows)" "and its limits are kept"
 
