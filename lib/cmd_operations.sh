@@ -31,7 +31,7 @@ cmd_exec() {
     _ce_exit_code=0
     _ce_shell=""
     _ce_allow_shell=0
-    _ce_profile="" _ce_prompt="" _ce_resume="" _ce_result_file="" _ce_require="" _ce_retain=0
+    _ce_profile="" _ce_prompt="" _ce_resume="" _ce_result_file="" _ce_require="" _ce_retain=0 _ce_unattended=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --branch)
@@ -55,6 +55,7 @@ cmd_exec() {
             --result-file) [ $# -ge 2 ] || return 1; _ce_result_file="$2"; shift 2 ;;
             --require) [ $# -ge 2 ] || return 1; _ce_require="$2"; shift 2 ;;
             --retain-raw) _ce_retain=1; shift ;;
+            --unattended) _ce_unattended=1; shift ;;
             --shell) [ $# -ge 2 ] || { cli_error exec invalid_input "--shell requires a command string" "pass --allow-shell after reviewing it"; return 1; }; _ce_shell="$2"; shift 2 ;;
             --allow-shell) _ce_allow_shell=1; shift ;;
             --) shift; break ;;
@@ -75,7 +76,7 @@ cmd_exec() {
         _load_lib cmd_fleet
         _ce_native="$(fleet_binary)" || return 1
         "$_ce_native" agent-run preflight "$_ce_profile" "$_ce_prompt" "$_ce_require" >/dev/null || { cli_error exec capability_unavailable "profile preflight failed" "inspect hydra agent probe <profile> and required capabilities"; return 1; }
-    elif [ -n "$_ce_prompt$_ce_resume$_ce_result_file$_ce_require" ] || [ "$_ce_retain" -eq 1 ]; then
+    elif [ -n "$_ce_prompt$_ce_resume$_ce_result_file$_ce_require" ] || [ "$((_ce_retain + _ce_unattended))" -gt 0 ]; then
         cli_error exec invalid_input "agent options require --profile" "use hydra exec --profile <name> --prompt-file <file>"
         return 1
     elif [ -n "$_ce_shell" ]; then
@@ -131,7 +132,7 @@ cmd_exec() {
         if ! operations_load_selected_head "$_ce_head"; then _ce_selection_error=1; break; fi
         if [ -n "$_ce_profile" ]; then
             _ce_agent_instance="$(sed -n '1p' "$HYDRA_STATE_V2_ROOT/projects/$_ce_project/heads/$_ce_head/current-instance")"
-            set -- "$_ce_native" agent-run run "$_ce_profile" "$_ce_prompt" "$_ce_run_dir/$_ce_head" "$_ce_project" "$_ce_head" "$_ce_agent_instance" "$_ce_resume" "$_ce_result_file" "$_ce_timeout" "$_ce_require" "$_ce_retain"
+            set -- "$_ce_native" agent-run run "$_ce_profile" "$_ce_prompt" "$_ce_run_dir/$_ce_head" "$_ce_project" "$_ce_head" "$_ce_agent_instance" "$_ce_resume" "$_ce_result_file" "$_ce_timeout" "$_ce_require" "$_ce_retain" "$_ce_unattended"
         fi
         operations_exec_worker "$_ce_run" "$_ce_head" "$OPERATIONS_BRANCH" "$OPERATIONS_WORKTREE" "$_ce_timeout" "$_ce_max" "$@" &
         printf '%s\n' "$!" >> "$_ce_workers"

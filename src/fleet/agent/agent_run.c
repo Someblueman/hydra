@@ -15,12 +15,12 @@
 struct run_request {
     const char *profile, *prompt_path, *directory, *project, *head, *instance;
     const char *resume_run, *answer_path, *seconds_text, *required, *retain_text;
-    bool preflight;
+    bool preflight, unattended;
 };
 static int run_request_parse(int argc, char **argv, struct run_request *request) {
     memset(request, 0, sizeof(*request));
     request->preflight = argc == 4 && !strcmp(argv[0], "preflight");
-    if (!request->preflight && (argc != 12 || strcmp(argv[0], "run"))) return -1;
+    if (!request->preflight && (argc != 13 || strcmp(argv[0], "run") || (strcmp(argv[12], "0") && strcmp(argv[12], "1")))) return -1;
     request->profile = argv[1];
     request->prompt_path = argv[2];
     if (request->preflight) { request->required = argv[3]; return 0; }
@@ -33,6 +33,7 @@ static int run_request_parse(int argc, char **argv, struct run_request *request)
     request->seconds_text = argv[9];
     request->required = argv[10];
     request->retain_text = argv[11];
+    request->unattended = !strcmp(argv[12], "1");
     return 0;
 }
 
@@ -157,6 +158,17 @@ static void record_model_observation(json_object *record, const struct agent_str
     if (stream->observed_model[0]) f_string_add(record, "observed_model", stream->observed_model);
     if (stream->observed_effort[0]) f_string_add(record, "observed_reasoning_effort", stream->observed_effort);
 }
+/* The arguments of an unattended run include the options that let the agent
+ * work; added holds those. */
+static bool add_permissions(json_object *args, const struct run_request *request, json_object **added) {
+    bool failed = false;
+    if (!args) return false;
+    if (request->unattended) *added = agent_permissions(request->profile, args, &failed);
+    return !failed;
+}
+static void record_permissions(json_object *record, json_object *added) {
+    if (added) json_object_object_add(record, "permission_options", json_object_get(added));
+}
 /* Borrow profile, argv storage, prompt, stream and cap. Cap buffers remain caller-owned. */
 static bool invoke_agent(json_object *profile, json_object *args, const char *prompt,
                          unsigned seconds, struct agent_stream *stream, struct f_capture *cap, int live_fd) {
@@ -178,7 +190,7 @@ static void record_events(json_object *record, const struct agent_stream *stream
 }
 
 json_object *agent_run_cli(int argc, char **argv) {
-    json_object *profile = NULL, *probe = NULL, *result = NULL, *record = NULL, *values = NULL, *args = NULL, *prior = NULL;
+    json_object *profile = NULL, *probe = NULL, *result = NULL, *record = NULL, *values = NULL, *args = NULL, *prior = NULL, *added = NULL;
     char *prompt = NULL, *branch = NULL, root[F_PATH], current[F_PATH], path[F_PATH], worktree[F_PATH], hash[65], prompt_hash[65];
     struct agent_stream stream = {0}; struct f_capture cap = {0};
     struct run_request request;
@@ -206,7 +218,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     values = json_object_new_object(); f_string_add(values, "prompt", prompt); f_string_add(values, "task_file", path);
     f_string_add(values, "session_id", stream.session);
     f_string_add(values, "input_dir", getenv("HYDRA_WORKFLOW_INPUTS_DIR")); f_string_add(values, "output_dir", getenv("HYDRA_WORKFLOW_OUTPUTS_DIR"));
-    args = agent_arguments(profile, *request.resume_run ? "resume_argv" : "argv", values); if (!args) { unlink(path); goto invalid; }
+    args = agent_arguments(profile, *request.resume_run ? "resume_argv" : "argv", values); if (!add_permissions(args, &request, &added)) { unlink(path); goto invalid; }
     /* Run exactly the probed executable, including a recorded off-PATH location. */
     json_object_array_put_idx(args, 0, json_object_new_string(f_string(probe, "executable_path")));
     record = json_object_new_object(); json_object_object_add(record, "schema_version", json_object_new_int(1));
@@ -216,6 +228,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     json_object_object_add(record, "probe", json_object_get(probe));
     json_object_object_add(record, "started_at", json_object_new_int64((int64_t)time(NULL)));
     if (*stream.session) f_string_add(record, "session_id", stream.session);
+    record_permissions(record, added);
     record_model_configuration(record, profile, args);
     if (task_write_json(request.directory, "agent.json", record, false)) { unlink(path); goto invalid; }
     live_fd = live_stream_open(request.directory);
@@ -269,5 +282,5 @@ invalid:
     result = f_error("agent-run", "capability_unavailable", "profile, prompt, required capability, current instance, exact resume evidence, or receipt storage is unavailable; inspect recorded execution before retrying");
 done:
     free(prompt); free(branch); free(stream.answer); json_object_put(stream.events); json_object_put(stream.usage); json_object_put(stream.observation_error);
-    json_object_put(profile); json_object_put(probe); json_object_put(record); json_object_put(values); json_object_put(args); json_object_put(prior); f_capture_free(&cap); return result;
+    json_object_put(profile); json_object_put(probe); json_object_put(record); json_object_put(values); json_object_put(args); json_object_put(added); json_object_put(prior); f_capture_free(&cap); return result;
 }

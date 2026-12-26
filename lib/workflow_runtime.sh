@@ -185,6 +185,8 @@ workflow_profile_command() {
         _wpc_resume_id="$(cmd_fleet_dispatch agent-profile run-id "$_wpc_dir/steps/$_wpc_resume_from/attempt-$_wpc_previous/stdout")" || return 2
         set -- "$@" --resume-run "$_wpc_resume_id"
     fi
+    # The user approved the plan, and nobody can answer a headless agent.
+    [ ! -f "$_wpc_dir/compiled.json" ] || set -- "$@" --unattended
     [ -z "$_wpc_timeout" ] || set -- "$@" --timeout "$_wpc_timeout"
     "$HYDRA_BIN_PATH" "$@"
 }
@@ -408,6 +410,10 @@ EOF
                 >>"$_wss_attempt_dir/stderr" 2>&1; then
                 _ws_code=1
                 workflow_event "$_wss_dir" "$_wss_id" step.commit_failed
+            elif [ "$_ws_hook_rest" = changes ] && workflow_plan_unchanged "$_wss_sd" "$_wss_attempt_dir" "$_ws_tree"; then
+                workflow_plan_unchanged_reason "$_wss_attempt_dir" >>"$_wss_attempt_dir/stderr"
+                _ws_code=1
+                workflow_event "$_wss_dir" "$_wss_id" step.no_changes
             fi
         elif [ "$_ws_hook_kind" = review ] || [ "$_ws_hook_kind" = push ] || [ "$_ws_hook_kind" = checks ]; then :
         elif [ "$_ws_hook_kind" = merge ]; then

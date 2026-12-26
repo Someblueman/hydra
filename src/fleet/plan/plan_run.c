@@ -80,8 +80,23 @@ static void merge_hook(json_object *step, const char *id, const char *head, FILE
     fputc('\n', out);
 }
 
+/* An agent step that declares writes and is not there to judge or to answer a
+ * review (whose findings can be wrong) has done nothing if no file changed. */
+static bool has_to_change(json_object *step) {
+    const char *role = f_string(step, "role");
+    return json_object_array_length(f_field(step, "writes")) > 0 && !f_field(f_field(step, "args"), "fixes") && role && strcmp(role, "verify");
+}
+
+static void agent_hook(json_object *step, const char *id, const char *head, FILE *out) {
+    fprintf(out, "%s\tagent\t%s%s\n", id, head, has_to_change(step) ? "\tchanges" : "");
+}
+static void send_hook(json_object *step, const char *id, const char *head, FILE *out) {
+    fprintf(out, "%s\t%s\t%s\n", id, plan_push_step(step) ? "push" : "checks", head);
+}
+
 /* One line per exec step on a head the plan spawns: "step<TAB>agent<TAB>head"
- * for agent steps, whose changes Hydra commits afterwards;
+ * for agent steps, whose changes Hydra commits afterwards, with a last field
+ * "changes" when the step fails without any;
  * "step<TAB>merge<TAB>head<TAB>step,step" for a merge step, which Hydra runs;
  * "step<TAB>review<TAB>head<TAB>step" for a review of that step's commit;
  * "step<TAB>push<TAB>head" and "step<TAB>checks<TAB>head" for these;
@@ -94,9 +109,9 @@ int plan_hooks(json_object *compiled, FILE *out) {
         json_object *step = json_object_array_get_idx(steps, i);
         const char *id = f_string(step, "id"), *head = step_head(step);
         if (!plan_id(id) || !plan_id(head) || !plan_spawns(steps, head)) continue;
-        if (agent_step(step)) fprintf(out, "%s\tagent\t%s\n", id, head);
+        if (agent_step(step)) agent_hook(step, id, head, out);
         else if (plan_review_step(step)) fprintf(out, "%s\treview\t%s\t%s\n", id, head, f_string(f_field(step, "args"), "review"));
-        else if (send_step(step)) fprintf(out, "%s\t%s\t%s\n", id, plan_push_step(step) ? "push" : "checks", head);
+        else if (send_step(step)) send_hook(step, id, head, out);
         else if (merge_step(step)) merge_hook(step, id, head, out);
         else if (argv_step(step)) command_hook(id, head, plan_command_check(plan, id), out);
     }

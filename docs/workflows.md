@@ -249,6 +249,12 @@ worker's worktree and are listed in the step attempt's `withheld` file, and
 as `node_modules` and `__pycache__` do not count). A step that leaves a Git repository of its own
 inside the worktree fails: Git would record only a link to it.
 
+The agents in a plan's steps run headless and cannot ask you anything. Since you approved
+the plan, they may edit files and run commands, with each agent's own guard on
+([what Hydra passes](USAGE.md#agent-profiles-and-inputs)). An agent step that changes no
+file fails: its check would otherwise pass on the old code. `hydra plan review` then shows
+what the agent answered. A step that fixes a review's findings may leave the work as it is.
+
 ### Parallel steps
 
 Agent steps that change different files can run at the same time, each on a new
