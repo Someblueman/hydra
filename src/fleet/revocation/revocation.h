@@ -23,6 +23,10 @@ bool revocation_blocked(const char *scope, const char *id);
  * presenting such a key is refused. Returns the record, or an unreadable one
  * since it may hold the key, or NULL. */
 json_object *revocation_find_key(const char *fingerprint);
+/* Typed "revoked" error when fingerprint is, or may be, a revoked alias's
+ * accepted host key. Without a fingerprint: "host_key_unknown" while any alias
+ * is revoked. NULL when the host may be enrolled. */
+json_object *revocation_key_error(const char *command, const char *fingerprint);
 /* {scope, id, reason, revoked_at, revoked_by} projection of a record, or
  * {scope, id, reason, unreadable, record}. */
 json_object *revocation_detail(json_object *record);

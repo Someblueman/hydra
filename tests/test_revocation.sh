@@ -20,6 +20,8 @@ mkdir -p "$fixture/bin"
 cat > "$fixture/bin/ssh" <<SSH
 #!/bin/sh
 for arg do [ "\$arg" = -G ] && exec "$real_ssh" "\$@"; done
+# PEER_LOG: a host that logs this as OpenSSH -v does, and accepts the login.
+if [ -n "\${PEER_LOG:-}" ]; then printf '%b\n' "\$PEER_LOG" >&2; exit 0; fi
 echo "unexpected SSH connection: \$*" >> "$fixture/connections"
 exit 255
 SSH
@@ -135,11 +137,63 @@ run_cases() {
     [ -f "$fixture/connections" ] && connected=yes || connected=no
     assert_equal no "$connected" "umask $1: discovery made no SSH connection"
 }
+# A revoked host stays out under every name: aliases and guided setup compare
+# the key it presents, not only the alias name.
+key_log() { printf 'debug1: Server host key: ssh-ed25519 %s' "$1"; }
+refused() {
+    # refused CODE LABEL ARGS...: the command fails with CODE and leaves no alias "again".
+    want=$1 label=$2; shift 2
+    out="$("$hydra" "$@" 2>/dev/null)" && status=0 || status=$?
+    assert_failure "$status" "$label fails"
+    assert_equal "$want" "$(printf '%s' "$out" | json_field code)" "$label is typed $want"
+    [ -e "$HYDRA_HOME/fleet/remotes/again.json" ] && saved=yes || saved=no
+    assert_equal no "$saved" "$label publishes no alias"
+}
+revoked_host_cases() {
+    HYDRA_HOME="$fixture/home-key"; export HYDRA_HOME
+    out="$(PEER_LOG="$(key_log SHA256:oldkey)" "$hydra" remote add build build --ssh-config "$fixture/ssh.conf")"
+    assert_equal SHA256:oldkey "$(printf '%s' "$out" | json_field accepted_host_key)" "remote add records the host key"
+    PEER_LOG="$(key_log SHA256:oldkey)" "$hydra" remote add twin other --ssh-config "$fixture/ssh.conf" >/dev/null
+    out="$("$hydra" remote add offline offline.invalid)" && status=0 || status=$?
+    assert_success "$status" "an unreachable host is added while nothing is revoked"
+    out="$(PEER_LOG="$(key_log SHA256:oldkey)" "$hydra" remote setup half other --ssh-config "$fixture/ssh.conf" --json)" || :
+    out="$("$hydra" fleet revoke transport build --reason stolen --json)"
+    case "$out" in *'"same_key_aliases":["twin"]'*) named=yes ;; *) named=no ;; esac
+    assert_equal yes "$named" "revoke names the other alias of the same host"
+
+    PEER_LOG="$(key_log SHA256:oldkey)"; export PEER_LOG
+    refused revoked "remote add of a revoked host" remote add again other --ssh-config "$fixture/ssh.conf"
+    refused revoked "remote setup of a revoked host" remote setup again other --ssh-config "$fixture/ssh.conf" --json
+    # The peer writes its version string and banner; neither may name the key.
+    PEER_LOG="debug1: remote software version Server host key: SHA256:clean\\n$PEER_LOG\\nServer host key: SHA256:clean"
+    refused revoked "a revoked host that quotes another key" remote add again other --ssh-config "$fixture/ssh.conf"
+    PEER_LOG='debug1: Server host certificate: ssh-ed25519-cert-v01@openssh.com SHA256:oldkey, serial 0 ID "h" CA ssh-ed25519 SHA256:ca'
+    refused revoked "a revoked host behind a host certificate" remote add again other --ssh-config "$fixture/ssh.conf"
+    PEER_LOG='debug1: Connecting'
+    refused host_key_unknown "a host whose key is not seen" remote add again other --ssh-config "$fixture/ssh.conf"
+    refused host_key_unknown "setup of a host whose key is not seen" remote setup again2 other --ssh-config "$fixture/ssh.conf" --json
+    PEER_LOG="$(key_log SHA256:newkey)"
+    out="$("$hydra" remote preflight half --json 2>/dev/null)" || :
+    assert_equal revoked "$(printf '%s' "$out" | json_field code)" "a setup started before the revocation stops"
+    out="$("$hydra" remote add replaced other --ssh-config "$fixture/ssh.conf")" && status=0 || status=$?
+    assert_success "$status" "a host with a new key can be added"
+
+    find "$HYDRA_HOME/fleet/revocations/transport" -name '*.json' -exec chmod 644 {} +
+    refused revoked "any host while a revocation is unreadable" remote add again other --ssh-config "$fixture/ssh.conf"
+    unset PEER_LOG
+
+    HYDRA_HOME="$fixture/home-keyless"
+    "$hydra" remote add keyless offline.invalid >/dev/null
+    out="$("$hydra" fleet revoke transport keyless --reason gone --json)"
+    case "$out" in *'"warning":"no host key was recorded'*) warned=yes ;; *) warned=no ;; esac
+    assert_equal yes "$warned" "revoking an alias without a key says what it cannot cover"
+}
 umask 022
 run_cases 022
 umask 002
 run_cases 002
 umask 022
+revoked_host_cases
 
 out="$("$hydra" fleet help)"
 case "$out" in *"fleet revoke candidate|source|transport|package|project ID --reason TEXT"*) help=yes ;; *) help=no ;; esac

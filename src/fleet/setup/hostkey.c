@@ -3,6 +3,7 @@
  * exactly the line OpenSSH itself captured, then proves it with a strict
  * probe. Every refusal leaves every known_hosts file byte-identical. */
 #include "fleet/setup/setup.h"
+#include "fleet/revocation/revocation.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
@@ -302,10 +303,18 @@ static json_object *write_and_verify(struct setup_ctx *ctx, const struct hostkey
     }
     return trusted(ctx, hk, peer, "trusted");
 }
+/* A revoked host is refused under any setup name, before its key is trusted. */
+json_object *setup_key_revoked(struct setup_ctx *ctx, const char *fingerprint) {
+    json_object *error = revocation_key_error(ctx->command, fingerprint);
+    if (error) (void)setup_state_step(ctx, "host_key", "blocked", NULL);
+    return error;
+}
 /* Strict SSH already trusts the host. A key recorded earlier (by this setup or
  * by the alias being upgraded) must still match: a changed key is refused. */
 static json_object *known(struct setup_ctx *ctx, const struct hostkey *hk, const char *peer, const char *fingerprint) {
     const char *recorded = ctx->remote.accepted_host_key;
+    json_object *error = setup_key_revoked(ctx, peer);
+    if (error) return error;
     if (fingerprint && peer[0] && strcmp(fingerprint, peer))
         return setup_error(ctx, "approval_mismatch", "known_hosts already trusts a different fingerprint for this host", NULL, NULL);
     if (recorded[0] && peer[0] && strcmp(recorded, peer)) return changed(ctx, hk, peer);
@@ -325,7 +334,7 @@ static json_object *trust(struct setup_ctx *ctx, struct hostkey *hk, const char 
     }
     if ((index = existing_entry(hk, NULL, &same)) >= 0) return ambiguous(ctx, hk, index);
     if (!target_usable(hk->files[0])) return unwritable(ctx, hk->files[0]);
-    if ((error = capture_key(ctx, hk)) || (error = approval(ctx, hk, fingerprint))) return error;
+    if ((error = capture_key(ctx, hk)) || (error = setup_key_revoked(ctx, hk->fingerprint)) || (error = approval(ctx, hk, fingerprint))) return error;
     return write_and_verify(ctx, hk);
 }
 json_object *setup_step_trust_key(struct setup_ctx *ctx, const char *fingerprint) {

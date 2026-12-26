@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- A revoked host can no longer return under another name. `hydra remote setup` and
+  `hydra remote add` compared only the alias name; they now refuse a host that presents
+  a revoked alias's key, as `fleet enroll review` already did. `remote add` records the
+  host key, a host trusted through an SSH certificate authority gets one recorded too,
+  and `fleet revoke transport` names the other aliases of the same host.
+
 ## [5.1.0] - 2026-12-25
 
 Hydra 5.1.0 is a fix release, and upgrading is recommended: in 5.0.1 a revoked host

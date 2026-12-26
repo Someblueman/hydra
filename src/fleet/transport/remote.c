@@ -113,8 +113,23 @@ static json_object *alias_options(struct f_remote *remote, int argc, char **argv
     }
     return NULL;
 }
+#define ADD_PROBE_SECONDS 5U
+/* Records the key of the host an alias is about to name, seen over a
+ * connection of its own, and refuses a revoked host. A host that does not
+ * answer is still added, without a key, while no alias is revoked. */
+static json_object *alias_host_key(struct f_remote *remote) {
+    struct f_remote probe = *remote; struct f_capture cap = {0}; json_object *error; char *peer = NULL; bool verified;
+    probe.multiplex = false;
+    if (!f_ssh(&probe, "exit 0", NULL, 0, ADD_PROBE_SECONDS, false, &cap)) peer = f_peer_from_log(cap.err);
+    verified = peer && strcmp(f_transport_code(&cap), "host_key_failed");
+    f_capture_free(&cap);
+    error = revocation_key_error("remote", peer);
+    if (!error && verified) f_copy(remote->accepted_host_key, sizeof(remote->accepted_host_key), peer);
+    free(peer);
+    return error;
+}
 json_object *f_remote_cli(int argc, char **argv) {
-    struct f_remote remote; char path[F_PATH]; json_object *error;
+    struct f_remote remote; char path[F_PATH]; json_object *error, *data;
     memset(&remote, 0, sizeof(remote));
     /* A revoked alias name cannot be reused by add or by a new guided setup. */
     if (argc >= 2 && (!strcmp(argv[0], "add") || setup_command(argv[0])) && f_name(argv[1]) && revocation_blocked("transport", argv[1]))
@@ -134,9 +149,11 @@ json_object *f_remote_cli(int argc, char **argv) {
         f_copy(remote.name, sizeof(remote.name), argv[1]) || f_copy(remote.target, sizeof(remote.target), argv[2]))
         return f_error("remote", "invalid_input", "remote add NAME [USER@]SSH_ALIAS [--hydra /path] [--home /path] [--ssh-config /path] [--multiplex]");
     f_copy(remote.hydra, sizeof(remote.hydra), "hydra");
-    if ((error = alias_options(&remote, argc, argv))) return error;
+    if ((error = alias_options(&remote, argc, argv)) || (error = alias_host_key(&remote))) return error;
     if (f_remote_save(&remote)) return f_error("remote", "io_failed", "cannot store alias");
-    return f_success("remote-add", json_object_new_object());
+    data = json_object_new_object();
+    if (remote.accepted_host_key[0]) f_string_add(data, "accepted_host_key", remote.accepted_host_key);
+    return f_success("remote-add", data);
 }
 const char *f_transport_code(const struct f_capture *cap) {
     if (f_stopped) return "cancelled";
@@ -186,10 +203,22 @@ void f_fingerprint_after(const char *text, const char *marker, char out[256]) {
     if (end == start + 7 || end - start >= 256) return;
     memcpy(out, start, (size_t)(end - start)); out[end - start] = '\0';
 }
+/* The first host key line OpenSSH itself logged. Only a whole debug line
+ * counts: the peer chooses its version string and banner, and either could
+ * quote the marker. A host certificate is logged by the key it certifies. */
 char *f_peer_from_log(const char *text) {
-    char peer[256];
-    f_fingerprint_after(text, "Server host key: ", peer);
-    return peer[0] ? strdup(peer) : NULL;
+    static const char *const markers[] = {"debug1: Server host key: ", "debug1: Server host certificate: "};
+    const char *line = text; char peer[256]; size_t i;
+    while (line && *line) {
+        for (i = 0; i < sizeof(markers) / sizeof(markers[0]); i++) {
+            if (strncmp(line, markers[i], strlen(markers[i]))) continue;
+            f_fingerprint_after(line, markers[i], peer);
+            return peer[0] ? strdup(peer) : NULL;
+        }
+        line = strchr(line, '\n');
+        if (line) line++;
+    }
+    return NULL;
 }
 static void response_peer(json_object *result, const struct f_remote *remote, const char *stderr_text) {
     json_object *data = f_field(result, "data"); char *log = NULL, *peer = NULL;

@@ -157,6 +157,32 @@ json_object *revocation_find_key(const char *fingerprint) {
     }
     json_object_put(list); return found;
 }
+/* No key seen: harmless until an alias is revoked, then it may be that host. */
+static json_object *unseen_key_error(const char *command) {
+    json_object *revoked = revocation_list("transport"), *error = NULL;
+    if (json_object_array_length(revoked)) {
+        error = f_error(command, "host_key_unknown", "the host's key could not be seen, so it may be a revoked host; it is refused");
+        f_string_add(f_field(error, "error"), "recovery", "check that ssh reaches this destination, then rerun; hydra fleet revoke list shows the revoked aliases");
+    }
+    json_object_put(revoked); return error;
+}
+json_object *revocation_key_error(const char *command, const char *fingerprint) {
+    json_object *record, *detail, *error;
+    if (!fingerprint || !fingerprint[0]) return unseen_key_error(command);
+    record = revocation_find_key(fingerprint);
+    if (!record) return NULL;
+    detail = revocation_detail(record);
+    if (f_field(record, "unreadable")) {
+        error = f_error(command, "revoked", "a revocation record cannot be read, so this host may be the revoked one; it is refused");
+        f_string_add(f_field(error, "error"), "recovery", "make the file named in data.record a private file you own (chmod 600), or restore its content from a backup");
+    } else {
+        error = f_error(command, "revoked", "this host presents the key of a revoked alias; the revocation covers the host under every name");
+        f_string_add(f_field(error, "error"), "recovery", "inspect hydra fleet revoke list; a host that was really replaced must present a new host key");
+        f_string_add(detail, "matched", "the presented host key equals the revoked alias's accepted host key");
+    }
+    json_object_object_add(error, "data", detail); json_object_put(record);
+    return error;
+}
 static const char *order_text(json_object *record, const char *key) {
     const char *text = f_string(record, key); return text ? text : "";
 }
