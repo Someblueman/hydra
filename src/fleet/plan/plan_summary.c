@@ -2,6 +2,7 @@
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_protect.h"
 #include "fleet/task/task.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +20,7 @@ static json_object *step_kind(json_object *step, const char **kind) {
     const char *value = f_string(step, "kind");
     if (value && !strcmp(value, "spawn")) *kind = "worker";
     else if (plan_review_gate(step)) *kind = "verdict";
+    else if (plan_protect_gate(step)) *kind = "protected";
     else if (plan_human(step)) *kind = "human";
     else if (plan_review_step(step)) *kind = "review";
     else if (f_string(args, "profile")) *kind = "agent";
@@ -83,6 +85,17 @@ static void human_text(json_object *row, const char *head, const char *question)
     (void)f_format(text, sizeof(text), "Hydra stops here and asks you about %s: %s", head, question);
     f_string_add(row, "text", text);
 }
+static void protected_text(json_object *row, json_object *args) {
+    json_object *paths = f_field(args, "protect");
+    char *text = NULL; size_t size = 0;
+    FILE *out = open_memstream(&text, &size);
+    if (!out) return;
+    fputs("Hydra stops to ask you if the work changes ", out);
+    for (size_t i = 0; i < json_object_array_length(paths); i++) fprintf(out, "%s%s", i ? ", " : "", f_text(json_object_array_get_idx(paths, i)));
+    fputs(", and goes on if not", out);
+    if (!fclose(out)) f_string_add(row, "text", text);
+    free(text);
+}
 static void review_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
     char text[512];
     if (!strcmp(kind, "verdict"))
@@ -99,6 +112,7 @@ static void step_text(json_object *row, const char *kind, json_object *args, jso
     if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
     if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
     if (!strcmp(kind, "human")) { human_text(row, head, f_string(args, "question")); return; }
+    if (!strcmp(kind, "protected")) { protected_text(row, args); return; }
     if (f_field(args, "review")) { review_text(row, kind, args, limit); return; }
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
@@ -126,6 +140,7 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
         json_object_object_add(row, "commits", json_object_new_boolean(!strcmp(kind, "agent") && plan_spawns(f_field(plan, "steps"), head)));
     }
     if (f_field(args, "question")) f_string_add(row, "question", f_string(args, "question"));
+    if (f_field(args, "protect")) json_object_object_add(row, "protect", json_object_get(f_field(args, "protect")));
     if (f_field(args, "argv")) json_object_object_add(row, "argv", json_object_get(f_field(args, "argv")));
     if (f_field(args, "merge")) json_object_object_add(row, "merge", json_object_get(f_field(args, "merge")));
     json_object_object_add(row, "checks", step_checks(plan, f_string(step, "id")));
@@ -269,9 +284,10 @@ static void text_done(json_object *summary) {
     }
 }
 static bool asks_user(json_object *steps) {
-    for (size_t i = 0; i < json_object_array_length(steps); i++)
-        if (!strcmp(f_string(json_object_array_get_idx(steps, i), "kind"), "human") ||
-            !strcmp(f_string(json_object_array_get_idx(steps, i), "kind"), "verdict")) return true;
+    for (size_t i = 0; i < json_object_array_length(steps); i++) {
+        const char *kind = f_string(json_object_array_get_idx(steps, i), "kind");
+        if (!strcmp(kind, "human") || !strcmp(kind, "verdict") || !strcmp(kind, "protected")) return true;
+    }
     return false;
 }
 static void text_changes(json_object *summary) {

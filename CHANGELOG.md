@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its findings. `hydra plan policy --review <profile>` makes such a review mandatory for
   what every plan lands. See
   [Reviews by another agent](docs/workflows.md#reviews-by-another-agent).
+- **Protected paths.** `hydra plan policy --protect <path>` marks files, such as migrations
+  or CI settings. A plan whose work changes one stops and asks you, naming the files,
+  before it can land; other plans go on without asking. See
+  [Protected paths](docs/workflows.md#protected-paths).
 - Host setup can put your repository on the host. Run inside a repository, `hydra remote
   setup` offers it as the last step, and `hydra remote project NAME` does it for a host
   that is already set up. The host clones the branch itself when it can read it, else the

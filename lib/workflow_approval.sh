@@ -64,9 +64,9 @@ EOF
     git hash-object "$_wab_out"
 )
 
-# Usage: workflow_approval_reviewed <run-dir> <step> <commit>
-# A gate whose review approved the commit passes without asking.
-workflow_approval_reviewed() {
+# Usage: workflow_approval_pass <run-dir> <step> <commit> <event>
+# A gate that needs no answer about the commit passes without asking.
+workflow_approval_pass() {
     _war_sd="$1/steps/$2" _war_now="$(date +%s)"
     rm -f "$_war_sd/request-id"
     hydra_private_mkdir "$_war_sd/attempt-1" &&
@@ -75,7 +75,7 @@ workflow_approval_reviewed() {
         state_v2_write_scalar "$_war_sd/attempt-1/completed-at" "$_war_now" &&
         state_v2_write_scalar "$_war_sd/authoritative-attempt" 1 &&
         state_v2_write_scalar "$_war_sd/state" succeeded || return 1
-    workflow_event "$1" "$2" review.approved "commit=$3"
+    workflow_event "$1" "$2" "$4" "commit=$3"
 }
 
 workflow_approval_create() (
@@ -94,12 +94,13 @@ workflow_approval_create() (
     # so the commit shown is always the one an answer is about.
     parallel_head_load "$_wac_head" || exit 1
     _wac_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || exit 1
-    # The workflow syntax cannot hold a plan's question; the plan can. A review
-    # that approves this very commit answers it.
+    # The workflow syntax cannot hold a plan's question; the plan can. No answer
+    # is needed when a review approves this very commit, or when no protected
+    # path changed.
     if [ -f "$_wac_dir/compiled.json" ]; then
-        _wac_message="$(workflow_plan_tool question "$_wac_dir" "$_wac_step" "$_wac_commit")" || exit 1
+        _wac_message="$(workflow_plan_tool question "$_wac_dir" "$_wac_step" "$_wac_commit" "$PARALLEL_WORKTREE")" || exit 1
         case "$_wac_message" in
-            approve*) workflow_approval_reviewed "$_wac_dir" "$_wac_step" "$_wac_commit"; exit $? ;;
+            pass*) workflow_approval_pass "$_wac_dir" "$_wac_step" "$_wac_commit" "${_wac_message#pass?}"; exit $? ;;
             *) _wac_message="${_wac_message#ask?}" ;;
         esac
     fi

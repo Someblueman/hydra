@@ -2,6 +2,7 @@
 #include "fleet/plan/plan_expansion.h"
 #include "fleet/task/task.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_protect.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -105,14 +106,16 @@ bool plan_question(json_object *value) {
     return true;
 }
 /* A human step changes nothing: it asks about the head it names, or only when
- * the review it names does not approve. */
+ * the review it names does not approve or a protected path changed. */
+static bool human_subject(json_object *args) {
+    const char *const question[] = {"head", "question", NULL}, *const review[] = {"head", "review", NULL}, *const protect[] = {"head", "protect", NULL};
+    if (f_field(args, "review")) return task_keys(args, review) && plan_id(f_string(args, "review"));
+    if (f_field(args, "protect")) return task_keys(args, protect) && plan_protect_paths(f_field(args, "protect"));
+    return task_keys(args, question) && plan_question(f_field(args, "question"));
+}
 static bool human_recipe(json_object *args, const char *role, json_object *writes, json_object *errors, const char *path) {
-    const char *const keys[] = {"head", "question", NULL}, *const gate_keys[] = {"head", "review", NULL};
-    bool gate = f_field(args, "review") != NULL;
-    if (task_keys(args, gate ? gate_keys : keys) && plan_id(f_string(args, "head")) &&
-        (gate ? plan_id(f_string(args, "review")) : plan_question(f_field(args, "question"))) &&
-        !strcmp(role, "verify") && !json_object_array_length(writes)) return true;
-    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and either question (one line, at most 1000 bytes) or review (the review step it judges)");
+    if (human_subject(args) && plan_id(f_string(args, "head")) && !strcmp(role, "verify") && !json_object_array_length(writes)) return true;
+    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and one of question (one line, at most 1000 bytes), review (the review step it judges) or protect (1 to 32 paths)");
     return false;
 }
 static bool yaml_argv(json_object *argv) {
@@ -262,11 +265,12 @@ static void repair_version(json_object *plan, json_object *errors) {
 }
 /* The gates the user requires of every plan. */
 static bool policy_gates(json_object *policy) {
-    return !f_field(policy, "review") || plan_id(f_string(policy, "review"));
+    return (!f_field(policy, "review") || plan_id(f_string(policy, "review"))) &&
+        (!f_field(policy, "protected") || plan_protect_paths(f_field(policy, "protected")));
 }
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
-    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", NULL};
+    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", "protected", NULL};
     const char *const deliverable_keys[] = {"id", "description", "step", "output", "destination", NULL};
     const char *const requirement_keys[] = {"id", "criterion", "deliverable", "check", NULL};
     const char *const check_keys[] = {"id", "method", "definition", "step", "input", "report", "deliverable", NULL};
@@ -306,5 +310,6 @@ int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     if (json_object_array_length(errors)) return -1;
     (void)plan_relations(plan, errors);
     plan_review_required(plan, policy, errors);
+    plan_protect_required(plan, policy, errors);
     return plan_graph(plan, errors);
 }

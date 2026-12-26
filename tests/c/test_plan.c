@@ -3,6 +3,7 @@
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_protect.h"
 #include "fleet/support/sha256.h"
 #include <assert.h>
 #include <math.h>
@@ -450,7 +451,7 @@ int main(void) {
     terminal_cases(); graph_cases(); spawned_scope_cases(); distributed_graph_cases();
     repair_policy_cases(); check_ownership_cases(); obligation_cases(); parse_cases(root); report_cases(); structured_report_cases();
     bundle_cases(root); missing_member_cases(root); simple_lowering_cases();
-    simple_default_cases(); command_check_cases(); parallel_simple_cases(); human_simple_cases(); review_simple_cases(); review_verdict_cases();
+    simple_default_cases(); command_check_cases(); parallel_simple_cases(); human_simple_cases(); review_simple_cases(); review_verdict_cases(); protect_cases();
     canonical_write_cases(root); reach_order_cases(); printed_text_cases();
     source_case("/nonexistent/hydra-plan-source", "/nonexistent/hydra-plan-source", "missing_directory");
     { char real[F_PATH]; assert(realpath(root, real)); source_case(root, real, "not_repository"); }

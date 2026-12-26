@@ -1552,7 +1552,11 @@ shows it in words (`--json` prints the file); `--allow-tool <tool>`,
 `--remove-tool <tool>`, `--review <profile>|off` and `--reset` edit it. The optional
 policy member `review` names the profile that has to review the last commit of the
 result: a short plan gets the step `final-review` when it has none, and any other plan
-fails with `review_required`.
+fails with `review_required`. `--protect <path>` and `--unprotect <path>` edit the optional
+member `protected`, 1 to 32 Git pathspecs without magic, each at most 200 bytes: a short
+plan gets the last step `protected-paths`, and any other plan fails with
+`protection_required` unless a gate on the result's head lists them all after its last
+commit.
 
 `hydra plan show [<head>] [--technical | --json]`, `approve [<head>] [--accept
 <sha256>] [--allow-agent-environment]`, `status [<run-id>]` and `review
@@ -1575,7 +1579,7 @@ plan show`; `--technical` keeps the earlier preview, `--json` the projection).
 The projection, for the TUI and automation, is the envelope's `data` object,
 schema 1, for a valid compiled artifact only: `plan`, `objective`, `sha256` (the
 acceptance digest), `questions`, `context`; `steps[]` in plan order, each with
-`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, or the plan kind otherwise),
+`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, `protected`, or the plan kind otherwise),
 `head`, `needs`, `minutes` (timeout rounded up), `text` (one line), `checks`
 (the requirement IDs it proves) and, for an agent step, `profile`,
 `instructions` (the full inline prompt) or `instructions_input`, and `commits`
@@ -1644,7 +1648,11 @@ when a model is unknown) and `reason` (the first line of the review). The verdic
 or `VERDICT: REJECT`. A reviewer that fails or runs out of time gives `none`, and its step
 still succeeds. The gate passes without a request, with the event `review.approved`, when
 the verdict is `approve` for the commit its head is on and `independent` is not false.
-Otherwise it asks the user like any `approval-wait` step. The result review's step rows
+Otherwise it asks the user like any `approval-wait` step. An `approval-wait` step with
+`head` and `protect` passes the same way, with the event `protected.unchanged`, when
+`git diff` between the run's `base-commit` and the head's commit names no file that matches
+(renames count as a deletion and an addition; case is ignored), and otherwise asks and
+names the files. A diff that fails never passes. The result review's step rows
 carry the verdict as `review`.
 
 `hydra plan approve`, `hydra workflow plan run`, the launch owner, `hydra plan decide`

@@ -87,6 +87,8 @@ int plan_graph(json_object *plan, json_object *errors);
  * steps (reach[i][i] means i is on a cycle). Every needs name that is no step
  * is reported to errors as missing_dependency, unless errors is NULL. */
 void plan_reachability(json_object *steps, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
+/* The last step that leaves a commit on the head, or -1. */
+int plan_last_commit(json_object *steps, const char *head, bool reach[PLAN_STEPS][PLAN_STEPS]);
 /* Fills order with step indices so that each step follows the steps it needs
  * and returns how many it placed: fewer than the steps when some are on, or
  * depend on, a cycle. Needs names that are no step are ignored. */
@@ -186,6 +188,7 @@ json_object *plan_policy_for_cli(int argc, char **argv);
 json_object *plan_policy_tool_cli(int argc, char **argv);
 json_object *plan_policy_limit_cli(int argc, char **argv);
 json_object *plan_policy_review_cli(int argc, char **argv);
+json_object *plan_policy_protect_cli(int argc, char **argv);
 json_object *plan_policy_text_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_detach_cli(int argc, char **argv);

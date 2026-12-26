@@ -345,6 +345,29 @@ Agents cannot change this.
 In a schema 1 plan a review is an agent step with the argument `review`, the step whose
 commit it looks at, and an `approval-wait` step with the arguments `head` and `review`.
 
+### Protected paths
+
+Mark the files you want to hear about, such as migrations or CI settings:
+
+```sh
+hydra plan policy --protect db/migrations
+hydra plan policy --protect '*.sql'
+hydra plan policy --unprotect '*.sql'
+```
+
+Every plan then ends in the step `protected-paths`. It compares all the work with the
+commit the plan started from. When a protected file was added, changed, moved or deleted,
+the run stops and asks you, naming the files. When none was, it goes on by itself. An
+agent that changes a file and then puts it back changed nothing.
+
+A path is a file, a directory with everything below it, or a pattern whose `*` also
+crosses directories. Upper and lower case count as the same. Agents cannot change the list. A
+schema 1 plan needs an `approval-wait` step with the arguments `head` and `protect` that
+lists all of the policy's paths, after the last commit of its result.
+
+This decides what can land. It does not stop an agent from editing a file, or a later step
+from running it, while the plan works on its own branch.
+
 ### Publishing, approving and landing
 
 The agent publishes with `hydra plan propose plan.json`. Each publication is a
@@ -363,7 +386,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan decide approve\|reject [<run>]` | Answers the question a run stopped at. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
-| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--reset` change it. |
+| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--protect`, `--unprotect`, `--reset` change it. |
 
 What stays guaranteed:
 
