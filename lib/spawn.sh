@@ -83,6 +83,8 @@ spawn_dry_run() {
         _sdr_settings=""
         [ -z "$AGENT_HOOKS_VERSION" ] || _sdr_settings="$(agent_hooks_settings_file "$_sdr_head_dir" "$_sdr_instance")"
         _sdr_launch="$(profile_launch_command "$_sdr_profile" "$_sdr_task_arg" "$_sdr_provider" "$_sdr_executable" "$_sdr_settings")" || return 1
+        _load_lib agent_status
+        _sdr_launch="$(agent_status_command "$_sdr_profile" "$_sdr_terminal_mode" "$_sdr_launch" "$_sdr_head_dir" "$_sdr_instance")"
     else
         _sdr_launch="(plain shell; no agent)"
     fi
@@ -214,6 +216,8 @@ spawn_single() {
         agent_hooks_probe "$ai_tool" "$terminal_mode" "$launch_executable"
         [ -z "$AGENT_HOOKS_VERSION" ] || launch_settings="$(agent_hooks_settings_file "$planned_head_dir" "$instance_id")"
         launch_command="$(profile_launch_command "$ai_tool" "$planned_task_arg" "$provider_session_id" "$launch_executable" "$launch_settings")" || return 1
+        _load_lib agent_status
+        launch_command="$(agent_status_command "$ai_tool" "$terminal_mode" "$launch_command" "$planned_head_dir" "$instance_id")"
     fi
 
     existing_session="$(get_session_for_branch "$branch" 2>/dev/null || true)"
@@ -352,14 +356,19 @@ spawn_start_session() {
             typed_launch=1
         fi
     fi
-    launcher_agent="$launch_command"
-    [ "$typed_launch" -eq 0 ] || launcher_agent=""
+    launcher_agent=""
+    if [ -n "$launch_command" ] && [ "$typed_launch" -eq 0 ]; then
+        launcher_agent="$(agent_status_launcher_line "$ai_tool" "$terminal_mode" "$project_id" "$head_id" "$instance_id"; printf '%s' "$launch_command")"
+    fi
 
     # The head environment reaches the session and every pane without being
     # typed: the session environment plus a launcher that exports it, prints a
     # short banner, runs the agent, and then execs the interactive shell.
     echo "Creating tmux session '$session'..." >&2
     [ -z "$launch_settings" ] || agent_hooks_write "$project_id" "$head_id" "$head_dir" "$instance_id" || return 1
+    if [ "$ai_tool" != none ] && [ "$(agent_status_source "$ai_tool" "$terminal_mode")" = plugin ]; then
+        agent_status_write_plugin "$project_id" "$head_id" "$head_dir" "$instance_id" || return 1
+    fi
     launcher="$head_dir/instances/$instance_id/launcher"
     if ! create_head_session "$session" "$launcher" "$launcher_agent" "$project_id" "$head_id" \
         "$instance_id" "$branch" "$worktree_path" "$head_dir" "$ai_tool" "$repo_root"; then
@@ -398,8 +407,9 @@ spawn_start_session() {
     # Start AI tool unless explicitly skipped (e.g., demos/CI)
     if [ "$ai_tool" != none ]; then
         echo "Starting $ai_tool in session '$session'..." >&2
-        if [ "$typed_launch" -eq 1 ] && ! send_keys_to_session "$session" "$launch_command"; then
-            return 1
+        if [ "$typed_launch" -eq 1 ]; then
+            agent_status_attach "$session" "$ai_tool" "$terminal_mode" "$project_id" "$head_id" "$instance_id"
+            send_keys_to_session "$session" "$launch_command" || return 1
         fi
     fi
 

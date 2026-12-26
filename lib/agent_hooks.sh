@@ -1,5 +1,6 @@
 #!/bin/sh
-# What an interactive agent says it is waiting for, from its own hooks.
+# What Claude Code says it is waiting for, from its own hooks. The other agents
+# are in lib/agent_status.sh and write the same record.
 #
 # A head's terminal looks the same whether its agent works or has stopped at a
 # question, so Hydra asks the agent CLI to say so. Claude Code is started with a
