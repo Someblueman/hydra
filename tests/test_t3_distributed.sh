@@ -24,6 +24,10 @@ cleanup() {
         workflow_task_fixture_quiesce "$cleanup_home" || return 1
         workflow_task_fixture_kill "$cleanup_home" "$receiver_path"
     done
+    # The aliases' shared SSH connections outlive the last call on them.
+    if [ "$transport" = ssh ]; then
+        for host in a b; do "$root/bin/hydra" remote remove "host-$host" >/dev/null 2>&1 || :; done
+    fi
     for sshd_pid in ${sshd_pids:-}; do kill "$sshd_pid" 2>/dev/null || :; done
     test_tmux_fixture_cleanup "$fixture" || return 1
     if [ "${passed:-0}" = 1 ] && [ "${HYDRA_TEST_KEEP_FIXTURE:-0}" != 1 ]; then

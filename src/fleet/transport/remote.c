@@ -2,6 +2,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/transport/remote.h"
+#include "fleet/transport/shared.h"
 #include "fleet/setup/setup.h"
 #include "fleet/revocation/revocation.h"
 #include "fleet/fleet.h"
@@ -43,7 +44,9 @@ int f_remote_load(const char *name, struct f_remote *remote) {
         f_copy(remote->principal, sizeof(remote->principal), f_string(obj, "principal"))) goto done;
     if (!remote->hydra[0] || (remote->hydra[0] != '/' && strcmp(remote->hydra, "hydra"))) goto done;
     if (remote->home[0] && remote->home[0] != '/') goto done;
-    remote->multiplex = json_object_get_boolean(f_field(obj, "multiplex")); status = 0;
+    remote->multiplex = json_object_get_boolean(f_field(obj, "multiplex"));
+    remote->separate = json_object_get_boolean(f_field(obj, "separate_connections"));
+    remote->share = !remote->separate; status = 0;
 done:
     json_object_put(obj); return status;
 }
@@ -56,6 +59,7 @@ static json_object *remote_record(const struct f_remote *remote) {
     if (remote->project[0]) f_string_add(obj, "project", remote->project);
     if (remote->accepted_host_key[0]) f_string_add(obj, "accepted_host_key", remote->accepted_host_key);
     json_object_object_add(obj, "multiplex", json_object_new_boolean(remote->multiplex));
+    if (remote->separate) json_object_object_add(obj, "separate_connections", json_object_new_boolean(true));
     return obj;
 }
 int f_remote_save(const struct f_remote *remote) {
@@ -101,17 +105,27 @@ json_object *f_remotes(void) {
     }
     closedir(dir); return names;
 }
+/* --multiplex or --no-multiplex; false for any other option. */
+static bool sharing_option(struct f_remote *remote, const char *option) {
+    bool separate = !strcmp(option, "--no-multiplex");
+    if (!separate && strcmp(option, "--multiplex")) return false;
+    remote->multiplex = !separate; remote->separate = separate; return true;
+}
 /* Parses `remote add` options after NAME and DEST; NULL on success. */
 static json_object *alias_options(struct f_remote *remote, int argc, char **argv) {
     int i;
     for (i = 3; i < argc; i++) {
-        if (!strcmp(argv[i], "--multiplex")) remote->multiplex = true;
-        else if ((!strcmp(argv[i], "--hydra") || !strcmp(argv[i], "--home") || !strcmp(argv[i], "--ssh-config")) && i + 1 < argc && argv[i+1][0] == '/') {
+        if ((!strcmp(argv[i], "--hydra") || !strcmp(argv[i], "--home") || !strcmp(argv[i], "--ssh-config")) && i + 1 < argc && argv[i+1][0] == '/') {
             char *dst = !strcmp(argv[i], "--home") ? remote->home : !strcmp(argv[i], "--ssh-config") ? remote->ssh_config : remote->hydra;
             if (f_copy(dst, F_PATH, argv[++i])) return f_error("remote", "invalid_input", "path is too long");
-        } else return f_error("remote", "invalid_input", "unknown or missing alias option");
+        } else if (!sharing_option(remote, argv[i])) return f_error("remote", "invalid_input", "unknown or missing alias option");
     }
     return NULL;
+}
+/* An alias that is replaced or removed leaves no connection for later calls. */
+static void retire_connection(const char *name) {
+    struct f_remote previous;
+    if (!f_remote_load(name, &previous)) f_shared_close(&previous);
 }
 #define ADD_PROBE_SECONDS 5U
 /* Records the key of the host an alias is about to name, seen over a
@@ -139,6 +153,7 @@ json_object *f_remote_cli(int argc, char **argv) {
     if (argc == 1 && !strcmp(argv[0], "list")) return f_success("remote-list", f_remotes());
     if (argc == 2 && !strcmp(argv[0], "remove") && !remote_path(path, argv[1])) {
         char directory[F_PATH]; bool synced = false;
+        retire_connection(argv[1]);
         if (unlink(path)) return f_error("remote", "io_failed", "cannot remove remote alias");
         /* The alias is gone; a removal that cannot be synced may come back. */
         if (!f_copy(directory, sizeof(directory), path) && strrchr(directory, '/')) { *strrchr(directory, '/') = '\0'; synced = !f_sync_dir(directory); }
@@ -147,9 +162,10 @@ json_object *f_remote_cli(int argc, char **argv) {
     }
     if (argc < 3 || strcmp(argv[0], "add") || !f_name(argv[1]) || !f_target(argv[2]) ||
         f_copy(remote.name, sizeof(remote.name), argv[1]) || f_copy(remote.target, sizeof(remote.target), argv[2]))
-        return f_error("remote", "invalid_input", "remote add NAME [USER@]SSH_ALIAS [--hydra /path] [--home /path] [--ssh-config /path] [--multiplex]");
+        return f_error("remote", "invalid_input", "remote add NAME [USER@]SSH_ALIAS [--hydra /path] [--home /path] [--ssh-config /path] [--no-multiplex]");
     f_copy(remote.hydra, sizeof(remote.hydra), "hydra");
     if ((error = alias_options(&remote, argc, argv)) || (error = alias_host_key(&remote))) return error;
+    retire_connection(remote.name);
     if (f_remote_save(&remote)) return f_error("remote", "io_failed", "cannot store alias");
     data = json_object_new_object();
     if (remote.accepted_host_key[0]) f_string_add(data, "accepted_host_key", remote.accepted_host_key);
@@ -220,7 +236,13 @@ char *f_peer_from_log(const char *text) {
     }
     return NULL;
 }
-static void response_peer(json_object *result, const struct f_remote *remote, const char *session_log) {
+/* The host key of one captured session, from OpenSSH's own log. A session on a
+ * shared connection logs none; its key is the one that connection checked. */
+static char *captured_peer(const struct f_capture *cap) {
+    char *peer = f_peer_from_log(cap->log);
+    return peer || !cap->shared_peer[0] ? peer : strdup(cap->shared_peer);
+}
+static void response_peer(json_object *result, const struct f_remote *remote, const struct f_capture *cap) {
     json_object *data = f_field(result, "data"); char *log = NULL, *peer = NULL;
     if (!json_object_is_type(data, json_type_object)) return;
     /* Remote JSON cannot supply transport identity. Only a local SSH diagnostic
@@ -229,7 +251,7 @@ static void response_peer(json_object *result, const struct f_remote *remote, co
     if (remote->require_existing_master && remote->peer_fingerprint[0]) peer = strdup(remote->peer_fingerprint);
     else {
         if (remote->ssh_log[0]) log = f_read(remote->ssh_log, 131072);
-        peer = f_peer_from_log(remote->ssh_log[0] ? log : session_log);
+        peer = remote->ssh_log[0] ? f_peer_from_log(log) : captured_peer(cap);
     }
     if (peer) f_string_add(data, "peer_fingerprint", peer);
     free(peer); free(log);
@@ -254,7 +276,7 @@ static json_object *session_answer(const struct f_remote *remote, const struct f
         json_object_put(result);
         result = f_error("fleet", cap->status ? f_transport_code(cap) : "invalid_response", cap->err[0] ? cap->err : "missing or invalid fleet response");
     } else if (json_object_get_boolean(f_field(result, "ok"))) {
-        response_peer(result, remote, cap->log);
+        response_peer(result, remote, cap);
     }
     return result;
 }
@@ -449,13 +471,25 @@ static void ssh_options(const struct f_remote *remote, char **argv, size_t *coun
         argv[(*count)++] = (char *)options[i].flag; argv[(*count)++] = (char *)options[i].value;
     }
 }
+/* The options that decide which connection a call travels on: the alias's
+ * shared one, a private master (enrollment) or a login of its own. */
+static int master_options(const struct f_remote *remote, const struct f_shared *shared, char socket[F_PATH], char **argv, size_t *count) {
+    size_t n = *count; bool own = remote->multiplex && !remote->share;
+    if (own ? ssh_control(remote, socket) : f_format(socket, F_PATH, "ControlPath=%s", shared->mode == F_SHARED_NONE ? "none" : shared->path)) return -1;
+    argv[n++] = "-o"; argv[n++] = (own && !remote->require_existing_master) || shared->mode == F_SHARED_OPEN ? "ControlMaster=auto" : "ControlMaster=no";
+    if (own || shared->mode != F_SHARED_NONE) { argv[n++] = "-o"; argv[n++] = "ControlPersist=60"; }
+    argv[n++] = "-o"; argv[n++] = socket;
+    if (own && remote->require_existing_master) { argv[n++] = "-o"; argv[n++] = "ProxyCommand=false"; }
+    *count = n; return 0;
+}
 /* Builds the strict SSH argv shared by captured and terminal sessions. The
- * option buffers are caller-owned and must outlive argv. Hydra either runs
- * its own master (--multiplex) or none: a user ControlMaster/ControlPersist
+ * option buffers are caller-owned and must outlive argv. Keepalives end a
+ * connection that lost its network after about 30 seconds. Hydra either runs
+ * its own master (transport/shared.h) or none: a user ControlMaster/ControlPersist
  * from ~/.ssh/config is never started (its daemonized master would hold a
  * captured pipe) nor reused (a reused master skips host-key verification
  * and the peer fingerprint Hydra reads from the -vv log). */
-static int ssh_argv(const struct f_remote *remote, const char *command, unsigned seconds, bool tty, bool verbose,
+static int ssh_argv(const struct f_remote *remote, const struct f_shared *shared, const char *command, unsigned seconds, bool tty, bool verbose,
                     char *argv[48], char timeout[64], char socket[F_PATH]) {
     size_t n = 0;
     if (remote->require_existing_master && (!remote->control_path[0] || !remote->peer_fingerprint[0])) return -1;
@@ -466,16 +500,9 @@ static int ssh_argv(const struct f_remote *remote, const char *command, unsigned
     argv[n++] = "-o"; argv[n++] = "BatchMode=yes";
     argv[n++] = "-o"; argv[n++] = "StrictHostKeyChecking=yes";
     argv[n++] = "-o"; argv[n++] = timeout;
-    if (remote->multiplex) {
-        if (ssh_control(remote, socket)) return -1;
-        argv[n++] = "-o"; argv[n++] = remote->require_existing_master ? "ControlMaster=no" : "ControlMaster=auto";
-        argv[n++] = "-o"; argv[n++] = "ControlPersist=60";
-        argv[n++] = "-o"; argv[n++] = socket;
-        if (remote->require_existing_master) { argv[n++] = "-o"; argv[n++] = "ProxyCommand=false"; }
-    } else {
-        argv[n++] = "-o"; argv[n++] = "ControlMaster=no";
-        argv[n++] = "-o"; argv[n++] = "ControlPath=none";
-    }
+    argv[n++] = "-o"; argv[n++] = "ServerAliveInterval=10";
+    argv[n++] = "-o"; argv[n++] = "ServerAliveCountMax=3";
+    if (master_options(remote, shared, socket, argv, &n)) return -1;
     argv[n++] = (char *)remote->target; argv[n++] = (char *)command; argv[n] = NULL;
     return 0;
 }
@@ -487,17 +514,22 @@ static int join_log(struct f_capture *cap) {
     free(cap->err); cap->err = joined; cap->err_bytes += length;
     return 0;
 }
+static int run_session(const struct f_remote *remote, const struct f_shared *shared, const char *command, const char *input, size_t size,
+                       unsigned connect_seconds, unsigned seconds, struct f_capture *cap, struct f_control *control) {
+    char timeout[64], socket[F_PATH]; char *argv[48];
+    if (ssh_argv(remote, shared, command, connect_seconds, false, true, argv, timeout, socket)) return -1;
+    return f_run_controlled(argv, input, size, seconds, cap, control);
+}
 /* Runs a captured session with a log file of its own. On standard error a
  * ProxyJump client's log, with the jump host's key, comes before this one's,
  * and the remote command can write anything; neither reaches this file. */
-static int run_logged(const struct f_remote *remote, const char *command, const char *input, size_t size,
-                      unsigned connect_seconds, unsigned seconds, struct f_capture *cap) {
-    char path[] = "/tmp/hydra-ssh-log.XXXXXX", timeout[64], socket[F_PATH]; char *argv[48];
-    struct f_remote logged = *remote; int fd = mkstemp(path), status = -1;
+static int run_logged(const struct f_remote *remote, const struct f_shared *shared, const char *command, const char *input, size_t size,
+                      unsigned connect_seconds, unsigned seconds, struct f_capture *cap, struct f_control *control) {
+    char path[] = "/tmp/hydra-ssh-log.XXXXXX"; struct f_remote logged = *remote; int fd = mkstemp(path), status = -1;
     if (fd < 0) return -1;
     close(fd);
     if (!f_copy(logged.ssh_log, sizeof(logged.ssh_log), path) &&
-        !ssh_argv(&logged, command, connect_seconds, false, true, argv, timeout, socket) && !f_run(argv, input, size, seconds, cap)) {
+        !run_session(&logged, shared, command, input, size, connect_seconds, seconds, cap, control)) {
         cap->log = f_read(path, F_LIMIT);
         status = cap->log ? join_log(cap) : 0;
     }
@@ -507,17 +539,21 @@ static int run_logged(const struct f_remote *remote, const char *command, const 
 /* A captured session whose connection and whole run have separate bounds. */
 static int ssh_captured(const struct f_remote *remote, const char *command, const char *input, size_t size,
                         unsigned connect_seconds, unsigned seconds, struct f_capture *cap) {
-    char timeout[64], socket[F_PATH]; char *argv[48];
-    if (!remote->ssh_log[0]) return run_logged(remote, command, input, size, connect_seconds, seconds, cap);
-    if (ssh_argv(remote, command, connect_seconds, false, true, argv, timeout, socket)) return -1;
-    return f_run(argv, input, size, seconds, cap);
+    struct f_shared shared; int status;
+    f_shared_begin(remote, true, &shared);
+    /* The call that opens the master can leave it holding standard error. */
+    struct f_control control = {.log_fd = {-1, -1}, .detaches = shared.mode == F_SHARED_OPEN};
+    status = (remote->ssh_log[0] ? run_session : run_logged)(remote, &shared, command, input, size, connect_seconds, seconds, cap, &control);
+    (void)f_copy(cap->shared_peer, sizeof(cap->shared_peer), shared.peer);
+    f_shared_end(remote, &shared, cap);
+    return status;
 }
 int f_ssh(const struct f_remote *remote, const char *command, const char *input,
           size_t size, unsigned seconds, bool tty, struct f_capture *cap) {
-    char timeout[64], socket[F_PATH]; char *argv[48];
+    char timeout[64], socket[F_PATH]; char *argv[48]; struct f_shared shared;
     if (!tty) return ssh_captured(remote, command, input, size, seconds, seconds, cap);
-    if (ssh_argv(remote, command, seconds, true, true, argv, timeout, socket)) return -1;
-    execvp("ssh", argv);
+    f_shared_begin(remote, false, &shared);
+    if (!ssh_argv(remote, &shared, command, seconds, true, true, argv, timeout, socket)) execvp("ssh", argv);
     return -1;
 }
 static void interactive_child(char *const argv[]) {
@@ -534,11 +570,12 @@ static int wait_child(pid_t pid, int *status) {
     }
 }
 int f_ssh_interactive(const struct f_remote *remote, const char *command, unsigned seconds, int *exit_status) {
-    char timeout[64], socket[F_PATH]; char *argv[48]; struct termios saved;
+    char timeout[64], socket[F_PATH]; char *argv[48]; struct termios saved; struct f_shared shared;
     bool terminal = isatty(STDIN_FILENO) && !tcgetattr(STDIN_FILENO, &saved);
     pid_t pid; int status = 0, waited;
     *exit_status = -1;
-    if (ssh_argv(remote, command, seconds, true, remote->ssh_log[0] != '\0', argv, timeout, socket)) return -1;
+    f_shared_begin(remote, false, &shared);
+    if (ssh_argv(remote, &shared, command, seconds, true, remote->ssh_log[0] != '\0', argv, timeout, socket)) return -1;
     fflush(stdout); fflush(stderr);
     pid = fork();
     if (pid < 0) return -1;

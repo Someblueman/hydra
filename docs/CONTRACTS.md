@@ -1226,7 +1226,10 @@ with a final receiver code (`capability_unavailable`, `unmapped_project`,
 code in its `remote-response.json` and fails instead of waiting for
 reconciliation; transport failures still wait. Alias records may bind an OpenSSH
 client configuration (`remote add --ssh-config`, or a finished guided setup), and
-recorded workflow destinations carry `ssh_config` and `principal` when bound.
+recorded workflow destinations carry `ssh_config` and `principal` when bound. An alias
+record with `"separate_connections": true` (`remote add --no-multiplex`) logs in for
+every call; otherwise its calls share one SSH connection. The field is absent by default
+and is not part of a recorded destination.
 Collection installs verified snapshots beneath the common Git directory and uses
 compare-and-set direct refs under `refs/hydra/tasks/collection_ID/`. Repeated
 collection preserves checkout/index/ordinary refs; changed private bindings fail.
