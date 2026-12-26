@@ -47,8 +47,7 @@ state_v2_write_scalar() {
     _sv2ws_value="$2"
     case "$_sv2ws_value" in
         *'
-'*|*'
-'*) echo "Error: scalar state values cannot contain newlines" >&2; return 1 ;;
+'*|*''*) echo "Error: scalar state values cannot contain newlines" >&2; return 1 ;;
     esac
     state_v2_write_text "$_sv2ws_path" "$_sv2ws_value
 "

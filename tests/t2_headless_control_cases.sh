@@ -76,12 +76,7 @@ grep -q '"available":true' "$fixture/live-logs"
 : > "$fixture/transport/lose-ack"
 if task cancel build --id "$control_id" > "$fixture/error"; then exit 1; fi
 grep -q '"code":"outcome_unknown"' "$fixture/error"
-attempt=0
-while [ "$attempt" -lt 100 ]; do
-    task status build --id "$control_id" > "$fixture/control-status"
-    if grep -q '"state":"cancelled"' "$fixture/control-status"; then break; fi
-    sleep 0.2; attempt=$((attempt + 1))
-done
+await build "$control_id" '"state":"cancelled"' "$fixture/control-status"
 grep -q '"cancellation":"confirmed_stopped"' "$fixture/control-status" || { cat "$fixture/control-status" >&2; exit 1; }
 grep -q '"admission_cleanup":"confirmed"' "$fixture/control-status"
 for control_claim in "$fixture/host/admission/$control_id"*.request; do

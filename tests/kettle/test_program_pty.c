@@ -12,12 +12,6 @@
 
 static char root[4096], build[4096], fixture[4096], components_demo[4096];
 
-static void expect_at(bool passed, const char *file, int line, const char *message) {
-    if (!passed)
-        kt_fail(file, line, message);
-}
-#define EXPECT(condition, message) expect_at((condition), __FILE__, __LINE__, (message))
-
 #define ENTER "\033[?1049h\033[H\033[2J"
 #define LEAVE "\033[0m\033[?1002l\033[?1006l\033[?2004l\033[?1004l\033[?25h\033[?1049l"
 
@@ -35,7 +29,7 @@ static void await_raw(struct kt_session *s, const char *marker, size_t from) {
     double end = kt_now() + 30; /* as long as await_exit allows a crash */
     while (!(s->raw && strstr(s->raw + from, marker)) && kt_now() < end)
         kt_pump(s, .05);
-    EXPECT(s->raw && strstr(s->raw + from, marker), "terminal output marker");
+    CHECK(s->raw && strstr(s->raw + from, marker), "terminal output marker");
 }
 static const char *cell(struct kt_session *s, int x, int y) {
     return s->screen.cells[y * s->screen.cols + x].text;
@@ -70,12 +64,12 @@ static void await_exit(struct kt_session *s) {
 static void finish(struct kt_session *s, const char *keys, int signum, int expected) {
     size_t mark = s->raw_size;
     if (signum)
-        EXPECT(kill(s->pid, signum) == 0, "signal the program");
+        CHECK(kill(s->pid, signum) == 0, "signal the program");
     else
         kt_send(s, keys);
     await_raw(s, "\033[?1049l", mark);
     await_exit(s);
-    EXPECT(ends_with(s->raw, LEAVE), "terminal modes undone as the last output");
+    CHECK(ends_with(s->raw, LEAVE), "terminal modes undone as the last output");
     kt_close(s, "", 0, expected);
 }
 
@@ -86,7 +80,7 @@ static void split_frame(void) {
     struct kt_session s;
     kt_open_terminal(&s, argv, 80, 24, NULL);
     kt_until(&s, "first part", 5);
-    EXPECT(kt_contains(&s, "first part, the rest"), "a wait returns a whole frame");
+    CHECK(kt_contains(&s, "first part, the rest"), "a wait returns a whole frame");
     kt_close(&s, "\n", 0, 0);
 }
 
@@ -94,20 +88,20 @@ static void frames(void) {
     struct kt_session s;
     size_t mark;
     begin(&s, 80, 24);
-    EXPECT(!strncmp(s.raw, FRAME_BEGIN ENTER, strlen(FRAME_BEGIN ENTER)), "screen entered in the first frame");
-    EXPECT(strstr(s.raw, "\033[?1002h\033[?1006h\033[?2004h\033[?1004h"), "input modes enabled");
-    EXPECT(strstr(s.raw, "\033[?25l") != NULL, "cursor hidden");
-    EXPECT(bordered(&s), "first frame reaches every edge");
+    CHECK(!strncmp(s.raw, FRAME_BEGIN ENTER, strlen(FRAME_BEGIN ENTER)), "screen entered in the first frame");
+    CHECK(strstr(s.raw, "\033[?1002h\033[?1006h\033[?2004h\033[?1004h"), "input modes enabled");
+    CHECK(strstr(s.raw, "\033[?25l") != NULL, "cursor hidden");
+    CHECK(bordered(&s), "first frame reaches every edge");
     kt_pump(&s, .1);
-    EXPECT(kt_pump(&s, .3) == 0, "idle program wrote nothing");
+    CHECK(kt_pump(&s, .3) == 0, "idle program wrote nothing");
     kt_send(&s, "kkk");
     kt_until(&s, "keys 3", 3);
     mark = s.raw_size;
     kt_send(&s, "r");
     kt_until(&s, "keys 4", 3);
-    EXPECT(strstr(s.raw + mark, "\033[1;1H") && strstr(s.raw + mark, "\033[24;1H"), "repaint rewrites every row");
-    EXPECT(count(s.raw, "\033[2J") == 1 && s.screen.clears == 1, "repaint does not erase the display");
-    EXPECT(bordered(&s), "repaint leaves the same screen");
+    CHECK(strstr(s.raw + mark, "\033[1;1H") && strstr(s.raw + mark, "\033[24;1H"), "repaint rewrites every row");
+    CHECK(count(s.raw, "\033[2J") == 1 && s.screen.clears == 1, "repaint does not erase the display");
+    CHECK(bordered(&s), "repaint leaves the same screen");
     kt_send(&s, "\033[200~clip\033[201~\033[I");
     kt_until(&s, "paste [clip] focus yes", 3);
     mark = s.raw_size;
@@ -116,7 +110,7 @@ static void frames(void) {
     kt_send(&s, "c");
     await_raw(&s, "\033[?25l", mark);
     kt_until(&s, "keys 6", 3);
-    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
+    CHECK(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     finish(&s, "q", 0, 0);
     puts("PASS frames: one clear on entry, whole synchronized updates, silent when idle, overwrite repaint, "
          "paste, focus, cursor");
@@ -127,13 +121,13 @@ static void resizing(void) {
     begin(&s, 80, 24);
     kt_resize(&s, 40, 10);
     kt_until(&s, "size 40x10", 3);
-    EXPECT(bordered(&s) && !s.screen.overflow, "40x10 repaint fits the new size");
+    CHECK(bordered(&s) && !s.screen.overflow, "40x10 repaint fits the new size");
     kt_resize(&s, 120, 35);
     kt_until(&s, "size 120x35", 3);
-    EXPECT(bordered(&s) && !s.screen.overflow, "120x35 repaint fits the new size");
-    EXPECT(kt_contains(&s, "resizes 3"), "one resize message per size change");
-    EXPECT(count(s.raw, "\033[2J") == 1, "resize does not erase the display");
-    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
+    CHECK(bordered(&s) && !s.screen.overflow, "120x35 repaint fits the new size");
+    CHECK(kt_contains(&s, "resizes 3"), "one resize message per size change");
+    CHECK(count(s.raw, "\033[2J") == 1, "resize does not erase the display");
+    CHECK(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     finish(&s, "q", 0, 0);
     puts("PASS resize: SIGWINCH, one message per change, full repaint without erase at three sizes");
 }
@@ -173,19 +167,19 @@ static void lending(void) {
     kt_send(&s, "e");
     kt_until(&s, "exec 7", 5);
     child = strstr(s.raw + mark, "CHILD_COOKED");
-    EXPECT(child && strstr(s.raw + mark, LEAVE) && strstr(s.raw + mark, LEAVE) < child,
+    CHECK(child && strstr(s.raw + mark, LEAVE) && strstr(s.raw + mark, LEAVE) < child,
            "terminal released before the child ran in cooked mode");
-    EXPECT(child && strstr(child, FRAME_BEGIN ENTER), "screen entered again after the child");
-    EXPECT(bordered(&s), "repaint after the child");
+    CHECK(child && strstr(child, FRAME_BEGIN ENTER), "screen entered again after the child");
+    CHECK(bordered(&s), "repaint after the child");
     mark = s.raw_size;
     kt_send(&s, "z");
     kt_until(&s, "resumes 1", 3);
-    EXPECT(strstr(s.raw + mark, LEAVE) && bordered(&s), "suspend releases and resume repaints");
-    EXPECT(kill(s.pid, SIGCONT) == 0, "continue");
+    CHECK(strstr(s.raw + mark, LEAVE) && bordered(&s), "suspend releases and resume repaints");
+    CHECK(kill(s.pid, SIGCONT) == 0, "continue");
     kt_until(&s, "resumes 2", 3);
-    EXPECT(kill(s.pid, SIGTSTP) == 0, "stop request");
+    CHECK(kill(s.pid, SIGTSTP) == 0, "stop request");
     kt_until(&s, "resumes 3", 3);
-    EXPECT(bordered(&s), "screen intact after resuming");
+    CHECK(bordered(&s), "screen intact after resuming");
     finish(&s, "q", 0, 0);
     puts("PASS hand-off: exec on a cooked terminal, suspend, SIGTSTP and SIGCONT re-enter and repaint");
 }
@@ -198,19 +192,19 @@ static void asking(void) {
     kt_send(&s, "m");
     kt_until(&s, "really? y answers", 3);
     kt_pump(&s, .1);
-    EXPECT(kt_pump(&s, .3) == 0, "an open question writes nothing while idle");
+    CHECK(kt_pump(&s, .3) == 0, "an open question writes nothing while idle");
     kt_send(&s, "kk\033[200~held\033[201~");
     kt_resize(&s, 60, 15);
     kt_until(&s, "size 60x15", 3);
-    EXPECT(kt_contains(&s, "really? y answers") && kt_contains(&s, "keys 1"), "question stays up; other keys are the helper's");
-    EXPECT(kt_contains(&s, "paste [held]"), "messages the helper passes on reach update");
+    CHECK(kt_contains(&s, "really? y answers") && kt_contains(&s, "keys 1"), "question stays up; other keys are the helper's");
+    CHECK(kt_contains(&s, "paste [held]"), "messages the helper passes on reach update");
     kt_send(&s, "y");
     kt_until(&s, "answers 1", 3);
-    EXPECT(!kt_contains(&s, "really?"), "question gone once answered");
+    CHECK(!kt_contains(&s, "really?"), "question gone once answered");
     kt_send(&s, "k");
     kt_until(&s, "keys 2", 3);
-    EXPECT(count(s.raw, "\033[2J") == 1, "asking and answering erase nothing");
-    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
+    CHECK(count(s.raw, "\033[2J") == 1, "asking and answering erase nothing");
+    CHECK(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     kt_send(&s, "m");
     kt_until(&s, "really? y answers", 3);
     finish(&s, NULL, SIGTERM, 128 + SIGTERM);
@@ -227,20 +221,20 @@ static void lent(void) {
     await_raw(&s, "LENT_COOKED", mark);
     /* An offset: the buffer moves as more output is read. */
     cooked = (size_t)(strstr(s.raw + mark, "LENT_COOKED") - s.raw);
-    EXPECT(strstr(s.raw + mark, LEAVE) && strstr(s.raw + mark, LEAVE) < s.raw + cooked, "terminal released before it was lent");
+    CHECK(strstr(s.raw + mark, LEAVE) && strstr(s.raw + mark, LEAVE) < s.raw + cooked, "terminal released before it was lent");
     kt_send(&s, "typed while lent\n");
     kt_until(&s, "lends 1", 5);
-    EXPECT(strstr(s.raw + cooked, FRAME_BEGIN ENTER) != NULL, "screen entered again after the reclaim");
-    EXPECT(bordered(&s) && kt_contains(&s, "keys 1"), "repaint after the reclaim; the line typed meanwhile is not keys");
+    CHECK(strstr(s.raw + cooked, FRAME_BEGIN ENTER) != NULL, "screen entered again after the reclaim");
+    CHECK(bordered(&s) && kt_contains(&s, "keys 1"), "repaint after the reclaim; the line typed meanwhile is not keys");
     mark = s.raw_size;
     kt_send(&s, "l");
     await_raw(&s, "LENT_COOKED", mark);
     /* The quit key of a cooked terminal: the signal is kept until the
      * terminal is taken back, and the program then leaves as for any other. */
-    EXPECT(kill(s.pid, SIGQUIT) == 0, "quit signal while lent");
+    CHECK(kill(s.pid, SIGQUIT) == 0, "quit signal while lent");
     kt_send(&s, "\n");
     await_exit(&s);
-    EXPECT(!strstr(s.raw + mark, FRAME_BEGIN), "nothing is drawn once the quit is seen");
+    CHECK(!strstr(s.raw + mark, FRAME_BEGIN), "nothing is drawn once the quit is seen");
     kt_close(&s, "", 0, 128 + SIGQUIT);
     puts("PASS release and reclaim: cooked while lent, re-entered and repainted after, "
          "a quit signal while lent exits 128+signal with the terminal as found");
@@ -255,10 +249,10 @@ static void components(void) {
     size_t mark;
     kt_open_terminal(&s, argv, 100, 30, NULL);
     kt_until(&s, "feature-live", 5);
-    EXPECT(kt_contains(&s, "Heads") && kt_contains(&s, "Settings") && kt_contains(&s, "commands"), "first screen");
-    EXPECT(strstr(s.raw, "\033[?1000h\033[?1006h\033[?2004h") != NULL, "mouse buttons and bracketed paste");
+    CHECK(kt_contains(&s, "Heads") && kt_contains(&s, "Settings") && kt_contains(&s, "commands"), "first screen");
+    CHECK(strstr(s.raw, "\033[?1000h\033[?1006h\033[?2004h") != NULL, "mouse buttons and bracketed paste");
     kt_pump(&s, .1);
-    EXPECT(kt_pump(&s, .3) == 0, "idle demo wrote nothing");
+    CHECK(kt_pump(&s, .3) == 0, "idle demo wrote nothing");
     kt_send(&s, "j");
     kt_until(&s, "terminal gone", 3);
     kt_send(&s, "n");
@@ -272,12 +266,12 @@ static void components(void) {
     kt_send(&s, "\t");
     kt_send(&s, "t");
     kt_until(&s, "light theme", 3);
-    EXPECT(count(s.raw, "\033[2J") == 1, "a theme change repaints without erasing");
+    CHECK(count(s.raw, "\033[2J") == 1, "a theme change repaints without erasing");
     kt_send(&s, "w");
     kt_until(&s, "Job finished", 10);
     kt_pump(&s, .2);
-    EXPECT(kt_pump(&s, .3) == 0 && !kt_contains(&s, "building"), "nothing moves once the job is over");
-    EXPECT(kt_frames_whole(s.raw), "all output is whole synchronized updates");
+    CHECK(kt_pump(&s, .3) == 0 && !kt_contains(&s, "building"), "nothing moves once the job is over");
+    CHECK(kt_frames_whole(s.raw), "all output is whole synchronized updates");
     mark = s.raw_size;
     kt_send(&s, "q");
     await_raw(&s, "\033[?1049l", mark);

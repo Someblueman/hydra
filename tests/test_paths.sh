@@ -23,7 +23,7 @@ test_get_repo_root() {
 test_worktree_physical_path() {
     echo "Testing worktree_physical_path..."
 
-    paths_dir="$(mktemp -d)" || exit 1
+    paths_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-paths.XXXXXX")" || exit 1
     mkdir "$paths_dir/real"
     ln -s real "$paths_dir/link"
     result="$(worktree_physical_path "$paths_dir/link")"

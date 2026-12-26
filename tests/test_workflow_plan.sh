@@ -123,21 +123,21 @@ reject 's/"max_bytes": 1024/"max_bytes": 524288/' 'artifact budgets enforced' in
 # Plans carry their own inputs: an inline agent prompt needs no source file.
 grep -q '"assets"' "$ROOT/compiled.json"
 assert_failure $? 'plans without assets keep the legacy compiled artifact shape'
-inline="$REPO/tests/fixtures/plan-bundle"
-"$HYDRA_BIN" workflow plan compile "$inline/inline-plan.json" "$inline/inline-policy.json" "$ROOT/inline.json" > "$ROOT/inline-compile.json"
+fixture_json inline-plan "$REPO" "$ROOT"
+"$HYDRA_BIN" workflow plan compile "$ROOT/inline-plan.json" "$ROOT/inline-policy.json" "$ROOT/inline.json" > "$ROOT/inline-compile.json"
 assert_success $? 'an inline agent prompt compiles without a source prompt file'
 inline_digest="$(sed -n 's/.*"sha256":"\([a-f0-9]*\)".*/\1/p' "$ROOT/inline-compile.json")"
 grep -q '"prompt-compose":{[^}]*"source":"bundle"' "$ROOT/inline.json"
 assert_success $? 'the inline prompt becomes a digest-bound bundle input'
 "$HYDRA_BIN" workflow plan show "$ROOT/inline.json" | grep -q 'prompt text: Write the delivered report. Keep it to one line.'
 assert_success $? 'the approval preview shows a bounded single-line prompt excerpt'
-sed 's/Keep it to one line/Keep it to two lines/' "$inline/inline-plan.json" > "$ROOT/inline-changed.json"
-"$HYDRA_BIN" workflow plan compile "$ROOT/inline-changed.json" "$inline/inline-policy.json" "$ROOT/inline-changed-out.json" > "$ROOT/inline-changed-compile.json"
+sed 's/Keep it to one line/Keep it to two lines/' "$ROOT/inline-plan.json" > "$ROOT/inline-changed.json"
+"$HYDRA_BIN" workflow plan compile "$ROOT/inline-changed.json" "$ROOT/inline-policy.json" "$ROOT/inline-changed-out.json" > "$ROOT/inline-changed-compile.json"
 changed_digest="$(sed -n 's/.*"sha256":"\([a-f0-9]*\)".*/\1/p' "$ROOT/inline-changed-compile.json")"
 if [ "${#changed_digest}" -eq 64 ] && [ "$changed_digest" != "$inline_digest" ]; then check=0; else check=1; fi
 assert_success "$check" 'changing the inline prompt changes the acceptance digest'
-sed 's/"prompt": "Write/"prompt_input": "expected", "prompt": "Write/' "$inline/inline-plan.json" > "$ROOT/inline-both.json"
-"$HYDRA_BIN" workflow plan validate "$ROOT/inline-both.json" "$inline/inline-policy.json" > "$ROOT/inline-both.out" 2>&1
+sed 's/"prompt": "Write/"prompt_input": "expected", "prompt": "Write/' "$ROOT/inline-plan.json" > "$ROOT/inline-both.json"
+"$HYDRA_BIN" workflow plan validate "$ROOT/inline-both.json" "$ROOT/inline-policy.json" > "$ROOT/inline-both.out" 2>&1
 assert_failure $? 'prompt and prompt_input together are rejected'
 grep -q '"code":"invalid_step"' "$ROOT/inline-both.out"
 assert_success $? 'the prompt conflict gives a structured diagnostic'

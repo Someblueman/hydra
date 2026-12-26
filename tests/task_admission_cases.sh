@@ -3,17 +3,10 @@
 # shellcheck disable=SC2154
 host_admission() { HYDRA_HOME="$fixture/host" "$root/bin/hydra" admission "$@"; }
 admission_task_state() {
-    _ats_id="$1" _ats_state="$2" _ats_tries=0
-    while [ "$_ats_tries" -lt 100 ]; do
-        task status build --id "$_ats_id" > "$fixture/admission-status"
-        if [ "$_ats_state" = queued ]; then
-            if grep -q '"state":"queued"' "$fixture/admission-status"; then return 0; fi
-        elif grep -q "\"runtime\":{\"schema_version\":1,\"state\":\"$_ats_state\"" "$fixture/admission-status"; then return 0;
-        fi
-        sleep 0.1; _ats_tries=$((_ats_tries + 1))
-    done
-    cat "$fixture/admission-status" >&2
-    return 1
+    case $2 in
+        queued) await build "$1" '"state":"queued"' "$fixture/admission-status" ;;
+        *) await build "$1" "\"runtime\":{\"schema_version\":1,\"state\":\"$2\"" "$fixture/admission-status" ;;
+    esac
 }
 
 host_admission configure 1 1 0 2 - >/dev/null

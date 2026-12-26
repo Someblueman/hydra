@@ -23,20 +23,10 @@ approval_commit="$(git -C "$fixture/source" rev-parse HEAD)"
 sed "s/$workflow_commit/$approval_commit/" "$fixture/workflow-spec" > "$fixture/approval-spec"
 task prepare --source "$fixture/source" --spec "$fixture/approval-spec" --output "$fixture/approval-package" > "$fixture/approval-preview"
 approval_digest="$(sed -n 's/.*"spec_sha256":"\([^"]*\)".*/\1/p' "$fixture/approval-preview")"
-approval_wait() {
-    attempt=0
-    while [ "$attempt" -lt 150 ]; do
-        task status build --id "$approval_id" > "$fixture/approval-status"
-        if grep -q "\"state\":\"$1\"" "$fixture/approval-status"; then return; fi
-        if grep -Eq '"state":"(failed|outcome_unknown)"' "$fixture/approval-status"; then cat "$fixture/approval-status"; cat "$fixture/host/fleet/tasks/$approval_id/stderr"; exit 1; fi
-        sleep 0.1; attempt=$((attempt + 1))
-    done
-    cat "$fixture/approval-status"; exit 1
-}
 for approval_case in approve cancel; do
     task submit build --input "$fixture/approval-package" --key "approval-$approval_case" --trust-spec "$approval_digest" > "$fixture/approval-receipt"
     approval_id="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$fixture/approval-receipt")"
-    approval_wait waiting_approval
+    await build "$approval_id" '"state":"waiting_approval"' "$fixture/approval-status"
     approval_dir="$fixture/host/fleet/tasks/$approval_id"
     [ ! -e "$approval_dir/result.json" ]
     task requests build --id "$approval_id" > "$fixture/requests"
@@ -73,7 +63,7 @@ for approval_case in approve cancel; do
     : > "$fixture/transport/lose-ack"
     if task resume build --id "$approval_id" --trust-spec "$approval_digest" > "$fixture/error"; then exit 1; fi
     grep -q '"code":"outcome_unknown"' "$fixture/error"
-    approval_wait succeeded
+    await build "$approval_id" '"state":"succeeded"' "$fixture/approval-status"
     grep -q "\"run_id\":\"$approval_run\"" "$fixture/approval-status"
     for approval_head in "$approval_dir"/heads/*; do
         [ "$(cat "$approval_head/approved.txt")" = after ]

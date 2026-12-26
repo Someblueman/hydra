@@ -70,7 +70,7 @@ lint:
 # Run CLI shell tests with their native structured-data fixture helpers.
 # Every shell case runs through scripts/run-shell-test.sh, which exports these
 # binaries from BUILD_DIR (never ./build) and gives the case private temp/tmux dirs.
-SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
+SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/fixture-lock $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
 test: $(SHELL_TEST_PREREQS)
 	@echo "Running tests..."
 	+@$(call run_parallel,$(TEST_JOBS),shell-tests)
