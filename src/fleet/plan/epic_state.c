@@ -1,0 +1,205 @@
+#define _POSIX_C_SOURCE 200809L
+#include "fleet/plan/epic.h"
+#include "fleet/support/files.h"
+#include "fleet/task/task.h"
+#include <dirent.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+/* The state of an epic's parts is never stored: it is read each time from what
+ * was started for a part, its latest plan run, and Git. A run and a launch name
+ * their part in the file epic, as "epic<TAB>part". */
+
+const char *epic_state_name(enum epic_state state) {
+    static const char *const names[] = {"waiting", "ready", "planning", "proposed", "stopped", "running", "asking", "failed", "merging", "conflict", "done"};
+    return names[state];
+}
+
+/* The first line of directory/name; "" when there is none. */
+static void scalar(const char *directory, const char *name, char *out, size_t size) {
+    char *line = f_read_line(directory, name, 4096);
+    if (!line || f_copy(out, size, line)) out[0] = '\0';
+    free(line);
+}
+static bool exists(const char *directory, const char *name) {
+    char path[F_PATH];
+    struct stat info;
+    return !f_path(path, sizeof(path), directory, name) && !stat(path, &info);
+}
+
+/* The latest run of each part. */
+static void find_run(struct epic *epic, const char *runs, const char *name, char created[EPIC_PARTS][EPIC_TEXT]) {
+    char run[F_PATH], owner[EPIC_TEXT], when[EPIC_TEXT], *id;
+    int i;
+    if (strncmp(name, "run_", 4) || f_path(run, sizeof(run), runs, name)) return;
+    scalar(run, "epic", owner, sizeof(owner));
+    if (!(id = strchr(owner, '\t'))) return;
+    *id++ = '\0';
+    if (strcmp(owner, epic->id) || (i = plan_index(epic->parts, id)) < 0) return;
+    scalar(run, "created-at", when, sizeof(when));
+    if (epic->part[i].run[0] && strcmp(when, created[i]) < 0) return;
+    (void)f_copy(epic->part[i].run, sizeof(epic->part[i].run), name);
+    (void)f_copy(created[i], EPIC_TEXT, when);
+}
+static void find_runs(struct epic *epic, const char *runs) {
+    char created[EPIC_PARTS][EPIC_TEXT] = {{0}};
+    DIR *directory = opendir(runs);
+    struct dirent *entry;
+    if (!directory) return;
+    while ((entry = readdir(directory))) find_run(epic, runs, entry->d_name, created);
+    closedir(directory);
+}
+
+static bool on_branch(const char *worktree, const char *commit) {
+    char *argv[] = {"merge-base", "--is-ancestor", (char *)commit, "HEAD", NULL};
+    return commit[0] && strspn(commit, "0123456789abcdef") == strlen(commit) && !task_git_ok(worktree, argv);
+}
+
+/* Whether a step waits for the user while others may still run. */
+static bool asks(const char *run) {
+    char steps[F_PATH], step[F_PATH], state[EPIC_TEXT];
+    DIR *directory;
+    struct dirent *entry;
+    bool found = false;
+    if (f_path(steps, sizeof(steps), run, "steps") || !(directory = opendir(steps))) return false;
+    while (!found && (entry = readdir(directory))) {
+        if (entry->d_name[0] == '.' || f_path(step, sizeof(step), steps, entry->d_name)) continue;
+        scalar(step, "state", state, sizeof(state));
+        found = !strcmp(state, "waiting-approval");
+    }
+    closedir(directory);
+    return found;
+}
+
+/* A run that succeeded: its commit is on the epic's branch, whoever merged it
+ * there, or it still has to be merged. */
+static enum epic_state succeeded(struct epic_part *part, const char *run, const char *worktree) {
+    char path[F_PATH], commit[65] = "";
+    json_object *compiled = f_path(path, sizeof(path), run, "compiled.json") ? NULL : plan_read(path);
+    scalar(run, "result-head", part->worker, sizeof(part->worker));
+    if (compiled && part->worker[0]) (void)plan_head_commit(run, f_field(compiled, "plan"), part->worker, commit);
+    json_object_put(compiled);
+    if (on_branch(worktree, commit)) return EPIC_DONE;
+    return part->problem[0] ? EPIC_CONFLICT : EPIC_MERGING;
+}
+
+static enum epic_state run_state(struct epic_part *part, const char *run, const char *worktree) {
+    char state[EPIC_TEXT];
+    scalar(run, "state", state, sizeof(state));
+    if (!strcmp(state, "succeeded")) return succeeded(part, run, worktree);
+    if (!strcmp(state, "failed") || !strcmp(state, "cancelled") || !strcmp(state, "recovery-required")) return EPIC_FAILED;
+    return !strcmp(state, "waiting-approval") || asks(run) ? EPIC_ASKING : EPIC_RUNNING;
+}
+
+/* A draft the user has not sent back. */
+static bool proposed(const char *planning) {
+    char draft[F_PATH], digest[65], returned[EPIC_TEXT];
+    if (f_path(draft, sizeof(draft), planning, "draft.json") || f_hash(draft, digest)) return false;
+    scalar(planning, "returned", returned, sizeof(returned));
+    return strcmp(returned, digest) != 0;
+}
+/* Whether the draft was published after the run ended. */
+static bool draft_after(const char *planning, const char *run) {
+    char path[F_PATH];
+    struct stat draft, state;
+    if (f_path(path, sizeof(path), planning, "draft.json") || stat(path, &draft)) return false;
+    return !f_path(path, sizeof(path), run, "state") && !stat(path, &state) && draft.st_mtime >= state.st_mtime;
+}
+
+/* A plan that was launched and has no run yet. */
+static enum epic_state launch_state(struct epic_part *part, const char *launch) {
+    char state[EPIC_TEXT], failure[sizeof(part->problem)], *message;
+    scalar(launch, "state", state, sizeof(state));
+    if (strcmp(state, "failed") && strcmp(state, "finished")) return EPIC_RUNNING;
+    scalar(launch, "failure", failure, sizeof(failure));
+    if ((message = strchr(failure, '\t'))) { message++; message[strcspn(message, "\t")] = '\0'; (void)f_copy(part->problem, sizeof(part->problem), message); }
+    return EPIC_FAILED;
+}
+
+static enum epic_state head_state(struct epic_part *part, const char *project, const char *run) {
+    char head[F_PATH], planning[F_PATH], desired[EPIC_TEXT];
+    if (f_format(head, sizeof(head), "%s/heads/%s", project, part->head) || f_path(planning, sizeof(planning), head, "planning")) return EPIC_STOPPED;
+    if (part->run[0] && !draft_after(planning, run)) return EPIC_FAILED;
+    if (proposed(planning)) return EPIC_PROPOSED;
+    scalar(head, "desired-state", desired, sizeof(desired));
+    return strcmp(desired, "running") ? EPIC_STOPPED : EPIC_PLANNING;
+}
+
+/* What was started last for the part: a launch, a planning head or a run. */
+static enum epic_state part_state(struct epic_part *part, const char *project, const char *worktree) {
+    char run[F_PATH], launch[F_PATH], accepted[EPIC_TEXT] = "";
+    enum epic_state state = part->problem[0] ? EPIC_FAILED : EPIC_READY;
+    if (f_format(run, sizeof(run), "%s/workflows/runs/%s", project, part->run) ||
+        f_format(launch, sizeof(launch), "%s/workflows/launches/%s", project, part->launch)) return EPIC_FAILED;
+    if (part->run[0]) { scalar(run, "plan-accepted", accepted, sizeof(accepted)); state = run_state(part, run, worktree); }
+    if (state == EPIC_DONE) return state;
+    if (part->launch[0] && strcmp(part->launch, accepted)) return launch_state(part, launch);
+    /* A planning head started after a run failed takes the part over. */
+    return part->head[0] && (!part->run[0] || state == EPIC_FAILED) ? head_state(part, project, run) : state;
+}
+
+void epic_missing(const struct epic *epic, size_t i, char *out, size_t size) {
+    json_object *needs = f_field(json_object_array_get_idx(epic->parts, i), "needs");
+    size_t used = 0;
+    out[0] = '\0';
+    for (size_t j = 0; j < json_object_array_length(needs) && used < size; j++) {
+        const char *need = f_text(json_object_array_get_idx(needs, j));
+        int at = plan_index(epic->parts, need);
+        if (at >= 0 && epic->part[at].state == EPIC_DONE) continue;
+        if (!f_format(out + used, size - used, "%s%s", used ? "," : "", need)) used += strlen(out + used);
+    }
+}
+
+static bool open_epic(struct epic *epic, const char *directory, const char *name) {
+    char path[F_PATH];
+    if (f_path(path, sizeof(path), directory, name) || !(epic->document = plan_read(path))) return false;
+    epic->parts = f_field(epic->document, "parts");
+    epic->id = f_string(epic->document, "id");
+    epic->goal = f_string(epic->document, "goal");
+    if (!epic->id || !epic->goal || !plan_list(epic->parts, 1, EPIC_PARTS)) return false;
+    epic->count = json_object_array_length(epic->parts);
+    return plan_order(epic->parts, epic->order) == epic->count;
+}
+
+/* What a part records of its own: what was started for it, why it could not
+ * go on, and that the user called it done. */
+static bool open_part(struct epic *epic, size_t i, const char *project, const char *directory) {
+    struct epic_part *part = &epic->part[i];
+    json_object *source = json_object_array_get_idx(epic->parts, i);
+    char own[F_PATH], head[F_PATH];
+    part->id = f_string(source, "id");
+    part->objective = f_string(source, "objective");
+    if (!plan_id(part->id) || !part->objective || f_format(own, sizeof(own), "%s/parts/%s", directory, part->id)) return false;
+    part->planned = f_field(source, "plan") && !exists(own, "replan");
+    scalar(own, "retried", part->retried, sizeof(part->retried));
+    scalar(own, "head", part->head, sizeof(part->head));
+    scalar(own, "launch", part->launch, sizeof(part->launch));
+    scalar(own, "problem", part->problem, sizeof(part->problem));
+    if (part->head[0] && !f_format(head, sizeof(head), "%s/heads/%s", project, part->head)) scalar(head, "branch", part->branch, sizeof(part->branch));
+    part->state = exists(own, "done") ? EPIC_DONE : EPIC_READY;
+    return true;
+}
+
+bool epic_load(struct epic *epic, const char *project, const char *id, const char *name, const char *worktree) {
+    char directory[F_PATH], runs[F_PATH], missing[EPIC_TEXT];
+    memset(epic, 0, sizeof(*epic));
+    if (!plan_id(id) || f_format(directory, sizeof(directory), "%s/epics/%s", project, id) || f_path(runs, sizeof(runs), project, "workflows/runs") ||
+        !open_epic(epic, directory, name)) return false;
+    for (size_t i = 0; i < epic->count; i++) if (!open_part(epic, i, project, directory)) return false;
+    find_runs(epic, runs);
+    for (size_t i = 0; i < epic->count; i++) {
+        struct epic_part *part = &epic->part[i];
+        /* The user asked for another attempt than the run that failed. */
+        if (!strcmp(part->run, part->retried)) part->run[0] = '\0';
+        if (part->state != EPIC_DONE) part->state = part_state(part, project, worktree);
+        epic->done += part->state == EPIC_DONE;
+    }
+    for (size_t i = 0; i < epic->count; i++) {
+        epic_missing(epic, i, missing, sizeof(missing));
+        if (epic->part[i].state == EPIC_READY && missing[0]) epic->part[i].state = EPIC_WAITING;
+    }
+    return true;
+}
+
+void epic_free(struct epic *epic) { json_object_put(epic->document); epic->document = NULL; }

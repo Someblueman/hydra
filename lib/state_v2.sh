@@ -88,6 +88,13 @@ state_v2_init_project() {
     if [ -d "$_sv2ip_dir" ]; then
         state_v2_read_scalar "$_sv2ip_dir/project-id"
         _sv2ip_recorded="$STATE_V2_SCALAR"
+        # Working from inside a head's worktree does not make that worktree the
+        # project's checkout.
+        state_v2_read_scalar "$_sv2ip_dir/heads/${_sv2ip_root##*/}/worktree"
+        if [ -n "$STATE_V2_SCALAR" ]; then
+            state_v2_read_scalar "$_sv2ip_dir/repo-root"
+            [ ! -d "$STATE_V2_SCALAR" ] || _sv2ip_root="$STATE_V2_SCALAR"
+        fi
         if [ "$_sv2ip_recorded" != "$_sv2ip_project" ] || \
            ! hydra_private_mkdir "$_sv2ip_dir/heads" || \
            ! state_v2_write_scalar "$_sv2ip_dir/repo-root" "$_sv2ip_root"; then

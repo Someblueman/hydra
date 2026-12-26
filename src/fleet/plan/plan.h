@@ -172,6 +172,11 @@ bool plan_spawns(json_object *steps, const char *head);
 /* The ID of the check with method command that step reports, or NULL. */
 const char *plan_command_check(json_object *plan, const char *step);
 /* Whether draft uses the short form ("plan": "simple-1"). */
+/* An ID from the first whole words of an objective: lowercase letters and
+ * digits joined by single hyphens, at most 24 characters, starting with a
+ * letter ("Add a greeting file and a test" gives add-a-greeting-file-and), or
+ * with the fallback, which is also the ID of a text without words. */
+void plan_slug(const char *text, const char *fallback, char out[65]);
 bool plan_simple(json_object *draft);
 /* Returns the caller-owned schema 1 plan a simple-1 draft stands for, or NULL
  * with diagnostics. policy may be NULL to check the draft's shape only. */

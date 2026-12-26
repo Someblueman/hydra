@@ -203,10 +203,22 @@ hydra plan review [RUN_ID] [--json]
 hydra land WORKER [--into BRANCH] [--dry-run] [--keep-head]
 hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --review PROFILE|off | --rounds N | --protect PATH | --unprotect PATH | --push BRANCH|off | --reset]
 
+# Epics: several plans that lead to one goal (docs/workflows.md#epics)
+hydra epic new "A notes app with search" [--profile AGENT] [--branch HEAD]
+hydra epic schema                     # the format an agent publishes
+hydra epic list
+hydra epic show [EPIC]                # every part with its plan
+hydra epic approve [EPIC] [--parallel N]   # one y for the whole epic
+hydra epic status [EPIC] [--json]
+hydra epic pause|continue [EPIC]
+hydra epic retry|replan|done PART [--epic EPIC]
+hydra epic land [EPIC] [--so-far] [--keep-head]
+hydra epic remove EPIC
+
 # Advanced plans: the full schema, explicit policies and compiled artifacts
 hydra workflow plan schema
 hydra workflow plan validate ../plan.json ../policy.json [--assets-dir ../assets]
-hydra workflow plan compile ../plan.json ../policy.json ../compiled.json [--assets-dir ../assets]
+hydra workflow plan compile ../plan.json ../policy.json ../compiled.json [--head HEAD] [--assets-dir ../assets]
 hydra workflow plan show ../compiled.json
 hydra workflow plan run ../compiled.json --accept SHA256_FROM_PREVIEW
 hydra workflow plan result run_ID

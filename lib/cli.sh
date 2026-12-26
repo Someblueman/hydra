@@ -78,6 +78,8 @@ Commands:
   capabilities      Print machine-readable Hydra and agent capabilities
   plan              Review, approve and follow a plan an agent proposed
                     Usage: hydra plan --help (the short plan format: hydra plan schema)
+  epic              Work towards a bigger goal with several plans that build on each other
+                    Usage: hydra epic --help (the format of an epic: hydra epic schema)
   workflow          Run or inspect finite, recoverable workflow definitions
                     Usage: hydra workflow list
                            hydra workflow <show|validate|dry-run|run> <id|path>
@@ -367,6 +369,7 @@ main() {
         path) shift; cmd_path "$@" ;;
         workflow) shift; cmd_workflow "$@" ;;
         plan) shift; cmd_plan "$@" ;;
+        epic) shift; cmd_epic "$@" ;;
         lifecycle) shift; cmd_lifecycle "$@" ;;
         outcome) shift; cmd_outcome "$@" ;;
         wait) shift; cmd_wait "$@" ;;

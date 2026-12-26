@@ -493,6 +493,69 @@ least 1024, and no retries or repairs. Hydra writes it once per project;
 `hydra workflow plan proposal <head> --local-policy` prints the policy a head
 plans under.
 
+## Epics
+
+Some goals are too big for one plan: a new app has a store, a user interface
+and a search that can be built as plans of their own. An epic is a graph of
+such plans. Its parts lead to one goal, and `needs` says which parts build on
+which:
+
+```json
+{
+  "epic": "epic-1",
+  "id": "notes",
+  "goal": "A notes app with search",
+  "parts": [
+    {"id": "store", "plan": {"plan": "simple-1", "objective": "Keep notes in SQLite", "steps": ["..."], "done_when": ["..."]}},
+    {"id": "ui", "plan": {"plan": "simple-1", "...": "..."}},
+    {"id": "search", "needs": ["store"], "objective": "Search all notes"},
+    {"id": "whole", "needs": ["ui", "search"], "plan": {"plan": "simple-1", "...": "..."}}
+  ]
+}
+```
+
+`hydra epic new "A notes app with search"` starts an agent that divides the goal
+with you and publishes the epic (`hydra epic schema` is the format it reads).
+You then approve the whole epic once:
+
+- **Parts with a plan** are in the approval, each shown in full. A part starts by
+  itself once every part it needs is done. Parts that do not need each other run
+  side by side, two at a time unless you approve with `--parallel <n>` (1 to 8).
+- **Parts without a plan are stops.** When such a part's turn comes, an agent plans
+  it with you, in a head that starts from the code the epic has by then. You
+  approve that plan like any other. Parts that do not need it go on meanwhile.
+
+Results collect on a branch of the epic's own, `<id>-epic`, with its own
+worktree. Hydra merges each part there once its checks passed, and later parts
+start from it. Your checkout does not change until you land the epic.
+
+| Command | What it does |
+|---|---|
+| `hydra epic show [<epic>]` | Every part, what it needs, and its plan in words. |
+| `hydra epic approve [<epic>]` | Shows it, asks once and starts it. `--accept <sha256>` for automation. |
+| `hydra epic status [<epic>]` | The state of each part and what to do next; `--json` for scripts. |
+| `hydra epic pause` / `continue` | Pausing lets running parts finish and starts nothing else. |
+| `hydra epic retry <part>` | Runs a failed part's plan again, on new branches. |
+| `hydra epic replan <part>` | An agent plans this part with you instead of the plan it carries. |
+| `hydra epic done <part>` | Takes a part as done, whatever happened to its plan. |
+| `hydra epic land [<epic>]` | After you confirm, merges the epic's branch into your checkout's current branch; never pushes. `--so-far` lands before every part is done. |
+| `hydra epic remove <epic>` | Takes it off the list; branches and heads are kept. |
+
+Things to know:
+
+- A republished epic is a new version: what runs stays as it is, and the change
+  counts once you approve it. A part that has started cannot be dropped.
+- Two parts that change the same lines conflict on the epic's branch. The status
+  then says what to merge where. Commit the merge in the epic's worktree and run
+  `hydra epic continue`.
+- A failed part holds back only the parts that need it.
+- Each part's checks run on that part's work. Let the last part need all the
+  others and check the whole; landing says so when no check ran on everything
+  together.
+- A part's own result does not land with `hydra land`; it is on the epic's branch.
+- Agents may publish an epic. Approving, pausing, retrying, landing and removing it
+  are refused from inside an agent's head, like approving a plan.
+
 ## Advanced plans
 
 `hydra workflow plan` keeps the full planning surface for experts: the schema 1

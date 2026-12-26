@@ -71,20 +71,22 @@ integration_plan_merged_heads() {
     ' "$1/plan-hooks.tsv"
 }
 
-# Usage: integration_plan_confirm <branch> <commit> <target> <into>
+# Usage: integration_plan_confirm <branch> <commit> <target> <into> [epic]
 # Asks on a terminal unless HYDRA_NONINTERACTIVE is set.
 integration_plan_confirm() {
     [ -t 0 ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ] || return 0
     _ipc_base="$(git -C "$3" merge-base HEAD "$2" 2>/dev/null || true)"
     _ipc_files="$(git -C "$3" diff --name-only "${_ipc_base:-HEAD}" "$2" 2>/dev/null | grep -c . || true)"
-    printf 'Merge %s (commit %.12s, %s file(s) changed, verified by its plan run) into %s at %s? [y/N] ' "$1" "$2" "$_ipc_files" "$4" "$3"
+    _ipc_origin='verified by its plan run'
+    [ -z "${5:-}" ] || _ipc_origin='the results of the epic'
+    printf 'Merge %s (commit %.12s, %s file(s) changed, %s) into %s at %s? [y/N] ' "$1" "$2" "$_ipc_files" "$_ipc_origin" "$4" "$3"
     IFS= read -r _ipc_answer || _ipc_answer=""
     case "$_ipc_answer" in y|Y|yes|YES|Yes) return 0 ;; esac
     echo 'Not landed; nothing was changed.'
     return 1
 }
 
-# Usage: integration_plan_merge <branch> <commit> <target> <message>
+# Usage: integration_plan_merge <branch> <commit> <target> <message> [<next step on a conflict>]
 # Merges under the target lock, archiving the target first; a conflict is
 # aborted and the target restored.
 integration_plan_merge() {
@@ -102,18 +104,23 @@ integration_plan_merge() {
     fi
     state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovered || true
     cli_error land conflict "merging $1 conflicts with $(git -C "$3" branch --show-current); the merge was aborted and your checkout is unchanged" \
-        "resolve it yourself with git merge $2, or ask the agent to rebase the work and run the plan again"
+        "${5:-resolve it yourself with git merge $2, or ask the agent to rebase the work and run the plan again}"
     return 1
 }
 
-# Usage: integration_land_verified <branch> <into-or-empty> <dry-run> <keep-head>
+# Usage: integration_land_verified <branch> <into-or-empty> <dry-run> <keep-head> [<epic-worktree>]
+# With an epic's worktree, the result goes onto the epic's branch there.
 integration_land_verified() {
-    _ilv_branch="$1" _ilv_into="$2" _ilv_dry="$3" _ilv_keep="$4"
+    _ilv_branch="$1" _ilv_into="$2" _ilv_dry="$3" _ilv_keep="$4" _ilv_epic="${5:-}"
     workflow_plan_agent_guard land 'land a plan result' || return 1
     parallel_head_load "$_ilv_branch" || return 1
     _ilv_run="$(integration_plan_run "$_ilv_branch")"
     if [ -z "$_ilv_run" ]; then
         cli_error land no_plan_result "no plan run created $_ilv_branch" "land a worker branch a plan created, or use --gate <name> for a head gate"
+        return 1
+    fi
+    if [ -f "$_ilv_run/epic" ] && [ -z "$_ilv_epic" ]; then
+        cli_error land epic_part "$_ilv_branch is part of the epic $(cut -f1 "$_ilv_run/epic"); its result goes onto the epic's branch" "land the epic with hydra epic land $(cut -f1 "$_ilv_run/epic")"
         return 1
     fi
     _ilv_tmp="$(mktemp "${TMPDIR:-/tmp}/hydra-land.XXXXXX")" || return 1
@@ -126,7 +133,8 @@ integration_land_verified() {
     fi
     IFS="$(printf '\t')" read -r _ilv_commit _ilv_plan < "$_ilv_tmp"
     rm -f "$_ilv_tmp"
-    _ilv_target="$(sed -n '1p' "$(state_v2_project_dir "$LIFECYCLE_PROJECT_ID")/repo-root" 2>/dev/null || true)"
+    _ilv_target="$_ilv_epic"
+    [ -n "$_ilv_target" ] || _ilv_target="$(sed -n '1p' "$(state_v2_project_dir "$LIFECYCLE_PROJECT_ID")/repo-root" 2>/dev/null || true)"
     [ -d "$_ilv_target" ] || _ilv_target="$(get_repo_root)" || return 1
     [ -n "$_ilv_into" ] || _ilv_into="$(git -C "$_ilv_target" branch --show-current 2>/dev/null || true)"
     [ -n "$_ilv_into" ] || { cli_error land detached_target "your checkout at $_ilv_target is not on a branch" 'switch to the branch to land into'; return 1; }
@@ -145,7 +153,8 @@ integration_land_verified() {
     # shellcheck disable=SC2086
     if ! integration_plan_confirm "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" ||
         ! integration_plan_preflight "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" ||
-        ! integration_plan_merge "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "Land $_ilv_branch (Hydra plan $_ilv_plan, run $(basename "$_ilv_run"))"; then
+        ! integration_plan_merge "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "Land $_ilv_branch (Hydra plan $_ilv_plan, run $(basename "$_ilv_run"))" \
+            "${_ilv_epic:+resolve it there with git merge $_ilv_commit and commit}"; then
         integration_release_locks $_ilv_locks
         return 1
     fi
