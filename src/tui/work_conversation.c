@@ -50,8 +50,8 @@ static void header_local(struct app *app, const struct head *h, char *out, size_
         text_set(out, size, "%s%s%s%sheadless, no terminal", role ? role : "headless head", sep, agent, sep);
         return;
     }
-    bool waiting = (h->gates > h->approved || work_head_plan_ready(app, h)) && !strcmp(display_status(h), "LIVE");
-    text_set(out, size, "%s%s%s", waiting ? "needs you" : status_label(h), sep, agent);
+    bool waiting = head_asks(h) || ((h->gates > h->approved || work_head_plan_ready(app, h)) && !strcmp(display_status(h), "LIVE"));
+    text_set(out, size, "%s%s%s", waiting ? "needs you" : head_list_status(app, h), sep, agent);
     if (!h->head_id[0]) { text_append(out, size, "%sno head record", sep); return; }
     if (h->gates) text_append(out, size, "%s%u of %u approvals", sep, h->approved, h->gates);
     if (h->diff) text_append(out, size, "%s%u file%s changed", sep, h->diff, h->diff == 1 ? "" : "s");

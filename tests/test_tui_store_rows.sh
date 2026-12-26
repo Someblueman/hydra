@@ -265,6 +265,13 @@ put "$rich_instance/agent-exit" "1 1788786000"
 put "$heads/head_000000000000000c/instances/instance_000000000000000c/agent-exit" "x 1788786000"
 put "$heads/head_000000000000000d/instances/instance_000000000000000d/agent-exit" "1000 1788786000"
 put "$heads/head_000000000000000e/instances/instance_000000000000000e/agent-exit" "7"
+# What agents wait for. The rich head's agent has left, so it waits for nothing.
+put "$rich_instance/waiting" "1788786000	permission	-/Bash/1	Bash: ls"
+{
+    printf 'not a record\n1788786000\tturn\tturn\t-\n0123\tquestion\tk\tzero\n1788786000\tother\tk\tkind\n'
+    printf '1788786001\tquestion\t-/AskUserQuestion/1\tWhich colour?\n1788786002\tpermission\tk\tlater\n'
+} > "$heads/head_0000000000000001/instances/instance_0000000000000001/waiting"
+printf '1788786000\tturn\tturn\t-\n' > "$heads/head_000000000000000c/instances/instance_000000000000000c/waiting"
 printf '%s\n' '{"type":"lifecycle.started"}' '{"type":"signal.idle"}' '{"type":"message.sent"}' \
     '{"note":"\"type\":\"signalx"}' > "$rich/events/events.jsonl"
 printf '%s' '{"type":"signal.done"}' >> "$rich/events/events.jsonl"
@@ -326,6 +333,8 @@ assert_equal "hook-v1 user-declared $home/profiles/custom 2 $repo/.git/hydra/not
 assert_equal "1" "$(row_fields rich 32)" "the status the agent exited with comes from its exit record"
 assert_equal "- - - -" "$( { row_fields dead 32; row_fields override 32; row_fields partial 32; row_fields plain-dir 32; } | tr '\n' ' ' | sed 's/ $//')" \
     "no exit record, or one not of the form status and time, reads as -"
+assert_equal "question 1788786001 Which colour?" "$(row_fields plain 33)" "the oldest question is what an agent waits for, before its finished turn"
+assert_equal "-" "$(row_fields rich 33)" "an agent that exited waits for nothing"
 assert_equal "dead stopped 0" "$(row_fields dead 7 8 20)" "a head whose session is gone is dead and its missing worktree has no changes"
 assert_equal "active unavailable headless" "$(row_fields headless 7 8 31)" "a headless head is active with unknown liveness"
 assert_equal "unavailable unavailable" "$(row_fields unknown 10 11)" "missing observation records read as unavailable"

@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is already set up. The host clones the branch itself when it can read it, else the
   history goes over SSH. No credential is copied, no existing path is written, and the
   repository's `.hydra` commands still need your trust there.
+- **Hydra tells you when Claude Code is waiting for you.** A head whose agent stopped
+  at a permission prompt or a question is `needs you` in `hydra list`, in Work and
+  under Decisions in Inbox, with the question; one that finished its turn is
+  `your turn`. `hydra notify enable lifecycle.waiting` (or `lifecycle.turn-ended`)
+  adds a notification. Heads started or resumed from this version on report it,
+  with Claude Code 2.1.0 or newer. Claude Code is started with an extra settings
+  file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
+  `list`, `status` and `lifecycle --json` have a new `waiting` member. See
+  [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
 
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
@@ -35,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/bench-attention.py`, which had not worked since 2.6.
 
 ### Changed
+- A short plan whose last agent step has no check after it is refused. Add a run step after
+  it and name that step in `done_when`.
+- An expert plan with `parallelism` above 1 is refused when two steps can run at the same
+  time in one worktree, whether or not they declare what they write.
 - A run started by a Hydra before 2.8 keeps its verifier heads until they are removed
   with `hydra kill`.
 - A headless process that has exited but was not collected is reported as unavailable
@@ -43,6 +56,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guided setup shows `-` for a value a host did not report.
 
 ### Fixed
+- `hydra land` could land work as verified that no check had tested: an agent step after the
+  plan's last check, or a branch that another, checked branch had merged. It now refuses.
+- A plan's check could pass on file changes that were not in the commit it vouched for, when
+  an earlier command had edited tracked files. The check now fails and names the files.
+- A branch a plan created after your checkout had moved on started from the new commit. It
+  now starts from the commit you approved.
+- `hydra integrate resume` could leave a gate command running when Hydra had been killed just
+  after starting it.
 - With more workflow runs than the attention list indexes, all changed within one second,
   the newest could be left out.
 - Exported statistics escape control characters as JSON requires.

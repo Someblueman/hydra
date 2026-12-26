@@ -93,7 +93,9 @@ Commands:
   resume <head>     Create a new instance using durable resume metadata
                     --terminal: restart only a stopped interactive terminal;
                     requires the existing worktree and never recreates it
-  notify            Configure rate-limited local lifecycle notifications
+  notify            Configure rate-limited local lifecycle notifications, such as
+                    notify enable lifecycle.waiting (an agent needs you) or
+                    lifecycle.turn-ended (an agent finished its turn)
   exec              Run an out-of-band command in selected worktrees
                     Options:
                       --branch <head>          Select one head (repeatable)
@@ -232,6 +234,8 @@ Environment:
   HYDRA_HOME        Directory for runtime files (default: ~/.hydra)
   HYDRA_AI_COMMAND  Default AI tool (default: claude)
   HYDRA_SKIP_AI     Non-interactive shell-only default
+  HYDRA_NO_AGENT_HOOKS  Set to 1 to start Claude Code without the hooks that
+                      report when it waits for you
   HYDRA_ROOT        Override hydra installation path (for library discovery)
   HYDRA_DASHBOARD_PANES_PER_SESSION  Panes per session for dashboard (1, N, or all)
   HYDRA_ADMISSION_QUEUE_SECONDS  Admission wait deadline (default: 60); also

@@ -36,9 +36,10 @@ static const char *remote_glyph(const struct app *app, const struct head *h, str
     return glyph(app, !strcmp(status, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(status, "running") ? KT_SUCCESS : FAINT);
 }
 
-/* A head waits on the user when an approval or a published plan is pending. */
+/* A head waits on the user when its agent asks something, or an approval or a
+ * published plan is pending. */
 static bool head_waiting(const struct app *app, const struct head *h) {
-    return (h->head_id[0] && h->gates > h->approved) || work_head_plan_ready(app, h);
+    return head_asks(h) || (h->head_id[0] && h->gates > h->approved) || work_head_plan_ready(app, h);
 }
 
 const char *work_head_glyph(const struct app *app, const struct head *h, struct kt_style *tone) {
@@ -52,6 +53,7 @@ const char *work_head_glyph(const struct app *app, const struct head *h, struct 
     if (!strcmp(status, "STALE")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
     if (!strcmp(status, "UNAVAILABLE")) return glyph(app, G_UNKNOWN, tone, KT_MUTED);
     if (head_waiting(app, h)) return glyph(app, G_WAITING, tone, KT_WARNING);
+    if (head_turn_over(h)) return glyph(app, G_WAITING, tone, KT_MUTED);
     if (!strcmp(status, "LIVE")) return glyph(app, G_RUNNING, tone, KT_SUCCESS);
     if (!strcmp(h->observed, "failed")) return glyph(app, G_FAILED, tone, DANGER);
     if (h->declared[0] && !strcmp(h->declared, "done")) return glyph(app, G_DONE, tone, KT_SUCCESS);

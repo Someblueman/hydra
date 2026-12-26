@@ -1,0 +1,2 @@
+HYDRA_TUI	2
+H	feature-live	hydra-feature-live	codex	alpha	42	active	live		idle	exact	instance_aaaaaaaaaaaaaaaa	12	2	3	1	2	0	1	4	0	0	running	/tmp/hydra/state/head_live	head_aaaaaaaaaaaaaaaa	none	verified-local-help	hydra capabilities --json	2	/tmp/hydra/state/notifications	interactive	-	permission 1788786000 Bash: make install

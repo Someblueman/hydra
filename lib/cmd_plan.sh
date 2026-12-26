@@ -34,7 +34,9 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
               profile  the agent profile, when the policy allows more than one
 done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
-            on the commit that agent step left.
+            on the commit that agent step left. Every agent step needs one after
+            it. A run step's own file changes are not committed, so a check fails
+            when an earlier run step changed tracked files.
 id, worker  Optional plan name and worker branch (default: from the objective;
             the worker branch is <id>-work and must not exist yet).
 context     Optional repository files the plan relies on (paths).

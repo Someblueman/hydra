@@ -188,7 +188,8 @@ int plan_hooks(json_object *compiled, FILE *out);
  * record, writes the digests it compares against later instead. */
 int plan_run_guard(const char *run, bool record);
 /* The commit the last succeeded agent step on branch recorded: 0 when every
- * later command on that head ran on it, -2 when one did not, -1 when none. */
+ * later command on that head ran on it and a check covers it, -3 when no check
+ * does, -2 when a command ran on something else, -1 when there is no commit. */
 int plan_head_commit(const char *run, json_object *plan, const char *branch, char commit[65]);
 int plan_tui(json_object *compiled);
 #endif

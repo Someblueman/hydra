@@ -293,6 +293,55 @@ cleanup:
 
 /* R on a stopped terminal in Inbox restarts it with hydra resume --terminal
  * after a confirmation; nothing runs when it is declined. */
+/* What the agent of agent-waiting.tsv's head waits for now: the record its
+ * hooks write, replaced whole as they replace it. */
+static bool write_waiting(const char *store, const char *record) {
+    char path[PATH_MAX + 256];
+    snprintf(path, sizeof(path), "%s/home/state/v2/projects/project_00000000000000f1/heads/head_aaaaaaaaaaaaaaaa/"
+             "instances/instance_aaaaaaaaaaaaaaaa/waiting", store);
+    return write_attention_fixture(path, record);
+}
+
+/* An agent that asks is a decision; s puts that wait away and no other, and o
+ * goes to the terminal where it is answered. */
+static void test_inbox_waiting(const char *tui, const char *hydra, const char *fake_bin) {
+    struct session session;
+    char heads[4096], store[PATH_MAX + 32], nothing[] = "/tmp/hydra-inbox-waiting.XXXXXX";
+    const char *built;
+    int fd = mkstemp(nothing);
+    if (!result(fd >= 0, "create the attention answer of the waiting-agent terminal")) return;
+    close(fd);
+    result(write_attention_fixture(nothing, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\n"), "nothing else needs the user");
+    setenv("HYDRA_ATTENTION_FIXTURE", nothing, 1);
+    fixture_path(heads, sizeof(heads), "agent-waiting.tsv");
+    setenv("HYDRA_TUI_FIXTURE", heads, 1);
+    built = fixture_store();
+    snprintf(store, sizeof(store), "%s", built ? built : "");
+    result(built && open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open the waiting-agent terminal");
+    unsetenv("HYDRA_TUI_FIXTURE");
+    unsetenv("HYDRA_ATTENTION_FIXTURE");
+    if (!built) goto cleanup;
+    (void)wait_for_model(&session);
+    result(wait_for_marker(&session, "needs you", 5000), "Work says that the head needs the user");
+    write_input(session.master, "2", 1U);
+    result(wait_for_markers(&session, "Needs permission: feature-live", "Bash: make install", 5000),
+           "Inbox lists the agent that asks for permission, with what it wants to run");
+    write_input(session.master, "s", 1U);
+    result(wait_for_marker(&session, " 0   1 seen", 2000),
+           "s puts the wait away");
+    result(write_waiting(store, "1788786009\tquestion\tfixture\tWhich colour?\n"), "the agent asks something else");
+    result(wait_for_markers(&session, "Has a question: feature-live", "Which colour?", 8000), "its next wait is listed again");
+    write_input(session.master, "o", 1U);
+    result(wait_for_marker(&session, "Answer it in its", 3000), "o opens the head's terminal in Work");
+    result(write_waiting(store, ""), "the question is answered");
+    result(wait_for_marker(&session, "running   codex", 8000), "and the head no longer needs the user");
+    write_input(session.master, "q", 1U);
+    result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the waiting-agent terminal restores");
+    close_session(&session);
+cleanup:
+    unlink(nothing);
+}
+
 static void test_inbox_restart(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char argv_path[256];

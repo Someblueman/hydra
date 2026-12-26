@@ -236,6 +236,30 @@ cannot be combined.
   equal to the last recorded one (`instances/<instance>/activity-state`) is
   dropped and reported as unchanged, so several observers record one change once,
   and a head that teardown has marked `stopped` records nothing more.
+- `lifecycle.waiting` records that an interactive head's agent stopped at a
+  permission prompt or a question: payload
+  `{"kind":"permission"|"question","tool":<name>|null}`, actor `adapter`/`claude`.
+  `lifecycle.turn-ended` (payload `{}`) records that it finished its turn with no
+  background task left; stopping an agent by hand records none. Both are
+  notification events, rate limited per head. They hold no question, command or
+  path, and do not change `observed-status`, `hydra wait`, completion or liveness.
+- What an agent waits for now is `instances/<instance>/waiting`, private to the
+  user: one line `since<TAB>kind<TAB>key<TAB>detail` for each open wait, absent when
+  there is none. `kind` is `permission`, `question` or `turn`; `detail` is one line
+  of at most 160 bytes, or `-`. Readers take the first permission or question, else
+  the turn unless an outcome was declared, and nothing when the terminal is gone or
+  `agent-exit` exists. `list --json`, `status --json` and `lifecycle --json` give it
+  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null}`.
+- `hydra adapter claude-hook <project-id> <head-id> <instance-id>` (internal) is
+  what writes it, from one Claude Code hook's JSON on stdin of any length. An
+  instance that is not the head's current one is refused. Interactive heads with
+  the built-in `claude` profile are started with
+  `--settings instances/<instance>/claude-settings.json`, which adds these hooks for
+  versions 2.1.0 and newer and `Interrupt` for 2.1.335 and newer, since Claude Code
+  stops at a warning when a settings file names an event it does not know. A hook
+  prints nothing and always succeeds, so it never decides anything for the agent.
+  A wait begins with `PermissionRequest`, or a `Notification` about a question; it
+  ends when the same tool call finishes, the agent's turn ends, or a prompt is sent.
 - `hydra adapter watch` records that an observer is watching the project's
   interactive heads now; recording a change does the same. Coverage is kept in
   `projects/<project>/activity/coverage`: a first line
@@ -545,7 +569,11 @@ command wrote that file). A failed commit fails the step with
 <branch>` prints the last succeeded agent step's commit on that branch when every
 later command on it started and ended there. The result review then shows the
 diff of that commit as `verified_commit`, with `tip_moved` when the branch has
-moved since, or `checks_on_commit: false` when a command ran elsewhere.
+moved since, `checks_on_commit: false` when a command ran elsewhere or a check on
+uncommitted changes, or `unchecked_commit: true` when no check covers that commit:
+a covering check runs after the agent step and, on another head, examines the
+output of that step or of a later one on the same branch. A check of a branch
+that merged this one covers only the merging branch.
 
 Plan schema 1 additively accepts the check method `command` (earlier releases
 reject it as `unsupported_evaluation`). Its step must be an argv exec step on a
@@ -555,7 +583,11 @@ that head. After the command exits 0, Hydra itself writes the report (a version
 every requirement the check owns, with the evidence `<argv> exited 0 on commit
 <sha>`), first removing whatever the command wrote at that path. It refuses,
 failing the step with `step.check_unbound`, unless the command started and ended
-on the commit its subject names.
+on the commit its subject names. When tracked files already differ from that
+commit, the command is not run: the step fails with `step.check_unbound`, detail
+`uncommitted_changes`, and the attempt lists the files in `head-changes`.
+Untracked files do not fail it; the evidence then ends with `; untracked files
+not in that commit were present: <count>`.
 
 The short plan form `{"plan": "simple-1", ...}` (`hydra plan schema` prints it)
 is accepted wherever a draft is: `propose` checks its shape, and `validate` and
@@ -568,7 +600,7 @@ per agent step (the policy's single `profile:` tool unless the step names one;
 inline prompt; outputs `summary` and `commit`) and per run step (argv), each
 needing the previous step unless it lists `needs`; a command check for every run
 step `done_when` names, whose subject is the commit of the last agent step it
-depends on; requirements `done-1`, `done-2`, ...; and an envelope with exactly
+depends on (an agent step no such check follows is refused as `unchecked_step`); requirements `done-1`, `done-2`, ...; and an envelope with exactly
 the tools used, writes `<worker>:*`, one head, parallelism 1, the summed step
 timeouts (default 1800 seconds per agent step and 600 per run step) and the
 policy's artifact and disk bounds.
@@ -718,8 +750,9 @@ Version-2 `H` rows may add a trailing terminal mode (`interactive` or
 `headless`) and, after it, the agent exit status (one to three digits, or `-`)
 read from the current instance's `agent-exit` record (see the launcher in
 [Process, install, and platform contracts](#process-install-and-platform-contracts));
-`-` stands for no record or one not of its form. Readers accept rows without
-either field. `hydra tui` reads both streams and
+`-` stands for no record or one not of its form. A third trailing field is what the
+agent waits for, `<kind> <epoch> <detail>` from the instance's `waiting` record, or
+`-`. Readers accept rows without these fields. `hydra tui` reads both streams and
 composes one model: local heads first, then remote heads, with the hosts and
 remote tasks of the latest remote observation. `hydra tui --remote-data`
 (internal) is the remote source: the fleet visual stream when the optional
@@ -1471,7 +1504,7 @@ assets) and `repository_files[]` (`name`, `path`). Members may be added.
 created `<worker>` and requires `workflow-plan verified-commit <run-dir>
 <branch>` (the run succeeded, its delivery verifies now, and the commit is the
 one `head-commit` binds; printed as `commit<TAB>plan-id`, otherwise
-`not_verified`, `checks_elsewhere` or `no_commit`). `--into` defaults to the
+`not_verified`, `checks_elsewhere`, `unchecked_commit` or `no_commit`). `--into` defaults to the
 current branch of the project's checkout. Under the source and target locks it
 refuses `worker_moved` when `refs/heads/<worker>` is not that commit,
 `dirty_target` when the checkout has staged or unstaged changes to tracked

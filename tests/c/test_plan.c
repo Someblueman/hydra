@@ -34,6 +34,23 @@ static void terminal_cases(void) {
     json_object_object_del(args, "terminal_mode"); expect(plan, policy, NULL);
     json_object_put(plan); json_object_put(policy);
 }
+/* Two steps share a head's worktree: with parallelism above 1 they need an
+ * order whatever they declare, unless both only verify. */
+static void worktree_race_cases(void) {
+    json_object *plan = plan_read("tests/fixtures/plan/plan.json"), *policy = plan_read("tests/fixtures/plan/policy.json");
+    json_object *extra = f_parse("{\"id\":\"beside\",\"role\":\"work\",\"kind\":\"exec\",\"needs\":[\"spawn\"],\"writes\":[],"
+                                 "\"args\":{\"head\":\"plan-smoke\",\"argv\":[\"sh\",\"x.sh\"],\"timeout\":5}}");
+    assert(plan && policy && extra);
+    json_object_array_add(f_field(plan, "steps"), extra);
+    expect(plan, policy, NULL);
+    f_int_add(f_field(plan, "envelope"), "parallelism", 2); f_int_add(f_field(policy, "envelope"), "parallelism", 2);
+    expect(plan, policy, "write_conflict");
+    json_object_object_add(extra, "needs", f_parse_value("[\"spawn\",\"verify\"]"));
+    expect(plan, policy, NULL);
+    f_string_add(extra, "role", "verify"); json_object_object_add(extra, "needs", f_parse_value("[\"spawn\",\"compose\"]"));
+    expect(plan, policy, NULL);
+    json_object_put(plan); json_object_put(policy);
+}
 static void graph_cases(void) {
     json_object *plan = fixture(), *policy = plan_read("tests/fixtures/plan/policy.json"), *steps, *compose, *worker;
     assert(plan && policy); expect(plan, policy, NULL);
@@ -52,6 +69,7 @@ static void graph_cases(void) {
     json_object_object_add(f_field(plan, "envelope"), "writes", f_parse_value("[\"plan-smoke:*\"]"));
     json_object_object_add(f_field(policy, "envelope"), "writes", f_parse_value("[\"plan-smoke:*\"]"));
     json_object_array_add(steps, worker); expect(plan, policy, "write_conflict");
+    worktree_race_cases();
     json_object_object_add(compose, "needs", f_parse_value("[\"spawn\",\"parallel\"]")); expect(plan, policy, NULL);
     json_object_object_add(f_field(policy, "envelope"), "writes", f_parse_value("[\"other-head:*\"]")); expect(plan, policy, "unauthorized");
     json_object_put(plan); json_object_put(policy);

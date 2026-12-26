@@ -77,9 +77,24 @@ static bool recorded_commit(const char *run, const char *step, const char *name,
     return !wd_producer_directory(run, step, directory) && commit_line(directory, name, commit);
 }
 
+static bool check_owner(json_object *plan, const char *step) {
+    json_object *checks = f_field(plan, "checks");
+    for (size_t i = 0; step && i < json_object_array_length(checks); i++) {
+        const char *owner = f_string(json_object_array_get_idx(checks, i), "step");
+        if (owner && !strcmp(owner, step)) return true;
+    }
+    return false;
+}
+/* Whether tracked files differed from the commit when the step started. */
+static bool started_changed(const char *run, const char *step) {
+    char directory[F_PATH], path[F_PATH];
+    return !wd_producer_directory(run, step, directory) && !f_path(path, sizeof(path), directory, "head-changes") && !access(path, F_OK);
+}
 /* Every command that ran after the agent step on the same head must have
- * started and ended on that agent step's commit. */
-static bool commands_on(const char *run, json_object *steps, int agent, const char *branch, const char *commit) {
+ * started and ended on that agent step's commit, and a check among them on
+ * the commit's own files. */
+static bool commands_on(const char *run, json_object *plan, int agent, const char *branch, const char *commit) {
+    json_object *steps = f_field(plan, "steps");
     bool reach[PLAN_STEPS][PLAN_STEPS];
     plan_reachability(steps, reach, NULL);
     for (size_t i = 0; i < json_object_array_length(steps); i++) {
@@ -89,8 +104,41 @@ static bool commands_on(const char *run, json_object *steps, int agent, const ch
         if (!argv_step(step) || !head || strcmp(head, branch) || !reach[i][agent]) continue;
         if (!recorded_commit(run, id, "head-commit", before)) continue;
         if (strcmp(before, commit) || !recorded_commit(run, id, "head-commit-after", after) || strcmp(after, commit)) return false;
+        if (check_owner(plan, id) && started_changed(run, id)) return false;
     }
     return true;
+}
+/* The step whose output a check examines, or -1. */
+static int check_subject(json_object *plan, json_object *check) {
+    json_object *steps = f_field(plan, "steps"), *data = f_field(f_field(plan, "data"), "steps");
+    const char *step = f_string(check, "step"), *input = f_string(check, "input");
+    return step && input ? plan_index(steps, f_string(f_field(f_field(f_field(data, step), "inputs"), input), "step")) : -1;
+}
+/* Whether a check covers the agent step's work: it runs after it, and on
+ * another head it must also examine what that step or a later one left on this
+ * branch. A check of a branch that merged this one covers only the merge. */
+static bool checked_after(json_object *plan, int agent, const char *branch) {
+    json_object *steps = f_field(plan, "steps"), *checks = f_field(plan, "checks");
+    bool reach[PLAN_STEPS][PLAN_STEPS];
+    plan_reachability(steps, reach, NULL);
+    for (size_t i = 0; i < json_object_array_length(checks); i++) {
+        json_object *check = json_object_array_get_idx(checks, i);
+        int step = plan_index(steps, f_string(check, "step")), subject = check_subject(plan, check);
+        const char *head;
+        if (step < 0 || !reach[step][agent]) continue;
+        head = step_head(json_object_array_get_idx(steps, (size_t)step));
+        if (subject == agent || (head && !strcmp(head, branch))) return true;
+        if (subject < 0 || !reach[subject][agent]) continue;
+        head = step_head(json_object_array_get_idx(steps, (size_t)subject));
+        if (head && !strcmp(head, branch)) return true;
+    }
+    return false;
+}
+/* An agent that assesses the work and leaves the commit as it was has not
+ * become the author of that commit. */
+static bool assessed_only(json_object *step, const char *before, const char *after) {
+    const char *role = f_string(step, "role");
+    return role && !strcmp(role, "verify") && !strcmp(before, after);
 }
 
 int plan_head_commit(const char *run, json_object *plan, const char *branch, char commit[65]) {
@@ -106,10 +154,11 @@ int plan_head_commit(const char *run, json_object *plan, const char *branch, cha
         const char *head = step_head(step);
         char value[65];
         if (!agent_step(step) || !head || strcmp(head, branch)) continue;
-        if (recorded_commit(run, f_string(step, "id"), "commit", value)) { (void)f_copy(commit, 65, value); agent = (int)order[i]; }
+        if (recorded_commit(run, f_string(step, "id"), "commit", value) && !assessed_only(step, commit, value)) { (void)f_copy(commit, 65, value); agent = (int)order[i]; }
     }
     if (agent < 0) return -1;
-    return commands_on(run, steps, agent, branch, commit) ? 0 : -2;
+    if (!commands_on(run, plan, agent, branch, commit)) return -2;
+    return checked_after(plan, agent, branch) ? 0 : -3;
 }
 
 static json_object *owned_requirements(json_object *plan, const char *check) {
@@ -141,11 +190,19 @@ static bool subject_commit(const char *attempt, const char *input, char commit[6
     return !f_path(inputs, sizeof(inputs), attempt, "inputs") && commit_line(inputs, input, commit) &&
         recorded_equals(attempt, "head-commit", commit) && recorded_equals(attempt, "head-commit-after", commit);
 }
-static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject) {
+/* Untracked files are not in the commit, and a build may leave them, so they
+ * do not fail a check: its evidence says that they were there. */
+static void untracked_note(const char *attempt, char *out, size_t size) {
+    char *count = f_read_line(attempt, "head-untracked", 32);
+    out[0] = '\0';
+    if (count) (void)snprintf(out, size, "; untracked files not in that commit were present: %s", count);
+    free(count);
+}
+static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject, const char *note) {
     json_object *report = json_object_new_object();
-    char command[1024], evidence[1200];
+    char command[1024], evidence[1300];
     plan_argv_text(f_field(f_field(step, "args"), "argv"), command, sizeof(command));
-    (void)snprintf(evidence, sizeof(evidence), "%s exited 0 on commit %s", command, commit);
+    (void)snprintf(evidence, sizeof(evidence), "%s exited 0 on commit %s%s", command, commit, note);
     json_object_object_add(report, "schema_version", json_object_new_int(1));
     f_string_add(report, "verdict", "pass");
     f_string_add(report, "subject_sha256", subject);
@@ -162,7 +219,7 @@ static int write_report(json_object *report, const char *path) {
  * first, so whatever the command wrote there never stands as the report. */
 int plan_command_report(const char *run, const char *step, const char *attempt) {
     json_object *compiled = plan_run_definition(run), *plan = f_field(compiled, "plan"), *check, *declaration, *report = NULL;
-    char path[F_PATH], input[F_PATH], commit[65], subject[65];
+    char path[F_PATH], input[F_PATH], commit[65], subject[65], note[100];
     const char *id = plan_command_check(plan, step), *file, *name;
     int status = -1, index = plan_index(f_field(plan, "steps"), step);
     check = id ? plan_find(f_field(plan, "checks"), id) : NULL;
@@ -173,7 +230,8 @@ int plan_command_report(const char *run, const char *step, const char *attempt) 
     if (unlink(path) && errno != ENOENT) goto done;
     if (!plan_id(name) || !subject_commit(attempt, name, commit) ||
         snprintf(input, sizeof(input), "%s/inputs/%s", attempt, name) >= (int)sizeof(input) || f_hash(input, subject)) goto done;
-    report = command_evidence(plan, check, json_object_array_get_idx(f_field(plan, "steps"), (size_t)index), commit, subject);
+    untracked_note(attempt, note, sizeof(note));
+    report = command_evidence(plan, check, json_object_array_get_idx(f_field(plan, "steps"), (size_t)index), commit, subject, note);
     status = write_report(report, path);
 done:
     json_object_put(report); json_object_put(compiled);
@@ -223,6 +281,14 @@ static bool copied_inputs(const char *run, json_object *compiled) {
     json_object_put(receipt);
     return intact;
 }
+/* The commit the run's heads start from must be the one the plan was compiled at. */
+static bool approved_base(const char *run, json_object *compiled) {
+    const char *commit = f_string(f_field(compiled, "source"), "commit");
+    char *base = f_read_line(run, "base-commit", 128);
+    bool equal = base && commit && !strcmp(base, commit);
+    free(base);
+    return equal;
+}
 static void source_warning(const char *run, json_object *compiled) {
     json_object *source = f_field(compiled, "source");
     const char *root = f_string(source, "root"), *commit = f_string(source, "commit");
@@ -245,7 +311,7 @@ int plan_run_guard(const char *run, bool record) {
     json_object *digests = guard_digests(run), *recorded = NULL;
     int status = -1;
     if (!accepted_artifact(run, compiled) || !data || !json_object_equal(data, f_field(compiled, "data")) || !digests ||
-        !copied_inputs(run, compiled)) goto done;
+        !copied_inputs(run, compiled) || !approved_base(run, compiled)) goto done;
     if (record) status = task_write_json(run, GUARD_RECORD, digests, true);
     else if ((recorded = task_read_record(run, GUARD_RECORD)) && json_object_equal(recorded, digests)) status = 0;
     if (!status && !record) source_warning(run, compiled);
