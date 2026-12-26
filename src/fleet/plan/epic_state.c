@@ -71,6 +71,8 @@ static bool asks(const char *run) {
     closedir(directory);
     return found;
 }
+/* Whether the plan asks something on the computer that does it. */
+static bool asks_away(const char *run) { return exists(run, "away/question") && !exists(run, "away/decision"); }
 
 /* A run that succeeded: its commit is on the epic's branch, whoever merged it
  * there, or it still has to be merged. */
@@ -89,7 +91,7 @@ static enum epic_state run_state(struct epic_part *part, const char *run, const 
     scalar(run, "state", state, sizeof(state));
     if (!strcmp(state, "succeeded")) return succeeded(part, run, worktree);
     if (!strcmp(state, "failed") || !strcmp(state, "cancelled") || !strcmp(state, "recovery-required")) return EPIC_FAILED;
-    return !strcmp(state, "waiting-approval") || asks(run) ? EPIC_ASKING : EPIC_RUNNING;
+    return !strcmp(state, "waiting-approval") || asks(run) || asks_away(run) ? EPIC_ASKING : EPIC_RUNNING;
 }
 
 /* A draft the user has not sent back. */
@@ -132,7 +134,12 @@ static enum epic_state part_state(struct epic_part *part, const char *project, c
     enum epic_state state = part->problem[0] ? EPIC_FAILED : EPIC_READY;
     if (f_format(run, sizeof(run), "%s/workflows/runs/%s", project, part->run) ||
         f_format(launch, sizeof(launch), "%s/workflows/launches/%s", project, part->launch)) return EPIC_FAILED;
-    if (part->run[0]) { scalar(run, "plan-accepted", accepted, sizeof(accepted)); state = run_state(part, run, worktree); }
+    if (part->run[0]) {
+        /* The user approved the plan itself, not the run that follows it. */
+        scalar(run, exists(run, "away/plan") ? "away/plan" : "plan-accepted", accepted, sizeof(accepted));
+        scalar(run, "away/host", part->host, sizeof(part->host));
+        state = run_state(part, run, worktree);
+    }
     if (state == EPIC_DONE) return state;
     if (part->launch[0] && strcmp(part->launch, accepted)) return launch_state(part, launch);
     /* A planning head started after a run failed takes the part over. */
@@ -172,6 +179,8 @@ static bool open_part(struct epic *epic, size_t i, const char *project, const ch
     part->objective = f_string(source, "objective");
     if (!plan_id(part->id) || !part->objective || f_format(own, sizeof(own), "%s/parts/%s", directory, part->id)) return false;
     part->planned = f_field(source, "plan") && !exists(own, "replan");
+    if (part->planned && f_string(f_field(source, "plan"), "host") && strcmp(f_string(f_field(source, "plan"), "host"), "local"))
+        (void)f_copy(part->wish, sizeof(part->wish), f_string(f_field(source, "plan"), "host"));
     scalar(own, "retried", part->retried, sizeof(part->retried));
     scalar(own, "head", part->head, sizeof(part->head));
     scalar(own, "launch", part->launch, sizeof(part->launch));

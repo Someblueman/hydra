@@ -445,6 +445,49 @@ Work that is pushed is not landed: merge the pull request, or use `hydra land`.
 In a schema 1 plan these are `exec` steps with the arguments `push` or `checks`, and an
 `approval-wait` step with `head` and `checks`.
 
+### Running a plan on another computer
+
+A plan can run on another of your computers instead of this one. Name it in the plan, or
+write `"any"` for whichever is free:
+
+```json
+{"plan": "simple-1", "host": "any", "objective": "...", "steps": ["..."], "done_when": ["..."]}
+```
+
+`hydra plan hosts` lists the computers: which are free now, which agents they have, and
+why one cannot be used. The agent that plans with you hears which computers there are,
+and is asked to write `"any"` in plans that can run anywhere.
+
+When you approve such a plan, Hydra
+
+1. picks the computer: the one with the most room that has the project and every tool and
+   agent the plan uses. With `any` the plan runs here when none is free, and
+   `hydra plan status` says why. A computer named in the plan has to be usable.
+2. sends the commits it lacks, never your uncommitted changes, and runs the whole plan
+   there: heads, agents, merges, reviews and checks.
+3. follows it from here. A question of the plan shows in `hydra plan status`, and you
+   answer it here with `hydra plan decide`. When a step fails, the end of its output is in
+   `hydra plan review`.
+4. brings back the commit that the checks passed on, onto the worker branch here. Review it
+   and land it like any other; the other computer removes its heads and branches.
+
+This computer may sleep or lose the connection meanwhile; the plan goes on there, and Hydra
+continues where it was. `hydra workflow cancel` ends the plan on both.
+
+Things to know:
+
+- The computer has to be [set up](FLEET.md#guided-remote-setup) with the project and this
+  version of Hydra or a newer one. Its agents use the accounts signed in there; Hydra checks that an
+  agent is installed, not that it is signed in.
+- A computer is free while it works on fewer plans than its
+  [host limit](FLEET.md#admission-inspection), or on none when it has no limit.
+- The checks run there, so what is missing there makes them fail: packages, services,
+  and files that are not in Git.
+- A plan that pushes, or whose result is not one branch, runs here. The approval says
+  when the code goes to another computer.
+- After a failure, the heads stay on the other computer so that you can look at them.
+- A question asked on another computer is not in Inbox yet.
+
 ### Publishing, approving and landing
 
 The agent publishes with `hydra plan propose plan.json`. Each publication is a
@@ -460,6 +503,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan show [<head>]` | The plan in words: steps, instructions, commands, "changes only branch X", limits in minutes, done-when, scripts' text. `--technical` shows the compiled preview, `--json` the projection in [CONTRACTS](CONTRACTS.md). |
 | `hydra plan approve [<head>]` | Compiles the current revision afresh, shows it, asks once and runs exactly that revision in the background. `--accept <sha256>` for automation. |
 | `hydra plan status [<run>]` | The run's steps and what to do next. |
+| `hydra plan hosts` | The computers a plan can run on, and which are free. |
 | `hydra plan decide approve\|reject [<run>]` | Answers the question a run stopped at. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
@@ -520,7 +564,10 @@ You then approve the whole epic once:
 
 - **Parts with a plan** are in the approval, each shown in full. A part starts by
   itself once every part it needs is done. Parts that do not need each other run
-  side by side, two at a time unless you approve with `--parallel <n>` (1 to 8).
+  side by side, two at a time unless you approve with `--parallel <n>` (1 to 8). With
+  [other computers](#running-a-plan-on-another-computer) that limit holds for each: parts
+  whose plan has `"host": "any"` go to free computers first, and their results are merged
+  here.
 - **Parts without a plan are stops.** When such a part's turn comes, an agent plans
   it with you, in a head that starts from the code the epic has by then. You
   approve that plan like any other. Parts that do not need it go on meanwhile.

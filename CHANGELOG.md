@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Plans can run on your other computers.** Write `"host": "any"` in a plan, or in the plan
+  of an epic's part, and it goes to a computer that is free: Hydra sends the commits it
+  lacks, runs the whole plan there and brings back the commit its checks passed on. You
+  answer its questions and land it from here. `hydra plan hosts` shows the computers, and
+  the agents that plan with you take them into account. See
+  [Running a plan on another computer](docs/workflows.md#running-a-plan-on-another-computer).
 - **Epics: several plans that lead to one goal.** `hydra epic new "A notes app"` starts an
   agent that divides a goal into parts, each a plan of its own, and says which build on
   which. You approve the epic once. Parts that do not need each other run side by side,

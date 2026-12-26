@@ -176,6 +176,7 @@ static void part_draw(struct app *app) {
     free(g);
     if (p->branch[0]) labelled_at(app, PART_LABEL, "Planned in", p->branch, KT_BASE);
     if (p->worker[0]) labelled_at(app, PART_LABEL, "Branch", p->worker, KT_BASE);
+    if (p->host[0]) labelled_at(app, PART_LABEL, "Runs on", strcmp(p->host, "any") ? p->host : "any computer that is free", KT_BASE);
     next_step(app, e);
 }
 

@@ -2,6 +2,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "fleet/away/away.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_push.h"
@@ -37,6 +38,7 @@ static void yaml_arg(FILE *yaml, const char *key, json_object *value) {
      * name this one, and Hydra does the work instead of this command. */
     bool merge = !strcmp(key, "merge"), push = !strcmp(key, "push");
     if (push || !strcmp(key, "checks")) { fprintf(yaml, "      argv: [%s]\n", push ? PLAN_PUSH_COMMAND : PLAN_CHECKS_COMMAND); return; }
+    if (!strcmp(key, "away")) { fputs("      argv: [" AWAY_COMMAND "]\n", yaml); return; }
     fprintf(yaml, "      %s: ", merge ? "argv" : key);
     if (merge || !strcmp(key, "argv")) { fputs(merge ? "[" PLAN_MERGE_COMMAND "," : "[", yaml); list(yaml, value); fputc(']', yaml); }
     else if (json_object_is_type(value, json_type_int)) fprintf(yaml, "%d", json_object_get_int(value));
@@ -50,7 +52,7 @@ static void step_arg(FILE *yaml, json_object *step, const char *key, json_object
     if (plan_human(step) && asked) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
     /* The run's hooks name what a review looks at, and the compiled plan which
      * step a fix or a repeated step follows. */
-    else if (!review && strcmp(key, "fixes") && strcmp(key, "repeats") && strcmp(key, "pull_request")) yaml_arg(yaml, key, value);
+    else if (!review && strcmp(key, "fixes") && strcmp(key, "repeats") && strcmp(key, "pull_request") && strcmp(key, "plan")) yaml_arg(yaml, key, value);
 }
 /* Lower only already checked values. This projection uses the published YAML
  * syntax; its graph is also checked by the existing workflow data validator. */
@@ -64,7 +66,9 @@ int plan_lower(json_object *plan, const char *directory) {
     for (i = 0; i < json_object_array_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, i), *args = f_field(step, "args"), *needs = f_field(step, "needs");
         fprintf(yaml, "  - id: %s\n    kind: %s\n    needs: [", f_string(step, "id"), f_string(step, "kind")); list(yaml, needs);
-        fprintf(yaml, "]\n    retry: 0\n    idempotent: false\n    args:\n");
+        /* The other computer knows the plan by the run, so an away step that
+         * was interrupted goes on with it. */
+        fputs(plan_away_step(step) ? "]\n    retry: 3\n    retry_on: [interrupted]\n    retry_backoff: 5\n    idempotent: true\n    args:\n" : "]\n    retry: 0\n    idempotent: false\n    args:\n", yaml);
         json_object_object_foreach(args, key, value) step_arg(yaml, step, key, value);
         fprintf(graph, "step\t%s\t%s\t", f_string(step, "id"), f_string(step, "kind"));
         if (json_object_array_length(needs)) list(graph, needs); else fputc('-', graph);

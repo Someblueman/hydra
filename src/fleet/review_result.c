@@ -193,7 +193,8 @@ static bool attempt_has(const char *attempt, const char *name)
 }
 /* Why Hydra itself stopped a step: a merge that failed, a check it did not
  * run because tracked files had changed, or an agent step that changed
- * nothing. A command's own output is not one. */
+ * nothing, or a plan that failed on another computer. A command's own output
+ * is not one. */
 static void step_reason(json_object *row, json_object *step, const char *attempt)
 {
     char path[F_PATH];
@@ -201,7 +202,7 @@ static void step_reason(json_object *row, json_object *step, const char *attempt
     char *text;
     if (strcmp(f_string(row, "state") ? f_string(row, "state") : "", "failed"))
         return;
-    if (!f_field(f_field(step, "args"), "merge") &&
+    if (!f_field(f_field(step, "args"), "merge") && !plan_away_step(step) &&
         !attempt_has(attempt, "head-changes") && !attempt_has(attempt, "no-changes"))
         return;
     if (f_path(path, sizeof(path), attempt, "stderr") || !(text = bounded_text(path, RR_TEXT, &total)))

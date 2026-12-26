@@ -247,7 +247,7 @@ static bool writes_own(const struct plan_view *v, const char *writes) {
 static void plan_limits(struct app *app, const struct native_plan *p, const struct plan_view *v, const struct plan_summary *s) {
     char text[1100];
     unsigned heads = s ? s->heads : v->draft.heads, minutes = s ? s->minutes : v->draft.minutes;
-    const char *writes = s ? s->writes : v->draft.writes, *tools = s ? s->tools : v->draft.tools;
+    const char *writes = s ? s->writes : v->draft.writes, *tools = s ? s->tools : v->draft.tools, *host = s ? s->host : v->draft.host;
     if (plan_result(v, text, sizeof(text))) labelled_at(app, 8, "Result", text, KT_BASE);
     text[0] = '\0';
     if (heads) text_append(text, sizeof(text), "%u branch%s", heads, heads == 1U ? "" : "es");
@@ -255,6 +255,7 @@ static void plan_limits(struct app *app, const struct native_plan *p, const stru
     if (text[0]) labelled_at(app, 8, "Limits", text, KT_BASE);
     labelled_at(app, 8, "Writes", writes_own(v, writes) ? "only its own branches" : writes, KT_BASE);
     if (tools[0]) labelled_at(app, 8, "Tools", tools, KT_BASE);
+    if (host[0]) labelled_at(app, 8, "Runs on", host, KT_BASE);
     if (p->state != PLAN_DRAFT) return;
     linef(app, "");
     paragraph(app, "Hydra has not checked this draft yet. Approving it (E) validates exactly this revision first; "

@@ -176,6 +176,10 @@ workflow_plan_initialize() {
     for _wpi_name in planning-head planning-instance planning-branch epic; do
         [ ! -f "${_workflow_plan_launch:-}/$_wpi_name" ] || cp "$_workflow_plan_launch/$_wpi_name" "$1/$_wpi_name" || return 1
     done
+    if [ -n "${_workflow_plan_launch:-}" ]; then
+        _load_lib plan_away
+        plan_away_record "$_workflow_plan_launch" "$1" || return 1
+    fi
     # Step roles (work, compose, verify) and heads, for display and for
     # retiring verifier heads when the run finishes.
     hydra_private_touch "$1/plan-roles.tsv" || return 1
@@ -425,7 +429,7 @@ workflow_plan_merge() (
 # starts on, a reviewer gets that commit, and a round that has nothing to do
 # sets _ws_skip to "why<TAB>earlier step<TAB>result file".
 workflow_plan_prepare() {
-    case "$3" in merge|push|checks) return 0 ;; esac
+    case "$3" in merge|push|checks|away) return 0 ;; esac
     _wpp_commit="$(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -C "$4" rev-parse HEAD)" || return 1
     [ "$3" != review ] || _wpp_commit="$(sed -n '1p' "$6/inputs/subject")" || return 1
     _wpp_again="$(workflow_plan_tool again "$1" "$2" "$_wpp_commit")" || return 1

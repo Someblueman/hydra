@@ -20,7 +20,7 @@ struct plan_draft_step {
 struct plan_draft {
     size_t step_count, steps_total;
     unsigned heads, minutes, parallelism;
-    char tools[512], writes[1024], worker[128];
+    char tools[512], writes[1024], worker[128], host[128]; /* host: "" for this computer */
     struct plan_draft_step steps[PLAN_DRAFT_STEPS];
 };
 

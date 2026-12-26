@@ -1,3 +1,4 @@
+#include "fleet/away/away.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
@@ -30,6 +31,7 @@ static json_object *step_kind(json_object *step, const char **kind) {
     else if (f_string(args, "profile")) *kind = "agent";
     else if (f_field(args, "argv")) *kind = "command";
     else if (f_field(args, "merge")) *kind = "merge";
+    else if (plan_away_step(step)) *kind = "away";
     else *kind = value ? value : "step";
     return args;
 }
@@ -141,6 +143,11 @@ static void step_text(json_object *row, const char *kind, json_object *args, jso
     if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
     if (!strcmp(kind, "human")) { human_text(row, head, f_string(args, "question")); return; }
     if (gate_text(row, kind, args, limit)) return;
+    if (!strcmp(kind, "away")) {
+        (void)f_format(text, sizeof(text), "The approved plan runs on %s, and its checked commit comes back to %s", f_string(args, "away"), head);
+        f_string_add(row, "text", text);
+        return;
+    }
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
@@ -272,6 +279,7 @@ json_object *plan_summary(json_object *compiled) {
     f_int_add(out, "schema_version", 1);
     f_string_add(out, "plan", f_string(plan, "id")); f_string_add(out, "objective", f_string(plan, "objective"));
     f_string_add(out, "sha256", digest);
+    if (away_host(plan)) f_string_add(out, "host", away_host(plan));
     json_object_object_add(out, "questions", json_object_get(f_field(plan, "questions")));
     json_object_object_add(out, "context", json_object_get(f_field(plan, "context")));
     json_object_object_add(out, "steps", summary_steps(compiled));
@@ -328,6 +336,12 @@ static bool asks_user(json_object *steps) {
     }
     return false;
 }
+/* Which other computer gets the code. */
+static void text_host(const char *host) {
+    if (!host) return;
+    if (!strcmp(host, AWAY_ANY)) puts("Computer: one of yours that is free, or this one when none is. The project's commits go there, and the checked commit comes back.");
+    else printf("Computer: %s. The project's commits go there, and the checked commit comes back.\n", host);
+}
 static void text_changes(json_object *summary) {
     json_object *changes = f_field(summary, "changes"), *limits = f_field(summary, "limits"), *policy = f_field(limits, "policy");
     if (json_object_get_boolean(f_field(changes, "only_new_branches")) && json_object_array_length(f_field(changes, "branches"))) {
@@ -335,6 +349,7 @@ static void text_changes(json_object *summary) {
         join(f_field(changes, "branches"), ", ");
         puts(", which this plan creates. Your checkout and other branches are not touched.");
     } else { printf("\nChanges allowed in: "); join(f_field(changes, "writes"), ", "); putchar('\n'); }
+    text_host(f_string(summary, "host"));
     printf("Limits: at most %lld minute%s in total; %lld head%s; %lld step%s at a time; no retries%s\n",
            (long long)json_object_get_int64(f_field(limits, "minutes")), json_object_get_int64(f_field(limits, "minutes")) == 1 ? "" : "s",
            (long long)json_object_get_int64(f_field(limits, "heads")), json_object_get_int64(f_field(limits, "heads")) == 1 ? "" : "s",

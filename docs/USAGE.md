@@ -200,6 +200,7 @@ hydra plan approve [HEAD]             # one y on the revision shown
 hydra plan status [RUN_ID]
 hydra plan decide approve|reject [RUN_ID] [--step STEP]   # answer a question of the plan
 hydra plan review [RUN_ID] [--json]
+hydra plan hosts [--json]              # computers a plan can run on ("host" in the plan)
 hydra land WORKER [--into BRANCH] [--dry-run] [--keep-head]
 hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --review PROFILE|off | --rounds N | --protect PATH | --unprotect PATH | --push BRANCH|off | --reset]
 

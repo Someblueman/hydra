@@ -31,6 +31,9 @@ struct epic_part {
     const char *id, *objective; /* borrowed from the epic's document */
     bool planned;               /* carries its plan, which the user did not set aside */
     enum epic_state state;
+    /* The computer its plan names, and the one its latest run is on; "" for
+     * this one. */
+    char wish[EPIC_TEXT], host[EPIC_TEXT];
     char head[EPIC_TEXT], branch[EPIC_TEXT], launch[EPIC_TEXT], run[EPIC_TEXT], worker[EPIC_TEXT], retried[EPIC_TEXT], problem[1024];
 };
 struct epic {

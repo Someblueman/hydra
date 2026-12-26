@@ -89,9 +89,9 @@ static bool accept_text(struct app *app, const char *text) {
 static bool set_epic(struct app *app, const char *state, const char *sync, const char *search) {
     char text[2048];
     snprintf(text, sizeof(text), "HYDRA_EPICS\t1\nE\tnotes\t%s\t2\t5\tarchitect\t%s\tA notes app with search\n"
-             "P\tstore\tdone\t-\t-\trun_1\tnotes-store\tdone\nP\tui\tdone\t-\t-\trun_2\tnotes-ui\tdone\n"
-             "P\tsync\t%s\tstore\t-\trun_3\tnotes-sync\tlook at sync\nP\tsearch\t%s\tstore\tnotes-search-plan\t-\t-\tplan it with its agent\n"
-             "P\twhole\twaiting\tui,sync,search\t-\t-\t-\twaits for sync\nEND\n",
+             "P\tstore\tdone\t-\t-\trun_1\tnotes-store\tstudio\tdone\nP\tui\tdone\t-\t-\trun_2\tnotes-ui\t-\tdone\n"
+             "P\tsync\t%s\tstore\t-\trun_3\tnotes-sync\t-\tlook at sync\nP\tsearch\t%s\tstore\tnotes-search-plan\t-\t-\t-\tplan it with its agent\n"
+             "P\twhole\twaiting\tui,sync,search\t-\t-\t-\tany\twaits for sync\nEND\n",
              state, !strcmp(state, "proposed") ? "-" : "notes-epic", sync, search);
     return accept_text(app, text);
 }
@@ -114,7 +114,7 @@ static void test_reading(void) {
     e = &f.app->epics->list[0];
     check(e->done == 2U && !strcmp(e->part[4].needs, "ui,sync,search") && !e->part[0].needs[0], "with what each part needs");
     check(!accept_text(f.app, "HYDRA_EPICS\t1\nE\tother\trunning\t0\t1\t-\t-\tx\n") && !accept_text(f.app, "HYDRA_EPICS\t2\nEND\n") &&
-          !accept_text(f.app, "HYDRA_EPICS\t1\nP\tstray\tdone\t-\t-\t-\t-\tx\nEND\n") && !strcmp(f.app->epics->list[0].id, "notes"),
+          !accept_text(f.app, "HYDRA_EPICS\t1\nP\tstray\tdone\t-\t-\t-\t-\t-\tx\nEND\n") && !strcmp(f.app->epics->list[0].id, "notes"),
           "one that is cut off or not understood leaves the last in place");
     check(epic_of_branch(f.app, "architect") == &f.app->epics->list[0] && epic_of_branch(f.app, "notes-search-plan") && epic_of_branch(f.app, "notes-sync") &&
           !epic_of_branch(f.app, "main"), "the heads of an epic lead to it");
@@ -130,7 +130,7 @@ static void test_several(void) {
     size_t i;
     bool ok = open_app(&f, 150, 46, false);
     for (i = 0; i < 40U; i++)
-        text_append(text, sizeof(text), "E\te%zu\tproposed\t0\t1\tarchitect\t-\tGoal\nP\tp%zu\tready\t-\t-\t-\t-\tcan start\n", i, i);
+        text_append(text, sizeof(text), "E\te%zu\tproposed\t0\t1\tarchitect\t-\tGoal\nP\tp%zu\tready\t-\t-\t-\t-\t-\tcan start\n", i, i);
     text_append(text, sizeof(text), "END\n");
     ok = ok && accept_text(f.app, text) && f.app->epics->count == 40U;
     check(ok && f.app->epics->list[39].count == 1U && !strcmp(f.app->epics->list[39].part[0].id, "p39"), "forty epics keep their own parts");
@@ -158,6 +158,12 @@ static void test_page(void) {
     check(epic_part_shown(f.app, &f.app->epics->list[0]) == 2U && kt_test_contains(f.test, "look at sync"), "it opens on the part that failed");
     kt_test_type(f.test, "j");
     check(epic_part_shown(f.app, &f.app->epics->list[0]) == 3U && kt_test_contains(f.test, "plan it with its agent"), "j picks the next part");
+    kt_test_type(f.test, "j");
+    check(kt_test_contains(f.test, "Runs on") && kt_test_contains(f.test, "any computer that is free"), "a part says which computer it asks for");
+    kt_test_type(f.test, "kkkk");
+    check(kt_test_contains(f.test, "studio"), "or ran on");
+    kt_test_type(f.test, "jjj");
+    check(!kt_test_contains(f.test, "Runs on"), "and nothing when it is this one");
     check(set_epic(f.app, "running", "done", "planning") && epic_part_shown(f.app, &f.app->epics->list[0]) == 3U, "the picked part stays picked in a new answer");
     kt_test_type(f.test, "\r");
     check(!strcmp(selected_head(f.app)->branch, "notes-search-plan"), "Enter opens the conversation that plans it");

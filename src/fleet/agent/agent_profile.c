@@ -102,6 +102,7 @@ json_object *agent_permissions(const char *name, json_object *args, bool *failed
     return added;
 }
 bool agent_name(const char *name) { return name && *name && strlen(name) <= 64 && strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") == strlen(name); }
+const char *agent_builtin_name(size_t at) { return at < sizeof(builtins) / sizeof(builtins[0]) ? builtins[at].name : NULL; }
 bool agent_builtin(const char *name) {
     size_t i;
     for (i = 0; builtins[i].name; i++) if (!strcmp(name, builtins[i].name)) return true;

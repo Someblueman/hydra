@@ -231,7 +231,7 @@ cmd_epic_review() {
         cli_error epic duplicate_branch "two parts create the same branch: $_cer_twice" 'ask the agent to give them different names'
         return 1
     fi
-    printf '\nAt most %s parts run at a time. Results collect on the branch %s-epic; your checkout changes only when you land it.\n' "$3" "${1##*/}"
+    printf '\nAt most %s parts run at a time on each computer. Results collect on the branch %s-epic; your checkout changes only when you land it.\n' "$3" "${1##*/}"
     { cat "$2/draft.json" "$2/policy.json"; printf '%s\n' "$3"; } > "$2/bound" || return 1
     _cer_digest="$(_event_digest "$2/bound")"
 }

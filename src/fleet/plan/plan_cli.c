@@ -1,5 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
+#include "fleet/away/away.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/epic.h"
 #include "fleet/plan/plan_review.h"
@@ -413,6 +414,7 @@ static flow_call flow_command(const char *name) {
         {"push-target", plan_push_target_cli}, {"push-record", plan_push_record_cli}, {"pull-request-text", plan_pull_request_text_cli}, {"checks-target", plan_checks_target_cli}, {"checks-verdict", plan_checks_verdict_cli},
         {"question", plan_question_cli}, {"again", plan_again_cli}, {"judges", plan_judges_cli}, {"review-record", plan_review_record_cli},
         {"policy-text", plan_policy_text_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
+        {"plan-host", away_wish_cli}, {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli}, {"away-plan", away_plan_cli}, {"away-rebind", away_rebind_cli}, {"away-run", away_run_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };
     for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++)

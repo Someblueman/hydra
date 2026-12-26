@@ -91,6 +91,8 @@ state_v2_init_project() {
         # Working from inside a head's worktree does not make that worktree the
         # project's checkout.
         state_v2_read_scalar "$_sv2ip_dir/heads/${_sv2ip_root##*/}/worktree"
+        # Nor is the checkout of a plan that came from another computer.
+        case "$_sv2ip_root" in */fleet/away/away_*/tree) STATE_V2_SCALAR="$_sv2ip_root" ;; esac
         if [ -n "$STATE_V2_SCALAR" ]; then
             state_v2_read_scalar "$_sv2ip_dir/repo-root"
             [ ! -d "$STATE_V2_SCALAR" ] || _sv2ip_root="$STATE_V2_SCALAR"

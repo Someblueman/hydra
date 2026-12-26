@@ -8,7 +8,7 @@
 #include <time.h>
 
 #define EPIC_PARTS 32
-struct epic_row { char id[33], state[16], needs[1100], branch[TEXT], run[80], worker[TEXT], next[1200]; };
+struct epic_row { char id[33], state[16], needs[1100], branch[TEXT], run[80], worker[TEXT], host[TEXT], next[1200]; };
 struct epic_view {
     /* state: proposed, changed, running, paused, finished or landed. */
     char id[33], state[16], owner[TEXT], branch[TEXT], goal[2048];

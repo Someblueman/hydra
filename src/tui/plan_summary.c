@@ -55,6 +55,7 @@ bool plan_summary_parse(const char *preview, size_t length, struct plan_summary 
     unsigned seconds = 0;
     memset(out, 0, sizeof(*out));
     if (!preview) return false;
+    if ((value = preview_line(preview, length, "Runs on: ", &n))) (void)snprintf(out->host, sizeof(out->host), "%.*s", (int)(n < sizeof(out->host) ? n : sizeof(out->host) - 1), value);
     if ((value = preview_line(preview, length, "Tools:", &n))) item_list(value, n, out->tools, sizeof(out->tools));
     if ((value = preview_line(preview, length, "Declared repository writes:", &n))) item_list(value, n, out->writes, sizeof(out->writes));
     if (!(value = preview_line(preview, length, "Budgets:", &n)) || n >= sizeof(line)) return false;
