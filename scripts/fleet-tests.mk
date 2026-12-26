@@ -72,6 +72,7 @@ FLEET_CASES = shell-task-acceptance \
 	native-fleet-edges \
 	native-placement \
 	shell-remote-provision \
+	shell-remote-project \
 	native-workflow-drive
 
 # Shell cases run through scripts/run-shell-test.sh like make test: private

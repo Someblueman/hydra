@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Host setup can put your repository on the host. Run inside a repository, `hydra remote
+  setup` offers it as the last step, and `hydra remote project NAME` does it for a host
+  that is already set up. The host clones the branch itself when it can read it, else the
+  history goes over SSH. No credential is copied, no existing path is written, and the
+  repository's `.hydra` commands still need your trust there.
 - **Hydra tells you when an agent is waiting for you.** It works for Claude Code, Codex,
   OpenCode, Antigravity (`agy`), GitHub Copilot, Gemini CLI, and custom agents that send
   OSC 7501 status reports. A head whose agent stopped

@@ -120,6 +120,8 @@ static const char *const plan_values[][3] = {
     {"binary.source", "release-asset", "Hydra release download, checked against the pinned digest"},
     {"binary.source", "local-helper", "this machine's own hydra-fleet helper"},
     {"binary.source", "binary", "the file passed with --binary"},
+    {"method", "clone", "the host clones it from origin with its own Git access"},
+    {"method", "send", "this machine sends the branch's history over SSH; the host cannot read this commit from origin"},
     {"source", "built-in", "built into this Hydra release"},
     {"source", "local", "LOCAL recipe from $HYDRA_HOME/fleet/agent-recipes.json"},
 };
@@ -190,6 +192,7 @@ static void print_title(json_object *plan) {
     if (!strcmp(kind, "host_key")) fputs("Trust the host key of ", stderr);
     else if (!strcmp(kind, "provision")) fputs("Install Hydra on ", stderr);
     else if (!strcmp(kind, "install_agent")) { fputs("Install ", stderr); setup_print_safe(f_string(plan, "agent") ? f_string(plan, "agent") : "an agent"); fputs(" on ", stderr); }
+    else if (!strcmp(kind, "project")) fputs("Put this repository on ", stderr);
     else if (!strcmp(kind, "remove")) fputs("Remove the setup record of ", stderr);
     else { fputs("Review this plan for ", stderr); }
     setup_print_safe(name);
