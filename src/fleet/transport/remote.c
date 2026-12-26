@@ -105,16 +105,20 @@ json_object *f_remotes(void) {
     }
     closedir(dir); return names;
 }
+/* --multiplex or --no-multiplex; false for any other option. */
+static bool sharing_option(struct f_remote *remote, const char *option) {
+    bool separate = !strcmp(option, "--no-multiplex");
+    if (!separate && strcmp(option, "--multiplex")) return false;
+    remote->multiplex = !separate; remote->separate = separate; return true;
+}
 /* Parses `remote add` options after NAME and DEST; NULL on success. */
 static json_object *alias_options(struct f_remote *remote, int argc, char **argv) {
     int i;
     for (i = 3; i < argc; i++) {
-        if (!strcmp(argv[i], "--multiplex")) { remote->multiplex = true; remote->separate = false; }
-        else if (!strcmp(argv[i], "--no-multiplex")) { remote->multiplex = false; remote->separate = true; }
-        else if ((!strcmp(argv[i], "--hydra") || !strcmp(argv[i], "--home") || !strcmp(argv[i], "--ssh-config")) && i + 1 < argc && argv[i+1][0] == '/') {
+        if ((!strcmp(argv[i], "--hydra") || !strcmp(argv[i], "--home") || !strcmp(argv[i], "--ssh-config")) && i + 1 < argc && argv[i+1][0] == '/') {
             char *dst = !strcmp(argv[i], "--home") ? remote->home : !strcmp(argv[i], "--ssh-config") ? remote->ssh_config : remote->hydra;
             if (f_copy(dst, F_PATH, argv[++i])) return f_error("remote", "invalid_input", "path is too long");
-        } else return f_error("remote", "invalid_input", "unknown or missing alias option");
+        } else if (!sharing_option(remote, argv[i])) return f_error("remote", "invalid_input", "unknown or missing alias option");
     }
     return NULL;
 }

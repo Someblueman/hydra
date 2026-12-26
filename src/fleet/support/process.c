@@ -114,7 +114,8 @@ static bool unread(const struct capture_stream streams[2]) {
 /* Stops reading EXITED_GRACE_MS after the leader exited with pipes still
  * open, or as soon as everything written before its exit was read when it is
  * known to leave a daemon behind. */
-static void exited_grace(pid_t pid, struct capture_stream streams[2], long *exited_at, bool detaches) {
+static void exited_grace(pid_t pid, struct capture_stream streams[2], long *exited_at, const struct f_control *control) {
+    bool detaches = control && control->detaches;
     bool open = streams[0].pipe[0] >= 0 || streams[1].pipe[0] >= 0;
     if (!open) return;
     if (*exited_at < 0 && leader_exited(pid)) *exited_at = f_milliseconds();
@@ -205,7 +206,7 @@ int f_run_controlled(char *const argv[], const char *input, size_t size, unsigne
                 stopping.deadline = 0;
             }
         }
-        exited_grace(pid, streams, &exited_at, control && control->detaches);
+        exited_grace(pid, streams, &exited_at, control);
         /* Do not reap the group leader until its pipes close: its PID cannot be reused. */
         if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && (!cap->cancelled || f_milliseconds() >= stopping.deadline - 200)) {
             pid_t waited = waitpid(pid, &status, WNOHANG);
