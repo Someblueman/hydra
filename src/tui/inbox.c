@@ -530,7 +530,9 @@ static void show_detail(struct app *app, struct native_inbox *in) {
 /* Enter on a wait whose detail is on screen: what the agent asks, whole. */
 static bool show_request(struct app *app, const struct head *h) {
     char text[sizeof(app->result_text)], title[TEXT + 32];
-    inbox_wait_text(h, text, sizeof(text));
+    const struct head copy = *h;
+    h = &copy;
+    if (!inbox_read_request(app, h, text, sizeof(text), NULL)) return true;
     if (!text[0]) return false;
     snprintf(title, sizeof(title), "%s: %.200s", head_turn_over(h) ? "What the agent said" : "What the agent asks", h->branch);
     show_result(app, title, text);

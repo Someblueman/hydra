@@ -43,17 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the agent of a remote head needs you. The host needs this version too.
 - `hydra fleet tail` prints the last lines of a remote head's terminal without attaching,
   and `hydra fleet send` leaves a message in a remote head's inbox.
-- **Agents can work side by side in a short plan.** Agent steps with a `branch` of their
-  own run at the same time, and a `merge` step brings them together on the worker branch,
-  where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
-  names the files. See [parallel steps](docs/workflows.md#parallel-steps).
-- `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
 - **Answer a waiting agent without opening its terminal.** Inbox shows what Claude Code
   asks, and `Y` allows it, `N` refuses it with an optional reason and `a` answers its
   questions or writes to an agent that finished its turn. `hydra reply <branch>` does
   the same from a script. An answer reaches only the question it was written for: when
   that one is gone, nothing is sent. `waiting` in `list`, `status` and
-  `lifecycle --json` has two new members, `id` and `reply`.
+  `lifecycle --json` has two new members, `id` and `reply`. Agents on other hosts are
+  answered the same way, from Inbox or with `hydra fleet reply`.
 - **Pull requests are followed from Hydra.** A head whose branch has a pull request on
   GitHub shows its checks and review in Work. Failed checks and new comments are Inbox
   items, and `F` sends them to a head's Claude Code, checks with the end of their logs.
@@ -63,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   asks GitHub once a minute while a head has a pull request or a pushed branch
   (`HYDRA_PR_REFRESH_SECONDS`, `0` for never). Hydra never merges a pull request. See
   [Pull requests](docs/USAGE.md#pull-requests).
+- **Agents can work side by side in a short plan.** Agent steps with a `branch` of their
+  own run at the same time, and a `merge` step brings them together on the worker branch,
+  where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
+  names the files. See [parallel steps](docs/workflows.md#parallel-steps).
+- `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
 
 ### Changed
 - **The Plan and Run pages of the control centre show the whole graph.** Steps that can
@@ -78,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With several workers in one plan, the control centre named the first worker's branch as
   the result, also for `L` (land). It now names the branch the check looked at, or says that
   there is no single one. A failed run no longer suggests landing.
+- Closing a terminal on macOS also stops background jobs of its shell, as on Linux. A
+  shell that was too slow to pass the hangup on left them running.
 
 ### Security
 - An agent step of a plan can no longer approve, answer, land or change the policy of a

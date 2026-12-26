@@ -11,14 +11,34 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef __linux__
+#ifdef __APPLE__
+#include <libproc.h>
+#include <limits.h>
+#elif defined(__linux__)
 #include <dirent.h>
 #include <limits.h>
+#endif
 
-/* Job-control shells put background jobs in separate process groups. Linux
- * exposes session membership through /proc; signal only this owned session.
+#if defined(__APPLE__) || defined(__linux__)
+/* Job-control shells put background jobs in separate process groups, and a
+ * shell killed before it passes the hangup on leaves them running. The process
+ * table tells session membership; signal only this owned session.
  * Keep its leader unreaped until the final scan so its ID cannot be reused.
  * A tmux server owns a different session and is deliberately outside this set. */
+#ifdef __APPLE__
+static void signal_session(pid_t session, int signal_number) {
+    int size = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0), used, i;
+    pid_t *pids;
+    if (size <= 0 || size > INT_MAX - 4096) return;
+    size += 4096;
+    pids = malloc((size_t)size);
+    if (!pids) return;
+    used = proc_listpids(PROC_ALL_PIDS, 0, pids, size);
+    for (i = 0; used > 0 && (size_t)i < (size_t)used / sizeof(*pids); i++)
+        if (pids[i] > 0 && getsid(pids[i]) == session) kill(pids[i], signal_number);
+    free(pids);
+}
+#else
 static void signal_session(pid_t session, int signal_number) {
     DIR *directory = opendir("/proc");
     struct dirent *entry;
@@ -34,6 +54,7 @@ static void signal_session(pid_t session, int signal_number) {
     }
     closedir(directory);
 }
+#endif
 
 /* Hang up the whole session, give it 200 ms to leave, then kill what is left. */
 static void stop_session(pid_t session) {
@@ -143,7 +164,7 @@ void kt_pty_close(struct kt_pty *p) {
     pid_t foreground = p->fd >= 0 ? tcgetpgrp(p->fd) : -1;
     int i, status;
     if (p->pid > 0 && !p->finished) {
-#ifdef __linux__
+#if defined(__APPLE__) || defined(__linux__)
         stop_session(p->pid);
 #endif
         if (foreground > 0 && foreground != p->pid && getsid(foreground) == p->pid) kill(-foreground, SIGHUP);

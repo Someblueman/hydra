@@ -211,7 +211,7 @@ static unsigned decode_escape(const char *text, size_t *i, size_t end) {
     return cp >= 0xd800 && cp < 0xe000 ? '?' : cp;
 }
 
-/* lines: a line break stays one instead of becoming ?. */
+/* lines: a line break or tab stays one instead of becoming ?. */
 struct sj_out { char *text; size_t size, used; bool truncated, lines; };
 
 static void put_byte(struct sj_out *o, unsigned char byte) {
@@ -220,7 +220,7 @@ static void put_byte(struct sj_out *o, unsigned char byte) {
 }
 
 static void put_codepoint(struct sj_out *o, unsigned cp) {
-    if (cp == '\n' && o->lines) { put_byte(o, '\n'); return; }
+    if (o->lines && (cp == '\n' || cp == '\t')) { put_byte(o, (unsigned char)cp); return; }
     if (cp < 0x20 || cp == 0x7f || (cp >= 0x80 && cp < 0xa0)) cp = '?';
     if (cp < 0x80) { put_byte(o, (unsigned char)cp); return; }
     if (o->used + 5 > o->size) { o->truncated = true; return; }

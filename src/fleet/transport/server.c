@@ -3,6 +3,7 @@
 #include "fleet/support/process.h"
 #include "fleet/transport/server.h"
 #include "fleet/transport/bundle.h"
+#include "fleet/transport/reply.h"
 #include "fleet/transport/waiting.h"
 #include "fleet/fleet.h"
 #include "fleet/task/task.h"
@@ -17,7 +18,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", NULL};
+static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "reply", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", NULL};
 /* Additive handshake member: lower-case uname -s and a normalized uname -m
  * (arm64 -> aarch64, amd64 -> x86_64), matching release asset names. */
 static json_object *host_platform(void) {
@@ -247,7 +248,7 @@ json_object *f_serve(json_object *request) {
     if (head_action(action)) {
         if (!(n = head_arguments(action, args, count, instance, argv, n))) return f_error("fleet", "invalid_input", "head and observed --instance are required");
     } else {
-        bool allowed = !strcmp(action, "doctor") || !strcmp(action, "spawn") || !strcmp(action, "init") || !strcmp(action, "workflow");
+        bool allowed = !strcmp(action, "doctor") || !strcmp(action, "spawn") || !strcmp(action, "init") || !strcmp(action, "workflow") || !strcmp(action, "reply");
         if (!allowed) return f_error("fleet", "capability_unavailable", "unknown operation");
         /* Doctor is observation, never a remote repair endpoint. */
         if (!strcmp(action, "doctor") && count) return f_error("fleet", "invalid_input", "doctor takes no remote flags");
@@ -257,7 +258,9 @@ json_object *f_serve(json_object *request) {
             if (strcmp(sub, "list") && strcmp(sub, "show") && strcmp(sub, "validate") && strcmp(sub, "dry-run") && strcmp(sub, "run") && strcmp(sub, "status") && strcmp(sub, "cancel") && strcmp(sub, "resume"))
                 return f_error("fleet", "invalid_input", "unknown workflow operation");
         }
+        if (!strcmp(action, "reply") && !f_reply_read(args).valid) return f_error("fleet", "invalid_input", F_REPLY_USAGE);
         argv[n++] = (char *)action;
+        if (!strcmp(action, "reply")) argv[n++] = "--json";
         for (i = 0; i < count; i++) argv[n++] = (char *)json_object_get_string(json_object_array_get_idx(args, i));
     }
     argv[n] = NULL;

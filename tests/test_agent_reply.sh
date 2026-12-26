@@ -111,6 +111,7 @@ assert_equal wait_mismatch "$(refusal asks --answer 1)" "nor does an answer to a
 assert_equal stale_instance "$(refusal asks --wait "instance_0:1:turn" --allow)" "a wait of another instance is refused"
 assert_equal wait_ended "$(refusal asks --wait "${id%%:*}:1:turn" --allow)" "and so is one that is not open"
 assert_equal invalid_input "$(refusal asks --wait nonsense --allow)" "and an ID that is none"
+assert_equal invalid_input "$(refusal asks --wait "" --allow)" "and an empty one, which would answer whatever waits"
 assert_equal invalid_input "$(refusal asks --allow --deny)" "one reply says one thing"
 assert_test "a refused reply leaves the agent waiting" ! -e "$test_root/ended"
 assert_contains "$("$HYDRA_BIN" reply asks --wait "$id" --allow --json)" '"delivered":true' "the permission is given"

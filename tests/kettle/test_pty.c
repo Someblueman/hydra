@@ -128,16 +128,22 @@ static void job_stopped(const char *pid) {
         (void)nanosleep(&pause, NULL);
     }
 }
-static void interruption(void) {
+static void interrupted_job(const char *command) {
     struct kt_session s;
     char groups[1][256];
     const char *argv[] = {demo, "--shell", NULL};
     kt_open_terminal(&s, argv, 140, 40, NULL);
     kt_until(&s, "TV$ ", 3);
-    kt_send(&s, "sleep 30 & printf 'JOB_PID:'; jobs -p; wait\r");
+    kt_send(&s, command);
     kt_until_match(&s, "JOB_PID:([0-9]+)", groups, 1, 3);
     kt_close(&s, NULL, SIGTERM, 143);
     job_stopped(groups[0]);
+}
+static void interruption(void) {
+    struct kt_session s;
+    interrupted_job("sleep 30 & printf 'JOB_PID:'; jobs -p; wait\r");
+    /* A shell that never passes the hangup on, and a job that ignores it. */
+    interrupted_job("trap '' HUP; sleep 30 & printf 'JOB_PID:'; jobs -p; wait\r");
     {
         const char *bad[] = {demo, "--command", "/nonexistent/kettle-child", NULL};
         kt_open_terminal(&s, bad, 80, 24, NULL);

@@ -40,6 +40,17 @@ case "${1:-}:${2:-}" in
             cat "$fixture_dir/fleet-hosts.tsv"
         fi
         ;;
+    fleet:reply)
+        # With an answer: its argv. Without: the request, as the host prints it.
+        if [ "$#" -gt 11 ]; then
+            printf '%s\n' "$@" > "$HYDRA_TEST_REPLY_ARGV"
+            [ "${12}" != --deny ] || { cat "$HYDRA_TEST_REPLY_FAILURE"; exit 1; }
+        elif [ "${11}" = "$(cat "$HYDRA_TEST_REPLY_REQUEST.id")" ]; then cat "$HYDRA_TEST_REPLY_REQUEST"
+        else
+            echo '{"schema_version":1,"ok":false,"command":"reply","error":{"code":"wait_ended","message":"it does not wait for that any more"}}'
+            exit 1
+        fi
+        ;;
     fleet:cancel)
         if [ -n "${HYDRA_TEST_CANCEL_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_CANCEL_ARGV"; fi
         printf 'FAKE REMOTE CANCEL'
