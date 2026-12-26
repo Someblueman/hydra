@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/bench-attention.py`, which had not worked since 2.6.
 
 ### Changed
+- A short plan whose last agent step has no check after it is refused. Add a run step after
+  it and name that step in `done_when`.
+- An expert plan with `parallelism` above 1 is refused when two steps can run at the same
+  time in one worktree, whether or not they declare what they write.
 - A run started by a Hydra before 2.8 keeps its verifier heads until they are removed
   with `hydra kill`.
 - A headless process that has exited but was not collected is reported as unavailable
@@ -47,6 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guided setup shows `-` for a value a host did not report.
 
 ### Fixed
+- `hydra land` could land work as verified that no check had tested: an agent step after the
+  plan's last check, or a branch that another, checked branch had merged. It now refuses.
+- A plan's check could pass on file changes that were not in the commit it vouched for, when
+  an earlier command had edited tracked files. The check now fails and names the files.
+- A branch a plan created after your checkout had moved on started from the new commit. It
+  now starts from the commit you approved.
+- `hydra integrate resume` could leave a gate command running when Hydra had been killed just
+  after starting it.
 - With more workflow runs than the attention list indexes, all changed within one second,
   the newest could be left out.
 - Exported statistics escape control characters as JSON requires.

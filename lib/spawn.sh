@@ -184,7 +184,14 @@ spawn_single() {
     head_id="$(hydra_new_id head "$project_id|$branch")" || return 1
     instance_id="$(hydra_new_id instance "$head_id|$branch")" || return 1
     worktree_path="$(project_worktree_path "$project_id" "$head_id")" || return 1
-    base_ref="$(git rev-parse HEAD 2>/dev/null)" || return 1
+    # Set only by a plan run's spawn step (workflow_step_command); the setup
+    # commands, hooks and agent of this head must not inherit it.
+    spawn_bound_base="${HYDRA_WORKFLOW_SPAWN_BASE:-}"
+    unset HYDRA_WORKFLOW_SPAWN_BASE
+    base_ref="$(git rev-parse --verify "${spawn_bound_base:-HEAD}^{commit}" 2>/dev/null)" || {
+        [ -z "$spawn_bound_base" ] || echo "Error: the approved commit $spawn_bound_base is not in this repository" >&2
+        return 1
+    }
     spawn_timestamp="$(date +%s)"
     provider_session_id=""
     if [ "$ai_tool" != none ] && [ "$(profile_field "$ai_tool" resume_mode)" = session-id ]; then
@@ -230,7 +237,12 @@ spawn_admitted() {
         return 1
     fi
     echo "Creating worktree for branch '$branch'..." >&2
-    if ! create_worktree "$branch" "$worktree_path"; then
+    if [ -n "$spawn_bound_base" ] && git_branch_exists "$branch"; then
+        echo "Error: branch '$branch' appeared after the plan was approved; the plan creates it from its approved commit" >&2
+        release_lock "$project_worktree_lock"
+        return 1
+    fi
+    if ! create_worktree "$branch" "$worktree_path" "$base_ref"; then
         release_lock "$project_worktree_lock"
         return 1
     fi

@@ -569,7 +569,11 @@ command wrote that file). A failed commit fails the step with
 <branch>` prints the last succeeded agent step's commit on that branch when every
 later command on it started and ended there. The result review then shows the
 diff of that commit as `verified_commit`, with `tip_moved` when the branch has
-moved since, or `checks_on_commit: false` when a command ran elsewhere.
+moved since, `checks_on_commit: false` when a command ran elsewhere or a check on
+uncommitted changes, or `unchecked_commit: true` when no check covers that commit:
+a covering check runs after the agent step and, on another head, examines the
+output of that step or of a later one on the same branch. A check of a branch
+that merged this one covers only the merging branch.
 
 Plan schema 1 additively accepts the check method `command` (earlier releases
 reject it as `unsupported_evaluation`). Its step must be an argv exec step on a
@@ -579,7 +583,11 @@ that head. After the command exits 0, Hydra itself writes the report (a version
 every requirement the check owns, with the evidence `<argv> exited 0 on commit
 <sha>`), first removing whatever the command wrote at that path. It refuses,
 failing the step with `step.check_unbound`, unless the command started and ended
-on the commit its subject names.
+on the commit its subject names. When tracked files already differ from that
+commit, the command is not run: the step fails with `step.check_unbound`, detail
+`uncommitted_changes`, and the attempt lists the files in `head-changes`.
+Untracked files do not fail it; the evidence then ends with `; untracked files
+not in that commit were present: <count>`.
 
 The short plan form `{"plan": "simple-1", ...}` (`hydra plan schema` prints it)
 is accepted wherever a draft is: `propose` checks its shape, and `validate` and
@@ -592,7 +600,7 @@ per agent step (the policy's single `profile:` tool unless the step names one;
 inline prompt; outputs `summary` and `commit`) and per run step (argv), each
 needing the previous step unless it lists `needs`; a command check for every run
 step `done_when` names, whose subject is the commit of the last agent step it
-depends on; requirements `done-1`, `done-2`, ...; and an envelope with exactly
+depends on (an agent step no such check follows is refused as `unchecked_step`); requirements `done-1`, `done-2`, ...; and an envelope with exactly
 the tools used, writes `<worker>:*`, one head, parallelism 1, the summed step
 timeouts (default 1800 seconds per agent step and 600 per run step) and the
 policy's artifact and disk bounds.
@@ -1491,7 +1499,7 @@ assets) and `repository_files[]` (`name`, `path`). Members may be added.
 created `<worker>` and requires `workflow-plan verified-commit <run-dir>
 <branch>` (the run succeeded, its delivery verifies now, and the commit is the
 one `head-commit` binds; printed as `commit<TAB>plan-id`, otherwise
-`not_verified`, `checks_elsewhere` or `no_commit`). `--into` defaults to the
+`not_verified`, `checks_elsewhere`, `unchecked_commit` or `no_commit`). `--into` defaults to the
 current branch of the project's checkout. Under the source and target locks it
 refuses `worker_moved` when `refs/heads/<worker>` is not that commit,
 `dirty_target` when the checkout has staged or unstaged changes to tracked

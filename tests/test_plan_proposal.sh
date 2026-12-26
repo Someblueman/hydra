@@ -258,5 +258,22 @@ grep -q '"type":"step.check_unbound"' "$runs/$moved_run/events.jsonl"
 assert_success $? 'the run records that the check was not bound to its commit'
 if [ ! -e "$runs/$moved_run/steps/check/attempt-1/outputs/report.json" ]; then check=0; else check=1; fi
 assert_success "$check" 'no report stands for the unbound check'
+# Neither does a check that would test tracked changes its commit lacks.
+sed -e 's/"plan": "simple-1",/"plan": "simple-1", "worker": "dirty-work",/' \
+    -e 's/{"id": "check"/{"id": "edit", "run": ["git", "mv", "greeting.txt", "moved.txt"]}, {"id": "check"/' \
+    "$REPO/tests/fixtures/plan-simple/draft.json" > "$worktree/simple.json"
+(cd "$worktree" && PATH="$e2e/bin:$PATH" "$HYDRA_BIN" plan propose simple.json >/dev/null)
+assert_success $? 'a plan whose command edits a tracked file is published'
+"$HYDRA_BIN" workflow plan proposal planner --local-policy > "$e2e/projection"
+"$HYDRA_BIN" workflow plan compile "$draft" "$policy" "$e2e/dirty.json" --assets-dir "$assets" > "$e2e/dirty-compile.json"
+dirty="$(sed -n 's/.*"sha256":"\([a-f0-9]*\)".*/\1/p' "$e2e/dirty-compile.json")"
+PATH="$e2e/bin:$PATH" "$HYDRA_BIN" workflow plan run "$e2e/dirty.json" --accept "$dirty" > "$e2e/dirty-run.out" 2>&1
+assert_failure $? 'a check on uncommitted changes fails the run'
+dirty_dir="$runs/$(sed -n '1p' "$e2e/dirty-run.out")"
+assert_equal succeeded "$(sed -n '1p' "$dirty_dir/steps/edit/state")" 'the editing command itself succeeds'
+grep -q '"type":"step.check_unbound","detail":"uncommitted_changes"' "$dirty_dir/events.jsonl"
+assert_success $? 'the run records why the check did not run'
+grep -q '^  greeting.txt$' "$dirty_dir/steps/check/attempt-1/stderr"
+assert_success $? 'the check log names the changed file'
 cd "$root" || exit 1
 test_summary

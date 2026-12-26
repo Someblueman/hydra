@@ -40,6 +40,10 @@ static void simple_lowering_cases(void) {
     draft = simple_draft(); simple_step_set(draft, 1, "profile", "\"codex\""); expect_simple(draft, policy, "invalid_step");
     /* A check must follow an agent step, since it checks that step's commit. */
     draft = simple_draft(); simple_step_set(draft, 1, "needs", "[]"); expect_simple(draft, policy, "invalid_verification");
+    /* What the last agent step leaves is what lands, so it needs a check after it. */
+    draft = simple_draft();
+    json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"late\",\"agent\":\"Tidy up\"}"));
+    expect_simple(draft, policy, "unchecked_step");
     /* done_when names a run step. */
     draft = simple_draft();
     json_object_object_add(json_object_array_get_idx(f_field(draft, "done_when"), 0), "check", json_object_new_string("implement"));

@@ -62,12 +62,33 @@ static void finished_step(const char *run, const char *step, const char *commit)
 /* The last agent step to run decides, whatever the order of the list. */
 static void unordered_plan(void) {
     char run[F_PATH], commit[65]; json_object *plan = f_parse(
-        "{\"steps\":[{\"id\":\"second\",\"kind\":\"exec\",\"needs\":[\"first\"],\"args\":{\"head\":\"w\",\"profile\":\"codex\"}},"
+        "{\"checks\":[],\"steps\":[{\"id\":\"second\",\"kind\":\"exec\",\"needs\":[\"first\"],\"args\":{\"head\":\"w\",\"profile\":\"codex\"}},"
         "{\"id\":\"first\",\"kind\":\"exec\",\"needs\":[],\"args\":{\"head\":\"w\",\"profile\":\"codex\"}}]}");
     under(run, "run");
     finished_step(run, "first", "1111111111111111111111111111111111111111\n");
     finished_step(run, "second", "2222222222222222222222222222222222222222\n");
-    assert(!plan_head_commit(run, plan, "w", commit) && commit[0] == '2');
+    /* No check covers the last agent step, so its commit is not verified. */
+    assert(plan_head_commit(run, plan, "w", commit) == -3 && commit[0] == '2');
+    /* A check between the two agent steps does not cover the second. */
+    json_object_object_add(plan, "checks", f_parse_value("[{\"id\":\"c\",\"step\":\"check\",\"input\":\"subject\"}]"));
+    json_object_array_add(f_field(plan, "steps"), f_parse("{\"id\":\"check\",\"kind\":\"exec\",\"role\":\"verify\",\"needs\":[\"first\"],\"args\":{\"head\":\"w\",\"argv\":[\"true\"]}}"));
+    assert(plan_head_commit(run, plan, "w", commit) == -3);
+    json_object *check = json_object_array_get_idx(f_field(plan, "steps"), 2);
+    json_object_object_add(check, "needs", f_parse_value("[\"second\"]"));
+    assert(!plan_head_commit(run, plan, "w", commit));
+    /* On another head the check must examine what the last agent step left. */
+    f_string_add(f_field(check, "args"), "head", "v");
+    json_object_object_add(plan, "data", f_parse("{\"steps\":{\"check\":{\"inputs\":{\"subject\":{\"step\":\"first\",\"output\":\"commit\"}}}}}"));
+    assert(plan_head_commit(run, plan, "w", commit) == -3);
+    json_object_object_add(plan, "data", f_parse("{\"steps\":{\"check\":{\"inputs\":{\"subject\":{\"step\":\"second\",\"output\":\"commit\"}}}}}"));
+    assert(!plan_head_commit(run, plan, "w", commit));
+    /* Checking the branch that merged this one does not verify this one. */
+    json_object_array_add(f_field(plan, "steps"), f_parse("{\"id\":\"join\",\"kind\":\"exec\",\"needs\":[\"second\"],\"args\":{\"head\":\"j\",\"profile\":\"codex\"}}"));
+    json_object_object_add(check, "needs", f_parse_value("[\"join\"]"));
+    json_object_object_add(plan, "data", f_parse("{\"steps\":{\"check\":{\"inputs\":{\"subject\":{\"step\":\"join\",\"output\":\"commit\"}}}}}"));
+    finished_step(run, "join", "3333333333333333333333333333333333333333\n");
+    assert(plan_head_commit(run, plan, "w", commit) == -3 && commit[0] == '2');
+    assert(!plan_head_commit(run, plan, "j", commit) && commit[0] == '3');
     json_object_put(plan);
 }
 static void many_dependencies(void) {

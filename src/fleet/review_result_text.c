@@ -295,7 +295,9 @@ static void moved(struct out *o, json_object *changes)
         say(o, "  Note: the branch has moved to %.12s since the checks ran; landing refuses until it is back at the verified commit.",
             text(changes, "tip", "?"));
     if (f_field(changes, "checks_on_commit") && !json_object_get_boolean(f_field(changes, "checks_on_commit")))
-        say(o, "  Note: a command ran on another commit than the one the agent step left, so no commit of this run is verified.");
+        say(o, "  Note: a command ran on another commit than the one the agent step left, or a check on uncommitted changes, so no commit of this run is verified.");
+    if (f_field(changes, "unchecked_commit"))
+        say(o, "  Note: no check covers the commit the last agent step left on this branch, so it is not verified and cannot be landed.");
 }
 
 static void changes(struct out *o, json_object *changes)
