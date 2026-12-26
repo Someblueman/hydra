@@ -73,13 +73,13 @@ static void test_themes(const char *tui, const char *hydra, const char *fake_bin
     /* The screen is taken over once, then painted in the theme's colours;
      * observe the raw stream before draining it with wait_for_model. */
     /* The first cell is painted from a reset; after it only the difference
-     * from the rendition in effect is written, here both colours of a
-     * selection. */
-    result(wait_for_marker_capture(&session, "\033[38;5;16;48;5;117m", 2000, output, &used) &&
-           strstr(output, "\033[?1049h\033[H\033[2J") && strstr(output, "\033[1;1H\033[0;38;5;252;48;5;234m"),
+     * from the rendition in effect is written, here where the active tab's
+     * number (accent) gives way to its name, on the same tint. */
+    result(wait_for_marker_capture(&session, "48;5;238m 1 \033[38;5;255mWork", 2000, output, &used) &&
+           strstr(output, "\033[?1049h\033[H\033[2J") && strstr(output, "\033[1;1H\033[0;38;5;254;48;5;233m"),
            "dark startup paints background and contrasting emphasis");
     (void)wait_for_model(&session);
-    result(theme_switch(&session, "\033[0;38;5;16;48;5;255m", "Theme: light"),
+    result(theme_switch(&session, "\033[0;38;5;235;48;5;255m", "Theme: light"),
            "light theme repaints every cell in one synchronized update without erasing, and names the choice");
     mouse_input(&session, "j]");
     result(wait_for_marker(&session, "Session     terminal gone", 1000), "theme change preserves keyboard navigation and the Details page");
