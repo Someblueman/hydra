@@ -13,12 +13,13 @@ workflow_plan_local_profile() {
 }
 
 # Usage: workflow_plan_local_policy [profile]
-# The guided local policy: one worker, writes only inside heads the plan itself
-# spawns (@spawned:*), and the head's own agent profile when it has one.
+# The guided local policy: two steps at a time, two hours in all, writes only
+# inside heads the plan itself spawns (@spawned:*), and the head's own agent
+# profile when it has one.
 workflow_plan_local_policy() {
     _wplpol_tools='"sh","git","make"'
     [ -z "${1:-}" ] || _wplpol_tools="$_wplpol_tools,\"profile:$1\""
-    printf '{"schema_version":1,"envelope":{"hosts":["local"],"tools":[%s],"effects":["execute","worktree"],"writes":["@spawned:*"],"parallelism":1,"timeout_seconds":3600,"artifact_bytes":1048576,"max_heads":4,"disk_mb":1024,"retry_budget":0,"repair_budget":0}}' "$_wplpol_tools"
+    printf '{"schema_version":1,"envelope":{"hosts":["local"],"tools":[%s],"effects":["execute","worktree"],"writes":["@spawned:*"],"parallelism":2,"timeout_seconds":7200,"artifact_bytes":1048576,"max_heads":4,"disk_mb":1024,"retry_budget":0,"repair_budget":0}}' "$_wplpol_tools"
 }
 
 # Usage: workflow_plan_project_policy

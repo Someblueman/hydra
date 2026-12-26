@@ -7,6 +7,7 @@
 #   N run step kind state attempts needs role head profile started completed
 #   E run step attempt <agent receipt summary: see agent-view receipt-view>
 #   R run branch spawn-step class retirement detail
+#     (class: run, worker, verifier, or result for the plan's one result head)
 #   X warning
 # Only recorded state is read. Derived role and receipt summaries of finished
 # attempts are cached under $HYDRA_HOME/cache, which is never an authority.
@@ -98,9 +99,10 @@ workflow_tui_run_rows() {
             if ($3 == "spawn" && head != "-") { spawned[++count] = head; spawn_step[count] = $2 }
         }
         END {
+            result = first(dir "/result-head")
             for (i = 1; i <= count; i++) {
                 b = spawned[i]
-                class = !plan ? "run" : (b in works) ? "worker" : (b in verifies) ? "verifier" : "worker"
+                class = !plan ? "run" : b == result ? "result" : (b in works) ? "worker" : (b in verifies) ? "verifier" : "worker"
                 rd = dir "/retirement/" spawn_step[i]
                 print "R", run, b, spawn_step[i], class, first(rd "/state"), substr(first(rd "/detail"), 1, 200)
             }

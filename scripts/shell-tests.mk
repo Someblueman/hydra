@@ -26,6 +26,7 @@ SHELL_TEST_EXCLUDES = \
 	tests/test_remote_agents.sh \
 	tests/test_remote_setup.sh \
 	tests/test_remote_provision.sh \
+	tests/test_remote_project.sh \
 	tests/test_t2_headless.sh \
 	tests/test_t3_distributed.sh \
 	tests/test_bench_i1.sh \
@@ -38,7 +39,7 @@ SHELL_TEST_NAMES = $(patsubst tests/test_%.sh,%,$(SHELL_TEST_FILES))
 # Keep roughly ordered by measured duration; unlisted cases follow.
 SHELL_TEST_SLOW = kill fleet_review workflow_run_heads workflow_runtime \
 	admission_heads group_messaging plan_conversation workflow_result_review \
-	plan_proposal spawn_ux workflow_review_plan workflow_review operations \
+	plan_proposal plan_parallel spawn_ux workflow_review_plan workflow_review operations \
 	kill_all workflow_e2e verified_integration spawn_bootstrap merge_train \
 	orphan_worktrees admission_execution integration_safety parallel \
 	fixture_cleanup workflow_attention lifecycle workflow_review_bindings \

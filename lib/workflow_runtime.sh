@@ -342,14 +342,15 @@ workflow_step_run() {
         unset HYDRA_WORKFLOW_VALIDATION_FILE
     fi
     # An exec step on one of a plan's own heads: commands record the commit
-    # they start on, agent steps are committed when they finish.
+    # they start on, agent steps are committed when they finish, and Hydra
+    # itself runs a merge step.
     _ws_hook_kind="" _ws_hook_head="" _ws_tree=""
     IFS="$(printf '\t')" read -r _ws_hook_kind _ws_hook_head _ws_hook_rest <<EOF
 $(workflow_plan_step_hook "$_wss_dir" "$_wss_id")
 EOF
     if [ -n "$_ws_hook_kind" ]; then
         if ! _ws_tree="$(workflow_plan_worktree "$_wss_dir" "$_ws_hook_head")" ||
-            { [ "$_ws_hook_kind" != agent ] && {
+            { [ "$_ws_hook_kind" != agent ] && [ "$_ws_hook_kind" != merge ] && {
                 ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit" ||
                 ! workflow_plan_record_tree "$_ws_tree" "$_wss_attempt_dir"; }; }; then
             workflow_step_refuse failed step.failed worker_head_unavailable
@@ -363,7 +364,12 @@ EOF
         workflow_event "$_wss_dir" "$_wss_id" step.check_unbound uncommitted_changes
         _ws_code=1
     else
-        workflow_step_command "$_wss_dir" "$_wss_id" "$_wss_kind" "$@" >"$_wss_attempt_dir/stdout" 2>"$_wss_attempt_dir/stderr" &
+        if [ "$_ws_hook_kind" = merge ]; then
+            set -- workflow_plan_merge "$_wss_dir" "$_wss_id" "$_ws_tree" "$_ws_hook_head" "${11}" "$_ws_hook_rest"
+        else
+            set -- workflow_step_command "$_wss_dir" "$_wss_id" "$_wss_kind" "$@"
+        fi
+        "$@" >"$_wss_attempt_dir/stdout" 2>"$_wss_attempt_dir/stderr" &
         _ws_command_pid=$!
         state_v2_write_scalar "$_wss_sd/command-pid" "$_ws_command_pid"
         if wait "$_ws_command_pid"; then _ws_code=0; else _ws_code=$?; fi
@@ -381,6 +387,8 @@ EOF
                 _ws_code=1
                 workflow_event "$_wss_dir" "$_wss_id" step.commit_failed
             fi
+        elif [ "$_ws_hook_kind" = merge ]; then
+            workflow_plan_offer_commit "$_ws_tree" "$_wss_attempt_dir" || _ws_code=1
         elif ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit-after"; then
             _ws_code=1
         elif [ "$_ws_hook_kind" = command ] &&

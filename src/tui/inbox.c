@@ -177,15 +177,14 @@ static bool recovery_folded(const struct app *app, const struct recovery *r) {
  * listed: hydra land merges it (L). The workflow head index, or SIZE_MAX. */
 static size_t land_worker(const struct app *app, size_t run) {
     const struct workflow_model *m = app->workflows;
+    const struct head *listed;
+    char branch[TEXT];
     size_t i;
     if (app->fleet || strcmp(m->runs[run].state, "succeeded") || strcmp(m->runs[run].kind, "plan")) return SIZE_MAX;
-    for (i = 0; i < m->head_count; i++) {
-        const struct workflow_head *h = &m->heads[i];
-        const struct head *listed;
-        if (h->run != run || (strcmp(h->role, "worker") && strcmp(h->role, "run"))) continue;
-        listed = head_for_branch(app, h->branch);
-        if (listed && !head_remote(listed)) return i;
-    }
+    if (!run_result_branch(app, run, branch, sizeof(branch))) return SIZE_MAX;
+    listed = head_for_branch(app, branch);
+    if (!listed || head_remote(listed)) return SIZE_MAX;
+    for (i = 0; i < m->head_count; i++) if (m->heads[i].run == run && !strcmp(m->heads[i].branch, branch)) return i;
     return SIZE_MAX;
 }
 

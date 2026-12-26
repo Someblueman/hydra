@@ -245,6 +245,8 @@ static void steps(struct out *o, json_object *rows)
             text(row, "head", ""));
         if (f_field(row, "agent"))
             agent_line(o, f_field(row, "agent"));
+        if (f_string(row, "reason"))
+            indented(o, "      ", f_string(row, "reason"));
     }
 }
 
@@ -349,7 +351,9 @@ static void next(struct out *o, json_object *next, const char *verdict)
         say(o, "  %s, a local merge of the verified commit after you confirm; nothing is pushed:",
             strcmp(verdict, "pass") ? "Once a run verifies it, land it into your current branch" : "Land it into your current branch");
         say(o, "    %s", f_string(next, "land"));
-        say(o, "  That removes the worker head and keeps its branch.");
+        say(o, json_object_get_boolean(f_field(next, "lands_merged_heads")) ?
+                   "  That removes the worker head and the heads merged into it, and keeps their branches." :
+                   "  That removes the worker head and keeps its branch.");
     }
     if (rr_length(cleanup))
         say(o, "  Then remove the plan's other heads (each refuses while its worktree has uncommitted or untracked files):");

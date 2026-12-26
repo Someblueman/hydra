@@ -100,7 +100,7 @@ static void form_prompt(struct kt_session *s, char *joined, size_t capacity) {
  * inside a word ("No e" / "xecution") would not. */
 static bool form_words_whole(struct kt_session *s) {
     static const char *const phrases[] = {"Review with local policy:", "writes only in heads the plan spawns,",
-        "1 worker, 4 heads, 60 minutes, 1 MiB artifacts, 1 GiB free disk, no retries or repairs.",
+        "2 steps at a time, 4 heads, 120 minutes, 1 MiB artifacts, 1 GiB free disk, no retries or repairs.",
         "The plan carries its prompts and assets; nothing is committed to your checkout.", "No execution yet."};
     char joined[4096];
     size_t i;

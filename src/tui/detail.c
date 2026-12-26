@@ -14,7 +14,7 @@ static void detail_group_label(const struct app *app, const struct head *head, c
 static const char *role_text(const struct app *app, const struct workflow_head *head) {
     const char *role = head->role;
     char result[TEXT];
-    if (!strcmp(role, "worker"))
+    if (!strcmp(role, "worker") || !strcmp(role, "result"))
         return run_result_branch(app, head->run, result, sizeof(result)) && !strcmp(result, head->branch) ?
             "worker (holds the run's result)" : "worker (one part of the run's work)";
     if (!strcmp(role, "verifier")) return "verifier (retired when the run finishes)";

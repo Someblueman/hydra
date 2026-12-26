@@ -45,7 +45,8 @@ static const char *sole_head(const struct workflow_model *m, size_t run, const c
     return branch;
 }
 
-/* The branch the checks looked at. Several workers can feed one step that
+/* The branch that holds a run's result: the head the run recorded for it, else
+ * the branch the checks looked at. Several workers can feed one step that
  * joins their work: the result is on that step's branch, not on the first
  * worker's. False when no single branch holds it. */
 bool run_result_branch(const struct app *app, size_t run, char *out, size_t size) {
@@ -53,7 +54,8 @@ bool run_result_branch(const struct app *app, size_t run, char *out, size_t size
     size_t nodes[KT_GRAPH_MAX_NODES], count, i, at = SIZE_MAX;
     struct step_graph_work work[STEP_GRAPH_STEPS];
     struct step_graph *g;
-    const char *branch = sole_head(m, run, "worker");
+    const char *branch = sole_head(m, run, "result");
+    if (!branch) branch = sole_head(m, run, "worker");
     if (!branch) branch = sole_head(m, run, "run");
     count = branch ? 0 : workflow_nodes(m, run, nodes);
     g = count && count <= STEP_GRAPH_STEPS ? malloc(sizeof(*g)) : NULL;

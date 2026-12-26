@@ -31,13 +31,14 @@ _hydra_completion() {
     opts="-h --help -v --version"
     if [[ ${COMP_WORDS[1]:-} == remote && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
-            setup) COMPREPLY=($(compgen -W "status list remove --ssh-config --binary --approve --timeout --json" -- "${cur}")); return 0 ;;
+            setup) COMPREPLY=($(compgen -W "status list remove --ssh-config --binary --project --approve --timeout --json" -- "${cur}")); return 0 ;;
             trust-key) COMPREPLY=($(compgen -W "--fingerprint --timeout --json" -- "${cur}")); return 0 ;;
             preflight) COMPREPLY=($(compgen -W "--timeout --json" -- "${cur}")); return 0 ;;
             provision) COMPREPLY=($(compgen -W "--approve --binary --timeout --json" -- "${cur}")); return 0 ;;
             agents) COMPREPLY=($(compgen -W "--record --timeout --json" -- "${cur}")); return 0 ;;
             install-agent) COMPREPLY=($(compgen -W "--agent --approve --timeout --json" -- "${cur}")); return 0 ;;
             sign-in) COMPREPLY=($(compgen -W "--agent --timeout --json" -- "${cur}")); return 0 ;;
+            project) COMPREPLY=($(compgen -W "--from --to --approve --timeout --json" -- "${cur}")); return 0 ;;
         esac
     fi
     if [[ ${COMP_WORDS[1]:-} == fleet && ${COMP_WORDS[2]:-} == task && ${COMP_WORDS[3]:-} == submit && ${prev} == --placement ]]; then
@@ -63,7 +64,7 @@ _hydra_completion() {
                 show) COMPREPLY=($(compgen -W "--technical --json" -- "${cur}")); return 0 ;;
                 approve) COMPREPLY=($(compgen -W "--accept --allow-agent-environment" -- "${cur}")); return 0 ;;
                 review) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
-                policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --reset" -- "${cur}")); return 0 ;;
+                policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --steps --minutes --heads --reset" -- "${cur}")); return 0 ;;
                 propose) COMPREPLY=($(compgen -W "--branch --asset" -- "${cur}")); return 0 ;;
             esac
         fi
@@ -97,7 +98,7 @@ _hydra_completion() {
             return 0
             ;;
         remote)
-            COMPREPLY=($(compgen -W "add remove list setup trust-key preflight provision agents install-agent sign-in" -- "${cur}"))
+            COMPREPLY=($(compgen -W "add remove list setup trust-key preflight provision agents install-agent sign-in project" -- "${cur}"))
             return 0
             ;;
         agent)

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Host setup can put your repository on the host. Run inside a repository, `hydra remote
+  setup` offers it as the last step, and `hydra remote project NAME` does it for a host
+  that is already set up. The host clones the branch itself when it can read it, else the
+  history goes over SSH. No credential is copied, no existing path is written, and the
+  repository's `.hydra` commands still need your trust there.
 - **Hydra tells you when Claude Code is waiting for you.** A head whose agent stopped
   at a permission prompt or a question is `needs you` in `hydra list`, in Work and
   under Decisions in Inbox, with the question; one that finished its turn is
@@ -17,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
+- **Agents can work side by side in a short plan.** Agent steps with a `branch` of their
+  own run at the same time, and a `merge` step brings them together on the worker branch,
+  where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
+  names the files. See [parallel steps](docs/workflows.md#parallel-steps).
+- `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
 
 ### Changed
 - **The Plan and Run pages of the control centre show the whole graph.** Steps that can
@@ -58,6 +68,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of logging in each time. The connection closes after 60 seconds without use, is
   replaced when it stops answering, and is closed when the alias is revoked, removed or
   replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
+- A new project's plan policy allows two steps at a time and 120 minutes per plan, up from
+  one and 60. Projects that already have a policy keep it until you run
+  `hydra plan policy --steps 2 --minutes 120`.
 - A short plan whose last agent step has no check after it is refused. Add a run step after
   it and name that step in `done_when`.
 - An expert plan with `parallelism` above 1 is refused when two steps can run at the same
