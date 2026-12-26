@@ -59,6 +59,18 @@ integration_plan_retire() {
     fi
 }
 
+# Usage: integration_plan_merged_heads <run-dir>
+# Prints the branches a run's merge steps merged, which landing the result
+# brings along.
+integration_plan_merged_heads() {
+    [ -f "$1/plan-hooks.tsv" ] || return 0
+    awk -F '\t' '
+        { head[$1] = $3 }
+        $2 == "merge" { n = split($4, ids, ","); for (i = 1; i <= n; i++) merged[++count] = ids[i] }
+        END { for (i = 1; i <= count; i++) if (!(head[merged[i]] in seen)) { seen[head[merged[i]]] = 1; print head[merged[i]] } }
+    ' "$1/plan-hooks.tsv"
+}
+
 # Usage: integration_plan_confirm <branch> <commit> <target> <into>
 # Asks on a terminal unless HYDRA_NONINTERACTIVE is set.
 integration_plan_confirm() {
@@ -144,4 +156,7 @@ integration_land_verified() {
     integration_release_locks $_ilv_locks
     printf 'Landed %s into %s: merge commit %.12s of verified commit %.12s. Nothing was pushed.\n' "$_ilv_branch" "$_ilv_into" "$_ilv_merge" "$_ilv_commit"
     integration_plan_retire "$_ilv_branch" "$_ilv_keep"
+    for _ilv_merged in $(integration_plan_merged_heads "$_ilv_run"); do
+        if parallel_head_load "$_ilv_merged" >/dev/null 2>&1; then integration_plan_retire "$_ilv_merged" "$_ilv_keep"; fi
+    done
 }

@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the agent of a remote head needs you. The host needs this version too.
 - `hydra fleet tail` prints the last lines of a remote head's terminal without attaching,
   and `hydra fleet send` leaves a message in a remote head's inbox.
+- **Agents can work side by side in a short plan.** Agent steps with a `branch` of their
+  own run at the same time, and a `merge` step brings them together on the worker branch,
+  where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
+  names the files. See [parallel steps](docs/workflows.md#parallel-steps).
+- `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
 
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
@@ -52,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of logging in each time. The connection closes after 60 seconds without use, is
   replaced when it stops answering, and is closed when the alias is revoked, removed or
   replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
+- A new project's plan policy allows two steps at a time and 120 minutes per plan, up from
+  one and 60. Projects that already have a policy keep it until you run
+  `hydra plan policy --steps 2 --minutes 120`.
 - A short plan whose last agent step has no check after it is refused. Add a run step after
   it and name that step in `done_when`.
 - An expert plan with `parallelism` above 1 is refused when two steps can run at the same

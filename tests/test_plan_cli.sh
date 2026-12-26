@@ -110,7 +110,7 @@ for text in 'What runs, in order:' '  1. spawn-worker: Create the worker branch 
     '  done-1  make check passes with the new test  (checked by check)' \
     'Changes: only branch greeting-work, which this plan creates. Your checkout and other branches are not touched.' \
     'Limits: at most 40 minutes in total; 1 head; 1 step at a time; no retries' \
-    'Policy (bound to this approval): tools sh, git, make, profile:codex; at most 60 minutes and 4 heads per plan'; do
+    'Policy (bound to this approval): tools sh, git, make, profile:codex; at most 120 minutes and 4 heads per plan'; do
     grep -Fqx "$text" "$root/show.out" || { printf 'missing summary line: %s\n' "$text" >&2; false; }
     assert_success $? "the plan summary shows: $text"
 done
