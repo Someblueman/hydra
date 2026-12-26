@@ -396,6 +396,8 @@ static void test_inbox_reply(const char *tui, const char *hydra, const char *fak
     (void)wait_for_marker(&session, "Allow this once", 2000);
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786001:-/Bash/7\n--allow\n", 3000), "y allows exactly that request");
+    /* Keys typed while hydra still runs are not read: wait until it is done. */
+    (void)wait_for_marker(&session, "Allowed: feature-live", 3000);
     unlink(argv_path);
     write_input(session.master, "N", 1U);
     result(wait_for_marker(&session, "What to do instead", 2000), "N offers to say why");
@@ -424,6 +426,7 @@ static void test_inbox_reply(const char *tui, const char *hydra, const char *fak
     (void)wait_for_marker(&session, "Your message", 2000);
     write_input(session.master, "-- yes, a draft\r", 16U);
     result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786003:turn\n--\n-- yes, a draft\n", 3000), "a writes the next message to it, as typed");
+    (void)wait_for_marker(&session, "Sent: feature-live", 3000);
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the reply terminal restores");
     close_session(&session);
@@ -481,12 +484,15 @@ static void test_inbox_pull(const char *tui, const char *hydra, const char *fake
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\noutside\n--revision\n22-2\n", 3000),
            "and sends only the comments it asked about, so hydra refuses the change");
+    (void)wait_for_marker(&session, "Sent to the agent of feature-live", 3000);
     unlink(argv_path);
     write_input(session.master, "j", 1U);
     result(wait_for_marker(&session, "CI / unit", 2000), "the failed check names itself");
+    (void)screen_loses(&session, "Sent to the agent of feature-live", 10000); /* the first one's toast */
     write_input(session.master, "F", 1U);
     result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\nchecks\n--revision\n11-1\n", 3000),
            "one key sends a failed check");
+    (void)wait_for_marker(&session, "Sent to the agent of feature-live", 3000);
     write_input(session.master, "1", 1U);
     result(wait_for_marker(&session, "1 check failed", 3000), "Work shows the state of the pull request");
     write_input(session.master, "q", 1U);
