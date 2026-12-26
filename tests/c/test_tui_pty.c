@@ -49,6 +49,7 @@ static void close_session(struct session *);
 static bool terminal_restored(struct session *);
 static bool wait_for_screen_text(struct session *, const char *, int, int, long);
 static bool wait_for_attention_order(struct session *);
+static bool screen_loses(struct session *, const char *, long);
 static bool screen_row_order(struct session *, const char *, const char *);
 static ssize_t read_marker_output(struct session *, char *, size_t);
 static void session_feed(struct session *, const char *, size_t);
@@ -1178,6 +1179,17 @@ static bool wait_for_screen_text(struct session *session, const char *text, int 
     return found;
 }
 
+/* The text is on the emulated screen no longer. */
+static bool screen_loses(struct session *session, const char *text, long timeout_ms) {
+    long long deadline = wait_deadline(timeout_ms);
+    while (monotonic_ms() < deadline) {
+        char bytes[4096];
+        if (read_marker_output(session, bytes, sizeof(bytes)) <= 0) sleep_ms(10);
+        if (session->screen && screen_text_row(session->screen, text) < 0) return true;
+    }
+    return false;
+}
+
 /* Both texts are on the emulated screen, the first on an earlier row. */
 static bool screen_row_order(struct session *session, const char *first, const char *second) {
     long long deadline = monotonic_ms() + 1000;
@@ -1233,7 +1245,7 @@ static int special_test_mode(int argc, char **argv) {
 /* The groups HYDRA_TEST_ONLY names; each runs its cases in order. */
 typedef void (*pty_case)(const char *, const char *, const char *);
 static int selected_tests(const char *only, char **argv) {
-    static const struct { const char *name; pty_case cases[4]; } groups[] = {
+    static const struct { const char *name; pty_case cases[5]; } groups[] = {
         {"layout", {test_workspace_layout, test_workspace_enter}},
         {"mouse", {test_mouse}},
         {"visualization", {test_visualization, test_visualization_short, test_visualization_hosts}},
@@ -1245,14 +1257,14 @@ static int selected_tests(const char *only, char **argv) {
         {"signals", {test_child_signals}},
         {"held-output", {test_quit_with_held_output}},
         {"land", {test_inbox_land}},
-        {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected, test_inbox_remote_decision}},
+        {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected, test_remote_waiting_stale, test_inbox_remote_decision}},
     };
     size_t i, j;
     bool named = false;
     for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
         if (strcmp(only, groups[i].name)) continue;
         named = true;
-        for (j = 0; j < 4 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
+        for (j = 0; j < 5 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
     }
     if (!named) { fprintf(stderr, "HYDRA_TEST_ONLY=%s names no group\n", only); return 2; }
     printf("Selected tests: %d passed, %d failed\n", tests - failures, failures);
@@ -1319,6 +1331,7 @@ static void review_and_remote_tests(char **argv) {
     test_remote_side_by_side(argv[1], argv[2], argv[3]);
     test_remote_actions(argv[1], argv[2], argv[3]);
     test_remote_stale_and_disconnected(argv[1], argv[2], argv[3]);
+    test_remote_waiting_stale(argv[1], argv[2], argv[3]);
     test_inbox_remote_decision(argv[1], argv[2], argv[3]);
 }
 

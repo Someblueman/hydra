@@ -194,6 +194,35 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     remote_env_clear();
 }
 
+/* What a remote agent asks is listed only while its host is observed. */
+static void test_remote_waiting_stale(const char *tui, const char *hydra, const char *fake_bin) {
+    struct session session;
+    char fixture[4096], fail_path[128];
+    int fd;
+    fixture_path(fixture, sizeof(fixture), "remote-v3-waiting.tsv");
+    snprintf(fail_path, sizeof(fail_path), "/tmp/hydra-remote-waiting-%ld", (long)getpid());
+    (void)unlink(fail_path);
+    (void)setenv("HYDRA_TEST_REMOTE_FIXTURE", fixture, 1);
+    (void)setenv("HYDRA_TEST_REMOTE_FAIL_FILE", fail_path, 1);
+    if (!result(open_session(&session, tui, hydra, fake_bin, 140, 30) == 0, "open the remote waiting terminal")) { remote_env_clear(); return; }
+    (void)wait_for_raw(&session);
+    (void)wait_for_model(&session);
+    result(wait_for_marker(&session, "needs you", 6000), "Work says that the remote head needs the user");
+    write_input(session.master, "2", 1U);
+    result(wait_for_marker(&session, "Needs permission: builder/feature-build", 6000), "Inbox lists the remote agent that asks");
+    fd = open(fail_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    result(fd >= 0, "lose the remote observation");
+    if (fd >= 0) close(fd);
+    if (!result(screen_loses(&session, "Needs permission: builder/feature-build", 15000), "a question from a stale observation is not listed as current")) session_dump(&session);
+    (void)unlink(fail_path);
+    result(wait_for_marker(&session, "Needs permission: builder/feature-build", 15000), "and is listed again once the host answers");
+    write_input(session.master, "q", 1U);
+    result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the remote waiting terminal restores");
+    close_session(&session);
+    (void)unlink(fail_path);
+    remote_env_clear();
+}
+
 /* Remote decision requests in Inbox: an approval on a host is a Decisions
  * item naming that host; Y on a fresh observation confirms and decides it
  * through the host's receiver with the exact task, request and spec; on a
