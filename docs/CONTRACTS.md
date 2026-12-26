@@ -57,7 +57,7 @@ Failure has:
 required. Error `code`, `message`, and `recovery` are required strings. Envelope v1 is
 used by `init`, `capabilities`, `list`, `status`, `group status`, `recv`, `receipts`,
 `lifecycle`, `wait`, `exec`, `diff`, `review`, `provenance`, `workflow`,
-`collision`, `resource`, `gate`, `du`, `snapshot`, `pool`, and `schedule` where their
+`collision`, `resource`, `gate`, `du`, `snapshot`, `pool`, `schedule`, and `reply` where their
 help documents `--json`.
 
 `json_escape` accepts POSIX C strings (there is no NUL). It escapes JSON syntax and
@@ -248,18 +248,46 @@ cannot be combined.
   there is none. `kind` is `permission`, `question` or `turn`; `detail` is one line
   of at most 160 bytes, or `-`. Readers take the first permission or question, else
   the turn unless an outcome was declared, and nothing when the terminal is gone or
-  `agent-exit` exists. `list --json`, `status --json` and `lifecycle --json` give it
-  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null}`.
-- `hydra adapter claude-hook <project-id> <head-id> <instance-id>` (internal) is
+  `agent-exit` exists. `since` differs between any two waits of an instance (it moves
+  one second on when they begin together; `last-wait` holds the latest). `list --json`, `status --json` and `lifecycle --json` give it
+  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null,"id":<wait ID>,"reply":...}`.
+  `id` is `<instance-id>:<since>:<key>` and names this wait alone. `reply` says how
+  `hydra reply` can answer it: `decision` (allow or deny), `answers` (one for each
+  question), `prompt` (a text) or `terminal` (not at all).
+- `hydra adapter claude-hook <project-id> <head-id> <instance-id> [request]` (internal) is
   what writes it, from one Claude Code hook's JSON on stdin of any length. An
   instance that is not the head's current one is refused. Interactive heads with
   the built-in `claude` profile are started with
   `--settings instances/<instance>/claude-settings.json`, which adds these hooks for
   versions 2.1.0 and newer and `Interrupt` for 2.1.335 and newer, since Claude Code
   stops at a warning when a settings file names an event it does not know. A hook
-  prints nothing and always succeeds, so it never decides anything for the agent.
+  always succeeds, and prints nothing except the answer below, so it decides nothing
+  of its own for the agent.
   A wait begins with `PermissionRequest`, or a `Notification` about a question; it
   ends when the same tool call finishes, the agent's turn ends, or a prompt is sent.
+- With `request` the hook also records what the agent asks, and for a permission or a
+  question it stays until that is answered. Claude Code shows its own prompt meanwhile
+  and takes the answer that comes first. The record is
+  `instances/<instance>/requests/<since>-<last part of key>/`, private to the user:
+  `text` (what people read, with control and direction characters as `?`), `input` (the
+  tool's input as JSON), `questions` (one line each: `1` when several options may be
+  chosen, the question and its options, escaped as in JSON) and `listener`, the process
+  ID of the hook. It is removed when the hook ends. `requests/turn/text` is what the
+  agent said at the end of its turn. No request is recorded for a subagent or for an
+  input of more than 131072 bytes.
+- `hydra reply <branch> [--wait <id>] [--kind permission|question|turn] [--json]`
+  without an answer gives `data` `{id, kind, since, reply, text,
+  questions[{question, multiple, options}]}`. With one of `--allow`,
+  `--deny [-- <why>|--stdin]`, `--answer <text>` (repeated, one for each question) or
+  `-- <text>`/`--stdin` it hands the answer over and gives `{id, kind, delivered}`,
+  where `delivered` is `true`: the hook took the answer, or the agent confirmed the
+  prompt that was typed. A text is at most 32768 bytes. Without `--wait` the answer
+  goes to what the agent waits for now; with it, to that wait or nowhere. Error codes
+  are `unknown_head`, `invalid_input`, `stale_instance` (the agent was restarted),
+  `wait_ended`, `wait_mismatch` (another kind of answer is asked for),
+  `terminal_only`, `not_delivered` and `unconfirmed`. Nothing was sent for any of
+  them but `unconfirmed`, where the answer was handed over or typed and nothing
+  confirmed that the agent got it.
 - A head's pull request, as last read from GitHub, is `pull-request/status` in the head's
   directory: tab-separated rows `HYDRA_PR 1`, `PR`, `CHECKS`, `ITEM`, `GROUP` and `END`,
   replaced whole and documented in `lib/pull_requests.sh`. `pull-request/error` holds one
@@ -761,7 +789,8 @@ read from the current instance's `agent-exit` record (see the launcher in
 [Process, install, and platform contracts](#process-install-and-platform-contracts));
 `-` stands for no record or one not of its form. A third trailing field is what the
 agent waits for, `<kind> <epoch> <detail>` from the instance's `waiting` record, or
-`-`. Readers accept rows without these fields. `hydra tui` reads both streams and
+`-`. A fourth is how `hydra reply` can answer that and the key of its wait ID,
+`<reply> <key>`, or `-`. Readers accept rows without these fields. `hydra tui` reads both streams and
 composes one model: local heads first, then remote heads, with the hosts and
 remote tasks of the latest remote observation. `hydra tui --remote-data`
 (internal) is the remote source: the fleet visual stream when the optional
@@ -1126,7 +1155,12 @@ it unchanged. An `install_agent` step whose probed executable lies directly in
 one of the approved plan's `expected_dirs` (`~` being preflight's `home`) records
 that location itself: its detail has `recorded: true` and the envelope no
 `next` for `agents NAME --record` (previously a terminal question, or that
-`next`, for every off-PATH location).
+`next`, for every off-PATH location). Unreleased (additive): a `project` step follows
+`alias` in setups that chose one (`remote setup --project DIR`, `remote project NAME`,
+envelope `remote-project`). Its plan is `{host, repository, branch, commit, path, method
+clone|send, origin?, changes, stays, notes[]?}`; once the step is done, envelopes add
+`data.project` `{repository, path, branch, commit, hydra_config}`. Error codes:
+`project_invalid`, `project_exists`, `project_too_large`, `project_failed`.
 
 Host discovery (`fleet discover|qualify`) returns candidate schema 1:
 `data.{candidate_schema_version, observed_at, required_capability, partial_failure,

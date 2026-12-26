@@ -165,7 +165,7 @@ _agent_waiting_update() {
     _awu_file="$1/waiting"
     _awu_tmp="$(mktemp_adjacent "$_awu_file")" || return 1
     if { [ ! -f "$_awu_file" ] || awk -F '\t' -v key="$3" -v prefix="$4" "!($2)" "$_awu_file"; } > "$_awu_tmp" &&
-        { [ -z "${5:-}" ] || printf '%s\n' "$5" >> "$_awu_tmp"; }; then
+        { [ -z "${5:-}" ] || { printf '%s\n' "$5" >> "$_awu_tmp" && printf '%s\n' "${5%%"$_aha_tab"*}" > "$1/last-wait"; }; }; then
         if [ -s "$_awu_tmp" ]; then atomic_replace "$_awu_file" "$_awu_tmp"; return $?; fi
         rm -f "$_awu_tmp" "$_awu_file"
         return 0
@@ -193,6 +193,13 @@ EOF
     _aha_prefix="${_aha_agent:--}/$_aha_tool/"
     _aha_key="$_aha_prefix$(printf '%s' "$_aha_input" | cksum | tr ' ' -)"
     _aha_now="$(date +%s)"
+    # No two waits of an instance begin at the same time, since that time is
+    # part of a wait's ID. A clock that was set back starts afresh.
+    state_v2_read_scalar "$_aha_dir/last-wait" 2>/dev/null
+    case "$STATE_V2_SCALAR" in
+        ''|0*|*[!0-9]*) ;;
+        *) if [ "$STATE_V2_SCALAR" -ge "$_aha_now" ] && [ $((STATE_V2_SCALAR - _aha_now)) -lt 60 ]; then _aha_now=$((STATE_V2_SCALAR + 1)); fi ;;
+    esac
     _aha_kind=permission
     # The expressions are awk's, not the shell's.
     # shellcheck disable=SC2016

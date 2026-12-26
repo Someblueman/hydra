@@ -81,7 +81,7 @@ awk -F '\t' '$1 == "H"' "$rows" | tr '\t' '\037' > "$store/heads.rows"
 index=0
 while IFS="$unit" read -r _kind branch session profile group pr status _liveness declared observed confidence instance \
         events signals messages claims scopes queue resources changed gates approved desired _source head \
-        _adapter _adapter_confidence _adapter_source notifications _notification_source mode agent_exit waiting; do
+        _adapter _adapter_confidence _adapter_source notifications _notification_source mode agent_exit waiting _reply; do
     index=$((index + 1))
     valid_id "$head" head || head="$(printf 'head_ffffffffffff%04x' "$index")"
     valid_id "$instance" instance || instance="instance_${head#head_}"

@@ -263,8 +263,6 @@ static bool response_valid(json_object *result) {
     if (json_object_get_boolean(f_field(result, "ok"))) return json_object_is_type(f_field(result, "data"), json_type_object);
     return f_string(error, "code") && f_string(error, "message") && f_string(error, "recovery");
 }
-static int ssh_captured(const struct f_remote *remote, const char *command, const char *input, size_t size,
-                        unsigned connect_seconds, unsigned seconds, struct f_capture *cap);
 /* One answer of a completed session, from its text. status is the exit
  * status that belongs to this answer: a successful answer from a command
  * that did not exit 0 is not believed. */
@@ -367,7 +365,7 @@ static json_object *observed_session(const struct f_remote *remote, json_object 
     *handshake = NULL;
     if (between_answer) *between_answer = NULL;
     if (!command || serve_command(remote, true, between ? json_object_to_json_string_ext(between, JSON_C_TO_STRING_PLAIN) : NULL, command, SESSION_COMMAND) ||
-        ssh_captured(remote, command, input, strlen(input), connect_seconds, seconds, &cap))
+        f_ssh_bounded(remote, command, input, strlen(input), connect_seconds, seconds, &cap))
         *handshake = f_error("fleet", "transport_failed", "cannot start SSH transport");
     else
         result = session_replies(remote, &cap, cap.out, between != NULL, handshake, between_answer);
@@ -537,8 +535,8 @@ static int run_logged(const struct f_remote *remote, const struct f_shared *shar
     return status;
 }
 /* A captured session whose connection and whole run have separate bounds. */
-static int ssh_captured(const struct f_remote *remote, const char *command, const char *input, size_t size,
-                        unsigned connect_seconds, unsigned seconds, struct f_capture *cap) {
+int f_ssh_bounded(const struct f_remote *remote, const char *command, const char *input, size_t size,
+                  unsigned connect_seconds, unsigned seconds, struct f_capture *cap) {
     struct f_shared shared; int status;
     f_shared_begin(remote, true, &shared);
     /* The call that opens the master can leave it holding standard error. */
@@ -551,7 +549,7 @@ static int ssh_captured(const struct f_remote *remote, const char *command, cons
 int f_ssh(const struct f_remote *remote, const char *command, const char *input,
           size_t size, unsigned seconds, bool tty, struct f_capture *cap) {
     char timeout[64], socket[F_PATH]; char *argv[48]; struct f_shared shared;
-    if (!tty) return ssh_captured(remote, command, input, size, seconds, seconds, cap);
+    if (!tty) return f_ssh_bounded(remote, command, input, size, seconds, seconds, cap);
     f_shared_begin(remote, false, &shared);
     if (!ssh_argv(remote, &shared, command, seconds, true, true, argv, timeout, socket)) execvp("ssh", argv);
     return -1;

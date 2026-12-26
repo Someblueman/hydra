@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Host setup can put your repository on the host. Run inside a repository, `hydra remote
+  setup` offers it as the last step, and `hydra remote project NAME` does it for a host
+  that is already set up. The host clones the branch itself when it can read it, else the
+  history goes over SSH. No credential is copied, no existing path is written, and the
+  repository's `.hydra` commands still need your trust there.
 - **Hydra tells you when Claude Code is waiting for you.** A head whose agent stopped
   at a permission prompt or a question is `needs you` in `hydra list`, in Work and
   under Decisions in Inbox, with the question; one that finished its turn is
@@ -17,7 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
-
+- **Answer a waiting agent without opening its terminal.** Inbox shows what Claude Code
+  asks, and `Y` allows it, `N` refuses it with an optional reason and `a` answers its
+  questions or writes to an agent that finished its turn. `hydra reply <branch>` does
+  the same from a script. An answer reaches only the question it was written for: when
+  that one is gone, nothing is sent. `waiting` in `list`, `status` and
+  `lifecycle --json` has two new members, `id` and `reply`.
 - **Pull requests are followed from Hydra.** A head whose branch has a pull request on
   GitHub shows its checks and review in Work. Failed checks and new comments are Inbox
   items, and `F` sends them to the head's agent, checks with the end of their logs.

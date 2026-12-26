@@ -149,6 +149,25 @@ asks "$question" answers
 "$HYDRA_BIN" reply asks --answer 'a "warm" one' --answer 7 >/dev/null
 assert_contains "$(hook_ended)" '"answers":{"Which \"colour\"?":"a \"warm\" one","Which sizes?":"7"}' "anything else is the user's own answer"
 
+# The hook may be slow between taking an answer and passing it on: a reply is
+# delivered only once Claude Code has it.
+mkdir "$test_root/slow"
+cat > "$test_root/slow/cat" <<'EOF'
+#!/bin/sh
+case "${1:-}" in *.taken) sleep 1 ;; esac
+PATH="${PATH#*:}"
+exec cat "$@"
+EOF
+chmod +x "$test_root/slow/cat"
+fast_path="$PATH"
+PATH="$test_root/slow:$PATH"
+asks "$bash_input" decision
+PATH="$fast_path"
+"$HYDRA_BIN" reply asks --allow >/dev/null
+assert_success $? "a reply waits for a slow hook"
+assert_equal "$(decision '{"behavior":"allow"}')" "$(hook_ended)" "and Claude Code still gets the answer"
+assert_test "nothing of that request is left" -z "$(ls "$instance_dir/requests")"
+
 # Left to the terminal.
 hook PermissionRequest "$bash_input,\"agent_id\":\"sub\""
 assert_equal terminal_only "$(refusal asks --allow)" "a subagent's request is, since a waiting hook would hide its prompt"
@@ -179,6 +198,18 @@ tmux send-keys -t "=$session:0.0" -l draft
 wait_for "the draft" shows draft
 assert_equal terminal_only "$(refusal_of hello asks)" "a draft in the prompt is not touched"
 touch "$FAKE_CLAUDE/deaf"
+redraw '\n  second line' 'second line'
+assert_equal terminal_only "$(refusal_of hello asks)" "nor one whose first line is empty"
+id="$(field id)"
+hook UserPromptSubmit
+hook Stop '"background_tasks":[]'
+hook UserPromptSubmit
+hook Stop '"background_tasks":[]'
+assert_equal wait_ended "$(refusal_of hello asks --wait "$id")" "a reply to one turn reaches no later one"
+second="$(field id)"
+hook UserPromptSubmit
+hook Stop '"background_tasks":[]'
+assert_test "turns that end in the same second have different IDs" "$second" != "$(field id)"
 redraw '\033[7mT\033[0;2mry "fix it"\033[0m' 'Try'
 # The text must arrive with its $ and ` as they are.
 # shellcheck disable=SC2016

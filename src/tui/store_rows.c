@@ -603,20 +603,34 @@ static bool waiting_fields(char *line, char *field[4]) {
     return !strcmp(field[1], "turn") || !strcmp(field[1], "permission") || !strcmp(field[1], "question");
 }
 
+/* How a wait can be answered, as lifecycle_waiting_reply of lib/lifecycle.sh
+ * decides it: `decision` or `answers` while the hook that announced it stays
+ * for an answer, `prompt` for a turn Claude Code's hooks ended, else
+ * `terminal`. */
+static const char *wait_reply(const char *directory, char *const field[4]) {
+    char path[STORE_PATH], line[STORE_TEXT];
+    const char *sum = strrchr(field[2], '/');
+    if (!strcmp(field[1], "turn")) return strcmp(field[2], "turn") ? "terminal" : "prompt";
+    store_path(path, sizeof(path), "/requests/%s-%s/listener", field[0], sum ? sum + 1 : field[2]);
+    first_line_at(directory, path, line, sizeof(line));
+    if (line[0] == '0' || strlen(line) > 9U || !all_digits(line, strlen(line)) || kill((pid_t)atol(line), 0) != 0) return "terminal";
+    return strcmp(field[1], "question") ? "decision" : "answers";
+}
+
 /* The first question or permission among the lines, else a finished turn
- * unless an outcome was declared; `out` keeps its "-" when nothing waits. */
-static void first_wait(FILE *file, bool declared, char *out, size_t size) {
+ * unless an outcome was declared; h keeps its "-" when nothing waits. */
+static void first_wait(FILE *file, const char *directory, struct store_head *h) {
     char *line = NULL;
     size_t capacity = 0;
-    ssize_t length;
-    while ((length = getline(&line, &capacity, file)) >= 0) {
+    while (getline(&line, &capacity, file) >= 0) {
         char *field[4];
         bool turn;
-        if (length && line[length - 1] == '\n') line[length - 1] = '\0';
+        line[strcspn(line, "\n")] = '\0';
         if (!waiting_fields(line, field)) continue;
         turn = !strcmp(field[1], "turn");
-        if (turn && (declared || out[0] != '-')) continue;
-        (void)snprintf(out, size, "%s %s %s", field[1], field[0], field[3]);
+        if (turn && (h->declared[0] || h->waiting[0] != '-')) continue;
+        (void)snprintf(h->waiting, sizeof(h->waiting), "%s %s %s", field[1], field[0], field[3]);
+        (void)snprintf(h->waiting_reply, sizeof(h->waiting_reply), "%s %s", wait_reply(directory, field), field[2]);
         if (!turn) break;
     }
     free(line);
@@ -625,19 +639,21 @@ static void first_wait(FILE *file, bool declared, char *out, size_t size) {
 /* What the current instance's agent waits for, from its `waiting` record
  * (lib/agent_hooks.sh writes it; lifecycle_load_waiting reads it the same
  * way): the first question or permission, else a finished turn unless an
- * outcome was declared, as "<kind> <epoch> <detail>". "-" for nothing, and
- * once the agent has exited. */
-static void agent_waiting(const char *directory, const struct store_head *h, char *out, size_t size) {
+ * outcome was declared, as "<kind> <epoch> <detail>", and how it can be
+ * answered. "-" for nothing, and once the agent has exited. */
+static void agent_waiting(const char *directory, struct store_head *h) {
     char path[STORE_PATH];
     FILE *file;
-    copy_text(out, size, "-");
+    copy_text(h->waiting, sizeof(h->waiting), "-");
+    copy_text(h->waiting_reply, sizeof(h->waiting_reply), "-");
     path_join(path, sizeof(path), directory, "/agent-exit");
     if (is_file(path)) return;
     path_join(path, sizeof(path), directory, "/waiting");
     if (!is_file(path) || !(file = fopen(path, "rb"))) return;
-    first_wait(file, h->declared[0] != '\0', out, size);
+    first_wait(file, directory, h);
     (void)fclose(file);
-    make_safe(out);
+    make_safe(h->waiting);
+    make_safe(h->waiting_reply);
 }
 
 /* What the current instance declared and what Hydra observed of it. */
@@ -652,7 +668,7 @@ static void head_instance(struct store_head *h, struct head_files *f) {
     if (!instance_line(f, directory, I_OBSERVED, h->observed, sizeof(h->observed))) copy_text(h->observed, sizeof(h->observed), "unavailable");
     if (!instance_line(f, directory, I_CONFIDENCE, h->confidence, sizeof(h->confidence))) copy_text(h->confidence, sizeof(h->confidence), "unavailable");
     agent_exit(directory, h->agent_exit, sizeof(h->agent_exit));
-    agent_waiting(directory, h, h->waiting, sizeof(h->waiting));
+    agent_waiting(directory, h);
 }
 
 /* Queue entries naming the branch: *.queue files with a `branch=` line for it. */
@@ -794,6 +810,7 @@ static void head_read(const struct reader *r, const char *state_source, char *re
     copy_text(h->desired, sizeof(h->desired), "unavailable");
     copy_text(h->agent_exit, sizeof(h->agent_exit), "-");
     copy_text(h->waiting, sizeof(h->waiting), "-");
+    copy_text(h->waiting_reply, sizeof(h->waiting_reply), "-");
     copy_text(h->source, sizeof(h->source), state_source);
     /* A head bound to no directory reads the paths its empty directory
      * names, once each, through a scratch set of records. */
@@ -1103,12 +1120,12 @@ static void write_head(const struct store_snapshot *s, const struct store_head *
     if (!strcmp(h->mode, "headless")) { status = "active"; liveness = "unavailable"; }
     else if (!strcmp(status, "active")) liveness = "live";
     if (!h->worktree[0] || !diff || !diff(context, h->worktree, &changed)) changed = 0;
-    fprintf(out, "H\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%s\t%s\t%s\t%s\n",
+    fprintf(out, "H\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%s\t%s\t%s\t%s\t%s\n",
             h->branch, h->session, h->profile, h->group, h->pr, status, liveness,
             h->declared, h->observed, h->confidence, h->instance,
             h->events, h->signals, h->messages, h->claims, h->scopes, h->queue, h->resources, changed, h->gates, h->approved,
             h->desired, h->source, h->head_id, h->adapter, h->adapter_confidence, h->adapter_source,
-            s->notifications, s->notification_source, h->mode, h->agent_exit, h->waiting);
+            s->notifications, s->notification_source, h->mode, h->agent_exit, h->waiting, h->waiting_reply);
     if (!strcmp(status, "dead")) fprintf(out, "R\tdead-session\t%s\t%s\texact\thydra doctor\n", h->branch, s->state_source);
     if (h->extra) fprintf(out, "R\tmalformed-state\t%s\t%s\texact\thydra state verify\n", h->branch, s->state_source);
     if (!strcmp(h->desired, "stopping") && h->head_dir[0]) {
