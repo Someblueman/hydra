@@ -14,7 +14,8 @@
 #              the question and its options, all still escaped as in JSON
 #   listener   the process ID of the hook that waits; written last
 #   answer     what `hydra reply` hands over; the hook renames it to the
-#              directory's name with `.taken` before it passes it on
+#              directory's name with `.taken` before it passes it on, and with
+#              `.passed` after
 # requests/turn/text is what the agent said at the end of its turn, and
 # requests/turn/typed is there until the agent confirms a text typed into it.
 
@@ -176,7 +177,8 @@ agent_request_await() {
     trap 'rm -rf "$AGENT_REQUEST_DIR"; exit 0' HUP INT TERM
     while :; do
         if [ -f "$AGENT_REQUEST_DIR/answer" ] && mv "$AGENT_REQUEST_DIR/answer" "$AGENT_REQUEST_DIR.taken" 2>/dev/null; then
-            cat "$AGENT_REQUEST_DIR.taken"
+            # The rename tells the reply that Claude Code has it, not before.
+            ! cat "$AGENT_REQUEST_DIR.taken" || mv "$AGENT_REQUEST_DIR.taken" "$AGENT_REQUEST_DIR.passed" || :
             rm -rf "$AGENT_REQUEST_DIR"
             agent_wait_drop "$_arw_dir" "$2" "$3" "$4"
             return 0
@@ -286,14 +288,21 @@ _agent_reply_hand_over() {
     release_lock "waiting_$LIFECYCLE_INSTANCE_ID"
     [ "$_arh_status" -eq 0 ] || return 1
     _arh_i=0
-    while [ "$_arh_i" -lt 50 ] && [ -e "$_arh_answer" ]; do _arh_i=$((_arh_i + 1)); sleep 0.1 2>/dev/null || sleep 1; done
+    while [ "$_arh_i" -lt 50 ] && [ ! -e "$AGENT_REPLY_DIR.passed" ] && { [ -e "$_arh_answer" ] || [ -e "$AGENT_REPLY_DIR.taken" ]; }; do
+        _arh_i=$((_arh_i + 1)); sleep 0.1 2>/dev/null || sleep 1
+    done
     # Taking it back and the hook's taking it are both a rename: one wins.
     if mv "$_arh_answer" "$AGENT_REPLY_DIR.withdrawn" 2>/dev/null; then
         rm -f "$AGENT_REPLY_DIR.withdrawn"
         _agent_reply_refuse not_delivered "the agent did not take the reply; nothing was sent" "answer in its terminal"
         return 1
     fi
-    if [ -e "$AGENT_REPLY_DIR.taken" ]; then rm -f "$AGENT_REPLY_DIR.taken"; return 0; fi
+    if [ -e "$AGENT_REPLY_DIR.passed" ]; then rm -f "$AGENT_REPLY_DIR.passed"; return 0; fi
+    if [ -e "$AGENT_REPLY_DIR.taken" ]; then
+        rm -f "$AGENT_REPLY_DIR.taken"
+        _agent_reply_refuse unconfirmed "the reply was handed over, but not confirmed" "look at its terminal: hydra switch $AGENT_REPLY_BRANCH"
+        return 1
+    fi
     _agent_reply_refuse wait_ended "the question was answered meanwhile; nothing was sent"
 }
 

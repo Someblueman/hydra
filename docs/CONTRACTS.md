@@ -285,7 +285,8 @@ cannot be combined.
   are `unknown_head`, `invalid_input`, `stale_instance` (the agent was restarted),
   `wait_ended`, `wait_mismatch` (another kind of answer is asked for),
   `terminal_only`, `not_delivered` and `unconfirmed`. Nothing was sent for any of
-  them but `unconfirmed`, where a text was typed and the agent did not confirm it.
+  them but `unconfirmed`, where the answer was handed over or typed and nothing
+  confirmed that the agent got it.
 - `hydra adapter watch` records that an observer is watching the project's
   interactive heads now; recording a change does the same. Coverage is kept in
   `projects/<project>/activity/coverage`: a first line

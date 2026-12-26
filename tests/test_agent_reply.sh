@@ -149,6 +149,25 @@ asks "$question" answers
 "$HYDRA_BIN" reply asks --answer 'a "warm" one' --answer 7 >/dev/null
 assert_contains "$(hook_ended)" '"answers":{"Which \"colour\"?":"a \"warm\" one","Which sizes?":"7"}' "anything else is the user's own answer"
 
+# The hook may be slow between taking an answer and passing it on: a reply is
+# delivered only once Claude Code has it.
+mkdir "$test_root/slow"
+cat > "$test_root/slow/cat" <<'EOF'
+#!/bin/sh
+case "${1:-}" in *.taken) sleep 1 ;; esac
+PATH="${PATH#*:}"
+exec cat "$@"
+EOF
+chmod +x "$test_root/slow/cat"
+fast_path="$PATH"
+PATH="$test_root/slow:$PATH"
+asks "$bash_input" decision
+PATH="$fast_path"
+"$HYDRA_BIN" reply asks --allow >/dev/null
+assert_success $? "a reply waits for a slow hook"
+assert_equal "$(decision '{"behavior":"allow"}')" "$(hook_ended)" "and Claude Code still gets the answer"
+assert_test "nothing of that request is left" -z "$(ls "$instance_dir/requests")"
+
 # Left to the terminal.
 hook PermissionRequest "$bash_input,\"agent_id\":\"sub\""
 assert_equal terminal_only "$(refusal asks --allow)" "a subagent's request is, since a waiting hook would hide its prompt"
