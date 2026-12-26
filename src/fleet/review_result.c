@@ -184,6 +184,25 @@ static void step_timing(json_object *row, const char *run, const char *id, const
     }
 }
 
+/* Why Hydra itself stopped a step: a merge that failed, or a check it did not
+ * run because tracked files had changed. A command's own output is not one. */
+static void step_reason(json_object *row, json_object *step, const char *attempt)
+{
+    char path[F_PATH];
+    size_t total = 0;
+    char *text;
+    if (strcmp(f_string(row, "state") ? f_string(row, "state") : "", "failed"))
+        return;
+    if (!f_field(f_field(step, "args"), "merge") &&
+        (f_path(path, sizeof(path), attempt, "head-changes") || access(path, F_OK)))
+        return;
+    if (f_path(path, sizeof(path), attempt, "stderr") || !(text = bounded_text(path, RR_TEXT, &total)))
+        return;
+    if (*text)
+        f_string_add(row, "reason", text);
+    free(text);
+}
+
 static json_object *step_row(const struct rr *r, json_object *step)
 {
     const char *id = f_string(step, "id");
@@ -197,6 +216,8 @@ static json_object *step_row(const struct rr *r, json_object *step)
     step_timing(row, r->run, id, has_attempt ? attempt : NULL);
     if (has_attempt && f_string(args, "profile") && (agent = review_attempt_agent(r->project, attempt, log)))
         json_object_object_add(row, "agent", agent);
+    if (has_attempt)
+        step_reason(row, step, attempt);
     return row;
 }
 
@@ -728,9 +749,25 @@ static void review_landed(const struct rr *r, json_object *out)
 
 /* The one way to land a result is hydra land, which merges only the verified
  * commit into the checkout's current branch after confirmation, never pushes,
- * and then removes the worker head but keeps its branch. Removing the plan's
+ * and then removes the worker head, and the heads the plan merged into it, but
+ * keeps their branches. Removing the plan's
  * other heads with --protect-untracked refuses while a worktree still holds
  * uncommitted or untracked work, so a cleanup cannot discard it. */
+static bool merged_head(const struct rr *r, const char *head)
+{
+    json_object *steps = f_field(r->plan, "steps");
+    for (size_t i = 0; i < rr_length(steps); i++) {
+        json_object *merge = f_field(f_field(json_object_array_get_idx(steps, i), "args"), "merge");
+        for (size_t j = 0; j < rr_length(merge); j++) {
+            json_object *source = plan_find(steps, f_text(json_object_array_get_idx(merge, j)));
+            const char *from = f_string(f_field(source, "args"), "head");
+            if (from && !strcmp(from, head))
+                return true;
+        }
+    }
+    return false;
+}
+
 static json_object *review_next(const struct rr *r, json_object *steps, json_object *changes)
 {
     json_object *out = json_object_new_object(), *cleanup = json_object_new_array();
@@ -743,8 +780,13 @@ static json_object *review_next(const struct rr *r, json_object *steps, json_obj
     for (size_t i = 0; i < rr_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, i);
         const char *kind = f_string(step, "kind"), *head = f_string(step, "head");
-        if (kind && head && !strcmp(kind, "spawn") && plan_id(head) && (!branch || strcmp(head, branch)) &&
-            snprintf(line, sizeof(line), "hydra kill %s --protect-untracked", head) < (int)sizeof(line))
+        if (!kind || !head || strcmp(kind, "spawn") || !plan_id(head) || (branch && !strcmp(head, branch)))
+            continue;
+        if (r->delivery && merged_head(r, head)) {
+            json_object_object_add(out, "lands_merged_heads", json_object_new_boolean(true));
+            continue;
+        }
+        if (snprintf(line, sizeof(line), "hydra kill %s --protect-untracked", head) < (int)sizeof(line))
             json_object_array_add(cleanup, json_object_new_string(line));
     }
     json_object_object_add(out, "cleanup", cleanup);

@@ -30,6 +30,16 @@ static void task_graph_args(FILE *graph, json_object *step) {
     if (f_string(args, "source_step")) fprintf(graph, "\t%s", f_string(args, "source_step"));
     fputc('\n', graph);
 }
+static void yaml_arg(FILE *yaml, const char *key, json_object *value) {
+    /* The published syntax has no merge steps: the run's hooks name this one,
+     * and Hydra does the merge instead of this command. */
+    bool merge = !strcmp(key, "merge");
+    fprintf(yaml, "      %s: ", merge ? "argv" : key);
+    if (merge || !strcmp(key, "argv")) { fputs(merge ? "[" PLAN_MERGE_COMMAND "," : "[", yaml); list(yaml, value); fputc(']', yaml); }
+    else if (json_object_is_type(value, json_type_int)) fprintf(yaml, "%d", json_object_get_int(value));
+    else fputs(f_text(value), yaml);
+    fputc('\n', yaml);
+}
 /* Lower only already checked values. This projection uses the published YAML
  * syntax; its graph is also checked by the existing workflow data validator. */
 int plan_lower(json_object *plan, const char *directory) {
@@ -43,13 +53,7 @@ int plan_lower(json_object *plan, const char *directory) {
         json_object *step = json_object_array_get_idx(steps, i), *args = f_field(step, "args"), *needs = f_field(step, "needs");
         fprintf(yaml, "  - id: %s\n    kind: %s\n    needs: [", f_string(step, "id"), f_string(step, "kind")); list(yaml, needs);
         fprintf(yaml, "]\n    retry: 0\n    idempotent: false\n    args:\n");
-        json_object_object_foreach(args, key, value) {
-            fprintf(yaml, "      %s: ", key);
-            if (!strcmp(key, "argv")) { fputc('[', yaml); list(yaml, value); fputc(']', yaml); }
-            else if (json_object_is_type(value, json_type_int)) fprintf(yaml, "%d", json_object_get_int(value));
-            else fputs(f_text(value), yaml);
-            fputc('\n', yaml);
-        }
+        json_object_object_foreach(args, key, value) yaml_arg(yaml, key, value);
         fprintf(graph, "step\t%s\t%s\t", f_string(step, "id"), f_string(step, "kind"));
         if (json_object_array_length(needs)) list(graph, needs); else fputc('-', graph);
         fputc('\n', graph);

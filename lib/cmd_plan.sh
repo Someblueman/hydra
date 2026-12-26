@@ -28,9 +28,16 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
               agent  the worker agent's complete instructions. When it finishes,
                      Hydra commits what it changed on the worker branch.
               run    a command as a list of strings, run in the worker's checkout.
+              merge  a list of agent steps that have a branch: Hydra merges
+                     their work into the worker branch in that order. A
+                     conflict stops the run.
             Optional per step:
-              needs    ids of earlier steps it waits for (default: the step before)
-              timeout  seconds (default 1800 for agent, 600 for run)
+              branch   a new branch of its own. Agent steps on different branches
+                       run at the same time, and each has to be merged before the
+                       checks. Use it for work that changes different files.
+              needs    ids of earlier steps it waits for (default: the step
+                       before; with branch, the step before on that branch)
+              timeout  seconds (default 1800 for agent, 600 for run, 300 for merge)
               profile  the agent profile, when the policy allows more than one
 done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
@@ -42,8 +49,8 @@ id, worker  Optional plan name and worker branch (default: from the objective;
 context     Optional repository files the plan relies on (paths).
 questions   Open questions for the user; a plan with any cannot be approved.
 
-Every step runs on the one new worker branch; your checkout and other branches
-are not changed. The project's plan policy (hydra plan policy) limits the tools
+Steps without a branch run on the one new worker branch, which is what lands.
+Your checkout and other branches are not changed. The project's plan policy (hydra plan policy) limits the tools
 and time a plan may use. The full expert schema: hydra workflow plan schema.
 EOF
 }
@@ -54,7 +61,7 @@ cmd_plan_usage() {
         '       hydra plan approve [<head>] [--accept <sha256>] [--allow-agent-environment]' \
         '       hydra plan status [<run-id>]' \
         '       hydra plan review [<run-id>] [--json]' \
-        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | --reset]' \
+        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --reset]' \
         '       hydra plan schema' \
         '       hydra plan propose <plan.json> [--branch <head>] [--asset NAME=FILE]...' \
         'With no <head>, the plan is the current head'"'"'s, or the only head'"'"'s with a proposal.' \
@@ -315,7 +322,7 @@ cmd_plan_policy() {
             printf 'Plan policy for this project (%s):\n' "$_cpp_file"
             workflow_plan_tool policy-text "$_cpp_file" || return 1
             printf 'Every plan is checked against it when it is proposed and when you approve it.\n'
-            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --reset.\n'
+            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --reset.\n'
             ;;
         --json) [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1; cat "$_cpp_file" ;;
         --allow-tool|--remove-tool)
@@ -323,6 +330,25 @@ cmd_plan_policy() {
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
             if [ "$1" = --allow-tool ]; then _cpp_action=allow; else _cpp_action=remove; fi
             _cpp_new="$(workflow_plan_tool policy-tool "$_cpp_file" "$_cpp_action" "$2")" || return 1
+            state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
+            workflow_plan_tool policy-text "$_cpp_file"
+            ;;
+        --steps|--minutes|--heads)
+            workflow_plan_agent_guard plan 'change the plan policy' || return 1
+            _cpp_count=$#
+            while [ "$_cpp_count" -gt 0 ]; do
+                case "$1" in --steps|--minutes|--heads) ;; *) cli_invalid plan "unexpected argument '$1'" || return 1 ;; esac
+                [ "$_cpp_count" -ge 2 ] || { cli_error plan invalid_arguments "$1 needs one number" 'run hydra plan --help'; return 1; }
+                # Rotate the pair to the end, without the option's dashes.
+                _cpp_limit="${1#--}"
+                set -- "$@" "$_cpp_limit" "$2"
+                shift 2
+                _cpp_count=$((_cpp_count - 2))
+            done
+            if ! _cpp_new="$(workflow_plan_tool policy-limit "$_cpp_file" "$@")"; then
+                cli_error plan invalid_arguments 'a limit is a whole number: 1 to 16 steps, 1 to 1440 minutes, 1 to 64 heads' 'run hydra plan policy'
+                return 1
+            fi
             state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
             workflow_plan_tool policy-text "$_cpp_file"
             ;;

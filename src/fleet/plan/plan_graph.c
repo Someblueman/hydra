@@ -31,9 +31,9 @@ static void command_subject(json_object *plan, json_object *check, json_object *
     const char *method = f_string(check, "method");
     const char *head = f_string(f_field(step, "args"), "head"), *agent_head = f_string(f_field(producer, "args"), "head");
     if (!method || strcmp(method, "command")) return;
-    if (!output || strcmp(output, "commit") || !f_string(f_field(producer, "args"), "profile") || !head || !agent_head || strcmp(head, agent_head) ||
+    if (!output || strcmp(output, "commit") || !plan_commits(producer) || !head || !agent_head || strcmp(head, agent_head) ||
         !plan_spawns(f_field(plan, "steps"), head))
-        plan_error(errors, "checks", "invalid_verification", "a command check runs on a head the plan creates and consumes the commit output of an agent step on that head");
+        plan_error(errors, "checks", "invalid_verification", "a command check runs on a head the plan creates and consumes the commit output of an agent or merge step on that head");
 }
 static void check_ownership(json_object *requirements, const char *check, json_object *errors) {
     if (!check) return; /* Missing IDs are rejected by structural validation. */
@@ -112,6 +112,24 @@ static void profile_handoff(json_object *plan, json_object *s, json_object *erro
     if (!prompt || !f_string(decl, "path") || strcmp(f_string(decl, "path"), f_string(args, "result_file")))
         plan_error(errors, "steps.args.profile", "invalid_profile_handoff", "an agent step needs an inline prompt or a prompt_input naming a declared step input; result_file must name a declared output with the same path");
 }
+/* A merge step takes each merged step's commit as the input named after it, so
+ * the run binds exactly the commits it merges. */
+static void merge_sources(json_object *plan, json_object *step, json_object *errors) {
+    json_object *args = f_field(step, "args"), *merge = f_field(args, "merge"), *steps = f_field(plan, "steps"), *inputs;
+    const char *head = f_string(args, "head"), *role = f_string(step, "role");
+    if (!merge) return;
+    inputs = f_field(f_field(f_field(f_field(plan, "data"), "steps"), f_string(step, "id")), "inputs");
+    if (!strcmp(role, "verify") || !plan_output(plan, f_string(step, "id"), "commit"))
+        plan_error(errors, "steps.args.merge", "invalid_merge", "a merge step has the role work or compose and declares a commit output");
+    for (size_t i = 0; i < json_object_array_length(merge); i++) {
+        const char *id = f_text(json_object_array_get_idx(merge, i));
+        json_object *source = plan_find(steps, id), *input = f_field(inputs, id);
+        const char *from = f_string(f_field(source, "args"), "head"), *producer = f_string(input, "step"), *output = f_string(input, "output");
+        if (!plan_commits(source) || !from || !strcmp(from, head) || !plan_spawns(steps, from) ||
+            !producer || strcmp(producer, id) || !output || strcmp(output, "commit"))
+            plan_error(errors, "steps.args.merge", "invalid_merge", "merge names agent or merge steps on other heads the plan creates, each with an input of the same name that takes its commit output");
+    }
+}
 int plan_graph(json_object *plan, json_object *errors) {
     bool reach[PLAN_STEPS][PLAN_STEPS] = {{false}}, parallel = json_object_get_int64(f_field(f_field(plan, "envelope"), "parallelism")) > 1;
     json_object *steps = f_field(plan, "steps"); size_t n = json_object_array_length(steps), i, j;
@@ -120,6 +138,7 @@ int plan_graph(json_object *plan, json_object *errors) {
         json_object *s = json_object_array_get_idx(steps, i), *writes = f_field(s, "writes");
         const char *head = f_string(f_field(s, "args"), "head"); unsigned producers = 0;
         if (f_string(f_field(s, "args"), "profile")) profile_handoff(plan, s, errors);
+        merge_sources(plan, s, errors);
         if (reach[i][i]) plan_error(errors, "steps.needs", "cycle", "dependency graph contains a cycle");
         for (j = 0; j < n; j++) {
             json_object *t = json_object_array_get_idx(steps, j); const char *branch = f_string(f_field(t, "args"), "branch");

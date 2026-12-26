@@ -103,6 +103,31 @@ json_object *plan_policy_tool_cli(int argc, char **argv) {
     return result;
 }
 
+static bool policy_limit(json_object *policy, const char *name, const char *text, char *message, size_t size) {
+    static const struct { const char *name, *field; long most, unit; } limits[] = {
+        {"steps", "parallelism", 16, 1}, {"minutes", "timeout_seconds", 1440, 60}, {"heads", "max_heads", 64, 1}};
+    char *end = NULL;
+    long value = text[0] >= '1' && text[0] <= '9' ? strtol(text, &end, 10) : 0;
+    for (size_t i = 0; i < sizeof(limits) / sizeof(*limits); i++) {
+        if (strcmp(name, limits[i].name)) continue;
+        (void)snprintf(message, size, "the number of %s is a whole number from 1 to %ld", limits[i].name, limits[i].most);
+        if (value < 1 || value > limits[i].most || *end) return false;
+        f_int_add(f_field(policy, "envelope"), limits[i].field, value * limits[i].unit);
+        return true;
+    }
+    return false;
+}
+/* policy-limit <policy.json> (steps|minutes|heads <n>)...: the edited policy. */
+json_object *plan_policy_limit_cli(int argc, char **argv) {
+    json_object *policy = argc >= 4 && argc % 2 == 0 ? plan_read(argv[1]) : NULL, *result = NULL;
+    char message[128] = "name a limit and a number";
+    bool valid = policy_shape(policy);
+    for (int i = 2; valid && i < argc; i += 2) valid = policy_limit(policy, argv[i], argv[i + 1], message, sizeof(message));
+    if (valid) result = policy_print(policy);
+    json_object_put(policy);
+    return valid ? result : plan_failure("workflow plan policy", "invalid_arguments", message, "run hydra plan policy --steps, --minutes or --heads <n>");
+}
+
 static void list_line(const char *label, json_object *items, const char *empty) {
     printf("  %s: ", label);
     for (size_t i = 0; i < json_object_array_length(items); i++) printf("%s%s", i ? ", " : "", f_text(json_object_array_get_idx(items, i)));
