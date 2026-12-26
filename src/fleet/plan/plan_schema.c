@@ -3,6 +3,7 @@
 #include "fleet/task/task.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_protect.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/plan/plan_rounds.h"
 #include <stdio.h>
 #include <string.h>
@@ -109,14 +110,15 @@ bool plan_question(json_object *value) {
 /* A human step changes nothing: it asks about the head it names, or only when
  * the review it names does not approve or a protected path changed. */
 static bool human_subject(json_object *args) {
-    const char *const question[] = {"head", "question", NULL}, *const review[] = {"head", "review", NULL}, *const protect[] = {"head", "protect", NULL};
+    const char *const question[] = {"head", "question", NULL}, *const review[] = {"head", "review", NULL}, *const protect[] = {"head", "protect", NULL}, *const checks[] = {"head", "checks", NULL};
     if (f_field(args, "review")) return task_keys(args, review) && plan_id(f_string(args, "review"));
     if (f_field(args, "protect")) return task_keys(args, protect) && plan_protect_paths(f_field(args, "protect"));
+    if (f_field(args, "checks")) return task_keys(args, checks) && plan_id(f_string(args, "checks"));
     return task_keys(args, question) && plan_question(f_field(args, "question"));
 }
 static bool human_recipe(json_object *args, const char *role, json_object *writes, json_object *errors, const char *path) {
     if (human_subject(args) && plan_id(f_string(args, "head")) && !strcmp(role, "verify") && !json_object_array_length(writes)) return true;
-    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and one of question (one line, at most 1000 bytes), review (the review step it judges) or protect (1 to 32 paths)");
+    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and one of question (one line, at most 1000 bytes), review (the review step it judges), checks (the step that waits for them) or protect (1 to 32 paths)");
     return false;
 }
 static bool yaml_argv(json_object *argv) {
@@ -191,6 +193,11 @@ static bool local_recipe(json_object *step, json_object *env, json_object *error
     json_object *args = f_field(step, "args"), *writes = f_field(step, "writes");
     const char *role = f_string(step, "role");
     if (plan_human(step)) return human_recipe(args, role, writes, errors, path);
+    if (plan_push_step(step) || plan_checks_step(step)) {
+        if (plan_push_recipe(args, role, writes) && plan_id(f_string(args, "head")) && plan_integer(args, "timeout", 1, 86400)) return true;
+        plan_error(errors, path, "invalid_step", "a push has head, push (the branch on origin), timeout and optionally pull_request; checks has head, checks (the push step) and timeout; both have the role verify and no writes");
+        return false;
+    }
     if (!exec_recipe(args, env, errors, path) || !review_recipe(args, role, writes, errors, path)) return false;
     if (plan_rounds_recipe(args)) return true;
     plan_error(errors, path, "invalid_step", "fixes names the review whose findings an agent step fixes, and repeats the step that a command or review does again");
@@ -271,11 +278,12 @@ static void repair_version(json_object *plan, json_object *errors) {
 static bool policy_gates(json_object *policy) {
     return (!f_field(policy, "review") || plan_id(f_string(policy, "review"))) &&
         (!f_field(policy, "rounds") || plan_rounds_number(f_field(policy, "rounds"))) &&
+        (!f_field(policy, "push") || plan_push_branch(f_string(policy, "push"), true)) &&
         (!f_field(policy, "protected") || plan_protect_paths(f_field(policy, "protected")));
 }
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
-    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", "rounds", "protected", NULL};
+    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", "rounds", "protected", "push", NULL};
     const char *const deliverable_keys[] = {"id", "description", "step", "output", "destination", NULL};
     const char *const requirement_keys[] = {"id", "criterion", "deliverable", "check", NULL};
     const char *const check_keys[] = {"id", "method", "definition", "step", "input", "report", "deliverable", NULL};
@@ -316,5 +324,6 @@ int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     (void)plan_relations(plan, errors);
     plan_review_required(plan, policy, errors);
     plan_protect_required(plan, policy, errors);
+    plan_push_allowed(plan, policy, errors);
     return plan_graph(plan, errors);
 }

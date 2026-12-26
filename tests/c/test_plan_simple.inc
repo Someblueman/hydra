@@ -303,6 +303,76 @@ static void round_order_cases(void) {
     assert(!plan_find(f_field(plan, "steps"), "final-review-fix") && !strcmp(f_string(args_at(plan, "final-review-verdict"), "review"), "final-review"));
     json_object_put(plan); json_object_put(policy);
 }
+/* A push comes after everything that has to approve the work, whatever the
+ * policy adds, and goes only where the policy allows it. */
+static void push_cases(void) {
+    const char *const push = "{\"id\":\"push\",\"push\":\"hydra/x\",\"pull_request\":true}";
+    json_object *policy = review_policy(), *plan, *copy, *draft, *steps;
+    f_int_add(f_field(policy, "envelope"), "timeout_seconds", 86400); f_int_add(f_field(policy, "envelope"), "max_heads", 8);
+    draft = review_draft(push); json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"ci\",\"checks\":\"push\"}"));
+    plan = plan_simple_lower(draft, policy, copy = json_object_new_array()); json_object_put(copy);
+    expect(plan, policy, "push_not_allowed"); f_string_add(policy, "push", "other/*"); expect(plan, policy, "push_not_allowed");
+    json_object_put(plan);
+    f_string_add(policy, "push", "hydra/*"); f_string_add(policy, "review", "claude"); json_object_object_add(policy, "protected", f_parse_value("[\"db\"]"));
+    plan = lowered_ok(draft, policy); steps = f_field(plan, "steps");
+    assert(plan_push_step(plan_find(steps, "push")) && plan_checks_step(plan_find(steps, "ci")) && plan_checks_gate(plan_find(steps, "ci-verdict")));
+    assert(plan_has(f_field(plan_find(steps, "push"), "needs"), "protected-paths") && plan_has(f_field(plan_find(steps, "push"), "needs"), "final-review-verdict"));
+    assert(!strcmp(f_string(f_field(f_field(f_field(f_field(f_field(plan, "data"), "steps"), "push"), "inputs"), "subject"), "step"), "final-review-fix"));
+    /* The validator holds a hand-written push to the same rules. */
+    copy = plan_canonical(plan); json_object_object_add(plan_find(f_field(copy, "steps"), "push"), "needs", f_parse_value("[\"spawn-worker\",\"final-review-fix\"]"));
+    expect(copy, policy, "early_push"); json_object_put(copy);
+    copy = plan_canonical(plan); f_string_add(args_at(copy, "push"), "push", "hydra/../main"); expect(copy, policy, "invalid_step"); json_object_put(copy);
+    copy = plan_canonical(plan); f_string_add(args_at(copy, "ci"), "checks", "check"); expect(copy, policy, "invalid_checks"); json_object_put(copy);
+    copy = plan_canonical(plan); f_string_add(args_at(copy, "ci-verdict"), "checks", "push"); expect(copy, policy, "invalid_checks"); json_object_put(copy);
+    json_object_put(plan);
+    draft = review_draft(push); json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"late\",\"agent\":\"x\",\"profile\":\"codex\"}"));
+    expect_simple(draft, policy, "early_push");
+    expect_simple(with_steps("[{\"id\":\"push\",\"push\":\"hydra/x\"}]"), policy, "invalid_push");
+    json_object_put(policy);
+    assert(plan_push_branch("hydra/a.b-c_1", false) && plan_push_branch("hydra/*", true) && plan_push_branch("*", true) && !plan_push_branch("hydra/*", false));
+    assert(!plan_push_branch("-x", false) && !plan_push_branch("a//b", false) && !plan_push_branch("a..b", false) && !plan_push_branch("a.lock", false) &&
+           !plan_push_branch("a/", false) && !plan_push_branch("/a", false) && !plan_push_branch("a b", false) && !plan_push_branch("HEAD", false) &&
+           !plan_push_branch("/*", true) && !plan_push_branch("", true) && !plan_push_branch("a:b", false));
+}
+static void repository_cases(void) {
+    static const struct { const char *url, *host, *name; } cases[] = {
+        {"https://github.com/acme/api.git", "github.com", "acme/api"}, {"git@github.com:acme/api", "github.com", "acme/api"},
+        {"ssh://git@git.example:2222/acme/api.git/", "git.example", "acme/api"}, {"git@git.example:/acme/api.git", "git.example", "acme/api"},
+        {"/srv/git/api.git", NULL, NULL}, {"../api", NULL, NULL}, {"https://github.com/acme", NULL, NULL}, {"https://github.com/a/b/c", NULL, NULL}, {"", NULL, NULL}};
+    char host[64], name[64];
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        bool found = plan_push_repository(cases[i].url, host, sizeof(host), name, sizeof(name));
+        if (found != (cases[i].host != NULL)) fprintf(stderr, "repository %s\n", cases[i].url);
+        assert(found == (cases[i].host != NULL) && (!found || (!strcmp(host, cases[i].host) && !strcmp(name, cases[i].name))));
+    }
+}
+/* Only a whole and finished set of good checks is green. */
+static void checks_cases(void) {
+#define DONE(conclusion) "{\"name\":\"x\",\"status\":\"completed\",\"conclusion\":\"" conclusion "\"}"
+#define ANSWER(total, rows) "{\"total\":" total ",\"rows\":[" rows "]}"
+#define SUITE(app, status, conclusion, runs) "{\"app\":\"" app "\",\"status\":\"" status "\",\"conclusion\":" conclusion ",\"runs\":" runs "}"
+    static const struct { const char *suites, *runs, *statuses, *verdict; } cases[] = {
+        {ANSWER("0", ""), ANSWER("2", DONE("success") "," DONE("skipped")), ANSWER("0", ""), "pass"},
+        {ANSWER("0", ""), ANSWER("0", ""), ANSWER("0", ""), "none"},
+        {ANSWER("0", ""), ANSWER("2", DONE("success") "," DONE("cancelled")), ANSWER("0", ""), "fail"},
+        {ANSWER("0", ""), ANSWER("1", "{\"name\":\"x\",\"status\":\"in_progress\",\"conclusion\":null}"), ANSWER("0", ""), "pending"},
+        {ANSWER("0", ""), ANSWER("150", DONE("success")), ANSWER("0", ""), "pending"},
+        {ANSWER("0", ""), ANSWER("1", DONE("success")), ANSWER("1", "{\"name\":\"x\",\"conclusion\":\"error\"}"), "fail"},
+        {ANSWER("1", SUITE("other", "queued", "null", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "pass"},
+        {ANSWER("1", SUITE("github-actions", "queued", "null", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "pending"},
+        {ANSWER("1", SUITE("github-actions", "completed", "\"startup_failure\"", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "fail"},
+        {ANSWER("0", ""), NULL, ANSWER("0", ""), "unread"}, {NULL, ANSWER("1", DONE("success")), ANSWER("0", ""), "unread"}};
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        json_object *suites = cases[i].suites ? f_parse(cases[i].suites) : NULL, *runs = cases[i].runs ? f_parse(cases[i].runs) : NULL, *statuses = f_parse(cases[i].statuses);
+        json_object *verdict = plan_checks_verdict("c", suites, runs, statuses);
+        if (strcmp(f_string(verdict, "verdict"), cases[i].verdict)) fprintf(stderr, "case %zu: %s\n", i, json_object_to_json_string(verdict));
+        assert(!strcmp(f_string(verdict, "verdict"), cases[i].verdict));
+        json_object_put(verdict); json_object_put(suites); json_object_put(runs); json_object_put(statuses);
+    }
+#undef DONE
+#undef ANSWER
+#undef SUITE
+}
 static void review_verdict_cases(void) {
     static const struct { const char *text, *verdict, *reason; } cases[] = {
         {"Fine.\nVERDICT: APPROVE\n", "approve", "Fine."}, {"- **Leaks** memory\n\n**VERDICT: REJECT**\n\n", "reject", "Leaks** memory"},

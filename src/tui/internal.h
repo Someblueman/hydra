@@ -172,6 +172,7 @@ struct native_terminal {
      * the client reads; later keys queue behind it so order is kept. */
     char *backlog;
     size_t backlog_length, backlog_sent;
+    size_t before_history; /* unsent bytes when the history command began */
     /* The tmux command that enters or leaves the pane's history, and the one
      * asked for while it ran. Keys typed meanwhile are held in the backlog,
      * so they reach the pane only once it has changed mode. */

@@ -97,19 +97,27 @@ static bool remote_history(struct app *app, struct native_terminal *t, bool ente
  * session, and q, Esc or the terminal.live chord leave it. tmux is not waited for: the command runs in the background
  * and keys typed to the pane meanwhile are held until it has ended. */
 enum { HISTORY_NONE, HISTORY_ENTER, HISTORY_LEAVE };
+/* A busy machine can take seconds to run one tmux command. Giving up on a
+ * leave would let the agent's keys go to copy mode, which discards them. */
+#define HISTORY_TMUX_MS 10000L
 
 static bool history_available(struct app *app, const struct native_terminal *t) {
     const struct head *h = terminal_head(app, t);
     return !t->remote_host[0] && h && h->session[0] && !t->client.finished && !t->client.eof;
 }
 
+/* Drops the keys typed since the history was asked for; older input stays. */
+static void history_keys_drop(struct native_terminal *t) {
+    if (t->backlog_length > t->backlog_sent + t->before_history) t->backlog_length = t->backlog_sent + t->before_history;
+}
+
 /* The command ended. Without tmux history the client's model scrolls, and
  * keys held for the history are not the agent's to receive. */
 static void history_done(struct app *app, struct native_terminal *t, int op, bool ok) {
     t->held = false;
-    if (op == HISTORY_ENTER && !ok) {
+    if (op == HISTORY_ENTER && !ok && t->history_next != HISTORY_LEAVE) {
         t->scrolling = true;
-        free(t->backlog); t->backlog = NULL; t->backlog_length = t->backlog_sent = 0;
+        history_keys_drop(t);
         return;
     }
     copy_text(app->notice, sizeof(app->notice), op == HISTORY_ENTER ? "Agent history: PgUp/PgDn or arrows scroll; q leaves" : "Back to live agent output");
@@ -123,15 +131,19 @@ static void history_start(struct app *app, struct native_terminal *t, int op) {
     t->history_next = HISTORY_NONE;
     if (!h) return;
     snprintf(target, sizeof(target), "=%s:", h->session);
-    if (!native_capture_start(&t->history_job, op == HISTORY_ENTER ? copy : cancel, 1000L)) { history_done(app, t, op, false); return; }
+    if (!native_capture_start(&t->history_job, op == HISTORY_ENTER ? copy : cancel, HISTORY_TMUX_MS)) { history_done(app, t, op, false); return; }
     t->history_op = op; t->held = true;
+    t->before_history = t->backlog_length - t->backlog_sent;
 }
 
-/* One command at a time; the newest one asked for meanwhile runs next. */
+/* One command at a time; the newest one asked for meanwhile runs next. Leaving
+ * a history that has not opened yet drops the keys meant for it: they would
+ * reach the agent instead, in front of what is typed next. */
 static void history_request(struct app *app, struct native_terminal *t, int op) {
     if (!history_available(app, t)) return;
-    if (t->history_job.pid) t->history_next = op;
-    else history_start(app, t, op);
+    if (!t->history_job.pid) { history_start(app, t, op); return; }
+    if (op == HISTORY_LEAVE && t->history_op == HISTORY_ENTER && t->history_next != HISTORY_LEAVE) history_keys_drop(t);
+    t->history_next = op;
 }
 
 static void history_step(struct app *app, struct native_terminal *t) {

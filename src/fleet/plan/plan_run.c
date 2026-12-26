@@ -8,6 +8,7 @@
 #include "fleet/support/sha256.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/task/task.h"
 #include "fleet/workflow/workflow_data.h"
 #include <errno.h>
@@ -67,6 +68,11 @@ const char *plan_result_head(json_object *plan) {
     return result;
 }
 
+static bool send_step(json_object *step) { return plan_push_step(step) || plan_checks_step(step); }
+static void command_hook(const char *id, const char *head, const char *check, FILE *out) {
+    if (check) fprintf(out, "%s\tcommand\t%s\t%s\n", id, head, check);
+    else fprintf(out, "%s\trun\t%s\n", id, head);
+}
 static void merge_hook(json_object *step, const char *id, const char *head, FILE *out) {
     json_object *merge = f_field(f_field(step, "args"), "merge");
     fprintf(out, "%s\tmerge\t%s\t", id, head);
@@ -78,6 +84,7 @@ static void merge_hook(json_object *step, const char *id, const char *head, FILE
  * for agent steps, whose changes Hydra commits afterwards;
  * "step<TAB>merge<TAB>head<TAB>step,step" for a merge step, which Hydra runs;
  * "step<TAB>review<TAB>head<TAB>step" for a review of that step's commit;
+ * "step<TAB>push<TAB>head" and "step<TAB>checks<TAB>head" for these;
  * "step<TAB>command<TAB>head<TAB>check" for a step whose report Hydra writes;
  * "step<TAB>run<TAB>head" for any other command. */
 int plan_hooks(json_object *compiled, FILE *out) {
@@ -85,13 +92,13 @@ int plan_hooks(json_object *compiled, FILE *out) {
     if (!plan_list(steps, 1, PLAN_STEPS)) return -1;
     for (size_t i = 0; i < json_object_array_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, i);
-        const char *id = f_string(step, "id"), *head = step_head(step), *check;
+        const char *id = f_string(step, "id"), *head = step_head(step);
         if (!plan_id(id) || !plan_id(head) || !plan_spawns(steps, head)) continue;
         if (agent_step(step)) fprintf(out, "%s\tagent\t%s\n", id, head);
         else if (plan_review_step(step)) fprintf(out, "%s\treview\t%s\t%s\n", id, head, f_string(f_field(step, "args"), "review"));
+        else if (send_step(step)) fprintf(out, "%s\t%s\t%s\n", id, plan_push_step(step) ? "push" : "checks", head);
         else if (merge_step(step)) merge_hook(step, id, head, out);
-        else if (argv_step(step) && (check = plan_command_check(plan, id))) fprintf(out, "%s\tcommand\t%s\t%s\n", id, head, check);
-        else if (argv_step(step)) fprintf(out, "%s\trun\t%s\n", id, head);
+        else if (argv_step(step)) command_hook(id, head, plan_command_check(plan, id), out);
     }
     return ferror(out) ? -1 : 0;
 }

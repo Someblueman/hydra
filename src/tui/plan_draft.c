@@ -123,10 +123,22 @@ static void simple_merge(const struct sj_doc *d, int merge, struct plan_draft_st
     for (i = 0; (token = sj_item(d, merge, i)) >= 0; i++) { token_text(d, token, id, sizeof(id)); add_need(s, id); }
 }
 
+/* A step in which Hydra pushes the work or waits for its checks on GitHub. */
+static bool simple_send(const struct sj_doc *d, int step, struct plan_draft_step *s) {
+    int push = sj_find(d, step, "push"), checks = sj_find(d, step, "checks");
+    char target[256];
+    if (push < 0 && checks < 0) return false;
+    set_text(s->kind, sizeof(s->kind), push >= 0 ? "push" : "checks");
+    set_text(s->agent, sizeof(s->agent), "Hydra");
+    token_text(d, push >= 0 ? push : checks, target, sizeof(target));
+    snprintf(s->what, sizeof(s->what), push >= 0 ? "pushes the work to %s on origin" : "waits for the checks of the commit pushed in %s", target);
+    return true;
+}
+
 /* A step that asks someone about the work: the user or another agent. */
 static bool simple_opinion(const struct sj_doc *d, int step, struct plan_draft_step *s) {
     int human = sj_find(d, step, "human"), review = sj_find(d, step, "review");
-    if (human < 0 && review < 0) return false;
+    if (human < 0 && review < 0) return simple_send(d, step, s);
     set_text(s->kind, sizeof(s->kind), human >= 0 ? "human" : "review");
     if (human < 0) text_of(d, step, "profile", s->agent, sizeof(s->agent));
     if (!s->agent[0]) set_text(s->agent, sizeof(s->agent), human >= 0 ? "asks you" : "reviewer");
@@ -136,7 +148,8 @@ static bool simple_opinion(const struct sj_doc *d, int step, struct plan_draft_s
 
 /* A simple-form step: "agent" is the worker's instructions, "run" a command,
  * "merge" the steps whose branches come together, "human" a question for the
- * user and "review" what another agent looks at. It works on the plan's worker
+ * user, "review" what another agent looks at, "push" a branch on origin and
+ * "checks" the push whose checks it waits for. It works on the plan's worker
  * branch unless it names one. */
 static void simple_step(const struct sj_doc *d, int step, const struct plan_draft *out, struct plan_draft_step *s) {
     int agent = sj_find(d, step, "agent"), run = sj_find(d, step, "run"), merge = sj_find(d, step, "merge"), needs = sj_find(d, step, "needs");

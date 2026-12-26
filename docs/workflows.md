@@ -396,6 +396,49 @@ lists all of the policy's paths, after the last commit of its result.
 This decides what can land. It does not stop an agent from editing a file, or a later step
 from running it, while the plan works on its own branch.
 
+### Pushing and waiting for green CI
+
+A plan can push its result to `origin` and wait for the checks there. Allow the branches
+once; without this no plan pushes anything:
+
+```sh
+hydra plan policy --push 'hydra/*'
+hydra plan policy --push off
+```
+
+```json
+"steps": [
+  {"id": "api", "agent": "Build the orders API."},
+  {"id": "check", "run": ["make", "check"]},
+  {"id": "push", "push": "hydra/orders", "pull_request": true},
+  {"id": "ci", "checks": "push"}
+]
+```
+
+`push` sends the last commit of the work, once, after every step before it, also after the
+review and the protected paths that the plan policy asks for. Nothing may change the work
+after it. `hydra plan show` names the branch and the address of `origin` before you
+approve. If that address has changed since, or the branch holds other commits, nothing is
+pushed and the run fails. Hydra never pushes by force. Git hooks do not run, as for every
+commit Hydra makes in a plan. With `"pull_request": true` it also opens a draft pull
+request against the default branch, with the plan's objective as its text, or uses the one
+the branch already has. It never merges it.
+
+`checks` waits for all checks of exactly that commit on GitHub, for at most 30 minutes
+unless `timeout` says otherwise.
+
+- When all are green (or skipped), the run goes on.
+- When one fails, some do not finish, there are none after three minutes, or GitHub cannot
+  be read, the run asks you and names the failed checks.
+
+Some workflows run only for pull requests, so without one there may be no checks. This and
+pull requests need [`gh`](https://cli.github.com/), signed in, and a repository on GitHub.
+A pull request is opened in the repository you push to, not in one it was forked from.
+Work that is pushed is not landed: merge the pull request, or use `hydra land`.
+
+In a schema 1 plan these are `exec` steps with the arguments `push` or `checks`, and an
+`approval-wait` step with `head` and `checks`.
+
 ### Publishing, approving and landing
 
 The agent publishes with `hydra plan propose plan.json`. Each publication is a
@@ -414,7 +457,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan decide approve\|reject [<run>]` | Answers the question a run stopped at. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
-| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--rounds`, `--protect`, `--unprotect`, `--reset` change it. |
+| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--rounds`, `--protect`, `--unprotect`, `--push`, `--reset` change it. |
 
 What stays guaranteed:
 

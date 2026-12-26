@@ -232,6 +232,7 @@ complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_s
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l rounds -r -d 'How often rejected work goes back to its author'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l protect -r -d 'Ask before a change to a path lands'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l unprotect -r -d 'Stop asking about a path'
+complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l push -r -d 'Branches that plans may push to, or off'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l steps -r -d 'Steps at a time'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l minutes -r -d 'Minutes per plan'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l heads -r -d 'Heads per plan'

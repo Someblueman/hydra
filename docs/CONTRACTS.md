@@ -1557,7 +1557,9 @@ absent means 1), the default of `rounds` on a short plan's reviews. `--protect <
 member `protected`, 1 to 32 Git pathspecs without magic, each at most 200 bytes: a short
 plan gets the last step `protected-paths`, and any other plan fails with
 `protection_required` unless a gate on the result's head lists them all after its last
-commit.
+commit. `--push <pattern>|off` edits the optional member `push`, a branch name or one that
+ends in `*`; a plan that pushes anywhere else, or at all without it, fails with
+`push_not_allowed`.
 
 `hydra plan show [<head>] [--technical | --json]`, `approve [<head>] [--accept
 <sha256>] [--allow-agent-environment]`, `status [<run-id>]` and `review
@@ -1580,7 +1582,7 @@ plan show`; `--technical` keeps the earlier preview, `--json` the projection).
 The projection, for the TUI and automation, is the envelope's `data` object,
 schema 1, for a valid compiled artifact only: `plan`, `objective`, `sha256` (the
 acceptance digest), `questions`, `context`; `steps[]` in plan order, each with
-`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, `protected`, or the plan kind otherwise),
+`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, `protected`, `push`, `checks`, or the plan kind otherwise),
 `head`, `needs`, `minutes` (timeout rounded up), `text` (one line), `checks`
 (the requirement IDs it proves) and, for an agent step, `profile`,
 `instructions` (the full inline prompt) or `instructions_input`, and `commits`
@@ -1668,7 +1670,26 @@ needed succeeds with the event `step.skipped` and the reason in `skipped` in its
 directory. A skipped fix offers the unchanged commit, a skipped command check reports on
 that commit, and a skipped review copies the earlier `review` and `verdict`. A short plan's
 review with `rounds` lowers to these steps. The result review's step rows have the reason
-in `skipped` (or null). The result review's step rows
+in `skipped` (or null).
+
+An exec step with `head`, `push` (a branch), `timeout` and optionally `pull_request` pushes
+its input `subject`, the last commit on the head of the plan's result, to `origin`. It is
+refused with `invalid_push`, or with `early_push` when a step that makes, checks, reviews or
+guards the work does not come before it, or a second push exists. The compiled plan binds
+the address in `remote` (`name`, `url`, without credentials), so another address changes the
+digest, and the push fails when the address differs then. The output `pushed` holds
+`schema_version` 1, `commit`, `remote`, `url`, `branch`, `pull_request` (or null) and
+`pull_request_url` (or null). An exec step with `head`, `checks` (the push step) and
+`timeout` takes `pushed` as its input and declares the object output `verdict`:
+`schema_version` 1, `commit`, `verdict`, `passed`, `failed`, `unfinished` and `failing` (at
+most 20 names). `verdict` is `pass`, `fail`, `pending` (out of time), `none` (no checks) or
+`unread` (GitHub could not be read). It counts check runs, commit statuses and GitHub
+Actions suites that have no runs yet. Success, neutral and skipped pass; every other
+conclusion, cancelled too, fails; and `pass` needs two equal readings. An `approval-wait`
+step with `head` and `checks` has to name that step, or the plan fails with
+`invalid_checks`; it passes with the event `checks.passed` when the verdict is `pass` for
+the commit its head is on, and otherwise asks. The result review's step rows carry `pushed`
+and `github_checks`. The result review's step rows
 carry the verdict as `review`.
 
 `hydra plan approve`, `hydra workflow plan run`, the launch owner, `hydra plan decide`

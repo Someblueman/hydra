@@ -65,7 +65,7 @@ _hydra_completion() {
                 approve) COMPREPLY=($(compgen -W "--accept --allow-agent-environment" -- "${cur}")); return 0 ;;
                 decide) COMPREPLY=($(compgen -W "approve reject --step" -- "${cur}")); return 0 ;;
                 review) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
-                policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --steps --minutes --heads --review --rounds --protect --unprotect --reset" -- "${cur}")); return 0 ;;
+                policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --steps --minutes --heads --review --rounds --protect --unprotect --push --reset" -- "${cur}")); return 0 ;;
                 propose) COMPREPLY=($(compgen -W "--branch --asset" -- "${cur}")); return 0 ;;
             esac
         fi

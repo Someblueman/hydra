@@ -245,6 +245,24 @@ static void review_line(struct out *o, json_object *review)
         say(o, "      %s", f_string(review, "reason"));
 }
 
+/* What left this machine, and what GitHub said about it. */
+static void push_lines(struct out *o, json_object *pushed, json_object *checks)
+{
+    long long request = 0, passed = 0, failed = 0, unfinished = 0;
+    if (pushed) {
+        say(o, "      pushed commit %.12s to %s on %s (%s)", text(pushed, "commit", "unknown"), text(pushed, "branch", "?"),
+            text(pushed, "remote", "origin"), text(pushed, "url", "unknown address"));
+        if (number(pushed, "pull_request", &request))
+            say(o, "      pull request %lld: %s", request, text(pushed, "pull_request_url", ""));
+    }
+    if (!checks)
+        return;
+    (void)number(checks, "passed", &passed);
+    (void)number(checks, "failed", &failed);
+    (void)number(checks, "unfinished", &unfinished);
+    say(o, "      checks: %lld passed, %lld failed, %lld not finished, on commit %.12s", passed, failed, unfinished, text(checks, "commit", "unknown"));
+}
+
 static void opinion_line(struct out *o, json_object *row)
 {
     if (f_string(row, "skipped"))
@@ -278,6 +296,7 @@ static void steps(struct out *o, json_object *rows)
             f_string(row, "skipped") ? "skipped" : text(row, "state", "unknown"), duration, text(row, "attempts", "?"), f_string(row, "head") ? ", head " : "",
             text(row, "head", ""));
         opinion_line(o, row);
+        push_lines(o, f_field(row, "pushed"), f_field(row, "github_checks"));
         if (f_string(row, "question"))
             answer_line(o, row);
         if (f_field(row, "agent"))

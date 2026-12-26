@@ -153,7 +153,8 @@ int main(void) {
     kt_format(started, sizeof(started), "%s/started", f.base);
     /* The head snapshot asks tmux for the live sessions; it alone asks for
      * their window activity. While the slow file exists that answer takes
-     * longer than the snapshot may. */
+     * longer than the snapshot may. While slow-history exists, entering and
+     * leaving a pane's history take longer than a second. */
     kt_format(path, sizeof(path), "%s/slow-bin", f.base);
     kt_mkdir(path);
     kt_format(script, sizeof(script), "%s/bin/tmux", f.base);
@@ -162,6 +163,8 @@ int main(void) {
     kt_format(script, sizeof(script),
               "#!/bin/sh\nif [ \"${1:-}\" = list-sessions ] && [ -f \"$PTY_FIXTURE/slow\" ]; then\n  "
               "case \"$*\" in *window_activity*) touch \"$PTY_FIXTURE/started\"; sleep %ld ;; esac\nfi\n"
+              "if [ -f \"$PTY_FIXTURE/slow-history\" ]; then\n  "
+              "case \"$*\" in copy-mode*|*' -X cancel') sleep 1.3 ;; esac\nfi\n"
               "exec \"$PTY_TMUX\" \"$@\"\n",
               snapshot_delay);
     kt_format(path, sizeof(path), "%s/slow-bin/tmux", f.base);
@@ -324,6 +327,13 @@ int main(void) {
     S("printf 'mouse-focus' > mouse-multi-proof\r");
     proof(&s, two, "mouse-multi-proof", "mouse-focus");
     CHECK(!exists(one, "mouse-multi-proof"), "mouse focus exact agent");
+    /* Leaving the history while tmux still opens it: the scroll keys are not
+     * the agent's, and what is typed next is, however long tmux takes. */
+    kt_format(path, sizeof(path), "%s/slow-history", f.base);
+    kt_write(path, "");
+    S("\034[kkk\034]printf 'after-history' > history-proof\r");
+    proof(&s, two, "history-proof", "after-history");
+    CHECK(!unlink(path), "remove slow history trigger");
     S("\034n\034S");
     kt_pump(&s, .2);
     S("printf 'reconnected' > reconnect-proof");

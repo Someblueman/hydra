@@ -3,6 +3,7 @@
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_protect.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/task/task.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,9 @@ static json_object *step_kind(json_object *step, const char **kind) {
     if (value && !strcmp(value, "spawn")) *kind = "worker";
     else if (plan_review_gate(step)) *kind = "verdict";
     else if (plan_protect_gate(step)) *kind = "protected";
+    else if (plan_checks_gate(step)) *kind = "verdict";
+    else if (plan_push_step(step)) *kind = "push";
+    else if (plan_checks_step(step)) *kind = "checks";
     else if (plan_human(step)) *kind = "human";
     else if (plan_review_step(step)) *kind = "review";
     else if (f_string(args, "profile")) *kind = "agent";
@@ -105,6 +109,30 @@ static void review_text(json_object *row, const char *kind, json_object *args, i
                        f_string(args, "profile"), f_string(args, "review"), (long long)limit, limit == 1 ? "" : "s");
     f_string_add(row, "text", text);
 }
+/* What leaves this machine, and where it goes. */
+static void push_text(json_object *row, json_object *args, const char *head, const char *url) {
+    char text[2048];
+    (void)f_format(text, sizeof(text), "Hydra pushes the last commit of %s to branch %s on origin (%s)%s; it never overwrites other commits there",
+                   head, f_string(args, "push"), url ? url : "unknown address",
+                   json_object_get_boolean(f_field(args, "pull_request")) ? " and opens a draft pull request with the plan's objective" : "");
+    f_string_add(row, "text", text);
+    f_string_add(row, "push", f_string(args, "push"));
+    json_object_object_add(row, "pull_request", json_object_new_boolean(json_object_get_boolean(f_field(args, "pull_request"))));
+}
+static void checks_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
+    char text[512];
+    if (!strcmp(kind, "verdict")) (void)f_format(text, sizeof(text), "Hydra goes on if all checks of the pushed commit are green, and stops to ask you if not");
+    else (void)f_format(text, sizeof(text), "Hydra waits for the checks GitHub runs on the commit pushed in step %s, for at most %lld minute%s", f_string(args, "checks"), (long long)limit, limit == 1 ? "" : "s");
+    f_string_add(row, "text", text);
+}
+/* What looks at the work, or asks about it. */
+static bool gate_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
+    if (f_field(args, "protect")) protected_text(row, args);
+    else if (f_field(args, "checks")) checks_text(row, kind, args, limit);
+    else if (f_field(args, "review")) review_text(row, kind, args, limit);
+    else return false;
+    return true;
+}
 static void step_text(json_object *row, const char *kind, json_object *args, json_object *steps) {
     char text[512];
     const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
@@ -112,8 +140,7 @@ static void step_text(json_object *row, const char *kind, json_object *args, jso
     if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
     if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
     if (!strcmp(kind, "human")) { human_text(row, head, f_string(args, "question")); return; }
-    if (!strcmp(kind, "protected")) { protected_text(row, args); return; }
-    if (f_field(args, "review")) { review_text(row, kind, args, limit); return; }
+    if (gate_text(row, kind, args, limit)) return;
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
@@ -133,6 +160,7 @@ static void condition_text(json_object *row, json_object *args) {
     f_string_add(row, fixes ? "fixes" : "repeats", fixes ? fixes : repeats);
 }
 static json_object *summary_step(json_object *compiled, json_object *step) {
+    static const char *const copied[] = {"question", "protect", "argv", "merge"};
     json_object *plan = f_field(compiled, "plan"), *row = json_object_new_object(), *args;
     const char *kind, *head;
     args = step_kind(step, &kind);
@@ -141,7 +169,8 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
     if (head) f_string_add(row, "head", head);
     json_object_object_add(row, "needs", json_object_get(f_field(step, "needs")));
     if (f_field(args, "timeout")) f_int_add(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
-    step_text(row, kind, args, f_field(plan, "steps"));
+    if (!strcmp(kind, "push")) push_text(row, args, head, f_string(f_field(compiled, "remote"), "url"));
+    else step_text(row, kind, args, f_field(plan, "steps"));
     condition_text(row, args);
     if (f_field(args, "review")) f_string_add(row, "review", f_string(args, "review"));
     if (!strcmp(kind, "agent") || !strcmp(kind, "review")) {
@@ -150,10 +179,8 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
         else f_string_add(row, "instructions_input", f_string(args, "prompt_input"));
         json_object_object_add(row, "commits", json_object_new_boolean(!strcmp(kind, "agent") && plan_spawns(f_field(plan, "steps"), head)));
     }
-    if (f_field(args, "question")) f_string_add(row, "question", f_string(args, "question"));
-    if (f_field(args, "protect")) json_object_object_add(row, "protect", json_object_get(f_field(args, "protect")));
-    if (f_field(args, "argv")) json_object_object_add(row, "argv", json_object_get(f_field(args, "argv")));
-    if (f_field(args, "merge")) json_object_object_add(row, "merge", json_object_get(f_field(args, "merge")));
+    for (size_t i = 0; i < sizeof(copied) / sizeof(copied[0]); i++)
+        if (f_field(args, copied[i])) json_object_object_add(row, copied[i], json_object_get(f_field(args, copied[i])));
     json_object_object_add(row, "checks", step_checks(plan, f_string(step, "id")));
     return row;
 }

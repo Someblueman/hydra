@@ -53,7 +53,7 @@ json_object *plan_check_cli(int argc, char **argv) {
 }
 
 static bool policy_shape(json_object *policy) {
-    const char *const keys[] = {"schema_version", "envelope", "review", "rounds", "protected", NULL};
+    const char *const keys[] = {"schema_version", "envelope", "review", "rounds", "protected", "push", NULL};
     return policy && task_keys(policy, keys) && f_number_is(policy, "schema_version", 1) &&
         json_object_is_type(f_field(f_field(policy, "envelope"), "tools"), json_type_array);
 }
@@ -200,6 +200,8 @@ json_object *plan_policy_text_cli(int argc, char **argv) {
     else puts("  Review: only where a plan has a review step");
     rounds_line(plan_rounds_allowed(policy));
     if (f_field(policy, "protected")) list_line("Protected, so you are asked before a change to them can land", f_field(policy, "protected"), "nothing");
+    if (f_string(policy, "push")) printf("  Push: a plan may push its result to %s on origin, as you approved it\n", f_string(policy, "push"));
+    else puts("  Push: not allowed");
     writes_line(f_field(env, "writes"));
     printf("  Time: at most %lld minute%s per plan, summed over its steps\n", (long long)((seconds + 59) / 60), seconds > 60 ? "s" : "");
     printf("  Heads: at most %d; steps at a time: %d; retries: none; repairs: %d\n", json_object_get_int(f_field(env, "max_heads")),

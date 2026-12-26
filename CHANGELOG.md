@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hydra plan policy --rounds <n>`, caps how often (0 to 5, once by default); after that you
   are asked. The plan you approve lists every round, and steps that are not needed are
   skipped. See [Fix and review again](docs/workflows.md#fix-and-review-again).
+- **Plans can push, and wait for green CI.** A `push` step sends the finished work to a
+  branch on `origin`, after every check, review and question, and can open a draft pull
+  request. A `checks` step waits for that commit's checks on GitHub, goes on when all are
+  green, and otherwise asks you. Nothing is pushed until you allow the branch with
+  `hydra plan policy --push <branch>`, and the plan you approve names the branch and the
+  address. See [Pushing and waiting for green CI](docs/workflows.md#pushing-and-waiting-for-green-ci).
 - **Protected paths.** `hydra plan policy --protect <path>` marks files, such as migrations
   or CI settings. A plan whose work changes one stops and asks you, naming the files,
   before it can land; other plans go on without asking. See
