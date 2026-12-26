@@ -1,0 +1,25 @@
+FRAME 1 80x24
+ ◆ hydra  1 Work  2 Inbox ·  3 Hosts  4 Stats             3 heads · 1 running  
+  docs/USAGE.md                                    file 1 of 4 · change 1 of 1 
+                                                                               
+            ⋯ 2 unchanged lines                                                
+    3   3   ## Removing a head                                                 
+    4   4                                                                      
+    5   5   `hydra kill BRANCH` removes the session and the worktree of a head 
+             after asking.                                                     
+ ▌  6     − The branch stays.                                                  
+        6 + `hydra kill --dry-run BRANCH` only says what would go. The branch  
+            stays.                                                             
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+                                                                               
+  ● live   feature-live                                                        
+ ↑/↓ line • n/p change • c note • space seen • ? help • q quit                 

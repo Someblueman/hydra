@@ -4,7 +4,7 @@
 #include <string.h>
 /* A head whose work is two committed files and a clean worktree: Work does not
  * summarise it as zero files, Details label the uncommitted changes as such,
- * and the full diff against the branch base (":diff") lists both files inside
+ * and the full diff against the branch base (":diff") shows both files inside
  * the control centre. Tab and Shift-Tab walk the panes and return. Private
  * tmux socket. */
 static struct hf_fixture f;
@@ -34,14 +34,6 @@ static void cycle(struct kt_session *s) {
         kt_send(s, "\033[Z");
         CHECK(!strcmp(focus(s), backward[i]), "Shift-Tab moves the focus to the previous pane");
     }
-}
-
-/* The diff header is "+++ b/NAME", or "+++ w/NAME" when the user's git sets diff.mnemonicPrefix. */
-static bool new_file_shown(struct kt_session *s, const char *name) {
-    char b[256], w[256];
-    snprintf(b, sizeof(b), "+++ b/%s", name);
-    snprintf(w, sizeof(w), "+++ w/%s", name);
-    return kt_contains(s, b) || kt_contains(s, w);
 }
 
 int main(void) {
@@ -75,16 +67,17 @@ int main(void) {
     S(":");
     U("type to filter", 5);
     S("diff");
-    U("Show diff of the selected head", 5);
+    U("Show what the selected head changed", 5);
     S("\r");
-    U("+echo hello", 10);
-    CHECK(new_file_shown(&s, "greeting.txt") && new_file_shown(&s, "greet.sh") && kt_contains(&s, "+hello"),
-          "the full diff lists both committed files inside the control centre");
-    CHECK(!kt_contains(&s, "Press Enter to return"), "the diff needs no return to the control centre");
+    U("compared with ", 10);
+    CHECK(kt_contains(&s, "2 files") && kt_contains(&s, "greeting.txt") && kt_contains(&s, "greet.sh") && kt_contains(&s, "+ echo hello"),
+          "the diff page lists both committed files and shows the first");
+    S("\t");
+    U("+ hello", 5);
     S("\033");
     U("x remove", 5);
     kt_close(&s, "q", 0, 0);
     hf_finish(&f);
-    printf("PASS head changes: committed work is not shown as zero, the full diff lists both files and Tab and Shift-Tab walk the panes\n");
+    printf("PASS head changes: committed work is not shown as zero, the diff page lists both files and Tab and Shift-Tab walk the panes\n");
     return 0;
 }

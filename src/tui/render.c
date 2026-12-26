@@ -400,7 +400,7 @@ static int chrome_tabs(struct app *app, struct kt_canvas *c, int x, int width) {
     for (i = 0; i < TABS; i++) {
         int length = tab_width(app, tab_views[i]);
         if (x + length > width) break;
-        tab_draw(app, c, x, tab_views[i], tab_views[i] == app->view, i + 1);
+        tab_draw(app, c, x, tab_views[i], tab_views[i] == (app->view == VIEW_DIFF ? 7 : app->view), i + 1);
         x += length + gap;
     }
     return x;
@@ -664,6 +664,12 @@ static void status_marked(struct app *app, char *out, size_t size) {
              app->notice[0] ? sep : "", app->notice);
 }
 
+/* What the screen itself adds to the status line. */
+static void view_status(struct app *app, char *out, size_t size) {
+    if (app->view == 9) inbox_status(app, out, size);
+    else if (app->view == VIEW_DIFF) diff_status(app, out, size);
+}
+
 void screen_status(struct app *app, char *out, size_t size, struct kt_style *tone, bool headless) {
     bool stale = app->snapshot_stale;
     const char *sep = dot(app);
@@ -681,7 +687,7 @@ void screen_status(struct app *app, char *out, size_t size, struct kt_style *ton
     if (app->notice[0]) { text_set(out, size, "%s", app->notice); *tone = KT_BASE; return; }
     if (app->search[0]) { text_set(out, size, "Filter: %s%sEsc clears", app->search, sep); *tone = KT_BASE; return; }
     text_set(out, size, "%s", fresh);
-    if (app->view == 9) inbox_status(app, out, size);
+    view_status(app, out, size);
     *tone = fresh_tone;
     /* The remote observation has its own age; a stale one is said beside
      * the local freshness so remote rows are never read as current. */
@@ -708,12 +714,13 @@ void render(struct app *app, unsigned frame, bool headless) {
     app->hit_count = 0U;
     app->hit_cols = app->cols; app->hit_height = app->rows; app->hit_view = app->view;
     if (app->view == 8) { if (render_statistics(app, frame, headless)) return; }
-    else if (app->view != 9 && app->view != 6) { (void)work_render(app, frame, headless); return; }
+    else if (app->view != 9 && app->view != 6 && app->view != VIEW_DIFF) { (void)work_render(app, frame, headless); return; }
     if (!frame_begin(app)) return;
     app->limit = app->rows - 3;
     chrome_header(app, &app->frame);
     style(app, TONE_BASE);
     if (app->view == 9) inbox_render(app);
+    else if (app->view == VIEW_DIFF) diff_render(app);
     else hosts_render(app);
     app->limit = app->rows;
     screen_status(app, status, sizeof(status), &tone, headless);

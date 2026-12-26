@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Read what an agent changed, and answer on the line.** `d` in Work opens a page with the
+  files and coloured changes of a head since its branch began, new files included. `c`
+  writes a note on a line and `S` sends the notes to the agent. `Space` marks a file seen,
+  and `L` lands a finished run's result. The technical details that `d` showed are now `i`.
+  See [The diff page](docs/USAGE.md#the-diff-page).
 - **A plan can stop and ask you.** A `human` step in a short plan holds a question, such as
   "Is the new schema right before the API is built on it?". The run waits there, Inbox and
   `hydra plan status` show the question and the commit it is about, and

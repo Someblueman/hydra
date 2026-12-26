@@ -4,7 +4,7 @@
 #include "step_graph.h"
 /* The Plan page: what the plan is for, its whole graph, then each step in
  * words with the agent that runs it, its branch and what it needs. The
- * compiled preview behind it is one key away (d). */
+ * compiled preview behind it is one key away (i). */
 
 /* The plan as published, joined with the checked graph once Hydra compiled
  * it. When both exist the graph's needs are the ones that will run. */
@@ -286,7 +286,7 @@ static void plan_document(struct app *app, const struct native_plan *p, const ch
 static void plan_technical(struct app *app, const struct native_plan *p) {
     if (app->diagnostics) { plan_document(app, p, "Technical (compiled preview)"); return; }
     linef(app, "");
-    paragraph(app, "d shows the compiled preview", KT_MUTED);
+    paragraph(app, "i shows the compiled preview", KT_MUTED);
 }
 
 /* The plan itself, under the budgets Hydra compiled when it has. */

@@ -100,6 +100,14 @@ def work(s: Session) -> None:
             note="the default Work screen: a live planning head selected, its latest output beside the list")
     s.state("work-run-expanded", "worker kill-d", "Running step implement", keys="jl",
             note="a run expanded under its planning head; the side pane shows its Run page (graph, steps, evidence)")
+    s.keys("d")
+    s.driver.wait_for("compared with main")
+    s.state("diff", "lib/cmd_kill.sh", "change 1 of 3", keys="]]",
+            note="what the step's head changed: its files, and the selected one's lines")
+    s.state("diff-note", "Your note", "Quote the list", keys="nnjjjjcQuote the list: a branch name can hold spaces.",
+            note="writing a note on a line for the agent")
+    s.state("diff-noted", "You", "not sent", "S send notes", keys="\r")
+    s.escape()
     s.fixture("workflow", FIXTURES / "workflow-runs.tsv")
     s.state("run-finished", "succeeded · 2 of 2 done", "Worker branch", "holds", timeout=20,
             note="the same run after it succeeded (fixture switched; the TUI refreshed)")
@@ -112,8 +120,8 @@ def work(s: Session) -> None:
             note="a head the run created, on its Run page")
     s.page("]", "AGENT STEP", "headless")
     s.state("worker-details", "AGENT STEP", "headless", group="detail")
-    s.state("technical-details", "IDENTITY", "LIFECYCLE", keys="d", group="diagnostic")
-    s.keys("d")
+    s.state("technical-details", "IDENTITY", "LIFECYCLE", keys="i", group="diagnostic")
+    s.keys("i")
     s.keys("jj")
     s.page("]", "The terminal is gone", "files are kept")
     s.state("details-terminal-gone", "The terminal is gone", "files are kept", group="detail")

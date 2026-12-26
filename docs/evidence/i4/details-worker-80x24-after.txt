@@ -22,4 +22,4 @@ FRAME 1 80x24
                           Tokens      in 24,763  cached 24,448  out 1,122      
   2 heads · 1 needs you               cost unknown                             
   ● live   kill-dry-run-worker · done                                          
- ↑/↓ select • ←/→ collapse/expand • x remove • n new task • ? help • q quit    
+ ↑/↓ select • x remove • n new task • d diff • ? help • q quit                 

@@ -387,6 +387,13 @@ for golden_case in remote:140x40: remote:100x30: remote:80x24: remote:60x20: rem
     golden "hosts-$golden_name-$golden_size" --keys "${golden_rest#*:}" --remote-fixture "$repo_root/tests/fixtures/tui/remote-v3.tsv" \
         --size "$golden_size" --view hosts
 done
+# Golden frames of the diff page: files beside the change, the change alone
+# below 100 columns, and the box of a note (n goes to the next change).
+for golden_case in diff:140x40:d diff:80x24:d diff-note:140x40:dnc; do
+    golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
+    golden "$golden_name-$golden_size" --keys "${golden_rest#*:}" --diff-fixture "$repo_root/tests/fixtures/tui/diff-v1.txt" \
+        --size "$golden_size" --view work
+done
 # The list's AGE counts from now, so the recorded times move to 28.5 days
 # before this run: the golden frame shows 28d whatever the date (it once
 # turned to 29d a day after it was recorded). The copy keeps the file name,
@@ -824,7 +831,7 @@ contains "run_aaaaaaaaaaaaaaaaaaaa / succeeded" "$test_root/runs-planner.out" "t
 contains "Worker branch kill-dry-run-worker holds the result" "$test_root/runs-planner.out" "the planning head names what to do with the result"
 contains "Approval requests  none" "$test_root/runs-planner.out" "gate approval requests are named as such"
 not_contains "0 of 0" "$test_root/runs-planner.out" "no misleading zero-of-zero approval count"
-contains "Full diff   : diff (everything since the branch base)" "$test_root/runs-planner.out" "the full diff row has a value"
+contains "Full diff   d (everything since the branch base)" "$test_root/runs-planner.out" "the full diff row has a value"
 not_contains "Full diff       :" "$test_root/runs-planner.out" "the full diff row has no stray colon"
 # --view overview opens Work on the Run page of the run it used to centre on.
 "$tui" --ascii --headless-fixture "$runs_heads" --workflow-fixture "$runs_done" --size 100x40 --view overview > "$test_root/runs-overview.out"

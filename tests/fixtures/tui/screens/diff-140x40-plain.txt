@@ -1,0 +1,41 @@
+FRAME 1 140x40
+ ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                                       this machine · 3 heads · 1 running  
+                                                                                                                                           
+  feature-live                            docs/USAGE.md                                                                      change 1 of 1 
+  compared with main                                                                                                                       
+  4 files                        +27 −5             ⋯ 2 unchanged lines                                                                    
+                                            3   3   ## Removing a head                                                                     
+▌ docs/USAGE.md                   +1 −1     4   4                                                                                          
+▌ ■■■■■                                     5   5   `hydra kill BRANCH` removes the session and the worktree of a head after asking.       
+  docs/keys.txt                   +0 −2  ▌  6     − The branch stays.                                                                      
+  ■■■■■  deleted                                6 + `hydra kill --dry-run BRANCH` only says what would go. The branch stays.               
+  lib/cmd_kill.sh                +16 −2                                                                                                    
+  ■■■■■                                                                                                                                    
+  tests/test_kill.sh             +10 −0                                                                                                    
+  ■■■■■  new                                                                                                                               
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+  ● live   feature-live                                                                                                                    
+ ↑/↓ line • n/p change • tab/shift+tab file • c note • space seen • a talk • : commands • esc back • ? help • q quit                       

@@ -17,7 +17,6 @@ static void test_palette(const char *tui, const char *hydra, const char *fake_bi
         {"claims", "FAKE ACTION <claim> <list>"},
         {"scopes", "FAKE ACTION <scope> <show> <feature-live>"},
         {"resources", "FAKE ACTION <resource> <status> <feature-live>"},
-        {"diff", "FAKE ACTION <diff> <feature-live>"},
         {"approvals", "FAKE ACTION <gate> <status> <feature-live>"},
         {"recovery inspect", "FAKE ACTION <doctor>"},
         {"dashboard", "FAKE DASHBOARD"},
@@ -48,13 +47,17 @@ static void test_palette(const char *tui, const char *hydra, const char *fake_bi
             continue;
         }
         result(wait_for_marker(&session, cases[index].expected, 2000), cases[index].expected);
-        if (!strcmp(cases[index].query, "diff"))
+        if (!strcmp(cases[index].query, "claims"))
             result(!wait_for_marker(&session, "Press Enter to return", 300) && still_running(&session),
                    "a read-only command opens in the viewer without leaving the control centre");
         session.slow_output = false;
         write_input(session.master, "\n", 1U);
         (void)wait_for_marker(&session, "\xe2\x97\x86 hydra", 1000);
     }
+    palette_query(&session, "diff");
+    result(wait_for_marker(&session, "The changes of feature-live could not be read", 2000), "diff opens its page, which says when it has nothing to show");
+    write_input(session.master, "\033", 1U);
+    (void)wait_for_marker(&session, "enter/a talk", 1000);
     write_input(session.master, ":", 1U);
     (void)wait_for_marker(&session, "Commands", 1000);
     write_input(session.master, "tatus\033[", 7U);

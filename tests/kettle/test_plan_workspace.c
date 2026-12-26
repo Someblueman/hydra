@@ -81,10 +81,10 @@ int main(void) {
     U(STATE("READY", 1) " \xc2\xb7 awaiting you", 30);
     /* The compiled preview is one key away, below the same plan. */
     CHECK(!kt_contains(&s, "Technical (compiled preview)"), "the plan reads without the compiled preview");
-    kt_send(&s, "zd");
+    kt_send(&s, "zi");
     kt_send(&s, "\033[6~\033[6~");
     U("Acceptance digest: ", 3);
-    kt_send(&s, "\033[5~\033[5~\033[5~dz");
+    kt_send(&s, "\033[5~\033[5~\033[5~iz");
     zoom_and_pages(&s);
     changed = json_object_from_file(draft);
     CHECK(changed, "draft JSON");

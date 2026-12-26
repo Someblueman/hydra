@@ -15,6 +15,7 @@ case "${1:-}:${2:-}" in
     workflow:statistics-data) cat "$(pick statistics "$fixtures/statistics-v4.tsv")" ;;
     workflow:attention-data|fleet:attention-data|tui:--attention-data) cat "$(pick attention "$fixtures/attention-v1.tsv")" ;;
     workflow:review-data|fleet:review-data) cat "$(pick review "$fixtures/review-v1.tsv")" ;;
+    tui:--diff-data) cat "$(pick diff "$fixtures/diff-v1.txt")" ;;
     *)
         HYDRA_TEST_SEEN_FILE="$state/seen.tsv"
         export HYDRA_TEST_SEEN_FILE

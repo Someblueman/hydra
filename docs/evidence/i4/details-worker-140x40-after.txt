@@ -31,11 +31,11 @@ FRAME 1 140x40
                                                                                                    CHANGES                                 
                                                                                                    Changed     1 file in the worktree,     
                                                                                                                not yet committed           
-                                                                                                   Full diff   : diff (everything since    
-                                                                                                               the branch base)            
+                                                                                                   Full diff   d (everything since the     
+                                                                                                               branch base)                
                                                                                                                                            
                                                                                                    CHECKS                                  
                                                                                                    Approvals   none                        
   2 heads · 1 needs you                                                                            Messages    0 exchanged with other      
   ● live   kill-dry-run-worker · done                                                                                                      
- ↑/↓ select • ←/→ collapse/expand • x remove • n new task • / filter • L location • tab/shift+tab pane • [/] page • ? help • q quit        
+ ↑/↓ select • ←/→ collapse/expand • x remove • n new task • / filter • L location • d diff • tab/shift+tab pane • ? help • q quit          

@@ -55,6 +55,7 @@ struct app {
     struct native_attention *attention;
     struct native_review *review;
     struct native_inbox *inbox;
+    struct native_diff *diff;   /* what a head changed (diff_page.h) */
     struct native_pulls *pulls; /* the heads' pull requests (pull_requests.h) */
     /* In-app remote setup (U10) and the Hosts screen; allocated when Hosts
      * is first used. */

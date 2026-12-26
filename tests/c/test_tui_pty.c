@@ -641,7 +641,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     write_input(session.master, "\033[A]", 4U);
     result(wait_for_marker(&session, "Session     running", 1000),
            "arrow-key navigation remains bounded and deterministic");
-    write_input(session.master, "d", 1U);
+    write_input(session.master, "i", 1U);
     result(wait_for_marker(&session, "liveness: live", 1000), "diagnostics are reachable on demand");
     write_input(session.master, "\033", 1U);
     result(wait_for_marker(&session, "Session     running", 1000), "Escape leaves the technical details");

@@ -20,7 +20,9 @@ int kt_markdown(struct kt_canvas *canvas, struct kt_rect area, const char *text,
  * surface is there. `language` is a file extension or a fence's name ("c",
  * "py", "sh", ...); NULL or one that is not known colours nothing. Each line
  * stands alone, so a block comment or a string is only recognised on the line
- * where it opens. Tabs go to the next multiple of 4. */
+ * where it opens. Tabs go to the next multiple of 4. An area that begins left
+ * of the canvas shows the line's later columns: draw it once more for each
+ * row, a canvas's width further left, to wrap a line and keep its tones. */
 void kt_code_line(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language);
 
 #endif

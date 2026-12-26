@@ -252,14 +252,14 @@ void remove_heads_action(struct app *app) {
  * palette). Read-only commands run captured and open in the output viewer;
  * only switch and dashboard need the terminal, and their labels say so. */
 enum palette_scope { ACTION_GLOBAL, ACTION_HEAD, ACTION_COMPARE, ACTION_SPAWN, ACTION_REMOVE, ACTION_IMPORT,
-                     ACTION_FAILED, ACTION_THEME, ACTION_LEAVE, ACTION_LEAVE_HEAD, ACTION_INTERRUPT, ACTION_LAND };
+                     ACTION_FAILED, ACTION_THEME, ACTION_LEAVE, ACTION_LEAVE_HEAD, ACTION_INTERRUPT, ACTION_LAND, ACTION_DIFF };
 struct palette_command {
     const char *name, *label, *command, *subcommand;
     enum palette_scope scope;
 };
 
 static const struct palette_command palette_commands[] = {
-    {"diff", "Show diff of the selected head", "diff", NULL, ACTION_HEAD},
+    {"diff", "Show what the selected head changed", NULL, NULL, ACTION_DIFF},
     {"claims", "Claims", "claim", "list", ACTION_GLOBAL},
     {"scopes", "Scopes of the selected head", "scope", "show", ACTION_HEAD},
     {"resources", "Resources of the selected head", "resource", "status", ACTION_HEAD},
@@ -308,6 +308,7 @@ static bool palette_local(struct app *app, const struct palette_command *chosen)
     case ACTION_FAILED: actions_failed_show(app); return true;
     case ACTION_THEME: palette_theme(app); return true;
     case ACTION_LAND: work_land(app); return true;
+    case ACTION_DIFF: diff_open(app); return true;
     default: return false;
     }
 }
@@ -358,7 +359,7 @@ void palette_open(struct app *app) {
     const struct kt_binding *chosen;
     size_t i;
     uint32_t chain = key_applying(app, rows);
-    rows[KEY_PALETTE].scope = 0;
+    rows[KEY_PALETTE].scope = rows[KEY_HEAD_DIFF].scope = 0;
     for (i = 0; i < PALETTE_COMMANDS; i++) {
         memset(&commands[i], 0, sizeof(commands[i]));
         commands[i].name = palette_commands[i].name; commands[i].label = palette_commands[i].label;

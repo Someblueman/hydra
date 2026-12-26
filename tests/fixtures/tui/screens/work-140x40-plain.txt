@@ -14,8 +14,8 @@ FRAME 1 140x40
       succeeded                                                                                    CHANGES                                 
                                                                                                    Changed     4 files in the worktree,    
                                                                                                                not yet committed           
-                                                                                                   Full diff   : diff (everything since    
-                                                                                                               the branch base)            
+                                                                                                   Full diff   d (everything since the     
+                                                                                                               branch base)                
                                                                                                                                            
                                                                                                    CHECKS                                  
                                                                                                    Approvals   1 of 2 approved · waiting   
@@ -38,4 +38,4 @@ FRAME 1 140x40
                                                                                                                                            
   3 heads · 3 need you                                                                                                                     
   ● live   feature-live · running                                                                                                          
- ↑/↓ select • enter/a talk • x remove • n new task • / filter • L location • tab/shift+tab pane • [/] page • : commands • ? help • q quit  
+ ↑/↓ select • enter/a talk • x remove • n new task • / filter • L location • d diff • tab/shift+tab pane • [/] page • ? help • q quit      

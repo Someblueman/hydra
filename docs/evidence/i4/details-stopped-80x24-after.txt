@@ -13,13 +13,13 @@ FRAME 1 80x24
                           CHANGES                                              
                           Changed     2 files in the worktree, not yet         
                                       committed                                
-                          Full diff   : diff (everything since the branch      
-                                      base)                                    
+                          Full diff   d (everything since the branch base)     
                                                                                
                           CHECKS                                               
                           Approvals   none                                     
                           Messages    0 exchanged with other heads             
                           Coordinate  0 claims · 0 scopes · 0 queued · 0       
-  2 heads · 1 needs you               resources                                
+                                      resources                                
+  2 heads · 1 needs you   Claims are files a head means to change and scopes   
   ● live   notes-cleanup · terminal gone                                       
- ↑/↓ select • enter/a talk • x remove • n new task • ? help • q quit           
+ ↑/↓ select • enter/a talk • x remove • n new task • d diff • ? help • q quit  

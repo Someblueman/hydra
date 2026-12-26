@@ -63,7 +63,7 @@ static void run_result_next(const struct app *app, size_t run, char *out, size_t
     if (known && head_for_branch(app, branch)) {
         char land[TEXT + 32] = "";
         if (done) text_set(land, sizeof(land), "land (hydra land %.120s)%s", branch, dot(app));
-        text_set(out, size, "Worker branch %.120s holds the %s: review (: diff)%s%sdismiss (x removes the worker head, keeps the branch)",
+        text_set(out, size, "Worker branch %.120s holds the %s: review (d)%s%sdismiss (x removes the worker head, keeps the branch)",
                  branch, done ? "result" : "work so far", dot(app), land);
         return;
     }

@@ -13,11 +13,11 @@ FRAME 1 140x40
   ▲ notes-cleanup                                                                                  implement · succeeded ────── evidence   
     claude · terminal gone                                                                         Next       Worker branch kill-dry-run   
                                                                                                               -worker holds the result:    
-                                                                                                              review (: diff) · land       
-                                                                                                              (hydra land kill-dry-run-w   
-                                                                                                              orker) · dismiss (x          
-                                                                                                              removes the worker head,     
-                                                                                                              keeps the branch)            
+                                                                                                              review (d) · land (hydra     
+                                                                                                              land kill-dry-run-worker)    
+                                                                                                              · dismiss (x removes the     
+                                                                                                              worker head, keeps the       
+                                                                                                              branch)                      
                                                                                                                                            
                                                                                                    Branch     kill-dry-run-worker          
                                                                                                    Agent      codex, attempt 1             
@@ -38,4 +38,4 @@ FRAME 1 140x40
                                                                                                                                            
   2 heads · 1 needs you                                                                                                                    
   ● live   kill-dry-run-worker · done                                                                                                      
- ↑/↓ select • ←/→ collapse/expand • x remove • n new task • / filter • L location • tab/shift+tab pane • [/] page • ? help • q quit        
+ ↑/↓ select • ←/→ collapse/expand • x remove • n new task • / filter • L location • d diff • tab/shift+tab pane • ? help • q quit          

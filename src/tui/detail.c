@@ -173,7 +173,7 @@ static void detail_changes(struct app *app, const struct head *head) {
     if (!head->head_id[0]) { labelled(app, "Changed", "unknown (no head record; see Inbox)", KT_MUTED); return; }
     snprintf(changes, sizeof(changes), "%u %s in the worktree, not yet committed", head->diff, head->diff == 1 ? "file" : "files");
     labelled(app, "Changed", changes, KT_BASE);
-    labelled(app, "Full diff", ": diff (everything since the branch base)", KT_MUTED);
+    labelled(app, "Full diff", "d (everything since the branch base)", KT_MUTED);
 }
 
 /* Gate approval requests for this head; a plan's own approval is shown under

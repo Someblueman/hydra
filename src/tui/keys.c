@@ -20,6 +20,7 @@
 #define G_HOSTS "Hosts"
 #define G_SETUP "Setup"
 #define G_ONBOARDING "Onboarding"
+#define G_DIFF "Changes"
 #define ROW(id, key_scope, key_name, text, key_group, rank) \
     [id] = {.name = key_name, .label = text, .action = id, .scope = key_scope, .group = key_group, .priority = rank}
 #define T KEY_SCOPE_TERMINAL
@@ -167,6 +168,25 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_ONB_FORM_BACK, KEY_SCOPE_ONBOARDING_FORM, "onboarding.form-back", "back", G_ONBOARDING, 8),
 #undef O
 #undef OP
+#define D KEY_SCOPE_DIFF
+    ROW(KEY_DIFF_UP, D, "diff.up", "line", G_DIFF, 9),
+    ROW(KEY_DIFF_DOWN, D, "diff.down", "line", G_DIFF, 9),
+    ROW(KEY_DIFF_PAGE_UP, D, "diff.page-up", "page up/down", G_DIFF, -1),
+    ROW(KEY_DIFF_PAGE_DOWN, D, "diff.page-down", "page up/down", G_DIFF, -1),
+    ROW(KEY_DIFF_CHANGE_NEXT, D, "diff.change-next", "change", G_DIFF, 8),
+    ROW(KEY_DIFF_CHANGE_PREVIOUS, D, "diff.change-previous", "change", G_DIFF, 8),
+    ROW(KEY_DIFF_FILE_NEXT, D, "diff.file-next", "file", G_DIFF, 6),
+    ROW(KEY_DIFF_FILE_PREVIOUS, D, "diff.file-previous", "file", G_DIFF, 6),
+    ROW(KEY_DIFF_NOTE, D, "diff.note", "note", G_DIFF, 9),
+    ROW(KEY_DIFF_NOTE_REMOVE, D, "diff.note-remove", "remove note", G_DIFF, 7),
+    ROW(KEY_DIFF_SEND, D, "diff.send", "send notes to the agent", G_DIFF, 9),
+    ROW(KEY_DIFF_SEEN, D, "diff.seen", "seen", G_DIFF, 7),
+    ROW(KEY_DIFF_LAND, D, "diff.land", "land", G_DIFF, 6),
+    ROW(KEY_DIFF_TALK, D, "diff.talk", "talk", G_DIFF, 5),
+    ROW(KEY_DIFF_NOTE_KEEP, KEY_SCOPE_DIFF_NOTE, "diff.note-keep", "keep the note", G_DIFF, 9),
+    ROW(KEY_DIFF_NOTE_LINE, KEY_SCOPE_DIFF_NOTE, "diff.note-line", "new line", G_DIFF, 8),
+    ROW(KEY_DIFF_NOTE_CANCEL, KEY_SCOPE_DIFF_NOTE, "diff.note-cancel", "cancel", G_DIFF, 9),
+#undef D
 
     ROW(KEY_HEADS_UP, KEY_SCOPE_WORK_LIST, "heads.up", "select", G_HEADS, 9),
     ROW(KEY_HEADS_DOWN, KEY_SCOPE_WORK_LIST, "heads.down", "select", G_HEADS, 9),
@@ -203,6 +223,7 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_HEADS_SEARCH, KEY_SCOPE_WORK_LIST, "heads.search", "filter", G_HEADS, 6),
     ROW(KEY_HEADS_LOCATION, KEY_SCOPE_WORK_LIST, "heads.location", "location", G_HEADS, 4),
     ROW(KEY_HEADS_RETRY, KEY_SCOPE_WORK_LIST, "heads.retry", "observe host again", G_HEADS, 3),
+    ROW(KEY_HEAD_DIFF, KEY_SCOPE_WORK, "head.diff", "diff", G_HEADS, 7),
     ROW(KEY_HEAD_TECHNICAL, KEY_SCOPE_WORK, "head.technical", "technical", G_WORK, -1),
     ROW(KEY_WS_PANE_NEXT, KEY_SCOPE_WORK, "workspace.pane-next", "pane", G_WORK, 5),
     ROW(KEY_WS_PANE_PREVIOUS, KEY_SCOPE_WORK, "workspace.pane-previous", "pane", G_WORK, 5),
@@ -320,7 +341,7 @@ static const char default_keys[] =
     "plan.status = s\n"
     "run.approve = Y\nrun.reject = N\nrun.resume = R\nrun.cancel = X\n"
     "head.remove = x\nhead.mark = space\nhead.mark-all = A\nhead.group = G\ntask.new = n\nheads.search = /\n"
-    "heads.location = L\nheads.retry = r\nhead.technical = d\n"
+    "heads.location = L\nheads.retry = r\nhead.diff = d\nhead.technical = i\n"
     "workspace.pane-next = tab\nworkspace.pane-previous = shift+tab\nwork.page-previous = [\nwork.page-next = ]\n"
     "workspace.zoom-pane = z\nworkspace.two-agents = S\n"
     "views.left = left\nviews.right = right\n"
@@ -328,8 +349,13 @@ static const char default_keys[] =
     "app.theme = t\napp.actions = :\napp.refresh = ctrl+r\n"
     "app.back = esc\napp.help = ?\napp.exit = q\n";
 
-/* The Onboarding page's keys, apart so that each text stays within the
- * length C99 compilers must accept. */
+/* The keys of the diff page and of the Onboarding page, apart so that each
+ * text stays within the length C99 compilers must accept. */
+static const char diff_keys[] =
+    "diff.up = up, k\ndiff.down = down, j\ndiff.page-up = pgup\ndiff.page-down = pgdn\n"
+    "diff.change-next = n\ndiff.change-previous = p\ndiff.file-next = tab, ]\ndiff.file-previous = shift+tab, [\n"
+    "diff.note = c, enter\ndiff.note-remove = x\ndiff.send = S\ndiff.seen = space\ndiff.land = L\ndiff.talk = a\n"
+    "diff.note-keep = enter\ndiff.note-line = ctrl+j\ndiff.note-cancel = esc\n";
 static const char onboarding_keys[] =
     "onboarding.up = up, k\nonboarding.down = down, j\nonboarding.page-up = pgup\nonboarding.page-down = pgdn\n"
     "onboarding.open = enter\nonboarding.find = f\nonboarding.qualify = Q\nonboarding.review = r\nonboarding.intent = i\n"
@@ -348,6 +374,7 @@ static void default_bindings(struct kt_binding rows[KEY_ACTIONS]) {
     size_t i;
     memcpy(rows, key_rows, sizeof(key_rows));
     (void)kt_keymap_configure(&map, default_keys, sizeof(default_keys) - 1U, error, sizeof(error));
+    (void)kt_keymap_configure(&map, diff_keys, sizeof(diff_keys) - 1U, error, sizeof(error));
     (void)kt_keymap_configure(&map, onboarding_keys, sizeof(onboarding_keys) - 1U, error, sizeof(error));
     for (i = 0; i < KEY_ACTIONS; i++) rows[i].line = 0;
 }

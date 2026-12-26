@@ -107,6 +107,13 @@ static int draw_tab(struct kt_canvas *canvas, struct kt_rect area, int column, s
     return column;
 }
 
+/* The columns of what lies left of the canvas; kt_put_scalar shows a control
+ * character in one. */
+static int hidden_width(uint32_t cp) {
+    int width = kt_codepoint_width(cp);
+    return width < 0 ? 1 : width;
+}
+
 void kt_code_line(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language) {
     const struct language *l = language_of(language);
     struct kt_rect row = {area.x, area.y, area.width, 1};
@@ -123,7 +130,7 @@ void kt_code_line(struct kt_canvas *canvas, struct kt_rect area, const char *tex
         if (!used) return;
         at += used;
         if (cp == '\t') { column = draw_tab(canvas, area, column, style); continue; }
-        width = kt_put_scalar(canvas, row, area.x + column, cp, style);
+        width = area.x + column < 0 ? hidden_width(cp) : kt_put_scalar(canvas, row, area.x + column, cp, style);
         if (width < 0) return;
         column += width;
     }
