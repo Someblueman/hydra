@@ -195,6 +195,26 @@ static bool parse_session(struct hs_model *m, char **f) {
     return true;
 }
 
+/* K rows (schema 7): what a listed session's agent used, in all ("-") and
+ * per day before the sample (0 is the last 24 hours). */
+static bool parse_tokens(struct hs_model *m, char **f) {
+    struct hs_session *s = NULL;
+    uint64_t counts[HS_SESSION_TOKENS], day;
+    size_t i;
+    for (i = 0; i < m->session_count && !s; i++) if (!strcmp(m->sessions[i].instance, f[1])) s = &m->sessions[i];
+    for (i = 0; i < HS_SESSION_TOKENS; i++) if (!number(f[3 + i], UINT64_MAX / 1024, &counts[i])) return false;
+    if (!s || counts[HS_SESSION_CACHED] > counts[HS_SESSION_IN]) return false;
+    if (strcmp(f[2], "-")) {
+        if (!number(f[2], HS_TOKEN_DAYS - 1, &day)) return false;
+        s->tokens_daily[HS_TOKEN_DAYS - 1 - day] = counts[HS_SESSION_IN] + counts[HS_SESSION_OUT];
+        return true;
+    }
+    if (s->tokens_known) return false;
+    s->tokens_known = true;
+    memcpy(s->tokens, counts, sizeof(counts));
+    return true;
+}
+
 /* T rows (schema 5) attach one dispatched attempt's remote evidence to an
  * existing step. Text fields keep "-" as unknown; counts keep "-" unknown. */
 static bool parse_remote(struct hs_model *m, char **f) {
@@ -219,7 +239,7 @@ static bool parse_remote(struct hs_model *m, char **f) {
 }
 
 static bool parse_header(struct hs_model *m, char **f, size_t count) {
-    if (count != 3 || strcmp(f[0], "HYDRA_STATISTICS") || strlen(f[1]) != 1 || f[1][0] < '2' || f[1][0] > '6' ||
+    if (count != 3 || strcmp(f[0], "HYDRA_STATISTICS") || strlen(f[1]) != 1 || f[1][0] < '2' || f[1][0] > '7' ||
         !number(f[2], 253402300799ULL, &m->observed) || !m->observed) return false;
     m->schema_version = (unsigned)(f[1][0] - '0');
     return true;
@@ -244,6 +264,7 @@ static bool parse_row(struct hs_model *m, char **f, size_t count, bool *ended) {
     if (count == 11 && m->schema_version >= 4 && !strcmp(f[0], "U")) return parse_usage(m, f);
     if (count == 14 && m->schema_version >= 5 && !strcmp(f[0], "T")) return parse_remote(m, f);
     if (count == 14 && m->schema_version >= 6 && !strcmp(f[0], "H")) return parse_session(m, f);
+    if (count == 6 && m->schema_version >= 7 && !strcmp(f[0], "K")) return parse_tokens(m, f);
     if (strcmp(f[0], "Z")) return false;
     *ended = parse_end(m, f, count);
     return *ended;

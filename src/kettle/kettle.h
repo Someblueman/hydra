@@ -126,6 +126,12 @@ void kt_bar(struct kt_canvas *canvas, struct kt_rect area, uint64_t value,
  * explicit, zero-based. Caller supplies labels and units outside the plot. */
 void kt_plot(struct kt_canvas *canvas, struct kt_rect area, const double *values,
              const bool *valid, size_t count, double maximum, struct kt_style style);
+/* Upright bars, one per sample, that end in eighths of a cell. They share the
+ * width with a gap between them where there is room for one. A sample above
+ * zero always shows; one that is not finite or below zero is a gap. `last` is
+ * the style of the newest, the rightmost. */
+void kt_columns(struct kt_canvas *canvas, struct kt_rect area, const double *values, size_t count,
+                double maximum, struct kt_style style, struct kt_style last);
 /* Emits one row. With `paint` NULL the row is plain text: glyphs only, no
  * escape sequence. Otherwise each cell's style is resolved against the theme
  * and profile (kt_style_resolve) and SGR is written only where the rendition

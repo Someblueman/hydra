@@ -83,6 +83,7 @@ void hs_metric_summarize(const struct hs_model *m, const struct hs_filter *filte
  * times that are known. */
 static void add_session(const struct hs_model *m, const struct hs_session *s, struct hs_session_summary *out) {
     uint64_t length;
+    size_t i;
     out->sessions++;
     if (s->state == HS_SESSION_OPEN) out->open++;
     if (!s->started_known) out->undated++;
@@ -96,6 +97,10 @@ static void add_session(const struct hs_model *m, const struct hs_session *s, st
     }
     if (s->unobserved_known) { out->coverage_known++; out->unobserved_sum += s->unobserved; }
     if (s->reported_known) out->reported_sum += s->reported;
+    if (!s->tokens_known) return;
+    out->tokens_known++;
+    for (i = 0; i < HS_SESSION_TOKENS; i++) out->tokens[i] += s->tokens[i];
+    for (i = 0; i < HS_TOKEN_DAYS; i++) out->tokens_daily[i] += s->tokens_daily[i];
 }
 
 void hs_session_summarize(const struct hs_model *m, const struct hs_filter *filter, struct hs_session_summary *out) {

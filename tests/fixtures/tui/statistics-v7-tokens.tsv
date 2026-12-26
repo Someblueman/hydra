@@ -1,0 +1,20 @@
+HYDRA_STATISTICS	7	1788789600
+H	head_aaaaaaaaaaaaaaaaaaaa	instance_aaaaaaaaaaaaaaa1	fix-login-timeout	codex	interactive	open	1788786000	-	-	1500	1380	720	0
+H	head_bbbbbbbbbbbbbbbbbbbb	instance_bbbbbbbbbbbbbbb2	docs-refresh	claude	interactive	ended	1788775200	1788782400	done	2400	3000	1800	600
+H	head_bbbbbbbbbbbbbbbbbbbb	instance_bbbbbbbbbbbbbbb1	docs-refresh	claude	interactive	superseded	1788768000	1788775200	-	-	-	7200	0
+H	head_cccccccccccccccccccc	instance_ccccccccccccccc1	nightly-import	codex	headless	ended	1788700000	1788703600	failed	-	-	3600	0
+H	head_dddddddddddddddddddd	instance_ddddddddddddddd1	old-experiment	-	interactive	ended	-	1788600000	abandoned	-	-	-	-
+K	instance_aaaaaaaaaaaaaaa1	-	610000	480000	21000
+K	instance_aaaaaaaaaaaaaaa1	0	610000	457500	20333
+K	instance_bbbbbbbbbbbbbbb2	-	1240000	990000	40000
+K	instance_bbbbbbbbbbbbbbb2	0	240000	180000	8000
+K	instance_bbbbbbbbbbbbbbb2	1	310000	232500	10333
+K	instance_bbbbbbbbbbbbbbb2	2	90000	67500	3000
+K	instance_bbbbbbbbbbbbbbb2	4	420000	315000	14000
+K	instance_bbbbbbbbbbbbbbb2	5	180000	135000	6000
+K	instance_ccccccccccccccc1	-	900000	700000	30000
+K	instance_ccccccccccccccc1	6	52000	39000	1733
+K	instance_ccccccccccccccc1	8	340000	255000	11333
+K	instance_ccccccccccccccc1	9	410000	307500	13666
+K	instance_ccccccccccccccc1	10	98000	73500	3266
+Z	0	0	5

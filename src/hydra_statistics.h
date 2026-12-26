@@ -56,6 +56,8 @@ struct hs_step {
  * inferred from terminal output while an observer watched, except for the
  * reported seconds, which an adapter stated; the rest of the session is
  * unobserved. */
+enum hs_session_token { HS_SESSION_IN, HS_SESSION_CACHED, HS_SESSION_OUT, HS_SESSION_TOKENS };
+#define HS_TOKEN_DAYS 14
 enum hs_session_state { HS_SESSION_OPEN, HS_SESSION_ENDED, HS_SESSION_SUPERSEDED };
 struct hs_session {
     char head[80], instance[80], branch[128], profile[40], outcome[16];
@@ -63,6 +65,11 @@ struct hs_session {
     bool headless;
     uint64_t started, ended, active, quiet, unobserved, reported;
     bool started_known, ended_known, active_known, quiet_known, unobserved_known, reported_known;
+    /* What the agent wrote down itself (schema 7 K rows); input includes the
+     * cached part. tokens_daily is input and output of the last 14 times 24
+     * hours before the sample, today last. */
+    bool tokens_known;
+    uint64_t tokens[HS_SESSION_TOKENS], tokens_daily[HS_TOKEN_DAYS];
 };
 /* Caller owns this bounded value object and its storage. Loading replaces it.
  * Missing numeric evidence stays unknown; malformed framing rejects the stream. */
@@ -133,6 +140,8 @@ struct hs_session_summary {
     size_t length_known, activity_known, coverage_known;
     uint64_t length_sum, length_max, active_sum, quiet_sum, unobserved_sum, reported_sum;
     size_t daily[7];
+    size_t tokens_known;
+    uint64_t tokens[HS_SESSION_TOKENS], tokens_daily[HS_TOKEN_DAYS];
 };
 void hs_session_summarize(const struct hs_model *m, const struct hs_filter *filter, struct hs_session_summary *out);
 enum hs_metric { HS_QUEUE, HS_ELAPSED, HS_VERIFIED, HS_RECOVERIES, HS_METRICS };

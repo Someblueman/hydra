@@ -980,7 +980,7 @@ this first and offers each check log as a local `REF log`. Plan checks of a run
 that is not terminal are `pending`; a step without deliverables reports
 `inventory_state` and `readiness` `not_applicable`.
 
-`workflow statistics-data` is `HYDRA_STATISTICS<TAB>6`. Schema 4 added
+`workflow statistics-data` is `HYDRA_STATISTICS<TAB>7`. Schema 4 added
 `U<TAB>run<TAB>step<TAB>profile<TAB>executable-version<TAB>model<TAB>effort<TAB>tokens-in<TAB>tokens-cached<TAB>tokens-out<TAB>cost-microusd`
 after a run's `S` rows, one per listed step with an exec receipt; `-` is unknown,
 never zero. Schema 5 (3.0.0) adds
@@ -1004,7 +1004,18 @@ Schema 6 adds, after the runs, one row per head session of the project and a
 fourth field on the closing row, `Z<TAB>runs<TAB>steps<TAB>sessions`. Schema 5
 was released in 3.0.0 with the `T` rows and a three-field `Z` row; a schema 5
 reader refuses `H` rows and the four-field `Z`, so the feed that carries both is
-schema 6. Readers accept schemas 2 to 6, and a schema 5 feed reads as it did.
+schema 6. Readers accept schemas 2 to 7, and an earlier feed reads as it did.
+
+Schema 7 adds, after the `H` rows, the tokens of the sessions that have any on
+record: `K<TAB>instance<TAB>days-ago<TAB>tokens-in<TAB>tokens-cached<TAB>tokens-out`.
+Days ago `-` is the session's sum, `0` to `13` its part in that 24-hour period
+before the feed was made; input includes the cached part. A session without a
+`K` row has no tokens on record, which is not zero. The rows come from
+`projects/<project>/usage/<instance>.<agent-session>`, one file per session of
+the agent with `D<TAB>hour<TAB>in<TAB>cached<TAB>out` lines, written again from
+the agent's own session files each time a turn ends. `$HYDRA_HOME/limits/claude`
+and `codex` hold `L<TAB>observed<TAB>window-minutes<TAB>percent<TAB>resets`,
+the account limits the agent last reported. All times are epoch seconds.
 
 A head session is one instance of a head: it starts at `lifecycle.started` or
 `lifecycle.resumed` and ends at `lifecycle.torn-down`, or when a resume
@@ -1083,7 +1094,7 @@ hand. Hydra does not prune summaries; each is a few hundred bytes per finished
 session and goes only with the project's state.
 
 `workflow statistics-json` and `statistics-compare` export schema 1 for a schema
-2 feed, 2 for schemas 3 and 4, 3 for schema 5 and 4 for schema 6; a comparison
+2 feed, 2 for schemas 3 and 4, 3 for schema 5, 4 for schema 6 and 5 for schema 7; a comparison
 uses the newer of its two feeds. Schema 3 is additive: `filter`
 gains `location` (`""`, `local`, `remote` or a host alias; a run is remote when any
 recorded step ran as a remote task), `remote` keeps its scalar keys and fills
@@ -1111,7 +1122,11 @@ Export schema 4 (schema 6 feeds) is the schema 3 document plus `sessions` with `
 when nothing is known), `observed_fraction`, `quiet_fraction_of_observed`,
 `started_daily` (seven 24-hour buckets) and
 `inference` (`source` `tmux`, `confidence` `inferred`). Earlier feeds export
-exactly as before. Tokens and cost of interactive sessions are not collected.
+exactly as before.
+
+Export schema 5 (schema 7 feeds) adds `tokens_in`, `tokens_cached` and
+`tokens_out` to `sessions`, in the same form as its other sums. Cost of
+interactive sessions is not collected.
 
 ## Process, install, and platform contracts
 

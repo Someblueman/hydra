@@ -190,7 +190,7 @@ hydra workflow cancel run_ID
 hydra workflow requests run_ID --json
 hydra workflow decide run_ID step_REQUEST_ID approve --by reviewer
 hydra workflow resume run_ID
-hydra workflow statistics-json                      # recorded runs, remote cohorts and telemetry (schema 4)
+hydra workflow statistics-json                      # recorded runs, remote cohorts and telemetry (schema 5)
 hydra workflow statistics-compare left.tsv right.tsv --format text
 
 # Plans an agent proposes (optional native helper)
@@ -1188,8 +1188,26 @@ together with the share of session time that was observed; a value that is not
 known is `--`. Headless and remote heads are not observed: their owners report
 exact status, which counts where it exists. A finished session is kept as a
 small summary with the project, so it stays listed after `hydra kill` and its
-terminal activity does not accumulate in the head's records. Tokens and cost
-are not measured for sessions.
+terminal activity does not accumulate in the head's records.
+
+The page also shows the tokens that heads with Claude Code or Codex used: in
+all, per day over the last 14 days, and per session. Both agents write each
+answer's tokens in their own session files; when a turn ends Hydra adds up the
+part that belongs to the head and keeps only the sums, nothing of the
+conversation. Input counts include what came from the cache, which is also
+named apart. Other agents, remote heads and sessions from before this version
+have no recorded tokens and show `--`; cost is not estimated.
+
+Beside it stand the limits of your Claude and ChatGPT subscriptions, as far as
+the agents last reported them: how much of the 5-hour and the weekly window is
+used and when it resets. The fullest one is also in the top bar of every view
+when there is room; from 80% it goes before the project and the number of
+heads. Accounts that pay per token have
+no such limits. Claude Code tells them only to a status line, so Hydra gives
+the Claude Code of a head one. It runs the status line of your own settings, if
+you have one, and otherwise prints nothing, which hides Claude Code's
+"? for shortcuts" hint. `HYDRA_NO_AGENT_HOOKS=1` starts heads without it, and
+without the signals described in "When an agent needs you".
 
 `T` changes the range, `/` filters by branch, agent or head as you type (Enter
 keeps the filter, Esc clears it), `!` keeps only what failed, is blocked or was

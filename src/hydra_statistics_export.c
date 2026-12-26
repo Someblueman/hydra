@@ -113,11 +113,11 @@ static void write_recorded_text(FILE *out, const char *label, const struct hs_mo
     }
 }
 
-/* JSON export schema: 4 adds head sessions (feed schema 6), 3 added the
+/* JSON export schema: 5 adds the tokens of head sessions (feed schema 7), 4 added head sessions (feed schema 6), 3 added the
  * location filter, remote block, cohorts and telemetry (feed schema 5), 2
  * added the recorded metrics (feed schema 3). */
 static unsigned export_version(unsigned feed) {
-    return feed >= 6 ? 4U : feed >= 5 ? 3U : feed >= 3 ? 2U : 1U;
+    return feed >= 7 ? 5U : feed >= 6 ? 4U : feed >= 5 ? 3U : feed >= 3 ? 2U : 1U;
 }
 
 /* A sum over the sessions that reported it; never a number when none did. */
@@ -150,6 +150,11 @@ static void write_sessions(FILE *out, const struct hs_model *m, const struct hs_
     write_session_sum(out, "quiet_seconds", s.sessions, s.activity_known, s.quiet_sum);
     write_session_sum(out, "unobserved_seconds", s.sessions, s.coverage_known, s.unobserved_sum);
     write_session_sum(out, "reported_seconds", s.sessions, s.coverage_known, s.reported_sum);
+    if (m->schema_version >= 7) {
+        static const char *const names[] = {"tokens_in", "tokens_cached", "tokens_out"};
+        size_t i;
+        for (i = 0; i < HS_SESSION_TOKENS; i++) write_session_sum(out, names[i], s.sessions, s.tokens_known, s.tokens[i]);
+    }
     write_fraction(out, "observed_fraction", observed, s.coverage_known ? observed + s.unobserved_sum : 0);
     write_fraction(out, "quiet_fraction_of_observed", s.quiet_sum, observed);
     fputs(",\"started_daily\":[", out);
@@ -244,10 +249,11 @@ static void write_sessions_text(FILE *out, const char *label, const struct hs_mo
                                 const struct hs_filter *filter) {
     struct hs_session_summary s;
     hs_session_summarize(model, filter, &s);
-    fprintf(out, "%s sessions count=%zu open=%zu length_known=%zu length_sum=%llu activity_known=%zu active_sum=%llu quiet_sum=%llu coverage_known=%zu unobserved_sum=%llu reported_sum=%llu inferred_from=tmux\n",
+    fprintf(out, "%s sessions count=%zu open=%zu length_known=%zu length_sum=%llu activity_known=%zu active_sum=%llu quiet_sum=%llu coverage_known=%zu unobserved_sum=%llu reported_sum=%llu inferred_from=tmux tokens_known=%zu tokens_in=%llu tokens_out=%llu\n",
             label, s.sessions, s.open, s.length_known, (unsigned long long)s.length_sum, s.activity_known,
             (unsigned long long)s.active_sum, (unsigned long long)s.quiet_sum, s.coverage_known,
-            (unsigned long long)s.unobserved_sum, (unsigned long long)s.reported_sum);
+            (unsigned long long)s.unobserved_sum, (unsigned long long)s.reported_sum, s.tokens_known,
+            (unsigned long long)s.tokens[HS_SESSION_IN], (unsigned long long)s.tokens[HS_SESSION_OUT]);
 }
 
 static void write_text_cohort(FILE *out, const char *label, const struct hs_model *model,

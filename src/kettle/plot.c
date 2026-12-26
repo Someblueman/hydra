@@ -30,3 +30,35 @@ void kt_plot(struct kt_canvas *c, struct kt_rect r, const double *values,
         if (bits) kt_put(c, x, y, c->unicode ? 0x2800U + bits : '*', style);
     }
 }
+
+/* Eighths of a cell a sample fills; whole cells where blocks cannot show. */
+static int column_eighths(const struct kt_canvas *c, double value, double maximum, int height) {
+    double level = value > maximum ? maximum : value;
+    int eighths;
+    if (!isfinite(value) || value <= 0) return 0;
+    eighths = (int)(level / maximum * height * 8 + 0.5);
+    if (!c->unicode) eighths = (eighths + 7) / 8 * 8;
+    return eighths ? eighths : 1;
+}
+
+static void column(struct kt_canvas *c, struct kt_rect r, int eighths, struct kt_style style) {
+    int x, y;
+    for (y = 0; y < r.height && eighths > 0; y++, eighths -= 8) {
+        uint32_t glyph = !c->unicode ? '#' : 0x2580U + (uint32_t)(eighths > 8 ? 8 : eighths);
+        for (x = 0; x < r.width; x++) kt_put(c, r.x + x, r.y + r.height - 1 - y, glyph, style);
+    }
+}
+
+void kt_columns(struct kt_canvas *c, struct kt_rect r, const double *values, size_t count, double maximum,
+                struct kt_style style, struct kt_style last) {
+    int each, gap;
+    size_t i;
+    if (!values || !count || r.width <= 0 || r.height <= 0 || !isfinite(maximum) || maximum <= 0) return;
+    /* More samples than cells: the newest ones. */
+    if (count > (size_t)r.width) { values += count - (size_t)r.width; count = (size_t)r.width; }
+    each = r.width / (int)count;
+    gap = each > 1;
+    for (i = 0; i < count; i++)
+        column(c, (struct kt_rect){r.x + (int)i * each, r.y, each - gap, r.height}, column_eighths(c, values[i], maximum, r.height),
+               i + 1 == count ? last : style);
+}

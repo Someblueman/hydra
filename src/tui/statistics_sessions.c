@@ -142,7 +142,17 @@ static void short_date(uint64_t epoch, bool known, char *out, size_t size) {
 
 /* ---- tiles, notes and charts --------------------------------------------- */
 
+/* Tokens take the place of quiet time, which then stands under active time. */
+static void token_tile(const struct hs_session_summary *s, struct stats_tile *tile, char *value, char *note, size_t size) {
+    char cached[24];
+    statistics_count(s->tokens[HS_SESSION_IN] + s->tokens[HS_SESSION_OUT], true, value, size);
+    statistics_count(s->tokens[HS_SESSION_CACHED], true, cached, sizeof(cached));
+    (void)snprintf(note, size, "%s of them cached", cached);
+    *tile = (struct stats_tile){"Tokens", value, note, KT_STYLE(KT_COLOR_ACCENT, KT_COLOR_SURFACE, 0)};
+}
+
 static void session_tiles(struct kt_canvas *c, int y, int width, const struct hs_session_summary *s) {
+    char tokens[48], tokens_note[48], active_note[64];
     char count[24], open[48], active[32], quiet[32], unobserved[32], share[16], quiet_note[64];
     uint64_t observed = s->active_sum + s->quiet_sum;
     struct stats_tile tiles[4] = {
@@ -155,6 +165,11 @@ static void session_tiles(struct kt_canvas *c, int y, int width, const struct hs
     stats_seconds(s->unobserved_sum, s->coverage_known > 0, unobserved, sizeof(unobserved));
     stats_percent(s->quiet_sum, observed, share, sizeof(share));
     (void)snprintf(quiet_note, sizeof(quiet_note), width >= 128 ? "inferred, %s of observed" : "inferred, %s", share);
+    if (s->tokens_known) {
+        (void)snprintf(active_note, sizeof(active_note), width >= 128 ? "inferred; quiet %s" : "quiet %s", quiet);
+        tiles[1].note = active_note;
+        token_tile(s, &tiles[2], tokens, tokens_note, sizeof(tokens));
+    }
     stats_tiles(c, y, width, tiles);
 }
 
@@ -180,9 +195,10 @@ static void session_notes(struct kt_canvas *c, const struct stats_frame *f, cons
     char text[256];
     coverage_text(s, f->width >= 110, text, sizeof(text));
     stats_note(c, f->top + 4, f->width, text);
-    (void)snprintf(text, sizeof(text), "Known: Length %zu/%zu, Observed %zu/%zu, %zu undated, %zu outside range.%s",
-                   s->length_known, s->sessions, s->activity_known, s->sessions, s->undated, s->excluded_undated,
-                   f->width >= 110 ? " Tokens and cost are not measured for sessions." : "");
+    (void)snprintf(text, sizeof(text), "Known: Length %zu/%zu, Observed %zu/%zu, %zu undated, %zu outside range.",
+                   s->length_known, s->sessions, s->activity_known, s->sessions, s->undated, s->excluded_undated);
+    if (f->width >= 110 && s->tokens_known) text_append(text, sizeof(text), " Tokens %zu/%zu, as the agents recorded them.", s->tokens_known, s->sessions);
+    else if (f->width >= 110) text_append(text, sizeof(text), " No tokens recorded yet.");
     stats_note(c, f->top + 5, f->width, text);
 }
 
@@ -193,6 +209,10 @@ static void session_summary(const struct app *app, struct kt_canvas *c, int y, i
     stats_seconds(s->quiet_sum, s->activity_known > 0, quiet, sizeof(quiet));
     (void)snprintf(text, sizeof(text), "%zu sessions%s%zu open%sactive %s%squiet %s%sinferred", s->sessions, sep, s->open,
                    sep, active, sep, quiet, sep);
+    if (s->tokens_known) {
+        statistics_count(s->tokens[HS_SESSION_IN] + s->tokens[HS_SESSION_OUT], true, active, sizeof(active));
+        text_append(text, sizeof(text), "%s%s tokens", sep, active);
+    }
     (void)kt_text_aligned(c, (struct kt_rect){1, y, width, 1}, text, KT_ALIGN_LEFT, KT_BASE);
 }
 
@@ -227,10 +247,28 @@ static void by_agent(const struct statistics_view *v, struct kt_canvas *c, int x
     }
 }
 
-static void session_charts(const struct statistics_view *v, struct kt_canvas *c, int y, int width,
-                           const struct hs_session_summary *s) {
+/* Tokens of the last 14 days as columns, today at the right. */
+static void token_chart(struct kt_canvas *c, int y, int width, const struct hs_session_summary *s) {
+    double values[HS_TOKEN_DAYS], maximum = 1;
+    size_t i, peak = 0;
+    char most[24], note[64];
+    int each = width / HS_TOKEN_DAYS, drawn = each * HS_TOKEN_DAYS;
+    for (i = 0; i < HS_TOKEN_DAYS; i++) {
+        values[i] = (double)s->tokens_daily[i];
+        if (values[i] > maximum) { maximum = values[i]; peak = i; }
+    }
+    kt_text(c, (struct kt_rect){1, y, width, 1}, "Tokens a day, last 14 days", KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, KT_BOLD));
+    statistics_count(s->tokens_daily[peak], true, most, sizeof(most));
+    (void)snprintf(note, sizeof(note), "most %s", most);
+    (void)kt_text_aligned(c, (struct kt_rect){1, y, drawn - 1, 1}, note, KT_ALIGN_RIGHT, KT_FAINT);
+    kt_columns(c, (struct kt_rect){1, y + 1, drawn, 6}, values, HS_TOKEN_DAYS, maximum, KT_STYLE(KT_COLOR_INFO, KT_COLOR_SURFACE, 0),
+               KT_STYLE(KT_COLOR_ACCENT, KT_COLOR_SURFACE, 0));
+    canvas_text(c, 1, y + 7, 12, KT_FAINT, "13 days ago");
+    (void)kt_text_aligned(c, (struct kt_rect){1, y + 7, drawn - 1, 1}, "today", KT_ALIGN_RIGHT, KT_FAINT);
+}
+
+static void started_chart(struct kt_canvas *c, int y, int chart, const struct hs_session_summary *s) {
     size_t i, maximum = 1;
-    int chart = width / 2 - 4 < 52 ? width / 2 - 4 : 52;
     char label[8];
     for (i = 0; i < 7; i++) if (s->daily[i] > maximum) maximum = s->daily[i];
     kt_text(c, (struct kt_rect){1, y, chart, 1}, "Sessions started, last 7 days", KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, KT_BOLD));
@@ -238,16 +276,30 @@ static void session_charts(const struct statistics_view *v, struct kt_canvas *c,
         (void)snprintf(label, sizeof(label), "-%zud", 6 - i);
         stats_bar(c, 1, y + 1 + (int)i, chart, label, s->daily[i], (double)s->daily[i] / (double)maximum);
     }
-    by_agent(v, c, chart + 4, y, width - chart - 4);
+}
+
+/* What was used beside what may still be used; without either, the sessions
+ * started and their agents. */
+static void session_charts(const struct app *app, struct kt_canvas *c, int y, int width, const struct hs_session_summary *s) {
+    int chart = width / 2 - 4 < 52 ? width / 2 - 4 : 52, x;
+    if (s->tokens_known) { chart = width / 2 - 4; token_chart(c, y, chart, s); } else started_chart(c, y, chart, s);
+    x = chart + 4;
+    if (app->limits.count) limits_draw(app, c, (struct kt_rect){x, y, width - x, 8});
+    else by_agent(app->statistics, c, x, y, width - x);
 }
 
 /* ---- the list ------------------------------------------------------------ */
 
-enum { SESSION_HEAD, SESSION_AGENT, SESSION_STATE, SESSION_STARTED, SESSION_LENGTH, SESSION_ACTIVE, SESSION_QUIET,
+enum { SESSION_HEAD, SESSION_AGENT, SESSION_STATE, SESSION_STARTED, SESSION_LENGTH, SESSION_TOKENS, SESSION_ACTIVE, SESSION_QUIET,
        SESSION_OUTCOME };
 static const struct stats_column session_columns[] = {
-    {"HEAD", 20, 0}, {"AGENT", 9, 50}, {"STATE", 11, 0}, {"STARTED", 12, 60}, {"LENGTH", 7, 44},
+    {"HEAD", 20, 0}, {"AGENT", 9, 50}, {"STATE", 11, 0}, {"STARTED", 12, 60}, {"LENGTH", 7, 44}, {"TOKENS", 7, 84},
     {"ACTIVE", 7, 70}, {"QUIET", 8, 88}, {"OUTCOME", 10, 110}};
+
+static void statistics_session_tokens(const struct hs_session *s, char *out, size_t size) {
+    if (s->tokens_known) statistics_count(s->tokens[HS_SESSION_IN] + s->tokens[HS_SESSION_OUT], true, out, size);
+    else copy_text(out, size, "--");
+}
 
 static void session_time_cell(const struct statistics_view *v, const struct hs_session *s, int column, char *out, size_t size) {
     uint64_t seconds;
@@ -267,6 +319,7 @@ static void session_cell(void *context, size_t row, int column, char *out, size_
     case SESSION_HEAD: copy_text(out, size, s->branch); break;
     case SESSION_AGENT: copy_text(out, size, s->profile[0] ? s->profile : "-"); break;
     case SESSION_STATE: (void)snprintf(out, size, "%s %s", state_glyph(app, s), state_text(s)); *color = state_color(s); break;
+    case SESSION_TOKENS: statistics_session_tokens(s, out, size); break;
     case SESSION_OUTCOME: copy_text(out, size, s->headless ? "headless" : s->outcome[0] ? s->outcome : "--"); break;
     default: session_time_cell(v, s, column, out, size); break;
     }
@@ -301,7 +354,8 @@ static void session_sources(struct kt_canvas *c, struct kt_rect r, const struct 
     copy_text(text, sizeof(text), why);
     stats_seconds(s->reported, s->reported_known, reported, sizeof(reported));
     if (s->reported_known && s->reported) text_append(text, sizeof(text), "\nReported by an adapter (exact): %s", reported);
-    text_append(text, sizeof(text), "\nTokens and cost: not measured for sessions.");
+    text_append(text, sizeof(text), s->tokens_known ? "\nTokens are what the agent wrote in its own session file; Hydra keeps only the sums." :
+                "\nTokens: not recorded. Claude Code and Codex record them; Hydra adds them up when a turn ends.");
     (void)kt_paragraph(c, r, text, KT_MUTED);
 }
 
@@ -309,6 +363,15 @@ static void session_sources(struct kt_canvas *c, struct kt_rect r, const struct 
 static void evidence_pair(struct kt_canvas *c, int x, int y, int width, const char *label, const char *value) {
     canvas_text(c, x, y, 11, KT_MUTED, "%s", label);
     canvas_text(c, x + 11, y, width - 11, KT_BASE, "%s", value);
+}
+
+static void session_tokens_line(const struct hs_session *s, char *out, size_t size) {
+    char in[24], cached[24], output[24];
+    if (!s->tokens_known) { copy_text(out, size, "not recorded"); return; }
+    statistics_count(s->tokens[HS_SESSION_IN], true, in, sizeof(in));
+    statistics_count(s->tokens[HS_SESSION_CACHED], true, cached, sizeof(cached));
+    statistics_count(s->tokens[HS_SESSION_OUT], true, output, sizeof(output));
+    (void)snprintf(out, size, "%s in (%s cached)   %s out", in, cached, output);
 }
 
 static void session_lines(const struct statistics_view *v, const struct hs_session *s, struct kt_canvas *c, int x, int y, int width) {
@@ -335,6 +398,8 @@ static void session_lines(const struct statistics_view *v, const struct hs_sessi
     evidence_pair(c, x, y + 10, width, "Active", pair);
     (void)snprintf(pair, sizeof(pair), "%s   Observed %s", unobserved, share);
     evidence_pair(c, x, y + 11, width, "Unobserved", pair);
+    session_tokens_line(s, pair, sizeof(pair));
+    evidence_pair(c, x, y + 12, width, "Tokens", pair);
 }
 
 static void session_evidence(struct app *app, struct kt_canvas *c, struct kt_rect r) {
@@ -363,7 +428,7 @@ void stats_sessions_page(struct app *app, struct kt_canvas *c) {
     row = stats_list_row(&f, 2);
     if (f.tiles) { session_tiles(c, f.top, f.width, &summary); session_notes(c, &f, &summary); }
     else if (f.summary) session_summary(app, c, f.top, f.width, &summary);
-    if (f.charts) session_charts(v, c, row - 9, f.width, &summary);
+    if (f.charts) session_charts(app, c, row - 9, f.width, &summary);
     stats_areas(app, c, &f, row, &list, &evidence);
     session_list(app, c, list);
     if (v->detail) session_evidence(app, c, evidence);

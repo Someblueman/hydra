@@ -64,7 +64,7 @@ static int probe(const char *path, const char *run_id) {
 }
 
 static void malformed(struct hs_model *m) {
-    assert(!load("HYDRA_STATISTICS\t7\t10\nZ\t0\t0\t0\n",m));
+    assert(!load("HYDRA_STATISTICS\t8\t10\nZ\t0\t0\t0\n",m));
     assert(!load("HYDRA_STATISTICS\t1\t10\nZ\t0\t0\n",m));
     assert(!load("HYDRA_STATISTICS\t45\t10\nZ\t0\t0\t0\n",m));
     /* Schema 6 closes with the session count; schema 5 (3.0.0) does not. */
@@ -114,6 +114,31 @@ static void usage_malformed(struct hs_model *m) {
 #define SESSION_OPEN "H\thead_b\tinstance_b1\tbeta\tclaude\tinteractive\topen\t1788789000\t-\t-\t250\t150\t200\t300\n"
 #define SESSION_UNSEEN "H\thead_c\tinstance_c1\tgamma\t-\theadless\tsuperseded\t1788700000\t1788700100\tfailed\t-\t-\t100\t0\n"
 #define SESSION_UNDATED "H\thead_d\tinstance_d1\tdelta\t-\tinteractive\tended\t-\t1788780000\t-\t-\t-\t-\t-\n"
+/* Schema 7 K rows: the tokens of a session, in all and per day. */
+static void session_tokens(struct hs_model *m) {
+    static const char *const refused[] = {
+        "K\tinstance_x\t-\t1\t0\t1\n",             /* no such session */
+        "K\tinstance_a1\t14\t1\t0\t1\n",           /* too long ago */
+        "K\tinstance_a1\t-\t1\t2\t1\n",            /* more cached than read */
+        "K\tinstance_a1\t-\t-\t0\t1\n", "K\tinstance_a1\t-\t1\t0\n",
+        "K\tinstance_a1\t-\t1\t0\t1\nK\tinstance_a1\t-\t1\t0\t1\n"};
+    struct hs_filter all = {0};
+    struct hs_session_summary s;
+    char feed[1024];
+    size_t i;
+    assert(load("HYDRA_STATISTICS\t7\t1788789600\n" SESSION_ENDED SESSION_OPEN
+                "K\tinstance_a1\t-\t100\t60\t5\nK\tinstance_a1\t0\t70\t40\t4\nK\tinstance_a1\t13\t30\t20\t1\nZ\t0\t0\t2\n", m));
+    assert(m->sessions[0].tokens_known && !m->sessions[1].tokens_known);
+    hs_session_summarize(m, &all, &s);
+    assert(s.tokens_known == 1 && s.tokens[HS_SESSION_IN] == 100 && s.tokens[HS_SESSION_CACHED] == 60 && s.tokens[HS_SESSION_OUT] == 5);
+    assert(s.tokens_daily[HS_TOKEN_DAYS - 1] + s.tokens_daily[0] == 105);
+    for (i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        snprintf(feed, sizeof(feed), "HYDRA_STATISTICS\t7\t1788789600\n%s%sZ\t0\t0\t1\n", SESSION_ENDED, refused[i]);
+        assert(!load(feed, m));
+    }
+    assert(!load(SESSION_FEED SESSION_ENDED "K\tinstance_a1\t-\t1\t0\t1\nZ\t0\t0\t1\n", m));
+}
+
 static void session_ended_row(const struct hs_model *m) {
     const struct hs_session *s = &m->sessions[0];
     uint64_t length;
@@ -354,6 +379,7 @@ int main(int argc, char **argv) {
     usage_malformed(m);
     invalid_metrics(m);
     session_rows(m);
+    session_tokens(m);
     session_mixed_rows(m);
     session_summaries(m);
     session_filters(m);
