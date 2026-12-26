@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an earlier command had edited tracked files. The check now fails and names the files.
 - A branch a plan created after your checkout had moved on started from the new commit. It
   now starts from the commit you approved.
+- `hydra integrate resume` could leave a gate command running when Hydra had been killed just
+  after starting it.
 - With more workflow runs than the attention list indexes, all changed within one second,
   the newest could be left out.
 - Exported statistics escape control characters as JSON requires.
