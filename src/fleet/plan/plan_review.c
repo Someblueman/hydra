@@ -3,6 +3,7 @@
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_protect.h"
 #include "fleet/review_result.h"
 #include "fleet/task/task.h"
 #include <stdio.h>
@@ -64,8 +65,7 @@ void plan_review_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], js
     }
 }
 
-/* The last step that leaves a commit on the head. */
-static int last_commit(json_object *steps, const char *head, bool reach[PLAN_STEPS][PLAN_STEPS]) {
+int plan_last_commit(json_object *steps, const char *head, bool reach[PLAN_STEPS][PLAN_STEPS]) {
     int last = -1;
     for (int i = 0; i < (int)json_object_array_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, (size_t)i);
@@ -82,7 +82,7 @@ void plan_review_required(json_object *plan, json_object *policy, json_object *e
     int last;
     if (!profile) return;
     plan_reachability(steps, reach, NULL);
-    last = head ? last_commit(steps, head, reach) : -1;
+    last = head ? plan_last_commit(steps, head, reach) : -1;
     for (size_t i = 0; last >= 0 && i < json_object_array_length(steps); i++) {
         json_object *step = json_object_array_get_idx(steps, i);
         if (plan_review_step(step) && is(f_string(args_of(step), "profile"), profile) &&
@@ -225,22 +225,33 @@ static void gate_question(json_object *verdict, const char *commit, char *out, s
     else
         (void)snprintf(out, size, "%s gave no verdict on commit %.12s. Go on without a review?", who, commit);
 }
-/* question <run> <step> <commit>: "ask<TAB>question" for what a gate asks the
- * user about the commit its head is on, or "approve<TAB>reviewer" when the
- * review lets the run go on. */
+/* What a protected-paths gate asks about the work of the whole run. */
+static bool protected_answer(const char *run, json_object *step, char *const argv[], char *text, size_t size) {
+    char *base = f_read_line(run, "base-commit", 128);
+    int asks = base ? plan_protect_question(step, argv[1], base, argv[0], text, size) : -1;
+    free(base);
+    if (!asks) puts("pass\tprotected.unchanged");
+    else if (asks > 0) printf("ask\t%s\n", text);
+    return asks >= 0;
+}
+/* question <run> <step> <commit> <worktree>: "ask<TAB>question" for what a gate
+ * asks the user about the commit its head is on, or "pass<TAB>event" when the
+ * run may go on without an answer. */
 json_object *plan_question_cli(int argc, char **argv) {
     char path[F_PATH], text[PLAN_QUESTION_LIMIT + 1];
     json_object *compiled = NULL, *step = NULL, *verdict = NULL, *independent = NULL;
     bool printed = false;
-    if (argc == 4 && !f_path(path, sizeof(path), argv[1], "compiled.json") && (compiled = plan_read(path)))
+    if (argc == 5 && !f_path(path, sizeof(path), argv[1], "compiled.json") && (compiled = plan_read(path)))
         step = plan_find(f_field(f_field(compiled, "plan"), "steps"), argv[2]);
     if (plan_review_gate(step) && (verdict = plan_review_read(argv[1], f_string(args_of(step), "review")))) {
         bool same = json_object_object_get_ex(verdict, "independent", &independent) && independent && !json_object_get_boolean(independent);
         gate_question(verdict, argv[3], text, sizeof(text));
         if (is(f_string(verdict, "verdict"), "approve") && is(f_string(verdict, "commit"), argv[3]) && !same)
-            printf("approve\t%s\n", f_string(verdict, "reviewer"));
+            puts("pass\treview.approved");
         else printf("ask\t%s\n", text);
         printed = true;
+    } else if (plan_protect_gate(step)) {
+        printed = protected_answer(argv[1], step, argv + 3, text, sizeof(text));
     } else if (plan_human(step) && plan_question(f_field(args_of(step), "question"))) {
         printf("ask\t%s\n", f_string(args_of(step), "question"));
         printed = true;

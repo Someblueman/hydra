@@ -72,7 +72,7 @@ cmd_plan_usage() {
         '       hydra plan status [<run-id>]' \
         '       hydra plan decide approve|reject [<run-id>] [--step <step>]' \
         '       hydra plan review [<run-id>] [--json]' \
-        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --reset]' \
+        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --protect <path> | --unprotect <path> | --reset]' \
         '       hydra plan schema' \
         '       hydra plan propose <plan.json> [--branch <head>] [--asset NAME=FILE]...' \
         'With no <head>, the plan is the current head'"'"'s, or the only head'"'"'s with a proposal.' \
@@ -409,7 +409,7 @@ cmd_plan_policy() {
             printf 'Plan policy for this project (%s):\n' "$_cpp_file"
             workflow_plan_tool policy-text "$_cpp_file" || return 1
             printf 'Every plan is checked against it when it is proposed and when you approve it.\n'
-            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --review <profile>|off | --reset.\n'
+            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --review <profile>|off | --protect <path> | --unprotect <path> | --reset.\n'
             ;;
         --json) [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1; cat "$_cpp_file" ;;
         --allow-tool|--remove-tool)
@@ -443,6 +443,14 @@ cmd_plan_policy() {
             [ "$#" -eq 2 ] || { cli_error plan invalid_arguments '--review needs one agent profile, or off' 'run hydra plan --help'; return 1; }
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
             _cpp_new="$(workflow_plan_tool policy-review "$_cpp_file" "$2")" || return 1
+            state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
+            workflow_plan_tool policy-text "$_cpp_file"
+            ;;
+        --protect|--unprotect)
+            [ "$#" -eq 2 ] || { cli_error plan invalid_arguments "$1 needs one path" 'run hydra plan --help'; return 1; }
+            workflow_plan_agent_guard plan 'change the plan policy' || return 1
+            if [ "$1" = --protect ]; then _cpp_action=add; else _cpp_action=remove; fi
+            _cpp_new="$(workflow_plan_tool policy-protect "$_cpp_file" "$_cpp_action" "$2")" || return 1
             state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
             workflow_plan_tool policy-text "$_cpp_file"
             ;;

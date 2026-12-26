@@ -211,6 +211,30 @@ static void review_simple_cases(void) {
     assert(plan && !strcmp(f_string(f_field(plan_find(f_field(plan, "steps"), "implement"), "args"), "profile"), "codex"));
     json_object_put(copy); json_object_put(plan); json_object_put(errors); json_object_put(policy);
 }
+/* Protected paths add one gate at the end, which a full plan has to bring. */
+static void protect_cases(void) {
+    static const char *const refused[] = {"[]", "[\"\"]", "[1]", "[\"/etc\"]", "[\"a/../b\"]", "[\"..\"]", "[\":(exclude)a\"]", "[\"a\",\"a\"]", "[\"a\\nb\"]"};
+    json_object *policy = simple_policy(), *plan = lowered_ok(simple_draft(), policy), *gate, *copy;
+    json_object_object_add(policy, "protected", f_parse_value("[\"db\",\"*.sql\",\"a..b/..c\"]"));
+    expect(plan, policy, "protection_required"); json_object_put(plan);
+    plan = lowered_ok(simple_draft(), policy);
+    gate = plan_find(f_field(plan, "steps"), "protected-paths");
+    assert(plan_protect_gate(gate) && plan_has(f_field(gate, "needs"), "check") && plan_has(f_field(gate, "needs"), "implement"));
+    /* A gate for fewer paths, or before the last commit, protects nothing. */
+    copy = plan_canonical(plan);
+    json_object_object_add(f_field(plan_find(f_field(copy, "steps"), "protected-paths"), "args"), "protect", f_parse_value("[\"db\"]"));
+    expect(copy, policy, "protection_required"); json_object_put(copy);
+    copy = plan_canonical(plan);
+    json_object_object_add(plan_find(f_field(copy, "steps"), "protected-paths"), "needs", f_parse_value("[\"spawn-worker\"]"));
+    expect(copy, policy, "protection_required"); json_object_put(copy);
+    json_object_put(plan);
+    copy = simple_draft(); json_object_array_add(f_field(copy, "steps"), f_parse("{\"id\":\"x\",\"protect\":[\"db\"]}")); expect_simple(copy, policy, "invalid_step");
+    json_object_put(policy);
+    for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        json_object *paths = f_parse_value(refused[i]);
+        assert(!plan_protect_paths(paths)); json_object_put(paths);
+    }
+}
 /* Only a last line of exactly the asked form is a verdict. */
 static void review_verdict_cases(void) {
     static const struct { const char *text, *verdict, *reason; } cases[] = {

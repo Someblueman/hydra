@@ -5,6 +5,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
+#include "fleet/plan/plan_protect.h"
 #include "fleet/review_result.h"
 #include "fleet/task/task.h"
 #include <fcntl.h>
@@ -51,7 +52,7 @@ json_object *plan_check_cli(int argc, char **argv) {
 }
 
 static bool policy_shape(json_object *policy) {
-    const char *const keys[] = {"schema_version", "envelope", "review", NULL};
+    const char *const keys[] = {"schema_version", "envelope", "review", "protected", NULL};
     return policy && task_keys(policy, keys) && f_number_is(policy, "schema_version", 1) &&
         json_object_is_type(f_field(f_field(policy, "envelope"), "tools"), json_type_array);
 }
@@ -127,6 +128,27 @@ json_object *plan_policy_review_cli(int argc, char **argv) {
     return result;
 }
 
+/* policy-protect <policy.json> add|remove <path>: the edited policy. */
+json_object *plan_policy_protect_cli(int argc, char **argv) {
+    json_object *policy = argc == 4 ? plan_read(argv[1]) : NULL, *paths, *result;
+    bool shape = policy_shape(policy);
+    if (!shape) { json_object_put(policy); return plan_failure("workflow plan policy", "invalid_policy", "the plan policy is not a schema 1 policy with an envelope", "reset it with hydra plan policy --reset"); }
+    paths = f_field(policy, "protected") ? json_object_get(f_field(policy, "protected")) : json_object_new_array();
+    tools_remove(paths, argv[3]);
+    if (!strcmp(argv[2], "add")) json_object_array_add(paths, json_object_new_string(argv[3]));
+    if (json_object_array_length(paths) && !plan_protect_paths(paths)) {
+        json_object_put(paths); json_object_put(policy);
+        return plan_failure("workflow plan policy", "invalid_arguments", "a protected path is a file, a directory or a pattern such as *.sql inside the repository, at most 200 bytes; a project has at most 32",
+                            "run hydra plan policy --protect <path>");
+    }
+    json_object_object_del(policy, "protected");
+    if (json_object_array_length(paths)) json_object_object_add(policy, "protected", paths);
+    else json_object_put(paths);
+    result = policy_print(policy);
+    json_object_put(policy);
+    return result;
+}
+
 static bool policy_limit(json_object *policy, const char *name, const char *text, char *message, size_t size) {
     static const struct { const char *name, *field; long most, unit; } limits[] = {
         {"steps", "parallelism", 16, 1}, {"minutes", "timeout_seconds", 1440, 60}, {"heads", "max_heads", 64, 1}};
@@ -171,6 +193,7 @@ json_object *plan_policy_text_cli(int argc, char **argv) {
     puts("  Agents: the planning head's own agent profile, plus any profile:<name> listed above");
     if (f_string(policy, "review")) printf("  Review: %s reviews what every plan lands; you are asked unless it approves\n", f_string(policy, "review"));
     else puts("  Review: only where a plan has a review step");
+    if (f_field(policy, "protected")) list_line("Protected, so you are asked before a change to them can land", f_field(policy, "protected"), "nothing");
     writes_line(f_field(env, "writes"));
     printf("  Time: at most %lld minute%s per plan, summed over its steps\n", (long long)((seconds + 59) / 60), seconds > 60 ? "s" : "");
     printf("  Heads: at most %d; steps at a time: %d; retries: none; repairs: %d\n", json_object_get_int(f_field(env, "max_heads")),

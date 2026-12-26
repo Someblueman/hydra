@@ -24,6 +24,7 @@
 #define SIMPLE_REVIEW_LIMIT 8192U
 /* The review that the plan policy requires, when the plan has none. */
 #define SIMPLE_REQUIRED_REVIEW "final-review"
+#define SIMPLE_PROTECTED "protected-paths"
 #define SIMPLE_REQUIRED_TEXT "Review the whole change against the objective."
 /* Side by side at most, unless the policy allows fewer or is not known. */
 #define SIMPLE_PARALLEL 2
@@ -146,9 +147,9 @@ static bool simple_expand(struct simple *s) {
     s->steps = json_object_new_array();
     for (size_t i = 0; i < json_object_array_length(drafts); i++) {
         json_object *step = plan_canonical(json_object_array_get_idx(drafts, i)), *needs = f_field(step, "needs");
-        if (f_field(step, "verdict")) {
+        if (f_field(step, "verdict") || f_field(step, "protect")) {
             json_object_put(step);
-            plan_error(s->errors, "steps", "invalid_step", "verdict is not a field of a step; a review step stops the run by itself");
+            plan_error(s->errors, "steps", "invalid_step", "verdict and protect are not fields of a step; a review stops the run by itself, and the user protects paths with hydra plan policy --protect");
             return false;
         }
         if (json_object_is_type(needs, json_type_array)) json_object_object_add(step, "needs", gated_needs(s->steps, needs));
@@ -185,8 +186,9 @@ static int default_need(struct simple *s, size_t i) {
 }
 static bool has(struct simple *s, size_t i, const char *kind) { return f_field(json_object_array_get_idx(s->steps, i), kind) != NULL; }
 static bool review_at(struct simple *s, size_t i) { return has(s, i, "review"); }
-/* A step that asks the user: always, or unless a review approves. */
-static bool asks_at(struct simple *s, size_t i) { return has(s, i, "human") || has(s, i, "verdict"); }
+/* A step that asks the user: always, unless a review approves, or when a
+ * protected path changed. */
+static bool asks_at(struct simple *s, size_t i) { return has(s, i, "human") || has(s, i, "verdict") || has(s, i, "protect"); }
 static json_object *merge_list(struct simple *s, size_t i) { return f_field(json_object_array_get_idx(s->steps, i), "merge"); }
 static size_t merge_count(json_object *merge) { return merge ? json_object_array_length(merge) : 0; }
 /* A merge step waits for every step it merges, whatever else it needs. */
@@ -266,7 +268,7 @@ static bool step_limits(struct simple *s, json_object *step, const char *path) {
 }
 static bool step_recipe(struct simple *s, json_object *step, const char *path) {
     json_object *agent = f_field(step, "agent"), *run = f_field(step, "run"), *merge = f_field(step, "merge"), *timeout = f_field(step, "timeout"), *human = f_field(step, "human"), *review = f_field(step, "review");
-    if (f_field(step, "verdict")) return true; /* Hydra wrote it. */
+    if (f_field(step, "verdict") || f_field(step, "protect")) return true; /* Hydra wrote it. */
     if (!!agent + !!run + !!merge + !!human + !!review != 1) { plan_error(s->errors, path, "invalid_step", "each step has exactly one of agent (the worker's instructions), run (a command as an argv list), merge (the steps whose branches to merge), human (a question for the user) or review (what another agent looks at)"); return false; }
     if (review && !review_ok(s, step, path)) return false;
     if (human && (!plan_question(human) || timeout)) { plan_error(s->errors, path, "invalid_step", "human is the question the user answers, as one line of at most 1000 bytes; it waits as long as the user needs, so it takes no timeout"); return false; }
@@ -278,7 +280,7 @@ static bool step_recipe(struct simple *s, json_object *step, const char *path) {
     return step_limits(s, step, path);
 }
 static bool simple_step(struct simple *s, size_t i) {
-    const char *const keys[] = {"id", "agent", "run", "merge", "human", "review", "verdict", "branch", "needs", "timeout", "profile", NULL};
+    const char *const keys[] = {"id", "agent", "run", "merge", "human", "review", "verdict", "protect", "branch", "needs", "timeout", "profile", NULL};
     json_object *step = json_object_array_get_idx(s->steps, i);
     const char *id = f_string(step, "id");
     char path[64];
@@ -389,17 +391,34 @@ static bool required_review(struct simple *s, const char *profile) {
         if (review_at(s, i) && s->subject[i] == last && !strcmp(f_string(json_object_array_get_idx(s->steps, i), "profile"), profile)) return true;
     return last < 0;
 }
+static json_object *every_step(struct simple *s) {
+    json_object *ids = json_object_new_array();
+    for (size_t i = 0; i < s->count; i++) json_object_array_add(ids, json_object_get(f_field(json_object_array_get_idx(s->steps, i), "id")));
+    return ids;
+}
+/* Adds the gate for the paths the policy protects, last of all: the user is
+ * asked once, about what lands. */
+static bool add_protected(struct simple *s) {
+    json_object *paths = f_field(s->policy, "protected"), *gate;
+    if (!paths) return true;
+    if (s->count + 1U >= PLAN_STEPS) { plan_error(s->errors, "steps", "invalid_steps", "the gate for protected paths does not fit; use at most 62 steps"); return false; }
+    gate = json_object_new_object();
+    f_string_add(gate, "id", SIMPLE_PROTECTED);
+    json_object_object_add(gate, "protect", json_object_get(paths));
+    json_object_object_add(gate, "needs", every_step(s));
+    json_object_array_add(s->steps, gate);
+    return simple_step(s, s->count++);
+}
 /* Adds the review the policy requires after everything else, so that it costs
  * nothing when a check fails. */
 static bool add_required(struct simple *s) {
-    json_object *review, *needs;
+    json_object *review;
     size_t from = s->count;
     if (!plan_id(f_string(s->policy, "review")) || required_review(s, f_string(s->policy, "review"))) return true;
     if (s->count + 2U >= PLAN_STEPS) { plan_error(s->errors, "steps", "invalid_steps", "the review that the plan policy requires does not fit; use at most 61 steps"); return false; }
-    review = json_object_new_object(); needs = json_object_new_array();
+    review = json_object_new_object();
     f_string_add(review, "id", SIMPLE_REQUIRED_REVIEW); f_string_add(review, "review", SIMPLE_REQUIRED_TEXT);
-    for (size_t i = 0; i < from; i++) json_object_array_add(needs, json_object_get(f_field(json_object_array_get_idx(s->steps, i), "id")));
-    json_object_object_add(review, "needs", needs);
+    json_object_object_add(review, "needs", every_step(s));
     add_review(s, review);
     s->count += 2U;
     return simple_step(s, from) && simple_step(s, from + 1U);
@@ -498,6 +517,7 @@ static json_object *lowered_human(struct simple *s, size_t i) {
     json_object_object_add(step, "needs", lowered_needs(s, i)); json_object_object_add(step, "writes", json_object_new_array());
     f_string_add(args, "head", s->branches[s->branch[i]]);
     if (f_field(draft, "verdict")) f_string_add(args, "review", f_string(draft, "verdict"));
+    else if (f_field(draft, "protect")) json_object_object_add(args, "protect", json_object_get(f_field(draft, "protect")));
     else f_string_add(args, "question", f_string(draft, "human"));
     json_object_object_add(step, "args", args);
     return step;
@@ -695,7 +715,7 @@ static json_object *lower_steps(struct simple *s, size_t before) {
     policy_profile(s);
     for (size_t i = 0; i < s->count; i++) if (!simple_step(s, i)) return NULL;
     simple_subjects(s);
-    if (!add_required(s) || !branches_joined(s)) return NULL;
+    if (!add_required(s) || !add_protected(s) || !branches_joined(s)) return NULL;
     simple_subjects(s);
     if (!reviews_commit(s) || !simple_done(s) || !agents_checked(s) || json_object_array_length(s->errors) != before) return NULL;
     return lowered_plan(s);

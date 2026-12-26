@@ -42,10 +42,10 @@ static void yaml_arg(FILE *yaml, const char *key, json_object *value) {
     fputc('\n', yaml);
 }
 static void step_arg(FILE *yaml, json_object *step, const char *key, json_object *value) {
-    bool review = !strcmp(key, "review");
+    bool review = !strcmp(key, "review"), asked = review || !strcmp(key, "question") || !strcmp(key, "protect");
     /* The published syntax cannot hold any question: the run reads it from the
      * compiled plan, and the request is named by its step. */
-    if (plan_human(step) && (review || !strcmp(key, "question"))) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
+    if (plan_human(step) && asked) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
     /* The run's hooks name what a review looks at. */
     else if (!review) yaml_arg(yaml, key, value);
 }
