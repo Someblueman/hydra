@@ -115,10 +115,11 @@ void kt_restyle(struct kt_canvas *c, struct kt_rect r, struct kt_style style) {
 /* The base cell a joining scalar at column x would attach to, if any. */
 static struct kt_cell *join_base(struct kt_canvas *c, struct kt_rect r, int x) {
     struct kt_cell *cell;
-    if (x <= r.x || x - 1 >= c->width) return NULL;
+    /* An area that begins left of the canvas has no cells there. */
+    if (x <= r.x || x <= 0 || x - 1 >= c->width) return NULL;
     cell = &c->cells[(size_t)r.y * (size_t)c->stride + (size_t)x - 1];
     if (cell->width) return cell;
-    return x - 2 >= r.x ? cell - 1 : NULL;
+    return x - 2 >= r.x && x >= 2 ? cell - 1 : NULL;
 }
 
 /* ATTACH/WIDEN: ASCII mode drops joined scalars; WIDEN takes the next column. */
