@@ -134,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
 
 ### Fixed
+- Two heads started at the same moment in one project: the second waits for the first
+  one's worktree and setup commands, and says so. It used to give up after a quarter of a
+  second, without a message.
 - What a workflow step's command prints shows on the run's page while it runs. It appeared
   only after the command had ended.
 - With several workers in one plan, the control centre named the first worker's branch as

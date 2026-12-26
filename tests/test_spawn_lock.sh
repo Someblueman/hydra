@@ -88,8 +88,36 @@ test_post_commit_rollback_retires_head() {
     cleanup
 }
 
+test_spawn_waits_for_another_setup() {
+    echo "Testing two heads started at once..."
+    unset HYDRA_LOCK_RETRIES
+    setup
+    mkdir -p .hydra
+    printf 'setup:\n  - sleep 2\n' > .hydra/config.yml
+    "$HYDRA_BIN" init --no-agent --trust >/dev/null
+    branch=""
+    "$HYDRA_BIN" spawn first --no-agent > "$test_base_dir/first" 2>&1 &
+    first=$!
+    "$HYDRA_BIN" spawn second --no-agent > "$test_base_dir/second" 2>&1
+    second_status=$?
+    wait "$first"
+    assert_equal "0 0" "$? $second_status" "both heads start, the later one after the other's setup"
+    [ "$second_status" = 0 ] || cat "$test_base_dir/second"
+    cat "$test_base_dir/first" "$test_base_dir/second" | grep -q 'Waiting for another head'
+    assert_success $? "and says what it waits for"
+    for branch in first second; do "$HYDRA_BIN" kill "$branch" >/dev/null 2>&1; done
+    branch=""
+    mkdir "$HYDRA_HOME/locks/worktree_project_${project_id}.lock"
+    HYDRA_WORKTREE_LOCK_TRIES=1 "$HYDRA_BIN" spawn third --no-agent > "$test_base_dir/third" 2>&1
+    assert_failure $? "a head that waited too long does not start"
+    grep -q '^Error: another process' "$test_base_dir/third"
+    assert_success $? "and says why"
+    cleanup
+}
+
 echo "Running spawn lock rollback tests..."
 echo "================================"
 test_spawn_rolls_back_when_state_lock_held
 test_post_commit_rollback_retires_head
+test_spawn_waits_for_another_setup
 test_summary

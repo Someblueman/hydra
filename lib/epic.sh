@@ -213,6 +213,9 @@ epic_advance() (
     }
     # What an agent or a step inherits must not reach what starts here.
     unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
+    # Parts start and end side by side, so what runs here meets their locks.
+    HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-200}"
+    export HYDRA_LOCK_RETRIES
     _ead_lock="epic_$(hydra_get_project_id)_${1##*/}"
     # Another end of a run may be starting parts right now: wait for it.
     acquire_lock "$_ead_lock" 'advance an epic' 4800 || { cli_error epic busy "the epic ${1##*/} is being worked on by another process" 'try again in a moment'; exit 1; }
