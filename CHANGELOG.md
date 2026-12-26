@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- A revoked host can no longer return under another name. `hydra remote setup` and
+  `hydra remote add` compared only the alias name; they now refuse a host that presents
+  a revoked alias's key, as `fleet enroll review` already did. `remote add` records the
+  host key, a host trusted through an SSH certificate authority gets one recorded too,
+  and `fleet revoke transport` names the other aliases of the same host.
+  For a host behind a `ProxyJump`, Hydra now reads the host's own key; it could take the
+  jump host's.
+
 ### Removed
 - The control centre keys `W`, `I`, `H` and `D`, announced in 4.0 as staying for one
   release. `1`, `2`, `3` and `4` open Work, Inbox, Hosts and Stats. A keys file that still

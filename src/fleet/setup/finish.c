@@ -12,7 +12,7 @@ static json_object *provisioned(struct setup_ctx *ctx) {
 }
 json_object *setup_step_verify(struct setup_ctx *ctx) {
     json_object *reply, *detail, *error = provisioned(ctx);
-    const char *version, *code;
+    const char *version, *code, *peer;
     if (error) return error;
     reply = f_observe(&ctx->remote, "handshake", ctx->seconds);
     code = f_string(f_field(reply, "error"), "code");
@@ -25,7 +25,13 @@ json_object *setup_step_verify(struct setup_ctx *ctx) {
         (void)setup_state_step(ctx, "verify", "failed", NULL);
         return error;
     }
+    /* The key this connection saw: a record made without one gets it before
+     * the alias is published, and a host revoked meanwhile stops here. */
+    peer = f_string(f_field(reply, "data"), "peer_fingerprint");
+    error = setup_key_revoked(ctx, peer);
+    if (!error && peer && !ctx->remote.accepted_host_key[0]) f_copy(ctx->remote.accepted_host_key, sizeof(ctx->remote.accepted_host_key), peer);
     json_object_put(reply);
+    if (error) return error;
     detail = json_object_new_object();
     f_string_add(detail, "hydra_version", F_VERSION);
     f_string_add(detail, "summary", "Hydra " F_VERSION " answers the fleet handshake");
