@@ -52,5 +52,5 @@ workflow_plan_notify() (
     fi
     command -v send_message >/dev/null 2>&1 || _load_lib messages
     _wpn_id="$(send_message "$_wpn_branch" "$_wpn_text" hydra note inbox 2>/dev/null)" || exit 0
-    workflow_atomic_scalar "$_wpn_dir/planning-notices/$_wpn_key/message-id" "$_wpn_id" || exit 0
+    state_v2_write_scalar "$_wpn_dir/planning-notices/$_wpn_key/message-id" "$_wpn_id" || exit 0
 )

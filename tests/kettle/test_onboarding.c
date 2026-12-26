@@ -5,66 +5,22 @@
  * the real commands write; the checks read the reconstructed terminal and
  * the fake's argv log, never the TUI's state. HTML and text captures land in
  * $BUILD_DIR/onboarding-evidence. */
-#include "pty_support.h"
+#include "fake_cli_support.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <sys/stat.h>
 
-static char root[4096], build[4096], base[4096], tui[4096], state[4096], evidence[4096], fixtures[4096], label[64];
+static char root[4096], build[4096], base[4096], tui[4096], fixtures[4096];
 static char digest[80];
 
-static void intent_digest(const char *file, char *out, size_t size) {
-    char path[4096], text[65536];
-    const char *start;
-    size_t length;
-    kt_format(path, sizeof(path), "%s/%s", fixtures, file);
-    kt_read(path, text, sizeof(text));
-    start = strstr(text, "\"intent_sha256\":\"");
-    CHECK(start != NULL, "a recorded review has its intent digest");
-    start += strlen("\"intent_sha256\":\"");
-    length = strcspn(start, "\"");
-    CHECK(length == 64 && length < size, "a recorded intent digest is a SHA-256");
-    memcpy(out, start, length);
-    out[length] = '\0';
-}
-
-static void flag(const char *name) {
-    char path[4096];
-    kt_format(path, sizeof(path), "%s/%s", state, name);
-    kt_write(path, "");
-}
-
-/* The control centre starts outside a repository, with a HYDRA_HOME of its own
- * that holds no record. */
 static void reset(const char *set) {
-    char home[4096], path[4096];
-    kt_remove(state);
-    kt_format(home, sizeof(home), "%s/home", state);
-    kt_mkdir(home);
-    setenv("HYDRA_HOME", home, 1);
+    char path[4096];
+    fresh_state();
     kt_format(path, sizeof(path), "%s/set", state);
     kt_write(path, set);
     flag("calls.log");
-}
-
-static bool called(const char *text) {
-    char path[4096], log[65536];
-    kt_format(path, sizeof(path), "%s/calls.log", state);
-    kt_read(path, log, sizeof(log));
-    return strstr(log, text) != NULL;
-}
-
-static int calls(const char *prefix) {
-    char path[4096], log[65536];
-    const char *line;
-    int count = 0;
-    kt_format(path, sizeof(path), "%s/calls.log", state);
-    kt_read(path, log, sizeof(log));
-    for (line = log; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL)
-        if (!strncmp(line, prefix, strlen(prefix))) count++;
-    return count;
 }
 
 /* True when no invocation of the fake, fleet or not, contained TEXT. */
@@ -103,15 +59,6 @@ static bool wait_calls(struct kt_session *s, const char *prefix, int count) {
     double deadline = kt_now() + 6;
     while (calls(prefix) < count && kt_now() < deadline) kt_pump(s, .1);
     return calls(prefix) == count;
-}
-
-static void capture(struct kt_session *s, const char *name) {
-    char path[4096];
-    kt_pump(s, .3);
-    kt_format(path, sizeof(path), "%s/%s-%s.html", evidence, label, name);
-    kt_save(s, path);
-    kt_format(path, sizeof(path), "%s/%s-%s.txt", evidence, label, name);
-    kt_write(path, kt_text(s));
 }
 
 static void see(struct kt_session *s, const char *text) { kt_until(s, text, 4); }
@@ -341,7 +288,7 @@ static void fifty(int cols, int rows) {
 }
 
 int main(void) {
-    char fake[4096];
+    char fake[4096], path[4096];
     kt_init();
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_temp(base, sizeof(base), "hydra-onboarding");
@@ -351,7 +298,8 @@ int main(void) {
     kt_format(fixtures, sizeof(fixtures), "%s/tests/fixtures/tui/onboarding", root);
     kt_mkdir(evidence);
     kt_format(fake, sizeof(fake), "%s/fake-hydra-onboarding.sh", fixtures);
-    intent_digest("review-one.json", digest, sizeof(digest));
+    kt_format(path, sizeof(path), "%s/review-one.json", fixtures);
+    recorded_digest(path, "intent_sha256", digest, sizeof(digest));
     setenv("HYDRA_BIN_CMD", fake, 1);
     setenv("HYDRA_ONBOARDING_FAKE", state, 1);
     unsetenv("HYDRA_NONINTERACTIVE");

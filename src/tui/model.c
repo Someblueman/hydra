@@ -118,28 +118,6 @@ static int head_record(struct model *model, size_t count, char **fields, char *e
     return head_trailing(head, count, fields, error, error_size);
 }
 
-static int host_record(struct model *model, char **fields, char *error, size_t error_size) {
-    struct host_observation *host;
-    size_t i;
-    if (model->host_count == 16 || !fields[1][0] || strlen(fields[1]) >= 128 || strlen(fields[4]) >= 128 ||
-        (strcmp(fields[2], "responded") && strcmp(fields[2], "failed"))) {
-        copy_text(error, error_size, "invalid fleet host observation"); return -1;
-    }
-    for (i = 0; i < model->host_count; i++) if (!strcmp(model->hosts[i].name, fields[1])) {
-        copy_text(error, error_size, "duplicate fleet host observation"); return -1;
-    }
-    host = &model->hosts[model->host_count++];
-    memset(host, 0, sizeof(*host));
-    copy_text(host->name, sizeof(host->name), fields[1]); copy_text(host->state, sizeof(host->state), fields[2]);
-    copy_text(host->error, sizeof(host->error), fields[4]);
-    copy_text(host->connection, sizeof(host->connection), !strcmp(fields[2], "responded") ? "reachable" : "unreachable");
-    copy_text(host->freshness, sizeof(host->freshness), "unknown");
-    copy_text(host->last_confirmed, sizeof(host->last_confirmed), "-");
-    copy_text(host->age, sizeof(host->age), "-");
-    if (!parse_unsigned(fields[3], &host->heads)) { copy_text(error, error_size, "invalid fleet head count"); return -1; }
-    return 0;
-}
-
 static bool host_connection(const char *value) {
     return !strcmp(value, "reachable") || !strcmp(value, "unreachable") ||
         !strcmp(value, "authentication") || !strcmp(value, "unsupported") ||
@@ -225,7 +203,7 @@ static bool valid_handshake(size_t count, char **fields) {
     if (count != 2U) return false;
     if (!strcmp(fields[0], "HYDRA_TUI")) return !strcmp(fields[1], "2");
     return !strcmp(fields[0], "HYDRA_FLEET_TUI") &&
-        (!strcmp(fields[1], "1") || !strcmp(fields[1], "2") || !strcmp(fields[1], "3"));
+        (!strcmp(fields[1], "1") || !strcmp(fields[1], "3"));
 }
 
 static void recovery_record(struct model *model, char **fields) {
@@ -241,7 +219,6 @@ static void recovery_record(struct model *model, char **fields) {
 
 struct stream_state {
     bool fleet_stream;
-    bool fleet_hosts;
     bool fleet_v3;
 };
 
@@ -253,14 +230,12 @@ static int parse_handshake(struct model *model, size_t count, char **fields, str
     state->fleet_stream = strcmp(fields[0], "HYDRA_FLEET_TUI") == 0;
     model->protocol = state->fleet_stream ? MODEL_FLEET : MODEL_LOCAL;
     state->fleet_v3 = state->fleet_stream && !strcmp(fields[1], "3");
-    state->fleet_hosts = state->fleet_stream && (!strcmp(fields[1], "2") || state->fleet_v3);
     return 0;
 }
 
 static int fleet_record_line(struct model *model, const struct stream_state *state, size_t count, char **fields,
                              char *error, size_t error_size) {
     if (state->fleet_v3 && count == 9U && !strcmp(fields[0], "T")) return host_record_v3(model, fields, error, error_size);
-    if (state->fleet_hosts && count == 5 && !strcmp(fields[0], "T")) return host_record(model, fields, error, error_size);
     if (state->fleet_stream && count == 7U && !strcmp(fields[0], "F")) return fleet_record(model, fields, error, error_size);
     if (state->fleet_v3 && (count == 17U || count == 19U || count == 24U) && !strcmp(fields[0], "O")) return task_record(model, count, fields, error, error_size);
     return 1;

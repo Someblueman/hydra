@@ -74,13 +74,6 @@ struct kt_style tone_style(int tone) {
     }
 }
 
-/* The tone a stock style is drawn with; anything else is the base tone. */
-enum tone style_tone(struct kt_style s) {
-    int tone;
-    for (tone = TONE_BASE; tone <= TONE_FOCUS; tone++) if (kt_style_equal(tone_style(tone), s)) return (enum tone)tone;
-    return TONE_BASE;
-}
-
 void style(struct app *app, enum tone tone) { app->tone = (int)tone; }
 const char *theme_name(int theme) { return theme_names[theme]; }
 const char *dot(const struct app *app) { return app->ascii ? " / " : " \xc2\xb7 "; }
@@ -290,20 +283,6 @@ void recovery_explain(const struct recovery *item, char *title, size_t title_siz
     }
     snprintf(title, title_size, "%s: %s", kind, head);
     snprintf(detail, detail_size, "Hydra reported this finding from %s.", item->source[0] ? item->source : "its state");
-}
-
-/* Wrap plain text into the content area. */
-void paragraph(struct app *app, const char *text, struct kt_style tone) {
-    size_t length = strlen(text), offset = 0;
-    size_t width = app->content_width > 0 ? (size_t)app->content_width : 1U;
-    while (offset < length && app->line < app->limit) {
-        char line[2048];
-        size_t chunk = wrap_chunk(text + offset, length - offset, width);
-        text_set(line, sizeof(line), "%.*s", (int)chunk, text + offset);
-        line_text(app, tone, line);
-        offset += chunk;
-        while (offset < length && text[offset] == ' ') offset++;
-    }
 }
 
 static struct transcript *view_transcript(struct app *app) {

@@ -12,7 +12,7 @@ enum onb_job { ONB_JOB_NONE, ONB_JOB_HOME, ONB_JOB_DISCOVER, ONB_JOB_QUALIFY, ON
 #define ONB_FORM_FIELDS 5
 enum { ONB_SELECT_ALIASES, ONB_SELECT_SOURCE, ONB_SELECT_NAMES, ONB_SELECT_INVENTORY, ONB_SELECT_CONFIG };
 enum { ONB_REVIEW_PROJECT, ONB_REVIEW_ALIAS, ONB_REVIEW_PACKAGE, ONB_REVIEW_SHA256, ONB_REVIEW_PREFIX };
-struct onb_field { char text[ONB_SELECTION_TEXT]; size_t cursor; };
+struct onb_field { char text[ONB_SELECTION_TEXT]; struct kt_textinput input; };
 
 struct native_onboarding {
     struct onb_model *model;
@@ -37,6 +37,7 @@ struct native_onboarding {
 
 struct native_onboarding *native_onboarding_state(struct app *app);
 /* Form editing (onboarding_form.c). */
+void onb_form_init(struct native_onboarding *s);
 struct onb_field *onb_form_fields(struct native_onboarding *s);
 bool onb_form_key(struct native_onboarding *s, const struct kt_event *e);
 void onb_form_insert(struct native_onboarding *s, const char *bytes, size_t length);

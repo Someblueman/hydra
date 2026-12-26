@@ -98,7 +98,7 @@ _load_libs() {
 
 # Execution commands share this order; spawn also needs layout before state.
 _load_runtime_libs() {
-    _load_libs output paths locks git tmux "$@" state identity state_v2 events project profiles lifecycle admission admission_runtime
+    _load_libs output paths locks git tmux core "$@" state identity state_v2 events project profiles lifecycle admission admission_runtime
 }
 
 # Load libraries required for a command
@@ -111,7 +111,7 @@ _load_libs_for_cmd() {
         version|help|-v|--version|-h|--help)
             ;;
         fleet-local)
-            _load_libs output locks git identity state_v2 lifecycle cmd_fleet_local
+            _load_libs output locks git tmux identity state_v2 lifecycle cmd_fleet_local
             ;;
         remote|fleet)
             _load_libs output cmd_fleet
@@ -123,7 +123,7 @@ _load_libs_for_cmd() {
             _load_libs output locks identity state_v2 core cmd_core
             ;;
         init|agent|capabilities|path)
-            _load_libs output paths locks git identity state_v2 project profiles cmd_lifecycle
+            _load_libs output paths locks git core identity state_v2 project profiles cmd_lifecycle
             ;;
         workflow)
             _load_runtime_libs
@@ -153,7 +153,7 @@ _load_libs_for_cmd() {
                 integration_verified_actions kill spawn cmd_integration
             ;;
         du|gc|worktree)
-            _load_libs output paths locks git tmux state identity state_v2 project profiles lifecycle parallel \
+            _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
                 integration worktree_ops cmd_worktree_ops
             ;;
         spawn)
@@ -162,7 +162,7 @@ _load_libs_for_cmd() {
                 cmd_session
             ;;
         list|switch|status|cycle-layout)
-            _load_libs output locks state tmux identity state_v2 lifecycle operations layout github cmd_list \
+            _load_libs output locks state tmux core identity state_v2 lifecycle operations layout github cmd_list \
                 cmd_session
             ;;
         kill)
@@ -173,7 +173,7 @@ _load_libs_for_cmd() {
             _load_libs output state tmux locks identity state_v2 messages cmd_group cmd_messages
             ;;
         pr|template)
-            _load_libs locks state identity state_v2 github template cmd_github
+            _load_libs output locks state identity state_v2 github template cmd_github
             ;;
         tail|broadcast|wait-idle)
             _load_libs locks state tmux identity state_v2 cmd_session_ops
@@ -183,14 +183,14 @@ _load_libs_for_cmd() {
             _load_libs notify hooks yaml spawn operations cmd_regenerate cmd_evidence
             ;;
         doctor|cleanup)
-            _load_libs paths maintenance tmux state git locks identity state_v2 events lifecycle output messages \
+            _load_libs paths maintenance tmux core state git locks identity state_v2 events lifecycle output messages \
                 profiles spawn project parallel worktree_ops cmd_regenerate cmd_maintenance
             ;;
         dashboard|dashboard-exit)
             _load_libs locks state tmux identity state_v2 dashboard
             ;;
         tui)
-            _load_libs output paths locks identity git tmux state state_v2 project profiles notify \
+            _load_libs output paths locks identity git tmux core state state_v2 project profiles notify \
                 parallel worktree_ops maintenance tui_native tui
             ;;
         pool)

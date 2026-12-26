@@ -93,6 +93,16 @@ tmux_split_percent() {
     tmux split-window -l "$_tsp_percent%" "$@" 2>/dev/null || tmux split-window -p "$_tsp_percent" "$@"
 }
 
+# Reduce a window to its first pane, then split it into a built-in layout:
+# "dev" is two columns (70% and 30%), "full" also splits the right one.
+# Usage: tmux_apply_panes <dev|full> <pane target up to the index> <cwd>
+tmux_apply_panes() {
+    tmux kill-pane -a -t "${2}0" 2>/dev/null || true
+    tmux_split_percent 30 -t "${2}0" -h -c "$3"
+    [ "$1" != full ] || tmux_split_percent 30 -t "${2}1" -v -c "$3"
+    tmux select-pane -t "${2}0"
+}
+
 # Exact-match form of a tmux target that names a session.
 # Usage: tmux_exact_target <session>[:<window>[.<pane>]]
 # tmux resolves a bare `-t name` by exact name, then by unique prefix, then as
@@ -103,8 +113,7 @@ tmux_split_percent() {
 # session, window and pane command. Session ids keep working ("=$3:" is the
 # exact id). Window ids (@N), pane ids (%N), {tokens}, the empty string and
 # targets that are already exact pass through unchanged.
-# Libraries that are also loaded without this file (lifecycle.sh, state.sh,
-# cmd_fleet_local.sh, tui_attach.sh) write the same "=<session>:" form inline.
+# Files that also run without this one (state.sh, tui_attach.sh) write the same "=<session>:" form inline.
 tmux_exact_target() {
     case "$1" in
         ''|=*|@*|%*|'{'*) printf '%s\n' "$1" ;;
@@ -117,23 +126,23 @@ tmux_exact_target() {
 # Usage: tmux_session_exists <session_name>
 # Returns: 0 if exists, 1 if not
 tmux_session_exists() {
-    session="$1"
-    if [ -z "$session" ]; then
+    _tse_session="$1"
+    if [ -z "$_tse_session" ]; then
         return 1
     fi
 
     # Always live-probe. A loaded snapshot is for batch list/status/TUI
     # observation only; mutation paths (spawn, send-keys, kill) must not
     # miss a session created after the snapshot was taken.
-    tmux has-session -t "$(tmux_exact_target "$session")" 2>/dev/null
+    tmux has-session -t "$(tmux_exact_target "$_tse_session")" 2>/dev/null
 }
 
 # Snapshot lookup for observation loops that just called tmux_load_snapshot.
 # Usage: tmux_snapshot_has_session <session_name>
 # Returns: 0 if the snapshot lists the session, else live tmux_session_exists
 tmux_snapshot_has_session() {
-    session="$1"
-    if [ -z "$session" ]; then
+    _tse_session="$1"
+    if [ -z "$_tse_session" ]; then
         return 1
     fi
     if [ -n "${_TMUX_SNAPSHOT_LOADED:-}" ]; then
@@ -143,12 +152,12 @@ tmux_snapshot_has_session() {
 $_TMUX_SNAPSHOT_SESSIONS
 " in
             *"
-$session
+$_tse_session
 "*) return 0 ;;
         esac
         return 1
     fi
-    tmux_session_exists "$session"
+    tmux_session_exists "$_tse_session"
 }
 
 # Load a one-shot snapshot of session names for batch observation.
@@ -307,17 +316,9 @@ create_session() {
     fi
     _cs_target="$(tmux_exact_target "$session")"
     if [ "$_cs_env_flags" -eq 1 ]; then
-        if [ -n "$_cs_command" ]; then
-            tmux new-session -d -s "$session" -c "$start_dir" "$@" "$_cs_command" || return 1
-        else
-            tmux new-session -d -s "$session" -c "$start_dir" "$@" || return 1
-        fi
+        tmux new-session -d -s "$session" -c "$start_dir" "$@" ${_cs_command:+"$_cs_command"} || return 1
     else
-        if [ -n "$_cs_command" ]; then
-            tmux new-session -d -s "$session" -c "$start_dir" "$_cs_command" || return 1
-        else
-            tmux new-session -d -s "$session" -c "$start_dir" || return 1
-        fi
+        tmux new-session -d -s "$session" -c "$start_dir" ${_cs_command:+"$_cs_command"} || return 1
         for _cs_pair in "$@"; do
             tmux set-environment -t "$_cs_target" "${_cs_pair%%=*}" "${_cs_pair#*=}" || {
                 tmux kill-session -t "$_cs_target" 2>/dev/null || true
@@ -328,23 +329,13 @@ create_session() {
 
     # Hydra's public pane-target contract is session:0.0. Normalize indexes even
     # when the user's global tmux configuration starts windows or panes at 1.
-    _created_window="$(tmux display-message -p -t "$_cs_target" '#{window_index}' 2>/dev/null)" || {
+    if ! _created_window="$(tmux display-message -p -t "$_cs_target" '#{window_index}' 2>/dev/null)" ||
+        ! tmux set-option -t "$_cs_target" base-index 0 >/dev/null ||
+        ! tmux set-window-option -t "$_cs_target" pane-base-index 0 >/dev/null ||
+        { [ "$_created_window" != "0" ] &&
+            ! tmux move-window -s "$(tmux_exact_target "$session:$_created_window")" -t "$(tmux_exact_target "$session:0")"; }; then
         tmux kill-session -t "$_cs_target" 2>/dev/null || true
         return 1
-    }
-    tmux set-option -t "$_cs_target" base-index 0 >/dev/null || {
-        tmux kill-session -t "$_cs_target" 2>/dev/null || true
-        return 1
-    }
-    tmux set-window-option -t "$_cs_target" pane-base-index 0 >/dev/null || {
-        tmux kill-session -t "$_cs_target" 2>/dev/null || true
-        return 1
-    }
-    if [ "$_created_window" != "0" ]; then
-        tmux move-window -s "$(tmux_exact_target "$session:$_created_window")" -t "$(tmux_exact_target "$session:0")" || {
-            tmux kill-session -t "$_cs_target" 2>/dev/null || true
-            return 1
-        }
     fi
     tmux_clear_snapshot
     return 0

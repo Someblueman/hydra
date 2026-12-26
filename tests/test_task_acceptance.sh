@@ -15,10 +15,7 @@ cleanup() {
     for cleanup_home in "$fixture/host" "$fixture"/deadline-*-home; do
         [ -d "$cleanup_home" ] || continue
         workflow_task_fixture_quiesce "$cleanup_home" || return 1
-        for workspace in "$cleanup_home"/fleet/tasks/task_*/workspace; do
-            [ -f "$workspace/.git/hydra/project-id" ] || continue
-            (cd "$workspace" && HYDRA_HOME="$cleanup_home" "$root/bin/hydra" kill --all --force) >/dev/null 2>&1 || :
-        done
+        workflow_task_fixture_kill "$cleanup_home"
     done
     test_tmux_fixture_cleanup "$fixture" || return 1
     if [ "${HYDRA_TEST_KEEP:-0}" = 1 ]; then
@@ -27,20 +24,8 @@ cleanup() {
         rm -rf "$fixture"
     fi
 }
-# A step that fails under set -e prints nothing itself: its JSON went to a
-# file. Show the newest fixture outputs so the case log names the failure,
-# as the placement case does.
-report_failure() {
-    printf 'FAIL task acceptance (exit %s); newest fixture outputs:\n' "$1" >&2
-    # shellcheck disable=SC2012 # the test's own plain names; find cannot sort by time portably
-    ls -t "$fixture" 2>/dev/null | head -n 4 | while IFS= read -r report_file; do
-        [ -f "$fixture/$report_file" ] || continue
-        printf -- '--- %s\n' "$report_file" >&2
-        cut -c 1-600 "$fixture/$report_file" | head -n 20 >&2
-    done
-}
 test_code=0
-trap 'test_code=$?; [ "$test_code" -eq 0 ] || report_failure "$test_code"; cleanup || test_code=1; exit "$test_code"' 0
+trap 'test_code=$?; [ "$test_code" -eq 0 ] || report_failure "task acceptance" "$test_code"; cleanup || test_code=1; exit "$test_code"' 0
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 # shellcheck source=/dev/null
@@ -172,14 +157,7 @@ grep -q '"code":"trust_required"' "$fixture/error"
 : > "$fixture/transport/lose-ack"
 if task start build --id "$execution_id" --trust-spec "$digest" > "$fixture/error"; then exit 1; fi
 grep -q '"code":"outcome_unknown"' "$fixture/error"
-attempt=0
-while [ "$attempt" -lt 100 ]; do
-    task status build --id "$execution_id" > "$fixture/execution-status"
-    if grep -q '"state":"succeeded"' "$fixture/execution-status"; then break; fi
-    if grep -Eq '"state":"(failed|outcome_unknown)"' "$fixture/execution-status"; then cat "$fixture/execution-status"; exit 1; fi
-    sleep 0.1; attempt=$((attempt + 1))
-done
-grep -q '"state":"succeeded"' "$fixture/execution-status"
+await build "$execution_id" '"state":"succeeded"' "$fixture/execution-status"
 grep -q '"run_id":"run_' "$fixture/execution-status"
 [ "$(cat "$fixture/executions")" = once ]
 task start build --id "$execution_id" --trust-spec "$digest" >/dev/null
@@ -246,28 +224,14 @@ workflow_digest="$(sed -n 's/.*"spec_sha256":"\([^"]*\)".*/\1/p' "$fixture/workf
 task submit build --input "$fixture/workflow-package" --key workflow --trust-spec "$workflow_digest" > "$fixture/workflow-receipt"
 workflow_id="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$fixture/workflow-receipt")"
 task start build --id "$workflow_id" --trust-spec "$workflow_digest" >/dev/null
-attempt=0
-while [ "$attempt" -lt 150 ]; do
-    task status build --id "$workflow_id" > "$fixture/workflow-status"
-    if grep -q '"state":"succeeded"' "$fixture/workflow-status"; then break; fi
-    if grep -Eq '"state":"(failed|outcome_unknown)"' "$fixture/workflow-status"; then cat "$fixture/workflow-status"; cat "$fixture/host/fleet/tasks/$workflow_id/stderr"; exit 1; fi
-    sleep 0.1; attempt=$((attempt + 1))
-done
-grep -q '"state":"succeeded"' "$fixture/workflow-status"
+await build "$workflow_id" '"state":"succeeded"' "$fixture/workflow-status"
 grep -q '"run_id":"run_' "$fixture/workflow-status"
 for output in "$fixture/host/fleet/tasks/$workflow_id"/heads/*/result.txt; do
     cmp "$fixture/source/context" "$output"
 done
 # The owner seals results before downloads; later edits cannot change that snapshot.
 for sealed_id in "$workflow_id" "$execution_id"; do
-    attempt=0
-    while [ "$attempt" -lt 100 ]; do
-        task status build --id "$sealed_id" > "$fixture/seal-status"
-        if grep -q '"result_state":"ready"' "$fixture/seal-status"; then break; fi
-        if grep -q '"result_state":"unavailable"' "$fixture/seal-status"; then cat "$fixture/seal-status"; exit 1; fi
-        sleep 0.1; attempt=$((attempt + 1))
-    done
-    grep -q '"result_state":"ready"' "$fixture/seal-status"
+    await build "$sealed_id" '"result_state":"ready"' "$fixture/seal-status"
 done
 task result build --id "$workflow_id" > "$fixture/workflow-result"
 task observe build --id "$workflow_id" --event-limit 2 > "$fixture/workflow-observation" || { cat "$fixture/workflow-observation"; exit 1; }
@@ -383,8 +347,6 @@ if task result build --id "$workflow_id" --output "$fixture/result-package" > "$
 grep -q '"code":"io_failed"' "$fixture/result-error"
 
 # shellcheck disable=SC1091
-. "$root/tests/task_agent_cases.sh"
-# shellcheck disable=SC1091
 . "$root/tests/task_approval_cases.sh"
 
 task submit build --input "$fixture/execution-headless-package" --key headless-required > "$fixture/headless-accepted"
@@ -395,13 +357,7 @@ task prepare --source "$fixture/source" --spec "$fixture/unsafe-output-spec" --o
 unsafe_digest="$(sed -n 's/.*"spec_sha256":"\([^"]*\)".*/\1/p' "$fixture/unsafe-output-preview")"
 task submit build --input "$fixture/unsafe-output-package" --key unsafe-output --trust-spec "$unsafe_digest" > "$fixture/unsafe-output-receipt"
 unsafe_id="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$fixture/unsafe-output-receipt")"
-attempt=0
-while [ "$attempt" -lt 100 ]; do
-    task status build --id "$unsafe_id" > "$fixture/unsafe-output-status"
-    if grep -q '"result_state":"unavailable"' "$fixture/unsafe-output-status"; then break; fi
-    sleep 0.1; attempt=$((attempt + 1))
-done
-grep -q '"result_state":"unavailable"' "$fixture/unsafe-output-status"
+await build "$unsafe_id" '"result_state":"unavailable"' "$fixture/unsafe-output-status"
 if task result build --id "$unsafe_id" > "$fixture/result-error"; then exit 1; fi
 grep -q '"code":"result_unavailable"' "$fixture/result-error"
 # This fixture extension is linted separately by make lint.
@@ -462,12 +418,7 @@ for phase in startup execution; do
     if [ "$phase" = startup ]; then : > "$fixture/transport/slow-clone"; fi
     task submit "$phase_host" --input "$phase_prefix-package" --key "$phase-deadline" --trust-spec "$phase_digest" > "$phase_prefix-receipt"
     phase_id="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$phase_prefix-receipt")"
-    attempt=0
-    while [ "$attempt" -lt 100 ]; do
-        task status "$phase_host" --id "$phase_id" > "$phase_prefix-status"
-        if grep -q '"state":"failed"' "$phase_prefix-status"; then break; fi
-        sleep 0.1; attempt=$((attempt + 1))
-    done
+    await "$phase_host" "$phase_id" '"state":"failed"' "$phase_prefix-status"
     grep -q "\"failure\":\"${phase}_deadline\"" "$phase_prefix-status"
     rm -f "$fixture/transport/slow-clone"
 done
@@ -538,12 +489,7 @@ for kind in exec workflow; do
     : > "$fixture/transport/lose-ack"
     if task cancel build --id "$control_id" > "$fixture/error"; then exit 1; fi
     grep -q '"code":"outcome_unknown"' "$fixture/error"
-    attempt=0
-    while [ "$attempt" -lt 100 ]; do
-        task status build --id "$control_id" > "$fixture/control-status"
-        if grep -q '"state":"cancelled"' "$fixture/control-status"; then break; fi
-        sleep 0.1; attempt=$((attempt + 1))
-    done
+    await build "$control_id" '"state":"cancelled"' "$fixture/control-status"
     grep -q '"cancellation":"confirmed_stopped"' "$fixture/control-status" || { cat "$fixture/control-status"; exit 1; }
     grep -q '"admission_cleanup":"confirmed"' "$fixture/control-status"
     for control_claim in "$fixture/host/admission/$control_id"*.request; do

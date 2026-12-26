@@ -1,52 +1,10 @@
 #include "internal.h"
+#include "pen.h"
 #include "setup_flow.h"
 /* Remote setup in the Hosts detail pane: the steps, and the current step's
  * screen under a rule of its own. Every value shown comes from the CLI
  * envelope; the fixed sentences explain the step and its guarantees in
  * plain language. Its form and approvals are modals (setup_modal.c). */
-
-/* A scrolled, word-wrapped body between fixed title and footer rows. */
-struct pen { struct app *app; size_t row, skip; int top, bottom; bool more; };
-
-static void pen_emit(struct pen *p, int indent, struct kt_style tone, const char *text, size_t length) {
-    char line[1024];
-    struct app *app = p->app;
-    if (p->row++ < p->skip) return;
-    if (app->line >= p->bottom) { p->more = true; return; }
-    snprintf(line, sizeof(line), "%.*s", (int)(length < sizeof(line) ? length : sizeof(line) - 1), text);
-    column(app, indent, app->content_width - indent, tone, line);
-    app->line++;
-}
-
-/* A label column and a value wrapped with a hanging indent under itself;
- * an empty label wraps plain text at x. */
-struct hanging { int x, width; const char *label; struct kt_style label_tone; };
-
-static void pen_hanging(struct pen *p, const struct hanging *h, const char *value, struct kt_style tone) {
-    int width = p->app->content_width - h->x - h->width;
-    const char *rest = value;
-    if (width < 8) width = 8;
-    do {
-        size_t take = wrap_length(rest, width);
-        if (p->row >= p->skip && p->app->line < p->bottom && rest == value && h->label[0])
-            column(p->app, h->x, h->width, h->label_tone, h->label);
-        pen_emit(p, h->x + h->width, tone, rest, take);
-        /* wrap_length never exceeds strlen(rest), so rest stays within the
-         * string and at worst reaches its terminator. */
-        rest += take;
-        while (*rest == ' ') rest++; // NOLINT(clang-analyzer-security.ArrayBound)
-    } while (*rest);
-}
-
-static void pen_text(struct pen *p, int indent, struct kt_style tone, const char *text) {
-    struct hanging h = {indent, 0, "", KT_BASE};
-    pen_hanging(p, &h, text, tone);
-}
-
-static void pen_pair(struct pen *p, const char *label, const char *value, struct kt_style tone) {
-    struct hanging h = {2, p->app->content_width < 70 ? 14 : 20, label, KT_MUTED};
-    pen_hanging(p, &h, value, tone);
-}
 
 /* A step's screen opens under a rule titled with what it is. */
 static void title(struct app *app, struct kt_style tone, const char *text) {
@@ -56,18 +14,11 @@ static void title(struct app *app, struct kt_style tone, const char *text) {
     app->line++;
 }
 
-static void pen_begin(struct pen *p, struct app *app, int footer) {
-    p->app = app; p->row = 0; p->skip = app->setup->scroll; p->more = false;
-    p->top = app->line; p->bottom = app->limit - footer;
-}
-
 /* The pane's last rows: the scroll marker, then the screen's notice or
  * what its keys do. */
 static void footer(struct app *app, struct pen *p, const char *prompt, struct kt_style tone) {
     struct native_setup *s = app->setup;
-    size_t visible = p->bottom > p->top ? (size_t)(p->bottom - p->top) : 1U;
-    /* How far the body scrolls: its last row at the bottom of the area. */
-    s->scroll_limit = p->row > visible ? p->row - visible : 0U;
+    s->scroll_limit = pen_scroll_limit(p);
     app->line = app->limit - 2;
     if (p->more || p->skip) {
         column(app, 0, app->content_width, KT_MUTED, p->more ? (app->ascii ? "v more below: Down or PgDn scrolls" : "\xe2\x86\x93 more below: Down or PgDn scrolls")
@@ -114,11 +65,11 @@ static void step_row(struct app *app, struct pen *p, const struct setup_step *st
         char detail[600];
         text_set(detail, sizeof(detail), "%-52.52s %s", line, step->detail);
         if (kt_text_width(detail) < width) {
-            pen_emit(p, 1, selected ? KT_SELECTED : step_tone(status), detail, strlen(detail));
+            pen_line(p, 1, selected ? KT_SELECTED : step_tone(status), detail, strlen(detail));
             return;
         }
     }
-    pen_emit(p, 1, selected ? KT_SELECTED : step_tone(status), line, strlen(line));
+    pen_line(p, 1, selected ? KT_SELECTED : step_tone(status), line, strlen(line));
     if (step->detail[0]) pen_text(p, 5, KT_MUTED, step->detail);
 }
 
@@ -153,7 +104,7 @@ static void render_steps(struct app *app, struct native_setup *s, bool running) 
     intro(app, s);
     steps_action(app, s, running);
     if (app->line < app->limit) app->line++;
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     for (i = 0; i < e->step_count; i++)
         step_row(app, &p, &e->steps[i], selectable && s->selected == i + 1, running && !strcmp(e->steps[i].id, s->job_step));
     if (!e->step_count) pen_text(&p, 2, KT_MUTED, running ? "Contacting the machine..." : "No steps recorded yet.");
@@ -204,7 +155,7 @@ static void render_key_changed(struct app *app, struct native_setup *s) {
     char command[800];
     setup_explain("host_key_changed", &x);
     title(app, KT_WARNING, "The host key changed: Hydra will not connect");
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, x.body);
     pen_text(&p, 0, KT_BASE, "");
     if (e->presented[0]) pen_pair(&p, "Presented key", e->presented, KT_STRONG);
@@ -241,7 +192,7 @@ static void render_paused(struct app *app, struct native_setup *s) {
     size_t i;
     snprintf(text, sizeof(text), "Heads cannot run on %.120s yet", s->name);
     title(app, KT_WARNING, text);
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, "This machine has no tmux 3.0 or newer, so Hydra cannot run heads there. Setup can still "
                              "finish; install tmux yourself (Hydra never uses sudo) before starting work on it.");
     pen_text(&p, 0, KT_BASE, "");
@@ -260,7 +211,7 @@ static void render_preflight(struct app *app, struct native_setup *s) {
     if (s->paused) { render_paused(app, s); return; }
     snprintf(text, sizeof(text), "%s on %.120s", blocked ? "Missing requirements" : "Requirements", s->name);
     title(app, blocked ? KT_WARNING : KT_STRONG, text);
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, blocked ? "Setup cannot continue until the items marked BLOCKS are installed. Hydra never uses sudo: "
                                        "run the suggested commands on the machine yourself, then check again."
                                      : "Nothing blocks setup. Warnings are worth fixing but do not stop it.");
@@ -327,7 +278,7 @@ static void render_agents(struct app *app, struct native_setup *s) {
     agents_intro(app, s);
     agent_actions(app, s);
     linef(app, "");
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_MUTED, "Found on the remote PATH and in common per-user install directories:");
     for (i = 0; i < e->agent_count; i++) {
         const struct setup_agent *a = &e->agents[i];
@@ -346,7 +297,7 @@ static void render_handoff(struct app *app, struct native_setup *s) {
     setup_step_label(s->handoff_step, label, sizeof(label));
     snprintf(text, sizeof(text), "%.90s on %.120s", label, s->name);
     title(app, KT_STRONG, text);
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, sign_in ? "The provider's sign-in asks questions or shows a link to open in your browser. Hydra hands this "
                                        "terminal to it. Credentials stay on the remote; Hydra copies nothing."
                                      : "The installer runs in this terminal so you can answer it.");
@@ -380,7 +331,7 @@ static void render_problem(struct app *app, struct native_setup *s) {
     char text[800];
     setup_explain(e->code, &x);
     title(app, KT_WARNING, x.title);
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, x.body);
     if (fix) problem_fix(&p, fix);
     pen_text(&p, 0, KT_BASE, "");
@@ -413,7 +364,7 @@ static void render_done(struct app *app, struct native_setup *s) {
     size_t i;
     snprintf(text, sizeof(text), "%.120s is ready", s->name);
     title(app, KT_SUCCESS, text);
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     if (strcmp(destination, s->name)) snprintf(text, sizeof(text), "Hydra can run work on %.120s (%.200s) now.", s->name, destination);
     else snprintf(text, sizeof(text), "Hydra can run work on %.120s now.", s->name);
     pen_text(&p, 0, KT_BASE, text);
@@ -441,7 +392,7 @@ static void render_duplicate(struct app *app, struct native_setup *s) {
     for (i = 0; i < s->record_count; i++) if (!strcmp(s->records[i].name, s->duplicate)) r = &s->records[i];
     snprintf(text, sizeof(text), "%.120s already has an unfinished setup", s->duplicate);
     title(app, KT_WARNING, text);
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, "Hydra keeps one setup per name, so this form would fail. Continue that setup, change it, or go back "
              "and choose another name.");
     pen_text(&p, 0, KT_BASE, "");

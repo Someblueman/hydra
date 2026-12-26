@@ -253,7 +253,7 @@ agent_hook_ingest() {
         return 1
     fi
     _AGENT_HOOK_EVENT="" _AGENT_HOOK_PAYLOAD=""
-    HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" acquire_lock "waiting_$3" "record agent wait" "$2" || return 1
+    HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" acquire_lock "waiting_$3" "record agent wait" || return 1
     if _agent_hook_apply "$_ahi_head_dir/instances/$3" "$_ahi_parsed"; then _ahi_status=0; else _ahi_status=1; fi
     release_lock "waiting_$3"
     [ "$_ahi_status" -eq 0 ] && [ -n "$_AGENT_HOOK_EVENT" ] || return "$_ahi_status"

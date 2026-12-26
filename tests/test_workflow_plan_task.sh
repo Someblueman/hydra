@@ -20,10 +20,7 @@ export HYDRA_FLEET_BIN
 cleanup() {
     workflow_task_fixture_quiesce || return 1
     if [ "${HYDRA_TEST_KEEP_FIXTURE:-0}" = 1 ]; then printf 'Plan task evidence: %s\n' "$fixture" >&2; return 0; fi
-    for workspace in "$HYDRA_HOME"/fleet/tasks/task_*/workspace; do
-        [ -f "$workspace/.git/hydra/project-id" ] || continue
-        (cd "$workspace" && "$root/bin/hydra" kill --all --force) >/dev/null 2>&1 || :
-    done
+    workflow_task_fixture_kill
     test_tmux_fixture_cleanup "$fixture" || return 1
     if [ "${passed:-0}" = 1 ] && [ "${HYDRA_TEST_KEEP_FIXTURE:-0}" != 1 ]; then
         rm -rf "$fixture"
@@ -45,6 +42,17 @@ cd "$fixture/source"
 git init -q
 git config user.name Test
 git config user.email test@example.invalid
+if [ -n "${HYDRA_TEST_PLAN_REPAIR:-}" ]; then
+    # shellcheck source=/dev/null
+    . "$root/tests/workflow_plan_repair_cases.sh"
+    workflow_plan_repair_setup
+    if [ "${HYDRA_TEST_PLAN_REUSE:-0}" = 1 ]; then
+        # shellcheck source=/dev/null
+        . "$root/tests/workflow_plan_reuse_cases.sh"
+        workflow_plan_reuse_setup
+    fi
+    if [ "${HYDRA_TEST_PLAN_REPAIR_FAULT:-0}" = 1 ]; then workflow_plan_repair_fault_setup; fi
+fi
 if [ "${HYDRA_TEST_PLAN_SOURCE:-0}" != 0 ]; then
     cat >> produce.sh <<'SOURCE'
 printf 'derived-source\n' > marker
@@ -59,17 +67,6 @@ SOURCE
     if [ "${HYDRA_TEST_PLAN_SOURCE:-0}" = dirty ]; then
         printf 'printf uncommitted > dirty-file\n' >> produce.sh
     fi
-fi
-if [ -n "${HYDRA_TEST_PLAN_REPAIR:-}" ]; then
-    # shellcheck source=/dev/null
-    . "$root/tests/workflow_plan_repair_cases.sh"
-    workflow_plan_repair_setup
-    if [ "${HYDRA_TEST_PLAN_REUSE:-0}" = 1 ]; then
-        # shellcheck source=/dev/null
-        . "$root/tests/workflow_plan_reuse_cases.sh"
-        workflow_plan_reuse_setup
-    fi
-    if [ "${HYDRA_TEST_PLAN_REPAIR_FAULT:-0}" = 1 ]; then workflow_plan_repair_fault_setup; fi
 fi
 git add .
 git commit -qm recipes

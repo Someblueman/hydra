@@ -101,7 +101,7 @@ notify_event() {
         _nev_stamp="$_nev_stamp_dir/$_nev_key"
         _nev_now="$(date +%s)"
         _nev_lock="notify_${_nev_project}_${_nev_key}"
-        acquire_lock "$_nev_lock" "notification rate limit" "$_nev_head" || continue
+        acquire_lock "$_nev_lock" "notification rate limit" || continue
         _nev_last="$(sed -n '1p' "$_nev_stamp" 2>/dev/null || echo 0)"
         case "$_nev_last:$_nev_interval" in *[!0-9:]*) release_lock "$_nev_lock"; continue ;; esac
         [ $((_nev_now - _nev_last)) -ge "$_nev_interval" ] || { release_lock "$_nev_lock"; continue; }

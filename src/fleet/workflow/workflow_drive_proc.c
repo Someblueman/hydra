@@ -74,12 +74,7 @@ static void child_reset(void) {
 }
 
 static void remember(struct wdr_run *run, pid_t pid) {
-    if (run->child_count == run->child_capacity) {
-        size_t capacity = run->child_capacity ? run->child_capacity * 2 : 64;
-        struct wdr_child *grown = realloc(run->children, capacity * sizeof(*grown));
-        if (!grown) return;
-        run->children = grown; run->child_capacity = capacity;
-    }
+    if (wdr_grow((void **)&run->children, &run->child_capacity, run->child_count, sizeof(*run->children))) return;
     run->children[run->child_count].pid = pid;
     run->children[run->child_count++].exited = false;
 }
@@ -206,20 +201,13 @@ bool wdr_pid_alive(struct wdr_run *run, const char *pid_text) {
     return !wdr_zombie((pid_t)value);
 }
 
-struct process_table { long *pid, *parent; size_t count, capacity; };
+struct process { long pid, parent; };
+struct process_table { struct process *rows; size_t count, capacity; };
 
 static int table_add(struct process_table *table, long pid, long parent) {
-    if (table->count == table->capacity) {
-        size_t capacity = table->capacity ? table->capacity * 2 : 256;
-        long *pids = realloc(table->pid, capacity * sizeof(long)), *parents;
-        if (!pids) return -1;
-        table->pid = pids;
-        if (!(parents = realloc(table->parent, capacity * sizeof(long)))) return -1;
-        table->parent = parents;
-        table->capacity = capacity;
-    }
-    table->pid[table->count] = pid;
-    table->parent[table->count++] = parent;
+    if (wdr_grow((void **)&table->rows, &table->capacity, table->count, sizeof(*table->rows))) return -1;
+    table->rows[table->count].pid = pid;
+    table->rows[table->count++].parent = parent;
     return 0;
 }
 
@@ -245,19 +233,19 @@ static size_t children_of(long pid, struct process_table *children) {
     memset(children, 0, sizeof(*children));
     table_read(&table);
     for (i = 0; i < table.count; i++)
-        if (table.parent[i] == pid && table.pid[i] != pid && table_add(children, table.pid[i], pid)) break;
-    free(table.pid); free(table.parent);
+        if (table.rows[i].parent == pid && table.rows[i].pid != pid && table_add(children, table.rows[i].pid, pid)) break;
+    free(table.rows);
     return children->count;
 }
 
-/* operations_signal_tree: each process's children, listed afresh as the
- * shell lists them at every level, are signalled before the process. */
+/* Each process's children, listed afresh at every level, are signalled before
+ * the process. */
 static void signal_from(long pid, int signal_number, int depth) {
     struct process_table children; size_t i;
     if (depth < 64) {
         (void)children_of(pid, &children);
-        for (i = 0; i < children.count; i++) signal_from(children.pid[i], signal_number, depth + 1);
-        free(children.pid); free(children.parent);
+        for (i = 0; i < children.count; i++) signal_from(children.rows[i].pid, signal_number, depth + 1);
+        free(children.rows);
     }
     (void)kill((pid_t)pid, signal_number);
 }

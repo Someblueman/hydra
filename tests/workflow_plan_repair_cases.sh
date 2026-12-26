@@ -23,13 +23,6 @@ case "$1" in
     combine) printf 'candidate\n' ;;
 esac > result.txt
 SCRIPT
-    if [ "${HYDRA_TEST_PLAN_SOURCE:-0}" = 1 ]; then
-        cat >> produce.sh <<'SOURCE'
-printf 'derived-source\n' > marker
- git add marker result.txt
- git -c user.name=Producer -c user.email=producer@example.invalid commit -qm candidate
-SOURCE
-    fi
     if [ "$HYDRA_TEST_PLAN_REPAIR" = combine ]; then
         cat >> compose.sh <<'COMPOSE'
 if grep -q '"attempt":1' "$HYDRA_TASK_INPUT_DIR/repair"; then printf 'bad composition\n' > result.txt; fi

@@ -22,10 +22,7 @@ cleanup() {
         cleanup_home="$fixture/host-$host/home"
         [ -d "$cleanup_home" ] || continue
         workflow_task_fixture_quiesce "$cleanup_home" || return 1
-        for workspace in "$cleanup_home"/fleet/tasks/task_*/workspace; do
-            [ -f "$workspace/.git/hydra/project-id" ] || continue
-            (cd "$workspace" && env PATH="$receiver_path" HYDRA_HOME="$cleanup_home" "$root/bin/hydra" kill --all --force) >/dev/null 2>&1 || :
-        done
+        workflow_task_fixture_kill "$cleanup_home" "$receiver_path"
     done
     for sshd_pid in ${sshd_pids:-}; do kill "$sshd_pid" 2>/dev/null || :; done
     test_tmux_fixture_cleanup "$fixture" || return 1

@@ -393,7 +393,7 @@ bool native_terminal_focused(struct app *app);
 bool native_terminal_wants(struct app *app, const struct kt_event *e);
 void native_terminal_event(struct app *app, const struct kt_event *e);
 bool native_terminal_paste(struct app *app, const char *bytes, size_t length);
-void statistics_toggle(struct app *app);
+void statistics_show(struct app *app);
 /* Stats actions from the binding table: whether one applies now, running
  * it, and the graph key's label for the page shown. */
 bool statistics_applies(const struct app *app, enum key_action action);
@@ -436,10 +436,6 @@ void select_tab(struct app *app, int direction);
 void screen_jump(struct app *app, int view);
 /* Opens screen index (0 Work, 1 Inbox, 2 Hosts, 3 Stats). */
 void enter_screen(struct app *app, int index);
-/* The letters of earlier releases that opened a screen (W, I, H, D): a jump
- * to the screen that took over, with a toast naming its key now. False for
- * any other action. */
-bool screen_alias(struct app *app, enum key_action action);
 int run_captured(struct app *app, char *const argv[], char *out, size_t size, long budget_ms);
 void action_capture_reap(struct app *app);
 void remove_heads_action(struct app *app);
@@ -620,6 +616,13 @@ void workflow_key(struct app *app, enum key_action action);
 void native_capture_destroy(struct native_capture *p);
 void native_capture_stop(struct native_capture *p);
 void native_captures_destroy(struct native_capture *const captures[], size_t count);
+/* Starts argv in a session of its own, its output on the non-blocking *fd and
+ * a temporary file in *output to keep it. On failure nothing is left open:
+ * *pid is 0, *fd -1 and *output NULL. */
+bool capture_spawn(char *const argv[], pid_t *pid, int *fd, FILE **output);
+/* Moves what fd has now to output, up to limit bytes in all; more sets *failed. */
+enum capture_input { CAPTURE_OPEN, CAPTURE_ENDED, CAPTURE_BROKEN };
+enum capture_input capture_drain(int fd, FILE *output, size_t *bytes, size_t limit, bool *failed);
 bool native_capture_start(struct native_capture *p, char *const argv[], long budget_ms);
 bool native_capture_step(struct native_capture *p);
 FILE *native_capture_result(struct native_capture *p, bool *success);
@@ -639,7 +642,7 @@ void input_paste(struct app *app, const char *bytes, size_t length, bool truncat
 /* A key for the views' own handlers, as bindings.c performs an action: a
  * character, or a named key (an arrow, a page key, Tab) with modifiers. */
 void input_character(struct app *app, char key);
-void input_named(struct app *app, uint32_t key, unsigned mods);
+void input_named(struct app *app, uint32_t key);
 /* A frame that shows an age or elapsed time says so, to be redrawn as it advances. */
 void clock_mark(void);
 enum modal_event { MODAL_STOPPED, MODAL_INPUT, MODAL_WOKE };
@@ -662,7 +665,6 @@ void style(struct app *app, enum tone tone);
  * the style a tone draws in. */
 const struct kt_theme *tui_theme(int theme);
 struct kt_style tone_style(int tone);
-enum tone style_tone(struct kt_style style);
 const char *theme_name(int theme);
 void linef(struct app *app, const char *format, ...);
 const char *display_status(const struct head *head);
@@ -717,7 +719,6 @@ void render(struct app *app, unsigned frame, bool headless);
 bool head_matches(const struct head *head, const char *search);
 struct head *selected_head(struct app *app);
 void retarget_selection(struct app *app);
-void move_selection(struct app *app, int direction);
 size_t marked_index(const struct app *app, const char *branch);
 void toggle_mark(struct app *app);
 void select_all_visible(struct app *app);

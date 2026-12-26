@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import runpy
 import shutil
 import subprocess
 import sys
@@ -23,7 +22,26 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+WIRE = ("source", "kind", "reason", "project", "host", "task", "run", "step", "attempt", "head", "instance",
+        "request", "binding", "revision", "identity", "freshness", "route", "navigable")
 SUPPORTED = {"approval", "approval_expired", "result", "failure"}
+
+
+def parse_rows(text: str) -> list[dict[str, str]]:
+    """The items of an `attention-data` stream, which must be whole."""
+    lines = text.splitlines()
+    if not lines or lines[0] != "HYDRA_ATTENTION\t3":
+        raise ValueError("missing attention protocol header")
+    rows = []
+    for line in lines[1:-1]:
+        fields = line.split("\t")
+        if len(fields) != 21 or fields[0] != "ITEM":
+            raise ValueError("malformed attention item")
+        rows.append(dict(zip(WIRE, fields[1:19])))
+    ending = lines[-1].split("\t")
+    if len(ending) != 4 or ending[0] != "END" or int(ending[1]) != len(rows):
+        raise ValueError("incomplete attention snapshot")
+    return rows
 
 
 class Harness:
@@ -176,8 +194,8 @@ def score_case(case: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, A
             "reasons": sorted({row.get("reason", "") for row in items})}
 
 
-def seen_check(harness: Harness, items: list[dict[str, Any]], mode: str, wire: Any) -> dict[str, Any]:
-    rows = wire(harness.hydra_call("workflow", "attention-data").stdout)
+def seen_check(harness: Harness, items: list[dict[str, Any]], mode: str) -> dict[str, Any]:
+    rows = parse_rows(harness.hydra_call("workflow", "attention-data").stdout)
     listed = harness.hydra_call("workflow", "attention-seen", "list").stdout
     if mode == "unseen":
         return {"mode": mode, "seen_rows_before": listed.count("\nSEEN\t"), "wire_items": len(rows)}
@@ -193,8 +211,6 @@ def seen_check(harness: Harness, items: list[dict[str, Any]], mode: str, wire: A
 
 
 def run(root: Path, build: Path, out: Path, cases_file: Path) -> dict[str, Any]:
-    bench = runpy.run_path(str(root / "scripts/bench-attention.py"))
-    parse_rows = bench["parse_rows"]
     spec = json.loads(cases_file.read_text())
     harness = Harness(root, build, out)
     report: dict[str, Any] = {"schema": "hydra-attention-qualification/1", "cases_file": str(cases_file),
@@ -219,7 +235,7 @@ def run(root: Path, build: Path, out: Path, cases_file: Path) -> dict[str, Any]:
                     wire_rows = parse_rows(harness.hydra_call("workflow", "attention-data").stdout)
                     entry["wire_parity"] = len(wire_rows) == len(items)
                     if case.get("seen_check"):
-                        entry["seen"] = seen_check(harness, items, case["seen_check"], parse_rows)
+                        entry["seen"] = seen_check(harness, items, case["seen_check"])
                 entry["signal_absent_by_design"] = case.get("signal_absent_by_design", [])
             finally:
                 harness.restore()

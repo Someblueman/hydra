@@ -64,17 +64,17 @@ int plan_hooks(json_object *compiled, FILE *out) {
     return ferror(out) ? -1 : 0;
 }
 
-/* A commit a succeeded step recorded in its authoritative attempt. */
-static bool recorded_commit(const char *run, const char *step, const char *name, char commit[65]) {
-    char directory[F_PATH], path[F_PATH], *text = NULL;
-    bool found = false;
-    if (!wd_producer_directory(run, step, directory) && !f_path(path, sizeof(path), directory, name) &&
-        (text = f_read(path, 128))) {
-        text[strcspn(text, "\r\n")] = '\0';
-        found = (task_hex(text, 40) || task_hex(text, 64)) && !f_copy(commit, 65, text);
-    }
+/* The full commit ID that directory/name holds. */
+static bool commit_line(const char *directory, const char *name, char commit[65]) {
+    char *text = f_read_line(directory, name, 128);
+    bool found = text && (task_hex(text, 40) || task_hex(text, 64)) && !f_copy(commit, 65, text);
     free(text);
     return found;
+}
+/* A commit a succeeded step recorded in its authoritative attempt. */
+static bool recorded_commit(const char *run, const char *step, const char *name, char commit[65]) {
+    char directory[F_PATH];
+    return !wd_producer_directory(run, step, directory) && commit_line(directory, name, commit);
 }
 
 /* Every command that ran after the agent step on the same head must have
@@ -132,24 +132,14 @@ void plan_argv_text(json_object *argv, char *out, size_t size) {
     }
 }
 static bool recorded_equals(const char *attempt, const char *name, const char *commit) {
-    char path[F_PATH], *value = f_path(path, sizeof(path), attempt, name) ? NULL : f_read(path, 128);
-    bool equal = false;
-    if (value) {
-        value[strcspn(value, "\r\n")] = '\0';
-        equal = !strcmp(value, commit);
-    }
-    free(value);
-    return equal;
+    char recorded[65];
+    return commit_line(attempt, name, recorded) && !strcmp(recorded, commit);
 }
 /* The commit the subject names, when the step started and ended on it. */
 static bool subject_commit(const char *attempt, const char *input, char commit[65]) {
-    char path[F_PATH], *text = NULL;
-    bool bound;
-    if (snprintf(path, sizeof(path), "%s/inputs/%s", attempt, input) >= (int)sizeof(path) || !(text = f_read(path, 128))) return false;
-    text[strcspn(text, "\r\n")] = '\0';
-    bound = (task_hex(text, 40) || task_hex(text, 64)) && !f_copy(commit, 65, text);
-    free(text);
-    return bound && recorded_equals(attempt, "head-commit", commit) && recorded_equals(attempt, "head-commit-after", commit);
+    char inputs[F_PATH];
+    return !f_path(inputs, sizeof(inputs), attempt, "inputs") && commit_line(inputs, input, commit) &&
+        recorded_equals(attempt, "head-commit", commit) && recorded_equals(attempt, "head-commit-after", commit);
 }
 static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject) {
     json_object *report = json_object_new_object();
@@ -215,14 +205,8 @@ static json_object *guard_digests(const char *run) {
     return record;
 }
 static bool accepted_artifact(const char *run, json_object *compiled) {
-    char path[F_PATH], digest[65], *accepted = NULL;
-    bool same = false;
-    if (compiled && !plan_digest(compiled, digest) && !f_path(path, sizeof(path), run, "plan-accepted") && (accepted = f_read(path, 128))) {
-        accepted[strcspn(accepted, "\r\n")] = '\0';
-        same = !strcmp(accepted, digest);
-    }
-    free(accepted);
-    return same;
+    char digest[65];
+    return compiled && !plan_digest(compiled, digest) && plan_accepted(run, digest);
 }
 /* Each input the run copied at its start, against its receipt and the plan. */
 static bool copied_inputs(const char *run, json_object *compiled) {

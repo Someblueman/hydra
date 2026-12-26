@@ -70,7 +70,7 @@ parallel_claim_add() {
     parallel_project_load || return 1
     _pca_root="$PARALLEL_PROJECT_DIR/claims"
     _pca_lock="claims_${PARALLEL_PROJECT_ID}"
-    acquire_lock "$_pca_lock" "parallel claim add" "$_pca_head" || return 1
+    acquire_lock "$_pca_lock" "parallel claim add" || return 1
     hydra_private_mkdir "$_pca_root" || { release_lock "$_pca_lock"; return 1; }
     chmod 700 "$_pca_root" 2>/dev/null || true
     parallel_claim_cleanup_expired || { release_lock "$_pca_lock"; return 1; }
@@ -141,7 +141,7 @@ parallel_scope_write() {
 $_psw_rules
 EOF
     _psw_lock="head_${LIFECYCLE_HEAD_ID}"
-    acquire_lock "$_psw_lock" "parallel scope update" "$LIFECYCLE_HEAD_ID" || return 1
+    acquire_lock "$_psw_lock" "parallel scope update" || return 1
     state_v2_write_text "$LIFECYCLE_HEAD_DIR/scopes" "$_psw_rules
 " || { release_lock "$_psw_lock"; return 1; }
     release_lock "$_psw_lock"
@@ -370,7 +370,7 @@ parallel_resource_allocate() {
     _pra_lock="resources_${PARALLEL_PROJECT_ID}"
     [ -z "$_pra_compose" ] || parallel_validate_name "$_pra_compose" || return 1
     [ -z "$_pra_database" ] || parallel_validate_name "$_pra_database" || return 1
-    acquire_lock "$_pra_lock" "parallel resource allocate" "$_pra_head" || return 1
+    acquire_lock "$_pra_lock" "parallel resource allocate" || return 1
     hydra_private_mkdir "$_pra_root" || { release_lock "$_pra_lock"; return 1; }
     [ ! -e "$_pra_root/$_pra_head" ] || { release_lock "$_pra_lock"; return 1; }
     if parallel_resource_value_used "$_pra_root" compose-project "$_pra_compose" || \
@@ -423,7 +423,7 @@ parallel_resource_release() {
     _prr_head="$PARALLEL_HEAD_ID"
     parallel_project_load || return 1
     _prr_lock="resources_${PARALLEL_PROJECT_ID}"
-    acquire_lock "$_prr_lock" "parallel resource release" "$_prr_head" || return 1
+    acquire_lock "$_prr_lock" "parallel resource release" || return 1
     rm -rf "$PARALLEL_PROJECT_DIR/resources/$_prr_head"
     release_lock "$_prr_lock"
 }
@@ -438,12 +438,12 @@ parallel_release_head_records() {
     parallel_project_load || return 1
 
     _prhr_resource_lock="resources_${PARALLEL_PROJECT_ID}"
-    acquire_lock "$_prhr_resource_lock" "parallel teardown resources" "$_prhr_head" || return 1
+    acquire_lock "$_prhr_resource_lock" "parallel teardown resources" || return 1
     rm -rf "$PARALLEL_PROJECT_DIR/resources/$_prhr_head"
     release_lock "$_prhr_resource_lock"
 
     _prhr_claim_lock="claims_${PARALLEL_PROJECT_ID}"
-    acquire_lock "$_prhr_claim_lock" "parallel teardown claims" "$_prhr_head" || return 1
+    acquire_lock "$_prhr_claim_lock" "parallel teardown claims" || return 1
     for _prhr_claim in "$PARALLEL_PROJECT_DIR"/claims/claim_*; do
         [ -d "$_prhr_claim" ] || continue
         [ "$(sed -n '1p' "$_prhr_claim/owner-head" 2>/dev/null || true)" != "$_prhr_head" ] || rm -rf "$_prhr_claim"
@@ -482,7 +482,7 @@ parallel_gate_run() {
     _pgr_head_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || return 1
     _pgr_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || return 1
     _pgr_lock="gate_${LIFECYCLE_HEAD_ID}_${_pgr_name}"
-    acquire_lock "$_pgr_lock" "parallel verification gate" "$LIFECYCLE_HEAD_ID" || return 1
+    acquire_lock "$_pgr_lock" "parallel verification gate" || return 1
     hydra_private_mkdir "$_pgr_gate/runs" || { release_lock "$_pgr_lock"; return 1; }
     _pgr_run="$(hydra_new_id run "$LIFECYCLE_HEAD_ID|gate|$_pgr_name")" || {
         release_lock "$_pgr_lock"; return 1;
@@ -498,10 +498,8 @@ parallel_gate_run() {
     else
         _pgr_status=$?
     fi
-    _pgr_max="${HYDRA_GATE_MAX_BYTES:-1048576}"
-    case "$_pgr_max" in ''|*[!0-9]*) _pgr_max=1048576 ;; esac
-    head -c "$_pgr_max" "$_pgr_tmp/stdout.raw" > "$_pgr_tmp/stdout"
-    head -c "$_pgr_max" "$_pgr_tmp/stderr.raw" > "$_pgr_tmp/stderr"
+    head -c 1048576 "$_pgr_tmp/stdout.raw" > "$_pgr_tmp/stdout"
+    head -c 1048576 "$_pgr_tmp/stderr.raw" > "$_pgr_tmp/stderr"
     rm -f "$_pgr_tmp/stdout.raw" "$_pgr_tmp/stderr.raw"
     printf '%s\n' "$@" > "$_pgr_tmp/argv"
     if ! state_v2_write_scalar "$_pgr_tmp/run-id" "$_pgr_run" || \
@@ -524,6 +522,17 @@ parallel_gate_run() {
     return "$_pgr_status"
 }
 
+# True when a gate's latest run passed on what the loaded head's worktree holds
+# now: the same commit and the same uncommitted content.
+# Usage: parallel_gate_current <gate-directory>
+parallel_gate_current() {
+    _pgc_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || return 1
+    _pgc_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || return 1
+    [ "$(sed -n '1p' "$1/latest-status" 2>/dev/null || true)" = 0 ] && \
+        [ "$(sed -n '1p' "$1/latest-head-commit" 2>/dev/null || true)" = "$_pgc_commit" ] && \
+        [ "$(sed -n '1p' "$1/latest-worktree-hash" 2>/dev/null || true)" = "$_pgc_hash" ]
+}
+
 parallel_gate_approve() {
     _pga_branch="$1"
     _pga_name="$2"
@@ -536,22 +545,9 @@ parallel_gate_approve() {
     parallel_head_load "$_pga_branch" || return 1
     _pga_gate="$LIFECYCLE_HEAD_DIR/gates/$_pga_name"
     _pga_lock="gate_${LIFECYCLE_HEAD_ID}_${_pga_name}"
-    acquire_lock "$_pga_lock" "parallel gate approval" "$LIFECYCLE_HEAD_ID" || return 1
-    _pga_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || {
-        release_lock "$_pga_lock"
-        return 1
-    }
-    _pga_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || {
-        release_lock "$_pga_lock"
-        return 1
-    }
-    if [ "$(sed -n '1p' "$_pga_gate/latest-status" 2>/dev/null || true)" != 0 ] || \
-       [ "$(sed -n '1p' "$_pga_gate/latest-head-commit" 2>/dev/null || true)" != "$_pga_commit" ] || \
-       [ "$(sed -n '1p' "$_pga_gate/latest-worktree-hash" 2>/dev/null || true)" != "$_pga_worktree_hash" ]; then
-        release_lock "$_pga_lock"
-        return 1
-    fi
-    if ! state_v2_write_scalar "$_pga_gate/approved-by" "$_pga_actor" || \
+    acquire_lock "$_pga_lock" "parallel gate approval" || return 1
+    if ! parallel_gate_current "$_pga_gate" || \
+       ! state_v2_write_scalar "$_pga_gate/approved-by" "$_pga_actor" || \
        ! state_v2_write_scalar "$_pga_gate/approved-at" "$(date +%s)" || \
        ! state_v2_write_scalar "$_pga_gate/approval-reason" "$_pga_reason"; then
         release_lock "$_pga_lock"

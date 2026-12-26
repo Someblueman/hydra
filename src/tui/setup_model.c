@@ -101,21 +101,14 @@ static void parse_plan(struct setup_envelope *e, const struct sj_doc *d, int dat
     flatten(e, d, plan, "", 0);
 }
 
-static bool first_text(const struct sj_doc *d, int token, const char *const *keys, char *out, size_t size) {
-    for (; *keys; keys++) if (sj_path_text(d, token, *keys, out, size) && out[0]) return true;
-    out[0] = '\0';
-    return false;
-}
-
 static void parse_requirement(struct setup_requirement *r, const struct sj_doc *d, int item, bool missing) {
-    static const char *const commands[] = {"suggestion", "command", "fix", NULL};
     int blocking = sj_find(d, item, "blocking");
     if (sj_type_of(d, item) == SJ_STRING) { (void)sj_text(d, item, r->name, sizeof(r->name)); }
     else {
         read_text(d, item, "name", r->name, sizeof(r->name));
         read_text(d, item, "status", r->status, sizeof(r->status));
         read_text(d, item, "detail", r->detail, sizeof(r->detail));
-        (void)first_text(d, item, commands, r->command, sizeof(r->command));
+        read_text(d, item, "suggestion", r->command, sizeof(r->command));
     }
     if (!r->status[0]) copy_text(r->status, sizeof(r->status), missing ? "missing" : "ok");
     r->blocking = blocking >= 0 ? sj_true(d, blocking) : missing;
@@ -137,15 +130,13 @@ static void parse_requirements(struct setup_envelope *e, const struct sj_doc *d,
 }
 
 static void parse_agent(struct setup_agent *a, const struct sj_doc *d, int item) {
-    static const char *const names[] = {"executable", "profile", "agent", "name", NULL};
-    static const char *const paths[] = {"recorded", "on_path", "path", NULL};
     int candidates = sj_find(d, item, "candidates");
-    (void)first_text(d, item, names, a->name, sizeof(a->name));
+    read_text(d, item, "executable", a->name, sizeof(a->name));
     read_text(d, item, "status", a->status, sizeof(a->status));
-    if (!first_text(d, item, paths, a->path, sizeof(a->path)))
-        read_text(d, sj_item(d, candidates, 0), "path", a->path, sizeof(a->path));
-    read_text(d, item, "version", a->version, sizeof(a->version));
-    if (!a->version[0]) read_text(d, sj_item(d, candidates, 0), "version", a->version, sizeof(a->version));
+    read_text(d, item, "recorded", a->path, sizeof(a->path));
+    if (!a->path[0]) read_text(d, item, "on_path", a->path, sizeof(a->path));
+    if (!a->path[0]) read_text(d, sj_item(d, candidates, 0), "path", a->path, sizeof(a->path));
+    read_text(d, sj_item(d, candidates, 0), "version", a->version, sizeof(a->version));
 }
 
 static void parse_agents(struct setup_envelope *e, const struct sj_doc *d, int data) {
@@ -187,12 +178,9 @@ static void parse_listed(struct setup_envelope *e, const struct sj_doc *d, int d
 }
 
 static void parse_key_change(struct setup_envelope *e, const struct sj_doc *d, int data) {
-    static const char *const presented[] = {"presented_fingerprint", "fingerprint", NULL};
-    static const char *const files[] = {"known_hosts", "file", NULL};
-    static const char *const hosts[] = {"host", "hostname", NULL};
-    (void)first_text(d, data, presented, e->presented, sizeof(e->presented));
-    (void)first_text(d, data, files, e->key_file, sizeof(e->key_file));
-    (void)first_text(d, data, hosts, e->key_host, sizeof(e->key_host));
+    read_text(d, data, "presented_fingerprint", e->presented, sizeof(e->presented));
+    read_text(d, data, "known_hosts", e->key_file, sizeof(e->key_file));
+    read_text(d, data, "host", e->key_host, sizeof(e->key_host));
 }
 
 static void parse_error(struct setup_envelope *e, const struct sj_doc *d) {

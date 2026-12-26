@@ -20,21 +20,20 @@ int task_owned_directory(int parent, const char *name, bool create) {
     if (fsync(parent)) { close(fd); return -1; }
     return fd;
 }
-int task_store_root(char root[F_PATH]) {
-    char home[F_PATH], fleet_path[F_PATH]; int home_fd, fleet_fd = -1, tasks_fd = -1, status = -1;
-    struct stat st;
-    if (f_mkdirs(f_home) || !realpath(f_home, home)) return -1;
-    home_fd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW); if (home_fd < 0) return -1;
-    if (fstat(home_fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022)) goto done;
-    fleet_fd = task_owned_directory(home_fd, "fleet", true); if (fleet_fd < 0) goto done;
-    tasks_fd = task_owned_directory(fleet_fd, "tasks", true); if (tasks_fd < 0) goto done;
-    if (f_path(fleet_path, sizeof(fleet_path), home, "fleet") || f_path(root, F_PATH, fleet_path, "tasks")) goto done;
-    status = 0;
-done:
-    if (tasks_fd >= 0) close(tasks_fd);
-    if (fleet_fd >= 0) close(fleet_fd);
-    close(home_fd); return status;
+int task_fleet_directory(const char *name, const char *child, bool strict, char path[F_PATH]) {
+    const char *names[] = {"fleet", name, child}; struct stat st; int fd, status; size_t i;
+    if (f_mkdirs(f_home) || !realpath(f_home, path)) return -1;
+    fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW); if (fd < 0) return -1;
+    status = fstat(fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022) ? -1 : 0;
+    for (i = 0; !status && i < 3 && names[i]; i++) {
+        size_t length = strlen(path); int next = task_owned_directory(fd, names[i], true);
+        if (next < 0 || f_format(path + length, F_PATH - length, "/%s", names[i])) status = -1;
+        if (next >= 0) { close(fd); fd = next; }
+    }
+    if (!status && strict && (fstat(fd, &st) || (st.st_mode & 0077))) status = -1;
+    close(fd); return status;
 }
+int task_store_root(char root[F_PATH]) { return task_fleet_directory("tasks", NULL, false, root); }
 int task_sync_dir(const char *path) {
     int fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW), status, saved;
     if (fd < 0) return -1;
@@ -56,20 +55,13 @@ int task_write_json(const char *directory, const char *name, json_object *value,
 }
 json_object *task_read_record(const char *directory, const char *name) {
     int dir = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW), fd = -1;
-    struct stat st; char bytes[16385]; size_t used = 0; json_object *result = NULL;
+    struct stat st; char bytes[16385]; size_t used; json_object *result = NULL;
     if (dir < 0) return NULL;
     if (fstat(dir, &st) || st.st_uid != geteuid() || (st.st_mode & 0022)) goto done;
     fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 16384) goto done;
-    while (used < sizeof(bytes)) {
-        ssize_t n = read(fd, bytes + used, sizeof(bytes) - used);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) goto done;
-        if (!n) break;
-        used += (size_t)n;
-    }
-    if (used > 16384 || memchr(bytes, '\0', used)) goto done;
-    bytes[used] = '\0'; result = f_parse(bytes);
+    if (f_read_fd(fd, bytes, sizeof(bytes) - 1, &used) || memchr(bytes, '\0', used)) goto done;
+    result = f_parse(bytes);
 done:
     if (fd >= 0) close(fd);
     close(dir); return result;

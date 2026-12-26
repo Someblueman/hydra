@@ -78,19 +78,19 @@ workflow_approval_create() (
     _wac_id="$(hydra_new_id step "$_wac_dir|$_wac_step|$_wac_hash|$_wac_previous|$_wac_tmp")" || exit 1
     _wac_now="$(date +%s)" _wac_expires=0
     [ "$_wac_timeout" = - ] || _wac_expires=$((_wac_now + _wac_timeout))
-    workflow_atomic_scalar "$_wac_tmp/request-id" "$_wac_id" &&
-        workflow_atomic_scalar "$_wac_tmp/step-id" "$_wac_step" &&
-        workflow_atomic_scalar "$_wac_tmp/head" "$_wac_head" &&
-        workflow_atomic_scalar "$_wac_tmp/name" "$_wac_name" &&
-        workflow_atomic_scalar "$_wac_tmp/message" "$_wac_message" &&
-        workflow_atomic_scalar "$_wac_tmp/binding-hash" "$_wac_hash" &&
-        workflow_atomic_scalar "$_wac_tmp/created-at" "$_wac_now" &&
-        workflow_atomic_scalar "$_wac_tmp/expires-at" "$_wac_expires" &&
-        workflow_atomic_scalar "$_wac_tmp/state" pending || exit 1
+    state_v2_write_scalar "$_wac_tmp/request-id" "$_wac_id" &&
+        state_v2_write_scalar "$_wac_tmp/step-id" "$_wac_step" &&
+        state_v2_write_scalar "$_wac_tmp/head" "$_wac_head" &&
+        state_v2_write_scalar "$_wac_tmp/name" "$_wac_name" &&
+        state_v2_write_scalar "$_wac_tmp/message" "$_wac_message" &&
+        state_v2_write_scalar "$_wac_tmp/binding-hash" "$_wac_hash" &&
+        state_v2_write_scalar "$_wac_tmp/created-at" "$_wac_now" &&
+        state_v2_write_scalar "$_wac_tmp/expires-at" "$_wac_expires" &&
+        state_v2_write_scalar "$_wac_tmp/state" pending || exit 1
     mv "$_wac_tmp" "$_wac_dir/approvals/$_wac_id" || exit 1
-    workflow_atomic_scalar "$_wac_sd/attempts" 1 &&
-        workflow_atomic_scalar "$_wac_sd/request-id" "$_wac_id" &&
-        workflow_atomic_scalar "$_wac_sd/state" waiting-approval || exit 1
+    state_v2_write_scalar "$_wac_sd/attempts" 1 &&
+        state_v2_write_scalar "$_wac_sd/request-id" "$_wac_id" &&
+        state_v2_write_scalar "$_wac_sd/state" waiting-approval || exit 1
     workflow_event "$_wac_dir" "$_wac_step" approval.requested "request=$_wac_id binding=$_wac_hash"
 )
 
@@ -118,7 +118,7 @@ workflow_approval_resume() (
         if [ "$_wap_hash" != "$(sed -n '1p' "$_wap_request/binding-hash")" ]; then _wap_stale=stale
         elif [ "$_wap_expires" -ne 0 ] && [ "$(date +%s)" -ge "$_wap_expires" ]; then _wap_stale=expired; fi
         if [ -n "$_wap_stale" ]; then
-            workflow_atomic_scalar "$_wap_request/state" "$_wap_stale" || exit 1
+            state_v2_write_scalar "$_wap_request/state" "$_wap_stale" || exit 1
             workflow_event "$_wap_dir" "$_wap_step" "approval.$_wap_stale" "request=$_wap_id"
             _wap_timeout="$(awk -F '\t' -v id="$_wap_step" '$1=="step" && $2==id {print $17; exit}' "$_wap_dir/graph.tsv")"
             workflow_approval_create "$_wap_dir" "$_wap_step" "$_wap_head" "$_wap_name" "$(sed -n '1p' "$_wap_request/message")" "$_wap_timeout" || exit 1
@@ -126,11 +126,11 @@ workflow_approval_resume() (
             [ "$(sed -n '1p' "$_wap_request/decision/binding-hash")" = "$_wap_hash" ] || exit 1
             _wap_action="$(sed -n '1p' "$_wap_request/decision/action")"
             case "$_wap_action" in approve) _wap_state=succeeded; _wap_exit=0 ;; reject) _wap_state=failed; _wap_exit=1 ;; *) exit 1 ;; esac
-            workflow_atomic_scalar "$_wap_sd/attempt-1/exit-code" "$_wap_exit" &&
-                workflow_atomic_scalar "$_wap_sd/attempt-1/completed-at" "$(date +%s)" &&
-                workflow_atomic_scalar "$_wap_sd/authoritative-attempt" 1 &&
-                workflow_atomic_scalar "$_wap_sd/state" "$_wap_state" &&
-                workflow_atomic_scalar "$_wap_request/state" "$_wap_action" || exit 1
+            state_v2_write_scalar "$_wap_sd/attempt-1/exit-code" "$_wap_exit" &&
+                state_v2_write_scalar "$_wap_sd/attempt-1/completed-at" "$(date +%s)" &&
+                state_v2_write_scalar "$_wap_sd/authoritative-attempt" 1 &&
+                state_v2_write_scalar "$_wap_sd/state" "$_wap_state" &&
+                state_v2_write_scalar "$_wap_request/state" "$_wap_action" || exit 1
             workflow_event "$_wap_dir" "$_wap_step" "approval.$_wap_action" "request=$_wap_id"
         fi
         rm -rf "$_wap_tmp"; release_lock "$_wap_lock"; trap - EXIT
@@ -163,13 +163,13 @@ workflow_approval_decide() (
             [ "$(sed -n '1p' "$_wad_request/decision/binding-hash")" = "$_wad_hash" ]
         exit $?
     fi
-    workflow_atomic_scalar "$_wad_tmp/request-id" "$_wad_id" &&
-        workflow_atomic_scalar "$_wad_tmp/action" "$_wad_action" &&
-        workflow_atomic_scalar "$_wad_tmp/binding-hash" "$_wad_hash" &&
-        workflow_atomic_scalar "$_wad_tmp/source" local-cli &&
-        workflow_atomic_scalar "$_wad_tmp/principal-uid" "$(id -u)" &&
-        workflow_atomic_scalar "$_wad_tmp/actor-label" "$_wad_label" &&
-        workflow_atomic_scalar "$_wad_tmp/decided-at" "$(date +%s)" || exit 1
+    state_v2_write_scalar "$_wad_tmp/request-id" "$_wad_id" &&
+        state_v2_write_scalar "$_wad_tmp/action" "$_wad_action" &&
+        state_v2_write_scalar "$_wad_tmp/binding-hash" "$_wad_hash" &&
+        state_v2_write_scalar "$_wad_tmp/source" local-cli &&
+        state_v2_write_scalar "$_wad_tmp/principal-uid" "$(id -u)" &&
+        state_v2_write_scalar "$_wad_tmp/actor-label" "$_wad_label" &&
+        state_v2_write_scalar "$_wad_tmp/decided-at" "$(date +%s)" || exit 1
     mv "$_wad_tmp" "$_wad_request/decision" || exit 1
     # mv moves the record into a decision that already exists instead of
     # failing. If one was recorded meanwhile, it stands, and this one

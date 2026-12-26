@@ -146,17 +146,11 @@ profile_shell_quote() {
 
 # First line of `PATH --version`, bounded to five seconds and printable ASCII.
 agent_executable_version() {
-    _aev_out="$(mktemp "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
-    "$1" --version < /dev/null > "$_aev_out" 2>/dev/null &
-    _aev_pid=$!
-    (sleep 5; kill "$_aev_pid"; sleep 1; kill -9 "$_aev_pid") > /dev/null 2>&1 &
-    _aev_watch=$!
-    if wait "$_aev_pid" 2>/dev/null; then
-        sed -n '1p' "$_aev_out" | LC_ALL=C tr -cd ' -~' | cut -c1-200
+    _aev_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
+    if hydra_run_bounded "$_aev_dir" 5 "$1" --version < /dev/null; then
+        sed -n '1p' "$_aev_dir/stdout" | LC_ALL=C tr -cd ' -~' | cut -c1-200
     fi
-    kill "$_aev_watch" 2>/dev/null || :
-    wait "$_aev_watch" 2>/dev/null || :
-    rm -f "$_aev_out"
+    rm -rf "${_aev_dir:?}"
 }
 
 # Usage: profile_launch_command <profile> [task_file] [provider_id] [executable] [settings_file]

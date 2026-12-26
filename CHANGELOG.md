@@ -18,6 +18,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
 
+### Removed
+- The control centre keys `W`, `I`, `H` and `D`, announced in 4.0 as staying for one
+  release. `1`, `2`, `3` and `4` open Work, Inbox, Hosts and Stats. A keys file that still
+  names their actions is told which action to use now.
+- `hydra fleet tui-data`, which only the control centre before 2.6 read.
+- `HYDRA_TRANSCRIPT_MAX_BYTES`, `HYDRA_TRANSCRIPT_KEEP` and `HYDRA_GATE_MAX_BYTES`; the
+  defaults they changed are fixed limits.
+- Records Hydra wrote and never read again, the reader of a fleet stream version no
+  release wrote, and `command` in the rows of `hydra review --json`, which was always null.
+- `scripts/bench-attention.py`, which had not worked since 2.6.
+
+### Changed
+- A run started by a Hydra before 2.8 keeps its verifier heads until they are removed
+  with `hydra kill`.
+- A headless process that has exited but was not collected is reported as unavailable
+  rather than running.
+- The fields of the host onboarding form take the same editing keys as other text fields.
+- Guided setup shows `-` for a value a host did not report.
+
+### Fixed
+- With more workflow runs than the attention list indexes, all changed within one second,
+  the newest could be left out.
+- Exported statistics escape control characters as JSON requires.
+- `scripts/plan-eval.py` counts false rejections against the declared artifact; it compared
+  each value with itself.
+
 ## [5.1.0] - 2026-12-25
 
 Hydra 5.1.0 is a fix release, and upgrading is recommended: in 5.0.1 a revoked host

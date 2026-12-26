@@ -3,7 +3,7 @@
 
 cmd_regenerate() {
     echo "Regenerating dead heads as new lifecycle instances..."
-    cleanup_stale_locks 2>/dev/null || true
+    clean_stale_locks >/dev/null 2>&1 || true
     if ! state_has_heads; then
         echo "No Hydra heads to regenerate"
         return 0

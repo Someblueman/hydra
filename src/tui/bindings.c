@@ -136,9 +136,7 @@ static uint32_t action_key(enum key_action action) {
         [KEY_HEAD_GROUP] = 'G', [KEY_HEAD_TECHNICAL] = 'd', [KEY_HEADS_SEARCH] = '/',
         [KEY_HEADS_LOCATION] = 'L', [KEY_HEADS_RETRY] = 'r',
         [KEY_VIEWS_LEFT] = KT_KEY_LEFT, [KEY_VIEWS_RIGHT] = KT_KEY_RIGHT,
-        [KEY_VIEW_1] = '1', [KEY_VIEW_2] = '2', [KEY_VIEW_3] = '3', [KEY_VIEW_4] = '4',
-        [KEY_THEME] = 't',
-        [KEY_PALETTE] = ':', [KEY_BACK] = 27, [KEY_HELP] = '?', [KEY_QUIT] = 'q'};
+        [KEY_THEME] = 't', [KEY_BACK] = 27, [KEY_HELP] = '?', [KEY_QUIT] = 'q'};
     return action < KEY_ACTIONS ? keys[action] : 0;
 }
 
@@ -159,13 +157,12 @@ void key_perform(struct app *app, enum key_action action) {
     if (action == KEY_REFRESH) { refresh_all(app); return; }
     if (action == KEY_PALETTE) { palette_open(app); return; }
     if (action >= KEY_VIEW_1 && action <= KEY_VIEW_4) { enter_screen(app, (int)(action - KEY_VIEW_1)); return; }
-    if (screen_alias(app, action)) return;
     if (work_perform(app, action)) return;
     if (action >= KEY_STATS_UP && action <= KEY_STATS_FILTER_CLEAR) { statistics_perform(app, action); return; }
     if (inbox_perform(app, action)) return;
     if (native_onboarding_perform(app, action)) return;
     if (hosts_perform(app, action)) return;
-    if (key >= KT_KEY_UP) input_named(app, key, 0);
+    if (key >= KT_KEY_UP) input_named(app, key);
     else if (key) input_character(app, (char)key);
 }
 

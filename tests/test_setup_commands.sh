@@ -5,6 +5,10 @@
 # shellcheck source=../lib/hooks.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/hooks.sh"
+# shellcheck disable=SC1091
+. "$(dirname "$0")/../lib/yaml.sh"
+# Trust is tested with a real project in test_hooks.sh.
+project_is_trusted() { return 0; }
 
 # shellcheck source=./helpers.sh
 # shellcheck disable=SC1091

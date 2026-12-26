@@ -44,13 +44,6 @@ json_object *ex_input(const char *name) {
     char path[F_PATH];
     return ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", name) ? NULL : ex_json(path, F_LIMIT);
 }
-void ex_digest(json_object *value, bool slash_escape, char digest[65]) {
-    json_object *ordered = plan_canonical(value);
-    const char *text = json_object_to_json_string_ext(ordered,
-        JSON_C_TO_STRING_PLAIN | (slash_escape ? 0 : JSON_C_TO_STRING_NOSLASHESCAPE));
-    f_sha256_text(text, strlen(text), digest);
-    json_object_put(ordered);
-}
 int ex_write(const char *name, json_object *value) {
     char path[F_PATH];
     const char *text = json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
@@ -98,10 +91,10 @@ json_object *ex_strings(const char *const *values, size_t count) {
     for (i = 0; i < count; i++) json_object_array_add(array, json_object_new_string(values[i]));
     return array;
 }
-int ex_observe(json_object *observations, const char *id, json_object *raw, bool slash_escape) {
+int ex_observe(json_object *observations, const char *id, json_object *raw) {
     char hash[65];
     json_object *observation;
-    ex_digest(raw, slash_escape, hash);
+    if (plan_digest(raw, hash)) return -1;
     observation = json_object_new_object();
     f_string_add(observation, "id", id);
     json_object_object_add(observation, "raw", json_object_get(raw));
@@ -111,7 +104,7 @@ int ex_observe(json_object *observations, const char *id, json_object *raw, bool
 int ex_evidence(const char *output, const char *validator_key, const char *recipe_key,
                 const char *identity, json_object *argv, json_object *requirements,
                 json_object *obligations, json_object *observations, size_t failed,
-                bool valid, bool slash_escape, json_object *limitations, const char *evidence) {
+                bool valid, json_object *limitations, const char *evidence) {
     json_object *binding = ex_json(getenv("HYDRA_WORKFLOW_VALIDATION_FILE"), F_LIMIT);
     json_object *data = f_field(binding, "data"), *result = NULL, *records = NULL, *cases = NULL;
     char path[F_PATH], subject_hash[65], raw_hash[65];
@@ -121,8 +114,7 @@ int ex_evidence(const char *output, const char *validator_key, const char *recip
     const char *verdict = passed ? "pass" : "fail";
     int status = 2;
     if (!validator || !recipe || ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "subject") ||
-        f_hash(path, subject_hash)) goto cleanup;
-    ex_digest(observations, slash_escape, raw_hash);
+        f_hash(path, subject_hash) || plan_digest(observations, raw_hash)) goto cleanup;
     cases = json_object_new_array(); records = json_object_new_array(); result = json_object_new_object();
     for (i = 0; i < count; i++)
         json_object_array_add(cases, json_object_get(f_field(json_object_array_get_idx(observations, i), "id")));

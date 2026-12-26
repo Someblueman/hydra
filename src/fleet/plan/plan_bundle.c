@@ -29,13 +29,7 @@ json_object *plan_text_file(int fd) {
     struct stat st; char *bytes = NULL; size_t length = 0; json_object *out = NULL;
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > (off_t)PLAN_ASSET_LIMIT ||
         !(bytes = malloc(PLAN_ASSET_LIMIT + 1))) goto done;
-    while (length <= PLAN_ASSET_LIMIT) {
-        ssize_t n = read(fd, bytes + length, PLAN_ASSET_LIMIT + 1 - length);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        length += (size_t)n;
-    }
-    if (length <= PLAN_ASSET_LIMIT && plan_utf8(bytes, length)) out = json_object_new_string_len(bytes, (int)length);
+    if (!f_read_fd(fd, bytes, PLAN_ASSET_LIMIT, &length) && plan_utf8(bytes, length)) out = json_object_new_string_len(bytes, (int)length);
 done:
     if (fd >= 0) close(fd);
     free(bytes); return out;

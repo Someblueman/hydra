@@ -312,12 +312,7 @@ static bool task_cancel(struct wdr_run *run, const char *id, const char *sd, con
 struct names { char **items; size_t count, capacity; };
 
 static int add_name(struct names *names, const char *name) {
-    if (names->count == names->capacity) {
-        size_t capacity = names->capacity ? names->capacity * 2 : 64;
-        char **grown = realloc(names->items, capacity * sizeof(char *));
-        if (!grown) return -1;
-        names->items = grown; names->capacity = capacity;
-    }
+    if (wdr_grow((void **)&names->items, &names->capacity, names->count, sizeof(char *))) return -1;
     if (!(names->items[names->count] = strdup(name))) return -1;
     names->count++;
     return 0;

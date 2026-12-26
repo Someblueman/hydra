@@ -385,12 +385,11 @@ cleanup_orphan_worktrees() {
         print_warning "Run interactively, or run 'hydra gc --policy orphaned --apply', to remove them"
         return 0
     fi
-    printf "\nRemove %s leftover worktree(s)? Branches are kept. [y/N] " "$_cow_removable"
-    read -r _cow_response || _cow_response=""
-    case "$_cow_response" in
-        [yY][eE][sS]|[yY]) ;;
-        *) echo "Skipped leftover worktree cleanup"; return 0 ;;
-    esac
+    echo ""
+    confirm "Remove $_cow_removable leftover worktree(s)? Branches are kept." || {
+        echo "Skipped leftover worktree cleanup"
+        return 0
+    }
     if _cow_result="$(worktree_gc_orphaned_rows 1 "$2")"; then _cow_status=0; else _cow_status=$?; fi
     printf '%s\n' "$_cow_result" | sed '/^$/d; s/^/  /'
     CLEANUP_ORPHANS_REMOVED="$(printf '%s\n' "$_cow_result" | grep -c '^removed-orphan' || true)"

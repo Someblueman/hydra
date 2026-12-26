@@ -321,13 +321,13 @@ cmd_plan_policy() {
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
             if [ "$1" = --allow-tool ]; then _cpp_action=allow; else _cpp_action=remove; fi
             _cpp_new="$(workflow_plan_tool policy-tool "$_cpp_file" "$_cpp_action" "$2")" || return 1
-            workflow_atomic_scalar "$_cpp_file" "$_cpp_new" || return 1
+            state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
             workflow_plan_tool policy-text "$_cpp_file"
             ;;
         --reset)
             [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
-            workflow_atomic_scalar "$_cpp_file" "$(workflow_plan_local_policy "")" || return 1
+            state_v2_write_scalar "$_cpp_file" "$(workflow_plan_local_policy "")" || return 1
             workflow_plan_tool policy-text "$_cpp_file"
             ;;
         *) cli_error plan invalid_arguments "unknown option '$1'" 'run hydra plan --help'; return 1 ;;

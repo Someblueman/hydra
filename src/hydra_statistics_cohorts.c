@@ -53,22 +53,11 @@ static struct hs_cohort *cohort_for(struct hs_cohort *out, size_t *count, size_t
 }
 
 static void cohort_add(const struct hs_model *m, struct hs_cohort *c, const struct hs_step *s) {
-    struct hs_summary totals;
-    size_t i;
     uint64_t duration;
     const char *why = step_reason(s);
     c->steps++; c->step_states[hs_state(s->state)]++;
     if (hs_duration(m, s, &duration)) { c->duration_known++; c->duration_sum += duration; }
-    memset(&totals, 0, sizeof(totals));
-    hs_usage_add(&totals, s); hs_remote_add(&totals, s);
-    c->agent_steps += totals.agent_steps;
-    for (i = 0; i < HS_USAGE_COUNTS; i++) { c->usage_known[i] += totals.usage_known[i]; c->usage[i] += totals.usage[i]; }
-    c->remote_steps += totals.remote_steps; c->remote_telemetry += totals.remote_telemetry;
-    for (i = 0; i < HS_REMOTE_COUNTS; i++) {
-        c->remote_known[i] += totals.remote_known[i];
-        if (i == HS_PEAK_RSS_BYTES) { if (totals.remote[i] > c->remote[i]) c->remote[i] = totals.remote[i]; }
-        else c->remote[i] += totals.remote[i];
-    }
+    hs_usage_add(&c->totals, s); hs_remote_add(&c->totals, s);
     if (!s->remote.recorded || !hs_remote_telemetry(&s->remote) || !s->remote.known[HS_WALL_SECONDS] ||
         !s->remote.known[HS_CPU_MICROSECONDS] || !s->remote.known[HS_PEAK_RSS_BYTES]) c->unmeasured++;
     if (why && !c->reason[0]) memcpy(c->reason, why, strlen(why) + 1 < sizeof(c->reason) ? strlen(why) + 1 : sizeof(c->reason) - 1);

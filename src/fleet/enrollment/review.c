@@ -3,6 +3,7 @@
 #include "fleet/revocation/revocation.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/task/task.h"
 #include "fleet/transport/remote.h"
 #include <string.h>
 #include <time.h>
@@ -107,7 +108,7 @@ json_object *enrollment_review(const struct enrollment_options *options) {
         json_object_array_add(hosts, host);
         if ((result = review_revoked(host))) { json_object_put(qualification); json_object_put(intent); return result; }
     }
-    if (enrollment_hash(intent, hash)) goto invalid;
+    if (task_json_hash(intent, hash)) goto invalid;
     f_string_add(intent, "intent_sha256", hash);
     if (enrollment_write(options->output, intent, true)) goto invalid;
     result = f_success("fleet-enrollment-review", intent); json_object_put(qualification); return result;

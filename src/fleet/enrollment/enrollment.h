@@ -14,7 +14,6 @@ json_object *enrollment_apply(const struct enrollment_options *options);
 json_object *enrollment_status(const struct enrollment_options *options);
 bool enrollment_path(const char *path);
 bool enrollment_digest(const char *value);
-int enrollment_hash(json_object *value, char hash[65]);
 /* A complete reviewed intent whose recorded digest is its own. */
 bool enrollment_intent_valid(json_object *intent);
 int enrollment_write(const char *path, json_object *value, bool replace);

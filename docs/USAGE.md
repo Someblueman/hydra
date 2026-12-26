@@ -632,11 +632,10 @@ screen: `output.*` (a command's output), `help.*`, `review.*` and `inbox.*`,
 Onboarding page), `heads.*`, `head.*`, `workspace.*`, `work.*`, `workflows.*`
 (the Run page), `plan.*`, `run.*`, `task.new`, `view.*`, `views.*` and `app.*`. The footer
 and `?` help are generated from it, so they always name the keys in effect.
-`view.workspace`, `view.attention`, `view.hosts` and `view.stats` (`W`, `I`,
-`H`, `D`) are the one-release old keys of the four screens. The table holds
+The table holds
 only actions that do something: the names of earlier releases whose job moved
 (`statistics.page`, `workspace.attach`, `heads.attach`, `remote.approve`,
-`views.next`, `view.5` to `view.9` and the like, which `--print-keys` used to
+`views.next`, `view.5` to `view.9`, `view.workspace` and the like, which `--print-keys` used to
 mark "no longer used") are gone. A keys file that still names one starts with a
 notice that names the first such line and the action to use instead, for
 example `keys.conf line 12: statistics.page was removed; use

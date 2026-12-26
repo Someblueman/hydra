@@ -152,12 +152,95 @@ core_hash() {
     fi
 }
 
+# Install one native helper with its checksum, platform, dependency and source
+# records, or leave what was installed before in place.
+# Usage: install_native <file> <version line> <label> <description> <source> <artifact|built|local>
+install_native() {
+    name="$1" version_line="$2" label="$3" description="$4" native_source="$5" origin="$6"
+    if [ "$origin" = artifact ]; then
+        for metadata in sha256 platform dependencies source; do
+            if [ ! -f "$native_source.$metadata" ]; then
+                echo "Error: offline $label artifact metadata is missing: $native_source.$metadata" >&2
+                exit 1
+            fi
+        done
+    fi
+    [ -x "$native_source" ] || {
+        echo "Error: $label artifact is not executable: $native_source" >&2
+        exit 1
+    }
+    ensure_writable "$CORE_DIR"
+    expected_platform="$(uname -s) $(uname -m)"
+    actual_hash="$(core_hash "$native_source")"
+    if [ "$origin" = artifact ]; then
+        artifact_platform="$(sed -n '1p' "$native_source.platform")"
+        if [ "$artifact_platform" != "$expected_platform" ]; then
+            echo "Error: $label artifact platform does not match this host" >&2
+            echo "Expected: $expected_platform" >&2
+            echo "Artifact: $artifact_platform" >&2
+            exit 1
+        fi
+        expected_hash="$(awk 'NR == 1 {print $1}' "$native_source.sha256")"
+        if [ -z "$expected_hash" ] || [ "$actual_hash" != "$expected_hash" ]; then
+            echo "Error: $label artifact checksum verification failed" >&2
+            exit 1
+        fi
+    fi
+    if [ "$("$native_source" --protocol-version 2>/dev/null || true)" != "${version_line##* }" ] || \
+       [ "$("$native_source" --version 2>/dev/null || true)" != "$version_line" ]; then
+        echo "Error: $label artifact version handshake failed" >&2
+        exit 1
+    fi
+
+    stage="$(mktemp "$CORE_DIR/.$name.XXXXXX")"
+    cp "$native_source" "$stage"
+    chmod +x "$stage"
+    printf '%s  %s\n' "$actual_hash" "$name" > "$stage.sha256"
+    printf '%s\n' "$expected_platform" > "$stage.platform"
+    if [ "$origin" = artifact ]; then
+        cp "$native_source.source" "$stage.source"
+    elif [ "$origin" = local ]; then
+        printf 'hydra-%s-local-build\n' "$HYDRA_VERSION" > "$stage.source"
+    elif source_commit="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null)"; then
+        printf '%s\n' "$source_commit" > "$stage.source"
+    else
+        printf 'hydra-%s-source-tree\n' "$HYDRA_VERSION" > "$stage.source"
+    fi
+    if [ "$origin" = artifact ]; then
+        cp "$native_source.dependencies" "$stage.dependencies"
+    elif command -v otool >/dev/null 2>&1; then
+        otool -L "$stage" > "$stage.dependencies"
+    elif command -v ldd >/dev/null 2>&1; then
+        ldd "$stage" > "$stage.dependencies"
+    else
+        printf 'dependency inspection unavailable on %s\n' "$expected_platform" > "$stage.dependencies"
+    fi
+
+    for installed in "$name" "$name.sha256" "$name.platform" "$name.dependencies" "$name.source"; do
+        if [ -e "$CORE_DIR/$installed" ]; then
+            mv -f "$CORE_DIR/$installed" "$CORE_DIR/$installed.rollback"
+        fi
+    done
+    if mv "$stage" "$CORE_DIR/$name" && \
+       mv "$stage.sha256" "$CORE_DIR/$name.sha256" && \
+       mv "$stage.platform" "$CORE_DIR/$name.platform" && \
+       mv "$stage.source" "$CORE_DIR/$name.source" && \
+       mv "$stage.dependencies" "$CORE_DIR/$name.dependencies"; then
+        echo "Installed $description for $expected_platform"
+    else
+        echo "Error: $label artifact replacement failed; restoring prior ${description##* }" >&2
+        for installed in "$name" "$name.sha256" "$name.platform" "$name.dependencies" "$name.source"; do
+            rm -f "${CORE_DIR:?}/${installed:?}"
+            [ ! -e "$CORE_DIR/$installed.rollback" ] || mv -f "$CORE_DIR/$installed.rollback" "$CORE_DIR/$installed"
+        done
+        exit 1
+    fi
+}
+
 CORE_SOURCE=""
-CORE_CHECKSUM=""
-CORE_PLATFORM=""
-CORE_DEPENDENCIES=""
-CORE_SOURCE_REF=""
-CORE_BUILT=0
+# Where the source came from: artifact, built (from these sources) or local
+# (an earlier build).
+CORE_ORIGIN=local
 can_build() {
     _cb_compiler="${CC:-cc}"
     command -v make >/dev/null 2>&1 && command -v "${_cb_compiler%% *}" >/dev/null 2>&1
@@ -166,25 +249,16 @@ if [ "$CORE_MODE" != never ]; then
     if [ "${HYDRA_BUILD_CORE:-0}" = 1 ]; then
         echo "Building optional read-only native helper..."
         make -C "$SCRIPT_DIR" WERROR= build-core
-        CORE_BUILT=1
+        CORE_ORIGIN=built
     fi
     if [ -n "${HYDRA_CORE_ARTIFACT:-}" ]; then
         CORE_SOURCE="$HYDRA_CORE_ARTIFACT"
-        CORE_CHECKSUM="$CORE_SOURCE.sha256"
-        CORE_PLATFORM="$CORE_SOURCE.platform"
-        CORE_DEPENDENCIES="$CORE_SOURCE.dependencies"
-        CORE_SOURCE_REF="$CORE_SOURCE.source"
-        for metadata in "$CORE_CHECKSUM" "$CORE_PLATFORM" "$CORE_DEPENDENCIES" "$CORE_SOURCE_REF"; do
-            if [ ! -f "$metadata" ]; then
-                echo "Error: offline native artifact metadata is missing: $metadata" >&2
-                exit 1
-            fi
-        done
+        CORE_ORIGIN=artifact
     elif [ -x "$SCRIPT_DIR/build/hydra-core" ]; then
         # An earlier build may be of older sources; make knows.
         if can_build; then
             if make -C "$SCRIPT_DIR" WERROR= build-core; then
-                CORE_BUILT=1
+                CORE_ORIGIN=built
             else
                 echo "Warning: native helper build failed" >&2
             fi
@@ -205,89 +279,11 @@ if [ "$CORE_MODE" = required ] && [ -z "$CORE_SOURCE" ]; then
 fi
 
 if [ -n "$CORE_SOURCE" ]; then
-    [ -x "$CORE_SOURCE" ] || {
-        echo "Error: native artifact is not executable: $CORE_SOURCE" >&2
-        exit 1
-    }
-    ensure_writable "$CORE_DIR"
-    expected_platform="$(uname -s) $(uname -m)"
-    if [ -n "$CORE_PLATFORM" ] && [ "$(sed -n '1p' "$CORE_PLATFORM")" != "$expected_platform" ]; then
-        echo "Error: native artifact platform does not match this host" >&2
-        echo "Expected: $expected_platform" >&2
-        echo "Artifact: $(sed -n '1p' "$CORE_PLATFORM")" >&2
-        exit 1
-    fi
-    if [ -n "$CORE_CHECKSUM" ]; then
-        expected_hash="$(awk 'NR == 1 {print $1}' "$CORE_CHECKSUM")"
-        actual_hash="$(core_hash "$CORE_SOURCE")"
-        if [ -z "$expected_hash" ] || [ "$actual_hash" != "$expected_hash" ]; then
-            echo "Error: native artifact checksum verification failed" >&2
-            exit 1
-        fi
-    else
-        actual_hash="$(core_hash "$CORE_SOURCE")"
-    fi
-    if [ "$("$CORE_SOURCE" --protocol-version 2>/dev/null || true)" != 1 ] || \
-       [ "$("$CORE_SOURCE" --version 2>/dev/null || true)" != "Hydra core $HYDRA_VERSION protocol 1" ]; then
-        echo "Error: native artifact version handshake failed" >&2
-        exit 1
-    fi
-
-    core_stage="$(mktemp "$CORE_DIR/.hydra-core.XXXXXX")"
-    checksum_stage="$core_stage.sha256"
-    platform_stage="$core_stage.platform"
-    dependencies_stage="$core_stage.dependencies"
-    source_stage="$core_stage.source"
-    cp "$CORE_SOURCE" "$core_stage"
-    chmod +x "$core_stage"
-    printf '%s  hydra-core\n' "$actual_hash" > "$checksum_stage"
-    printf '%s\n' "$expected_platform" > "$platform_stage"
-    if [ -n "$CORE_SOURCE_REF" ]; then
-        cp "$CORE_SOURCE_REF" "$source_stage"
-    elif [ "$CORE_BUILT" -eq 0 ]; then
-        printf 'hydra-%s-local-build\n' "$HYDRA_VERSION" > "$source_stage"
-    elif source_commit="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null)"; then
-        printf '%s\n' "$source_commit" > "$source_stage"
-    else
-        printf 'hydra-%s-source-tree\n' "$HYDRA_VERSION" > "$source_stage"
-    fi
-    if [ -n "$CORE_DEPENDENCIES" ]; then
-        cp "$CORE_DEPENDENCIES" "$dependencies_stage"
-    elif command -v otool >/dev/null 2>&1; then
-        otool -L "$core_stage" > "$dependencies_stage"
-    elif command -v ldd >/dev/null 2>&1; then
-        ldd "$core_stage" > "$dependencies_stage"
-    else
-        printf 'dependency inspection unavailable on %s\n' "$expected_platform" > "$dependencies_stage"
-    fi
-
-    for installed in hydra-core hydra-core.sha256 hydra-core.platform hydra-core.dependencies hydra-core.source; do
-        if [ -e "$CORE_DIR/$installed" ]; then
-            mv -f "$CORE_DIR/$installed" "$CORE_DIR/$installed.rollback"
-        fi
-    done
-    if mv "$core_stage" "$CORE_DIR/hydra-core" && \
-       mv "$checksum_stage" "$CORE_DIR/hydra-core.sha256" && \
-       mv "$platform_stage" "$CORE_DIR/hydra-core.platform" && \
-       mv "$source_stage" "$CORE_DIR/hydra-core.source" && \
-       mv "$dependencies_stage" "$CORE_DIR/hydra-core.dependencies"; then
-        echo "Installed optional native helper for $expected_platform"
-    else
-        echo "Error: native artifact replacement failed; restoring prior helper" >&2
-        for installed in hydra-core hydra-core.sha256 hydra-core.platform hydra-core.dependencies hydra-core.source; do
-            rm -f "$CORE_DIR/$installed"
-            [ ! -e "$CORE_DIR/$installed.rollback" ] || mv -f "$CORE_DIR/$installed.rollback" "$CORE_DIR/$installed"
-        done
-        exit 1
-    fi
+    install_native hydra-core "Hydra core $HYDRA_VERSION protocol 1" native "optional native helper" "$CORE_SOURCE" "$CORE_ORIGIN"
 fi
 
 TUI_SOURCE=""
-TUI_CHECKSUM=""
-TUI_PLATFORM=""
-TUI_DEPENDENCIES=""
-TUI_SOURCE_REF=""
-TUI_BUILT=0
+TUI_ORIGIN=local
 if [ "$TUI_MODE" = never ] && [ -d "$CORE_DIR" ]; then
     ensure_writable "$CORE_DIR"
     for installed in hydra-tui hydra-tui.sha256 hydra-tui.platform hydra-tui.dependencies hydra-tui.source; do
@@ -301,28 +297,19 @@ if [ "$TUI_MODE" != never ]; then
     if [ "${HYDRA_BUILD_TUI:-0}" = 1 ]; then
         echo "Building native mission-control TUI..."
         make -C "$SCRIPT_DIR" WERROR= build-tui
-        TUI_BUILT=1
+        TUI_ORIGIN=built
     elif [ -z "${HYDRA_TUI_ARTIFACT:-}" ] && can_build; then
         # make skips a build that is up to date with the sources.
         echo "Building native mission-control TUI by default..."
         if make -C "$SCRIPT_DIR" WERROR= build-tui; then
-            TUI_BUILT=1
+            TUI_ORIGIN=built
         else
             echo "Warning: native TUI build failed" >&2
         fi
     fi
     if [ -n "${HYDRA_TUI_ARTIFACT:-}" ]; then
         TUI_SOURCE="$HYDRA_TUI_ARTIFACT"
-        TUI_CHECKSUM="$TUI_SOURCE.sha256"
-        TUI_PLATFORM="$TUI_SOURCE.platform"
-        TUI_DEPENDENCIES="$TUI_SOURCE.dependencies"
-        TUI_SOURCE_REF="$TUI_SOURCE.source"
-        for metadata in "$TUI_CHECKSUM" "$TUI_PLATFORM" "$TUI_DEPENDENCIES" "$TUI_SOURCE_REF"; do
-            if [ ! -f "$metadata" ]; then
-                echo "Error: offline native TUI artifact metadata is missing: $metadata" >&2
-                exit 1
-            fi
-        done
+        TUI_ORIGIN=artifact
     elif [ -x "$SCRIPT_DIR/build/hydra-tui" ] && \
          [ "$("$SCRIPT_DIR/build/hydra-tui" --version 2>/dev/null || true)" = "Hydra TUI $HYDRA_VERSION protocol 2" ]; then
         TUI_SOURCE="$SCRIPT_DIR/build/hydra-tui"
@@ -340,76 +327,7 @@ if [ "$TUI_MODE" = required ] && [ -z "$TUI_SOURCE" ]; then
 fi
 
 if [ -n "$TUI_SOURCE" ]; then
-    [ -x "$TUI_SOURCE" ] || {
-        echo "Error: native TUI artifact is not executable: $TUI_SOURCE" >&2
-        exit 1
-    }
-    ensure_writable "$CORE_DIR"
-    expected_platform="$(uname -s) $(uname -m)"
-    if [ -n "$TUI_PLATFORM" ] && [ "$(sed -n '1p' "$TUI_PLATFORM")" != "$expected_platform" ]; then
-        echo "Error: native TUI artifact platform does not match this host" >&2
-        exit 1
-    fi
-    if [ -n "$TUI_CHECKSUM" ]; then
-        expected_hash="$(awk 'NR == 1 {print $1}' "$TUI_CHECKSUM")"
-        actual_hash="$(core_hash "$TUI_SOURCE")"
-        if [ -z "$expected_hash" ] || [ "$actual_hash" != "$expected_hash" ]; then
-            echo "Error: native TUI artifact checksum verification failed" >&2
-            exit 1
-        fi
-    else
-        actual_hash="$(core_hash "$TUI_SOURCE")"
-    fi
-    if [ "$("$TUI_SOURCE" --protocol-version 2>/dev/null || true)" != 2 ] || \
-       [ "$("$TUI_SOURCE" --version 2>/dev/null || true)" != "Hydra TUI $HYDRA_VERSION protocol 2" ]; then
-        echo "Error: native TUI artifact version handshake failed" >&2
-        exit 1
-    fi
-
-    tui_stage="$(mktemp "$CORE_DIR/.hydra-tui.XXXXXX")"
-    tui_checksum_stage="$tui_stage.sha256"
-    tui_platform_stage="$tui_stage.platform"
-    tui_dependencies_stage="$tui_stage.dependencies"
-    tui_source_stage="$tui_stage.source"
-    cp "$TUI_SOURCE" "$tui_stage"
-    chmod +x "$tui_stage"
-    printf '%s  hydra-tui\n' "$actual_hash" > "$tui_checksum_stage"
-    printf '%s\n' "$expected_platform" > "$tui_platform_stage"
-    if [ -n "$TUI_SOURCE_REF" ]; then
-        cp "$TUI_SOURCE_REF" "$tui_source_stage"
-    elif [ "$TUI_BUILT" -eq 0 ]; then
-        printf 'hydra-%s-local-build\n' "$HYDRA_VERSION" > "$tui_source_stage"
-    elif source_commit="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null)"; then
-        printf '%s\n' "$source_commit" > "$tui_source_stage"
-    else
-        printf 'hydra-%s-source-tree\n' "$HYDRA_VERSION" > "$tui_source_stage"
-    fi
-    if [ -n "$TUI_DEPENDENCIES" ]; then
-        cp "$TUI_DEPENDENCIES" "$tui_dependencies_stage"
-    elif command -v otool >/dev/null 2>&1; then
-        otool -L "$tui_stage" > "$tui_dependencies_stage"
-    elif command -v ldd >/dev/null 2>&1; then
-        ldd "$tui_stage" > "$tui_dependencies_stage"
-    else
-        printf 'dependency inspection unavailable on %s\n' "$expected_platform" > "$tui_dependencies_stage"
-    fi
-    for installed in hydra-tui hydra-tui.sha256 hydra-tui.platform hydra-tui.dependencies hydra-tui.source; do
-        if [ -e "$CORE_DIR/$installed" ]; then mv -f "$CORE_DIR/$installed" "$CORE_DIR/$installed.rollback"; fi
-    done
-    if mv "$tui_stage" "$CORE_DIR/hydra-tui" && \
-       mv "$tui_checksum_stage" "$CORE_DIR/hydra-tui.sha256" && \
-       mv "$tui_platform_stage" "$CORE_DIR/hydra-tui.platform" && \
-       mv "$tui_source_stage" "$CORE_DIR/hydra-tui.source" && \
-       mv "$tui_dependencies_stage" "$CORE_DIR/hydra-tui.dependencies"; then
-        echo "Installed native TUI for $expected_platform"
-    else
-        echo "Error: native TUI artifact replacement failed; restoring prior TUI" >&2
-        for installed in hydra-tui hydra-tui.sha256 hydra-tui.platform hydra-tui.dependencies hydra-tui.source; do
-            rm -f "$CORE_DIR/$installed"
-            [ ! -e "$CORE_DIR/$installed.rollback" ] || mv -f "$CORE_DIR/$installed.rollback" "$CORE_DIR/$installed"
-        done
-        exit 1
-    fi
+    install_native hydra-tui "Hydra TUI $HYDRA_VERSION protocol 2" "native TUI" "native TUI" "$TUI_SOURCE" "$TUI_ORIGIN"
 fi
 
 # Confirm library discovery without a HYDRA_ROOT override

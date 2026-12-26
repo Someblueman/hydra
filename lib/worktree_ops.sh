@@ -17,11 +17,6 @@ worktree_du_rows() {
     done
 }
 
-# Physical form of an existing directory, or the path unchanged.
-worktree_physical_path() {
-    (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
-}
-
 # Recorded head worktree paths, as stored and in physical form, one per line.
 worktree_recorded_head_paths() {
     for _wrhp_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
@@ -74,22 +69,12 @@ EOF
 worktree_size_kib() {
     _wsk_limit="${2:-${HYDRA_WORKTREE_SIZE_TIMEOUT:-5}}"
     case "$_wsk_limit" in ''|*[!0-9]*) _wsk_limit=5 ;; esac
-    _wsk_out="$(mktemp "${TMPDIR:-/tmp}/hydra-size.XXXXXX")" || { printf 'unknown\n'; return 0; }
-    du -sk "$1" > "$_wsk_out" 2>/dev/null &
-    _wsk_pid=$!
-    _wsk_ticks=$((_wsk_limit * 10))
-    while [ "$_wsk_ticks" -gt 0 ] && kill -0 "$_wsk_pid" 2>/dev/null; do
-        sleep 0.1
-        _wsk_ticks=$((_wsk_ticks - 1))
-    done
+    _wsk_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-size.XXXXXX")" || { printf 'unknown\n'; return 0; }
     _wsk_kib=""
-    if kill -0 "$_wsk_pid" 2>/dev/null; then
-        kill "$_wsk_pid" 2>/dev/null || true
-        wait "$_wsk_pid" 2>/dev/null || true
-    elif wait "$_wsk_pid"; then
-        _wsk_kib="$(awk 'NR == 1 { print $1 }' "$_wsk_out")"
+    if hydra_run_bounded "$_wsk_dir" "$_wsk_limit" du -sk "$1"; then
+        _wsk_kib="$(awk 'NR == 1 { print $1 }' "$_wsk_dir/stdout")"
     fi
-    rm -f "$_wsk_out"
+    rm -rf "${_wsk_dir:?}"
     case "$_wsk_kib" in ''|*[!0-9]*) printf 'unknown\n' ;; *) printf '%s\n' "$_wsk_kib" ;; esac
 }
 
@@ -191,18 +176,8 @@ worktree_gc_orphaned_rows() {
             continue
         fi
         _wgor_matched=1
-        if [ "$_wgor_state" != clean ] && [ "$_wgor_include_dirty" -eq 0 ]; then
-            printf 'preserved-dirty\t%s\n' "$_wgor_path"
-        elif [ "$_wgor_apply" -eq 0 ]; then
-            printf 'would-remove-orphan\t%s\n' "$_wgor_path"
-        elif [ "$_wgor_state" != clean ] && git -C "$_wgor_repo" worktree remove --force "$_wgor_path"; then
-            printf 'removed-orphan-dirty\t%s\n' "$_wgor_path"
-        elif [ "$_wgor_state" = clean ] && git -C "$_wgor_repo" worktree remove "$_wgor_path"; then
-            printf 'removed-orphan\t%s\n' "$_wgor_path"
-        else
-            printf 'failed\t%s\n' "$_wgor_path"
+        worktree_gc_remove_row orphan "$_wgor_apply" "$_wgor_include_dirty" "$_wgor_state" "$_wgor_repo" "$_wgor_path" ||
             _wgor_status=1
-        fi
     done <<EOF
 $_wgor_rows
 EOF
@@ -212,6 +187,25 @@ EOF
         return 1
     fi
     return "$_wgor_status"
+}
+
+# Remove one worktree, or say why not, as one result row. A dirty one is kept
+# unless dirty ones are included, and git refuses one that turned dirty since.
+# Usage: worktree_gc_remove_row <orphan|stopped> <apply> <include-dirty> <clean|dirty> <repo> <path>
+# Returns: 1 when git could not remove it
+worktree_gc_remove_row() {
+    if [ "$4" != clean ] && [ "$3" -eq 0 ]; then
+        printf 'preserved-dirty\t%s\n' "$6"
+    elif [ "$2" -eq 0 ]; then
+        printf 'would-remove-%s\t%s\n' "$1" "$6"
+    elif [ "$4" != clean ] && git -C "$5" worktree remove --force "$6"; then
+        printf 'removed-%s-dirty\t%s\n' "$1" "$6"
+    elif [ "$4" = clean ] && git -C "$5" worktree remove "$6"; then
+        printf 'removed-%s\t%s\n' "$1" "$6"
+    else
+        printf 'failed\t%s\n' "$6"
+        return 1
+    fi
 }
 
 worktree_gc_stopped_rows() {
@@ -224,7 +218,7 @@ worktree_gc_stopped_rows() {
         [ -d "$_wgsr_head" ] || continue
         [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" = stopped ] || continue
         _wgsr_lock="head_$(basename "$_wgsr_head")"
-        acquire_lock "$_wgsr_lock" "stopped worktree GC" "$(basename "$_wgsr_head")" || return 1
+        acquire_lock "$_wgsr_lock" "stopped worktree GC" || return 1
         if [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" != stopped ]; then
             release_lock "$_wgsr_lock"
             continue
@@ -234,19 +228,10 @@ worktree_gc_stopped_rows() {
             release_lock "$_wgsr_lock"
             continue
         fi
-        _wgsr_dirty="$(git -C "$_wgsr_path" status --porcelain=v1 2>/dev/null || true)"
-        if [ -n "$_wgsr_dirty" ] && [ "$_wgsr_include_dirty" -eq 0 ]; then
-            printf 'preserved-dirty\t%s\n' "$_wgsr_path"
-        elif [ "$_wgsr_apply" -eq 0 ]; then
-            printf 'would-remove-stopped\t%s\n' "$_wgsr_path"
-        elif [ -n "$_wgsr_dirty" ] && git -C "$_wgsr_repo" worktree remove --force "$_wgsr_path"; then
-            printf 'removed-stopped-dirty\t%s\n' "$_wgsr_path"
-        elif [ -z "$_wgsr_dirty" ] && git -C "$_wgsr_repo" worktree remove "$_wgsr_path"; then
-            printf 'removed-stopped\t%s\n' "$_wgsr_path"
-        else
-            printf 'failed\t%s\n' "$_wgsr_path"
+        _wgsr_state=clean
+        [ -z "$(git -C "$_wgsr_path" status --porcelain=v1 2>/dev/null || true)" ] || _wgsr_state=dirty
+        worktree_gc_remove_row stopped "$_wgsr_apply" "$_wgsr_include_dirty" "$_wgsr_state" "$_wgsr_repo" "$_wgsr_path" ||
             _wgsr_status=1
-        fi
         release_lock "$_wgsr_lock"
     done
     return "$_wgsr_status"
@@ -264,8 +249,8 @@ worktree_gc_archive_rows() {
         _wgar_head_id="$(basename "$_wgar_head")"
         _wgar_context_lock="context_${_wgar_head_id}"
         _wgar_integration_lock="integration_${_wgar_head_id}"
-        acquire_lock "$_wgar_context_lock" "context archive GC" "$_wgar_head_id" || return 1
-        acquire_lock "$_wgar_integration_lock" "integration archive GC" "$_wgar_head_id" || {
+        acquire_lock "$_wgar_context_lock" "context archive GC" || return 1
+        acquire_lock "$_wgar_integration_lock" "integration archive GC" || {
             release_lock "$_wgar_context_lock"
             return 1
         }
@@ -326,7 +311,7 @@ worktree_doctor_move() {
     _wdm_target="$_wdm_parent/$(basename "$_wdm_target")"
     [ ! -e "$_wdm_target" ] || return 1
     _wdm_lock="head_${PARALLEL_HEAD_ID}"
-    acquire_lock "$_wdm_lock" "worktree path move" "$PARALLEL_HEAD_ID" || return 1
+    acquire_lock "$_wdm_lock" "worktree path move" || return 1
     _wdm_session="$(sed -n '1p' "$PARALLEL_HEAD_DIR/session")"
     if tmux_session_exists "$_wdm_session"; then
         echo "Error: stop the tmux session before moving its worktree" >&2
@@ -378,7 +363,7 @@ worktree_doctor_repair() {
             printf 'would-repair\t%s\n' "$_wdr_path"
         else
             _wdr_lock="head_$(basename "$_wdr_head")"
-            acquire_lock "$_wdr_lock" "worktree repair" "$(basename "$_wdr_head")" || return 1
+            acquire_lock "$_wdr_lock" "worktree repair" || return 1
             git -C "$_wdr_repo" worktree repair "$_wdr_path" || {
                 release_lock "$_wdr_lock"
                 return 1

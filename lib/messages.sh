@@ -13,21 +13,13 @@
 # Usage: get_message_dir <branch>
 # Returns: Path to message directory on stdout
 get_message_dir() {
-    branch="$1"
-    if [ -z "$branch" ]; then
-        return 1
-    fi
-    _gmd_project="$(hydra_get_project_id 2>/dev/null)" || return 1
-    _gmd_head="$(state_v2_find_head_by_branch "$_gmd_project" "$branch" 2>/dev/null)" || return 1
-    _gmd_head_dir="$(state_v2_head_dir "$_gmd_project" "$_gmd_head")" || return 1
-    printf '%s/messages\n' "$_gmd_head_dir"
+    [ -n "$1" ] && _state_load_head_dir "$1" || return 1
+    printf '%s/messages\n' "$STATE_HEAD_DIR"
 }
 
 get_message_lock() {
-    _gml_branch="$1"
-    _gml_project="$(hydra_get_project_id 2>/dev/null)" || return 1
-    _gml_head="$(state_v2_find_head_by_branch "$_gml_project" "$_gml_branch" 2>/dev/null)" || return 1
-    printf 'messages_%s_%s\n' "$_gml_project" "$_gml_head"
+    _state_load_head_dir "$1" || return 1
+    printf 'messages_%s_%s\n' "$STATE_PROJECT_ID" "$STATE_V2_HEAD_ID"
 }
 
 # Ensure message directories exist for a branch
@@ -169,23 +161,23 @@ _message_write_receipt_locked() {
     fi
 }
 
+# Take the queued messages of a branch, oldest first, and print them.
+# Usage: recv_messages <branch> [--peek] [--json]
+# --peek leaves them queued; --json prints JSON objects separated by commas.
+# Returns: 0 when messages were printed, 2 when there were none, 1 on failure
 recv_messages() {
     branch=""
     peek=0
-    archive=0
+    recv_json=0
 
     while [ $# -gt 0 ]; do
         case "$1" in
-            --peek) peek=1; shift ;;
-            --archive) archive=1; shift ;;
+            --peek) peek=1 ;;
+            --json) recv_json=1 ;;
             -*) echo "Error: Unknown option '$1'" >&2; return 1 ;;
-            *)
-                if [ -z "$branch" ]; then
-                    branch="$1"
-                fi
-                shift
-                ;;
+            *) [ -n "$branch" ] || branch="$1" ;;
         esac
+        shift
     done
 
     if [ -z "$branch" ]; then
@@ -194,72 +186,63 @@ recv_messages() {
     fi
 
     msg_dir="$(get_message_dir "$branch")" || return 1
-    queue_dir="$msg_dir/queue"
-
-    if [ ! -d "$queue_dir" ]; then
-        return 2  # No messages
-    fi
-
-    # Check for messages - list files sorted by name (timestamp-based)
+    msg_lock="$(get_message_lock "$branch")" || return 1
     msg_count=0
 
-    # Get sorted list of message files
-    for msg_file in "$queue_dir"/*; do
+    # The names begin with a timestamp, so they sort by age.
+    for msg_file in "$msg_dir"/queue/*; do
         [ -f "$msg_file" ] || continue
-
-        msg_lock="$(get_message_lock "$branch")"
         acquire_lock "$msg_lock" "message receive" || {
             echo "Error: the messages of '$branch' are in use by another process; try again" >&2
             return 1
         }
-        [ -f "$msg_file" ] || { release_lock "$msg_lock"; continue; }
-
-        # Parse filename: timestamp_sender_hash
-        filename="$(basename "$msg_file")"
-        sender="${filename#*_}"
-        sender="${sender%_*}"
-
-        meta_file="$msg_dir/metadata/$filename"
-        msg_type="$(sed -n 's/^type=//p' "$meta_file" 2>/dev/null || true)"
-        delivery="$(sed -n 's/^delivery=//p' "$meta_file" 2>/dev/null || true)"
-        target_instance="$(sed -n 's/^target_instance=//p' "$meta_file" 2>/dev/null || true)"
-        msg_type="${msg_type:-note}"
-        delivery="${delivery:-inbox}"
-        current_instance="$(message_current_instance "$branch")"
-        if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
-            if [ "$peek" -eq 1 ]; then release_lock "$msg_lock"; continue; fi
-            _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || { release_lock "$msg_lock"; return 1; }
-            mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "$msg_file"
-            release_lock "$msg_lock"
-            continue
-        fi
-
-        msg_count=$((msg_count + 1))
-        message="$(cat "$msg_file")"
-        if [ -f "$meta_file" ]; then
-            printf 'FROM %s [%s/%s]: %s\n' "$sender" "$msg_type" "$delivery" "$message"
-        else
-            printf 'FROM %s: %s\n' "$sender" "$message"
-        fi
-
-        if [ "$peek" -eq 0 ]; then
-            if [ "$archive" -eq 1 ]; then
-                mv "$msg_file" "$msg_dir/archive/" 2>/dev/null || rm -f "$msg_file"
-            else
-                rm -f "$msg_file"
-            fi
-            if [ -f "$meta_file" ]; then
-                _message_write_receipt_locked "$msg_dir" "$filename" delivered "$current_instance" || { release_lock "$msg_lock"; return 1; }
-            fi
-        fi
+        _recv_status=0
+        if [ -f "$msg_file" ]; then _recv_message_locked || _recv_status=1; fi
         release_lock "$msg_lock"
+        [ "$_recv_status" -eq 0 ] || return 1
     done
 
-    if [ "$msg_count" -eq 0 ]; then
-        return 2
+    [ "$msg_count" -gt 0 ] || return 2
+}
+
+# Print and take the message in msg_file, on the variables of recv_messages.
+_recv_message_locked() {
+    # Parse filename: timestamp_sender_hash
+    filename="${msg_file##*/}"
+    sender="${filename#*_}"
+    sender="${sender%_*}"
+
+    meta_file="$msg_dir/metadata/$filename"
+    msg_type="$(sed -n 's/^type=//p' "$meta_file" 2>/dev/null || true)"
+    delivery="$(sed -n 's/^delivery=//p' "$meta_file" 2>/dev/null || true)"
+    target_instance="$(sed -n 's/^target_instance=//p' "$meta_file" 2>/dev/null || true)"
+    msg_type="${msg_type:-note}"
+    delivery="${delivery:-inbox}"
+    current_instance="$(message_current_instance "$branch")"
+    if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
+        [ "$peek" -eq 0 ] || return 0
+        _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || return 1
+        mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "${msg_file:?}"
+        return 0
     fi
 
-    return 0
+    msg_count=$((msg_count + 1))
+    message="$(cat "$msg_file")"
+    if [ "$recv_json" -eq 1 ]; then
+        [ "$msg_count" -eq 1 ] || printf ','
+        printf '{"message_id":"%s","from": "%s", "timestamp": %s, "type":"%s","delivery":"%s","target_instance":%s,"message": "%s"}' \
+            "$(json_escape "$filename")" "$(json_escape "$sender")" "${filename%%_*}" \
+            "$(json_escape "$msg_type")" "$(json_escape "$delivery")" \
+            "$(json_string_or_null "$target_instance")" "$(json_escape "$message")"
+    elif [ -f "$meta_file" ]; then
+        printf 'FROM %s [%s/%s]: %s\n' "$sender" "$msg_type" "$delivery" "$message"
+    else
+        printf 'FROM %s: %s\n' "$sender" "$message"
+    fi
+
+    [ "$peek" -eq 0 ] || return 0
+    rm -f "${msg_file:?}"
+    [ ! -f "$meta_file" ] || _message_write_receipt_locked "$msg_dir" "$filename" delivered "$current_instance"
 }
 
 message_receipts() {

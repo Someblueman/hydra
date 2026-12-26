@@ -219,15 +219,7 @@ cmd_kill() {
         count="$(echo "$mappings" | wc -l | tr -d ' ')"
 
         if [ "$force" != true ] && [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
-            printf "Kill all %s sessions in group '%s'? [y/N] " "$count" "$kill_group"
-            read -r response || response=""
-            case "$response" in
-                [yY][eE][sS]|[yY]) ;;
-                *)
-                    echo "Aborted"
-                    return 0
-                    ;;
-            esac
+            confirm "Kill all $count sessions in group '$kill_group'?" || { echo "Aborted"; return 0; }
         fi
 
         echo "Killing $count sessions in group '$kill_group'..."
@@ -263,16 +255,10 @@ EOF
     
     # Skip confirmation in non-interactive environments (CI, tests)
     if [ "$force" != true ] && [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
-        printf "Remove head %s? This closes its terminal and deletes its worktree; branch %s is kept. [y/N] " "$branch" "$branch"
-        read -r response || response=""
-        case "$response" in
-            [yY][eE][sS]|[yY])
-                ;;
-            *)
-                echo "Aborted"
-                return 0
-                ;;
-        esac
+        confirm "Remove head $branch? This closes its terminal and deletes its worktree; branch $branch is kept." || {
+            echo "Aborted"
+            return 0
+        }
     else
         echo "Removing head $branch (session: $session) [non-interactive mode]"
     fi

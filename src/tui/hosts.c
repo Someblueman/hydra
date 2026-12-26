@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "pane.h"
 #include "onboarding_flow.h"
 /* Hosts on screen and its keys. From 90 columns the list (44 columns from
  * 120, 40 below) and the detail sit side by side; from 70 the list is on top
@@ -8,14 +9,11 @@
  * list's rule carries the page strip, Hosts and Onboarding. */
 
 #define ACCENT KT_STYLE(KT_COLOR_ACCENT, KT_COLOR_SURFACE, 0)
-#define HEADING KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, KT_BOLD)
 #define SIDE_BY_SIDE 90
 #define STACKED 70
 /* Display rows that are section headings rather than list rows. */
 #define ROW_OBSERVED ((size_t)-1)
 #define ROW_SETTING_UP ((size_t)-2)
-
-static const char *glyph(const struct app *app, const char *utf8, const char *ascii) { return app->ascii ? ascii : utf8; }
 
 struct native_hosts *hosts_state(struct app *app) {
     if (app->hosts) return app->hosts;
@@ -60,8 +58,6 @@ enum key_chain_id hosts_chain(const struct app *app) {
     return detail_focused(app) ? KEY_CHAIN_HOSTS_SETUP : KEY_CHAIN_HOSTS;
 }
 
-/* A pane: its titled rule on row y, content from row body to bottom. */
-struct pane { int x, y, width, bottom, body; bool focused; };
 struct hosts_layout { struct pane list, detail; bool list_shown, detail_shown; };
 
 /* Rows the list needs: its rule, a heading before the observed hosts and
@@ -168,14 +164,6 @@ static size_t kind_count(const struct host_row *rows, size_t count, enum host_ro
     return n;
 }
 
-static void draw_heading(struct app *app, const struct pane *p, int y, const char *name, size_t count) {
-    char text[24];
-    int width = kt_text_width(name);
-    snprintf(text, sizeof(text), "%zu", count);
-    kt_text(&app->frame, (struct kt_rect){p->x + 1, y, p->width - 1, 1}, name, HEADING);
-    kt_text(&app->frame, (struct kt_rect){p->x + width + 2, y, p->width - width - 2, 1}, text, FAINT);
-}
-
 /* The selected row is filled and barred while the list has the focus;
  * without it only a faint bar marks it. A name takes its column, and less
  * when the note beside it needs the room. */
@@ -220,27 +208,7 @@ static size_t list_top(struct native_hosts *h, const size_t *shown, size_t n, si
     return h->top;
 }
 
-static void page_strip(struct app *app, const struct pane *p, bool onboarding) {
-    static const char *const names[] = {"Hosts", "Onboarding"};
-    int x = p->x, i;
-    pane_rule_styled(&app->frame, (struct kt_rect){p->x, p->y, p->width + 1, 1}, NULL, p->focused);
-    for (i = 0; i < 2; i++) {
-        int width = kt_text_width(names[i]);
-        bool active = (i == 1) == onboarding;
-        struct kt_style tone = active ? (p->focused ? KT_FOCUS : KT_STRONG) : KT_MUTED;
-        if (x + width + 2 > p->x + p->width) break;
-        kt_fill(&app->frame, (struct kt_rect){x, p->y, width + 2, 1}, KT_BASE);
-        kt_text(&app->frame, (struct kt_rect){x, p->y, width, 1}, names[i], tone);
-        x += width + 2;
-    }
-}
-
-static void rule_note(struct app *app, const struct pane *p, const char *note) {
-    int width = kt_text_width(note);
-    if (!note[0] || width + 16 > p->width) return;
-    kt_fill(&app->frame, (struct kt_rect){p->x + p->width - width - 4, p->y, width + 2, 1}, KT_BASE);
-    kt_text(&app->frame, (struct kt_rect){p->x + p->width - width - 3, p->y, width, 1}, note, KT_MUTED);
-}
+static const char *const pages[] = {"Hosts", "Onboarding"};
 
 /* Notes over the list: a stale fleet observation, the filter. */
 static int list_notes(struct app *app, const struct pane *p, int y) {
@@ -261,15 +229,15 @@ static void draw_list(struct app *app, const struct pane *p, const struct host_r
     size_t shown[MAX_HEADS + 2], n = display_rows(rows, count, shown), i, top;
     char total[24];
     int y, name_width = name_column(app, p, rows, count);
-    page_strip(app, p, false);
+    pane_strip(app, p, pages, 2, 0);
     snprintf(total, sizeof(total), "%zu", count - 1);
-    rule_note(app, p, total);
+    pane_note(app, p, total);
     y = list_notes(app, p, p->body);
     top = list_top(h, shown, n, app->host_selected, p->bottom - y);
     for (i = top; i < n && y < p->bottom; i++, y++) {
         struct row_text t;
-        if (shown[i] == ROW_OBSERVED) { draw_heading(app, p, y, "Observed", kind_count(rows, count, HOST_ROW_HOST)); continue; }
-        if (shown[i] == ROW_SETTING_UP) { draw_heading(app, p, y, "Setting up", kind_count(rows, count, HOST_ROW_SETUP)); continue; }
+        if (shown[i] == ROW_OBSERVED) { pane_heading(app, p, 1, y, "Observed", kind_count(rows, count, HOST_ROW_HOST)); continue; }
+        if (shown[i] == ROW_SETTING_UP) { pane_heading(app, p, 1, y, "Setting up", kind_count(rows, count, HOST_ROW_SETUP)); continue; }
         row_text(app, &rows[shown[i]], &t);
         draw_row(app, p, y, &t, shown[i] == app->host_selected, name_width);
         record_hit(app, (struct kt_rect){p->x, y, p->width, 1}, shown[i]);
@@ -278,14 +246,9 @@ static void draw_list(struct app *app, const struct pane *p, const struct host_r
 
 /* ---- the detail ------------------------------------------------------------------ */
 
-static void content(struct app *app, const struct pane *p) {
-    app->content_x = p->x; app->content_width = p->width;
-    app->line = p->body; app->limit = p->bottom;
-}
-
 static void detail_rule(struct app *app, const struct pane *p, const char *title, const char *note) {
     pane_rule_styled(&app->frame, (struct kt_rect){p->x, p->y, p->width + 1, 1}, title, p->focused);
-    rule_note(app, p, note);
+    pane_note(app, p, note);
 }
 
 static void blank(struct app *app) { if (app->line < app->limit) app->line++; }
@@ -396,7 +359,7 @@ static void machine_detail(struct app *app, const struct pane *p, size_t count) 
     const struct hosts_machine *m = &app->hosts->machine;
     bool compact;
     detail_rule(app, p, "This machine", "");
-    content(app, p);
+    pane_content(app, p);
     compact = agents_compact(app, m, count);
     machine_heads(app);
     reading(app, "tmux", m->tmux, m->read);
@@ -437,7 +400,7 @@ static void host_detail(struct app *app, const struct pane *p, const struct host
     char state[TEXT + 128], text[64];
     host_state_text(app, host, state, sizeof(state));
     detail_rule(app, p, host->name, failed ? "disconnected" : "connected");
-    content(app, p);
+    pane_content(app, p);
     linef(app, "List response: %s", host->state);
     style(app, failed || app->remote_stale ? TONE_WARNING : TONE_BASE); linef(app, "Connection: %s%s", failed ? "disconnected; " : "", state);
     style(app, strcmp(host->freshness, "fresh") ? TONE_WARNING : TONE_BASE);
@@ -470,7 +433,7 @@ static void setup_detail(struct app *app, const struct pane *p, const struct hos
     char name[160], state[200];
     setup_row_text(app, row, name, sizeof(name), state, sizeof(state));
     detail_rule(app, p, name, r->destination);
-    content(app, p);
+    pane_content(app, p);
     if (r->upgrade) { upgrade_detail(app, state); return; }
     linef(app, "%s", state);
     blank(app);
@@ -487,7 +450,7 @@ static void setup_detail(struct app *app, const struct pane *p, const struct hos
 
 static void add_detail(struct app *app, const struct pane *p, size_t count) {
     detail_rule(app, p, "Add a host", "");
-    content(app, p);
+    pane_content(app, p);
     paragraph(app, "Hydra checks the SSH host key and requirements, installs Hydra and helps with agents; you approve every "
               "change first.", KT_BASE);
     blank(app);
@@ -497,7 +460,7 @@ static void add_detail(struct app *app, const struct pane *p, size_t count) {
 static void flow_detail(struct app *app, const struct pane *p) {
     const struct native_setup *s = app->setup;
     detail_rule(app, p, s->name, s->current->destination[0] ? s->current->destination : s->destination);
-    content(app, p);
+    pane_content(app, p);
     native_setup_render(app);
 }
 
@@ -516,8 +479,8 @@ static void hosts_follow_setup(struct app *app);
 
 static void onboarding_page(struct app *app) {
     struct pane p = {1, 2, app->cols - 3, app->rows - 2, 3, true};
-    page_strip(app, &p, true);
-    content(app, &p);
+    pane_strip(app, &p, pages, 2, 1);
+    pane_content(app, &p);
     app->content_x = 2; app->content_width = app->cols - 4;
     native_onboarding_render(app);
 }

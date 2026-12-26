@@ -23,19 +23,18 @@ static size_t split(char *line, char **fields) {
 
 static char *field(char **fields, size_t count, size_t index) { return index < count ? fields[index] : (char *)""; }
 
-static int grow(void **items, size_t *capacity, size_t count, size_t size) {
-    void *grown;
+int wdr_grow(void **items, size_t *capacity, size_t count, size_t size) {
+    size_t room = *capacity ? *capacity * 2 : 32; void *grown;
     if (count < *capacity) return 0;
-    *capacity = *capacity ? *capacity * 2 : 32;
-    grown = realloc(*items, *capacity * size);
+    grown = realloc(*items, room * size);
     if (!grown) return -1;
-    *items = grown;
+    *items = grown; *capacity = room;
     return 0;
 }
 
 static int add_step(struct wdr_run *run, size_t *capacity, char **fields, size_t count) {
     struct wdr_step *step;
-    if (grow((void **)&run->steps, capacity, run->count, sizeof(*run->steps))) return -1;
+    if (wdr_grow((void **)&run->steps, capacity, run->count, sizeof(*run->steps))) return -1;
     step = &run->steps[run->count++];
     memset(step, 0, sizeof(*step));
     step->id = field(fields, count, 1); step->kind = field(fields, count, 2); step->needs = field(fields, count, 3);
@@ -45,7 +44,7 @@ static int add_step(struct wdr_run *run, size_t *capacity, char **fields, size_t
 
 static int add_policy(struct wdr_run *run, size_t *capacity, char **fields, size_t count) {
     struct wdr_policy *policy;
-    if (grow((void **)&run->policies, capacity, run->policy_count, sizeof(*run->policies))) return -1;
+    if (wdr_grow((void **)&run->policies, capacity, run->policy_count, sizeof(*run->policies))) return -1;
     policy = &run->policies[run->policy_count++];
     policy->id = field(fields, count, 1); policy->classes = field(fields, count, 2); policy->delay = field(fields, count, 3);
     return 0;
@@ -66,7 +65,7 @@ static int resolve_deps(struct wdr_run *run, struct wdr_step *step) {
     while (*cursor) {
         size_t length = strcspn(cursor, ",");
         long index;
-        if (grow((void **)&step->deps, &capacity, step->dep_count, sizeof(*step->deps))) return -1;
+        if (wdr_grow((void **)&step->deps, &capacity, step->dep_count, sizeof(*step->deps))) return -1;
         if (length >= sizeof(name)) length = sizeof(name) - 1;
         memcpy(name, cursor, length); name[length] = '\0';
         index = !strcmp(name, "-") ? DEP_SKIP : wdr_find(run, name);
@@ -87,7 +86,7 @@ static int parse(struct wdr_run *run) {
         if (!strcmp(fields[0], "step")) status = add_step(run, &step_capacity, fields, count);
         else if (!strcmp(fields[0], "retry_policy")) status = add_policy(run, &policy_capacity, fields, count);
         else if (!strcmp(fields[0], "task_args")) {
-            status = grow((void **)&task_ids, &task_capacity, task_count, sizeof(char *));
+            status = wdr_grow((void **)&task_ids, &task_capacity, task_count, sizeof(char *));
             if (!status) task_ids[task_count++] = field(fields, count, 1);
         }
         line = next;

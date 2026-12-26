@@ -212,8 +212,8 @@ release_lock() {
 }
 
 # Acquire a lock with retries, then fail closed.
-# Usage: acquire_lock <name> [operation]
-# HYDRA_LOCK_RETRIES (default 5). Sleep 0.05s between tries when supported.
+# Usage: acquire_lock <name> [operation] [tries]
+# Tries default to HYDRA_LOCK_RETRIES (default 5). Sleep 0.05s between tries when supported.
 # The operation is recorded in the lock for diagnostics. A lock whose recorded
 # owner is a dead process on this host (a holder that was interrupted or
 # killed never releases) is broken and the try repeated at once. A lock owned
@@ -230,7 +230,7 @@ release_lock() {
 acquire_lock() {
     _al_name="$1"
     _al_operation="${2:-$1}"
-    _al_retries="${HYDRA_LOCK_RETRIES:-5}"
+    _al_retries="${3:-${HYDRA_LOCK_RETRIES:-5}}"
     _al_i=0
     case "$_al_retries" in
         ''|*[!0-9]*) _al_retries=5 ;;
@@ -368,10 +368,8 @@ remove_stale_lock_dir() {
         *) return 1 ;;
     esac
     lock_dir_is_stale "$_rsld_path" || return 1
-    # $$ stays the main shell's PID in a subshell; the claim has to name the
-    # process that makes it, which is the parent of this command substitution.
-    _rsld_self="$(exec sh -c 'echo "$PPID"' 2>/dev/null)"
-    case "$_rsld_self" in ''|*[!0-9]*) return 1 ;; esac
+    lock_load_self_pid || return 1
+    _rsld_self="$_LOCK_SELF_PID"
     _rsld_claim="$_rsld_path.breaking.$_rsld_self"
     (umask 077; : > "$_rsld_claim") 2>/dev/null || return 1
     _rsld_status=1
@@ -393,22 +391,26 @@ remove_stale_lock_dir() {
     return "$_rsld_status"
 }
 
-# Clean up locks provably owned by a dead process on this host.
-# Usage: cleanup_stale_locks
-# Returns: 0 always (best-effort cleanup)
-cleanup_stale_locks() {
-    # Early return if no HYDRA_HOME or locks directory
-    if [ -z "${HYDRA_HOME:-}" ]; then
+# Remove lock directories with dead same-host owner evidence.
+# Usage: clean_stale_locks
+# Returns: Number removed on stdout
+clean_stale_locks() {
+    if [ -z "${HYDRA_HOME:-}" ] || [ ! -d "$HYDRA_HOME/locks" ]; then
+        printf '%s' "0"
         return 0
     fi
-    lock_dir="$HYDRA_HOME/locks"
-    if [ ! -d "$lock_dir" ]; then
-        return 0
+    _cleaned=0
+    # Collect paths first; removal rechecks owner evidence to avoid a race.
+    _stale_list="$(find "$HYDRA_HOME/locks" -name "*.lock" -type d 2>/dev/null || true)"
+    if [ -n "$_stale_list" ]; then
+        while IFS= read -r _lock_dir; do
+            [ -n "$_lock_dir" ] || continue
+            if remove_stale_lock_dir "$_lock_dir" 2>/dev/null; then
+                _cleaned=$((_cleaned + 1))
+            fi
+        done <<EOF
+$_stale_list
+EOF
     fi
-
-    find "$lock_dir" -name "*.lock" -type d 2>/dev/null | while IFS= read -r lock; do
-        remove_stale_lock_dir "$lock" 2>/dev/null || true
-    done
-
-    return 0
+    printf '%s' "$_cleaned"
 }

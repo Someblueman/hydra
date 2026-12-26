@@ -4,36 +4,21 @@
  * replays recorded envelopes with the CLI's exit codes; the checks read the
  * reconstructed terminal and the fake's argv log, never the TUI's state.
  * HTML and text captures land in $BUILD_DIR/remote-setup-evidence. */
-#include "pty_support.h"
+#include "fake_cli_support.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 
-static char root[4096], build[4096], base[4096], tui[4096], state[4096], evidence[4096], label[64];
+static char root[4096], build[4096], base[4096], tui[4096];
 static const char *fingerprint = "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8";
 /* Plan hashes of the recorded provision and installer plans. */
 static char provision_hash[80], install_hash[80];
 
 static void plan_hash(const char *file, char *out, size_t size) {
-    char path[4096], text[65536];
-    const char *start;
-    size_t length;
-    kt_format(path, sizeof(path), "%s/tests/fixtures/tui/setup/%s", root, file);
-    kt_read(path, text, sizeof(text));
-    start = strstr(text, "\"plan_sha256\":\"");
-    CHECK(start != NULL, "a recorded plan has its hash");
-    start += strlen("\"plan_sha256\":\"");
-    length = strcspn(start, "\"");
-    CHECK(length == 64 && length < size, "a recorded plan hash is a SHA-256");
-    memcpy(out, start, length);
-    out[length] = '\0';
-}
-
-static void flag(const char *name) {
     char path[4096];
-    kt_format(path, sizeof(path), "%s/%s", state, name);
-    kt_write(path, "");
+    kt_format(path, sizeof(path), "%s/tests/fixtures/tui/setup/%s", root, file);
+    recorded_digest(path, "plan_sha256", out, size);
 }
 
 static bool flagged(const char *name) {
@@ -42,45 +27,10 @@ static bool flagged(const char *name) {
     return kt_exists(path);
 }
 
-/* The control centre starts outside a repository, with a HYDRA_HOME of its own
- * that holds no record. */
 static void reset(const char *const *flags) {
-    char home[4096];
-    kt_remove(state);
-    kt_format(home, sizeof(home), "%s/home", state);
-    kt_mkdir(home);
-    setenv("HYDRA_HOME", home, 1);
+    fresh_state();
     for (; *flags; flags++) flag(*flags);
     flag("calls.log");
-}
-
-static bool called(const char *text) {
-    char path[4096], log[65536];
-    kt_format(path, sizeof(path), "%s/calls.log", state);
-    kt_read(path, log, sizeof(log));
-    return strstr(log, text) != NULL;
-}
-
-/* Calls whose line starts with prefix. */
-static int calls(const char *prefix) {
-    char path[4096], log[65536];
-    const char *line;
-    int count = 0;
-    kt_format(path, sizeof(path), "%s/calls.log", state);
-    kt_read(path, log, sizeof(log));
-    for (line = log; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL)
-        if (!strncmp(line, prefix, strlen(prefix))) count++;
-    return count;
-}
-
-static void capture(struct kt_session *s, const char *name) {
-    char path[4096];
-    /* Let an incremental repaint finish so the evidence is a whole frame. */
-    kt_pump(s, .3);
-    kt_format(path, sizeof(path), "%s/%s-%s.html", evidence, label, name);
-    kt_save(s, path);
-    kt_format(path, sizeof(path), "%s/%s-%s.txt", evidence, label, name);
-    kt_write(path, kt_text(s));
 }
 
 /* Screens repaint incrementally; wait for each marker rather than sample. */

@@ -332,5 +332,9 @@ bool kt_program_reclaim(struct kt_program *program);
  *
  * The signals, one by one: the index-th, or 0 past the last. */
 int kt_child_signal(size_t index);
+/* SIGKILL for every process of a session: job-control shells put helpers in
+ * other process groups of it. Keep the session's leader unreaped until after
+ * the call, so that its ID cannot have been reused. */
+void kt_session_kill(pid_t session);
 
 #endif
