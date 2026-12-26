@@ -212,18 +212,21 @@ static void host_start(struct app *app, const struct host_observation *host) {
     paragraph(app, text, KT_STRONG);
 }
 
-/* One sentence on whether the host can be reached and how much what is shown
- * is worth. */
+/* Whether the host can be reached and how much what is shown is worth. */
+static const char *host_headline_format(const struct app *app, const struct host_observation *host, bool old) {
+    if (!host_answering(host)) return "%s %s does not answer";
+    if (!old) return "%s %s is connected";
+    return app->remote_stale || !strcmp(host->freshness, "stale") ? "%s What is known of %s is old" : "%s %s answered at an unknown time";
+}
+
 static void host_headline(struct app *app, const struct host_observation *host, bool old) {
     char text[TEXT + 96];
-    if (!host_answering(host)) snprintf(text, sizeof(text), "%s %s does not answer", glyph(app, "\xe2\x96\xb2", "!"), host->name);
-    else if (old && !app->remote_stale && strcmp(host->freshness, "stale") != 0)
-        snprintf(text, sizeof(text), "%s %s answered at an unknown time", glyph(app, "\xe2\x96\xb2", "!"), host->name);
-    else if (old) snprintf(text, sizeof(text), "%s What is known of %s is old", glyph(app, "\xe2\x96\xb2", "!"), host->name);
-    else snprintf(text, sizeof(text), "%s %s is connected", glyph(app, "\xe2\x97\x8f", "*"), host->name);
+    bool good = host_answering(host) && !old;
+    snprintf(text, sizeof(text), host_headline_format(app, host, old), good ? glyph(app, "\xe2\x97\x8f", "*") : glyph(app, "\xe2\x96\xb2", "!"),
+             host->name);
     paragraph(app, text, KT_STRONG);
     if (app->line > app->limit) return;
-    kt_restyle(&app->frame, (struct kt_rect){app->content_x, app->line - 1, 1, 1}, old || !host_answering(host) ? KT_WARNING : KT_SUCCESS);
+    kt_restyle(&app->frame, (struct kt_rect){app->content_x, app->line - 1, 1, 1}, good ? KT_SUCCESS : KT_WARNING);
 }
 
 static void host_facts(struct app *app, const struct host_observation *host, bool old) {
