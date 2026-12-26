@@ -9,29 +9,30 @@
 #include <string.h>
 
 #define SETUP_USAGE "remote setup NAME [DEST] | remote setup DEST [--ssh-config /abs] [--binary FILE] " \
-    "[--approve PLAN_SHA256] [--timeout N] [--json]; remote setup status NAME; remote setup list; " \
+    "[--project DIR] [--approve PLAN_SHA256] [--timeout N] [--json]; remote setup status NAME; remote setup list; " \
     "remote setup remove NAME [--approve PLAN_SHA256]; " \
     "remote trust-key NAME [--fingerprint SHA256:...]; " \
     "remote preflight NAME; remote provision NAME [--approve PLAN_SHA256] [--binary FILE]; " \
     "remote agents NAME [--record EXECUTABLE=/abs/path]; remote install-agent NAME --agent A [--approve PLAN_SHA256]; " \
-    "remote sign-in NAME --agent A (every command accepts --timeout N and --json)"
+    "remote sign-in NAME --agent A; remote project NAME [--from DIR] [--to /abs/path] [--approve PLAN_SHA256] (every command accepts --timeout N and --json)"
 
 /* Value options; the index is the bit in spec.flags and the slot in values[]. */
-enum { OPT_SSH_CONFIG, OPT_BINARY, OPT_FINGERPRINT, OPT_APPROVE, OPT_RECORD, OPT_AGENT, OPT_COUNT };
+enum { OPT_SSH_CONFIG, OPT_BINARY, OPT_FINGERPRINT, OPT_APPROVE, OPT_RECORD, OPT_AGENT, OPT_PROJECT, OPT_FROM, OPT_TO, OPT_COUNT };
 static const char *const option_names[OPT_COUNT] = {
-    "--ssh-config", "--binary", "--fingerprint", "--approve", "--record", "--agent"
+    "--ssh-config", "--binary", "--fingerprint", "--approve", "--record", "--agent", "--project", "--from", "--to"
 };
 #define OPT(bit) (1U << (bit))
-enum setup_kind { K_SETUP, K_STATUS, K_LIST, K_REMOVE, K_TRUST_KEY, K_PREFLIGHT, K_PROVISION, K_AGENTS, K_INSTALL_AGENT, K_SIGN_IN };
+enum setup_kind { K_SETUP, K_STATUS, K_LIST, K_REMOVE, K_TRUST_KEY, K_PREFLIGHT, K_PROVISION, K_AGENTS, K_INSTALL_AGENT, K_SIGN_IN, K_PROJECT };
 struct spec { const char *word, *command; enum setup_kind kind; unsigned flags; int positionals; };
 static const struct spec specs[] = {
-    {"setup", "remote-setup", K_SETUP, OPT(OPT_SSH_CONFIG) | OPT(OPT_BINARY) | OPT(OPT_APPROVE), 2},
+    {"setup", "remote-setup", K_SETUP, OPT(OPT_SSH_CONFIG) | OPT(OPT_BINARY) | OPT(OPT_APPROVE) | OPT(OPT_PROJECT), 2},
     {"trust-key", "remote-trust-key", K_TRUST_KEY, OPT(OPT_FINGERPRINT), 1},
     {"preflight", "remote-preflight", K_PREFLIGHT, 0, 1},
     {"provision", "remote-provision", K_PROVISION, OPT(OPT_APPROVE) | OPT(OPT_BINARY), 1},
     {"agents", "remote-agents", K_AGENTS, OPT(OPT_RECORD), 1},
     {"install-agent", "remote-install-agent", K_INSTALL_AGENT, OPT(OPT_AGENT) | OPT(OPT_APPROVE), 1},
     {"sign-in", "remote-sign-in", K_SIGN_IN, OPT(OPT_AGENT), 1},
+    {"project", "remote-project", K_PROJECT, OPT(OPT_FROM) | OPT(OPT_TO) | OPT(OPT_APPROVE), 1},
 };
 static const struct spec status_spec = {"status", "remote-setup-status", K_STATUS, 0, 1};
 static const struct spec list_spec = {"list", "remote-setup-list", K_LIST, 0, 0};
@@ -116,6 +117,7 @@ static bool record_text(const char *value) {
 static bool absolute_text(const char *value) { return value[0] == '/' && strlen(value) < F_PATH; }
 static bool agent_text(const char *value) { return f_name(value) && strlen(value) < 64; }
 static bool binary_text(const char *value) { return strlen(value) < F_PATH; }
+static bool project_path(const char *value) { return enrollment_path(value) && value[strlen(value) - 1] != '/'; }
 static const char *validate_values(const struct setup_options *o) {
     static const struct { int option; bool (*valid)(const char *); const char *message; } rules[] = {
         {OPT_SSH_CONFIG, absolute_text, "--ssh-config requires an absolute path"},
@@ -124,6 +126,9 @@ static const char *validate_values(const struct setup_options *o) {
         {OPT_RECORD, record_text, "--record requires EXECUTABLE=/absolute/path"},
         {OPT_AGENT, agent_text, "--agent requires an agent name"},
         {OPT_BINARY, binary_text, "--binary path is too long"},
+        {OPT_PROJECT, binary_text, "--project path is too long"},
+        {OPT_FROM, binary_text, "--from path is too long"},
+        {OPT_TO, project_path, "--to requires an absolute path that does not end in /"},
     };
     size_t i;
     for (i = 0; i < sizeof(rules) / sizeof(rules[0]); i++) {
@@ -148,7 +153,7 @@ static json_object *parse(struct setup_options *o, int argc, char **argv) {
 }
 
 /* ---- Step order and next commands ---- */
-struct step_list { char ids[2 + 2 * 16 + 4][80]; size_t count; };
+struct step_list { char ids[2 + 2 * 16 + 5][80]; size_t count; };
 static void list_add(struct step_list *list, const char *prefix, const char *agent) {
     if (list->count >= sizeof(list->ids) / sizeof(list->ids[0])) return;
     snprintf(list->ids[list->count++], sizeof(list->ids[0]), "%s%s%s", prefix, agent ? ":" : "", agent ? agent : "");
@@ -165,6 +170,7 @@ static void step_list(struct setup_ctx *ctx, struct step_list *list) {
         list_add(list, "install_agent", agent); list_add(list, "sign_in", agent);
     }
     list_add(list, "verify", NULL); list_add(list, "alias", NULL);
+    if (setup_project_recorded(ctx)) list_add(list, "project", NULL);
 }
 static bool finished_status(const char *status) {
     return !strcmp(status, "done") || !strcmp(status, "skipped");
@@ -190,7 +196,7 @@ bool setup_first_open(struct setup_ctx *ctx, char step[80]) {
 static json_object *step_argv(const struct setup_ctx *ctx, const char *step) {
     const char *agent = strchr(step, ':'), *word = "setup";
     if (!strcmp(step, "host_key")) word = "trust-key";
-    else if (!strcmp(step, "preflight") || !strcmp(step, "provision") || !strcmp(step, "agents")) word = step;
+    else if (!strcmp(step, "preflight") || !strcmp(step, "provision") || !strcmp(step, "agents") || !strcmp(step, "project")) word = step;
     else if (agent) word = !strncmp(step, "sign_in:", 8) ? "sign-in" : "install-agent";
     { const char *const words[] = {word, ctx->name, NULL}; return setup_argv(ctx, words, agent ? "--agent" : NULL, agent ? agent + 1 : NULL); }
 }
@@ -233,7 +239,7 @@ static json_object *steps_json(struct setup_ctx *ctx) {
 }
 /* Adds the shared setup view to every envelope produced with open state. */
 static void decorate(struct setup_ctx *ctx, json_object *result) {
-    json_object *data = f_field(result, "data"), *upgrade;
+    json_object *data = f_field(result, "data"), *upgrade, *project;
     f_string_add(result, "command", ctx->command);
     if (!ctx->state) return;
     if (!json_object_is_type(data, json_type_object)) {
@@ -248,6 +254,7 @@ static void decorate(struct setup_ctx *ctx, json_object *result) {
     json_object_object_add(data, "steps", steps_json(ctx));
     /* A provision result carries its own upgrade record; the view goes elsewhere. */
     if (!f_field(data, "upgrade") && (upgrade = setup_runtime_upgrade(ctx))) json_object_object_add(data, "upgrade", upgrade);
+    if ((project = setup_project_json(ctx))) json_object_object_add(data, "project", project);
     if (!f_field(data, "next")) json_object_object_add(data, "next", setup_next_json(ctx));
 }
 
@@ -282,6 +289,7 @@ static json_object *run_step(struct setup_ctx *ctx, const char *step, const char
     if (!strcmp(step, "agents")) return setup_step_agents(ctx, NULL);
     if (!strcmp(step, "verify")) return setup_step_verify(ctx);
     if (!strcmp(step, "alias")) return setup_step_alias_approved(ctx, approve);
+    if (!strcmp(step, "project")) return setup_step_project(ctx, NULL, NULL, NULL);
     return run_agent_step(ctx, step);
 }
 static json_object *cancelled(struct setup_ctx *ctx) {
@@ -296,6 +304,7 @@ static void announce(const struct setup_ctx *ctx, const char *step) {
         {"host_key", "checking the host key of"}, {"preflight", "checking requirements on"},
         {"provision", "installing Hydra on"}, {"agents", "looking for agents on"},
         {"verify", "verifying the connection to"}, {"alias", "adding the host"},
+        {"project", "checking the project path on"},
     };
     const char *agent = strchr(step, ':');
     size_t i;
@@ -308,7 +317,7 @@ static void announce(const struct setup_ctx *ctx, const char *step) {
 /* Runs every open step in order; state decides where a rerun resumes. */
 static json_object *guided(struct setup_ctx *ctx, const char *approve) {
     struct step_list list; const char *step; json_object *result, *data;
-    char current[80];
+    char current[80]; bool added = false;
     while ((step = open_step(ctx, &list, false))) {
         if (f_stopped) return cancelled(ctx);
         f_copy(current, sizeof(current), step);
@@ -318,7 +327,10 @@ static json_object *guided(struct setup_ctx *ctx, const char *approve) {
         json_object_put(result);
         if (!finished_status(setup_state_status(ctx, current)) && setup_state_step(ctx, current, "done", NULL))
             return setup_error(ctx, "state_unavailable", "cannot record setup progress", NULL, NULL);
+        added = added || !strcmp(current, "alias");
     }
+    /* A host that was just added, from a terminal inside a repository. */
+    if (added && ctx->interactive && !setup_project_recorded(ctx) && (result = setup_project_offer(ctx))) return result;
     data = json_object_new_object();
     json_object_object_add(data, "complete", json_object_new_boolean(true));
     return f_success(ctx->command, data);
@@ -332,8 +344,9 @@ static json_object *revoked_since(struct setup_ctx *ctx, enum setup_kind kind) {
 }
 static json_object *dispatch(struct setup_ctx *ctx, const struct setup_options *o) {
     const char *const *v = o->values;
-    json_object *revoked = revoked_since(ctx, o->spec->kind);
+    json_object *revoked = revoked_since(ctx, o->spec->kind), *selected;
     if (revoked) return revoked;
+    if (v[OPT_PROJECT] && (selected = setup_project_select(ctx, v[OPT_PROJECT]))) return selected;
     switch (o->spec->kind) {
     case K_SETUP: return guided(ctx, v[OPT_APPROVE]);
     case K_STATUS: return f_success(ctx->command, json_object_new_object());
@@ -345,6 +358,7 @@ static json_object *dispatch(struct setup_ctx *ctx, const struct setup_options *
     case K_AGENTS: return setup_step_agents(ctx, v[OPT_RECORD]);
     case K_INSTALL_AGENT: return setup_step_install_agent(ctx, v[OPT_AGENT], v[OPT_APPROVE]);
     case K_SIGN_IN: return setup_step_sign_in(ctx, v[OPT_AGENT]);
+    case K_PROJECT: return setup_step_project(ctx, v[OPT_FROM], v[OPT_TO], v[OPT_APPROVE]);
     }
     return usage_error(ctx->command, "unknown setup command");
 }
@@ -503,11 +517,27 @@ static void print_setups(json_object *setups) {
         fputc('\n', stderr);
     }
 }
+static void print_quoted(const char *word) {
+    char *quoted = shell_plain(word) ? NULL : f_quote(word);
+    setup_print_safe(quoted ? quoted : word); free(quoted);
+}
+/* What to know about the project before its first head, or how to add one. */
+static void print_project(const char *name, json_object *project) {
+    const char *path = f_string(project, "path");
+    if (!path) {
+        fputs("  to put a repository on the host first, run this inside it: hydra remote project ", stderr);
+        setup_print_safe(name);
+    } else if (json_object_get_boolean(f_field(project, "hydra_config"))) {
+        fputs("  setup commands in its .hydra/config.yml run there only once you trust them; review them, then run:\n  hydra fleet init ", stderr);
+        setup_print_safe(name); fputs(" --project ", stderr); print_quoted(path); fputs(" -- --trust", stderr);
+    } else return;
+    fputc('\n', stderr);
+}
 /* A finished setup: what the host is ready for, and the one command that
  * starts work there (with the agent setup signed in to, if any). */
 static void print_ready(json_object *data) {
-    json_object *steps = f_field(data, "steps");
-    const char *name = f_string(data, "name"), *agent = NULL;
+    json_object *steps = f_field(data, "steps"), *project = f_field(data, "project");
+    const char *name = f_string(data, "name"), *path = f_string(project, "path"), *agent = NULL;
     size_t i;
     for (i = 0; i < json_object_array_length(steps) && !agent; i++) {
         const char *id = f_string(json_object_array_get_idx(steps, i), "id");
@@ -516,12 +546,14 @@ static void print_ready(json_object *data) {
     fputs("remote setup complete", stderr);
     if (!name) { fputc('\n', stderr); return; }
     fputs(": ", stderr); setup_print_safe(name); fputs(" is ready\n", stderr);
-    fputs("next: start a head there, in a Git checkout on the host:\n  hydra fleet spawn ", stderr);
+    fprintf(stderr, "next: start a head there%s:\n  hydra fleet spawn ", path ? "" : ", in a Git checkout on the host");
     setup_print_safe(name);
-    fputs(" --project /path/on/host -- BRANCH", stderr);
+    fputs(" --project ", stderr); print_quoted(path ? path : "/path/on/host");
+    fputs(" -- BRANCH", stderr);
     if (agent) { fputs(" --profile ", stderr); setup_print_safe(agent); }
     else fputs(" --no-agent", stderr);
     fputs("\n  then follow it with hydra tui (Work shows it beside local heads)\n", stderr);
+    print_project(name, project);
 }
 int setup_emit(json_object *result, bool json) {
     json_object *data = f_field(result, "data"), *error = f_field(result, "error");
