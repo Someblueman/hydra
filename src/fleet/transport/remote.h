@@ -4,6 +4,9 @@
 #include <json-c/json.h>
 
 struct f_remote { char name[128], target[256], hydra[F_PATH], home[F_PATH]; bool multiplex, require_existing_master;
+    /* separate is the recorded opt-out from the shared connection. share is
+     * set by f_remote_load alone and never persisted (transport/shared.h). */
+    bool separate, share;
     /* ssh_config is persisted when an alias binds one (remote add --ssh-config,
      * finished guided setup); the remaining fields are transient discovery
      * policy, never persisted in an alias record. */

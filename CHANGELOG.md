@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/bench-attention.py`, which had not worked since 2.6.
 
 ### Changed
+- Fleet commands reach a host faster: the calls for one alias share one SSH connection
+  instead of logging in each time. The connection closes after 60 seconds without use, is
+  replaced when it stops answering, and is closed when the alias is revoked, removed or
+  replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
 - A short plan whose last agent step has no check after it is refused. Add a run step after
   it and name that step in `done_when`.
 - An expert plan with `parallelism` above 1 is refused when two steps can run at the same
@@ -56,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guided setup shows `-` for a value a host did not report.
 
 ### Fixed
+- An alias added with `--multiplex` no longer waits an extra second on its first call, no
+  longer keeps timing out after the network drops, and names the host key on every call.
 - `hydra land` could land work as verified that no check had tested: an agent step after the
   plan's last check, or a branch that another, checked branch had merged. It now refuses.
 - A plan's check could pass on file changes that were not in the commit it vouched for, when

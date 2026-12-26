@@ -3,6 +3,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/transport/remote.h"
+#include "fleet/transport/shared.h"
 #include <string.h>
 
 /* What a revocation supersedes is copied into the record so the decision
@@ -81,7 +82,7 @@ static json_object *superseded(const char *scope, const char *id, const char *ca
     json_object *out = json_object_new_object(); f_string_add(out, "sha256", canonical); return out;
 }
 static json_object *revoke_identity(const char *scope, const char *id, const char *reason) {
-    char canonical[REVOCATION_ID]; json_object *binding, *result;
+    char canonical[REVOCATION_ID]; json_object *binding, *result; struct f_remote bound; bool connected;
     if (!revocation_normalize(scope, id, canonical) || !hd_text(reason, REVOCATION_REASON))
         return f_error("fleet-revoke", "invalid_input", "revoke candidate|source|transport|package|project ID --reason TEXT; the identity must be valid for its scope");
     if (revocation_blocked(scope, canonical)) {
@@ -91,7 +92,10 @@ static json_object *revoke_identity(const char *scope, const char *id, const cha
         return result;
     }
     binding = superseded(scope, id, canonical);
+    /* A revoked alias no longer loads, so its connection is looked up first. */
+    connected = !strcmp(scope, "transport") && !f_remote_load(canonical, &bound);
     result = revocation_record(scope, id, reason, binding);
+    if (connected && revocation_blocked(scope, canonical)) f_shared_close(&bound);
     json_object_put(binding); return result;
 }
 static json_object *list(int argc, char **argv) {

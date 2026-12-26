@@ -291,7 +291,7 @@ jobs:
 
     # Real loopback sshd with ephemeral keys. The tests print SKIP and exit 0
     # without sshd, so require their final pass lines rather than exit codes.
-    - name: Run loopback SSH enrollment and remote setup host key trust
+    - name: Run loopback SSH enrollment, remote setup host key trust and shared connections
       if: matrix.os == 'ubuntu-latest' && matrix.mode == 'acceptance' && matrix.shard == 'odd'
       env:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-fleet-ssh
@@ -302,6 +302,8 @@ jobs:
         grep -q '^Strict loopback lost authenticated master' "$RUNNER_TEMP/enrollment-ssh.out"
         make test-remote-setup-ssh | tee "$RUNNER_TEMP/remote-setup-ssh.out"
         grep -q '^Remote setup host key trust over loopback SSH passed' "$RUNNER_TEMP/remote-setup-ssh.out"
+        make test-shared-connection-ssh | tee "$RUNNER_TEMP/shared-connection-ssh.out"
+        grep -q '^Fleet shared connection over loopback SSH passed' "$RUNNER_TEMP/shared-connection-ssh.out"
 
     # T2/T3 with tmux absent on the execution hosts: the controlled-transport
     # cases are fleet cases (t3-distributed in the even shard, t2-headless in

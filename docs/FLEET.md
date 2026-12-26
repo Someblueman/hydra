@@ -592,9 +592,28 @@ Optional `--hydra /absolute/bin/hydra` selects an existing installation and `--h
 /absolute/state-directory` isolates remote Hydra state. `--ssh-config
 /absolute/file` binds the alias to one OpenSSH client configuration (`ssh -F`), as
 a finished guided setup records; every transport for that alias, including
-workflow task dispatch, uses it. `--multiplex` enables
-OpenSSH ControlMaster/ControlPersist with private control sockets; existing SSH
-multiplexing configuration is otherwise respected.
+workflow task dispatch, uses it.
+
+The calls for one alias share one SSH connection. The first call logs in and leaves
+the connection open for the next ones; it closes after 60 seconds without use, and
+after an hour of use the next call logs in again. Hydra checks for a dead connection
+every 10 seconds. A call that times out closes the connection, so the next call logs
+in afresh. When there is no usable connection, or the host allows no more sessions on
+it, a call logs in by itself. The sockets are private files under
+`$HYDRA_HOME/fleet/sockets/`; if that path is too long for a socket, or contains
+blanks, quotes, `%`, `$` or a backslash, every call logs in by itself.
+
+- Guided setup, host key trust, enrollment and discovery always log in afresh, so
+  they check the host key themselves. A call on a shared connection reports the key
+  that was checked when the connection was opened.
+- `fleet revoke transport`, `remote remove` and `remote add` for an existing alias
+  close its connection to new calls. A session in progress on it, such as an attached
+  terminal, runs to its end.
+- `remote add NAME TARGET --no-multiplex` gives an alias a separate login for every
+  call. Use it for a host that limits or audits each login. `--multiplex` is still
+  accepted and is now the default.
+- Hydra neither starts nor reuses connections from `ControlMaster` settings in your
+  own SSH configuration.
 
 A package contains the shell CLI/libraries, a target-platform fleet executable,
 and licenses. It excludes repository configuration, credentials, and live state.
@@ -707,8 +726,8 @@ producer; the local native capture allows 13 seconds. The general Fleet
 not as a review readiness control. These bounds limit collection time and output;
 they do not establish remote/provider parity.
 
-Timeouts bound each SSH invocation, including command execution. Observation uses
-one handshake and one operation, each with its own deadline. Workers fill available
+Timeouts bound each SSH invocation, including command execution. Observation sends
+the handshake and its operation in one session. Workers fill available
 slots as hosts finish. Defaults are 4 workers and 5 seconds per observation call;
 `--jobs` accepts 1–16 and `--timeout` accepts 1–300 seconds. Mutation calls default
 to 300 seconds after negotiation. Output is bounded to 8 MiB per stream.
@@ -981,6 +1000,7 @@ make test-t2-headless            # controlled transport
 make test-t3-distributed         # controlled transport, then loopback SSH
 make test-t3-distributed-ssh     # loopback SSH only
 make test-one T=t3_distributed   # one case, log printed
+make test-shared-connection-ssh  # one shared SSH connection per alias
 ```
 
 The loopback SSH variant needs `/usr/sbin/sshd` (that exact path), `ssh` and
