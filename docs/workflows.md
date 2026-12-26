@@ -535,6 +535,10 @@ start from it. Your checkout does not change until you land the epic.
 | `hydra epic land [<epic>]` | After you confirm, merges the epic's branch into your checkout's current branch; never pushes. `--so-far` lands before every part is done. |
 | `hydra epic remove <epic>` | Takes it off the list; branches and heads are kept. |
 
+`hydra tui` draws the graph of the parts on the [Epic page](USAGE.md#work) of the
+epic's heads, where you can also approve, retry, pause and land it. Inbox lists an
+epic that waits for your approval, needs help or is ready to land.
+
 Things to know:
 
 - A republished epic is a new version: what runs stays as it is, and the change

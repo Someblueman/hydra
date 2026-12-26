@@ -18,6 +18,7 @@ const uint32_t key_chains[KEY_CHAINS] = {
     [KEY_CHAIN_WORK_DETAILS] = CHAIN_WORK | KEY_SCOPE_WORK_VIEWPORT,
     [KEY_CHAIN_WORK_PLAN] = CHAIN_WORK | KEY_SCOPE_WORK_PLAN | KEY_SCOPE_WORK_VIEWPORT,
     [KEY_CHAIN_WORK_RUN] = CHAIN_WORK | KEY_SCOPE_WORK_RUN,
+    [KEY_CHAIN_WORK_EPIC] = CHAIN_WORK | KEY_SCOPE_WORK_EPIC,
     /* Hosts: the list, and the open setup in the detail pane. */
     [KEY_CHAIN_HOSTS] = CHAIN_BASE | KEY_SCOPE_JUMPS | KEY_SCOPE_HOSTS | KEY_SCOPE_HOSTS_PANES,
     [KEY_CHAIN_HOSTS_SETUP] = CHAIN_BASE | KEY_SCOPE_JUMPS | KEY_SCOPE_HOSTS_SETUP | KEY_SCOPE_HOSTS_PANES,
@@ -181,7 +182,7 @@ static void plan_key_elsewhere(struct app *app, const struct kt_event *e) {
     struct kt_keymap_state probe;
     enum key_chain_id chain = key_chain(app);
     char chord[96];
-    if (app->view != 7 || chain == KEY_CHAIN_WORK_PLAN || chain > KEY_CHAIN_WORK_RUN || work_page(app) != WORK_PLAN) return;
+    if (app->view != 7 || chain == KEY_CHAIN_WORK_PLAN || chain > KEY_CHAIN_WORK_EPIC || work_page(app) != WORK_PLAN) return;
     kt_keymap_reset(&probe);
     if (kt_keymap_feed(&native_keys(app)->map, &probe, KEY_SCOPE_WORK_PLAN, e, &binding) != KT_KEY_ACTION ||
         !key_applies(app, (enum key_action)binding->action)) return;

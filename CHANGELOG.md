@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the others start by themselves when their turn comes. A part can also be left
   without a plan: the epic stops there, and an agent plans it with you on the code written
   so far. Results collect on one branch, which `hydra epic land` merges when you say so.
+  The control centre draws the graph of the parts on Work's new Epic page, and Inbox says
+  when an epic needs you.
   See [Epics](docs/workflows.md#epics).
 - **Read what an agent changed, and answer on the line.** `d` in Work opens a page with the
   files and coloured changes of a head since its branch began, new files included. `c`

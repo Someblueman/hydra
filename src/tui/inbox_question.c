@@ -24,6 +24,7 @@ static const char *kind_words(const struct app *app, const struct inbox_entry *e
     if (e->kind == INBOX_HEAD && action == KEY_INBOX_RESUME) return "Restart its terminal and agent";
     if (e->kind == INBOX_PLAN && action == KEY_INBOX_APPROVE) return "Approve the plan and run it";
     if (e->kind == INBOX_GATE && action == KEY_INBOX_APPROVE) return "Approve the gate";
+    if (e->kind == INBOX_EPIC && action == KEY_INBOX_APPROVE) return "Approve the epic and run it";
     if (e->kind == INBOX_PULL && action == KEY_INBOX_RETURN) return "Send it to the agent";
     return NULL;
 }

@@ -70,6 +70,9 @@ hydra epic land notes > "$root/out" 2>&1
 assert_failure $? 'an epic with open parts does not land'
 grep -q 'search, whole' "$root/out"
 assert_success $? 'and it says which parts are open'
+hydra epic --tui-data > "$root/data"
+grep -q "^E	notes	running	[23]	4	architect	notes-epic	" "$root/data" && grep -q '^P	whole	waiting	ui,search	' "$root/data" && [ "$(tail -n 1 "$root/data")" = END ]
+assert_success $? 'the control centre reads the same epic with its graph'
 wait_part notes whole 'done'
 assert_success $? 'the rest runs by itself'
 assert_equal "$(pwd -P)" "$(cd "$(cat "$store/repo-root")" && pwd -P)" 'working in the epic worktree does not move the project'

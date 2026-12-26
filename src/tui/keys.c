@@ -211,6 +211,14 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_PLAN_LAND, KEY_SCOPE_WORK_PLAN, "plan.land", "land worker", G_PLAN, 8),
     ROW(KEY_PLAN_REVIEW, KEY_SCOPE_WORK_PLAN, "plan.review", "result review", G_PLAN, 5),
     ROW(KEY_PLAN_STATUS, KEY_SCOPE_WORK_PLAN, "plan.status", "run status", G_PLAN, 4),
+    ROW(KEY_EPIC_UP, KEY_SCOPE_WORK_EPIC, "epic.up", "part", G_PLAN, 9),
+    ROW(KEY_EPIC_DOWN, KEY_SCOPE_WORK_EPIC, "epic.down", "part", G_PLAN, 9),
+    ROW(KEY_EPIC_OPEN, KEY_SCOPE_WORK_EPIC, "epic.open", "open part", G_PLAN, 8),
+    ROW(KEY_EPIC_APPROVE, KEY_SCOPE_WORK_EPIC, "epic.approve", "approve epic", G_PLAN, 9),
+    ROW(KEY_EPIC_READ, KEY_SCOPE_WORK_EPIC, "epic.read", "read plans", G_PLAN, 6),
+    ROW(KEY_EPIC_LAND, KEY_SCOPE_WORK_EPIC, "epic.land", "land epic", G_PLAN, 9),
+    ROW(KEY_EPIC_RETRY, KEY_SCOPE_WORK_EPIC, "epic.retry", "try part again", G_PLAN, 7),
+    ROW(KEY_EPIC_PAUSE, KEY_SCOPE_WORK_EPIC, "epic.pause", "pause/go on", G_PLAN, 5),
     ROW(KEY_RUN_APPROVE, KEY_SCOPE_WORK, "run.approve", "approve", G_RUNS, 8),
     ROW(KEY_RUN_REJECT, KEY_SCOPE_WORK, "run.reject", "reject", G_RUNS, 8),
     ROW(KEY_RUN_RESUME, KEY_SCOPE_WORK, "run.resume", "resume", G_RUNS, 7),
@@ -262,6 +270,8 @@ static const unsigned char key_modes[KEY_ACTIONS] = {
     [KEY_PLAN_PROPOSAL] = MODE_LOCAL, [KEY_PLAN_VALIDATE] = MODE_LOCAL, [KEY_PLAN_RETURN] = MODE_LOCAL,
     [KEY_PLAN_EXECUTE] = MODE_LOCAL, [KEY_PLAN_LAND] = MODE_LOCAL, [KEY_PLAN_REVIEW] = MODE_LOCAL,
     [KEY_PLAN_STATUS] = MODE_LOCAL,
+    [KEY_EPIC_UP] = MODE_LOCAL, [KEY_EPIC_DOWN] = MODE_LOCAL, [KEY_EPIC_OPEN] = MODE_LOCAL, [KEY_EPIC_APPROVE] = MODE_LOCAL,
+    [KEY_EPIC_READ] = MODE_LOCAL, [KEY_EPIC_LAND] = MODE_LOCAL, [KEY_EPIC_RETRY] = MODE_LOCAL, [KEY_EPIC_PAUSE] = MODE_LOCAL,
 };
 
 /* The action names of earlier releases that are gone, and the action that
@@ -349,6 +359,10 @@ static const char default_keys[] =
     "app.theme = t\napp.actions = :\napp.refresh = ctrl+r\n"
     "app.back = esc\napp.help = ?\napp.exit = q\n";
 
+static const char epic_keys[] =
+    "epic.up = up, k\nepic.down = down, j\nepic.open = enter\nepic.approve = E\nepic.read = v\nepic.land = L\n"
+    "epic.retry = T\nepic.pause = c\n";
+
 /* The keys of the diff page and of the Onboarding page, apart so that each
  * text stays within the length C99 compilers must accept. */
 static const char diff_keys[] =
@@ -374,6 +388,7 @@ static void default_bindings(struct kt_binding rows[KEY_ACTIONS]) {
     size_t i;
     memcpy(rows, key_rows, sizeof(key_rows));
     (void)kt_keymap_configure(&map, default_keys, sizeof(default_keys) - 1U, error, sizeof(error));
+    (void)kt_keymap_configure(&map, epic_keys, sizeof(epic_keys) - 1U, error, sizeof(error));
     (void)kt_keymap_configure(&map, diff_keys, sizeof(diff_keys) - 1U, error, sizeof(error));
     (void)kt_keymap_configure(&map, onboarding_keys, sizeof(onboarding_keys) - 1U, error, sizeof(error));
     for (i = 0; i < KEY_ACTIONS; i++) rows[i].line = 0;

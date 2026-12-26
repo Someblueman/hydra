@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "epics.h"
 /* Work's actions from the binding table: talking to the selected agent,
  * moving through the list, the panes and the pages, scrolling, the planning
  * actions of the Plan page and the run controls. The keys that act on heads
@@ -128,6 +129,7 @@ bool work_perform(struct app *app, enum key_action action) {
     if (app->view != 7 || !native_workspace_init(app)) return false;
     if (pane_perform(app, action) || list_perform(app, action)) return true;
     if (action >= KEY_PLAN_PROPOSAL && action <= KEY_PLAN_STATUS) plan_key(app, action);
+    else if (action >= KEY_EPIC_UP && action <= KEY_EPIC_PAUSE) epic_key(app, action);
     else if (action >= KEY_FLOW_UP && action <= KEY_FLOW_OPEN) workflow_key(app, action);
     else if (action >= KEY_RUN_APPROVE && action <= KEY_RUN_CANCEL) run_control(app, action);
     else return false;
@@ -182,6 +184,7 @@ static bool list_applies(const struct app *app, enum key_action action) {
  * action is not one of them. */
 bool work_applies(const struct app *app, enum key_action action, bool *applies) {
     if (action >= KEY_PLAN_PROPOSAL && action <= KEY_PLAN_STATUS) *applies = plan_applies(app, action);
+    else if (action >= KEY_EPIC_UP && action <= KEY_EPIC_PAUSE) *applies = epic_key_applies(app, action);
     else if (action >= KEY_RUN_APPROVE && action <= KEY_RUN_CANCEL) *applies = run_controls_apply(app, action);
     else if (action == KEY_HEADS_COLLAPSE || action == KEY_HEADS_EXPAND || action == KEY_HEADS_OPEN ||
              action == KEY_HEADS_TALK || action == KEY_WS_OPEN) *applies = list_applies(app, action);

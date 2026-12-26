@@ -55,6 +55,7 @@ static ssize_t read_marker_output(struct session *, char *, size_t);
 static void session_feed(struct session *, const char *, size_t);
 static void session_drain(struct session *);
 static bool session_visible(struct session *, const char *);
+static int inbox_selected_row(struct session *);
 static bool inbox_argv(struct session *, const char *, const char *, long);
 static bool measure_unsigned(const char *value, unsigned *result) {
     char *end; unsigned long parsed;
@@ -1191,6 +1192,17 @@ static bool screen_loses(struct session *session, const char *text, long timeout
 }
 
 /* Both texts are on the emulated screen, the first on an earlier row. */
+/* The row of Inbox's list with the bar of the selection, or -1. */
+static int inbox_selected_row(struct session *session) {
+    const struct measure_screen *screen = session->screen;
+    const struct kt_canvas *canvas;
+    if (!screen) return -1;
+    canvas = screen->terminal.alternate_active ? &screen->terminal.alternate.canvas : &screen->terminal.primary.canvas;
+    for (int y = 0; y < canvas->height; y++)
+        if (canvas->cells[(size_t)y * (size_t)canvas->stride + 1U].glyph == 0x258c) return y;
+    return -1;
+}
+
 static bool screen_row_order(struct session *session, const char *first, const char *second) {
     long long deadline = monotonic_ms() + 1000;
     while (monotonic_ms() < deadline) {
