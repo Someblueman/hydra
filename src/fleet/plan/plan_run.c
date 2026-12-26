@@ -115,7 +115,8 @@ static int check_subject(json_object *plan, json_object *check) {
     return step && input ? plan_index(steps, f_string(f_field(f_field(f_field(data, step), "inputs"), input), "step")) : -1;
 }
 /* Whether a check covers the agent step's work: it runs after it, and on
- * another head it must also examine that step's output or a later one. */
+ * another head it must also examine what that step or a later one left on this
+ * branch. A check of a branch that merged this one covers only the merge. */
 static bool checked_after(json_object *plan, int agent, const char *branch) {
     json_object *steps = f_field(plan, "steps"), *checks = f_field(plan, "checks");
     bool reach[PLAN_STEPS][PLAN_STEPS];
@@ -126,7 +127,10 @@ static bool checked_after(json_object *plan, int agent, const char *branch) {
         const char *head;
         if (step < 0 || !reach[step][agent]) continue;
         head = step_head(json_object_array_get_idx(steps, (size_t)step));
-        if ((head && !strcmp(head, branch)) || subject == agent || (subject >= 0 && reach[subject][agent])) return true;
+        if (subject == agent || (head && !strcmp(head, branch))) return true;
+        if (subject < 0 || !reach[subject][agent]) continue;
+        head = step_head(json_object_array_get_idx(steps, (size_t)subject));
+        if (head && !strcmp(head, branch)) return true;
     }
     return false;
 }

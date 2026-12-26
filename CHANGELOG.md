@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `hydra land` could land work as verified that no check had tested: an agent step after the
-  plan's last check. It now refuses.
+  plan's last check, or a branch that another, checked branch had merged. It now refuses.
 - A plan's check could pass on file changes that were not in the commit it vouched for, when
   an earlier command had edited tracked files. The check now fails and names the files.
 - A branch a plan created after your checkout had moved on started from the new commit. It

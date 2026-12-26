@@ -548,7 +548,8 @@ diff of that commit as `verified_commit`, with `tip_moved` when the branch has
 moved since, `checks_on_commit: false` when a command ran elsewhere or a check on
 uncommitted changes, or `unchecked_commit: true` when no check covers that commit:
 a covering check runs after the agent step and, on another head, examines the
-output of that step or of one that needs it.
+output of that step or of a later one on the same branch. A check of a branch
+that merged this one covers only the merging branch.
 
 Plan schema 1 additively accepts the check method `command` (earlier releases
 reject it as `unsupported_evaluation`). Its step must be an argv exec step on a

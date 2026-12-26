@@ -82,6 +82,13 @@ static void unordered_plan(void) {
     assert(plan_head_commit(run, plan, "w", commit) == -3);
     json_object_object_add(plan, "data", f_parse("{\"steps\":{\"check\":{\"inputs\":{\"subject\":{\"step\":\"second\",\"output\":\"commit\"}}}}}"));
     assert(!plan_head_commit(run, plan, "w", commit));
+    /* Checking the branch that merged this one does not verify this one. */
+    json_object_array_add(f_field(plan, "steps"), f_parse("{\"id\":\"join\",\"kind\":\"exec\",\"needs\":[\"second\"],\"args\":{\"head\":\"j\",\"profile\":\"codex\"}}"));
+    json_object_object_add(check, "needs", f_parse_value("[\"join\"]"));
+    json_object_object_add(plan, "data", f_parse("{\"steps\":{\"check\":{\"inputs\":{\"subject\":{\"step\":\"join\",\"output\":\"commit\"}}}}}"));
+    finished_step(run, "join", "3333333333333333333333333333333333333333\n");
+    assert(plan_head_commit(run, plan, "w", commit) == -3 && commit[0] == '2');
+    assert(!plan_head_commit(run, plan, "j", commit) && commit[0] == '3');
     json_object_put(plan);
 }
 static void many_dependencies(void) {
