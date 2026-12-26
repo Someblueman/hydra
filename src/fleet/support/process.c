@@ -107,12 +107,19 @@ static void close_streams(struct capture_stream streams[2]) {
     int i;
     for (i = 0; i < 2; i++) if (streams[i].pipe[0] >= 0) { close(streams[i].pipe[0]); streams[i].pipe[0] = -1; }
 }
-/* Stops reading EXITED_GRACE_MS after the leader exited with pipes still open. */
-static void exited_grace(pid_t pid, struct capture_stream streams[2], long *exited_at) {
+static bool unread(const struct capture_stream streams[2]) {
+    struct pollfd polls[2] = {{streams[0].pipe[0], POLLIN, 0}, {streams[1].pipe[0], POLLIN, 0}};
+    return poll(polls, 2, 0) > 0 && ((polls[0].revents | polls[1].revents) & POLLIN);
+}
+/* Stops reading EXITED_GRACE_MS after the leader exited with pipes still
+ * open, or as soon as everything written before its exit was read when it is
+ * known to leave a daemon behind. */
+static void exited_grace(pid_t pid, struct capture_stream streams[2], long *exited_at, const struct f_control *control) {
+    bool detaches = control && control->detaches;
     bool open = streams[0].pipe[0] >= 0 || streams[1].pipe[0] >= 0;
     if (!open) return;
     if (*exited_at < 0 && leader_exited(pid)) *exited_at = f_milliseconds();
-    if (*exited_at >= 0 && f_milliseconds() - *exited_at >= EXITED_GRACE_MS) close_streams(streams);
+    if (*exited_at >= 0 && (f_milliseconds() - *exited_at >= EXITED_GRACE_MS || (detaches && !unread(streams)))) close_streams(streams);
 }
 /* One turn of run's loop waits for output for at most TICK_MS, so that the
  * deadline, a stop request and a signal are noticed in time. With both
@@ -199,7 +206,7 @@ int f_run_controlled(char *const argv[], const char *input, size_t size, unsigne
                 stopping.deadline = 0;
             }
         }
-        exited_grace(pid, streams, &exited_at);
+        exited_grace(pid, streams, &exited_at, control);
         /* Do not reap the group leader until its pipes close: its PID cannot be reused. */
         if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && (!cap->cancelled || f_milliseconds() >= stopping.deadline - 200)) {
             pid_t waited = waitpid(pid, &status, WNOHANG);

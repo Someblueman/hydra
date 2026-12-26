@@ -678,6 +678,12 @@ test-enrollment-ssh: build-fleet
 test-remote-setup-ssh: build-fleet
 	HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/test-remote-setup-ssh"
 
+# One shared connection per alias over a private loopback sshd (skips without one).
+.PHONY: test-shared-connection-ssh
+test-shared-connection-ssh: fleet-test-build
+	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" shared-connection-ssh tests/test_fleet_shared_connection.sh
+	@grep -E '^(SKIP fleet shared connection|Fleet shared connection over loopback SSH passed)' "$(BUILD_DIR)/test-logs/shared-connection-ssh.log"
+
 # T2/T3 qualification with tmux absent on the execution hosts (the coordinator
 # keeps its PATH). See docs/FLEET.md (Execution hosts without tmux). The loopback SSH variant
 # prints SKIP and exits 0 without an OpenSSH server, like test-remote-setup-ssh.

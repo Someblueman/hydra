@@ -34,7 +34,7 @@ UsePAM no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 AllowUsers $t3_user
-LogLevel ERROR
+LogLevel ${t3_ssh_log_level:-ERROR}
 ForceCommand $_tsh_dir/$_tsh_name-force
 EOF
         /usr/sbin/sshd -D -e -f "$_tsh_dir/$_tsh_name-sshd_config" 2> "$_tsh_dir/$_tsh_name.log" &
