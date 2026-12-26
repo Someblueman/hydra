@@ -86,10 +86,13 @@ for viz_size in 40x10 80x24 140x40; do
     viz_cols="${viz_size%x*}" viz_rows="${viz_size#*x}"
     awk -v cols="$viz_cols" -v rows="$viz_rows" 'length >= cols {exit 1} END {if (NR!=rows+1) exit 1}' "$viz_tmp/graph.out"
 done
-# The Run page draws the dependencies as connectors and lists every step.
-grep -q -- '-+->|' "$viz_tmp/graph.out"
+# The Run page draws one fork to the two parallel steps and one join after
+# them, says how the run ended and lists every step as succeeded with its time.
+[ "$(grep -Ec '^ .* \+-+\+-+\+ *$' "$viz_tmp/graph.out")" -eq 2 ]
+grep -Eq '\+ build +\+ tests *$' "$viz_tmp/graph.out"
+grep -q '+ succeeded / 4 of 4 done' "$viz_tmp/graph.out"
 for viz_step in prepare build tests review; do
-    grep -Eq "^ .* [> ]$viz_step +\+ succeeded" "$viz_tmp/graph.out"
+    grep -Eq "[> ]\+ $viz_step +=+ +[0-9]+s *\$" "$viz_tmp/graph.out"
 done
 mkdir -p "$viz_build/visualization-evidence"
 cp "$viz_tmp/workflows.tsv" "$viz_build/visualization-evidence/real-workflow.tsv"
