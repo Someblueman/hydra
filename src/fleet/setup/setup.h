@@ -39,7 +39,8 @@
 /*
  * Step ids, in guided order: "host_key", "preflight", "provision", "agents",
  * then for each agent A listed in the agents step detail "selected" array:
- * "install_agent:A" and "sign_in:A"; finally "verify" and "alias".
+ * "install_agent:A" and "sign_in:A"; "verify" and "alias"; last, only when a
+ * project was chosen for the host, "project".
  *
  * Step status values: pending (never recorded), in_progress (persisted before
  * any remote side effect), done, skipped, approval_required, blocked,
@@ -232,6 +233,22 @@ json_object *setup_step_sign_in(struct setup_ctx *ctx, const char *agent);      
 json_object *setup_step_verify(struct setup_ctx *ctx);
 json_object *setup_step_alias_approved(struct setup_ctx *ctx, const char *approve);
 
+/* The project step (project.c), after the alias: a checkout of the local
+ * repository from (NULL: the one waiting, else the current directory) at the
+ * absolute remote path to (NULL: HOME/REPOSITORY-NAME), after approval. */
+json_object *setup_step_project(struct setup_ctx *ctx, const char *from, const char *to, const char *approve);
+/* Records from as the project a guided run puts on the host (`remote setup
+ * --project`). NULL, or the caller-owned error. */
+json_object *setup_project_select(struct setup_ctx *ctx, const char *from);
+bool setup_project_recorded(struct setup_ctx *ctx);
+/* Shows, on a terminal, the plan for the repository in the current directory.
+ * NULL when there is none, it was declined, cannot be put there or is done;
+ * else the error of an attempt that was approved. */
+json_object *setup_project_offer(struct setup_ctx *ctx);
+/* data.project {repository, path, branch, commit, hydra_config (the commit has a
+ * .hydra/config.yml, which the host does not trust yet)} of a finished step, or NULL. */
+json_object *setup_project_json(struct setup_ctx *ctx);
+
 /* ---- Views shared by status and list (setup_cli.c) ---- */
 /* Copies the first step that is neither done nor skipped into step (80
  * bytes) and returns true, or returns false when setup is complete. */
@@ -252,12 +269,12 @@ json_object *setup_list(bool json);
  * setup whose alias is published. On success ctx->state is released. */
 json_object *setup_remove(struct setup_ctx *ctx, const char *approve);
 /* True once a step may have changed the remote: provision, an agent
- * installer or a sign-in that is done, in_progress or outcome_unknown. */
+ * installer, a sign-in or a project that is done, in_progress or outcome_unknown. */
 bool setup_remote_changed(struct setup_ctx *ctx);
 
 /* ---- CLI (setup_cli.c) ---- */
 /* True for "setup", "trust-key", "preflight", "provision", "agents",
- * "install-agent" and "sign-in" (the word after "remote"). f_remote_cli
+ * "install-agent", "sign-in" and "project" (the word after "remote"). f_remote_cli
  * dispatches these to setup_cli; "help"/"--help" as the second word prints
  * usage, "setup status NAME" is the read-only status view, "setup list"
  * lists every setup record and "setup remove NAME" deletes one. */

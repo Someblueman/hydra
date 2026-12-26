@@ -149,6 +149,10 @@ static void argv_cases(struct setup_envelope *e) {
     }
     check(load_envelope("host-key-approval.json", e, 3) && (copy_text(e->fingerprint, sizeof(e->fingerprint), "SHA256:other"), !setup_argv_valid(e, "ovh")),
           "only the fingerprint shown to the user");
+    check(load_envelope("project-approval.json", e, 3) && setup_argv_valid(e, "ovh") &&
+          (copy_text(e->argv[5], SETUP_ARG_TEXT, "/Users/you/other"), !setup_argv_valid(e, "ovh")), "only the repository shown to the user");
+    check(load_envelope("project-approval.json", e, 3) && (copy_text(e->argv[7], SETUP_ARG_TEXT, "/home/deploy/other"), !setup_argv_valid(e, "ovh")),
+          "only the remote path shown to the user");
     check(load_envelope("remove-approval.json", e, 3) && setup_argv_valid(e, "ovh") && !setup_argv_valid(e, "other"),
           "the removal command runs only for its own host");
     check(load_envelope("remove-approval.json", e, 3) && (copy_text(e->plan_kind, sizeof(e->plan_kind), "provision"), !setup_argv_valid(e, "ovh")),
@@ -208,6 +212,8 @@ static const struct screen_case screens[] = {
     {"sign-in-tty.json", "sign-in-handoff", 1, {"Sign in to claude on ovh", "hydra remote sign-in ovh --agent claude", "return here at once", "after a failure"}, {"--json", NULL, NULL}},
     {"sign-in-failed.json", "sign-in-failed", 1, {"Sign-in did not finish", "sign-in exited with a nonzero status", "Enter signs in again", NULL}, {NULL, NULL, NULL}},
     {"done.json", "done", 0, {"ovh is ready", "Sign in to claude", "Enter shows ovh in Work", "hydra fleet spawn ovh --project /path/on/host -- BRANCH --profile claude"}, {"hydra fleet tui", "(ovh)", NULL}},
+    {"done-project.json", "done-project", 0, {"ovh is ready", "Put the project on the host", NULL, "hydra fleet spawn ovh --project /home/deploy/widget"}, {"/path/on/host", "hydra remote project", "Git checkout on the host"}},
+    {"project-approval.json", "project-approval", 3, {"Put this repository on ovh", "Path on the host", "this machine sends the branch's history", "y approve"}, {"Review: project", NULL, NULL}},
     {"fresh.json", "steps", 0, {"Setting up ovh", "\xe2\x96\x8c Continue setup", "Trust the host key", "not started"}, {NULL, NULL, NULL}},
     {"remove-approval.json", "remove-plan", 3, {"Remove the setup record of ovh?", "Left on remote", "Only this machine's record of the setup is deleted", "y remove the record"}, {"Type yes", NULL, NULL}},
 };
