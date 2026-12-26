@@ -318,8 +318,10 @@ The reviewer gets a checkout of its own with exactly the last commit before the 
 It reads the objective, the `done_when` criteria, your instructions and the change, but
 nothing the author said about the work. What it changes there is thrown away.
 
-- If it approves, the run goes on. If it rejects, gives no clear verdict or fails, the run
-  stops and asks you, with its findings in `hydra plan status` and Inbox.
+- If it approves, the run goes on. If it rejects, the author gets the findings, fixes the
+  work, and it is reviewed again (see [below](#fix-and-review-again)).
+- If it still rejects after that, gives no clear verdict or fails, the run stops and asks
+  you, with its findings in `hydra plan status` and Inbox.
   `hydra plan decide approve` accepts the work anyway, `reject` ends the run.
 - The reviewer cannot use a profile that wrote the work. Two profiles can still run the
   same model: when both report the same one, you are asked even if it approves. When an
@@ -344,6 +346,32 @@ Agents cannot change this.
 
 In a schema 1 plan a review is an agent step with the argument `review`, the step whose
 commit it looks at, and an `approval-wait` step with the arguments `head` and `review`.
+
+#### Fix and review again
+
+`rounds` on a review says how often rejected work goes back to its author, from 0 to 5.
+The default is 1; `hydra plan policy --rounds <n>` changes it for the reviews that do not
+say. With 0 you are asked at once.
+
+```json
+{"id": "review", "review": "Look for unsafe SQL.", "profile": "claude", "rounds": 2}
+```
+
+Each round is written into the plan you approve: `review-fix`, in which the author works
+on the findings, then the `run` steps between the work and the review again (`check-2`),
+then `review-2`, which also sees what the review before it found. So `hydra plan show`
+lists the most that can happen, and the rounds count towards the plan's time and steps.
+With the default time limits a round takes up to 40 minutes: for more than one, raise
+`hydra plan policy --minutes`, or set shorter timeouts.
+
+Steps that turn out not to be needed are skipped, with the reason in `hydra plan status`:
+a fix after an approval, a command on a commit it already passed on, and a review of a
+commit that was already approved. A command that fails after a fix ends the run, like any
+other. When a reviewer gives no verdict, it is asked again but nothing is fixed.
+
+After a merge step, the last agent before it makes the fix, on the merged branch. In a
+schema 1 plan, use the argument `fixes` on an agent step, with the review it follows, and
+`repeats` on a command or a review, with the step it does again.
 
 ### Protected paths
 
@@ -386,7 +414,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan decide approve\|reject [<run>]` | Answers the question a run stopped at. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
-| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--protect`, `--unprotect`, `--reset` change it. |
+| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--rounds`, `--protect`, `--unprotect`, `--reset` change it. |
 
 What stays guaranteed:
 

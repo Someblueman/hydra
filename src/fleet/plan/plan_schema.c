@@ -3,6 +3,7 @@
 #include "fleet/task/task.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_protect.h"
+#include "fleet/plan/plan_rounds.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -123,7 +124,7 @@ static bool yaml_argv(json_object *argv) {
     return true;
 }
 static bool exec_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
-    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "review", "timeout", NULL};
+    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "review", "fixes", "repeats", "timeout", NULL};
     json_object *argv = f_field(args, "argv");
     char tool[128];
     if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400)) goto invalid;
@@ -190,7 +191,10 @@ static bool local_recipe(json_object *step, json_object *env, json_object *error
     json_object *args = f_field(step, "args"), *writes = f_field(step, "writes");
     const char *role = f_string(step, "role");
     if (plan_human(step)) return human_recipe(args, role, writes, errors, path);
-    return exec_recipe(args, env, errors, path) && review_recipe(args, role, writes, errors, path);
+    if (!exec_recipe(args, env, errors, path) || !review_recipe(args, role, writes, errors, path)) return false;
+    if (plan_rounds_recipe(args)) return true;
+    plan_error(errors, path, "invalid_step", "fixes names the review whose findings an agent step fixes, and repeats the step that a command or review does again");
+    return false;
 }
 static bool recipe(json_object *step, json_object *env, json_object *errors, const char *path, bool distributed) {
     const char *kind = f_string(step, "kind"), *role = f_string(step, "role");
@@ -255,7 +259,7 @@ static void policy_bounds(json_object *env, json_object *allowed, json_object *s
         }
     }
     for (i = 0; i < 5; i++) if (json_object_get_int64(f_field(env, bounds[i])) > json_object_get_int64(f_field(allowed, bounds[i])))
-        plan_error(errors, bounds[i], "over_budget", "plan budget exceeds policy; the user can see and change the limits with hydra plan policy");
+        plan_error(errors, bounds[i], "over_budget", "plan budget exceeds policy; use shorter timeouts or fewer rounds of a review, or the user can see and change the limits with hydra plan policy");
     if (json_object_get_int64(f_field(env, "disk_mb")) < json_object_get_int64(f_field(allowed, "disk_mb")))
         plan_error(errors, "disk_mb", "unauthorized", "plan free-space floor is below policy");
 }
@@ -266,11 +270,12 @@ static void repair_version(json_object *plan, json_object *errors) {
 /* The gates the user requires of every plan. */
 static bool policy_gates(json_object *policy) {
     return (!f_field(policy, "review") || plan_id(f_string(policy, "review"))) &&
+        (!f_field(policy, "rounds") || plan_rounds_number(f_field(policy, "rounds"))) &&
         (!f_field(policy, "protected") || plan_protect_paths(f_field(policy, "protected")));
 }
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
-    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", "protected", NULL};
+    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", "rounds", "protected", NULL};
     const char *const deliverable_keys[] = {"id", "description", "step", "output", "destination", NULL};
     const char *const requirement_keys[] = {"id", "criterion", "deliverable", "check", NULL};
     const char *const check_keys[] = {"id", "method", "definition", "step", "input", "report", "deliverable", NULL};

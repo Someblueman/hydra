@@ -23,6 +23,20 @@ static json_object *args_of(json_object *step) { return f_field(step, "args"); }
 
 bool plan_review_step(json_object *step) { return is(f_string(step, "kind"), "exec") && f_field(args_of(step), "review"); }
 bool plan_review_gate(json_object *step) { return plan_human(step) && f_field(args_of(step), "review"); }
+/* The first of the reviews that this one repeats. */
+static const char *first_round(json_object *steps, json_object *step) {
+    for (size_t i = 0; i < PLAN_STEPS && f_string(args_of(step), "repeats") && plan_find(steps, f_string(args_of(step), "repeats")); i++)
+        step = plan_find(steps, f_string(args_of(step), "repeats"));
+    return f_string(step, "id");
+}
+/* Only the rounds of one review share a head. */
+static bool same_review(json_object *steps, json_object *a, json_object *b) {
+    return plan_review_step(a) && plan_review_step(b) && is(first_round(steps, a), first_round(steps, b));
+}
+/* A gate reads the verdict, or a next round does, whose gate then counts. */
+static bool judged_by(json_object *step, const char *review) {
+    return is(plan_review_gate(step) ? f_string(args_of(step), "review") : plan_review_step(step) ? f_string(args_of(step), "repeats") : NULL, review);
+}
 static bool author(json_object *step) { return plan_commits(step) && f_string(args_of(step), "profile"); }
 
 static void review_errors(json_object *steps, size_t i, json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors) {
@@ -39,8 +53,8 @@ static void review_errors(json_object *steps, size_t i, json_object *plan, bool 
     for (size_t j = 0; j < json_object_array_length(steps); j++) {
         json_object *other = json_object_array_get_idx(steps, j);
         const char *used = f_string(args_of(other), "head");
-        if (plan_review_gate(other) && is(f_string(args_of(other), "review"), id)) gated = true;
-        if (j != i && is(used, head)) plan_error(errors, "steps.args.review", "invalid_review", "no other step uses the head of a review");
+        if (judged_by(other, id)) gated = true;
+        if (j != i && is(used, head) && !same_review(steps, step, other)) plan_error(errors, "steps.args.review", "invalid_review", "no other step uses the head of a review");
         if (!reach[i][j] || !author(other) || !is(f_string(args_of(other), "profile"), profile)) continue;
         (void)snprintf(message, sizeof(message), "the review %.64s is not independent: %.64s also wrote the work, in step %.64s; "
                        "review with another profile, which the user chooses with hydra plan policy --review <profile>",

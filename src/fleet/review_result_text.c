@@ -245,6 +245,14 @@ static void review_line(struct out *o, json_object *review)
         say(o, "      %s", f_string(review, "reason"));
 }
 
+static void opinion_line(struct out *o, json_object *row)
+{
+    if (f_string(row, "skipped"))
+        say(o, "      not needed: %s", f_string(row, "skipped"));
+    else if (f_field(row, "review"))
+        review_line(o, f_field(row, "review"));
+}
+
 /* The question, and the answer with the one commit it is about. */
 static void answer_line(struct out *o, json_object *row)
 {
@@ -267,10 +275,9 @@ static void steps(struct out *o, json_object *rows)
         duration_text(row, duration, sizeof(duration));
         say(o, "  %-18s %-6s %-10s %-12s attempts %s%s%s", text(row, "id", "?"),
             f_string(row, "question") ? "human" : text(row, "kind", "?"),
-            text(row, "state", "unknown"), duration, text(row, "attempts", "?"), f_string(row, "head") ? ", head " : "",
+            f_string(row, "skipped") ? "skipped" : text(row, "state", "unknown"), duration, text(row, "attempts", "?"), f_string(row, "head") ? ", head " : "",
             text(row, "head", ""));
-        if (f_field(row, "review"))
-            review_line(o, f_field(row, "review"));
+        opinion_line(o, row);
         if (f_string(row, "question"))
             answer_line(o, row);
         if (f_field(row, "agent"))

@@ -80,7 +80,9 @@ start_plan() {
     cat > "$worktree/plan.json"
     publish > "$root/publish.out" || { cat "$root/publish.out" >&2; return 1; }
     digest="$(hydra plan show planner --json | sed -n 's/.*"sha256": *"\([a-f0-9]*\)".*/\1/p' | head -n 1)"
-    run="$(hydra plan approve planner --accept "$digest" 2>&1 | grep -o 'run_[0-9a-f]*' | head -n 1)"
+    hydra plan approve planner --accept "$digest" > "$root/approve.out" 2>&1
+    run="$(grep -o 'run_[0-9a-f]*' "$root/approve.out" | head -n 1)"
+    [ -n "$run" ] || { cat "$root/approve.out" >&2; exit 1; }
     run_dir="$store/workflows/runs/$run"
     if [ "${1:-}" = asks ]; then WAIT_FOR_TIMEOUT=120 wait_for 'the run to ask' grep -q waiting-approval "$run_dir/state"; else ended; fi
 }

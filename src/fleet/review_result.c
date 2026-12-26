@@ -243,8 +243,12 @@ static json_object *step_row(const struct rr *r, json_object *step)
     step_timing(row, r->run, id, has_attempt ? attempt : NULL);
     if (has_attempt && f_string(args, "profile") && (agent = review_attempt_agent(r->project, attempt, log)))
         json_object_object_add(row, "agent", agent);
-    if (has_attempt)
+    if (has_attempt) {
+        char *skipped = review_scalar(attempt, "skipped");
         step_reason(row, step, attempt);
+        copy_text_field(row, "skipped", skipped);
+        free(skipped);
+    }
     if (plan_human(step))
         step_answer(row, r, step);
     if (plan_review_step(step))

@@ -236,6 +236,66 @@ static void protect_cases(void) {
     }
 }
 /* Only a last line of exactly the asked form is a verdict. */
+static json_object *args_at(json_object *plan, const char *step) { return f_field(plan_find(f_field(plan, "steps"), step), "args"); }
+static json_object *with_steps(const char *steps) {
+    json_object *draft = simple_draft();
+    json_object_object_add(draft, "steps", f_parse_value(steps));
+    return draft;
+}
+/* Rejected work goes back to its author: the rounds are steps of the plan. */
+static void round_cases(void) {
+    json_object *policy = review_policy(), *plan, *copy, *steps;
+    f_int_add(f_field(policy, "envelope"), "timeout_seconds", 86400); f_int_add(f_field(policy, "envelope"), "max_heads", 8);
+    plan = lowered_ok(review_draft("{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"rounds\":2}"), policy);
+    steps = f_field(plan, "steps");
+    assert(!strcmp(f_string(args_at(plan, "look-fix"), "fixes"), "look") && !strcmp(f_string(args_at(plan, "check-2"), "repeats"), "check"));
+    assert(!strcmp(f_string(args_at(plan, "look-2"), "repeats"), "look") && !strcmp(f_string(args_at(plan, "look-2"), "review"), "look-fix"));
+    assert(!strcmp(f_string(args_at(plan, "look-fix-2"), "fixes"), "look-2") && !strcmp(f_string(args_at(plan, "check-3"), "repeats"), "check-2"));
+    assert(!strcmp(f_string(args_at(plan, "look-verdict"), "review"), "look-3") && !plan_find(steps, "look-4"));
+    assert(!strcmp(f_string(args_at(plan, "look-3"), "head"), f_string(args_at(plan, "look"), "head")));
+    /* What counts as done is checked on the last commit. */
+    assert(!strcmp(f_string(json_object_array_get_idx(f_field(plan, "requirements"), 0), "check"), "check-3"));
+    /* The validator holds hand-written rounds to the same rules. */
+    copy = plan_canonical(plan); f_string_add(args_at(copy, "look-fix"), "fixes", "check"); expect(copy, policy, "invalid_round"); json_object_put(copy);
+    copy = plan_canonical(plan); json_object_object_add(args_at(copy, "check-2"), "argv", f_parse_value("[\"make\"]"));
+    expect(copy, policy, "invalid_round"); json_object_put(copy);
+    copy = plan_canonical(plan); json_object_object_del(args_at(copy, "look-2"), "repeats"); expect(copy, policy, "invalid_review"); json_object_put(copy);
+    copy = plan_canonical(plan); f_string_add(args_at(copy, "check-2"), "fixes", "look"); expect(copy, policy, "invalid_step"); json_object_put(copy);
+    json_object_put(plan);
+    expect_simple(review_draft("{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"rounds\":6}"), policy, "invalid_step");
+    expect_simple(review_draft("{\"id\":\"late\",\"run\":[\"make\",\"check\"],\"rounds\":1}"), policy, "invalid_step");
+    expect_simple(review_draft("{\"id\":\"late\",\"agent\":\"x\",\"fixes\":\"check\"}"), policy, "invalid_step");
+    json_object_put(policy);
+}
+static void round_order_cases(void) {
+    json_object *policy = review_policy(), *plan;
+    f_int_add(f_field(policy, "envelope"), "timeout_seconds", 86400); f_int_add(f_field(policy, "envelope"), "max_heads", 8);
+    /* A check beside the review waits its turn, listed before it or after it. */
+    plan = lowered_ok(with_steps("[{\"id\":\"implement\",\"agent\":\"x\",\"profile\":\"codex\"},{\"id\":\"check\",\"run\":[\"make\",\"check\"]},"
+        "{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"needs\":[\"implement\"]}]"), policy);
+    assert(plan_has(f_field(plan_find(f_field(plan, "steps"), "look-fix"), "needs"), "check") && plan_find(f_field(plan, "steps"), "check-2"));
+    json_object_put(plan);
+    plan = lowered_ok(with_steps("[{\"id\":\"implement\",\"agent\":\"x\",\"profile\":\"codex\"},{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\"},"
+        "{\"id\":\"check\",\"run\":[\"make\",\"check\"],\"needs\":[\"implement\"]}]"), policy);
+    assert(plan_has(f_field(plan_find(f_field(plan, "steps"), "check"), "needs"), "look-verdict") && !plan_find(f_field(plan, "steps"), "check-2"));
+    json_object_put(plan);
+    /* A review on a branch of its own: what is merged is the last fix. */
+    plan = lowered_ok(with_steps("[{\"id\":\"part\",\"agent\":\"x\",\"profile\":\"codex\",\"branch\":\"side\"},"
+        "{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"branch\":\"side\"},{\"id\":\"join\",\"merge\":[\"part\"]},"
+        "{\"id\":\"check\",\"run\":[\"make\",\"check\"]}]"), policy);
+    assert(plan_has(f_field(args_at(plan, "join"), "merge"), "look-fix") && !strcmp(f_string(args_at(plan, "look-fix"), "head"), "side"));
+    json_object_put(plan);
+    /* Two reviews: the second looks at what the first one's rounds left. */
+    json_object_array_add(f_field(f_field(policy, "envelope"), "tools"), json_object_new_string("profile:agy"));
+    f_string_add(policy, "review", "agy");
+    plan = lowered_ok(review_draft("{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\"}"), policy);
+    assert(!strcmp(f_string(args_at(plan, "final-review"), "review"), "look-fix") && !strcmp(f_string(args_at(plan, "final-review-2"), "review"), "final-review-fix"));
+    json_object_put(plan);
+    f_int_add(policy, "rounds", 0);
+    plan = lowered_ok(review_draft(NULL), policy);
+    assert(!plan_find(f_field(plan, "steps"), "final-review-fix") && !strcmp(f_string(args_at(plan, "final-review-verdict"), "review"), "final-review"));
+    json_object_put(plan); json_object_put(policy);
+}
 static void review_verdict_cases(void) {
     static const struct { const char *text, *verdict, *reason; } cases[] = {
         {"Fine.\nVERDICT: APPROVE\n", "approve", "Fine."}, {"- **Leaks** memory\n\n**VERDICT: REJECT**\n\n", "reject", "Leaks** memory"},

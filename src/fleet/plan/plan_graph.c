@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_rounds.h"
 #include <string.h>
 
 static bool overlap(const char *a, const char *b) {
@@ -172,6 +173,7 @@ int plan_graph(json_object *plan, json_object *errors) {
     }
     coverage(plan, errors);
     plan_review_graph(plan, reach, errors);
+    plan_rounds_graph(plan, reach, errors);
     plan_obligations_graph(plan, reach, errors);
     plan_evidence_graph(plan, reach, errors);
     return json_object_array_length(errors) ? -1 : 0;
