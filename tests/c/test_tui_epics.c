@@ -71,6 +71,7 @@ static void close_app(struct fixture *f) {
     native_terminals_destroy(app);
     native_observations_destroy(app);
     native_attention_destroy(app);
+    transcript_free(app->transcript);
     frame_free(app);
     free(app);
 }
@@ -119,6 +120,28 @@ static void test_reading(void) {
           !epic_of_branch(f.app, "main"), "the heads of an epic lead to it");
     check(epic_holds(f.app, "notes-ui") && !epic_holds(f.app, "notes-epic"), "the result of a part belongs to the epic");
     check(accept_text(f.app, "HYDRA_EPICS\t1\nEND\n") && !f.app->epics->count, "a project whose epics are gone shows none");
+    close_app(&f);
+}
+
+/* A head that proposed many epics, all of which are kept apart. */
+static void test_several(void) {
+    struct fixture f;
+    char text[8192] = "HYDRA_EPICS\t1\n";
+    size_t i;
+    bool ok = open_app(&f, 150, 46, false);
+    for (i = 0; i < 40U; i++)
+        text_append(text, sizeof(text), "E\te%zu\tproposed\t0\t1\tarchitect\t-\tGoal\nP\tp%zu\tready\t-\t-\t-\t-\tcan start\n", i, i);
+    text_append(text, sizeof(text), "END\n");
+    ok = ok && accept_text(f.app, text) && f.app->epics->count == 40U;
+    check(ok && f.app->epics->list[39].count == 1U && !strcmp(f.app->epics->list[39].part[0].id, "p39"), "forty epics keep their own parts");
+    if (!ok) return;
+    check(!strcmp(epic_of_branch(f.app, "architect")->id, "e39"), "the head that proposed them shows the latest");
+    inbox_build(f.app);
+    copy_text(f.app->inbox->selected, sizeof(f.app->inbox->selected), "e:e3:proposed");
+    f.app->inbox->chosen = true;
+    inbox_build(f.app);
+    (void)inbox_perform(f.app, KEY_INBOX_GOTO);
+    check(epic_selected(f.app) && !strcmp(epic_selected(f.app)->id, "e3"), "one opened from Inbox is the one shown and approved");
     close_app(&f);
 }
 
@@ -203,6 +226,6 @@ static void test_inbox(void) {
 }
 
 int main(void) {
-    test_reading(); test_page(); test_actions(); test_inbox();
+    test_reading(); test_several(); test_page(); test_actions(); test_inbox();
     return failures ? 1 : 0;
 }

@@ -782,7 +782,7 @@ static void goto_entry(struct app *app, struct native_inbox *in, const struct in
      * for a plan, the terminal for an agent that waits, the Details page for
      * another head. */
     if (e->kind == INBOX_WAIT || e->kind == INBOX_PULL) page = WORK_CONVERSATION;
-    else if (e->kind == INBOX_EPIC) page = WORK_EPIC;
+    else if (e->kind == INBOX_EPIC) { page = WORK_EPIC; epic_show(app, &app->epics->list[e->index]); }
     else if (h) page = e->kind == INBOX_PLAN || e->kind == INBOX_LAND ? WORK_PLAN : WORK_DETAILS;
     work_open(app, page);
     in->jumped = true;

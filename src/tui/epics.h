@@ -7,7 +7,6 @@
 #include "keys.h"
 #include <time.h>
 
-#define EPICS 16
 #define EPIC_PARTS 32
 struct epic_row { char id[33], state[16], needs[1100], branch[TEXT], run[80], worker[TEXT], next[1200]; };
 struct epic_view {
@@ -22,7 +21,7 @@ struct native_epics {
     size_t count;
     struct native_capture job;
     time_t asked;
-    /* The part picked on the page of the epic named by picked_in; until then
+    /* The epic shown last on purpose, and the part picked in it; without one
      * the page shows the part worth a look. */
     char picked[33], picked_in[33];
 };
@@ -32,6 +31,8 @@ void epics_destroy(struct app *app);
 bool epics_accept(struct app *app, FILE *input);
 /* The epic that proposed, holds, plans or builds on this branch, or NULL. */
 const struct epic_view *epic_of_branch(const struct app *app, const char *branch);
+/* The epic the page of the head that proposed several shows. */
+void epic_show(struct app *app, const struct epic_view *e);
 /* Whether the branch holds the result of a part, which lands with its epic. */
 bool epic_holds(const struct app *app, const char *branch);
 /* The epic of the selected head, or NULL. */

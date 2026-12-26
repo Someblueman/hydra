@@ -61,27 +61,42 @@ static bool take_part(struct epic_view *e, char *const f[EPIC_FIELDS]) {
     return p->id[0] != '\0';
 }
 
-/* One row; *whole is set by the last one. */
-static bool take_row(char *line, struct epic_view *list, size_t *count, bool *whole) {
+struct answer { struct epic_view *list; size_t count, room; bool whole; };
+
+static struct epic_view *next_epic(struct answer *a) {
+    if (a->count == a->room) {
+        size_t room = a->room ? 2U * a->room : 4U;
+        struct epic_view *grown = realloc(a->list, room * sizeof(*grown));
+        if (!grown) return NULL;
+        a->list = grown;
+        a->room = room;
+    }
+    return &a->list[a->count++];
+}
+
+/* One row; whole is set by the last one. */
+static bool take_row(char *line, struct answer *a) {
     char *f[EPIC_FIELDS];
     size_t fields = split(line, f);
-    if (fields == 8U && !strcmp(f[0], "E")) return *count >= EPICS || take_epic(&list[(*count)++], f);
-    if (fields == 8U && !strcmp(f[0], "P")) return *count && take_part(&list[*count - 1U], f);
-    if (fields == 1U && !strcmp(f[0], "END")) { *whole = true; return true; }
+    if (fields == 8U && !strcmp(f[0], "E")) {
+        struct epic_view *e = next_epic(a);
+        return e && take_epic(e, f);
+    }
+    if (fields == 8U && !strcmp(f[0], "P")) return a->count && take_part(&a->list[a->count - 1U], f);
+    if (fields == 1U && !strcmp(f[0], "END")) { a->whole = true; return true; }
     return fields == 2U && !strcmp(f[0], "HYDRA_EPICS") && !strcmp(f[1], "1");
 }
 
 bool epics_accept(struct app *app, FILE *input) {
     struct native_epics *epics = epics_of(app);
-    struct epic_view *list = epics ? calloc(EPICS, sizeof(*list)) : NULL;
+    struct answer a = {0};
     char line[8192];
-    size_t count = 0;
-    bool whole = false, good = list != NULL;
-    while (good && !whole && fgets(line, sizeof(line), input)) good = take_row(line, list, &count, &whole);
-    if (!good || !whole) { free(list); return false; }
+    bool good = epics != NULL;
+    while (good && !a.whole && fgets(line, sizeof(line), input)) good = take_row(line, &a);
+    if (!good || !a.whole) { free(a.list); return false; }
     free(epics->list);
-    epics->list = list;
-    epics->count = count;
+    epics->list = a.list;
+    epics->count = a.count;
     return true;
 }
 
@@ -130,10 +145,18 @@ const struct epic_view *epic_of_branch(const struct app *app, const char *branch
     for (i = 0; app->epics && i < app->epics->count; i++) {
         const struct epic_view *e = &app->epics->list[i];
         if (builds_on(e, branch)) return e;
-        /* A head may have proposed several: one that is not landed counts. */
-        if (!strcmp(e->owner, branch) && (!proposed || strcmp(e->state, "landed"))) proposed = e;
+        /* A head may have proposed several: the one opened last from Inbox,
+         * else the latest that is not landed. */
+        if (strcmp(e->owner, branch) || (proposed && !strcmp(e->state, "landed"))) continue;
+        proposed = e;
+        if (strcmp(e->state, "landed") && !strcmp(e->id, app->epics->picked_in)) return e;
     }
     return proposed;
+}
+
+void epic_show(struct app *app, const struct epic_view *e) {
+    copy_text(app->epics->picked_in, sizeof(app->epics->picked_in), e->id);
+    app->epics->picked[0] = '\0';
 }
 
 bool epic_holds(const struct app *app, const char *branch) {

@@ -275,7 +275,7 @@ TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions pl
 test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-input
 	$(BUILD_DIR)/test-tui-keymap
-	$(BUILD_DIR)/test-tui-epics
+	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-epics $(BUILD_DIR)/test-tui-epics
 	$(BUILD_DIR)/test-tui-actions
 	$(BUILD_DIR)/test-tui-planning
 	$(BUILD_DIR)/test-tui-step-graph

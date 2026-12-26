@@ -28,7 +28,8 @@ struct inbox_entry { enum inbox_kind kind; enum inbox_section section; size_t in
 #define INBOX_PLANS 64
 struct inbox_gate { char branch[TEXT], name[64]; };
 struct inbox_plan { char branch[TEXT], draft[512]; };
-#define INBOX_ENTRIES (EPICS + PULL_REQUESTS * PULL_GROUPS + NATIVE_ATTENTION_ITEMS + 3 * MAX_HEADS + MAX_RECOVERY + FAILED_ACTIONS + INBOX_GATES + INBOX_PLANS + WF_RUNS)
+#define INBOX_EPICS 64
+#define INBOX_ENTRIES (INBOX_EPICS + PULL_REQUESTS * PULL_GROUPS + NATIVE_ATTENTION_ITEMS + 3 * MAX_HEADS + MAX_RECOVERY + FAILED_ACTIONS + INBOX_GATES + INBOX_PLANS + WF_RUNS)
 /* A row of the list: an entry, a section heading, or the Seen group. */
 #define INBOX_ROW_GROUP ((size_t)-1)
 #define INBOX_ROW_HEADING(section) ((size_t)-2 - (size_t)(section))

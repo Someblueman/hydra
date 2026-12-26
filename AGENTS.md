@@ -68,7 +68,8 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
   plugins (tmux-continuum restoring saved sessions) never run in a test server.
   Add a new PTY program to `PTY_NAMES` in `scripts/native-tests.mk`; it then runs
   as `make pty-case-<name>`.
-  A new native test binary started from a `Makefile` recipe needs `$(TEST_ENV)`.
+  A new native test binary started from a `Makefile` recipe runs through
+  `sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" <name> <binary>`.
 - Waiting for CI: `sh scripts/ci-wait.sh [<commit>]` returns as soon as one job
   fails, with that job's name, link and last log lines (exit 1), when every run of the
   commit has passed (exit 0), or after nine minutes with the runs unfinished (exit 3:
