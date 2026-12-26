@@ -371,11 +371,16 @@ static void render_done(struct app *app, struct native_setup *s) {
     pen_text(&p, 0, KT_BASE, "");
     pen_text(&p, 0, KT_STRONG, "Next");
     snprintf(text, sizeof(text), "Enter shows %.120s in Work, where its heads appear beside local ones. Start one from a "
-             "terminal in a Git checkout on the host:", s->name);
+             "terminal%s:", s->name, e->project_path[0] ? "" : " in a Git checkout on the host");
     pen_text(&p, 2, KT_BASE, text);
-    snprintf(text, sizeof(text), "hydra fleet spawn %.120s --project /path/on/host -- BRANCH%s%.60s", s->name,
+    snprintf(text, sizeof(text), "hydra fleet spawn %.120s --project %.300s -- BRANCH%s%.60s", s->name,
+             e->project_path[0] ? e->project_path : "/path/on/host",
              agent ? " --profile " : " --no-agent", agent ? agent : "");
     pen_text(&p, 2, KT_STRONG, text);
+    if (!e->project_path[0]) {
+        snprintf(text, sizeof(text), "To put a repository on the host first, run this inside it: hydra remote project %.120s", s->name);
+        pen_text(&p, 2, KT_BASE, text);
+    }
     pen_text(&p, 0, KT_BASE, "");
     for (i = 0; i < e->step_count; i++) step_row(app, &p, &e->steps[i], false, false);
     snprintf(text, sizeof(text), "Enter shows %.120s in Work   Esc stays in Hosts", s->name);

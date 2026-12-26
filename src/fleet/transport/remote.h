@@ -13,6 +13,9 @@ struct f_remote { char name[128], target[256], hydra[F_PATH], home[F_PATH]; bool
 struct f_capture;
 /* Inputs are borrowed; returned JSON belongs to the caller. SSH capture uses f_capture_free. */
 int f_ssh(const struct f_remote *remote, const char *command, const char *input, size_t size, unsigned seconds, bool tty, struct f_capture *cap);
+/* The same without a terminal, with separate bounds for connecting and for the whole run. */
+int f_ssh_bounded(const struct f_remote *remote, const char *command, const char *input, size_t size,
+                  unsigned connect_seconds, unsigned seconds, struct f_capture *cap);
 /* Returns the fingerprint reported by the authenticated SSH peer. The value is
  * caller-owned and must be freed; no known_hosts text is treated as identity. */
 /* Terminal variant of the -t path: forks ssh with the same strict options,

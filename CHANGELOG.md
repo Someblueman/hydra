@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Host setup can put your repository on the host. Run inside a repository, `hydra remote
+  setup` offers it as the last step, and `hydra remote project NAME` does it for a host
+  that is already set up. The host clones the branch itself when it can read it, else the
+  history goes over SSH. No credential is copied, no existing path is written, and the
+  repository's `.hydra` commands still need your trust there.
+
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
   `hydra remote add` compared only the alias name; they now refuse a host that presents
