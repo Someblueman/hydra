@@ -31,10 +31,15 @@ static void left_agent(json_object *left, const char *step, json_object *detail)
     else snprintf(text, sizeof(text), "the %s agent from its provider's installer%s%s", agent, path ? " at " : "", path ? path : "");
     json_object_array_add(left, json_object_new_string(text));
 }
+static void left_project(json_object *left, const char *status, json_object *detail) {
+    const char *path = f_string(detail, "path"); char text[F_PATH + 64];
+    snprintf(text, sizeof(text), "%s at %s", strcmp(status, "done") ? "possibly the project" : "the project", path ? path : "its recorded path");
+    json_object_array_add(left, json_object_new_string(text));
+}
 bool setup_remote_changed(struct setup_ctx *ctx) {
     json_object_object_foreach(f_field(ctx->state, "steps"), step, record) {
         const char *status = f_string(record, "status");
-        if (status && touched(status) && (!strcmp(step, "provision") || strchr(step, ':'))) return true;
+        if (status && touched(status) && (!strcmp(step, "provision") || !strcmp(step, "project") || strchr(step, ':'))) return true;
     }
     return false;
 }
@@ -47,6 +52,7 @@ static json_object *remote_left(struct setup_ctx *ctx) {
         /* A skipped provision reused an install that was already there. */
         if (!status || !touched(status)) continue;
         if (!strcmp(step, "provision")) left_provision(left, status, detail);
+        else if (!strcmp(step, "project")) left_project(left, status, detail);
         else if (strchr(step, ':')) left_agent(left, step, detail);
     }
     return left;

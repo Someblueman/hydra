@@ -51,12 +51,15 @@ Commands:
                               record where one lives; PATH still wins
   remote            Manage OpenSSH aliases: add NAME [USER@]SSH_ALIAS, remove NAME, list
                     Guided setup: setup [NAME] [USER@]HOST [--ssh-config FILE] [--binary FILE]
+                                  [--project DIR]
                                   setup status NAME, setup list, setup remove NAME;
                                   resumes from saved state
                     Steps: trust-key NAME [--fingerprint SHA256:...], preflight NAME,
                            provision NAME [--approve SHA256] [--binary FILE],
                            agents NAME [--record EXE=/path], install-agent NAME --agent A
-                           [--approve SHA256], sign-in NAME --agent A (all accept --json)
+                           [--approve SHA256], sign-in NAME --agent A,
+                           project NAME [--from DIR] [--to PATH] [--approve SHA256]
+                           (all accept --json)
   admission         Inspect or configure host-wide execution reservations and FIFO admission
                     Usage: hydra admission --help
   fleet             Bootstrap, inspect, attach, and operate trusted remote Hydra hosts

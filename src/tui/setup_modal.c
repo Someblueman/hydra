@@ -26,6 +26,8 @@ static const char *const plan_values[][3] = {
     {"binary.source", "release-asset", "Hydra release download, checked against the pinned digest"},
     {"binary.source", "local-helper", "this machine's own hydra-fleet helper (a development build)"},
     {"binary.source", "binary", "the file you passed with --binary"},
+    {"method", "clone", "the host clones it from origin with its own Git access"},
+    {"method", "send", "this machine sends the branch's history over SSH; the host cannot read this commit from origin"},
     {"source", "built-in", "built into this Hydra release"},
     {"source", "local", "LOCAL recipe from your $HYDRA_HOME/fleet/agent-recipes.json"},
 };
@@ -103,6 +105,7 @@ static void plan_title(const struct native_setup *s, char *out, size_t size) {
     if (!strcmp(e->plan_kind, "remove")) snprintf(out, size, "Remove the setup record of %.120s?", s->name);
     else if (!strcmp(e->plan_kind, "provision")) snprintf(out, size, "Install Hydra on %.120s", s->name);
     else if (!strcmp(e->plan_kind, "install_agent")) snprintf(out, size, "Install %.60s on %.120s", or_text(plan_value(e, "agent"), "an agent"), s->name);
+    else if (!strcmp(e->plan_kind, "project")) snprintf(out, size, "Put this repository on %.120s", s->name);
     else snprintf(out, size, "Review: %.60s on %.120s", or_text(e->plan_kind, "change"), s->name);
 }
 
@@ -110,6 +113,9 @@ static void plan_guarantees(struct body *b, const struct setup_envelope *e) {
     if (!strcmp(e->plan_kind, "provision")) {
         body_text(b, "Hydra copies a verified runtime to the machine and installs it only in the location above: "
                   "no PATH changes, no sudo, and other Hydra installs there stay untouched.");
+    } else if (!strcmp(e->plan_kind, "project")) {
+        body_text(b, "The host gets a checkout of this branch at exactly this commit. Nothing already on the host is "
+                  "overwritten, and it runs no command from the repository's .hydra until you trust them there.");
     } else if (!strcmp(e->plan_kind, "remove")) {
         body_text(b, "Only this machine's record of the setup is deleted. Hydra does not connect to the remote, and "
                   "nothing listed above is removed or undone.");

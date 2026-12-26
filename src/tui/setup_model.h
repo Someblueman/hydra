@@ -35,6 +35,7 @@ struct setup_envelope {
     bool parsed, ok, complete;
     int exit_status;
     char command[48], name[128], destination[256];
+    char project_path[SETUP_ARG_TEXT]; /* data.project: the checkout setup put on the host, or "" */
     char code[48], message[320], recovery[480];
     struct setup_step steps[SETUP_STEP_MAX];
     size_t step_count;

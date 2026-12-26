@@ -175,12 +175,12 @@ test_completion_includes_shipped_commands() {
     assert_success "$short_group_status" "kill completions include short -g group selector"
 
     remote_setup_status=0
-    for word in setup trust-key preflight provision agents install-agent sign-in; do
+    for word in setup trust-key preflight provision agents install-agent sign-in project; do
         for generated in "$bash_out" "$zsh_out" "$fish_out"; do
             case "$generated" in *"$word"*) ;; *) remote_setup_status=1 ;; esac
         done
     done
-    for option in fingerprint approve record agent ssh-config binary; do
+    for option in fingerprint approve record agent ssh-config binary project from to; do
         case "$bash_out" in *"--$option"*) ;; *) remote_setup_status=1 ;; esac
         case "$zsh_out" in *"--$option"*) ;; *) remote_setup_status=1 ;; esac
         printf '%s\n' "$fish_out" | grep '__fish_seen_subcommand_from remote' | grep -Eq -- "-l $option([[:space:]]|$)" || remote_setup_status=1

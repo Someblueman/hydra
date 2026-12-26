@@ -65,6 +65,7 @@ hydra remote setup ubuntu@build-host          # named build-host
 hydra remote setup build                      # an SSH Host alias, named build
 hydra remote setup ovh ubuntu@build-host      # an explicit name
 hydra remote setup ovh --ssh-config /abs/config
+hydra remote setup ovh --project .            # also put this repository on the host
 hydra remote setup status ovh
 hydra remote setup list                       # every setup: destination, status, next step
 hydra remote setup remove ovh                 # forget an unfinished setup (asks first)
@@ -75,7 +76,7 @@ setup after its host, and a word that is a name with neither setup state nor an
 alias is its own destination; a name that has setup state resumes it.
 
 Steps run in order: host key, preflight, provision, agents, then install and
-sign-in for each selected agent, verify, and alias. On a terminal each step
+sign-in for each selected agent, verify, alias, and the project when one was chosen. On a terminal each step
 says what it starts (`... installing Hydra on ovh`), and a finished setup ends
 with `remote setup complete: ovh is ready` and the command that starts a head
 there with the agent it signed in to:
@@ -84,11 +85,12 @@ there with the agent it signed in to:
 hydra fleet spawn ovh --project /path/on/host -- BRANCH --profile codex
 ```
 
-The project must already be a Git checkout on the host; `hydra tui` then shows
-the head in Work beside local ones. Each step also has its own
+With a project on the host (see [Put a repository on the host](#put-a-repository-on-the-host))
+that command names its path; otherwise replace the path with a Git checkout that is
+already there. `hydra tui` then shows the head in Work beside local ones. Each step also has its own
 command that uses the same state: `hydra remote trust-key|preflight|provision|agents
-NAME` and `hydra remote install-agent|sign-in NAME --agent A`. The alias record is
-published last and never overwrites a different alias, so a half-configured host
+NAME`, `hydra remote install-agent|sign-in NAME --agent A` and `hydra remote project
+NAME`. The alias record is published only once the host is verified and never overwrites a different alias, so a half-configured host
 never appears in `hydra fleet list`. Rerunning setup with a different destination
 or SSH config for an existing NAME fails with `setup_binding_changed`; `hydra remote
 setup remove NAME [--approve PLAN_SHA256] [--json]` (`remote-setup-remove`) deletes
@@ -105,14 +107,48 @@ error message ends with OpenSSH's own reason (also `data.ssh_error`), for exampl
 read-only, like `setup status`: `data.setups[]` holds `name`, `destination`,
 `ssh_config`, `status` (the first unfinished step's status, `done` when complete, or
 `unreadable` with `error{code,message}` for a record it refuses), `remote_changed`
-(a provision, agent installer or sign-in may have changed the remote), `complete`
+(a provision, agent installer, sign-in or project may have changed the remote), `complete`
 and `next`. When an agent installer or sign-in that ran on your terminal fails, the
 step keeps the error code and message, and `setup status NAME --json` reports it
 as `steps[].error{code,message}` while the step is `failed` or
-`outcome_unknown`. Setup does not prepare a remote project: once the alias
-exists, clone or copy the project on the host yourself and initialise it with
-`hydra fleet init NAME --project /abs/project -- --no-agent`, review its `.hydra`
-configuration, then trust it explicitly (see [Operate explicitly](#operate-explicitly)).
+`outcome_unknown`.
+
+### Put a repository on the host
+
+```sh
+hydra remote project ovh                      # the repository you are in, to ~/NAME on ovh
+hydra remote project ovh --from ~/src/app --to /srv/app
+```
+
+A guided setup on a terminal, run inside a repository, offers this as its last step
+for a host it just added; `n` leaves the host without it and can be changed later.
+Without a terminal, `hydra remote setup NAME --project DIR` adds the step, which
+returns `approval_required` like the others.
+
+The plan names the repository, its current branch and exact commit, the path on the
+host (`~/` plus the repository's name unless `--to` says otherwise) and how it gets there:
+
+- The host clones it from `origin` when the host's own Git access can read that commit
+  there. To find out, Hydra runs `git ls-remote` on the host before it shows the plan;
+  Git may not ask for a password or trust a new host key there.
+- Otherwise this machine sends the branch's history over SSH as a Git bundle, up to
+  256 MiB. A shallow checkout cannot be sent.
+
+The host then has the branch at that commit, with `origin` set. Uncommitted files,
+other branches and credentials stay on your machine: a user name or token inside an
+`https` origin is dropped, and an origin that only makes sense locally is left out.
+Submodules are not fetched, and Git LFS files that are sent arrive as pointers; the
+plan says so when it applies.
+
+Hydra never writes to a path that exists. A checkout of the same repository there (it
+has the commit, or the same `origin`) is used as it is; anything else is
+`project_exists`. The checkout is made in a private directory beside the path and
+renamed into place when it is complete, so an interrupted attempt leaves nothing at
+the path, and rerunning after `outcome_unknown` looks at the path instead of repeating.
+
+Putting a repository on a host does not trust its `.hydra` configuration. If it runs
+setup commands, a head there is refused until you review them and run `hydra fleet init
+NAME --project PATH -- --trust` (see [Operate explicitly](#operate-explicitly)).
 
 Every step that changes something first shows a plan and asks for approval.
 On a terminal the plan is titled ("Trust the host key of ovh?", "Install Hydra
@@ -320,8 +356,8 @@ they finish (on failure after Enter, so the output can be read); a failure is
 explained from the error the CLI recorded for that step. An unknown outcome offers Enter
 to reconcile, which never replays the earlier attempt. When setup finishes,
 "NAME is ready" names the command that starts a head there (`hydra fleet spawn
-NAME --project /path/on/host -- BRANCH --profile AGENT`, with the agent it signed
-in to) and Enter opens the host's work in Work, filtered to it (Esc comes back to
+NAME --project /path/on/host -- BRANCH --profile AGENT`, with the project it put there
+and the agent it signed in to) and Enter opens the host's work in Work, filtered to it (Esc comes back to
 Hosts); finishing asks for a fresh remote observation, so the host moves from
 "Setting up" to Observed as soon as it answers. An observed host with no work
 names the same command in its detail, and Work filtered to it does too.
@@ -717,7 +753,8 @@ to do next; an unknown outcome is not permission to repeat it.
 
 Remote arguments after `--` are a JSON argv array on SSH stdin. They are never
 interpolated into a remote shell command. An absolute remote project is required
-for project operations; Hydra does not clone projects or copy source implicitly.
+for project operations; Hydra never clones a project or copies source without an
+approved plan (see [Put a repository on the host](#put-a-repository-on-the-host)).
 
 ```sh
 hydra fleet init ovh --project '/srv/project with spaces' -- --no-agent --json
