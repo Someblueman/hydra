@@ -10,16 +10,16 @@ FRAME 1 80x24
   + Add a host                                       set up a machine over SSH 
                                                                                
  offline ----------------------------------------------------- disconnected -- 
- List response: failed                                                         
- Connection: disconnected; ssh_failed / never observed                         
- Observation: unknown / age -                                                  
- ssh_failed                                                                    
+ ! offline does not answer                                                     
                                                                                
- Last confirmed: -                                                             
- 0 task observations                                                           
- Process liveness: unobserved                                                  
- CPU / memory / load: unavailable                                              
- Disconnected: rows are the last observation; r retries.                       
+ Status      ssh_failed / never observed                                       
+                                                                               
+ Enter  Show its work                                                          
+ r      Ask it again now                                                       
+                                                                               
+                                                                               
+                                                                               
+                                                                               
                                                                                
   * live   Remote live / 3 remote hosts                                        
  ^/v select | enter open | A add host | r observe again | ? help | q quit      

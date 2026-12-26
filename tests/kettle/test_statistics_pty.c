@@ -238,7 +238,7 @@ static void metric_pages(void) {
 static void hosts_heads(struct kt_session *p) {
     PS("3");
     PU("Observed 3");
-    PU("List response: responded");
+    PU("answered at an");
     CHECK(row_has(p, "offline", "disconnected") && row_has(p, "offline", "-- heads"), "a failed host has unknown heads");
     CHECK(row_has(p, "empty   ", " 0 heads"), "empty distinct from unknown");
 }

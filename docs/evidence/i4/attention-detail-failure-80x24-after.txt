@@ -4,18 +4,18 @@ FRAME 1 80x24
  Summary  Review  References  Technical  ──────────────────────────────────────
  ✗ Check failed: kill-dry-run                                                  
  run run_2cdf8bbe1a4e · step repo-check · req-dry-run-flag, req-no-removal ·   
- attempt 1 · new                                                               
+ new                                                                           
                                                                                
- What failed                                                                   
  Step repo-check (attempt 1) failed its check; review the log, then send the   
  plan back or retry. It decides req-dry-run-flag, req-no-removal.              
                                                                                
- Run         run_2cdf8bbe1a4e                                                  
- Host        this machine                                                      
- Status      New: not marked seen yet; listed until the run is resolved.       
- Next        r reviews the failed requirement and its log.                     
+ r  Review the evidence                                                        
+ s  Mark it seen, without deciding                                             
                                                                                
- r Review    s Seen                                                            
+ The review has the failed requirement and its log.                            
+                                                                               
+ Status      New: not marked seen yet; listed until the run is resolved.       
+                                                                               
                                                                                
                                                                                
                                                                                

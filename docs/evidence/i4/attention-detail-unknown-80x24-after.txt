@@ -5,17 +5,17 @@ FRAME 1 80x24
  ▲ Needs inspection: index-rebuild                                             
  run run_aa11bb22cc33 · on archive                                             
                                                                                
- What is waiting                                                               
  This item could not be classified by Hydra (provider_question). Inspect its   
  records before acting.                                                        
                                                                                
- Run         run_aa11bb22cc33                                                  
- Task        task_9e8d7c6b                                                     
- Host        archive                                                           
- Status      New: not marked seen yet.                                         
- Next        r shows the records Hydra could read; inspect them before acting. 
+ r  Review the evidence                                                        
+ s  Mark it seen, without deciding                                             
                                                                                
- r Review    s Seen                                                            
+ The review shows the records Hydra could read; look at them before you act.   
+                                                                               
+ Status      New: not marked seen yet.                                         
+ Host        archive                                                           
+                                                                               
                                                                                
                                                                                
                                                                                

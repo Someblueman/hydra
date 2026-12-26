@@ -727,12 +727,17 @@ struct kt_keymap kt_toasts_keymap(struct kt_toasts *toasts);
  * each with its keys. Up and down (ctrl+p, ctrl+n) move, Enter chooses and
  * Esc cancels; a click chooses. kt_palette_chosen then gives the binding,
  * whose action the application performs as if its keys had been pressed.
- * Bindings with a label are listed, with or without keys. */
+ * Bindings with a label are listed, with or without keys. A footer's label is
+ * short; with `describe` set (before kt_palette_set) each command reads as the
+ * application says it: a title, which is what typing searches, and a second
+ * line on what it would do now. A binding it returns false for is left out,
+ * such as the keys that move a selection. */
 #define KT_PALETTE_MAX 128
+struct kt_command { char title[96], detail[256]; };
 enum kt_palette_action { KT_PALETTE_UP, KT_PALETTE_DOWN, KT_PALETTE_CHOOSE, KT_PALETTE_CANCEL, KT_PALETTE_ACTIONS };
 enum kt_palette_result { KT_PALETTE_IGNORED, KT_PALETTE_HANDLED, KT_PALETTE_CHOSEN, KT_PALETTE_CANCELLED };
 struct kt_palette_style {
-    struct kt_style border, title, label, name, keys, match, selection, bar, empty;
+    struct kt_style border, title, label, name, keys, match, selection, bar, empty;   /* name: also a detail, and the count */
     struct kt_help_style hints;
 };
 struct kt_palette {
@@ -741,8 +746,10 @@ struct kt_palette {
     size_t source_count;
     struct kt_textinput query;
     struct kt_match matches[KT_PALETTE_MAX];   /* index: position among listed bindings */
-    size_t match_count, selected, top;
-    int rows;                                  /* rows of results shown; default 10      */
+    size_t match_count, listed, selected, top;
+    int rows;                                  /* results shown at once; default 10      */
+    bool (*describe)(void *context, const struct kt_binding *binding, struct kt_command *command);
+    void *context;
     const struct kt_binding *chosen;
     struct kt_rect area;
     struct kt_palette_style style;

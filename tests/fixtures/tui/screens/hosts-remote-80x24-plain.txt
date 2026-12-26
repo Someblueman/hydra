@@ -17,9 +17,9 @@ FRAME 1 80x24
  Agents                                                                        
              ◌ reading…                                                        
                                                                                
- Hydra can run agents on other machines over SSH, for example a build box with 
- more cores or a machine that already has the right toolchain, when a task     
- needs more than this machine offers. Adding a host checks its SSH host key    
- and requirements, installs a matching Hydra there and helps you install and   
+ Enter  Show its work                                                          
+ A      Add a host                                                             
+                                                                               
+                                                                               
   ● live   Remote live · 3 remote hosts                                        
  ↑/↓ select • enter open • A add host • r observe again • ? help • q quit      

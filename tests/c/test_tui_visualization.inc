@@ -154,17 +154,17 @@ static void test_visualization_hosts(const char *tui, const char *hydra, const c
     setenv("HYDRA_TEST_FLEET_VIEW", "1", 1);
     result(open_session(&session, tui, hydra, fake_bin, 140, 40) == 0, "open host visualization terminal");
     unsetenv("HYDRA_TEST_FLEET_VIEW");
-    result(wait_for_marker(&session, "CPU / memory / load: unavailable", 1000), "host detail distinguishes missing telemetry");
+    result(wait_for_marker(&session, "Heads 1", 1000), "a host's detail lists the heads on it");
     write_input(session.master, "j\r", 2);
     result(wait_for_marker(&session, "Showing host empty", 1000), "Enter follows an empty host's work, filtered to that host");
     result(wait_for_marker(&session, "No work on this host yet", 1000) && session_visible(&session, "hydra fleet spawn empty") &&
            !session_visible(&session, "feature-build"), "empty host does not borrow another host's head and says how to start one");
     write_input(session.master, "\033", 1);
-    result(wait_for_marker(&session, "List response: responded", 2000), "Esc returns to Hosts from the host's work");
+    result(wait_for_marker(&session, "empty answered", 2000), "Esc returns to Hosts from the host's work");
     write_input(session.master, "3", 1);
     result(wait_for_marker(&session, "Observed 3", 2000), "Hosts lists the observed hosts again");
     mouse_input(&session, "\033[<0;10;7M");
-    result(wait_for_marker(&session, "List response: failed", 1000), "mouse selects failed host and its response details");
+    result(wait_for_marker(&session, "offline does not answer", 1000), "mouse selects failed host and says it does not answer");
     write_input(session.master, "q", 1);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "host view restores terminal settings");
     close_session(&session);

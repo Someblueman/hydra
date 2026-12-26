@@ -186,7 +186,7 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     (void)unlink(switch_path);
     write_input(session.master, "jr", 2U);
     result(wait_for_marker(&session, "Reconnecting to builder", 2000), "r on a host row retries that host");
-    if (!result(wait_for_marker(&session, "Observation: fresh", 12000), "a host that answers again is connected with a fresh observation")) session_dump(&session);
+    if (!result(wait_for_marker(&session, " is connected", 12000), "a host that answers again is connected with a fresh observation")) session_dump(&session);
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "stale remote terminal exits and restores the terminal");
     close_session(&session);

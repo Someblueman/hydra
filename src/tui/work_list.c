@@ -72,7 +72,7 @@ const char *work_head_glyph(const struct app *app, const struct head *h, struct 
     return glyph(app, G_STOPPED, tone, KT_FAINT);
 }
 
-static const char *task_glyph(const struct app *app, const struct task_observation *t, struct kt_style *tone) {
+const char *work_task_glyph(const struct app *app, const struct task_observation *t, struct kt_style *tone) {
     const char *status = task_status(app, t);
     if (t->retained) return glyph(app, G_RETAINED, tone, KT_MUTED);
     if (!strcmp(status, "stale")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
@@ -158,7 +158,7 @@ static void retired_row(const struct app *app, const struct outline_row *row, st
 
 static void task_row(const struct app *app, const struct outline_row *row, struct row_text *t) {
     const struct task_observation *task = &app->model.tasks[row->record];
-    t->glyph = task_glyph(app, task, &t->tone);
+    t->glyph = work_task_glyph(app, task, &t->tone);
     snprintf(t->name, sizeof(t->name), "%s", task->task_id);
     t->agent = task->profile[0] && strcmp(task->profile, "-") ? task->profile : "task";
     t->where = task->host; t->status = task_status(app, task); t->muted = task->retained;

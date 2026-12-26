@@ -112,8 +112,6 @@ static void machine_text(const struct app *app, struct row_text *t) {
         text_append(t->note, sizeof(t->note), "%s%zu agent%s", dot(app), agents, agents == 1 ? "" : "s");
 }
 
-static bool host_answering(const struct host_observation *host) { return !strcmp(host->state, "responded"); }
-
 /* A host that did not answer: the rows kept from its last observation (the
  * glyph says it is disconnected), or no head count at all. */
 static void silent_host_text(const struct app *app, const struct host_observation *host, struct row_text *t) {
@@ -242,237 +240,6 @@ static void draw_list(struct app *app, const struct pane *p, const struct host_r
     }
 }
 
-/* ---- the detail ------------------------------------------------------------------ */
-
-static void detail_rule(struct app *app, const struct pane *p, const char *title, const char *note) {
-    pane_rule_styled(&app->frame, (struct kt_rect){p->x, p->y, p->width + 1, 1}, title, p->focused);
-    pane_note(app, p, note);
-}
-
-static void blank(struct app *app) { if (app->line < app->limit) app->line++; }
-
-static void reading(struct app *app, const char *label, const char *value, bool read) {
-    char text[96];
-    snprintf(text, sizeof(text), "%s reading%s", glyph(app, "\xe2\x97\x8c", "."), glyph(app, "\xe2\x80\xa6", "..."));
-    labelled(app, label, value[0] ? value : read ? "unknown" : text, value[0] ? KT_BASE : KT_MUTED);
-}
-
-static void machine_heads(struct app *app) {
-    size_t heads, running, gone;
-    char text[160];
-    hosts_machine_heads(app, &heads, &running, &gone);
-    if (!heads) copy_text(text, sizeof(text), "none yet");
-    else snprintf(text, sizeof(text), "%zu head%s%s%zu running", heads, heads == 1 ? "" : "s", dot(app), running);
-    if (gone) text_append(text, sizeof(text), "%s%zu terminal%s gone", dot(app), gone, gone == 1 ? "" : "s");
-    labelled(app, "Heads", text, KT_BASE);
-}
-
-/* The agent name column: as wide as the longest name, from 8 columns up to
- * a third of the pane; a longer name is cut with an ellipsis. Two columns
- * always separate it from the state. */
-static int agent_name_width(const struct app *app, const struct hosts_machine *m) {
-    int widest = 8, most = app->content_width / 3;
-    size_t i;
-    for (i = 0; i < m->agent_count; i++) {
-        int width = kt_text_width(m->agents[i].name);
-        if (width > widest) widest = width;
-    }
-    if (most < 8) most = 8;
-    return widest < most ? widest : most;
-}
-
-static void machine_agents(struct app *app, const struct hosts_machine *m) {
-    size_t i;
-    int width = agent_name_width(app, m);
-    style(app, TONE_STRONG); linef(app, "Agents"); style(app, TONE_BASE);
-    if (!m->agents_read) { reading(app, "", "", m->read); return; }
-    for (i = 0; i < m->agent_count && app->line < app->limit; i++) {
-        char state[64], name[96];
-        snprintf(state, sizeof(state), "%s %s", m->agents[i].available ? glyph(app, "\xe2\x97\x8f", "*") : glyph(app, "\xe2\x97\x8b", "-"),
-                 m->agents[i].available ? "on PATH" : "not found on PATH");
-        fit_text(app, m->agents[i].name, (size_t)width, name, sizeof(name));
-        column(app, 1, width, KT_BASE, name);
-        column(app, width + 3, app->content_width - width - 3, m->agents[i].available ? KT_SUCCESS : KT_MUTED, state);
-        app->line++;
-    }
-    if (!m->agent_count) linef(app, " no agent profiles");
-}
-
-/* The agents in two labelled rows, for a pane too short to list them one
- * per row: those found, then those not found, each by name. */
-static void machine_agents_line(struct app *app, const struct hosts_machine *m) {
-    char found[TEXT] = "", missing[TEXT] = "";
-    size_t i;
-    for (i = 0; i < m->agent_count; i++) {
-        char *text = m->agents[i].available ? found : missing;
-        text_append(text, TEXT, "%s%s", text[0] ? ", " : "", m->agents[i].name);
-    }
-    if (found[0]) {
-        char line[TEXT + 32];
-        snprintf(line, sizeof(line), "%s %s on PATH", glyph(app, "\xe2\x97\x8f", "*"), found);
-        labelled(app, "Agents", line, KT_SUCCESS);
-    } else labelled(app, "Agents", "none on PATH", KT_MUTED);
-    if (missing[0]) {
-        char line[TEXT + 32];
-        snprintf(line, sizeof(line), "%s not found on PATH: %s", glyph(app, "\xe2\x97\x8b", "-"), missing);
-        labelled(app, "", line, KT_MUTED);
-    }
-}
-
-/* The words every Hosts start has said since remote setup existed (U10). */
-static const char remote_about[] =
-    "Hydra can run agents on other machines over SSH, for example a build box with more cores or a "
-    "machine that already has the right toolchain, when a task needs more than this machine offers. Adding a "
-    "host checks its SSH host key and requirements, installs a matching Hydra there and helps you install "
-    "and sign in to agents. Nothing changes on the remote until you approve it.";
-
-static const char *remote_next(size_t count) {
-    return count > 2 ? "Enter continues a host's setup or upgrades its Hydra; e edits and x removes an unfinished one. A set-up host's work appears in Work beside local heads; L filters by location."
-                     : "Press Enter or A to add a host. Its work then appears in Work beside local heads; L filters by location.";
-}
-
-static void remote_explanation(struct app *app, size_t count) {
-    paragraph(app, remote_about, KT_BASE);
-    blank(app);
-    paragraph(app, remote_next(count), KT_MUTED);
-}
-
-/* The rows prose takes at the content width; nothing is drawn. */
-static int prose_rows(struct app *app, const char *text) {
-    size_t start = (size_t)1 << 20, skip = start;
-    paragraph_skip(app, text, KT_BASE, &skip);
-    return (int)(start - skip);
-}
-
-/* Whether the agent list must shrink to one row so that the explanation
- * below it stays in view: the heads, tmux and Hydra rows, the agents and the
- * blank rows between, then the two paragraphs. */
-static bool agents_compact(struct app *app, const struct hosts_machine *m, size_t count) {
-    int listed = m->agents_read && m->agent_count ? (int)m->agent_count : 1;
-    int full = 3 + 1 + 1 + listed + 1 + prose_rows(app, remote_about) + 1 + prose_rows(app, remote_next(count));
-    return m->agents_read && m->agent_count > 1 && full > app->limit - app->line;
-}
-
-static void machine_detail(struct app *app, const struct pane *p, size_t count) {
-    const struct hosts_machine *m = &app->hosts->machine;
-    bool compact;
-    detail_rule(app, p, "This machine", "");
-    pane_content(app, p);
-    compact = agents_compact(app, m, count);
-    machine_heads(app);
-    reading(app, "tmux", m->tmux, m->read);
-    reading(app, "Hydra", m->hydra, m->read);
-    /* Two labelled agent rows sit under the version rows they continue. */
-    if (compact) machine_agents_line(app, m);
-    else { blank(app); machine_agents(app, m); }
-    blank(app);
-    remote_explanation(app, count);
-}
-
-static void host_task(struct app *app, const struct host_observation *host) {
-    size_t i;
-    char text[TEXT * 2];
-    for (i = 0; host->tasks && i < app->model.task_count; i++) {
-        const struct task_observation *task = &app->model.tasks[i];
-        if (strcmp(task->host, host->name)) continue;
-        blank(app);
-        snprintf(text, sizeof(text), "Task: %s / %s", task->task_id, task->state);
-        style(app, TONE_BASE); linef(app, "%s", text);
-        snprintf(text, sizeof(text), "Wait: %s / %s", task->waiting_reason, task->next_action);
-        style(app, TONE_WARNING); linef(app, "%s", text); style(app, TONE_BASE);
-        return;
-    }
-}
-
-/* An answering host with no work yet: the one command that starts a head there. */
-static void host_start(struct app *app, const struct host_observation *host) {
-    char text[TEXT + 96];
-    blank(app);
-    paragraph(app, HOST_START_TEXT, KT_BASE);
-    host_start_command(host->name, text, sizeof(text));
-    paragraph(app, text, KT_STRONG);
-}
-
-static void host_detail(struct app *app, const struct pane *p, const struct host_observation *host) {
-    bool failed = !host_answering(host);
-    char state[TEXT + 128], text[64];
-    host_state_text(app, host, state, sizeof(state));
-    detail_rule(app, p, host->name, failed ? "disconnected" : "connected");
-    pane_content(app, p);
-    linef(app, "List response: %s", host->state);
-    style(app, failed || app->remote_stale ? TONE_WARNING : TONE_BASE); linef(app, "Connection: %s%s", failed ? "disconnected; " : "", state);
-    style(app, strcmp(host->freshness, "fresh") ? TONE_WARNING : TONE_BASE);
-    linef(app, "Observation: %s / age %s%s", host->freshness, host->age[0] ? host->age : "-", host->retained ? " / rows retained" : "");
-    style(app, TONE_WARNING); if (host->error[0] && strcmp(host->error, "-")) linef(app, "%s", host->error);
-    style(app, TONE_BASE);
-    blank(app);
-    epoch_age_text(host->last_confirmed, text, sizeof(text));
-    linef(app, "Last confirmed: %s", text);
-    linef(app, "%u task observations", host->tasks);
-    linef(app, "Process liveness: unobserved");
-    linef(app, "CPU / memory / load: unavailable");
-    style(app, failed ? TONE_WARNING : TONE_MUTED);
-    linef(app, "%s", failed ? "Disconnected: rows are the last observation; r retries." : "Enter shows this host's work; r refreshes it.");
-    style(app, TONE_BASE);
-    if (!failed && !host->heads && !host->tasks) host_start(app, host);
-    host_task(app, host);
-}
-
-/* A finished setup whose host runs another Hydra: Enter shows the upgrade plan. */
-static void upgrade_detail(struct app *app, const char *state) {
-    style(app, TONE_WARNING); linef(app, "%s", state); style(app, TONE_BASE);
-    blank(app);
-    paragraph(app, "Enter shows the upgrade plan: a new pinned install beside the old one, which stays; after a handshake "
-              "the host switches to it. You approve it first.", KT_BASE);
-}
-
-static void setup_detail(struct app *app, const struct pane *p, const struct host_row *row) {
-    const struct setup_record *r = &app->setup->records[row->index];
-    char name[160], state[200];
-    setup_row_text(app, row, name, sizeof(name), state, sizeof(state));
-    detail_rule(app, p, name, r->destination);
-    pane_content(app, p);
-    if (r->upgrade) { upgrade_detail(app, state); return; }
-    linef(app, "%s", state);
-    blank(app);
-    if (r->complete) {
-        /* Published, not observed yet: the next remote observation lists it. */
-        paragraph(app, "This host is set up. It moves to Observed when it first answers Hydra; Enter shows what setup did "
-                  "and then its work in Work.", KT_BASE);
-        return;
-    }
-    paragraph(app, "This host is not in the fleet yet. Enter shows its steps and continues setup; you approve every change first.", KT_BASE);
-    blank(app);
-    style(app, TONE_MUTED); linef(app, "e edits it, x removes its record."); style(app, TONE_BASE);
-}
-
-static void add_detail(struct app *app, const struct pane *p, size_t count) {
-    detail_rule(app, p, "Add a host", "");
-    pane_content(app, p);
-    paragraph(app, "Hydra checks the SSH host key and requirements, installs Hydra and helps with agents; you approve every "
-              "change first.", KT_BASE);
-    blank(app);
-    remote_explanation(app, count);
-}
-
-static void flow_detail(struct app *app, const struct pane *p) {
-    const struct native_setup *s = app->setup;
-    detail_rule(app, p, s->name, s->current->destination[0] ? s->current->destination : s->destination);
-    pane_content(app, p);
-    native_setup_render(app);
-}
-
-static void draw_detail(struct app *app, const struct pane *p, const struct host_row *rows, size_t count) {
-    const struct host_row *row = &rows[app->host_selected < count ? app->host_selected : 0];
-    if (flow_shown(app)) { flow_detail(app, p); return; }
-    switch (row->kind) {
-    case HOST_ROW_MACHINE: machine_detail(app, p, count); break;
-    case HOST_ROW_HOST: host_detail(app, p, &app->model.hosts[row->index]); break;
-    case HOST_ROW_SETUP: setup_detail(app, p, row); break;
-    default: add_detail(app, p, count); break;
-    }
-}
-
 static void hosts_follow_setup(struct app *app);
 
 static void onboarding_page(struct app *app) {
@@ -495,7 +262,7 @@ void hosts_render(struct app *app) {
     hosts_layout(app, &l, rows, count);
     if (l.list_shown) draw_list(app, &l.list, rows, count);
     if (l.list_shown && l.detail_shown) pane_sink(app, &l.list);
-    if (l.detail_shown) draw_detail(app, &l.detail, rows, count);
+    if (l.detail_shown) hosts_detail_draw(app, &l.detail, &rows[app->host_selected < count ? app->host_selected : 0], flow_shown(app));
 }
 
 void hosts_overlay(struct app *app) {
@@ -655,6 +422,7 @@ bool hosts_back(struct app *app) {
 void hosts_click(struct app *app, size_t row, unsigned button) {
     if (button == 64U || button == 65U) { hosts_move(app, button == 64U ? -1 : 1); return; }
     if (button != 0U) return;
+    if (row >= CHOICE_ROW(0)) { key_perform(app, (enum key_action)(row - CHOICE_ROW(0))); return; }
     if (row != app->host_selected && flow_shown(app)) native_setup_close(app);
     app->host_selected = row;
     if (app->hosts) app->hosts->focus_detail = false;

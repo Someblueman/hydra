@@ -98,6 +98,13 @@ bool inbox_reply_send(struct app *app, const struct head *h, char *text);
  * through hydra gc after a confirmation (x). */
 void recovery_check_action(struct app *app, size_t index);
 void recovery_remove_action(struct app *app, size_t index);
+/* The question of an agent that waits, and the choices of any item as rows,
+ * each with its key (inbox_question.c). A click on a row performs it.
+ * inbox_action_title: what a key does to the selected
+ * item, in words. */
+void inbox_question_page(struct app *app, const struct head *h);
+void inbox_choices(struct app *app);
+const char *inbox_action_title(struct app *app, enum key_action action);
 /* Drawing (inbox_render.c). */
 void inbox_render(struct app *app);
 /* Appends what the status line says on Inbox to out. */

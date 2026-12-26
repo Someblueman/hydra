@@ -5,7 +5,7 @@
  * a host") beside a detail pane, which shows the selected machine or, while
  * a setup is open, its steps and the current step. The page strip in the
  * list's rule switches between Hosts and Onboarding (the operator view).
- * hosts.c draws and drives the screen, hosts_machine.c reads This machine,
+ * hosts.c draws and drives the screen, hosts_detail.c draws the detail, hosts_machine.c reads This machine,
  * setup_hosts.c lists the rows. Included by internal.h. */
 #include "setup_flow.h"
 
@@ -88,6 +88,9 @@ void hosts_focus_detail(struct app *app, bool focus);
 /* A mouse report on a row recorded by the last frame. */
 void hosts_click(struct app *app, size_t row, unsigned button);
 void hosts_render(struct app *app);
+/* The detail of a row, or of the setup open in it (hosts_detail.c). */
+struct pane;
+void hosts_detail_draw(struct app *app, const struct pane *p, const struct host_row *row, bool setup_open);
 /* The setup flow's modal (its form, the host-key trust, a plan), drawn
  * over the finished frame. */
 void hosts_overlay(struct app *app);

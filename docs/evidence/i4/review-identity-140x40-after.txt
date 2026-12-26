@@ -4,13 +4,13 @@ FRAME 1 140x40
  Needs you ───────────────────────────────────── 8 · 0 seen ──   Summary  Review  References  Technical  ──────────────────────────────────
  Decisions 1                                                     IDENTITY                                                                  
   ◐ Approve merge-gate: notes-cleanup                            Kind        result · result_ready                                         
-    run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new     Source      workflow records                                              
+    run run_9ab1c3d5e7f9 · step merge-gate · new                 Source      workflow records                                              
  Failed 1                                                        Project     project_7f3a                                                  
   ✗ Check failed: kill-dry-run                                   Host        -                                                             
     run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    Task        -                                                             
  Ready for review 3                                              Run         run_2cdf8bbe1a4e                                              
  ▌✓ Result ready: kill-dry-run                                   Step        implement                                                     
- ▌  run run_2cdf8bbe1a4e · step implement · attempt 1 · new      Attempt     attempt-1                                                     
+ ▌  run run_2cdf8bbe1a4e · step implement · new                  Attempt     attempt-1                                                     
   ✓ Result ready: feature-build                                  Head        head_b2c4d6e8                                                 
     run run_71a2b3c4d5e6 · step verify · attempt 2 · on buil…    Instance    instance_b2c4d6e8                                             
   ✓ Result ready: feature/very-long-task-name-for-the-wrappi…    Request     -                                                             
@@ -20,7 +20,7 @@ FRAME 1 140x40
     worktree and files kept · R restarts it                      Revision   555555555555555555555555555555555555555555555555555555555555555
  Repairs 2                                                                  5                                                              
   ▲ (stale) Approval expired: docs-refresh                       Identity   666666666666666666666666666666666666666666666666666666666666666
-    run run_55aa66bb77cc · step release-gate · attempt 1                    6                                                              
+    run run_55aa66bb77cc · step release-gate                                6                                                              
   ▲ Needs inspection: index-rebuild                                                                                                        
     run run_aa11bb22cc33 · on archive                                                                                                      
                                                                                                                                            

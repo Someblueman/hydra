@@ -17,9 +17,9 @@ FRAME 1 80x24
  Agent|  empty: the host name is used                                  |       
       |                                                                |       
       |  SSH config file                                               |       
- Hydra|  |                                                             |x with 
- more |  absolute path or ~/...; empty: your usual SSH config          |sk     
- needs|                                                                |key    
- and r+-------------------------- tab next | enter check | esc cancel -+ and   
+ Enter|  |                                                             |       
+ A    |  absolute path or ~/...; empty: your usual SSH config          |       
+      |                                                                |       
+      +-------------------------- tab next | enter check | esc cancel -+       
   * live   Remote live / 3 remote hosts                                        
  ^/v select | enter open | A add host | r observe again | ? help | q quit      

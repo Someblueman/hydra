@@ -3,22 +3,22 @@ FRAME 1 140x40
                                                                                                                                            
  Needs you ──────────────────────────────────── 11 · 0 seen ──   Summary  Review  References  Technical  ──────────────────────────────────
  Decisions 3                                                     ◐ Approve publish: docs-sweep                                             
- ▌◐ Approve publish: docs-sweep                                  run run_docs · step publish · attempt 1 · new                             
- ▌  run run_docs · step publish · attempt 1 · new                                                                                          
-  ◐ Approval gates: feature-live                                 What is waiting                                                           
-    1 of 2 approved · : approvals lists them                     Step publish (attempt 1) is waiting for your decision; marking it seen    
-  ◐ Approval gates: feature-stale                                does not approve it.                                                      
-    0 of 1 approved · : approvals lists them                                                                                               
- Failed 1                                                        Request     req_7f3a2c · step publish                                     
-  ✗ Check failed: cache-plan                                     Run         run_docs                                                      
-    run run_cache · step test · requirement R2 · attempt 1 ·…    Task        task_1                                                        
- Ready for review 1                                              Host        this machine                                                  
-  ✓ Result ready: docs sweep                                     Status      New: not marked seen yet.                                     
-    run run_docs · step write · attempt 1 · new                  Next        r reviews the request and its evidence. Y approves and N      
- Agents 2                                                                    rejects it, after a confirmation. A plan then goes on by      
-  ▲ Terminal stopped: feature-stale                                          itself; any other run waits until you resume it.              
+ ▌◐ Approve publish: docs-sweep                                  run run_docs · step publish · new                                         
+ ▌  run run_docs · step publish · new                                                                                                      
+  ◐ Approval gates: feature-live                                 Step publish (attempt 1) is waiting for your decision; marking it seen    
+    1 of 2 approved · : approvals lists them                     does not approve it.                                                      
+  ◐ Approval gates: feature-stale                                                                                                          
+    0 of 1 approved · : approvals lists them                     Y  Approve                                                                
+ Failed 1                                                        N  Reject                                                                 
+  ✗ Check failed: cache-plan                                     r  Review the evidence                                                    
+    run run_cache · step test · requirement R2 · new             s  Mark it seen, without deciding                                         
+ Ready for review 1                                                                                                                        
+  ✓ Result ready: docs sweep                                     Hydra asks once more before it decides. A plan then goes on by itself; any
+    run run_docs · step write · new                              other run waits until you resume it.                                      
+ Agents 2                                                                                                                                  
+  ▲ Terminal stopped: feature-stale                              Status      New: not marked seen yet.                                     
     worktree and files kept · R restarts it                                                                                                
-  ? State unknown: feature-unavailable                           Y Approve    N Reject    r Review    s Seen                               
+  ? State unknown: feature-unavailable                                                                                                     
     Hydra cannot read whether its terminal runs · o opens it                                                                               
  Repairs 4                                                                                                                                 
   ▲ Leftover lock: state_project_0123456789abcdefabcd.lock                                                                                 
@@ -28,7 +28,7 @@ FRAME 1 140x40
   ▲ Removal did not finish: feature-stale                                                                                                  
     c shows what is left                                                                                                                   
   ▲ Needs inspection: T-4                                                                                                                  
-    run R-4 · step S-4 · attempt 1 · on remote                                                                                             
+    run R-4 · step S-4 · on remote                                                                                                         
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

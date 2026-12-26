@@ -64,7 +64,7 @@ static void where_line(const struct app *app, const struct attention_item *item,
     part(app, line, size, "run ", item->run);
     part(app, line, size, "step ", item->step);
     part(app, line, size, "", attention_is_failure(item) ? item->detail : "-");
-    part(app, line, size, "attempt ", attention_present(item->attempt) ? attempt : "-");
+    part(app, line, size, "attempt ", attention_present(item->attempt) && strcmp(attempt, "1") ? attempt : "-");
     part(app, line, size, "on ", strcmp(item->host, "local") ? item->host : "-");
     /* New items say so at the end; a seen decision says so first, where it
      * stays readable however long the rest is. */
@@ -306,45 +306,6 @@ static void label_value(struct app *app, const char *label, const char *value) {
     labelled(app, label, value, KT_BASE);
 }
 
-static void heading(struct app *app, const char *text) {
-    if (app->line < app->limit) app->line++;
-    style(app, TONE_STRONG); linef(app, "%s", text); style(app, TONE_BASE);
-}
-
-/* What a key does to this kind of item, where that has a better name. */
-static const char *button_label(const struct inbox_entry *e, enum key_action action, const char *label) {
-    if (e && e->kind == INBOX_HEAD && action == KEY_INBOX_RESUME) return "Restart terminal";
-    if (e && e->kind == INBOX_WAIT && action == KEY_INBOX_APPROVE) return "Allow";
-    if (e && e->kind == INBOX_WAIT && action == KEY_INBOX_REJECT) return "Refuse";
-    if (e && e->kind == INBOX_PULL && action == KEY_INBOX_RETURN) return "Send to agent";
-    return label;
-}
-
-/* The keys that act on the item, as the footer names them. */
-static void buttons(struct app *app) {
-    static const struct { enum key_action action; const char *label; } keys[] = {
-        {KEY_INBOX_APPROVE, "Approve"}, {KEY_INBOX_REJECT, "Reject"}, {KEY_INBOX_REPLY, "Reply"}, {KEY_INBOX_RESUME, "Resume"},
-        {KEY_INBOX_RETURN, "Request changes"}, {KEY_INBOX_LAND, "Land"}, {KEY_INBOX_REVIEW, "Review"},
-        {KEY_INBOX_CHECK, "Run check"}, {KEY_INBOX_REMOVE, "Remove"}, {KEY_INBOX_GOTO, "Open in Work"},
-        {KEY_INBOX_SEEN, "Seen"}};
-    int x = app->content_x;
-    size_t i;
-    if (app->line + 1 >= app->limit) return;
-    app->line++;
-    for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-        char key[32];
-        int width;
-        const char *label = button_label(inbox_selected(app), keys[i].action, keys[i].label);
-        if (!inbox_applies(app, keys[i].action) || !key_text(app, keys[i].action, key, sizeof(key))) continue;
-        width = kt_text_width(key) + 1 + kt_text_width(label);
-        if (x + width > app->content_x + app->content_width) break;
-        kt_text(&app->frame, (struct kt_rect){x, app->line, kt_text_width(key), 1}, key, KT_STRONG);
-        kt_text(&app->frame, (struct kt_rect){x + kt_text_width(key) + 1, app->line, kt_text_width(label), 1}, label, KT_MUTED);
-        x += width + 4;
-    }
-    app->line++;
-}
-
 static void summary_head(struct app *app, const struct inbox_entry *e) {
     char title[512], line[512];
     struct kt_style tone;
@@ -355,42 +316,45 @@ static void summary_head(struct app *app, const struct inbox_entry *e) {
     paragraph(app, title, KT_STRONG);
     app->content_x -= 2; app->content_width += 2;
     if (line[0]) paragraph(app, line, KT_MUTED);
+    if (app->line < app->limit) app->line++;
 }
 
-/* What the user can do: a failure names only the keys that act on it here. */
+/* What follows: a failure says only what can be done about it here. */
 static const char *next_text(struct app *app, const struct attention_item *item, char *out, size_t size) {
     if (!attention_is_failure(item) || app->fleet || (attention_present(item->host) && strcmp(item->host, "local")))
         return attention_next_text(app, item);
-    snprintf(out, size, "r reviews the failed requirement and its log.%s%s",
-             inbox_applies(app, KEY_INBOX_RETURN) ? " F sends it back to the agent that planned the run, with your note." : "",
-             inbox_applies(app, KEY_INBOX_RESUME) ? " R resumes the run once it can continue." : "");
+    snprintf(out, size, "The review has the failed requirement and its log.%s",
+             inbox_applies(app, KEY_INBOX_RETURN) ? " What you send back goes to the agent that planned the run." : "");
     return out;
 }
 
+/* The answers, then one quiet paragraph on what follows from them. */
+static void choices_with(struct app *app, const char *remark) {
+    inbox_choices(app);
+    if (!remark || !remark[0]) return;
+    if (app->line + 1 < app->limit) app->line++;
+    paragraph(app, remark, KT_MUTED);
+}
+
 static void attention_summary(struct app *app, const struct attention_item *item) {
-    char why[768], request[ATTENTION_TEXT * 3], next[320];
-    heading(app, attention_is_failure(item) ? "What failed" : "What is waiting");
+    char why[768], next[320];
     attention_item_why(item, why, sizeof(why));
     paragraph(app, why, KT_BASE);
-    if (app->line < app->limit) app->line++;
-    snprintf(request, sizeof(request), "%s%sstep %s", item->request, dot(app), item->step);
-    label_value(app, "Request", attention_present(item->request) ? request : NULL);
-    label_value(app, "Run", item->run);
-    label_value(app, "Task", item->task);
-    label_value(app, "Host", !strcmp(item->host, "local") || !attention_present(item->host) ? "this machine" : item->host);
+    choices_with(app, next_text(app, item, next, sizeof(next)));
+    if (app->line + 1 < app->limit) app->line++;
     label_value(app, "Status", attention_seen_status(item));
-    label_value(app, "Next", next_text(app, item, next, sizeof(next)));
+    label_value(app, "Host", !strcmp(item->host, "local") ? NULL : item->host);
 }
 
 static void recovery_summary(struct app *app, const struct recovery *r) {
     char title[TEXT + 64], detail[1024];
     recovery_explain(r, title, sizeof(title), detail, sizeof(detail));
-    heading(app, "What happened");
     if (!strcmp(r->kind, "fleet-unavailable"))
         copy_text(detail, sizeof(detail), "Remote hosts are registered, but the optional hydra-fleet helper is not built or "
                   "installed, so their work cannot appear here. Nothing on those hosts is affected. Build it in the Hydra "
                   "source checkout (make build-fleet) or install it; their heads then appear in Work.");
     paragraph(app, detail, KT_BASE);
+    choices_with(app, NULL);
     if (app->line < app->limit) app->line++;
     label_value(app, !strcmp(r->kind, "fleet-unavailable") ? "Run" : "Check", r->action);
     label_value(app, "Hosts", !strcmp(r->kind, "fleet-unavailable") ? r->label : NULL);
@@ -400,113 +364,59 @@ static void land_summary(struct app *app, const struct inbox_entry *e) {
     const struct workflow_head *h = &app->workflows->heads[e->index];
     const struct workflow_run *run = &app->workflows->runs[h->run];
     char text[1024];
-    heading(app, "What is waiting");
-    snprintf(text, sizeof(text), "Plan run %.80s succeeded; its result is on the worker branch %.120s. L lands it: hydra land "
+    snprintf(text, sizeof(text), "Plan run %.80s succeeded; its result is on the worker branch %.120s. Landing "
              "merges the commit its checks verified into your current branch, removes the worker head and keeps its "
-             "branch. Nothing is pushed, and Hydra refuses while your checkout has tracked changes.", run->name, h->branch);
+             "branch (hydra land). Nothing is pushed, and Hydra refuses while your checkout has tracked changes.", run->name, h->branch);
     paragraph(app, text, KT_BASE);
+    choices_with(app, NULL);
     if (app->line < app->limit) app->line++;
-    label_value(app, "Worker", h->branch);
-    label_value(app, "Run", run->id);
     label_value(app, "Planned by", run->planning);
 }
 
 static void head_summary(struct app *app, const struct head *h) {
     char text[1024];
-    heading(app, "What happened");
     if (head_terminal_gone(h))
         snprintf(text, sizeof(text), "The terminal session for %.200s is no longer running. Its worktree and files are kept; "
-                 "nothing was removed from the repository. R restarts its terminal and agent in the same worktree "
-                 "(hydra resume --terminal); o opens the head in Work.", h->branch);
+                 "nothing was removed from the repository. It restarts in the same worktree (hydra resume --terminal).", h->branch);
     else snprintf(text, sizeof(text), "Hydra cannot read whether the terminal of %.200s runs (its recorded state is %.40s). "
-                  "o opens the head in Work; : doctor inspects the state.", h->branch, h->liveness);
+                  "The command Recovery inspection (doctor) looks at that state.", h->branch, h->liveness);
     paragraph(app, text, KT_BASE);
+    choices_with(app, NULL);
     if (app->line < app->limit) app->line++;
-    label_value(app, "Head", h->branch);
-    label_value(app, "Agent", h->profile);
-}
-
-/* What the agent asks, line for line, in the rows that are left above the
- * labels and keys below it. */
-static void request_rows(struct app *app, const struct head *h) {
-    char text[INBOX_REQUEST_TEXT], *line = text, *end;
-    int limit = app->limit;
-    inbox_wait_text(h, text, sizeof(text));
-    if (!text[0]) {
-        if (head_remote(h) && inbox_wait_answerable(h)) paragraph(app, "enter reads all of it from the host", KT_MUTED);
-        return;
-    }
-    heading(app, head_turn_over(h) ? "What it said" : "What it asks");
-    app->limit = limit - 7 > app->line ? limit - 7 : app->line;
-    while (line && app->line < app->limit) {
-        if ((end = strchr(line, '\n')) != NULL) *end = '\0';
-        paragraph(app, line[0] ? line : " ", KT_BASE);
-        line = end ? end + 1 : NULL;
-    }
-    app->limit = limit;
-    if (line) paragraph(app, "enter shows all of it", KT_MUTED);
-}
-
-/* What the keys do about a wait, or why its terminal must answer it. */
-static const char *wait_choices(const struct head *h) {
-    if (!strcmp(h->waiting_reply, "decision"))
-        return "Y allows this once; N refuses it, and you can say what to do instead. A tool that is allowed may still run "
-               "when this is gone from the list.";
-    if (!strcmp(h->waiting_reply, "answers")) return "a answers it here. If you answer in its terminal first, that stands.";
-    if (!strcmp(h->waiting_reply, "prompt")) return "a writes to it here; s puts this away until its next turn ends.";
-    if (head_turn_over(h)) return "o opens it in Work, where you write to it; s puts this away until its next turn ends.";
-    return "o opens it in Work; answer in its terminal. A tool you have approved stays listed until it finishes; s puts it away.";
-}
-
-static void wait_summary(struct app *app, const struct head *h) {
-    char text[1024];
-    heading(app, "What is waiting");
-    if (head_turn_over(h))
-        snprintf(text, sizeof(text), "The agent of %.200s finished its turn and does nothing until you write to it. It has "
-                 "not reported an outcome. %s", h->branch, wait_choices(h));
-    else snprintf(text, sizeof(text), "The agent of %.200s stopped and %s. %s", h->branch,
-                  !strcmp(h->waiting, "question") ? "has a question for you" : "needs your permission to go on", wait_choices(h));
-    paragraph(app, text, KT_BASE);
-    request_rows(app, h);
-    if (app->line < app->limit) app->line++;
-    label_value(app, !strcmp(h->waiting, "question") ? "Question" : "Tool", h->waiting_detail);
-    label_value(app, "Head", h->branch);
     label_value(app, "Agent", h->profile);
 }
 
 static void other_summary(struct app *app, const struct inbox_entry *e) {
     const struct native_inbox *in = app->inbox;
     char text[1024];
-    heading(app, "What is waiting");
     if (e->kind == INBOX_GATE && !in->gates[e->index].name[0])
         text_set(text, sizeof(text), "The head %.200s has approval gates that are not approved yet. Their records cannot "
                  "be read here; : approvals lists them (hydra gate status), and hydra gate approve approves one.",
                  in->gates[e->index].branch);
     else if (e->kind == INBOX_GATE)
-        text_set(text, sizeof(text), "The head %.200s recorded the gate %s, and its check passed. Y approves it as you "
-                 "(hydra gate approve); Hydra refuses if the head's commit or worktree changed since the check ran.",
+        text_set(text, sizeof(text), "The head %.200s recorded the gate %s, and its check passed. Approving it is recorded "
+                 "as yours (hydra gate approve); Hydra refuses if the head's commit or worktree changed since the check ran.",
                  in->gates[e->index].branch, in->gates[e->index].name);
     else if (e->kind == INBOX_PLAN)
-        text_set(text, sizeof(text), "The planning agent of %.200s published a plan. Y opens it under the guided policy and "
-                 "asks you to approve exactly this revision; F sends it back with your note; o shows it in Work. "
-                 "Nothing runs until you approve.", in->plans[e->index].branch);
+        text_set(text, sizeof(text), "The planning agent of %.200s published a plan. Hydra opens it under the guided policy and "
+                 "asks you to approve exactly this revision. Nothing runs until you approve.", in->plans[e->index].branch);
     else text_set(text, sizeof(text), "This action did not finish this session. Enter shows its whole output; s puts it "
                   "away under Seen.");
     paragraph(app, text, KT_BASE);
+    choices_with(app, NULL);
     if (e->kind == INBOX_PLAN) { if (app->line < app->limit) app->line++; label_value(app, "Draft", in->plans[e->index].draft); }
 }
 
 static void summary_page(struct app *app, const struct inbox_entry *e) {
+    if (e->kind == INBOX_WAIT) { inbox_question_page(app, &app->model.heads[e->index]); return; }
     summary_head(app, e);
     if (e->kind == INBOX_ATTENTION) attention_summary(app, &app->attention->items[e->index]);
     else if (e->kind == INBOX_RECOVERY) recovery_summary(app, &app->model.recovery[e->index]);
     else if (e->kind == INBOX_HEAD) head_summary(app, &app->model.heads[e->index]);
-    else if (e->kind == INBOX_WAIT) wait_summary(app, &app->model.heads[e->index]);
     else if (e->kind == INBOX_LAND) land_summary(app, e);
     /* Its keys come first: comments can be longer than the page. */
-    else if (e->kind == INBOX_PULL) { buttons(app); if (app->line < app->limit) app->line++; pull_summary(app, e->index); return; }
+    else if (e->kind == INBOX_PULL) { inbox_choices(app); if (app->line < app->limit) app->line++; pull_summary(app, e->index); return; }
     else other_summary(app, e);
-    buttons(app);
 }
 
 /* The exact identity, one labelled row per field; the full digests take

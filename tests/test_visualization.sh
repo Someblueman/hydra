@@ -121,7 +121,7 @@ done
 # head count rather than zero, and the detail keeps the raw list response.
 grep -q 'empty  *0 heads' "$viz_tmp/hosts.out"
 grep -q 'offline  *disconnected / -- heads' "$viz_tmp/hosts.out"
-grep -q 'List response: responded' "$viz_tmp/hosts.out"
+grep -q '! [a-z]* answered at an unknown time' "$viz_tmp/hosts.out"
 for viz_size in 999999999999999999x24 80x9999999999999999 4097x24; do
     if "$viz_tui" --headless-fixture "$viz_tmp/heads.tsv" --size "$viz_size" >/dev/null 2>&1; then
         echo 'FAIL: accepted out-of-range dimensions'; exit 1

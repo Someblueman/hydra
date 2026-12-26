@@ -4,17 +4,17 @@ FRAME 1 80x24
  Needs you ------------------------------------------------ 11 / enter opens --
  Decisions 3                                                                   
  >~ Approve publish: docs-sweep                                                
- >  run run_docs / step publish / attempt 1 / new                              
+ >  run run_docs / step publish / new                                          
   ~ Approval gates: feature-live                                               
     1 of 2 approved / : approvals lists them                                   
   ~ Approval gates: feature-stale                                              
     0 of 1 approved / : approvals lists them                                   
  Failed 1                                                                      
   x Check failed: cache-plan                                                   
-    run run_cache / step test / requirement R2 / attempt 1 / new               
+    run run_cache / step test / requirement R2 / new                           
  Ready for review 1                                                            
   + Result ready: docs sweep                                                   
-    run run_docs / step write / attempt 1 / new                                
+    run run_docs / step write / new                                            
  Agents 2                                                                      
   ! Terminal stopped: feature-stale                                            
     worktree and files kept / R restarts it                                    

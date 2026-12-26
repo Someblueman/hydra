@@ -497,6 +497,56 @@ static bool marks_survive_quit(struct fixture *f) {
     return marks == MARKS;
 }
 
+/* Every key that does something has words in the command list; a key without
+ * them is one that only moves, scrolls or types. */
+static bool commands_have_words(struct fixture *f) {
+    static const char *const moving[] = {"up", "down", "previous", "next", "left", "right", "pane", "top", "end", "back", "collapse",
+        "expand", "workspace.open", "actions", "cancel", "keep", "clear", "line", "submit"};
+    const struct kt_binding *rows = native_keys(f->app)->bindings;
+    size_t i, k;
+    bool ok = command_listed(KEY_HEAD_REMOVE) && command_listed(KEY_DIFF_SEND) && !command_listed(KEY_HEADS_UP);
+    for (i = KEY_REVIEW_UP; i < KEY_ACTIONS; i++) {
+        bool moves = false;
+        for (k = 0; rows[i].name && k < sizeof(moving) / sizeof(moving[0]); k++) moves = moves || strstr(rows[i].name, moving[k]);
+        if (!rows[i].name || moves || command_listed((enum key_action)i)) continue;
+        printf("no words for %s\n", rows[i].name);
+        ok = false;
+    }
+    return ok;
+}
+
+/* An agent's question: the whole command wraps in its box, what does not fit
+ * is said, and a click on an answer performs it. */
+static bool question_shows_whole(struct fixture *f) {
+    struct app *app = f->app;
+    struct head *h = &app->model.heads[0];
+    size_t i;
+    bool ok;
+    kt_test_free(f->test);
+    app->cols = 110; app->rows = 24; app->program = NULL;
+    { struct kt_options options; tui_options(app, &options); f->test = kt_test_new(&tui_app, app, 110, 24, &options); }
+    if (!f->test) return false;
+    app->program = kt_test_program(f->test);
+    one_head(app);
+    copy_text(h->profile, sizeof(h->profile), "claude");
+    copy_text(h->liveness, sizeof(h->liveness), "live");
+    copy_text(h->waiting, sizeof(h->waiting), "permission");
+    copy_text(h->waiting_since, sizeof(h->waiting_since), "1788786001");
+    copy_text(h->waiting_detail, sizeof(h->waiting_detail), "Bash: make install --prefix /opt/a/rather/long/place --with-everything && rm -r build");
+    type(f, "2");
+
+    ok = kt_test_contains(f->test, "claude wants to run a command") && kt_test_contains(f->test, "$ make install") &&
+        kt_test_contains(f->test, "rm -r build") && !kt_test_contains(f->test, "enter shows all of it");
+    for (i = 0; i < app->hit_count; i++) if (app->hit_items[i] == CHOICE_ROW(KEY_INBOX_GOTO)) break;
+    if (!ok || i == app->hit_count) return false;
+    {
+        char click[64];
+        snprintf(click, sizeof(click), "\033[<0;%d;%dM\033[<0;%d;%dm", app->hit_left[i] + 3, app->hit_rows[i], app->hit_left[i] + 3, app->hit_rows[i]);
+        type(f, click);
+    }
+    return app->view == 7;
+}
+
 int main(void) {
     static const struct { bool (*run)(struct fixture *); const char *name; } cases[] = {
         {chords_without_agent, "chords are held, named when unbound and case-sensitive with no agent attached"},
@@ -511,6 +561,8 @@ int main(void) {
         {plan_key_on_list_says_where, "a plan key pressed with the list focused says which pane takes it"},
         {recorded_result_leads, "the head a run recorded for its result is the one to land"},
         {step_opens_conversation, "Enter on a run's step focuses its head's conversation at every width"},
+        {commands_have_words, "every key that acts is named in the command list"},
+        {question_shows_whole, "a long command shows whole and a click on an answer performs it"},
         {motion_follows_work, "a working step moves, and the screen rests when it ends or motion is off"},
         {text_fits_columns, "names are cut and wrapped by columns, never inside a character"},
         {refresh_reads_remote, "ctrl+r reads the remote hosts again too"},

@@ -246,6 +246,7 @@ void work_rule(struct app *app, struct kt_rect r, const char *title, bool focuse
 /* The list (work_list.c), its glyphs, and whether remote work is listed. */
 void work_list_draw(struct app *app, struct kt_rect r, bool focused);
 const char *work_head_glyph(const struct app *app, const struct head *h, struct kt_style *tone);
+const char *work_task_glyph(const struct app *app, const struct task_observation *t, struct kt_style *tone);
 const char *work_state_glyph(const struct app *app, const char *state, struct kt_style *tone);
 bool remote_listed(const struct app *app);
 /* The conversation (work_conversation.c). */
@@ -321,6 +322,7 @@ const char *remote_head_status(const struct app *app, const struct head *h);
 const char *remote_agent_name(const struct head *h);
 struct kt_style remote_head_tone(const struct app *app, const struct head *h);
 void remote_observation_text(const struct app *app, const struct head *h, char *out, size_t size);
+bool host_answering(const struct host_observation *host);
 void host_state_text(const struct app *app, const struct host_observation *host, char *out, size_t size);
 /* A receiver time in epoch seconds (confirmed, observed) as its age, "30s ago";
  * other text is shown as it is, "-" for none. */
@@ -695,6 +697,8 @@ void terminal_await_enter(void);
 bool terminal_return(struct app *app, struct terminal_loan *loan);
 void group_marked_action(struct app *app);
 void palette_open(struct app *app);
+/* Whether the command list names a key's action; the others only move. */
+bool command_listed(enum key_action action);
 void fleet_action(struct app *app);
 void remote_detail(struct app *app, const struct head *head);
 void remote_technical(struct app *app, const struct head *head);
@@ -738,6 +742,11 @@ void frame_free(struct app *app);
 bool frame_begin(struct app *app);
 /* Makes rect a mouse target for an item of the view's list. */
 void record_hit(struct app *app, struct kt_rect rect, size_t item);
+/* A row at app->line that names a key and what it does, the words after a
+ * key column of `column` cells. Its hit is CHOICE_ROW(action): a click on it
+ * performs the action. */
+#define CHOICE_ROW(action) (((size_t)1 << 24) + (size_t)(action))
+void choice_row(struct app *app, enum key_action action, const char *words, int column);
 void frame_end(struct app *app, unsigned frame, bool headless);
 /* The top bar: the brand, the four screens as numbered tabs and the project summary. */
 void chrome_header(struct app *app, struct kt_canvas *c);

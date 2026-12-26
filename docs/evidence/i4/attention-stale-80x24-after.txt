@@ -5,13 +5,13 @@ FRAME 1 80x24
  Showing the list from 0s ago; reading it failed: Attention stream invalid; sh…
  Decisions 1                                                                   
  ▌◐ Approve merge-gate: notes-cleanup                                          
- ▌  run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new                   
+ ▌  run run_9ab1c3d5e7f9 · step merge-gate · new                               
  Failed 1                                                                      
   ✗ Check failed: kill-dry-run                                                 
     run run_2cdf8bbe1a4e · step repo-check · req-dry-run-flag, req-no-removal… 
  Ready for review 3                                                            
   ✓ Result ready: kill-dry-run                                                 
-    run run_2cdf8bbe1a4e · step implement · attempt 1 · new                    
+    run run_2cdf8bbe1a4e · step implement · new                                
   ✓ Result ready: feature-build                                                
     run run_71a2b3c4d5e6 · step verify · attempt 2 · on builder · new          
   ✓ Result ready: feature/very-long-task-name-for-the-wrapping-check-of-the-a… 

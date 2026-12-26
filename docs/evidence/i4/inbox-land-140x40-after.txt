@@ -5,18 +5,18 @@ FRAME 1 140x40
  Ready for review 1                                              ✓ Ready to land: kill-dry-run-worker                                      
  ▌✓ Ready to land: kill-dry-run-worker                           plan run kill-dry-run succeeded · L lands it                              
  ▌  plan run kill-dry-run succeeded · L lands it                                                                                           
- Agents 1                                                        What is waiting                                                           
-  ▲ Terminal stopped: notes-cleanup                              Plan run kill-dry-run succeeded; its result is on the worker branch       
-    worktree and files kept · R restarts it                      kill-dry-run-worker. L lands it: hydra land merges the commit its checks  
-                                                                 verified into your current branch, removes the worker head and keeps its  
-                                                                 branch. Nothing is pushed, and Hydra refuses while your checkout has      
+ Agents 1                                                        Plan run kill-dry-run succeeded; its result is on the worker branch       
+  ▲ Terminal stopped: notes-cleanup                              kill-dry-run-worker. Landing merges the commit its checks verified into   
+    worktree and files kept · R restarts it                      your current branch, removes the worker head and keeps its branch (hydra  
+                                                                 land). Nothing is pushed, and Hydra refuses while your checkout has       
                                                                  tracked changes.                                                          
                                                                                                                                            
-                                                                 Worker      kill-dry-run-worker                                           
-                                                                 Run         run_aaaaaaaaaaaaaaaaaaaa                                      
+                                                                 L  Land it in your branch                                                 
+                                                                 o  Open it in Work                                                        
+                                                                                                                                           
                                                                  Planned by  add-kill                                                      
                                                                                                                                            
-                                                                 L Land    o Open in Work                                                  
+                                                                                                                                           
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

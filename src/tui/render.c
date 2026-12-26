@@ -94,6 +94,19 @@ void record_hit(struct app *app, struct kt_rect rect, size_t item) {
     app->hit_items[n] = item; app->hit_count++;
 }
 
+void choice_row(struct app *app, enum key_action action, const char *words, int column) {
+    struct kt_rect row = {app->content_x, app->line, app->content_width, 1};
+    char key[32];
+    int width;
+    if (app->line >= app->limit || !key_text(app, action, key, sizeof(key))) return;
+    width = kt_text_width(key);
+    if (column < width) column = width;
+    kt_text(&app->frame, (struct kt_rect){row.x, row.y, width, 1}, key, KT_TITLE);
+    kt_text_aligned(&app->frame, (struct kt_rect){row.x + column + 2, row.y, row.width - column - 2, 1}, words, KT_ALIGN_LEFT, KT_BASE);
+    record_hit(app, row, CHOICE_ROW(action));
+    app->line++;
+}
+
 /* Append formatted text to a bounded buffer with the remaining size explicit. */
 void text_append(char *buffer, size_t size, const char *format, ...) {
     size_t used = strlen(buffer);
