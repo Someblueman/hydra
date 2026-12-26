@@ -53,6 +53,15 @@ int kt_ui_marked(struct kt_canvas *canvas, struct kt_rect area, const char *text
 void kt_ui_scrollbar(struct kt_canvas *canvas, struct kt_rect column, size_t total, size_t first, size_t shown,
                      struct kt_style track, struct kt_style thumb);
 
+/* Positions in text being edited: byte offsets on scalar boundaries. The one
+ * before and the one after, the start of the word to the left and the end of
+ * the one to the right, and the columns between two. */
+size_t kt_ui_before(const char *text, size_t at);
+size_t kt_ui_after(const char *text, size_t length, size_t at);
+size_t kt_ui_word_left(const char *text, size_t at);
+size_t kt_ui_word_right(const char *text, size_t length, size_t at);
+int kt_ui_columns(const char *text, size_t from, size_t to);
+
 /* -1 for a wheel step up, 1 down, 0 for anything else. */
 int kt_ui_wheel(const struct kt_msg *msg);
 /* A press of the first button inside `area`: true with the cell relative to

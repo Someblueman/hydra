@@ -11,10 +11,11 @@ their layout can affect both source and binary compatibility.
 make                    # portable C99 static library, no POSIX layer
 make runtime            # also the optional POSIX runtime, its test driver and the components
 make test               # core suites, the runtime, the components, the examples' own tests
-make examples           # chart, counter, themes, components and workspace examples
+make examples           # chart, counter, themes, components, gallery and workspace examples
 make test-pty           # the runtime and a real shell on actual PTYs, native C observer
 build/kettle-counter
 build/kettle-components
+build/kettle-gallery
 build/kettle-workspace --shell
 ```
 
@@ -36,6 +37,8 @@ tree's `build` directory.
   and never copy it. Profile detection reads the environment only through the
   lookup the caller passes.
 - [Rectangles](layout.h): pure functions; the caller owns the arrays they fill.
+- [Effects](effects.h) and [formatted text](markdown.h): drawn from the caller's
+  text and points as they are; nothing is kept between calls.
 - [Panes](workspace.h): a caller-owned value object. Pane IDs remain
   stable until reinitialization. The caller owns labels, domain data and actions.
 - [Input](input.h) and [key bindings](keymap.h): the caller owns the decoder,

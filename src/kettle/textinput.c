@@ -51,26 +51,6 @@ static size_t scalars(const char *text, size_t length) {
     return n;
 }
 
-static size_t previous(const char *text, size_t at) {
-    if (!at) return 0;
-    at--;
-    while (at > 0 && ((unsigned char)text[at] & 0xC0U) == 0x80U) at--;
-    return at;
-}
-
-static size_t following(const char *text, size_t length, size_t at) {
-    uint32_t cp;
-    return at < length ? at + kt_next_scalar(text + at, length - at, &cp) : length;
-}
-
-static int columns(const char *text, size_t from, size_t to) {
-    int width = 0;
-    if (to > from) (void)kt_text_fit(text + from, to - from, 1 << 20, &width);
-    return width;
-}
-
-static bool blank_at(const char *text, size_t at) { return text[at] == ' '; }
-
 /* ---- validation, suggestions, scrolling --------------------------------- */
 
 bool kt_textinput_validate(struct kt_textinput *t) {
@@ -119,11 +99,11 @@ static void keep_cursor_visible(struct kt_textinput *t) {
     int room = text_room(t);
     if (t->offset > t->cursor) t->offset = t->cursor;
     if (room < 1) return;
-    while (t->offset < t->cursor && columns(text, t->offset, t->cursor) > room)
-        t->offset = following(text, t->length, t->offset);
+    while (t->offset < t->cursor && kt_ui_columns(text, t->offset, t->cursor) > room)
+        t->offset = kt_ui_after(text, t->length, t->offset);
     /* After a deletion the text left of the window comes back into the room. */
-    while (t->offset && columns(text, previous(text, t->offset), t->length) <= room)
-        t->offset = previous(text, t->offset);
+    while (t->offset && kt_ui_columns(text, kt_ui_before(text, t->offset), t->length) <= room)
+        t->offset = kt_ui_before(text, t->offset);
 }
 
 static enum kt_textinput_result changed(struct kt_textinput *t) {
@@ -178,18 +158,6 @@ static void erase(struct kt_textinput *t, size_t from, size_t to) {
     if (t->offset > from) t->offset = from;
 }
 
-static size_t word_left(const char *text, size_t at) {
-    while (at > 0 && blank_at(text, previous(text, at))) at = previous(text, at);
-    while (at > 0 && !blank_at(text, previous(text, at))) at = previous(text, at);
-    return at;
-}
-
-static size_t word_right(const char *text, size_t length, size_t at) {
-    while (at < length && blank_at(text, at)) at = following(text, length, at);
-    while (at < length && !blank_at(text, at)) at = following(text, length, at);
-    return at;
-}
-
 void kt_textinput_set(struct kt_textinput *t, const char *value) {
     text_of(t)[0] = '\0';
     t->length = t->cursor = t->offset = 0;
@@ -222,21 +190,21 @@ static enum kt_textinput_result delete_range(struct kt_textinput *t, size_t from
 
 static enum kt_textinput_result move_right(struct kt_textinput *t) {
     if (t->cursor == t->length && kt_textinput_suggestion(t)) return accept(t);
-    return moved(t, following(kt_textinput_value(t), t->length, t->cursor));
+    return moved(t, kt_ui_after(kt_textinput_value(t), t->length, t->cursor));
 }
 
 static enum kt_textinput_result perform(struct kt_textinput *t, int action) {
     const char *text = kt_textinput_value(t);
     switch (action) {
-    case KT_TEXTINPUT_LEFT: return moved(t, previous(text, t->cursor));
+    case KT_TEXTINPUT_LEFT: return moved(t, kt_ui_before(text, t->cursor));
     case KT_TEXTINPUT_RIGHT: return move_right(t);
-    case KT_TEXTINPUT_WORD_LEFT: return moved(t, word_left(text, t->cursor));
-    case KT_TEXTINPUT_WORD_RIGHT: return moved(t, word_right(text, t->length, t->cursor));
+    case KT_TEXTINPUT_WORD_LEFT: return moved(t, kt_ui_word_left(text, t->cursor));
+    case KT_TEXTINPUT_WORD_RIGHT: return moved(t, kt_ui_word_right(text, t->length, t->cursor));
     case KT_TEXTINPUT_HOME: return moved(t, 0);
     case KT_TEXTINPUT_END: return moved(t, t->length);
-    case KT_TEXTINPUT_BACKSPACE: return delete_range(t, previous(text, t->cursor), t->cursor);
-    case KT_TEXTINPUT_DELETE: return delete_range(t, t->cursor, following(text, t->length, t->cursor));
-    case KT_TEXTINPUT_DELETE_WORD: return delete_range(t, word_left(text, t->cursor), t->cursor);
+    case KT_TEXTINPUT_BACKSPACE: return delete_range(t, kt_ui_before(text, t->cursor), t->cursor);
+    case KT_TEXTINPUT_DELETE: return delete_range(t, t->cursor, kt_ui_after(text, t->length, t->cursor));
+    case KT_TEXTINPUT_DELETE_WORD: return delete_range(t, kt_ui_word_left(text, t->cursor), t->cursor);
     case KT_TEXTINPUT_DELETE_START: return delete_range(t, 0, t->cursor);
     case KT_TEXTINPUT_DELETE_END: return delete_range(t, t->cursor, t->length);
     case KT_TEXTINPUT_ACCEPT: return accept(t);
@@ -253,8 +221,8 @@ static enum kt_textinput_result click(struct kt_textinput *t, int x) {
     size_t at = t->offset;
     int column = prompt_width(t);
     while (at < t->length) {
-        size_t next = following(text, t->length, at);
-        int width = columns(text, at, next);
+        size_t next = kt_ui_after(text, t->length, at);
+        int width = kt_ui_columns(text, at, next);
         if (x < column + width) break;
         column += width;
         at = next;
@@ -310,7 +278,7 @@ void kt_textinput_place(struct kt_textinput *t, struct kt_rect area) {
 
 bool kt_textinput_cursor(const struct kt_textinput *t, int *x, int *y) {
     if (!t->focused) return false;
-    *x = t->area.x + prompt_width(t) + columns(kt_textinput_value(t), t->offset, t->cursor);
+    *x = t->area.x + prompt_width(t) + kt_ui_columns(kt_textinput_value(t), t->offset, t->cursor);
     *y = t->area.y;
     return true;
 }
@@ -345,7 +313,7 @@ void kt_textinput_view(const struct kt_textinput *t, struct kt_canvas *canvas, s
     if (!t->length && t->placeholder) (void)kt_text_aligned(canvas, row, t->placeholder, KT_ALIGN_LEFT, t->style.placeholder);
     visible(text, t->length, t->offset, area.width - prompt, shown, sizeof(shown));
     (void)kt_text_aligned(canvas, row, shown, KT_ALIGN_LEFT, t->style.text);
-    cursor = x + columns(text, t->offset, t->cursor);
+    cursor = x + kt_ui_columns(text, t->offset, t->cursor);
     draw_suggestion(t, canvas, area, cursor);
     if (t->focused && cursor < area.x + area.width)
         kt_restyle(canvas, (struct kt_rect){cursor, area.y, 1, 1}, t->style.cursor);

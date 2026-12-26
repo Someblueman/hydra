@@ -115,7 +115,7 @@ build-core: $(BUILD_DIR)/hydra-core
 
 build-tui: $(BUILD_DIR)/hydra-tui
 
-.PHONY: test-kettle example-kettle example-workspace example-counter example-themes example-components test-workspace-pty test-program-pty test-visualization sanitize-workspace
+.PHONY: test-kettle example-kettle example-workspace example-counter example-themes example-components example-gallery test-workspace-pty test-program-pty test-visualization sanitize-workspace
 test-visualization: build-tui test-kettle $(BUILD_DIR)/test-statistics
 	BUILD_DIR="$(abspath $(BUILD_DIR))" sh tests/test_visualization.sh
 # Kettle is compiled once (the $(BUILD_DIR)/kettle/%.o rule below) and archived.
@@ -129,9 +129,9 @@ $(KETTLE_LIB): $(KETTLE_OBJECTS)
 # The compiler writes $@.d, so every header, .inc and included .c is tracked;
 # the recipe therefore compiles only the first .c prerequisite, the source named
 # on the lines below (the $@.d files are read after them).
-KETTLE_UNIT_TESTS = kettle kettle-present kettle-style kettle-draw kettle-unicode kettle-terminal kettle-input kettle-keymap kettle-program kettle-components kettle-widgets
-KETTLE_EXAMPLE_TESTS = $(addprefix $(BUILD_DIR)/test-kettle-,counter themes components-example)
-KETTLE_EXAMPLE_BINS = $(addprefix $(BUILD_DIR)/kettle-,example counter themes components)
+KETTLE_UNIT_TESTS = kettle kettle-present kettle-style kettle-draw kettle-effects kettle-markdown kettle-unicode kettle-terminal kettle-input kettle-keymap kettle-program kettle-components kettle-widgets kettle-textarea
+KETTLE_EXAMPLE_TESTS = $(addprefix $(BUILD_DIR)/test-kettle-,counter themes components-example gallery)
+KETTLE_EXAMPLE_BINS = $(addprefix $(BUILD_DIR)/kettle-,example counter themes components gallery)
 KETTLE_LINKED_BINS = $(addprefix $(BUILD_DIR)/test-,$(KETTLE_UNIT_TESTS)) $(KETTLE_EXAMPLE_TESTS) $(KETTLE_EXAMPLE_BINS) $(BUILD_DIR)/kettle-program-fixture
 KETTLE_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(KETTLE_UNIT_TESTS)) $(BUILD_DIR)/test-kettle-workspace $(KETTLE_EXAMPLE_TESTS)
 
@@ -144,6 +144,8 @@ $(BUILD_DIR)/kettle-example: examples/kettle.c
 $(BUILD_DIR)/kettle-counter: examples/counter.c
 $(BUILD_DIR)/kettle-themes: examples/themes.c
 $(BUILD_DIR)/kettle-components: examples/components.c
+$(BUILD_DIR)/test-kettle-gallery: examples/gallery_test.c
+$(BUILD_DIR)/kettle-gallery: examples/gallery.c
 # A runtime application driven on real PTYs by tests/kettle/test_program_pty.c.
 $(BUILD_DIR)/kettle-program-fixture: tests/kettle/program_fixture.c
 $(KETTLE_EXAMPLE_TESTS) $(KETTLE_EXAMPLE_BINS): KETTLE_INCLUDES = -Isrc/kettle
@@ -187,6 +189,7 @@ example-kettle: $(BUILD_DIR)/kettle-example
 example-counter: $(BUILD_DIR)/kettle-counter
 
 example-themes: $(BUILD_DIR)/kettle-themes
+example-gallery: $(BUILD_DIR)/kettle-gallery
 
 example-components: $(BUILD_DIR)/kettle-components
 

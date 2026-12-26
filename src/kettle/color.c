@@ -160,16 +160,9 @@ static kt_color token_shown(const struct kt_theme_color *entry, enum kt_profile 
     return shown(entry->color, profile);
 }
 
-static kt_color resolved(kt_color color, const struct kt_paint *paint, unsigned *attrs) {
-    const struct kt_theme *theme = paint->theme ? paint->theme : &kt_theme_terminal;
-    if (KT_COLOR_KIND(color) != KT_KIND_TOKEN) return shown(color, paint->profile);
-    if (KT_COLOR_VALUE(color) >= KT_TOKEN_COUNT) return KT_DEFAULT;
-    return token_shown(&theme->tokens[KT_COLOR_VALUE(color)], paint->profile, attrs);
-}
-
 /* The 24-bit value behind a colour, or false for one only the terminal knows
  * (its default and its sixteen). */
-static bool known_rgb(kt_color color, const struct kt_paint *paint, uint32_t *rgb) {
+static bool plain_rgb(kt_color color, const struct kt_paint *paint, uint32_t *rgb) {
     const struct kt_theme *theme = paint->theme ? paint->theme : &kt_theme_terminal;
     if (KT_COLOR_KIND(color) == KT_KIND_TOKEN) {
         if (KT_COLOR_VALUE(color) >= KT_TOKEN_COUNT) return false;
@@ -189,6 +182,45 @@ static uint32_t mixed(uint32_t from, uint32_t to, uint32_t percent) {
     for (shift = 0; shift < 24; shift += 8)
         out |= (((from >> shift & 255U) * (100U - percent) + (to >> shift & 255U) * percent) / 100U) << shift;
     return out;
+}
+
+/* The two ends of a KT_BLEND and how far between them it lies. */
+struct blend { kt_color from, to; uint32_t percent; };
+static struct blend blend_of(kt_color color) {
+    struct blend b;
+    b.from = KT_TOKEN(color >> 16); b.to = KT_TOKEN(color >> 8); b.percent = color & 127U;
+    if (b.percent > 100) b.percent = 100;
+    return b;
+}
+
+static bool known_rgb(kt_color color, const struct kt_paint *paint, uint32_t *rgb) {
+    struct blend b;
+    uint32_t from, to;
+    if (KT_COLOR_KIND(color) != KT_KIND_BLEND) return plain_rgb(color, paint, rgb);
+    b = blend_of(color);
+    if (!plain_rgb(b.from, paint, &from) || !plain_rgb(b.to, paint, &to)) return false;
+    *rgb = mixed(from, to, b.percent);
+    return true;
+}
+
+/* A blend becomes one colour, or the token it is nearer to. */
+static kt_color settled(kt_color color, const struct kt_paint *paint) {
+    struct blend b;
+    uint32_t rgb;
+    if (KT_COLOR_KIND(color) != KT_KIND_BLEND) return color;
+    b = blend_of(color);
+    if (b.percent == 0) return b.from;
+    if (b.percent == 100) return b.to;
+    if (paint->profile >= KT_PROFILE_256 && known_rgb(color, paint, &rgb)) return KT_HEX(rgb);
+    return b.percent < 50 ? b.from : b.to;
+}
+
+static kt_color resolved(kt_color color, const struct kt_paint *paint, unsigned *attrs) {
+    const struct kt_theme *theme = paint->theme ? paint->theme : &kt_theme_terminal;
+    color = settled(color, paint);
+    if (KT_COLOR_KIND(color) != KT_KIND_TOKEN) return shown(color, paint->profile);
+    if (KT_COLOR_VALUE(color) >= KT_TOKEN_COUNT) return KT_DEFAULT;
+    return token_shown(&theme->tokens[KT_COLOR_VALUE(color)], paint->profile, attrs);
 }
 
 /* KT_SHADE: see style.h. */

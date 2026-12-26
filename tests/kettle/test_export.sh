@@ -15,6 +15,8 @@ for _guide_path in \
     src/kettle/workspace.h \
     src/kettle/style.h \
     src/kettle/layout.h \
+    src/kettle/effects.h \
+    src/kettle/markdown.h \
     src/kettle/terminal.h \
     src/kettle/input.h \
     src/kettle/keymap.h \

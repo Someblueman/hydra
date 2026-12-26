@@ -21,7 +21,7 @@
  * drawing: it leaves the colour a cell already has, so text can go over a
  * filled surface without naming the surface again. */
 typedef uint32_t kt_color;
-enum kt_color_kind { KT_KIND_DEFAULT, KT_KIND_RGB, KT_KIND_INDEX, KT_KIND_TOKEN, KT_KIND_KEEP };
+enum kt_color_kind { KT_KIND_DEFAULT, KT_KIND_RGB, KT_KIND_INDEX, KT_KIND_TOKEN, KT_KIND_KEEP, KT_KIND_BLEND };
 #define KT_DEFAULT ((kt_color)0)
 #define KT_HEX(rgb) ((kt_color)(UINT32_C(0x01000000) | ((uint32_t)(rgb) & UINT32_C(0xffffff))))
 #define KT_RGB(r, g, b) KT_HEX(((uint32_t)(r) & 255U) << 16 | ((uint32_t)(g) & 255U) << 8 | ((uint32_t)(b) & 255U))
@@ -30,6 +30,11 @@ enum kt_color_kind { KT_KIND_DEFAULT, KT_KIND_RGB, KT_KIND_INDEX, KT_KIND_TOKEN,
 #define KT_INDEX(n) ((kt_color)(UINT32_C(0x02000000) | ((uint32_t)(n) & 255U)))
 #define KT_TOKEN(token) ((kt_color)(UINT32_C(0x03000000) | ((uint32_t)(token) & 255U)))
 #define KT_KEEP ((kt_color)UINT32_C(0x04000000))
+/* A colour `percent` (0-100) of the way from one theme token to another, for
+ * fades and gradients. Mixed when the frame is painted, so it follows the
+ * theme; the nearer token where one of them is the terminal's own colour. */
+#define KT_BLEND(from, to, percent) ((kt_color)(UINT32_C(0x05000000) | ((uint32_t)(from) & 255U) << 16 | \
+                                                ((uint32_t)(to) & 255U) << 8 | ((uint32_t)(percent) & 127U)))
 #define KT_COLOR_KIND(color) ((enum kt_color_kind)((kt_color)(color) >> 24))
 /* The 0xRRGGBB value, palette index or token number inside a colour. */
 #define KT_COLOR_VALUE(color) ((kt_color)(color) & UINT32_C(0xffffff))
