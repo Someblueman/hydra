@@ -44,6 +44,9 @@ int plan_lower(json_object *plan, const char *directory) {
         fprintf(yaml, "  - id: %s\n    kind: %s\n    needs: [", f_string(step, "id"), f_string(step, "kind")); list(yaml, needs);
         fprintf(yaml, "]\n    retry: 0\n    idempotent: false\n    args:\n");
         json_object_object_foreach(args, key, value) {
+            /* The published syntax has no merge steps: the run's hooks name
+             * this one, and Hydra does the merge instead of this command. */
+            if (!strcmp(key, "merge")) { fputs("      argv: [" PLAN_MERGE_COMMAND ",", yaml); list(yaml, value); fputs("]\n", yaml); continue; }
             fprintf(yaml, "      %s: ", key);
             if (!strcmp(key, "argv")) { fputc('[', yaml); list(yaml, value); fputc(']', yaml); }
             else if (json_object_is_type(value, json_type_int)) fprintf(yaml, "%d", json_object_get_int(value));

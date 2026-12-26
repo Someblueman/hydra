@@ -556,6 +556,7 @@ project's plan policy, whose repair budget is 0.
 
 A compiled plan run also records `plan-hooks.tsv`, one line per exec step on a
 head its spawn steps create: `step<TAB>agent<TAB>head` for an agent step,
+`step<TAB>merge<TAB>head<TAB>step,step` for a merge step,
 `step<TAB>command<TAB>head<TAB>check` for a step that owns a command check and
 `step<TAB>run<TAB>head` for any other command. After an agent step succeeds,
 the driver commits everything it left in that worktree (`git add -A`, so
@@ -566,7 +567,7 @@ Git configuration, else `Hydra <hydra@localhost>`) with the subject
 command wrote that file). A failed commit fails the step with
 `step.commit_failed`. Commands record `attempt-N/head-commit` before and
 `head-commit-after` after they run. `workflow-plan head-commit <run-dir>
-<branch>` prints the last succeeded agent step's commit on that branch when every
+<branch>` prints the last succeeded agent or merge step's commit on that branch when every
 later command on it started and ended there. The result review then shows the
 diff of that commit as `verified_commit`, with `tip_moved` when the branch has
 moved since, `checks_on_commit: false` when a command ran elsewhere or a check on
@@ -589,20 +590,43 @@ commit, the command is not run: the step fails with `step.check_unbound`, detail
 Untracked files do not fail it; the evidence then ends with `; untracked files
 not in that commit were present: <count>`.
 
+Plan schema 1 also additively accepts an exec step whose `args` have `merge` (step
+IDs, each once) instead of `argv` or `profile`; it needs the `worktree` effect. Each
+listed step is an agent or merge step on another head of the plan and its `commit`
+output is an input of the merge step under that step's ID; otherwise the plan is refused as
+`invalid_merge`. Hydra runs the step itself, not a command: for each listed commit,
+in order, `git merge --no-ff` into the step's head, with hooks, signing and recorded
+conflict resolutions off. It leaves the head's commit as `attempt-N/commit` and the
+`commit` output, which a command check can take as its subject. A conflict is undone
+and fails the step with the event `step.merge_conflict` (detail: the step whose commit
+conflicted) and the files in the attempt's `stderr`; merges before it stay on the
+branch. The YAML projection shows the step as `hydra-plan-merge <step>...`, which is
+not a program. In the result review a failed merge step, or a check that did not run
+because of uncommitted changes, has a `reason`.
+
+A run whose deliverables are commits of exactly one head records that head in
+`result-head`; a run without the file has no single result branch.
+
 The short plan form `{"plan": "simple-1", ...}` (`hydra plan schema` prints it)
 is accepted wherever a draft is: `propose` checks its shape, and `validate` and
 `compile` lower it, before validation, to an ordinary schema 1 plan that the
 compiled artifact holds, so digests, admission, runtime, evidence and review are
 those of schema 1. Lowering is a function of the draft and the policy envelope:
 one headless spawn step `spawn-worker` creating the worker branch (`worker`, else
-`<id>-work`, where `id` defaults to the objective's first words), an exec step
+`<id>-work`, where `id` defaults to the objective's first words) and one
+`spawn-branch-N` for each other `branch` steps name, an exec step
 per agent step (the policy's single `profile:` tool unless the step names one;
-inline prompt; outputs `summary` and `commit`) and per run step (argv), each
-needing the previous step unless it lists `needs`; a command check for every run
-step `done_when` names, whose subject is the commit of the last agent step it
-depends on (an agent step no such check follows is refused as `unchecked_step`); requirements `done-1`, `done-2`, ...; and an envelope with exactly
-the tools used, writes `<worker>:*`, one head, parallelism 1, the summed step
-timeouts (default 1800 seconds per agent step and 600 per run step) and the
+inline prompt; outputs `summary` and `commit`), per run step (argv) and per merge
+step (`merge`, always on the worker branch and always needing the steps it lists),
+each needing the previous step, or with `branch` the previous step on that branch,
+unless it lists `needs`; a command check for every run
+step `done_when` names, whose subject is the commit of the last agent or merge step on the worker branch it
+depends on (`invalid_merge` when `merge` names anything but an earlier agent step with
+a branch, `unmerged_dependency` when a step needs another branch's work before it is
+merged, `unmerged_step` when an agent step's branch work is never merged; an agent step no such check follows is refused as `unchecked_step`); requirements `done-1`, `done-2`, ...; and an envelope with exactly
+the tools used, writes `<branch>:*` for each branch, as many heads, a parallelism of
+the lowest of the policy's (2 without a policy) and the number of branches, the summed step
+timeouts (default 1800 seconds per agent step, 600 per run step and 300 per merge) and the
 policy's artifact and disk bounds.
 
 Integration manifests bind the target, initial target ref, ordered immutable
@@ -771,7 +795,8 @@ tui-data`) is internal protocol `HYDRA_WORKFLOW_TUI<TAB>2`: version 1 `W` and `N
 fields keep their positions and gain trailing fields (run kind, planning branch,
 created and completed times, accepted digest prefix; step role, head, profile,
 started and completed times), with `E` agent receipt summaries and `R` rows for
-heads a run's spawn steps created (worker or verifier, and retirement). Version-1
+heads a run's spawn steps created (class `result` for the `result-head`, otherwise
+worker, verifier or run, and retirement). Version-1
 workflow fixtures remain readable. `hydra tui --head-output <branch>` is a private,
 bounded, read-only text view of the step running (or last run) on a headless head.
 
@@ -1380,7 +1405,7 @@ is absent. Explicit `--local-policy` writes the guided local policy: host
 `local`; tools `sh`, `git`, `make` and `profile:<name>` for the head's recorded
 profile when it is a plan ID other than `none` (otherwise no agent tool, noted on
 a terminal's stderr only); effects `execute` and `worktree`; writes `@spawned:*`;
-parallelism 1; 3600 seconds; 1 MiB of artifacts; four heads; a 1024 MiB free-space
+parallelism 2; 7200 seconds; 1 MiB of artifacts; four heads; a 1024 MiB free-space
 floor; no retries or repairs. Success emits
 `HYDRA_PLAN_PROPOSAL<TAB>1`, followed by
 `P<TAB>absolute-draft-path<TAB>absolute-policy-path`, each newline terminated.
@@ -1514,10 +1539,12 @@ aborting a conflict with the checkout restored. It never pushes. The run records
 `landed` (`commit<TAB>branch<TAB>merge`), which the result review reports.
 Afterwards the worker head is removed with `--protect-untracked` semantics and its
 branch kept, unless `--keep-head` or its worktree holds changes not on the
-branch, in which case it is kept and the output says so. With `--gate`, landing
+branch, in which case it is kept and the output says so. The heads its merge steps
+merged are removed or kept in the same way. With `--gate`, landing
 is the head-gate integration as before, and `--into` now also defaults to the
 current branch. The result review's `next.land` is `hydra land <worker>`, and
-`next.cleanup` lists the plan's other spawned heads.
+`next.cleanup` lists the plan's other spawned heads; `next.lands_merged_heads` is
+true when landing removes merged heads, which are then not listed.
 
 `hydra plan approve` starts the owner through `workflow-plan detach
 <stdin-file> <program> [<argument>...]`, which runs it in a session of its own

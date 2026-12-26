@@ -23,6 +23,9 @@ static bool kind_is(json_object *step, const char *kind) {
     return value && !strcmp(value, kind);
 }
 static bool agent_step(json_object *step) { return kind_is(step, "exec") && f_string(f_field(step, "args"), "profile"); }
+static bool merge_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "merge"); }
+/* A step whose work Hydra leaves on its head as a commit. */
+bool plan_commits(json_object *step) { return agent_step(step) || merge_step(step); }
 static bool argv_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "argv"); }
 
 /* A head is the plan's own when one of its spawn steps creates it. */
@@ -46,8 +49,31 @@ const char *plan_command_check(json_object *plan, const char *step) {
     return NULL;
 }
 
+/* The head whose commits every deliverable is, or NULL when there is no one
+ * such head. */
+const char *plan_result_head(json_object *plan) {
+    json_object *deliverables = f_field(plan, "deliverables"), *steps = f_field(plan, "steps");
+    const char *result = NULL;
+    for (size_t i = 0; i < json_object_array_length(deliverables); i++) {
+        json_object *item = json_object_array_get_idx(deliverables, i), *step = plan_find(steps, f_string(item, "step"));
+        const char *head = step_head(step), *output = f_string(item, "output");
+        if (!plan_commits(step) || !output || strcmp(output, "commit") || !plan_spawns(steps, head)) return NULL;
+        if (result && strcmp(result, head)) return NULL;
+        result = head;
+    }
+    return result;
+}
+
+static void merge_hook(json_object *step, const char *id, const char *head, FILE *out) {
+    json_object *merge = f_field(f_field(step, "args"), "merge");
+    fprintf(out, "%s\tmerge\t%s\t", id, head);
+    for (size_t i = 0; i < json_object_array_length(merge); i++) fprintf(out, "%s%s", i ? "," : "", f_text(json_object_array_get_idx(merge, i)));
+    fputc('\n', out);
+}
+
 /* One line per exec step on a head the plan spawns: "step<TAB>agent<TAB>head"
  * for agent steps, whose changes Hydra commits afterwards;
+ * "step<TAB>merge<TAB>head<TAB>step,step" for a merge step, which Hydra runs;
  * "step<TAB>command<TAB>head<TAB>check" for a step whose report Hydra writes;
  * "step<TAB>run<TAB>head" for any other command. */
 int plan_hooks(json_object *compiled, FILE *out) {
@@ -58,6 +84,7 @@ int plan_hooks(json_object *compiled, FILE *out) {
         const char *id = f_string(step, "id"), *head = step_head(step), *check;
         if (!plan_id(id) || !plan_id(head) || !plan_spawns(steps, head)) continue;
         if (agent_step(step)) fprintf(out, "%s\tagent\t%s\n", id, head);
+        else if (merge_step(step)) merge_hook(step, id, head, out);
         else if (argv_step(step) && (check = plan_command_check(plan, id))) fprintf(out, "%s\tcommand\t%s\t%s\n", id, head, check);
         else if (argv_step(step)) fprintf(out, "%s\trun\t%s\n", id, head);
     }
@@ -153,7 +180,7 @@ int plan_head_commit(const char *run, json_object *plan, const char *branch, cha
         json_object *step = json_object_array_get_idx(steps, order[i]);
         const char *head = step_head(step);
         char value[65];
-        if (!agent_step(step) || !head || strcmp(head, branch)) continue;
+        if (!plan_commits(step) || !head || strcmp(head, branch)) continue;
         if (recorded_commit(run, f_string(step, "id"), "commit", value) && !assessed_only(step, commit, value)) { (void)f_copy(commit, 65, value); agent = (int)order[i]; }
     }
     if (agent < 0) return -1;

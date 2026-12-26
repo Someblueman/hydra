@@ -230,7 +230,7 @@ bool work_land_worker(const struct app *app, char *out, size_t size) {
         if (run_owner_head(app, i) == index && !strcmp(m->runs[i].state, "succeeded") &&
             (run == SIZE_MAX || strcmp(m->runs[i].created, m->runs[run].created) > 0)) run = i;
     for (i = 0; run != SIZE_MAX && i < m->head_count; i++)
-        if (m->heads[i].run == run && !strcmp(m->heads[i].role, "worker") && head_for_branch(app, m->heads[i].branch)) {
+        if (m->heads[i].run == run && !strcmp(m->heads[i].role, run_result_class(m, run)) && head_for_branch(app, m->heads[i].branch)) {
             copy_text(out, size, m->heads[i].branch);
             return true;
         }

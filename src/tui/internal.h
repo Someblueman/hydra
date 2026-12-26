@@ -323,6 +323,9 @@ void outline_select(struct app *app, const struct outline_row *row);
 void outline_move(struct app *app, int direction);
 bool outline_toggle(struct app *app, int direction);
 bool text_matches(const char *text, const char *search);
+/* The class of the head that holds a run's result: "result" when the run
+ * recorded that head, else "worker". */
+const char *run_result_class(const struct workflow_model *m, size_t run);
 /* Run and headless-head presentation (run_text.c). Outputs are caller buffers. */
 const char *head_agent_short(const struct app *app, const struct head *head);
 const char *run_head_absence(const struct app *app, const struct workflow_head *r);

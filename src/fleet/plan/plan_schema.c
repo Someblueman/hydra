@@ -90,12 +90,21 @@ static bool argv_recipe(json_object *args) {
     return plan_list(f_field(args, "argv"), 1, 64) && !f_field(args, "profile") && !f_field(args, "prompt_input") &&
         !f_field(args, "prompt") && !f_field(args, "result_file");
 }
+/* A merge step is Hydra's own: it merges the commits other steps left on their
+ * branches into its head, in the listed order. */
+static bool merge_recipe(json_object *args) {
+    const char *const keys[] = {"head", "merge", "timeout", NULL};
+    return task_keys(args, keys) && strings(f_field(args, "merge"), 1, true);
+}
 static bool exec_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
-    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "timeout", NULL};
+    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "timeout", NULL};
     json_object *argv = f_field(args, "argv");
     size_t i; char tool[128];
     if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400)) goto invalid;
-    if (argv) {
+    if (f_field(args, "merge")) {
+        if (!merge_recipe(args)) goto invalid;
+        if (!plan_has(f_field(env, "effects"), "worktree")) goto unauthorized;
+    } else if (argv) {
         if (!argv_recipe(args)) goto invalid;
         for (i = 0; i < json_object_array_length(argv); i++) if (!yaml_text(f_text(json_object_array_get_idx(argv, i)))) {
             plan_error(errors, path, "unsupported_argument", "argv must fit workflow schema 1 scalar syntax; put complex code in a repository script or a proposal asset passed as @input/<name>"); return false;
@@ -210,7 +219,7 @@ static void policy_bounds(json_object *env, json_object *allowed, json_object *s
         }
     }
     for (i = 0; i < 5; i++) if (json_object_get_int64(f_field(env, bounds[i])) > json_object_get_int64(f_field(allowed, bounds[i])))
-        plan_error(errors, bounds[i], "over_budget", "plan budget exceeds policy");
+        plan_error(errors, bounds[i], "over_budget", "plan budget exceeds policy; the user can see and change the limits with hydra plan policy");
     if (json_object_get_int64(f_field(env, "disk_mb")) < json_object_get_int64(f_field(allowed, "disk_mb")))
         plan_error(errors, "disk_mb", "unauthorized", "plan free-space floor is below policy");
 }
