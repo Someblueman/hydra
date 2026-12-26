@@ -49,7 +49,7 @@ static void close_flow(struct app *app, struct native_setup *s);
 /* ---- Children ---- */
 
 static bool job_start(struct native_setup *s, enum setup_job kind, const struct setup_argv *a, const char *step) {
-    long budget = kind == SETUP_JOB_GUIDED || kind == SETUP_JOB_APPROVED ? SETUP_STEP_BUDGET_MS : SETUP_READ_BUDGET_MS;
+    long budget = kind == SETUP_JOB_GUIDED || kind == SETUP_JOB_APPROVED || kind == SETUP_JOB_PROJECT ? SETUP_STEP_BUDGET_MS : SETUP_READ_BUDGET_MS;
     if (s->job.active) { setup_notice(s, "A setup step is still running; wait for its result"); return false; }
     if (!setup_capture_start(&s->job, a->argv, budget)) { setup_notice(s, "Hydra could not start the setup command"); return false; }
     s->job_kind = kind; s->job_started = time(NULL);
@@ -181,7 +181,8 @@ static void show(const struct app *app, struct native_setup *s) {
     s->scroll = 0; s->typed[0] = '\0'; s->paused = false;
     s->recommended = s->screen == SETUP_SCREEN_AGENTS ? recommended_row(app, s) : 0;
     s->selected = s->recommended;
-    s->modal.screen = SETUP_SCREEN_NONE;
+    s->modal.screen = SETUP_SCREEN_NONE; s->details = false;
+    if (s->screen == SETUP_SCREEN_DONE) setup_repository_here(s->here, sizeof(s->here));
     if (s->screen == SETUP_SCREEN_HANDOFF && !handoff_prepare(s)) refuse(s, "refused_command");
 }
 
@@ -290,9 +291,11 @@ static void job_result(struct app *app, struct native_setup *s, enum setup_job k
         preflight_start(app, s, true);
         if (s->job.active) return;
     }
-    if (kind == SETUP_JOB_APPROVED && s->current->ok && automatic_continue(app, s)) return;
+    /* The last step's own result already shows the host ready. */
+    if (kind == SETUP_JOB_APPROVED && s->current->ok && setup_screen_for(s->current) != SETUP_SCREEN_DONE && automatic_continue(app, s)) return;
     show(app, s);
     if (kind == SETUP_JOB_APPROVED && s->screen == SETUP_SCREEN_STEPS) setup_notice(s, "Approved step finished");
+    if (kind == SETUP_JOB_SKIP && s->current->ok) setup_notice(s, "Not approved: nothing was copied to the host.");
 }
 
 /* A cancelled child's output is not a result. Steps that may have changed
@@ -409,6 +412,7 @@ void native_setup_resume(struct app *app, const char *name) {
     hosts_focus_detail(app, true);
     if (s->job.active) { s->screen = SETUP_SCREEN_RUNNING; return; }
     s->agents_offered = false;
+    s->project_from[0] = s->project_to[0] = '\0';
     copy_text(s->name, sizeof(s->name), name);
     memset(s->current, 0, sizeof(*s->current));
     status_start(app, s, SETUP_JOB_STATUS);
@@ -510,8 +514,26 @@ static void decline_removal(struct app *app, struct native_setup *s) {
     notice_set(app, "Kept the setup record for %.100s; nothing was changed", s->name);
 }
 
+void setup_project_start(struct app *app, struct native_setup *s) {
+    struct setup_argv a = {{NULL}, 0};
+    argv_add(&a, app->hydra); argv_add(&a, "remote"); argv_add(&a, "project"); argv_add(&a, s->name);
+    argv_add(&a, "--from"); argv_add(&a, s->project_from);
+    if (s->project_to[0]) { argv_add(&a, "--to"); argv_add(&a, s->project_to); }
+    argv_add(&a, "--json");
+    (void)job_start(s, SETUP_JOB_PROJECT, &a, "project_plan");
+}
+
+/* A declined project leaves the host ready without it. */
+static void project_skip(struct app *app, struct native_setup *s) {
+    struct setup_argv a = {{NULL}, 0};
+    argv_add(&a, app->hydra); argv_add(&a, "remote"); argv_add(&a, "project"); argv_add(&a, s->name);
+    argv_add(&a, "--skip"); argv_add(&a, "--json");
+    (void)job_start(s, SETUP_JOB_SKIP, &a, "project_skip");
+}
+
 static void decline(struct app *app, struct native_setup *s) {
     if (!strcmp(s->current->plan_kind, "remove")) { decline_removal(app, s); return; }
+    if (!strcmp(s->current->plan_kind, "project")) { project_skip(app, s); return; }
     s->screen = SETUP_SCREEN_STEPS; s->selected = 0; s->typed[0] = '\0';
     /* One footer row: short enough for the detail pane at 80 and 120 columns. */
     copy_text(s->notice, sizeof(s->notice), "Not approved: nothing was changed. Enter shows the plan again.");
@@ -562,6 +584,8 @@ static void error_enter(struct app *app, struct native_setup *s) {
     setup_explain(s->current->code, &x);
     if (!x.action) { setup_notice(s, "There is nothing to retry from here; Esc goes back"); return; }
     if (!strcmp(s->current->code, "no_result")) { status_start(app, s, SETUP_JOB_STATUS); return; }
+    if (!strcmp(s->current->code, "project_exists") || !strcmp(s->current->code, "project_invalid")) { setup_project_ask(app, s); return; }
+    if (!strncmp(s->current->code, "project_", 8) && s->project_from[0]) { setup_project_start(app, s); return; }
     if (!strncmp(s->current->code, "sign_in", 7) && retry_sign_in(s)) { handoff_start(app, s); return; }
     guided_start(app, s, false);
 }
@@ -573,8 +597,7 @@ static void preflight_enter(struct app *app, struct native_setup *s) {
     guided_start(app, s, false);
 }
 
-/* Enter on a ready host: its work in Work, observed afresh. */
-static void done_follow(struct app *app, struct native_setup *s) {
+void setup_done_follow(struct app *app, struct native_setup *s) {
     char name[sizeof(s->name)];
     copy_text(name, sizeof(name), s->name);
     close_flow(app, s);
@@ -589,7 +612,7 @@ static void enter(struct app *app, struct native_setup *s) {
         case SETUP_SCREEN_HANDOFF: handoff_start(app, s); break;
         case SETUP_SCREEN_PREFLIGHT: preflight_enter(app, s); break;
         case SETUP_SCREEN_ERROR: error_enter(app, s); break;
-        case SETUP_SCREEN_DONE: done_follow(app, s); break;
+        case SETUP_SCREEN_DONE: setup_done_enter(app, s); break;
         case SETUP_SCREEN_DUPLICATE: native_setup_resume(app, s->duplicate); break;
         case SETUP_SCREEN_RUNNING: break;
         default: guided_start(app, s, false); break;
@@ -620,14 +643,27 @@ static void back(struct app *app, struct native_setup *s) {
         default: break;
     }
     if (!s->current->step_count) { close_flow(app, s); return; }
-    s->screen = SETUP_SCREEN_STEPS; s->selected = 0; s->scroll = 0;
+    /* A project that could not be put on a ready host leaves it ready. */
+    s->screen = setup_open_step(s->current) ? SETUP_SCREEN_STEPS : SETUP_SCREEN_DONE;
+    s->selected = 0; s->scroll = 0;
 }
 
 /* ---- Actions of the binding table ---- */
 
+/* The last row the arrows choose on this screen; false where they scroll. */
+static bool last_choice(const struct native_setup *s, size_t *last) {
+    switch (s->screen) {
+    case SETUP_SCREEN_STEPS: *last = s->current->step_count; return true;
+    case SETUP_SCREEN_AGENTS: *last = s->current->choice_count; return true;
+    case SETUP_SCREEN_DONE: *last = SETUP_DONE_CHOICES - 1; return true;
+    default: return false;
+    }
+}
+
 static void move(struct native_setup *s, int direction) {
-    if (s->screen == SETUP_SCREEN_STEPS || s->screen == SETUP_SCREEN_AGENTS) {
-        size_t last = s->screen == SETUP_SCREEN_STEPS ? s->current->step_count : s->current->choice_count;
+    size_t last;
+    if (last_choice(s, &last)) {
+        if (s->screen == SETUP_SCREEN_DONE) s->notice[0] = '\0';
         if (direction < 0 && s->selected) s->selected--;
         else if (direction > 0 && s->selected < last) s->selected++;
         return;
@@ -638,8 +674,8 @@ static void move(struct native_setup *s, int direction) {
 
 static void page(struct app *app, struct native_setup *s, int direction) {
     int rows = app->rows > 12 ? app->rows / 2 : 6;
-    if (s->screen == SETUP_SCREEN_AGENTS) {
-        /* Arrows choose an action here; pages scroll the inventory below. */
+    if (s->screen == SETUP_SCREEN_AGENTS || s->screen == SETUP_SCREEN_DONE) {
+        /* Arrows choose an action here; pages scroll what is below. */
         while (rows-- > 0) {
             if (direction < 0 && s->scroll) s->scroll--;
             else if (direction > 0 && s->scroll < s->scroll_limit) s->scroll++;
@@ -681,6 +717,7 @@ bool native_setup_applies(const struct app *app, enum key_action action) {
         if (s->screen == SETUP_SCREEN_ERROR) { setup_explain(s->current->code, &x); return x.action != NULL; }
         return s->screen != SETUP_SCREEN_RUNNING;
     case KEY_SETUP_CANCEL: case KEY_SETUP_BACKGROUND: return running(s);
+    case KEY_SETUP_DETAILS: return s->screen == SETUP_SCREEN_DONE;
     case KEY_HOSTS_EDIT: return s->screen == SETUP_SCREEN_DUPLICATE || setup_fixable_record(s);
     case KEY_HOSTS_REMOVE: return s->screen == SETUP_SCREEN_DUPLICATE;
     default: return true;
@@ -697,6 +734,7 @@ void native_setup_perform(struct app *app, enum key_action action) {
     case KEY_SETUP_CONTINUE: enter(app, s); break;
     case KEY_SETUP_CANCEL: if (running(s)) cancel_job(s); break;
     case KEY_SETUP_BACKGROUND: if (running(s)) close_flow(app, s); break;
+    case KEY_SETUP_DETAILS: s->details = !s->details; s->scroll = 0; break;
     case KEY_HOSTS_EDIT: case KEY_HOSTS_REMOVE:
         if (s->screen == SETUP_SCREEN_DUPLICATE) duplicate_key(app, s, action);
         else if (action == KEY_HOSTS_EDIT && setup_fixable_record(s)) native_setup_edit(app, (size_t)(setup_fixable_record(s) - s->records));
@@ -708,6 +746,7 @@ void native_setup_perform(struct app *app, enum key_action action) {
 
 /* What Enter does on each screen, as its footer names it. */
 static const char *continue_label(const struct native_setup *s) {
+    static const char *const done_labels[] = {"put it there", "start a task", "show in Work"};
     static char action[96];
     struct setup_explanation x;
     switch (s->screen) {
@@ -717,7 +756,7 @@ static const char *continue_label(const struct native_setup *s) {
     case SETUP_SCREEN_AGENTS: return "run";
     case SETUP_SCREEN_UNKNOWN: return "reconcile";
     case SETUP_SCREEN_HANDOFF: return "hand over";
-    case SETUP_SCREEN_DONE: return "show in Work";
+    case SETUP_SCREEN_DONE: return done_labels[setup_done_choice(s->current, s->selected)];
     case SETUP_SCREEN_DUPLICATE: return "continue that setup";
     case SETUP_SCREEN_ERROR:
         setup_explain(s->current->code, &x);
@@ -731,7 +770,7 @@ const char *native_setup_label(const struct app *app, enum key_action action) {
     const struct native_setup *s = app->setup;
     if (!s) return action == KEY_SETUP_CONTINUE ? "continue" : "select";
     if (action == KEY_SETUP_CONTINUE) return continue_label(s);
-    return s->screen == SETUP_SCREEN_STEPS || s->screen == SETUP_SCREEN_AGENTS ? "select" : "scroll";
+    return last_choice(s, &(size_t){0}) ? "select" : "scroll";
 }
 
 /* ---- The modals' keys ---- */

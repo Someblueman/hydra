@@ -122,7 +122,9 @@ hydra remote project ovh --from ~/src/app --to /srv/app
 
 A guided setup on a terminal, run inside a repository, offers this as its last step
 for a host it just added; `n` leaves the host without it and can be changed later.
-Without a terminal, `hydra remote setup NAME --project DIR` adds the step, which
+Without a terminal, `hydra remote project NAME --skip` gives the same answer for a
+project that waits for approval or failed.
+`hydra remote setup NAME --project DIR` adds the step without a terminal, which
 returns `approval_required` like the others.
 
 The plan names the repository, its current branch and exact commit, the path on the
@@ -355,9 +357,14 @@ installers and provider sign-in take over the terminal and return to Hydra when
 they finish (on failure after Enter, so the output can be read); a failure is
 explained from the error the CLI recorded for that step. An unknown outcome offers Enter
 to reconcile, which never replays the earlier attempt. When setup finishes,
-"NAME is ready" names the command that starts a head there (`hydra fleet spawn
-NAME --project /path/on/host -- BRANCH --profile AGENT`, with the project it put there
-and the agent it signed in to) and Enter opens the host's work in Work, filtered to it (Esc comes back to
+"NAME is ready" offers three things to do next. **Put this project on NAME** runs
+`hydra remote project` for the repository you are in and shows its plan; declining
+leaves the host without it. With a project already there, or outside a repository, it
+asks for the repository and, if you want another, the path on the host. **Start a task
+on NAME** asks for a name, one of the agents that can run on the host and an objective,
+registers the project there and starts the head. A project whose `.hydra` runs setup
+commands needs your trust first; the screen gives the command. **Show NAME in Work**
+opens the host's work, filtered to it (Esc comes back to
 Hosts); finishing asks for a fresh remote observation, so the host moves from
 "Setting up" to Observed as soon as it answers. An observed host with no work
 names the same command in its detail, and Work filtered to it does too.

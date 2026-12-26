@@ -368,6 +368,14 @@ json_object *setup_step_project(struct setup_ctx *ctx, const char *from, const c
     if ((error = read_project(ctx, from ? from : ".", &p)) || (error = choose_path(ctx, to, &p))) return error;
     return plan_and_place(ctx, &p, approve);
 }
+/* The answer "leave the host without it" for a project that still waits; one
+ * already there, or an attempt whose outcome is unknown, stays as recorded. */
+json_object *setup_project_skip(struct setup_ctx *ctx) {
+    const char *status = setup_state_status(ctx, "project");
+    if (setup_project_recorded(ctx) && strcmp(status, "done") && !unfinished(status) &&
+        setup_state_step(ctx, "project", "skipped", NULL)) return state_error(ctx);
+    return f_success(ctx->command, json_object_new_object());
+}
 json_object *setup_project_select(struct setup_ctx *ctx, const char *from) {
     const char *status = setup_state_status(ctx, "project"), *known = f_string(setup_state_detail(ctx, "project"), "repository");
     json_object *detail, *error; struct project p;

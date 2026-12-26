@@ -33,6 +33,7 @@ complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_sub
 complete -c hydra -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from setup' -l project -r -d 'Local repository to put on the host'
 complete -c hydra -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from project' -l from -r -d 'Local repository'
 complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from project' -l to -r -d 'Absolute path on the host'
+complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from project' -l skip -d 'Leave the host without the waiting project'
 complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from setup trust-key preflight provision agents install-agent sign-in project' -l timeout -r -d 'SSH connect timeout, 1-300 seconds'
 complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from setup trust-key preflight provision agents install-agent sign-in project' -l json -d 'Versioned JSON output'
 complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and not __fish_seen_subcommand_from task auth enroll revoke placement' -a 'handshake discover qualify enroll revoke list overview doctor admission bootstrap package task auth placement init spawn signal cancel send tail workflow attach export import reconcile watch tui'

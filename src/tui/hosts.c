@@ -522,14 +522,16 @@ const char *hosts_open_label(const struct app *app) {
     return row.kind == HOST_ROW_SETUP ? "continue" : "open";
 }
 
-/* The setup the flow works on takes its row once the list has it. */
+/* The setup the flow works on keeps its row: the unfinished setup, or the
+ * observed host it became. */
 static void hosts_follow_setup(struct app *app) {
     struct host_row rows[MAX_HEADS];
     size_t count, i;
     if (!flow_shown(app)) return;
     count = hosts_rows(app, rows, sizeof(rows) / sizeof(rows[0]));
     for (i = 0; i < count; i++)
-        if (rows[i].kind == HOST_ROW_SETUP && !strcmp(app->setup->records[rows[i].index].name, app->setup->name)) {
+        if ((rows[i].kind == HOST_ROW_SETUP && !strcmp(app->setup->records[rows[i].index].name, app->setup->name)) ||
+            (rows[i].kind == HOST_ROW_HOST && !strcmp(app->model.hosts[rows[i].index].name, app->setup->name))) {
             app->host_selected = i;
             return;
         }

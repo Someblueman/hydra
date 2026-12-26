@@ -30,7 +30,7 @@ _hydra() {
                             _arguments '1:action:(setup)' '2:name, status, list or remove:' '3:destination:' '--ssh-config[Trusted OpenSSH config]:file:_files' '--binary[Fleet helper built for the remote platform]:file:_files' '--project[Local repository to put on the host]:directory:_directories' '--approve[Exact plan_sha256]:SHA256:' '--timeout[SSH connect timeout, 1-300 seconds]:seconds:' '--json[Versioned JSON output]'
                             ;;
                         project)
-                            _arguments '1:action:(project)' '2:name:' '--from[Local repository]:directory:_directories' '--to[Absolute path on the host]:path:' '--approve[Exact plan_sha256]:SHA256:' '--timeout[SSH connect timeout, 1-300 seconds]:seconds:' '--json[Versioned JSON output]'
+                            _arguments '1:action:(project)' '2:name:' '--from[Local repository]:directory:_directories' '--to[Absolute path on the host]:path:' '--approve[Exact plan_sha256]:SHA256:' '--skip[Leave the host without the waiting project]' '--timeout[SSH connect timeout, 1-300 seconds]:seconds:' '--json[Versioned JSON output]'
                             ;;
                         trust-key)
                             _arguments '1:action:(trust-key)' '2:name:' '--fingerprint[Approve exactly this SHA256 host key]:fingerprint:' '--timeout[SSH connect timeout, 1-300 seconds]:seconds:' '--json[Versioned JSON output]'

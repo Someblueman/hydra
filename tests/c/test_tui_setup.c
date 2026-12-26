@@ -211,8 +211,8 @@ static const struct screen_case screens[] = {
     {"outcome-unknown.json", "outcome-unknown", 4, {"cannot tell whether", "installs twice", "Enter reconciles", "exit 4"}, {NULL, NULL, NULL}},
     {"sign-in-tty.json", "sign-in-handoff", 1, {"Sign in to claude on ovh", "hydra remote sign-in ovh --agent claude", "return here at once", "after a failure"}, {"--json", NULL, NULL}},
     {"sign-in-failed.json", "sign-in-failed", 1, {"Sign-in did not finish", "sign-in exited with a nonzero status", "Enter signs in again", NULL}, {NULL, NULL, NULL}},
-    {"done.json", "done", 0, {"ovh is ready", "Sign in to claude", "Enter shows ovh in Work", "hydra fleet spawn ovh --project /path/on/host -- BRANCH --profile claude"}, {"hydra fleet tui", "(ovh)", NULL}},
-    {"done-project.json", "done-project", 0, {"ovh is ready", "Put the project on the host", NULL, "hydra fleet spawn ovh --project /home/deploy/widget"}, {"/path/on/host", "hydra remote project", "Git checkout on the host"}},
+    {"done.json", "done", 0, {"ovh is ready", "project on ovh", "needs a project first", "8 setup steps done"}, {"hydra fleet spawn", "Sign in to claude", "with "}},
+    {"done-project.json", "done-project", 0, {"ovh is ready, with widget on it", "\xe2\x96\x8c Start a task on ovh", "Put another project on ovh", "with claude"}, {"hydra fleet spawn", "needs a project", "Put this project"}},
     {"project-approval.json", "project-approval", 3, {"Put this repository on ovh", "Path on the host", "this machine sends the branch's history", "y approve"}, {"Review: project", NULL, NULL}},
     {"fresh.json", "steps", 0, {"Setting up ovh", "\xe2\x96\x8c Continue setup", "Trust the host key", "not started"}, {NULL, NULL, NULL}},
     {"remove-approval.json", "remove-plan", 3, {"Remove the setup record of ovh?", "Left on remote", "Only this machine's record of the setup is deleted", "y remove the record"}, {"Type yes", NULL, NULL}},
@@ -662,7 +662,19 @@ static void done_cases(struct app *app) {
     s->open = true; s->screen = SETUP_SCREEN_DONE; s->modal.screen = SETUP_SCREEN_NONE;
     hosts_focus_detail(app, true);
     app->remote_next = time(NULL) + 600;
-    check(!strcmp(native_setup_label(app, KEY_SETUP_CONTINUE), "show in Work"), "Enter on a ready host is labelled show in Work");
+    s->selected = 0; s->here[0] = '\0';
+    check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "Put a project on ovh") && !strstr(frame, "Put this project"),
+          "outside a repository the ready host asks which project to put there");
+    copy_text(s->here, sizeof(s->here), "/src/gadget");
+    check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "Put this project on ovh") && strstr(frame, "gadget, the repository you are in"),
+          "the ready host offers the repository Hydra runs in");
+    check(!strcmp(native_setup_label(app, KEY_SETUP_CONTINUE), "put it there"), "Enter is labelled with the selected choice");
+    setup_keys(app, "d");
+    check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "Sign in to claude"), "d shows the finished steps");
+    setup_keys(app, "dj\r");
+    check(s->open && strstr(s->notice, "needs a project on ovh first"), "a task without a project on the host says what is missing");
+    setup_keys(app, "j");
+    check(!strcmp(native_setup_label(app, KEY_SETUP_CONTINUE), "show in Work"), "the last choice is labelled show in Work");
     setup_keys(app, "\r");
     check(!s->open && app->view == 7 && !strcmp(app->location, "ovh") && app->remote_next == 0,
           "Enter on a ready host shows its work in Work and observes it afresh");

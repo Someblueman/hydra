@@ -344,54 +344,89 @@ static void render_problem(struct app *app, struct native_setup *s) {
     footer(app, &p, text, x.action ? KT_STRONG : KT_MUTED);
 }
 
-/* The agent a first head on the host can use: the first one signed in
- * during setup, else the first one installed; NULL for none. */
-static const char *ready_agent(const struct setup_envelope *e) {
-    static const char *const kinds[] = {"sign_in:", "install_agent:"};
-    size_t k, i;
-    for (k = 0; k < 2; k++)
-        for (i = 0; i < e->step_count; i++)
-            if (!strncmp(e->steps[i].id, kinds[k], strlen(kinds[k])) && !strcmp(e->steps[i].status, "done"))
-                return e->steps[i].id + strlen(kinds[k]);
-    return NULL;
+static const char *base_name(const char *path) {
+    const char *base = strrchr(path, '/');
+    return base && base[1] ? base + 1 : path;
 }
 
-/* What to do on the host now, with the checkout setup put there when it did. */
-static void done_next(struct pen *p, const char *name, const struct setup_envelope *e) {
-    const char *agent = ready_agent(e);
-    char text[600];
-    pen_text(p, 0, KT_STRONG, "Next");
-    snprintf(text, sizeof(text), "Enter shows %.120s in Work, where its heads appear beside local ones. Start one from a "
-             "terminal%s:", name, e->project_path[0] ? "" : " in a Git checkout on the host");
-    pen_text(p, 2, KT_BASE, text);
-    snprintf(text, sizeof(text), "hydra fleet spawn %.120s --project %.300s -- BRANCH%s%.60s", name,
-             e->project_path[0] ? e->project_path : "/path/on/host",
-             agent ? " --profile " : " --no-agent", agent ? agent : "");
-    pen_text(p, 2, KT_STRONG, text);
-    if (!e->project_path[0]) {
-        snprintf(text, sizeof(text), "To put a repository on the host first, run this inside it: hydra remote project %.120s", name);
-        pen_text(p, 2, KT_BASE, text);
-    }
+/* The project row's label and what it says about itself. */
+static void done_project(const struct native_setup *s, char *label, size_t label_size, char *note, size_t note_size) {
+    const struct setup_envelope *e = s->current;
+    bool here = s->here[0] && strcmp(s->here, e->project_repository);
+    text_set(label, label_size, "Put %s project on %.120s", e->project_path[0] ? "another" : here ? "this" : "a", s->name);
+    if (here) text_set(note, note_size, "%.120s, the repository you are in. You see the plan before anything is copied.", base_name(s->here));
+    else text_set(note, note_size, "%s", "You name a Git repository on this machine and see the plan before anything is copied.");
+}
+
+static void done_task(const struct native_setup *s, char *label, size_t label_size, char *note, size_t note_size) {
+    const struct setup_envelope *e = s->current;
+    const char *agent = setup_ready_agent(e);
+    text_set(label, label_size, "Start a task on %.120s%s", s->name, e->project_path[0] ? "" : " (needs a project first)");
+    note[0] = '\0';
+    if (!e->project_path[0]) return;
+    text_set(note, note_size, "In %.200s%s%.60s.", e->project_path, agent ? ", with " : "", agent ? agent : "");
+    if (e->project_config)
+        text_append(note, note_size, " If its .hydra has setup commands, review them first and trust them with: hydra fleet init %.120s --project %.200s -- --trust",
+                    s->name, e->project_path);
+}
+
+static void done_work(const struct native_setup *s, char *label, size_t label_size, char *note, size_t note_size) {
+    text_set(label, label_size, "Show %.120s in Work", s->name);
+    text_set(note, note_size, "%s", "Its heads appear there beside local ones.");
+}
+
+static void done_label(struct app *app, const char *label, bool selected, struct kt_style tone) {
+    if (selected) { column(app, 0, app->content_width, KT_SELECTED, ""); bar(app, true, true); }
+    column(app, 2, app->content_width - 2, selected ? KT_SELECTED : tone, label);
+    app->line++;
+}
+
+/* One choice: its label, and what it does where there is room or when it is
+ * the selected one. */
+static void done_row(struct app *app, const struct native_setup *s, size_t row, bool roomy) {
+    static void (*const texts[])(const struct native_setup *, char *, size_t, char *, size_t) = {done_project, done_task, done_work};
+    enum setup_done_choice choice = setup_done_choice(s->current, row);
+    bool selected = s->selected == row, idle = choice == SETUP_DONE_TASK && !s->current->project_path[0];
+    char label[200], note[700];
+    struct pen p;
+    if (app->line >= app->limit - 2) return;
+    texts[choice](s, label, sizeof(label), note, sizeof(note));
+    done_label(app, label, selected, idle ? KT_MUTED : KT_STRONG);
+    pen_begin(&p, app, 0, 2);
+    if (note[0] && (roomy || selected)) pen_text(&p, 4, KT_MUTED, note);
+    if (roomy) pen_text(&p, 0, KT_BASE, "");
+}
+
+/* The finished steps, folded to one line; d shows them. */
+static void done_steps(struct app *app, struct native_setup *s, struct pen *p) {
+    const struct setup_envelope *e = s->current;
+    const char *agent = setup_ready_agent(e);
+    char text[200];
+    size_t i, done = 0;
+    for (i = 0; i < e->step_count; i++) done += !strcmp(e->steps[i].status, "done");
+    text_set(text, sizeof(text), "%s %zu setup steps done%s%s%.60s   d %s", setup_status_mark("done", app->ascii), done,
+             agent ? dot(app) : "", agent ? "agent " : "", agent ? agent : "", s->details ? "hides them" : "details");
+    pen_text(p, 0, KT_SUCCESS, text);
+    for (i = 0; s->details && i < e->step_count; i++) step_row(app, p, &e->steps[i], false, false);
 }
 
 static void render_done(struct app *app, struct native_setup *s) {
     const struct setup_envelope *e = s->current;
-    const char *destination = e->destination[0] ? e->destination : s->destination;
     struct pen p;
-    char text[600];
-    size_t i;
-    snprintf(text, sizeof(text), "%.120s is ready", s->name);
+    char text[400];
+    bool roomy = app->limit - app->line >= 24 && !s->details;
+    size_t row;
+    text_set(text, sizeof(text), "%.120s is ready%s%.120s%s", s->name, e->project_path[0] ? ", with " : "",
+             e->project_path[0] ? base_name(e->project_path) : "", e->project_path[0] ? " on it" : "");
     title(app, KT_SUCCESS, text);
+    if (roomy) linef(app, "");
+    column(app, 0, app->content_width, KT_STRONG, "What next?");
+    app->line++;
+    for (row = 0; row < SETUP_DONE_CHOICES; row++) done_row(app, s, row, roomy);
+    if (!roomy) linef(app, "");
     pen_begin(&p, app, app->setup->scroll, 2);
-    if (strcmp(destination, s->name)) snprintf(text, sizeof(text), "Hydra can run work on %.120s (%.200s) now.", s->name, destination);
-    else snprintf(text, sizeof(text), "Hydra can run work on %.120s now.", s->name);
-    pen_text(&p, 0, KT_BASE, text);
-    pen_text(&p, 0, KT_BASE, "");
-    done_next(&p, s->name, e);
-    pen_text(&p, 0, KT_BASE, "");
-    for (i = 0; i < e->step_count; i++) step_row(app, &p, &e->steps[i], false, false);
-    snprintf(text, sizeof(text), "Enter shows %.120s in Work   Esc stays in Hosts", s->name);
-    footer(app, &p, text, KT_STRONG);
+    done_steps(app, s, &p);
+    footer(app, &p, "Up/Down choose   Enter run   Esc stays in Hosts", KT_STRONG);
 }
 
 /* ---- A name that already has an unfinished setup ---- */

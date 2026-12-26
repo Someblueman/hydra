@@ -21,6 +21,8 @@ enum setup_job {
     SETUP_JOB_CHOICE,   /* install-agent chosen on the agents screen (plan only) */
     SETUP_JOB_PREFLIGHT, /* the guided flow's preflight: pauses only when heads cannot run */
     SETUP_JOB_REMOVE_PLAN, /* hydra remote setup remove NAME --json: the removal plan only */
+    SETUP_JOB_PROJECT,   /* hydra remote project NAME --from DIR --json: the plan only, or a project already there */
+    SETUP_JOB_SKIP,      /* a declined project recorded as left out */
     SETUP_JOB_REMOVE     /* its data.next.argv after the user approved that plan */
 };
 
@@ -78,6 +80,7 @@ struct native_setup {
      * cannot run on the host; Enter continues anyway. replacing: an edited
      * setup's record is being removed; once it is, setup starts again with
      * the form's values. */
+    bool details; /* the ready screen shows its finished steps */
     bool open, sweep_pending, agents_offered, paused, held_valid, replacing;
     char typed[16];
     /* Running step, and the terminal hand-off step with its exact argv
@@ -88,6 +91,9 @@ struct native_setup {
     char name[128], editing[128], duplicate[128], hint[160], problem[200], destination[256], notice[256], config[1024];
     /* Hosts tab: setup records from `hydra remote setup list --json`. */
     struct setup_record records[SETUP_RECORDS];
+    /* The repository Hydra runs in (or ""), and the project being put on the
+     * host: a local repository and, unless empty, its path there. */
+    char here[1024], project_from[1024], project_to[SETUP_ARG_TEXT];
     char handoff[SETUP_ARG_MAX][SETUP_ARG_TEXT];
 };
 
@@ -95,6 +101,16 @@ struct native_setup {
  * record while nothing changed the remote and the error is one a different
  * destination or SSH config could fix (e edits it); NULL otherwise. */
 const struct setup_record *setup_fixable_record(const struct native_setup *s);
+
+/* The ready screen's choices (setup_done.c): Enter runs the selected one;
+ * setup_project_ask names a repository and a path, then asks for its plan. */
+void setup_done_enter(struct app *app, struct native_setup *s);
+void setup_project_ask(struct app *app, struct native_setup *s);
+void setup_repository_here(char *out, size_t size);
+/* Asks the CLI for the plan of project_from and project_to. */
+void setup_project_start(struct app *app, struct native_setup *s);
+/* Closes the flow and shows the host's work, observed afresh. */
+void setup_done_follow(struct app *app, struct native_setup *s);
 
 /* The modal's components made for the current screen, and its title and
  * body written for this terminal (setup_modal.c). */

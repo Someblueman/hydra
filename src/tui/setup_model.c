@@ -210,6 +210,8 @@ int setup_envelope_parse(struct setup_envelope *e, const char *text, size_t leng
     read_text(&d, data, "name", e->name, sizeof(e->name));
     read_text(&d, data, "destination", e->destination, sizeof(e->destination));
     (void)sj_path_text(&d, data, "project.path", e->project_path, sizeof(e->project_path));
+    (void)sj_path_text(&d, data, "project.repository", e->project_repository, sizeof(e->project_repository));
+    e->project_config = sj_true(&d, sj_path(&d, data, "project.hydra_config"));
     e->complete = sj_true(&d, sj_find(&d, data, "complete"));
     parse_steps(e, &d, data);
     parse_next(e, &d, data);
@@ -245,6 +247,21 @@ enum setup_screen setup_screen_for(const struct setup_envelope *e) {
     if (!strcmp(e->command, "remote-preflight")) return SETUP_SCREEN_PREFLIGHT;
     if (!strcmp(e->command, "remote-agents")) return SETUP_SCREEN_AGENTS;
     return e->step_count && !e->next_step[0] ? SETUP_SCREEN_DONE : SETUP_SCREEN_STEPS;
+}
+
+enum setup_done_choice setup_done_choice(const struct setup_envelope *e, size_t row) {
+    if (row >= SETUP_DONE_WORK) return SETUP_DONE_WORK;
+    return (row == 0) == (e->project_path[0] != '\0') ? SETUP_DONE_TASK : SETUP_DONE_PROJECT;
+}
+
+const char *setup_ready_agent(const struct setup_envelope *e) {
+    static const char *const kinds[] = {"sign_in:", "install_agent:"};
+    size_t k, i;
+    for (k = 0; k < 2; k++)
+        for (i = 0; i < e->step_count; i++)
+            if (!strncmp(e->steps[i].id, kinds[k], strlen(kinds[k])) && !strcmp(e->steps[i].status, "done"))
+                return e->steps[i].id + strlen(kinds[k]);
+    return NULL;
 }
 
 /* ---- Plain language ---- */
@@ -285,8 +302,8 @@ static const struct { const char *code; struct setup_explanation text; } explana
     {"tty_required", {"This step needs your terminal", "The provider asks questions or opens a browser link, so Hydra hands this terminal to it and returns when it finishes.", "Enter hands over the terminal"}},
     {"cancelled", {"The step was interrupted", "Setup stopped before this step finished. Continuing resumes from the recorded state.", "Enter continues"}},
     {"version_mismatch", {"The remote runs a different Hydra version", "Remote setup needs the same Hydra version on both machines. Continuing provisions a matching runtime alongside any other installs.", "Enter continues"}},
-    {"project_invalid", {"This repository cannot go to the host", "It must be a Git checkout on this machine, on a branch, with a commit. A shallow checkout needs git fetch --unshallow first, unless the host can clone it itself.", "Enter tries again"}},
-    {"project_exists", {"The host already has something at that path", "Hydra never overwrites it. In a terminal, hydra remote project with this host's name and --to /another/path uses a different one.", "Enter checks again"}},
+    {"project_invalid", {"This repository cannot go to the host", "It must be a Git checkout on this machine, on a branch, with a commit. A shallow checkout needs git fetch --unshallow first, unless the host can clone it itself.", "Enter chooses another"}},
+    {"project_exists", {"The host already has something at that path", "Hydra never overwrites it, so the project needs another path on the host.", "Enter names another path"}},
     {"project_too_large", {"This repository is too large to send", "Its history is over 256 MiB and the host cannot read this commit from origin itself. Push the branch and give the host its own Git access, then continue.", "Enter tries again"}},
     {"project_failed", {"The project was not put on the host", "Nothing was left at the path. Fix the cause shown here; continuing shows a fresh plan.", "Enter shows a fresh plan"}},
     {"invalid_input", {"Hydra rejected the setup request", "A name, destination or option was not accepted.", NULL}},
@@ -327,7 +344,8 @@ void setup_running_label(const char *id, char *out, size_t size) {
         {"", "Checking setup status"}, {"setup", "Checking setup status"}, {"host_key", "Checking the host key"},
         {"preflight", "Checking requirements"}, {"provision", "Installing Hydra"}, {"agents", "Looking for agents"},
         {"verify", "Verifying the connection"}, {"alias", "Adding the host to Hydra"},
-        {"project", "Putting the project on the host"},
+        {"project", "Putting the project on the host"}, {"project_plan", "Checking the project and the host"},
+        {"project_skip", "Leaving the project out"},
         {"remove_plan", "Checking the setup record"}, {"remove", "Removing the setup record"},
     };
     const char *agent = strchr(id, ':');

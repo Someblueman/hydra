@@ -1160,7 +1160,8 @@ that location itself: its detail has `recorded: true` and the envelope no
 `next` for `agents NAME --record` (previously a terminal question, or that
 `next`, for every off-PATH location). Unreleased (additive): a `project` step follows
 `alias` in setups that chose one (`remote setup --project DIR`, `remote project NAME`,
-envelope `remote-project`). Its plan is `{host, repository, branch, commit, path, method
+envelope `remote-project`; `remote project NAME --skip` turns a waiting or failed one into
+`skipped` without contacting the host). Its plan is `{host, repository, branch, commit, path, method
 clone|send, origin?, changes, stays, notes[]?}`; once the step is done, envelopes add
 `data.project` `{repository, path, branch, commit, hydra_config}`. Error codes:
 `project_invalid`, `project_exists`, `project_too_large`, `project_failed`.

@@ -35,7 +35,10 @@ struct setup_envelope {
     bool parsed, ok, complete;
     int exit_status;
     char command[48], name[128], destination[256];
-    char project_path[SETUP_ARG_TEXT]; /* data.project: the checkout setup put on the host, or "" */
+    /* data.project: the checkout setup put on the host (or ""), the local
+     * repository it came from, and whether it has a .hydra configuration. */
+    char project_path[SETUP_ARG_TEXT], project_repository[SETUP_ARG_TEXT];
+    bool project_config;
     char code[48], message[320], recovery[480];
     struct setup_step steps[SETUP_STEP_MAX];
     size_t step_count;
@@ -70,6 +73,14 @@ enum setup_screen {
 /* Plain-language account of an error code (U7): what happened, and what Enter
  * does next. action is NULL when Enter has nothing safe to offer. */
 struct setup_explanation { const char *title, *body, *action; };
+
+/* What a ready host offers next, the likeliest first: without a project there
+ * a task has nowhere to run, so putting one there leads. */
+enum setup_done_choice { SETUP_DONE_PROJECT, SETUP_DONE_TASK, SETUP_DONE_WORK, SETUP_DONE_CHOICES };
+enum setup_done_choice setup_done_choice(const struct setup_envelope *e, size_t row);
+/* The agent a first head on the host can use: the first one signed in during
+ * setup, else the first one installed; NULL for none. */
+const char *setup_ready_agent(const struct setup_envelope *e);
 
 /* Parses text (length bytes, caller-owned) into *e. Returns 0, or -1 when the
  * text is not a version 1 Hydra envelope; *e then has parsed == false. */

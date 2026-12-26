@@ -13,7 +13,7 @@
 static char root[4096], build[4096], base[4096], tui[4096];
 static const char *fingerprint = "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8";
 /* Plan hashes of the recorded provision and installer plans. */
-static char provision_hash[80], install_hash[80];
+static char provision_hash[80], install_hash[80], project_hash[80];
 
 static void plan_hash(const char *file, char *out, size_t size) {
     char path[4096];
@@ -148,6 +148,45 @@ static void sign_in(struct kt_session *s, bool fail_once) {
     capture(s, "13-done");
 }
 
+/* The ready screen puts the project on the host after its plan is approved;
+ * declining records that and offers it again. */
+static void put_project(struct kt_session *s) {
+    char expected[512];
+    kt_until(s, "\xe2\x96\x8c Put this project on ovh", 4);
+    see(s, "Start a task on ovh"); see(s, "Show ovh in Work"); see(s, "setup steps done");
+    kt_send(s, "\r");
+    kt_until(s, "Put this repository on ovh", 6);
+    CHECK(called("project ovh --from "), "the project's plan is asked for by its repository");
+    kt_send(s, "n");
+    kt_until(s, "nothing was copied to the host", 6);
+    CHECK(called("project ovh --skip --json") && !flagged("placed"), "declining copies nothing and leaves the project out");
+    kt_send(s, "\r");
+    kt_until(s, "Put this repository on ovh", 6);
+    capture(s, "13-project-plan");
+    kt_send(s, "y");
+    kt_until(s, "with widget on it", 8);
+    kt_format(expected, sizeof(expected), "--approve %s --json", project_hash);
+    CHECK(called(expected) && flagged("placed"), "approval runs the reviewed plan hash");
+    capture(s, "13-project-done");
+}
+
+/* A task there: its agents come from the host, the one signed in first. */
+static void start_task(struct kt_session *s) {
+    kt_until(s, "\xe2\x96\x8c Start a task on ovh", 4);
+    kt_send(s, "\r");
+    kt_until(s, "New task on ovh", 6);
+    see(s, "/home/deploy/widget"); see(s, "claude");
+    kt_send(s, "Fix login");
+    kt_until(s, "Branch: fix-login", 3);
+    capture(s, "13-task-form");
+    kt_send(s, "\t\tMake it work\r");
+    kt_until(s, "Heads \xc2\xb7 host ovh", 8);
+    CHECK(called("fleet init ovh --project /home/deploy/widget -- --profile claude"), "the project is registered on the host");
+    CHECK(called("fleet spawn ovh --project /home/deploy/widget -- fix-login --profile claude --prompt Task: Fix login"),
+          "the head starts on the host with its agent and objective");
+    CHECK(called("Never change the user's checkout at /home/deploy/widget"), "the agent is told about the checkout on the host");
+}
+
 static void journey(int cols, int rows, bool fail_once) {
     struct kt_session s;
     const char *flags[] = {"needs_git", fail_once ? "fail_sign_in" : "no_tmux", NULL};
@@ -159,8 +198,10 @@ static void journey(int cols, int rows, bool fail_once) {
     provision(&s);
     install_agent(&s);
     sign_in(&s, fail_once);
-    /* Enter on the ready host follows it into Work; Esc comes back to Hosts. */
-    kt_send(&s, "\r");
+    /* Work follows from starting a task or from the last choice; Esc comes back to Hosts. */
+    put_project(&s);
+    if (fail_once) start_task(&s);
+    else kt_send(&s, "jj\r");
     kt_until(&s, "Heads \xc2\xb7 host ovh", 4);
     /* No heads there yet: Work says how to start one, as Hosts does. */
     see(&s, "Start a head"); see(&s, "hydra fleet spawn");
@@ -379,7 +420,7 @@ static void duplicate_name(int cols, int rows) {
 }
 
 int main(void) {
-    char fake[4096];
+    char fake[4096], path[4096];
     kt_init();
     kt_paths(root, sizeof(root), build, sizeof(build));
     kt_temp(base, sizeof(base), "hydra-remote-setup");
@@ -390,6 +431,9 @@ int main(void) {
     kt_format(fake, sizeof(fake), "%s/tests/fixtures/tui/setup/fake-hydra-setup.sh", root);
     plan_hash("provision-approval.json", provision_hash, sizeof(provision_hash));
     plan_hash("install-approval.json", install_hash, sizeof(install_hash));
+    plan_hash("project-approval.json", project_hash, sizeof(project_hash));
+    kt_format(path, sizeof(path), "%s/.git", base);     /* Hydra runs in a checkout: its project is offered */
+    kt_mkdir(path);
     setenv("HYDRA_BIN_CMD", fake, 1);
     setenv("HYDRA_SETUP_FAKE", state, 1);
     unsetenv("HYDRA_NONINTERACTIVE");

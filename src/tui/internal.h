@@ -456,6 +456,10 @@ void action_capture_reap(struct app *app);
 void remove_heads_action(struct app *app);
 void new_task_action(struct app *app);
 void new_task_attach(struct app *app);
+/* Starts a task in a project on a host: asks which of its agents and for what,
+ * then registers the project there and starts the head. agent, or NULL, is
+ * the one to offer first. True once the host reported the head started. */
+bool new_task_on(struct app *app, const char *host, const char *project, const char *agent);
 void native_workspace_show_terminal(struct app *app, bool focus);
 void native_workspace_split_agents(struct app *app);
 void native_workspace_evidence_text(struct app *app, struct kt_canvas *c, size_t *scroll);

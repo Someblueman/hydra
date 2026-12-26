@@ -68,7 +68,7 @@ enum key_action {
     KEY_HOSTS_RETRY, KEY_HOSTS_ONBOARDING, KEY_HOSTS_FILTER, KEY_HOSTS_PANE, KEY_HOSTS_PANE_BACK,
     KEY_HOSTS_PAGE_PREVIOUS, KEY_HOSTS_PAGE_NEXT,
     KEY_SETUP_UP, KEY_SETUP_DOWN, KEY_SETUP_PAGE_UP, KEY_SETUP_PAGE_DOWN, KEY_SETUP_CONTINUE, KEY_SETUP_CANCEL,
-    KEY_SETUP_BACKGROUND,
+    KEY_SETUP_BACKGROUND, KEY_SETUP_DETAILS,
     /* the Onboarding page of Hosts: its list, the screens that scroll, the
      * intent, a running command, then the forms (onboarding_flow.c) */
     KEY_ONB_UP, KEY_ONB_DOWN, KEY_ONB_PAGE_UP, KEY_ONB_PAGE_DOWN, KEY_ONB_OPEN, KEY_ONB_FIND, KEY_ONB_QUALIFY,
@@ -97,7 +97,7 @@ enum key_action {
     KEY_ACTIONS
 };
 #define KEY_INBOX_LAST KEY_INBOX_PAGE_NEXT
-#define KEY_HOSTS_LAST KEY_SETUP_BACKGROUND
+#define KEY_HOSTS_LAST KEY_SETUP_DETAILS
 #define KEY_ONB_FIRST KEY_ONB_UP
 #define KEY_ONB_LAST KEY_ONB_FORM_BACK
 /* The first action that is not a Ctrl-chord command of the agent layer. */
