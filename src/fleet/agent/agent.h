@@ -45,6 +45,11 @@ json_object *agent_inventory_row(json_object *inventory, const char *executable)
 const char *agent_inventory_location(json_object *row);
 /* Argument strings belong to the returned JSON array; keep it alive while used. */
 json_object *agent_arguments(json_object *profile, const char *mode, json_object *values);
+/* Adds the options that let a built-in agent work on its own, with its own
+ * guard on, to args (the launch or resume arguments). Returns the added
+ * options, owned by the caller; NULL when it needs none or the profile is
+ * the user's own; failed is set when they could not be added. */
+json_object *agent_permissions(const char *name, json_object *args, bool *failed);
 json_object *agent_run_cli(int argc, char **argv);
 struct agent_event {
     const char *kind, *status, *session, *text, *permission;

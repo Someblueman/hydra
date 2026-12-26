@@ -391,6 +391,21 @@ and waits for the provider's sign-in to finish.
 
 Headless Cursor passes `--trust` so Cursor Agent accepts each fresh head worktree;
 it only skips Cursor's workspace prompt and never auto-approves commands (`--force`).
+
+`exec --profile` starts an agent with its own permission settings. A headless agent can
+ask nobody, so on default settings Codex is read-only and Claude Code refuses to write.
+`--unattended` lets it edit and run commands without asking and keeps its own guard on:
+
+| Profile | What `--unattended` adds |
+| --- | --- |
+| `codex` | `--sandbox workspace-write`: writes stay in the worktree and temporary directories, and commands have no network unless your Codex configuration allows it |
+| `claude` | `--permission-mode auto`: a classifier refuses risky actions. Where auto mode is not available, Claude Code starts in its manual mode and refuses to write |
+| `cursor` | `--auto-review`: a classifier refuses risky actions (not tried with a signed-in Cursor) |
+| `agy`, `opencode`, `pi` | nothing: they work headless by default |
+
+Imported profiles get nothing added; put the options in their `argv`. The receipt lists
+what was added as `permission_options`. Steps of an approved plan always run this way.
+
 A failed headless run keeps a 4096-byte, character-safe excerpt of provider stderr
 and of stdout the adapter could not decode in its receipt's `diagnostic` field; see
 [Contracts](CONTRACTS.md#profiles-tasks-adapters-and-scopes).

@@ -14,6 +14,16 @@ static const struct { const char *name, *json; } builtins[] = {
     {"cursor", "{\"schema_version\":1,\"executable\":\"cursor-agent\",\"argv\":[\"--print\",\"--trust\",\"--output-format\",\"stream-json\",\"--\",{\"input\":\"prompt\"}],\"resume_argv\":[\"--print\",\"--trust\",\"--output-format\",\"stream-json\",\"--resume\",{\"input\":\"session_id\"},\"--\",{\"input\":\"prompt\"}],\"prompt\":\"argument\",\"adapter\":\"cursor-jsonl\",\"session\":\"observed\",\"probe_argv\":[\"--help\"],\"probe_tokens\":[\"--print\",\"--resume\",\"stream-json\",\"--trust\"]}"},
     {NULL, NULL}
 };
+/* A headless agent can ask nobody. On its defaults Codex is read-only, and
+ * Claude Code and Cursor refuse what they would ask about, so an unattended
+ * step passes these. Each keeps the agent's own guard: Codex's sandbox around
+ * the worktree, and the classifier of the other two. The remaining built-in
+ * agents work without an option. at is the place among the arguments. */
+static const struct { const char *name; size_t at; const char *options[3]; } permissions[] = {
+    {"codex", 2, {"--sandbox", "workspace-write", NULL}},
+    {"claude", 1, {"--permission-mode", "auto", NULL}},
+    {"cursor", 1, {"--auto-review", NULL, NULL}},
+};
 static bool argument_list(json_object *list, bool substitutions) {
     const char *const keys[] = {"input", NULL}; size_t i;
     if (!json_object_is_type(list, json_type_array) || json_object_array_length(list) > AGENT_ARGS) return false;
@@ -70,6 +80,26 @@ json_object *agent_profile(const char *name) {
         for (i = 0; builtins[i].name; i++) if (!strcmp(name, builtins[i].name)) { input = f_parse(builtins[i].json); break; }
     }
     profile = agent_profile_validate(input); json_object_put(input); return profile;
+}
+/* json_object_array_insert_idx, which JSON-C has only since 0.16. */
+static int insert(json_object *list, size_t at, const char *text) {
+    size_t i = json_object_array_length(list);
+    if (at > i || json_object_array_add(list, NULL)) return -1;
+    for (; i > at; i--) if (json_object_array_put_idx(list, i, json_object_get(json_object_array_get_idx(list, i - 1)))) return -1;
+    return json_object_array_put_idx(list, at, json_object_new_string(text));
+}
+json_object *agent_permissions(const char *name, json_object *args, bool *failed) {
+    char path[F_PATH]; json_object *added; size_t i, j;
+    *failed = snprintf(path, sizeof(path), "%s/profiles/%s/adapter.json", f_home, name) >= (int)sizeof(path);
+    if (*failed || !access(path, F_OK)) return NULL;
+    for (i = 0; i < sizeof(permissions) / sizeof(permissions[0]); i++) if (!strcmp(name, permissions[i].name)) break;
+    if (i == sizeof(permissions) / sizeof(permissions[0])) return NULL;
+    added = json_object_new_array();
+    for (j = 0; permissions[i].options[j]; j++) {
+        json_object_array_add(added, json_object_new_string(permissions[i].options[j]));
+        if (insert(args, permissions[i].at + j, permissions[i].options[j])) *failed = true;
+    }
+    return added;
 }
 bool agent_name(const char *name) { return name && *name && strlen(name) <= 64 && strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") == strlen(name); }
 bool agent_builtin(const char *name) {

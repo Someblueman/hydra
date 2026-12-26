@@ -608,7 +608,9 @@ unchanged, maintained only for fixes, and never reached from `hydra plan` or the
 project's plan policy, whose repair budget is 0.
 
 A compiled plan run also records `plan-hooks.tsv`, one line per exec step on a
-head its spawn steps create: `step<TAB>agent<TAB>head` for an agent step,
+head its spawn steps create: `step<TAB>agent<TAB>head` for an agent step
+(with a last field `changes` when it declares `writes`, its role is not `verify` and it
+does not fix a review's findings),
 `step<TAB>merge<TAB>head<TAB>step,step` for a merge step,
 `step<TAB>command<TAB>head<TAB>check` for a step that owns a command check and
 `step<TAB>run<TAB>head` for any other command. After an agent step succeeds,
@@ -618,7 +620,9 @@ Git configuration, else `Hydra <hydra@localhost>`) with the subject
 `Hydra plan <plan-id>: <step>`, and records the head commit in
 `attempt-N/commit` (also offered as the step's `commit` output unless the
 command wrote that file). A failed commit fails the step with
-`step.commit_failed`. Commands record `attempt-N/head-commit` before and
+`step.commit_failed`. A step marked `changes` whose commit has the same files as the
+commit its first attempt started on (`steps/STEP/start-commit`) fails with
+`step.no_changes`, and the attempt has the file `no-changes`. Commands record `attempt-N/head-commit` before and
 `head-commit-after` after they run. `workflow-plan head-commit <run-dir>
 <branch>` prints the last succeeded agent or merge step's commit on that branch when every
 later command on it started and ended there. The result review then shows the

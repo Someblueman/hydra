@@ -107,6 +107,8 @@ Commands:
                       --resume-run <run>       Resume its exact recorded session
                       --result-file <file>     Capture a new answer artifact
                       --require <caps>         Required comma-separated capabilities
+                      --unattended             Let the agent edit and run commands without
+                                               asking, with its own guard on
                       --retain-raw             Retain bounded provider stdout/stderr
                       --jobs <1-16>            Bounded parallelism (default 4)
                       --timeout <seconds>      Per-command timeout (default 300)

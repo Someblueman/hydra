@@ -348,6 +348,27 @@ workflow_plan_offer_commit() {
     fi
 }
 
+# Usage: workflow_plan_unchanged <step-dir> <attempt-dir> <worktree>
+# Whether the files are as they were before the agent step first started.
+workflow_plan_unchanged() (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+    git -C "$3" diff --quiet --no-ext-diff "$(sed -n '1p' "$1/start-commit")" "$(sed -n '1p' "$2/commit")" --
+)
+
+# Usage: workflow_plan_unchanged_reason <attempt-dir>
+# Says why the step failed, and marks the attempt so that the review shows it.
+workflow_plan_unchanged_reason() {
+    hydra_private_touch "$1/no-changes" || return 1
+    if [ -f "$1/withheld" ]; then
+        echo "The agent only left files that look like secrets, which Hydra does not commit, so this step has no work to check:"
+        sed -n '1,20s/^/  /p' "$1/withheld"
+        return
+    fi
+    echo "The agent finished without changing a file, so there is no work to check or land."
+    echo "Either the work was there already, or something kept the agent from doing it, such as its own settings."
+    [ ! -s "$1/outputs/summary" ] || { echo "It answered:"; sed -n '1,10s/^/  /p' "$1/outputs/summary"; }
+}
+
 # Usage: workflow_plan_merge <run-dir> <step> <worktree> <head> <timeout> <step,step>
 # Runs a plan's merge step: merges the commit each listed step recorded (the
 # step's bound input of that name) into the head, in the listed order. Hooks,
@@ -397,7 +418,10 @@ workflow_plan_prepare() {
     _wpp_again="$(workflow_plan_tool again "$1" "$2" "$_wpp_commit")" || return 1
     case "$_wpp_again" in skip*) _ws_skip="${_wpp_again#*	}" ;; esac
     case "$3" in
-        agent) [ "$_wpp_again" != fix ] || workflow_plan_fix_start "$1" "$2" "$6" ;;
+        agent)
+            # A retry keeps the commit the first attempt started on.
+            [ -f "$1/steps/$2/start-commit" ] || state_v2_write_scalar "$1/steps/$2/start-commit" "$_wpp_commit" || return 1
+            [ "$_wpp_again" != fix ] || workflow_plan_fix_start "$1" "$2" "$6" ;;
         review) [ -n "$_ws_skip" ] || workflow_plan_review_start "$1" "$2" "$4" "$5" "$6" "$_wpp_again" ;;
         *)
             workflow_plan_record_commit "$4" "$6/head-commit" || return 1

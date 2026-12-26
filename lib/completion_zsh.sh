@@ -110,6 +110,7 @@ _hydra() {
                         '--resume-run[Exact prior exec run]:run:' \
                         '--result-file[New answer artifact]:file:_files' \
                         '--require[Required capabilities]:capabilities:' \
+                        '--unattended[Let the agent work without asking, with its guard on]' \
                         '--retain-raw[Retain bounded provider payloads]' \
                         '--exit-code[Return command status for one head]' \
                         '--jobs[Maximum parallel commands]:jobs:(1 2 4 8 16)' \
