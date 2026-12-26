@@ -66,6 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With several workers in one plan, the control centre named the first worker's branch as
   the result, also for `L` (land). It now names the branch the check looked at, or says that
   there is no single one. A failed run no longer suggests landing.
+- Closing a terminal on macOS also stops background jobs of its shell, as on Linux. A
+  shell that was too slow to pass the hangup on left them running.
 
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
