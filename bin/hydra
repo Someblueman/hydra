@@ -139,6 +139,9 @@ _load_libs_for_cmd() {
             _load_runtime_libs
             _load_libs notify operations cmd_evidence
             ;;
+        reply)
+            _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
+            ;;
         exec|diff|review|provenance)
             _load_runtime_libs
             _load_libs operations cmd_operations

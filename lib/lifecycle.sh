@@ -244,13 +244,13 @@ lifecycle_liveness() {
 }
 
 # Sets what the loaded head's agent waits for: LIFECYCLE_WAITING_KIND
-# (permission, question, turn, or empty), _SINCE, _DETAIL and _JSON (an object
+# (permission, question, turn, or empty), _SINCE, _KEY, _DETAIL and _JSON (an object
 # or null). The oldest question comes before a finished turn. Nothing waits in a
 # terminal that is gone or whose agent has exited, and a finished turn is not a
 # wait once the agent declared an outcome. lib/agent_hooks.sh writes the record.
 # Usage: lifecycle_load_waiting <liveness>
 lifecycle_load_waiting() {
-    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_SINCE="" LIFECYCLE_WAITING_DETAIL="" LIFECYCLE_WAITING_JSON=null
+    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_SINCE="" LIFECYCLE_WAITING_KEY="" LIFECYCLE_WAITING_DETAIL="" LIFECYCLE_WAITING_JSON=null
     [ "$1" = live ] && [ -s "$LIFECYCLE_INSTANCE_DIR/waiting" ] && [ ! -f "$LIFECYCLE_INSTANCE_DIR/agent-exit" ] || return 0
     _llw_tab="$(printf '\t')"
     while IFS="$_llw_tab" read -r _llw_since _llw_kind _llw_key _llw_detail; do
@@ -262,11 +262,29 @@ lifecycle_load_waiting() {
             *) continue ;;
         esac
         [ "$_llw_detail" != - ] || _llw_detail=""
-        LIFECYCLE_WAITING_KIND="$_llw_kind" LIFECYCLE_WAITING_SINCE="$_llw_since" LIFECYCLE_WAITING_DETAIL="$_llw_detail"
+        LIFECYCLE_WAITING_KIND="$_llw_kind" LIFECYCLE_WAITING_SINCE="$_llw_since" LIFECYCLE_WAITING_KEY="$_llw_key" LIFECYCLE_WAITING_DETAIL="$_llw_detail"
         [ "$_llw_kind" = turn ] || break
     done < "$LIFECYCLE_INSTANCE_DIR/waiting"
     [ -n "$LIFECYCLE_WAITING_KIND" ] || return 0
-    LIFECYCLE_WAITING_JSON="{\"kind\":\"$LIFECYCLE_WAITING_KIND\",\"since\":$LIFECYCLE_WAITING_SINCE,\"detail\":$(json_string_or_null "$LIFECYCLE_WAITING_DETAIL")}"
+    lifecycle_waiting_reply "$LIFECYCLE_WAITING_KIND" "$LIFECYCLE_WAITING_SINCE" "$LIFECYCLE_WAITING_KEY"
+    LIFECYCLE_WAITING_JSON="{\"kind\":\"$LIFECYCLE_WAITING_KIND\",\"since\":$LIFECYCLE_WAITING_SINCE,\"detail\":$(json_string_or_null "$LIFECYCLE_WAITING_DETAIL"),\"id\":\"$LIFECYCLE_INSTANCE_ID:$LIFECYCLE_WAITING_SINCE:$LIFECYCLE_WAITING_KEY\",\"reply\":\"$LIFECYCLE_WAITING_REPLY\"}"
+}
+
+# Sets LIFECYCLE_WAITING_REPLY, how `hydra reply` can answer a wait of the
+# loaded head: `decision` or `answers` while the hook that announced it stays for
+# an answer (lib/agent_reply.sh), `prompt` for a turn Claude Code's hooks ended,
+# else `terminal`. src/tui/store_rows.c decides it the same way.
+# Usage: lifecycle_waiting_reply <kind> <since> <key>
+lifecycle_waiting_reply() {
+    LIFECYCLE_WAITING_REPLY=terminal
+    if [ "$1" = turn ]; then
+        [ "$3" != turn ] || LIFECYCLE_WAITING_REPLY=prompt
+        return 0
+    fi
+    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/requests/$2-${3##*/}/listener" 2>/dev/null
+    case "$STATE_V2_SCALAR" in ''|0*|*[!0-9]*) return 0 ;; esac
+    kill -0 "$STATE_V2_SCALAR" 2>/dev/null || return 0
+    if [ "$1" = question ]; then LIFECYCLE_WAITING_REPLY=answers; else LIFECYCLE_WAITING_REPLY=decision; fi
 }
 
 # One row's lifecycle for list and status: the head is loaded once, and an

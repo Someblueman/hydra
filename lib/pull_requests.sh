@@ -319,7 +319,10 @@ pull_request_text() {
 # to an agent whose turn is over, and otherwise says why it sent nothing.
 # Usage: pull_request_deliver <branch> <text-file>
 pull_request_deliver() {
-    "$HYDRA_BIN_CMD" reply "$1" --kind turn --stdin < "$2"
+    if [ "${HYDRA_JSON_REQUESTED:-0}" -eq 1 ]; then set -- "$1" "$2" --json; fi
+    _prd_file="$2" _prd_branch="$1"
+    shift 2
+    "$HYDRA_BIN_CMD" reply "$_prd_branch" --kind turn --stdin "$@" < "$_prd_file"
 }
 
 # Usage: pull_request_summary <status-file>

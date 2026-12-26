@@ -14,8 +14,10 @@ export HYDRA_HOME="$test_root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 export GH_LOG="$test_root/gh.log" GH_ANSWER="$test_root/answer.json" GH_FAIL="$test_root/fail"
 TMUX_TMPDIR="$test_root/tmux"
 export TMUX_TMPDIR
-unset TMUX HYDRA_STATE_V2_ROOT
-mkdir "$TMUX_TMPDIR" "$test_root/bin" "$test_root/repo"
+# The tmux server keeps the environment of its first head.
+export FAKE_CLAUDE="$test_root/fake"
+unset TMUX HYDRA_STATE_V2_ROOT HYDRA_NO_AGENT_HOOKS
+mkdir "$FAKE_CLAUDE" "$TMUX_TMPDIR" "$test_root/bin" "$test_root/repo"
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
@@ -125,5 +127,58 @@ answer '.data.repository = {known: (.data.repository.branch.nodes[1] | .state = 
 pr --refresh >/dev/null
 assert_equal 'merged 0' "$(pr --status --json | jq -r '.data.pull_request | "\(.state) \(.items | length)"')" "a merged pull request has nothing left to send"
 assert_equal null "$(pr --status --json | jq -r .data.error)" "a good read clears the failure"
+
+# Sending: to an agent whose turn is over, once, and nothing otherwise. The
+# stand-in for Claude Code draws an empty prompt, logs what is typed and
+# confirms it with the hook of its settings file.
+cat > "$test_root/bin/claude" <<'EOF_CLAUDE'
+#!/bin/sh
+if [ "${1:-}" = --version ]; then echo "2.1.358 (Claude Code)"; exit 0; fi
+while [ $# -gt 0 ]; do [ "$1" != --settings ] || settings="$2"; shift; done
+printf '%s\n' "$settings" > "$FAKE_CLAUDE/settings.next"
+mv "$FAKE_CLAUDE/settings.next" "$FAKE_CLAUDE/settings"
+printf '\033[2J\033[H\342\224\200\342\224\200\n\342\235\257\302\240'
+while IFS= read -r line; do
+    printf '%s\n' "$line" >> "$FAKE_CLAUDE/typed"
+    case "$line" in *Feedback\ on*) sh "$FAKE_CLAUDE/submit" ;; esac
+done
+EOF_CLAUDE
+chmod +x "$test_root/bin/claude"
+command_of() { sed -n "s/.*\"$1\":\\[{\"hooks\":\\[{\"type\":\"command\",\"command\":\"\\([^\"]*\\)\".*/\\1/p" "$settings" | sed 's/\\\\/\\/g'; }
+hook() { printf '{"cwd":"/","permission_mode":"default","hook_event_name":"%s"%s}' "$1" "${2:+,$2}" | (cd / && sh -c "$(command_of "$1")"); }
+cp "$fixture" "$GH_ANSWER"
+"$HYDRA_BIN" spawn agent --profile claude >/dev/null 2>&1
+wait_for "the agent to start" test -s "$FAKE_CLAUDE/settings"
+settings="$(cat "$FAKE_CLAUDE/settings")"
+{ echo 'cd / || exit 1'; printf "printf '%%s' '{\"hook_event_name\":\"UserPromptSubmit\"}' | {\n%s\n}\n" "$(command_of UserPromptSubmit)"; } > "$FAKE_CLAUDE/submit"
+git update-ref refs/remotes/origin/agent HEAD
+"$HYDRA_BIN" pr agent --refresh >/dev/null
+new_checks() { "$HYDRA_BIN" pr agent --status --json | jq -r .data.pull_request.groups.checks.new; }
+
+assert_equal wait_ended "$("$HYDRA_BIN" pr agent --send --group checks --json | jq -r .error.code)" "an agent that works is not interrupted"
+hook PermissionRequest '"tool_name":"Bash","tool_input":{"command":"rm x"}' > "$test_root/permission" &
+asks() { "$HYDRA_BIN" list --no-pr-status | grep -q "needs you"; }
+wait_for "the permission request" asks
+assert_equal wait_mismatch "$("$HYDRA_BIN" pr agent --send --group checks --json | jq -r .error.code)" "feedback never answers a permission prompt"
+assert_test "and nothing was typed" ! -e "$FAKE_CLAUDE/typed"
+assert_equal 3 "$(new_checks)" "what was not sent stays new"
+hook Stop
+"$HYDRA_BIN" pr agent --send --group checks >/dev/null
+assert_success $? "failed checks are sent to an agent whose turn is over"
+wait_for "the whole text" grep -q 'Do not merge the pull request' "$FAKE_CLAUDE/typed"
+assert_equal 1 "$(grep -c 'Feedback on pull request #7' "$FAKE_CLAUDE/typed")" "once"
+assert_equal 1 "$(grep -c '^| ##\[error\]exit 1' "$FAKE_CLAUDE/typed")" "with the log of the failed job"
+assert_equal 0 "$(new_checks)" "and are not new any more"
+hook Stop
+assert_equal nothing_new "$("$HYDRA_BIN" pr agent --send --group checks --json | jq -r .error.code)" "so they are not sent twice"
+
+# More than one reply holds: the rest stays new for the next one.
+# shellcheck disable=SC2016 # $i is jq's
+answer '.data.repository.branch.nodes[1].comments.nodes = [range(0; 20) as $i | .data.repository.branch.nodes[1].comments.nodes[1] | .id = "L\($i)" | .body = ("x" * 3900)]'
+"$HYDRA_BIN" pr agent --refresh >/dev/null
+"$HYDRA_BIN" pr agent --feedback --group outside > "$test_root/long"
+assert_test "a long feedback fits one reply" "$(wc -c < "$test_root/long")" -le 32768
+"$HYDRA_BIN" pr agent --seen --group outside
+assert_equal 0 "$("$HYDRA_BIN" pr agent --status --json | jq -r .data.pull_request.groups.outside.new)" "putting it away covers all of it"
 
 test_summary
