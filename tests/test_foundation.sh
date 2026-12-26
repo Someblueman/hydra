@@ -162,8 +162,12 @@ assert_success "$status" "identical branch labels are isolated by project"
 
 event_one="$(event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local '{}')"
 assert_success $? "event append succeeds"
+# Another writer that takes half a second must not cost an event.
+( acquire_lock "events_${project_id}_${head_id}" "slow writer"; : > "$test_root/held"; sleep 0.5; release_lock "events_${project_id}_${head_id}" ) &
+while [ ! -f "$test_root/held" ]; do sleep 0.02; done
 event_two="$(event_emit "$project_id" "$head_id" "$instance_id" lifecycle.declared user tester '{"outcome":"done"}')"
-assert_success $? "second event append succeeds"
+assert_success $? "second event append waits for a slow writer"
+wait
 assert_test "event identifiers are unique" "$event_one" != "$event_two"
 event_file="$(event_file_for_head "$project_id" "$head_id")"
 event_verify_file "$event_file"

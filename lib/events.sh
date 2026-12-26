@@ -71,7 +71,9 @@ event_emit() {
     hydra_private_mkdir "${_ee_file%/*}" || return 1
     hydra_private_touch "$_ee_file" || return 1
     _ee_lock="events_${_ee_project}_${_ee_head}"
-    acquire_lock "$_ee_lock" "event append" || return 1
+    # An event that is not appended is lost, and heads that start or finish
+    # together write at the same moment: wait up to two seconds.
+    acquire_lock "$_ee_lock" "event append" "${HYDRA_LOCK_RETRIES:-40}" || return 1
     _ee_id="$(_event_append_locked "$_ee_file" "$_ee_project" "$_ee_head" "$_ee_instance" "$_ee_type" \
         "$_ee_actor_kind" "$_ee_actor_id" "$_ee_payload" "")" || { release_lock "$_ee_lock"; return 1; }
     release_lock "$_ee_lock"
