@@ -352,6 +352,10 @@ static void failing_text(json_object *failing, int64_t failed, char *out, size_t
     }
     if (failed > (int64_t)shown) (void)snprintf(out + used, size - used, "%s%lld more", shown ? " and " : "", (long long)failed - (long long)shown);
 }
+static void unfinished_text(long long open, long long passed, const char *commit, char *out, size_t size) {
+    if (open) (void)snprintf(out, size, "%lld of %lld checks on commit %.12s did not finish in time; the others passed. Go on without them?", open, passed + open, commit);
+    else (void)snprintf(out, size, "The checks on commit %.12s were green only in the last look before the time ran out; more may follow. Go on?", commit);
+}
 /* Asks about checks of this commit that are not all green. */
 static void checks_text(json_object *verdict, const char *commit, char *out, size_t size) {
     const char *word = f_string(verdict, "verdict");
@@ -359,7 +363,7 @@ static void checks_text(json_object *verdict, const char *commit, char *out, siz
     char names[600];
     failing_text(f_field(verdict, "failing"), failed, names, sizeof(names));
     if (is(word, "fail")) (void)snprintf(out, size, "%lld of %lld checks failed on commit %.12s: %s. Go on anyway?", failed, passed + failed + open, commit, names);
-    else if (is(word, "pending")) (void)snprintf(out, size, "%lld of %lld checks on commit %.12s did not finish in time; the others passed. Go on without them?", open, passed + open, commit);
+    else if (is(word, "pending")) unfinished_text(open, passed, commit, out, size);
     else if (is(word, "none")) (void)snprintf(out, size, "No checks ran on commit %.12s. Go on without them?", commit);
     else (void)snprintf(out, size, "The checks of commit %.12s could not be read from GitHub. Go on without them?", commit);
 }

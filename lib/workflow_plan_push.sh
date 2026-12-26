@@ -47,6 +47,8 @@ EOF
 workflow_plan_github() {
     _wpg_dir="$1" _wpg_host="$2"
     shift 2
+    # One request that took too long must not spoil the next ones.
+    rm -f "$_wpg_dir/timed-out"
     if hydra_run_bounded "$_wpg_dir" "${HYDRA_PR_TIMEOUT_SECONDS:-20}" gh api --hostname "$_wpg_host" "$@" </dev/null; then return 0; fi
     sed -n '1,3p' "$_wpg_dir/stderr" >&2
     return 1
@@ -78,7 +80,7 @@ workflow_plan_pull_request() {
 # result, the step succeeds, and the gate behind it asks the user unless all
 # checks passed.
 workflow_plan_checks() (
-    _wpch_end=$(($(date +%s) + $1)) _wpch_last="" _wpch_empty=0
+    _wpch_end=$(($(date +%s) + $1)) _wpch_last="" _wpch_empty=0 _wpch_confirmed=""
     _wpch_out="$HYDRA_WORKFLOW_OUTPUTS_DIR/verdict"
     _wpch_tmp="$(mktemp -d "${TMPDIR:-/tmp}/hydra-plan-checks.XXXXXX")" || exit 1
     trap 'rm -rf "$_wpch_tmp"' EXIT
@@ -99,7 +101,7 @@ EOF
         [ "$_wpch_now" = "$_wpch_last" ] || printf '%s\n' "$_wpch_now"
         case "$_wpch_now" in
             *'"verdict":"fail"'*) break ;;
-            *'"verdict":"pass"'*) [ "$_wpch_now" != "$_wpch_last" ] || break ;;
+            *'"verdict":"pass"'*) [ "$_wpch_now" != "$_wpch_last" ] || { _wpch_confirmed=1; break; } ;;
             *'"verdict":"none"'*) _wpch_empty=$((_wpch_empty + 1)); [ "$_wpch_empty" -lt "$WORKFLOW_PLAN_CHECKS_EMPTY" ] || break ;;
         esac
         _wpch_last="$_wpch_now"
@@ -107,7 +109,7 @@ EOF
         sleep "$WORKFLOW_PLAN_CHECKS_SECONDS"
     done
     # One green reading at the very end is not enough.
-    case "$_wpch_now" in *'"verdict":"pass"'*) [ "$_wpch_now" = "$_wpch_last" ] || _wpch_now="$(printf '%s' "$_wpch_now" | sed 's/"verdict":"pass"/"verdict":"pending"/')" ;; esac
+    case "$_wpch_now" in *'"verdict":"pass"'*) [ -n "$_wpch_confirmed" ] || _wpch_now="$(printf '%s' "$_wpch_now" | sed 's/"verdict":"pass"/"verdict":"pending"/')" ;; esac
     printf '%s\n' "$_wpch_now" > "$_wpch_out"
 )
 

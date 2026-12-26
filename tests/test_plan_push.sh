@@ -20,6 +20,7 @@ EOF
 cat > "$root/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >> "$root/gh/log"
+case "\$*" in *check-runs*) if [ -f "$root/gh/hang" ]; then rm "$root/gh/hang"; exec sleep 60; fi ;; esac
 case "\$*" in
     *check-suites*) cat "$root/gh/suites" ;;
     *check-runs*) cat "$root/gh/runs" ;;
@@ -95,6 +96,24 @@ start_plan asks < "$root/plan.in"
 assert_equal "1 of 2 checks failed on commit $(git rev-parse red | cut -c 1-12): lint. Go on anyway?" "$(message ci-verdict)" 'failed checks ask the user, by name'
 hydra plan decide reject >/dev/null; ended
 assert_equal failed "$(cat "$run_dir/state")" 'the user can stop there'
+
+# Green in a single look is not enough, and one answer that never comes does no harm.
+runs 1 "$green"
+pushing brief hydra/brief
+sed 's/"checks": "push"/&, "timeout": 8/' "$root/plan.in" > "$root/brief.in"
+HYDRA_PLAN_CHECKS_SECONDS=20
+start_plan asks < "$root/brief.in"
+message ci-verdict | grep -q 'were green only in the last look before the time ran out'
+assert_success $? 'checks seen green only once ask the user'
+hydra plan decide reject >/dev/null; ended
+HYDRA_PLAN_CHECKS_SECONDS=1
+: > "$root/gh/hang"
+pushing hang hydra/hang
+HYDRA_PR_TIMEOUT_SECONDS=4
+export HYDRA_PR_TIMEOUT_SECONDS
+start_plan < "$root/plan.in"
+unset HYDRA_PR_TIMEOUT_SECONDS
+assert_equal succeeded "$(cat "$run_dir/state")" 'after a request that timed out the checks are read again'
 
 # Checks that never finish, and a workflow whose jobs do not exist yet.
 runs 1 "$green"
