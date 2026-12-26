@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 void kt_format(char *out, size_t capacity, const char *format, ...) {
@@ -200,8 +201,18 @@ void kt_copy(const char *source, const char *destination, bool recursive) {
     const char *args[] = {"cp", recursive ? "-R" : "-p", source, destination, NULL};
     kt_command_ok(NULL, args);
 }
+/* A command that the end of a case interrupted can still write its last file
+ * while the tree goes ("Directory not empty"): try again for five seconds. One
+ * that keeps writing is a leak and fails here. */
 void kt_remove(const char *path) {
     const char *args[] = {"rm", "-rf", path, NULL};
+    char out[262144];
+    int tries;
+    for (tries = 0; tries < 50; tries++) {
+        const struct timespec pause = {0, 100000000L};
+        if (!kt_command(NULL, NULL, out, sizeof(out), 60, args)) return;
+        (void)nanosleep(&pause, NULL);
+    }
     kt_command_ok(NULL, args);
 }
 void kt_environment(const char *name, const char *value) {
