@@ -55,6 +55,16 @@ static char *native_plan_read(const char *path, size_t *length) {
     if (used>NATIVE_PLAN_LIMIT) { free(bytes); return NULL; }
     bytes[used]='\0'; *length=used; return bytes;
 }
+/* propose swaps the assets first, then the draft, and keeps the old assets in
+ * .assets.previous until both are in place. A draft read in between would count
+ * as a revision nobody published. One left by a killed propose is ignored. */
+bool native_plan_publishing(const struct native_plan *p) {
+    const char *slash=strrchr(p->path,'/');
+    char previous[4096];
+    struct stat info;
+    int n=slash ? snprintf(previous,sizeof(previous),"%.*s/.assets.previous",(int)(slash-p->path),p->path) : -1;
+    return n>0 && n<(int)sizeof(previous) && !lstat(previous,&info) && time(NULL)-info.st_ctime<10;
+}
 bool native_plan_changed(struct native_plan *p) {
     size_t a=0,b=0;
     char *source=native_plan_read(p->path,&a), *policy=native_plan_read(p->policy,&b);

@@ -599,6 +599,7 @@ void native_plan_notify_started(struct app *app);
 void native_plan_notices_tick(struct app *app);
 void native_plan_tick(struct app *app, bool watch);
 bool native_plan_changed(struct native_plan *p);
+bool native_plan_publishing(const struct native_plan *p);
 void native_plan_message(struct native_plan *p, const char *text);
 void native_plan_destroy(struct app *app);
 bool native_plan_load(struct app *app, const char *path, const char *policy);

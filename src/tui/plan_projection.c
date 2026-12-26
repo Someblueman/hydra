@@ -98,7 +98,7 @@ void native_plan_tick(struct app *app, bool watch) {
         else { p->state=PLAN_UNAVAILABLE; native_plan_message(p,"The compiled preview is unavailable, incomplete or exceeds UI bounds. Inspect it with workflow plan show."); }
         if (input) fclose(input);
     }
-    if (watch && !p->job.pid && p->path[0] && native_plan_changed(p)) {
+    if (watch && !p->job.pid && p->path[0] && native_plan_changed(p) && !native_plan_publishing(p)) {
         plan_reload(app,"Draft or policy changed. Previous approval is invalid; press V to validate this revision.");
     }
     plan_actions_tick(app);
