@@ -69,17 +69,21 @@ static void agent_text(const struct sj_doc *d, int args, struct plan_draft_step 
     if (!s->what[0] && input[0]) snprintf(s->what, sizeof(s->what), "instructions from %s", input);
 }
 
+static void spawn_text(struct plan_draft_step *s) {
+    snprintf(s->what, sizeof(s->what), "starts a head on branch %s", s->head[0] ? s->head : "(unnamed)");
+}
+
 /* A workflow-schema step: what its kind and args say it does. */
 static void schema_step(const struct sj_doc *d, int step, struct plan_draft_step *s) {
     int args = sj_find(d, step, "args"), argv = args >= 0 ? sj_find(d, args, "argv") : -1;
     text_of(d, args, !strcmp(s->kind, "spawn") ? "branch" : "head", s->head, sizeof(s->head));
     s->check = !strcmp(s->role, "verify");
     joined(d, sj_find(d, step, "needs"), ",", s->needs, sizeof(s->needs));
-    if (!strcmp(s->kind, "spawn")) snprintf(s->what, sizeof(s->what), "starts a head on branch %s", s->head[0] ? s->head : "(unnamed)");
+    if (!strcmp(s->kind, "spawn")) spawn_text(s);
     else if (argv >= 0) { s->command = true; joined(d, argv, " ", s->what, sizeof(s->what)); }
     else if (args >= 0 && sj_find(d, args, "merge") >= 0) {
-        snprintf(s->agent, sizeof(s->agent), "merge");
-        snprintf(s->what, sizeof(s->what), "merges ");
+        set_text(s->agent, sizeof(s->agent), "merge");
+        set_text(s->what, sizeof(s->what), "merges ");
         joined(d, sj_find(d, args, "merge"), ", ", s->what + 7, sizeof(s->what) - 7U);
     } else if (args >= 0 && sj_find(d, args, "profile") >= 0) agent_text(d, args, s);
 }
@@ -121,18 +125,18 @@ static void simple_step(const struct sj_doc *d, int step, const struct plan_draf
     int agent = sj_find(d, step, "agent"), run = sj_find(d, step, "run"), merge = sj_find(d, step, "merge"), needs = sj_find(d, step, "needs");
     bool own = sj_find(d, step, "branch") >= 0;
     if (own) text_of(d, step, "branch", s->head, sizeof(s->head));
-    else snprintf(s->head, sizeof(s->head), "%s", out->worker);
+    else set_text(s->head, sizeof(s->head), out->worker);
     if (needs >= 0) joined(d, needs, ",", s->needs, sizeof(s->needs));
     else implied_need(out, s, own);
     s->command = agent < 0 && merge < 0;
-    snprintf(s->kind, sizeof(s->kind), "%s", agent >= 0 ? "agent" : merge >= 0 ? "merge" : "run");
+    set_text(s->kind, sizeof(s->kind), agent >= 0 ? "agent" : merge >= 0 ? "merge" : "run");
     if (agent < 0) {
         if (merge >= 0) simple_merge(d, merge, s);
         else joined(d, run, " ", s->what, sizeof(s->what));
         return;
     }
     text_of(d, step, "profile", s->agent, sizeof(s->agent));
-    if (!s->agent[0]) snprintf(s->agent, sizeof(s->agent), "agent");
+    if (!s->agent[0]) set_text(s->agent, sizeof(s->agent), "agent");
     token_text(d, agent, s->what, sizeof(s->what));
 }
 

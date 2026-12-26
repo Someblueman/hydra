@@ -63,14 +63,14 @@ static void run_result_next(const struct app *app, size_t run, char *out, size_t
     if (known && head_for_branch(app, branch)) {
         char land[TEXT + 32] = "";
         if (done) text_set(land, sizeof(land), "land (hydra land %.120s)%s", branch, dot(app));
-        snprintf(out, size, "Worker branch %.120s holds the %s: review (: diff)%s%sdismiss (x removes the worker head, keeps the branch)",
+        text_set(out, size, "Worker branch %.120s holds the %s: review (: diff)%s%sdismiss (x removes the worker head, keeps the branch)",
                  branch, done ? "result" : "work so far", dot(app), land);
         return;
     }
     if (run_head_present(app, run))
-        snprintf(out, size, "%s", !done ? "The heads it created keep the work so far." :
+        text_set(out, size, "%s", !done ? "The heads it created keep the work so far." :
                  "Its work is on more than one branch, and no check looked at a single one: review each head it created.");
-    else snprintf(out, size, "%s; the heads it created are no longer active.", done ? "Result delivered" : "Run finished");
+    else text_set(out, size, "%s; the heads it created are no longer active.", done ? "Result delivered" : "Run finished");
 }
 
 static void run_retirement_note(const struct app *app, size_t run, char *out, size_t size) {
