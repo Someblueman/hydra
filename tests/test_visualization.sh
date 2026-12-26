@@ -109,7 +109,7 @@ for viz_bad in cycle missing duplicate empty_dependency duplicate_dependency; do
     fi
 done
 for viz_size in 40x10 80x24 140x40; do
-    "$viz_tui" --fleet --headless-fixture "$viz_root/tests/fixtures/tui/fleet-v2.tsv" \
+    "$viz_tui" --fleet --headless-fixture "$viz_root/tests/fixtures/tui/fleet-hosts.tsv" \
         --view hosts --ascii --size "$viz_size" > "$viz_tmp/hosts.out"
     viz_cols="${viz_size%x*}" viz_rows="${viz_size#*x}"
     awk -v cols="$viz_cols" -v rows="$viz_rows" 'length >= cols {exit 1} END {if (NR!=rows+1) exit 1}' "$viz_tmp/hosts.out"

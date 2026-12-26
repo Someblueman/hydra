@@ -220,10 +220,6 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_VIEW_2, KEY_SCOPE_GLOBAL, "view.2", "Inbox", G_ALL, -1),
     ROW(KEY_VIEW_3, KEY_SCOPE_GLOBAL, "view.3", "Hosts", G_ALL, -1),
     ROW(KEY_VIEW_4, KEY_SCOPE_GLOBAL, "view.4", "Stats", G_ALL, -1),
-    ROW(KEY_VIEW_WORKSPACE, KEY_SCOPE_JUMPS, "view.workspace", "Work (old key)", G_ALL, -1),
-    ROW(KEY_VIEW_HOSTS, KEY_SCOPE_JUMPS, "view.hosts", "Hosts (old key)", G_ALL, -1),
-    ROW(KEY_VIEW_ATTENTION, KEY_SCOPE_JUMPS, "view.attention", "Inbox (old key)", G_ALL, -1),
-    ROW(KEY_VIEW_STATS, KEY_SCOPE_JUMPS, "view.stats", "Stats (old key)", G_ALL, -1),
     ROW(KEY_THEME, KEY_SCOPE_JUMPS, "app.theme", "theme", G_ALL, -1),
     ROW(KEY_PALETTE, KEY_SCOPE_GLOBAL, "app.actions", "commands", G_ALL, 3),
     ROW(KEY_REFRESH, KEY_SCOPE_GLOBAL, "app.refresh", "refresh", G_ALL, -1),
@@ -253,6 +249,7 @@ static const unsigned char key_modes[KEY_ACTIONS] = {
  * does the job now (NULL: nothing does). A keys file that names one is told
  * so (retired_lines); the names bind nothing. */
 static const struct { const char *name, *now; } retired_keys[] = {
+    {"view.workspace", "view.1"}, {"view.attention", "view.2"}, {"view.hosts", "view.3"}, {"view.stats", "view.4"},
     {"statistics.page", "statistics.page-previous and statistics.page-next"},
     {"statistics.workflow-previous", "statistics.workflow"}, {"statistics.workflow-next", "statistics.workflow"},
     {"statistics.find", "statistics.filter"}, {"statistics.refresh", "app.refresh"},
@@ -329,8 +326,7 @@ static const char default_keys[] =
     "workspace.zoom-pane = z\nworkspace.two-agents = S\n"
     "views.left = left\nviews.right = right\n"
     "view.1 = 1\nview.2 = 2\nview.3 = 3\nview.4 = 4\n"
-    "view.workspace = W\nview.hosts = H\n"
-    "view.attention = I\nview.stats = D\napp.theme = t\napp.actions = :\napp.refresh = ctrl+r\n"
+    "app.theme = t\napp.actions = :\napp.refresh = ctrl+r\n"
     "app.back = esc\napp.help = ?\napp.exit = q\n";
 
 /* The Onboarding page's keys, apart so that each text stays within the

@@ -50,7 +50,7 @@ static int parent_open(const char *path, bool create, char leaf[F_PATH]) {
     return -1;
 }
 static int read_at(int dir, const char *leaf, json_object **value, char digest[65]) {
-    int fd = -1, rc = -1; struct stat st; char *text = NULL; size_t used = 0; ssize_t n;
+    int fd = -1, rc = -1; struct stat st; char *text = NULL; size_t used;
     *value = NULL;
     fd = openat(dir, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) {
@@ -59,15 +59,7 @@ static int read_at(int dir, const char *leaf, json_object **value, char digest[6
     }
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 || (st.st_mode & 0077) || st.st_size > AUTH_LIMIT || st.st_size <= 0) goto done;
     text = malloc(AUTH_LIMIT + 1); if (!text) goto done;
-    while (used <= AUTH_LIMIT) {
-        n = read(fd, text + used, AUTH_LIMIT + 1 - used);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) goto done;
-        if (!n) break;
-        used += (size_t)n;
-    }
-    if (used > AUTH_LIMIT || memchr(text, 0, used)) goto done;
-    text[used] = 0;
+    if (f_read_fd(fd, text, AUTH_LIMIT, &used) || memchr(text, 0, used)) goto done;
     if (!(*value = f_parse(text))) goto done;
     f_sha256_text(text, strlen(text), digest);
     rc = 0;

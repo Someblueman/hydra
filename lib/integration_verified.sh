@@ -175,7 +175,6 @@ integration_verified_record_failure() {
     [ -z "$_ivrf_gate" ] || state_v2_write_scalar "$_ivrf_report/failed-gate" "$_ivrf_gate"
     state_v2_write_scalar "$_ivrf_report/expected-target" "$(sed -n '1p' "$_ivrf_report/target-commit")"
     state_v2_write_scalar "$_ivrf_report/observed-target" "$(git rev-parse "$(sed -n '1p' "$_ivrf_report/target-ref")" 2>/dev/null || printf unavailable)"
-    state_v2_write_scalar "$_ivrf_report/report-location" "$_ivrf_report"
     state_v2_write_scalar "$_ivrf_report/recovery-action" "$_ivrf_recovery"
     state_v2_write_scalar "$_ivrf_report/completed-at" "$(date +%s)"
 }
@@ -186,7 +185,7 @@ integration_verified_interrupt() {
     _ivi_run="$3"
     _ivi_child="$(sed -n '1p' "$_ivi_report/active-child" 2>/dev/null || true)"
     if process_alive "$_ivi_child"; then
-        operations_signal_tree "$_ivi_child" TERM 2>/dev/null || kill -TERM "$_ivi_child" 2>/dev/null || true
+        hydra_core_signal_tree "$_ivi_child" TERM 2>/dev/null || kill -TERM "$_ivi_child" 2>/dev/null || true
     fi
     _ivi_worktree="$(sed -n '1p' "$_ivi_report/worktree" 2>/dev/null || true)"
     if [ -n "$_ivi_worktree" ] && git -C "$_ivi_worktree" rev-parse --verify MERGE_HEAD >/dev/null 2>&1; then
@@ -319,7 +318,6 @@ EOF
     fi
     _ivct_result="$(git -C "$_ivct_worktree" rev-parse HEAD)"
     state_v2_write_scalar "$_ivct_report/result-commit" "$_ivct_result"
-    state_v2_write_scalar "$_ivct_report/result-tree" "$(git -C "$_ivct_worktree" rev-parse 'HEAD^{tree}')"
     state_v2_write_scalar "$_ivct_report/verified-at" "$(date +%s)"
     state_v2_write_scalar "$_ivct_report/recovery-action" "hydra integrate cleanup $_ivct_run --apply"
     state_v2_write_scalar "$_ivct_report/completed-at" "$(date +%s)"

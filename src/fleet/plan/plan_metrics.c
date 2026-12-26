@@ -38,34 +38,34 @@ json_object *pi_sum(json_object *steps, json_object *estimates, const char *metr
     }
     return pi_range(totals[0], totals[1]);
 }
-struct path_state {
-    int64_t longest[PLAN_STEPS][2], totals[2];
-    bool done[PLAN_STEPS];
-};
-static int path_step(json_object *steps, json_object *estimates, size_t index, struct path_state *state) {
-    json_object *step = json_object_array_get_idx(steps, index), *needs = f_field(step, "needs");
-    int64_t before[2] = {0, 0};
+/* A step's longest path so far, over the totals of its dependencies. */
+static void longest_before(json_object *steps, size_t i, int64_t longest[][2]) {
+    json_object *needs = f_field(json_object_array_get_idx(steps, i), "needs");
     for (size_t j = 0; j < json_object_array_length(needs); j++) {
-        int dependency = plan_index(steps, f_text(json_object_array_get_idx(needs, j)));
-        if (dependency < 0 || !state->done[dependency]) return -1;
-        for (size_t k = 0; k < 2; k++)
-            if (state->longest[dependency][k] > before[k]) before[k] = state->longest[dependency][k];
+        int d = plan_index(steps, f_text(json_object_array_get_idx(needs, j)));
+        for (size_t k = 0; d >= 0 && k < 2; k++) if (longest[d][k] > longest[i][k]) longest[i][k] = longest[d][k];
     }
-    json_object *duration = f_field(f_field(f_field(estimates, "steps"), f_string(step, "id")), "milliseconds");
-    if (!duration) return -1;
-    for (size_t k = 0; k < 2; k++) {
-        state->longest[index][k] = before[k] + json_object_get_int64(json_object_array_get_idx(duration, k));
-        if (state->longest[index][k] > state->totals[k]) state->totals[k] = state->longest[index][k];
-    }
-    state->done[index] = true; return 1;
 }
 /* One pass in dependency order: each step's longest path is final when it is visited. */
+json_object *pi_longest_path(json_object *steps, json_object *estimates, const size_t *order, size_t count, const bool *required, const bool *end) {
+    int64_t longest[PLAN_STEPS][2] = {{0}}, best[2] = {0, 0}; bool any = !end;
+    for (size_t at = 0; at < count; at++) {
+        size_t i = order[at];
+        json_object *duration = f_field(f_field(f_field(estimates, "steps"), f_string(json_object_array_get_idx(steps, i), "id")), "milliseconds");
+        if (required && !required[i]) continue;
+        if (!duration) return NULL;
+        longest_before(steps, i, longest);
+        for (size_t k = 0; k < 2; k++) {
+            longest[i][k] += json_object_get_int64(json_object_array_get_idx(duration, k));
+            if ((!end || end[i]) && longest[i][k] > best[k]) best[k] = longest[i][k];
+        }
+        any = any || end[i];
+    }
+    return any ? pi_range(best[0], best[1]) : NULL;
+}
 static json_object *critical_path(json_object *steps, json_object *estimates) {
-    struct path_state state = {0}; size_t order[PLAN_STEPS], count = plan_order(steps, order);
-    if (count != json_object_array_length(steps)) return NULL;
-    for (size_t at = 0; at < count; at++)
-        if (path_step(steps, estimates, order[at], &state) < 0) return NULL;
-    return pi_range(state.totals[0], state.totals[1]);
+    size_t order[PLAN_STEPS], count = plan_order(steps, order);
+    return count == json_object_array_length(steps) ? pi_longest_path(steps, estimates, order, count, NULL, NULL) : NULL;
 }
 static bool budget_conflict(json_object *plan, json_object *estimates, json_object *path) {
     json_object *steps = f_field(plan, "steps");

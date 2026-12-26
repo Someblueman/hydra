@@ -51,10 +51,10 @@ def export_archive(manifest, out: Path):
 
 
 def validation_phase(cases):
-    """The independent checker against correct and declared-incorrect artifacts."""
+    """The independent checker against the declared correct and incorrect artifacts."""
     rows, controls = [], []
     for case in cases:
-        accepted = oracle.equal_artifact(case["expected"], case["expected"])
+        accepted = oracle.equal_artifact(case["declared"], case["expected"])
         rows.append({"id": case["id"], "class": case["class"], "false_rejection": not accepted})
         for control in case["incorrect_artifacts"]:
             rejected = not oracle.equal_artifact(oracle.artifact_value(control), case["expected"])

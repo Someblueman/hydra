@@ -12,7 +12,7 @@
 
 /* Statistics rows are tab separated: every text value is single-line,
  * printable and bounded, and absent evidence is "-" rather than zero. */
-static void field(const char *value)
+void wu_text(const char *value)
 {
     size_t i;
     if (!value || !*value) {
@@ -24,16 +24,16 @@ static void field(const char *value)
         putchar((unsigned char)value[i] < 32U || value[i] == 127 ? '?' : value[i]);
 }
 
-static void count(json_object *agent, const char *key)
+void wu_count(json_object *agent, const char *key)
 {
     json_object *value = f_field(agent, key);
-    if (json_object_is_type(value, json_type_int))
+    if (json_object_is_type(value, json_type_int) && json_object_get_int64(value) >= 0)
         printf("\t%lld", (long long)json_object_get_int64(value));
     else
         fputs("\t-", stdout);
 }
 
-static void cost(json_object *agent)
+void wu_cost(json_object *agent)
 {
     json_object *value = f_field(agent, "cost_usd");
     double usd = value ? json_object_get_double(value) : -1.0;
@@ -59,15 +59,15 @@ static void step_usage(const char *run, const char *project, const char *step)
     if (plan_attempt_directory(run, step, attempt) || !(agent = review_attempt_agent(project, attempt, log)))
         return;
     fputs("usage", stdout);
-    field(step);
-    field(f_string(agent, "profile"));
-    field(f_string(agent, "executable_version"));
-    field(f_string(agent, "model"));
-    field(f_string(agent, "effort"));
-    count(agent, "tokens_in");
-    count(agent, "tokens_cached");
-    count(agent, "tokens_out");
-    cost(agent);
+    wu_text(step);
+    wu_text(f_string(agent, "profile"));
+    wu_text(f_string(agent, "executable_version"));
+    wu_text(f_string(agent, "model"));
+    wu_text(f_string(agent, "effort"));
+    wu_count(agent, "tokens_in");
+    wu_count(agent, "tokens_cached");
+    wu_count(agent, "tokens_out");
+    wu_cost(agent);
     putchar('\n');
     json_object_put(agent);
 }

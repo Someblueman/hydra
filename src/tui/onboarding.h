@@ -124,10 +124,6 @@ struct onb_review { char project[ONB_PATH], alias[128], package[ONB_PATH], sha25
 bool onb_review_argv(struct onb_argv *a, const char *export_path, const char *candidate_id, const struct onb_review *r, const char *intent_path);
 bool onb_status_argv(struct onb_argv *a, const char *intent_path);
 bool onb_apply_argv(struct onb_argv *a, const char *intent_path, const char *digest);
-/* True when argv is exactly `hydra fleet enroll apply --input INTENT
- * --confirm DIGEST --json` for the intent the operator was shown and the
- * digest they confirmed; anything else never runs. */
-bool onb_apply_argv_valid(const struct onb_argv *a, const char *intent_path, const char *digest);
 /* True when argv is a `hydra fleet discover|qualify ...` of known options
  * only, whose --progress (qualify) lies under the onboarding directory. */
 bool onb_discover_argv_valid(const struct onb_argv *a, const char *directory);

@@ -17,6 +17,7 @@ struct native_onboarding *native_onboarding_state(struct app *app) {
     if (!s->model) { free(s); return NULL; }
     s->job.fd = -1;
     s->filter.typed = -1;
+    onb_form_init(s);
     app->onboarding = s;
     return s;
 }
@@ -369,7 +370,7 @@ static void apply_confirm(struct app *app, struct native_onboarding *s) {
              open, open == 1 ? "" : "s", digest, path, digest);
     if (!dialog_confirm(app, "Apply reviewed intent", body, "Apply", true)) { notice(s, "Not applied: nothing was run"); return; }
     if (!s->model->intent.loaded || strcmp(s->model->intent.digest, digest) || strcmp(s->model->intent.path, path) ||
-        !onb_apply_argv(&s->argv, path, digest) || !onb_apply_argv_valid(&s->argv, path, digest)) {
+        !onb_apply_argv(&s->argv, path, digest)) {
         notice(s, "The intent changed during confirmation; nothing was run"); return;
     }
     (void)job_start(app, s, ONB_JOB_APPLY);

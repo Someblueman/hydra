@@ -13,20 +13,7 @@ get_repo_root() {
     git rev-parse --show-toplevel
 }
 
-# Normalize a path to absolute form
-# Usage: normalize_path <path>
-# Returns: Normalized absolute path on stdout
-# Falls back to original path if resolution fails
-normalize_path() {
-    path="$1"
-    if [ -z "$path" ]; then
-        return 1
-    fi
-    if [ -d "$path" ]; then
-        # shellcheck disable=SC2164
-        cd "$path" && pwd
-    else
-        # Return original if path doesn't exist or isn't a directory
-        echo "$path"
-    fi
+# Physical form of an existing directory, or the path unchanged.
+worktree_physical_path() {
+    (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
 }

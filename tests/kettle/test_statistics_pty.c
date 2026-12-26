@@ -73,11 +73,11 @@ static void runs_filter_evidence(struct kt_session *p) {
     kt_until_gone(p, "Run evidence", 3); /* the second Esc closes the evidence */
 }
 
-/* D (the old Stats toggle) leaves for Work as it was (the selection and the
- * focused pane) and 4 comes back; g opens the run's Run page in Work and Esc comes back; a
- * click selects a row. */
+/* 1 leaves for Work as it was (the selection and the focused pane) and 4
+ * comes back; g opens the run's Run page in Work and Esc comes back; a click
+ * selects a row. */
 static void runs_jumps(struct kt_session *p) {
-    PS("D");
+    PS("1");
     PU("Heads \xe2\x94\x80");
     CHECK(PHAS("feature-stale \xe2\x94\x80") && PHAS("esc back"), "Work keeps its selection and focus");
     PS("4");
@@ -224,7 +224,7 @@ static void metric_pages(void) {
     U("known 2/2");
     S("\r");
     U("failed / 2");
-    S("D");
+    S("1");
     U("Heads \xe2\x94\x80");
     S("4");
     U("Owner recoveries");
@@ -369,7 +369,7 @@ static void session_statistics(void) {
     CHECK(!setenv("HYDRA_TEST_STATS_FIXTURE", "statistics-v6.tsv", 1), "mixed fixture environment");
     kt_open_terminal(&s, argv, 140, 40, repo);
     U("Heads \xe2\x94\x80");
-    S("D");
+    S("4");
     U("Workflow runs");
     U("[/] sessions/runs");
     U(BAR "kill-dry-run");
@@ -391,7 +391,7 @@ static void session_jump(void) {
     kt_open_terminal(&s, argv, 140, 40, repo);
     U("Heads \xe2\x94\x80");
     U("feature-unavailab");
-    S("D");
+    S("4");
     U(BAR "feature-live");
     S("\r");
     U("Session evidence");

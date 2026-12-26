@@ -124,20 +124,13 @@ static json_object *record_data(const struct px_chain *chain, int round, long re
     f_string_add(out, "limits", "The sealed bytes of each dependency travel inside the compiled artifact and are bound by its digest. Admission grants no approval: execution needs hydra workflow plan run with this exact digest. Joins keep the recorded membership; nothing joins or leaves at run time.");
     return out;
 }
-static int write_canonical(const char *directory, const char *name, json_object *value) {
-    char path[F_PATH]; json_object *canonical = plan_canonical(value); const char *text; int status = -1;
-    text = json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN);
-    if (strlen(text) <= PLAN_LIMIT && !f_path(path, sizeof(path), directory, name)) status = f_write(path, text, strlen(text), false);
-    json_object_put(canonical); return status;
-}
 /* proposal.json and compiled.json first, the record that admits them last. */
 static json_object *write_round(const char *directory, json_object *proposal, json_object *compiled, json_object *record, char proposal_sha[65]) {
-    char path[F_PATH];
-    if (write_canonical(directory, "proposal.json", proposal) || f_path(path, sizeof(path), directory, "proposal.json") || f_hash(path, proposal_sha) ||
-        write_canonical(directory, "compiled.json", compiled))
+    char digest[65];
+    if (plan_write_record(directory, "proposal.json", proposal, proposal_sha) || plan_write_record(directory, "compiled.json", compiled, digest))
         return px_refuse("record_write_failed", "could not write the round into a new private directory", "check the planning directory and retry the admission", NULL);
     f_string_add(record, "proposal_sha256", proposal_sha);
-    if (write_canonical(directory, "expansion.json", record))
+    if (plan_write_record(directory, "expansion.json", record, digest))
         return px_refuse("record_write_failed", "could not write the expansion record", "check the planning directory and retry the admission", NULL);
     return NULL;
 }

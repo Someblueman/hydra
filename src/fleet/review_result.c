@@ -360,7 +360,6 @@ static void check_command(json_object *row, json_object *step, const char *attem
     copy_text_field(row, "head", f_string(args, "head"));
     if (json_object_is_type(argv, json_type_array))
         json_object_object_add(row, "argv", json_object_get(argv));
-    copy_text_field(row, "command", f_string(args, "command"));
     copy_text_field(row, "exit_code", exit_code);
     free(exit_code);
 }

@@ -38,11 +38,6 @@ pool_read() {
     sed -n '1p' "$1" 2>/dev/null || true
 }
 
-pool_write() {
-    hydra_private_mkdir "$(dirname "$1")" || return 1
-    state_v2_write_scalar "$1" "$2"
-}
-
 pool_dir() {
     pool_valid_name "$1" || {
         cli_error pool invalid_input "invalid pool name '$1'" "use lowercase letters, digits, single hyphens or underscores"
@@ -61,21 +56,8 @@ pool_lock_name() {
 
 # The coordinator lock. Stale locks of dead local owners are removed first;
 # a held lock is waited for briefly and then refused (a failed mutation).
-# As with acquire_lock, the owner recorded is the shell process that calls
-# this and later pool_unlock, which in a subshell is not $$.
 pool_lock() {
-    _pl_name="$(pool_lock_name "$1")"
-    _pl_tries="${HYDRA_POOL_LOCK_TRIES:-200}"
-    _pl_i=0
-    lock_load_self_pid || _LOCK_SELF_PID="$$"
-    _pl_owner="$_LOCK_SELF_PID"
-    while :; do
-        lock_take "$_pl_name" "pool $1" "$_pl_owner" && return 0
-        remove_stale_lock_dir "$HYDRA_HOME/locks/$_pl_name.lock" 2>/dev/null && continue
-        _pl_i=$((_pl_i + 1))
-        [ "$_pl_i" -lt "$_pl_tries" ] || break
-        sleep 0.05 2>/dev/null || sleep 1
-    done
+    acquire_lock "$(pool_lock_name "$1")" "pool $1" "${HYDRA_POOL_LOCK_TRIES:-200}" && return 0
     cli_error pool busy "pool '$1' coordinator lock is held" "retry when the other pool command finishes"
     return 1
 }
@@ -125,24 +107,24 @@ pool_create() {
     hydra_private_touch "$_pc_tmp/order" "$_pc_tmp/events.jsonl" "$_pc_tmp/manifest.json" || { rm -rf "$_pc_tmp"; return 1; }
     printf '{"schema_version":1,"pool":"%s","project_id":"%s","created_at":%s,"bounds":{"max_tasks":%s,"max_outstanding":%s,"max_expansions":%s,"max_artifact_bytes":%s,"max_repair_rounds":%s,"lease_seconds":%s,"retry":%s}}\n' \
         "$_pc_name" "$POOL_PROJECT" "$_pc_created" "$2" "$3" "$4" "$5" "$6" "$7" "$8" > "$_pc_tmp/manifest.json"
-    if ! pool_write "$_pc_tmp/schema-version" 1 ||
-        ! pool_write "$_pc_tmp/pool-id" "$_pc_name" ||
-        ! pool_write "$_pc_tmp/project-id" "$POOL_PROJECT" ||
-        ! pool_write "$_pc_tmp/state" active ||
-        ! pool_write "$_pc_tmp/created-at" "$_pc_created" ||
-        ! pool_write "$_pc_tmp/manifest-digest" "$(hydra_hash < "$_pc_tmp/manifest.json")" ||
-        ! pool_write "$_pc_tmp/max-tasks" "$2" ||
-        ! pool_write "$_pc_tmp/max-outstanding" "$3" ||
-        ! pool_write "$_pc_tmp/max-expansions" "$4" ||
-        ! pool_write "$_pc_tmp/max-artifact-bytes" "$5" ||
-        ! pool_write "$_pc_tmp/max-repair-rounds" "$6" ||
-        ! pool_write "$_pc_tmp/lease-seconds" "$7" ||
-        ! pool_write "$_pc_tmp/retry" "$8" ||
-        ! pool_write "$_pc_tmp/task-count" 0 ||
-        ! pool_write "$_pc_tmp/expansion-count" 0 ||
-        ! pool_write "$_pc_tmp/expansion-open" "" ||
-        ! pool_write "$_pc_tmp/artifact-bytes" 0 ||
-        ! pool_write "$_pc_tmp/repair-rounds" 0 ||
+    if ! state_v2_write_scalar "$_pc_tmp/schema-version" 1 ||
+        ! state_v2_write_scalar "$_pc_tmp/pool-id" "$_pc_name" ||
+        ! state_v2_write_scalar "$_pc_tmp/project-id" "$POOL_PROJECT" ||
+        ! state_v2_write_scalar "$_pc_tmp/state" active ||
+        ! state_v2_write_scalar "$_pc_tmp/created-at" "$_pc_created" ||
+        ! state_v2_write_scalar "$_pc_tmp/manifest-digest" "$(hydra_hash < "$_pc_tmp/manifest.json")" ||
+        ! state_v2_write_scalar "$_pc_tmp/max-tasks" "$2" ||
+        ! state_v2_write_scalar "$_pc_tmp/max-outstanding" "$3" ||
+        ! state_v2_write_scalar "$_pc_tmp/max-expansions" "$4" ||
+        ! state_v2_write_scalar "$_pc_tmp/max-artifact-bytes" "$5" ||
+        ! state_v2_write_scalar "$_pc_tmp/max-repair-rounds" "$6" ||
+        ! state_v2_write_scalar "$_pc_tmp/lease-seconds" "$7" ||
+        ! state_v2_write_scalar "$_pc_tmp/retry" "$8" ||
+        ! state_v2_write_scalar "$_pc_tmp/task-count" 0 ||
+        ! state_v2_write_scalar "$_pc_tmp/expansion-count" 0 ||
+        ! state_v2_write_scalar "$_pc_tmp/expansion-open" "" ||
+        ! state_v2_write_scalar "$_pc_tmp/artifact-bytes" 0 ||
+        ! state_v2_write_scalar "$_pc_tmp/repair-rounds" 0 ||
         ! mv "$_pc_tmp" "$POOL_ROOT/$_pc_name"; then
         rm -rf "$_pc_tmp"
         return 1
@@ -183,10 +165,10 @@ pool_add() {
             cli_error pool growth_exhausted "pool already used its sealed maximum of $(pool_read "$_pa_dir/max-expansions") expansion(s)" "create a new pool with a larger max-expansions bound"
             return 1
         }
-        pool_write "$_pa_dir/expansions/$_pa_open/state" open || return 1
+        state_v2_write_scalar "$_pa_dir/expansions/$_pa_open/state" open || return 1
         hydra_private_touch "$_pa_dir/expansions/$_pa_open/tasks" || return 1
-        pool_write "$_pa_dir/expansion-count" "$_pa_open" || return 1
-        pool_write "$_pa_dir/expansion-open" "$_pa_open" || return 1
+        state_v2_write_scalar "$_pa_dir/expansion-count" "$_pa_open" || return 1
+        state_v2_write_scalar "$_pa_dir/expansion-open" "$_pa_open" || return 1
         pool_event "$_pa_dir" "" expansion.opened "expansion=$_pa_open"
     fi
     _pa_seq=$((_pa_count + 1))
@@ -201,25 +183,25 @@ pool_add() {
     chmod 700 "$_pa_tmp" 2>/dev/null || true
     hydra_private_touch "$_pa_tmp/argv" || { rm -rf "$_pa_tmp"; return 1; }
     for _pa_arg in "$@"; do printf '%s\n' "$_pa_arg" >> "$_pa_tmp/argv"; done
-    if ! pool_write "$_pa_tmp/task-id" "$_pa_id" ||
-        ! pool_write "$_pa_tmp/sequence" "$_pa_seq" ||
-        ! pool_write "$_pa_tmp/state" pending ||
-        ! pool_write "$_pa_tmp/kind" "$_pa_kind" ||
-        ! pool_write "$_pa_tmp/definition" "$_pa_definition" ||
-        ! pool_write "$_pa_tmp/idempotent" "$_pa_idempotent" ||
-        ! pool_write "$_pa_tmp/retry" "$_pa_retry" ||
-        ! pool_write "$_pa_tmp/attempts" 0 ||
-        ! pool_write "$_pa_tmp/expansion" "$_pa_open" ||
-        ! pool_write "$_pa_tmp/bytes" "$_pa_bytes" ||
-        ! pool_write "$_pa_tmp/created-at" "$(date +%s)" ||
+    if ! state_v2_write_scalar "$_pa_tmp/task-id" "$_pa_id" ||
+        ! state_v2_write_scalar "$_pa_tmp/sequence" "$_pa_seq" ||
+        ! state_v2_write_scalar "$_pa_tmp/state" pending ||
+        ! state_v2_write_scalar "$_pa_tmp/kind" "$_pa_kind" ||
+        ! state_v2_write_scalar "$_pa_tmp/definition" "$_pa_definition" ||
+        ! state_v2_write_scalar "$_pa_tmp/idempotent" "$_pa_idempotent" ||
+        ! state_v2_write_scalar "$_pa_tmp/retry" "$_pa_retry" ||
+        ! state_v2_write_scalar "$_pa_tmp/attempts" 0 ||
+        ! state_v2_write_scalar "$_pa_tmp/expansion" "$_pa_open" ||
+        ! state_v2_write_scalar "$_pa_tmp/bytes" "$_pa_bytes" ||
+        ! state_v2_write_scalar "$_pa_tmp/created-at" "$(date +%s)" ||
         ! mv "$_pa_tmp" "$_pa_dir/tasks/$_pa_id"; then
         rm -rf "$_pa_tmp"
         return 1
     fi
     printf '%s\n' "$_pa_id" >> "$_pa_dir/order"
     printf '%s\n' "$_pa_id" >> "$_pa_dir/expansions/$_pa_open/tasks"
-    pool_write "$_pa_dir/task-count" "$_pa_seq" || return 1
-    pool_write "$_pa_dir/artifact-bytes" "$((_pa_total + _pa_bytes))" || return 1
+    state_v2_write_scalar "$_pa_dir/task-count" "$_pa_seq" || return 1
+    state_v2_write_scalar "$_pa_dir/artifact-bytes" "$((_pa_total + _pa_bytes))" || return 1
     pool_event "$_pa_dir" "$_pa_id" task.added "kind=$_pa_kind expansion=$_pa_open"
     POOL_TASK_ID="$_pa_id"
 }
@@ -244,13 +226,13 @@ pool_seal() {
     hydra_private_touch "$_ps_edir/manifest.json" || return 1
     printf '{"schema_version":1,"pool":"%s","expansion":%s,"sealed_at":%s,"task_count":%s,"artifact_bytes":%s,"tasks":[%s]}\n' \
         "$(json_escape "$(pool_read "$_ps_dir/pool-id")")" "$_ps_open" "$(date +%s)" "$_ps_count" "$_ps_bytes" "$_ps_list" > "$_ps_edir/manifest.json"
-    pool_write "$_ps_edir/manifest-digest" "$(hydra_hash < "$_ps_edir/manifest.json")" || return 1
-    pool_write "$_ps_edir/state" sealed || return 1
-    pool_write "$_ps_dir/expansion-open" "" || return 1
+    state_v2_write_scalar "$_ps_edir/manifest-digest" "$(hydra_hash < "$_ps_edir/manifest.json")" || return 1
+    state_v2_write_scalar "$_ps_edir/state" sealed || return 1
+    state_v2_write_scalar "$_ps_dir/expansion-open" "" || return 1
     while IFS= read -r _ps_task; do
         [ -n "$_ps_task" ] || continue
         [ "$(pool_read "$_ps_dir/tasks/$_ps_task/state")" = pending ] || continue
-        pool_write "$_ps_dir/tasks/$_ps_task/state" ready || return 1
+        state_v2_write_scalar "$_ps_dir/tasks/$_ps_task/state" ready || return 1
         pool_event "$_ps_dir" "$_ps_task" task.ready "expansion=$_ps_open"
     done < "$_ps_edir/tasks"
     pool_event "$_ps_dir" "" expansion.sealed "expansion=$_ps_open tasks=$_ps_count digest=$(pool_read "$_ps_edir/manifest-digest")"
@@ -288,16 +270,16 @@ pool_task_after_failure() {
     _ptf_dir="$1" _ptf_task="$2" _ptf_source="$3"
     _ptf_td="$_ptf_dir/tasks/$_ptf_task"
     if [ -f "$_ptf_td/cancel-requested" ] || [ -f "$_ptf_dir/cancel-requested" ]; then
-        pool_write "$_ptf_td/state" cancelled || return 1
+        state_v2_write_scalar "$_ptf_td/state" cancelled || return 1
         pool_event "$_ptf_dir" "$_ptf_task" task.cancelled "$_ptf_source"
         return 0
     fi
     _ptf_attempts="$(pool_read "$_ptf_td/attempts")"
     if [ "$(pool_read "$_ptf_td/idempotent")" = true ] && [ "$_ptf_attempts" -le "$(pool_read "$_ptf_td/retry")" ]; then
-        pool_write "$_ptf_td/state" ready || return 1
+        state_v2_write_scalar "$_ptf_td/state" ready || return 1
         pool_event "$_ptf_dir" "$_ptf_task" task.retrying "$_ptf_source attempts=$_ptf_attempts"
     else
-        pool_write "$_ptf_td/state" failed || return 1
+        state_v2_write_scalar "$_ptf_td/state" failed || return 1
         pool_event "$_ptf_dir" "$_ptf_task" task.failed "$_ptf_source attempts=$_ptf_attempts"
     fi
 }
@@ -315,20 +297,20 @@ pool_task_resolve_stale() {
     if [ "$(pool_read "$_prs_attempt/source")" = worker ]; then
         _prs_outcome="$(pool_read "$_prs_attempt/outcome")" _prs_source=worker
     elif _prs_run="$(pool_task_run_id "$_prs_td" "$_prs_attempt")"; then
-        pool_write "$_prs_attempt/run-id" "$_prs_run" || return 1
+        state_v2_write_scalar "$_prs_attempt/run-id" "$_prs_run" || return 1
         case "$(pool_read "$POOL_PROJECT_DIR/workflows/runs/$_prs_run/state")" in
             succeeded) _prs_outcome=succeeded _prs_source=workflow-record ;;
             failed|cancelled) _prs_outcome=failed _prs_source=workflow-record ;;
         esac
     fi
-    pool_write "$_prs_attempt/stale-at" "$(date +%s)" || return 1
-    pool_write "$_prs_attempt/outcome" "$_prs_outcome" || return 1
-    pool_write "$_prs_attempt/source" "$_prs_source" || return 1
+    state_v2_write_scalar "$_prs_attempt/stale-at" "$(date +%s)" || return 1
+    state_v2_write_scalar "$_prs_attempt/outcome" "$_prs_outcome" || return 1
+    state_v2_write_scalar "$_prs_attempt/source" "$_prs_source" || return 1
     rm -rf "$_prs_td/claim"
     pool_event "$_prs_dir" "$_prs_task" task.stale_owner "outcome=$_prs_outcome source=$_prs_source"
     case "$_prs_outcome" in
         succeeded)
-            pool_write "$_prs_td/state" succeeded || return 1
+            state_v2_write_scalar "$_prs_td/state" succeeded || return 1
             pool_event "$_prs_dir" "$_prs_task" task.succeeded "$_prs_source"
             ;;
         failed) pool_task_after_failure "$_prs_dir" "$_prs_task" "$_prs_source" ;;
@@ -336,10 +318,10 @@ pool_task_resolve_stale() {
             if [ ! -f "$_prs_td/cancel-requested" ] && [ ! -f "$_prs_dir/cancel-requested" ] &&
                 [ "$(pool_read "$_prs_td/idempotent")" = true ] &&
                 [ "$(pool_read "$_prs_td/attempts")" -le "$(pool_read "$_prs_td/retry")" ]; then
-                pool_write "$_prs_td/state" ready || return 1
+                state_v2_write_scalar "$_prs_td/state" ready || return 1
                 pool_event "$_prs_dir" "$_prs_task" task.retrying "stale_owner_unknown_outcome"
             else
-                pool_write "$_prs_td/state" recovery-required || return 1
+                state_v2_write_scalar "$_prs_td/state" recovery-required || return 1
                 pool_event "$_prs_dir" "$_prs_task" task.recovery_required unknown_outcome
             fi
             ;;
@@ -401,19 +383,19 @@ pool_claim() {
     # A worker that stopped while it claimed this ready task can have left either.
     rm -rf "$_pcl_td/claim.tmp" "$_pcl_td/claim"
     hydra_private_mkdir "$_pcl_td/claim.tmp" "$_pcl_td/attempt-$_pcl_attempt" || return 1
-    if ! pool_write "$_pcl_td/claim.tmp/pid" "$_pcl_pid" ||
-        ! pool_write "$_pcl_td/claim.tmp/host" "$_pcl_host" ||
-        ! pool_write "$_pcl_td/claim.tmp/created_at" "$_pcl_now" ||
-        ! pool_write "$_pcl_td/claim.tmp/operation" "pool task $_pcl_task" ||
-        ! pool_write "$_pcl_td/claim.tmp/worker" "$_pcl_worker" ||
-        ! pool_write "$_pcl_td/claim.tmp/token" "$_pcl_token" ||
-        ! pool_write "$_pcl_td/claim.tmp/attempt" "$_pcl_attempt" ||
-        ! pool_write "$_pcl_td/claim.tmp/expires-at" "$((_pcl_now + _pcl_lease))" ||
-        ! pool_write "$_pcl_td/attempt-$_pcl_attempt/worker" "$_pcl_worker" ||
-        ! pool_write "$_pcl_td/attempt-$_pcl_attempt/claimed-at" "$_pcl_now" ||
+    if ! state_v2_write_scalar "$_pcl_td/claim.tmp/pid" "$_pcl_pid" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/host" "$_pcl_host" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/created_at" "$_pcl_now" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/operation" "pool task $_pcl_task" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/worker" "$_pcl_worker" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/token" "$_pcl_token" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/attempt" "$_pcl_attempt" ||
+        ! state_v2_write_scalar "$_pcl_td/claim.tmp/expires-at" "$((_pcl_now + _pcl_lease))" ||
+        ! state_v2_write_scalar "$_pcl_td/attempt-$_pcl_attempt/worker" "$_pcl_worker" ||
+        ! state_v2_write_scalar "$_pcl_td/attempt-$_pcl_attempt/claimed-at" "$_pcl_now" ||
         ! mv "$_pcl_td/claim.tmp" "$_pcl_td/claim" ||
-        ! pool_write "$_pcl_td/attempts" "$_pcl_attempt" ||
-        ! pool_write "$_pcl_td/state" claimed; then
+        ! state_v2_write_scalar "$_pcl_td/attempts" "$_pcl_attempt" ||
+        ! state_v2_write_scalar "$_pcl_td/state" claimed; then
         rm -rf "$_pcl_td/claim.tmp"
         return 1
     fi
@@ -439,7 +421,7 @@ pool_claim_check() {
 # Usage: pool_renew <pool-dir> <task> <token> <lease-seconds>
 pool_renew() {
     pool_claim_check "$1" "$2" "$3" || return 1
-    pool_write "$1/tasks/$2/claim/expires-at" "$(($(date +%s) + $4))"
+    state_v2_write_scalar "$1/tasks/$2/claim/expires-at" "$(($(date +%s) + $4))"
 }
 
 # Usage: pool_complete <pool-dir> <task> <token> <succeeded|failed> <run-id|->
@@ -448,13 +430,13 @@ pool_complete() {
     pool_claim_check "$_pco_dir" "$_pco_task" "$3" || return 1
     _pco_td="$_pco_dir/tasks/$_pco_task"
     _pco_attempt="$_pco_td/attempt-$(pool_read "$_pco_td/attempts")"
-    pool_write "$_pco_attempt/outcome" "$_pco_outcome" || return 1
-    pool_write "$_pco_attempt/source" worker || return 1
-    pool_write "$_pco_attempt/completed-at" "$(date +%s)" || return 1
-    [ "$_pco_run" = - ] || pool_write "$_pco_attempt/run-id" "$_pco_run" || return 1
+    state_v2_write_scalar "$_pco_attempt/outcome" "$_pco_outcome" || return 1
+    state_v2_write_scalar "$_pco_attempt/source" worker || return 1
+    state_v2_write_scalar "$_pco_attempt/completed-at" "$(date +%s)" || return 1
+    [ "$_pco_run" = - ] || state_v2_write_scalar "$_pco_attempt/run-id" "$_pco_run" || return 1
     rm -rf "$_pco_td/claim"
     if [ "$_pco_outcome" = succeeded ]; then
-        pool_write "$_pco_td/state" succeeded || return 1
+        state_v2_write_scalar "$_pco_td/state" succeeded || return 1
         pool_event "$_pco_dir" "$_pco_task" task.succeeded "worker"
     else
         pool_task_after_failure "$_pco_dir" "$_pco_task" worker || return 1

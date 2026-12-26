@@ -1,4 +1,5 @@
 #include "hydra_statistics.h"
+#include "libhydra.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -164,9 +165,9 @@ static bool write_one(FILE *out, const struct hs_model *m,
     fprintf(out, "{\"schema_version\":%u,\"availability\":\"known\",\"observed\":%llu,\"filter\":{\"days\":%u,\"attention\":%s,\"query\":",
             export_version(m->schema_version),
             (unsigned long long)m->observed, filter->days, filter->attention ? "true" : "false");
-    hs_json_string(out, filter->query);
-    fputs(",\"workflow\":", out); hs_json_string(out, filter->workflow);
-    if (m->schema_version >= 5) { fputs(",\"location\":", out); hs_json_string(out, filter->location); }
+    (void)hydra_json_write_string(out, filter->query);
+    fputs(",\"workflow\":", out); (void)hydra_json_write_string(out, filter->workflow);
+    if (m->schema_version >= 5) { fputs(",\"location\":", out); (void)hydra_json_write_string(out, filter->location); }
     fputs("},\"cohort\":{\"runs\":", out);
     fprintf(out, "%zu,\"steps\":%zu},\"metrics\":{", cohort.runs, cohort.steps);
     for (metric = HS_QUEUE; metric < HS_METRICS; metric++) {
@@ -188,7 +189,7 @@ static bool write_one(FILE *out, const struct hs_model *m,
     } else fputs(",\"unmeasured\":{\"unknown_receiver_outcomes\":null,\"manual_interventions\":null,\"network_transfer_bytes\":null}", out);
     fprintf(out, ",\"coverage\":{\"partial\":%s,\"partial_runs\":%zu,\"warnings\":%zu,\"last_warning\":",
             (m->warnings || cohort.partial_runs) ? "true" : "false", cohort.partial_runs, m->warnings);
-    hs_json_string(out, m->warning);
+    (void)hydra_json_write_string(out, m->warning);
     fputs("},", out);
     if (m->schema_version >= 5) {
         hs_write_remote_json(out, &cohort); fputc(',', out);

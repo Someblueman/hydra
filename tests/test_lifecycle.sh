@@ -12,6 +12,8 @@ export HYDRA_NONINTERACTIVE=1
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/locks.sh"
 # shellcheck disable=SC1091
+. "$(dirname "$0")/../lib/tmux.sh"
+# shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/output.sh"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/identity.sh"

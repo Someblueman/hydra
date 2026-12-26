@@ -82,26 +82,6 @@ test_generate_branch_from_issue() {
     assert_failure $? "Rejects empty title"
 }
 
-# Test parse_json_value
-test_parse_json_value() {
-    echo "Testing parse_json_value..."
-    
-    json='{"number":10,"title":"Test Issue","state":"OPEN"}'
-    
-    # Test parsing different fields
-    result="$(parse_json_value "$json" "number")"
-    assert_equal "10" "$result" "Parses number field"
-    result="$(parse_json_value "$json" "title")"
-    assert_equal "Test Issue" "$result" "Parses title field"
-    result="$(parse_json_value "$json" "state")"
-    assert_equal "OPEN" "$result" "Parses state field"
-    
-    # Test missing field
-    result="$(parse_json_value "$json" "missing")"
-    [ -z "$result" ]
-    assert_success $? "Returns empty for missing field"
-}
-
 # create_pr_for_branch prints the PR number and nothing else, although git
 # push reports its tracking branch on stdout.
 test_create_pr_for_branch() {
@@ -138,7 +118,6 @@ echo ""
 test_generate_branch_from_issue
 echo ""
 
-test_parse_json_value
 echo ""
 
 test_create_pr_for_branch

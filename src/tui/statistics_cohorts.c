@@ -102,7 +102,7 @@ static const char *short_reason(const struct hs_cohort *k) {
 }
 
 static void remote_cell(const struct hs_cohort *k, enum hs_remote_count count, char *out, size_t size) {
-    statistics_remote_text(count, k->remote[count], k->remote_known[count], k->remote_steps, out, size);
+    statistics_remote_text(count, k->totals.remote[count], k->totals.remote_known[count], k->totals.remote_steps, out, size);
 }
 
 static void count_cell(size_t value, char *out, size_t size) { (void)snprintf(out, size, "%zu", value); }

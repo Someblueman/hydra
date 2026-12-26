@@ -8,16 +8,43 @@ static void headless(json_object *plan) {
             f_string_add(fx_field(step, "args"), "terminal_mode", "headless");
     }
 }
+/* Reads the fixture NAME and allows it one agent profile. */
+static json_object *with_profile(const char *root, const char *name, const char *profile) {
+    char path[4096];
+    fx_path(path, root, name);
+    json_object *value = fx_read(path);
+    json_object_array_add(fx_field(fx_field(value, "envelope"), "tools"),
+                          json_object_new_string(profile));
+    return value;
+}
+/* The shell's negative cases edit the indented form with sed. */
+static void save_indented(const char *path, json_object *value) {
+    const char *text = json_object_to_json_string_ext(
+        value, JSON_C_TO_STRING_PRETTY | JSON_C_TO_STRING_SPACED);
+    fx_require(text != NULL, path);
+    fx_require(!f_write(path, text, strlen(text), true), path);
+    json_object_put(value);
+}
+/* The base plan with an agent that carries its prompt in the plan itself. */
+static void inline_prompt(const char *root, const char *fixture) {
+    char path[4096];
+    json_object *plan = with_profile(root, "tests/fixtures/plan/plan.json", "profile:codex");
+    json_object *args = fx_field(json_object_array_get_idx(fx_field(plan, "steps"), 1), "args");
+    json_object_object_del(args, "argv");
+    f_string_add(args, "profile", "codex");
+    f_string_add(args, "prompt", "Write the delivered report.\nKeep it to one line.");
+    f_string_add(args, "result_file", "report");
+    json_object *compose = fx_field(fx_field(fx_field(plan, "data"), "steps"), "compose");
+    f_string_add(fx_field(fx_field(compose, "outputs"), "report"), "path", "report");
+    fx_path(path, fixture, "inline-plan.json");
+    save_indented(path, plan);
+    fx_path(path, fixture, "inline-policy.json");
+    save_indented(path, with_profile(root, "tests/fixtures/plan/policy.json", "profile:codex"));
+}
 static void adapter(const char *root, const char *fixture) {
     char path[4096];
-    fx_path(path, root, "tests/fixtures/plan/plan.json");
-    json_object *plan = fx_read(path);
-    fx_path(path, root, "tests/fixtures/plan/policy.json");
-    json_object *policy = fx_read(path);
-    json_object *objects[] = {plan, policy};
-    for (size_t i = 0; i < 2; i++)
-        json_object_array_add(fx_field(fx_field(objects[i], "envelope"), "tools"),
-                              json_object_new_string("profile:fixture"));
+    json_object *plan = with_profile(root, "tests/fixtures/plan/plan.json", "profile:fixture");
+    json_object *policy = with_profile(root, "tests/fixtures/plan/policy.json", "profile:fixture");
     headless(plan);
     json_object *steps = fx_field(plan, "steps");
     json_object_object_add(
@@ -38,20 +65,18 @@ static void adapter(const char *root, const char *fixture) {
     json_object_put(plan);
     json_object_put(policy);
 }
+static bool derived_plan(const char *mode, const char *root, const char *fixture) {
+    if (!strcmp(mode, "adapter-plan")) adapter(root, fixture);
+    else if (!strcmp(mode, "inline-plan")) inline_prompt(root, fixture);
+    else return false;
+    return true;
+}
 int fx_plan(int argc, char **argv) {
-    if (argc == 4 && !strcmp(argv[1], "adapter-plan")) {
-        adapter(argv[2], argv[3]);
-        return 0;
-    }
+    if (argc == 4 && derived_plan(argv[1], argv[2], argv[3])) return 0;
     if (argc == 3 && !strcmp(argv[1], "headless-plan")) {
         json_object *plan = fx_read(argv[2]);
         headless(plan);
-        /* The shell's negative cases mutate the original indented fixture. */
-        const char *text = json_object_to_json_string_ext(
-            plan, JSON_C_TO_STRING_PRETTY | JSON_C_TO_STRING_SPACED);
-        fx_require(text != NULL, argv[2]);
-        fx_require(!f_write(argv[2], text, strlen(text), true), argv[2]);
-        json_object_put(plan);
+        save_indented(argv[2], plan);
         return 0;
     }
     if (argc == 6 && !strcmp(argv[1], "merge-obligations")) {

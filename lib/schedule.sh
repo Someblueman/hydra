@@ -28,20 +28,8 @@ schedule_dir() {
     printf '%s/%s\n' "$SCHEDULE_ROOT" "$1"
 }
 
-# As with acquire_lock, the owner recorded is the shell process that calls
-# this and later schedule_unlock, which in a subshell is not $$.
 schedule_lock() {
-    _sl_name="schedule_${POOL_PROJECT}_$1"
-    _sl_i=0
-    lock_load_self_pid || _LOCK_SELF_PID="$$"
-    _sl_owner="$_LOCK_SELF_PID"
-    while :; do
-        lock_take "$_sl_name" "schedule $1" "$_sl_owner" && return 0
-        remove_stale_lock_dir "$HYDRA_HOME/locks/$_sl_name.lock" 2>/dev/null && continue
-        _sl_i=$((_sl_i + 1))
-        [ "$_sl_i" -lt "${HYDRA_POOL_LOCK_TRIES:-200}" ] || break
-        sleep 0.05 2>/dev/null || sleep 1
-    done
+    acquire_lock "schedule_${POOL_PROJECT}_$1" "schedule $1" "${HYDRA_POOL_LOCK_TRIES:-200}" && return 0
     cli_error schedule busy "schedule '$1' is being fired or changed by another process" "retry when it finishes"
     return 1
 }
@@ -96,22 +84,22 @@ schedule_create() {
         "$(json_string_or_null "$([ "$_sc_workflow" = - ] || printf '%s' "$_sc_workflow")")" \
         "$(json_string_or_null "$([ "$_sc_pool" = - ] || printf '%s' "$_sc_pool")")" \
         "$_sc_policy" "$_sc_limit" "$_sc_reboot" > "$_sc_tmp/manifest.json"
-    if ! pool_write "$_sc_tmp/schema-version" 1 ||
-        ! pool_write "$_sc_tmp/schedule-id" "$_sc_name" ||
-        ! pool_write "$_sc_tmp/project-id" "$POOL_PROJECT" ||
-        ! pool_write "$_sc_tmp/state" enabled ||
-        ! pool_write "$_sc_tmp/created-at" "$_sc_created" ||
-        ! pool_write "$_sc_tmp/every" "$_sc_every" ||
-        ! pool_write "$_sc_tmp/interval-seconds" "$SCHEDULE_INTERVAL" ||
-        ! pool_write "$_sc_tmp/kind" "$_sc_kind" ||
-        ! pool_write "$_sc_tmp/workflow" "$_sc_workflow" ||
-        ! pool_write "$_sc_tmp/pool" "$_sc_pool" ||
-        ! pool_write "$_sc_tmp/missed-policy" "$_sc_policy" ||
-        ! pool_write "$_sc_tmp/catch-up-limit" "$_sc_limit" ||
-        ! pool_write "$_sc_tmp/reboot-recovery" "$_sc_reboot" ||
-        ! pool_write "$_sc_tmp/last-slot" "" ||
-        ! pool_write "$_sc_tmp/missed-total" 0 ||
-        ! pool_write "$_sc_tmp/manifest-digest" "$(hydra_hash < "$_sc_tmp/manifest.json")" ||
+    if ! state_v2_write_scalar "$_sc_tmp/schema-version" 1 ||
+        ! state_v2_write_scalar "$_sc_tmp/schedule-id" "$_sc_name" ||
+        ! state_v2_write_scalar "$_sc_tmp/project-id" "$POOL_PROJECT" ||
+        ! state_v2_write_scalar "$_sc_tmp/state" enabled ||
+        ! state_v2_write_scalar "$_sc_tmp/created-at" "$_sc_created" ||
+        ! state_v2_write_scalar "$_sc_tmp/every" "$_sc_every" ||
+        ! state_v2_write_scalar "$_sc_tmp/interval-seconds" "$SCHEDULE_INTERVAL" ||
+        ! state_v2_write_scalar "$_sc_tmp/kind" "$_sc_kind" ||
+        ! state_v2_write_scalar "$_sc_tmp/workflow" "$_sc_workflow" ||
+        ! state_v2_write_scalar "$_sc_tmp/pool" "$_sc_pool" ||
+        ! state_v2_write_scalar "$_sc_tmp/missed-policy" "$_sc_policy" ||
+        ! state_v2_write_scalar "$_sc_tmp/catch-up-limit" "$_sc_limit" ||
+        ! state_v2_write_scalar "$_sc_tmp/reboot-recovery" "$_sc_reboot" ||
+        ! state_v2_write_scalar "$_sc_tmp/last-slot" "" ||
+        ! state_v2_write_scalar "$_sc_tmp/missed-total" 0 ||
+        ! state_v2_write_scalar "$_sc_tmp/manifest-digest" "$(hydra_hash < "$_sc_tmp/manifest.json")" ||
         ! mv "$_sc_tmp" "$SCHEDULE_ROOT/$_sc_name"; then
         rm -rf "$_sc_tmp"
         return 1
@@ -126,11 +114,11 @@ schedule_firing_record() {
     SCHEDULE_FIRING_NEW=0
     [ ! -e "$_sfr_dir/firings/$_sfr_token" ] || return 0
     hydra_private_mkdir "$_sfr_dir/firings/$_sfr_token" || return 1
-    pool_write "$_sfr_dir/firings/$_sfr_token/slot" "$_sfr_slot" || return 1
-    pool_write "$_sfr_dir/firings/$_sfr_token/fired-at" "$(date +%s)" || return 1
-    pool_write "$_sfr_dir/firings/$_sfr_token/trigger" "$_sfr_trigger" || return 1
-    pool_write "$_sfr_dir/firings/$_sfr_token/state" submitting || return 1
-    pool_write "$_sfr_dir/firings/$_sfr_token/owner-pid" "$$" || return 1
+    state_v2_write_scalar "$_sfr_dir/firings/$_sfr_token/slot" "$_sfr_slot" || return 1
+    state_v2_write_scalar "$_sfr_dir/firings/$_sfr_token/fired-at" "$(date +%s)" || return 1
+    state_v2_write_scalar "$_sfr_dir/firings/$_sfr_token/trigger" "$_sfr_trigger" || return 1
+    state_v2_write_scalar "$_sfr_dir/firings/$_sfr_token/state" submitting || return 1
+    state_v2_write_scalar "$_sfr_dir/firings/$_sfr_token/owner-pid" "$$" || return 1
     schedule_event "$_sfr_dir" schedule.fired "token=$_sfr_token slot=$_sfr_slot trigger=$_sfr_trigger"
     SCHEDULE_FIRING_NEW=1
 }
@@ -168,7 +156,7 @@ schedule_plan_firings() {
                 _spf_candidates="$_spf_candidates${_spf_candidates:+ }$_spf_name-$_spf_slot:$_spf_slot:catch-up"
                 _spf_slot=$((_spf_slot + _spf_interval))
             done
-            pool_write "$_spf_dir/missed-total" "$(($(pool_read "$_spf_dir/missed-total") + SCHEDULE_SKIPPED))" || return 1
+            state_v2_write_scalar "$_spf_dir/missed-total" "$(($(pool_read "$_spf_dir/missed-total") + SCHEDULE_SKIPPED))" || return 1
             schedule_event "$_spf_dir" schedule.missed "policy=$_spf_policy detected=$SCHEDULE_MISSED caught_up=$SCHEDULE_CAUGHT_UP skipped=$SCHEDULE_SKIPPED"
         fi
         _spf_candidates="$_spf_candidates${_spf_candidates:+ }$_spf_name-$SCHEDULE_SLOT:$SCHEDULE_SLOT:run-now"
@@ -185,7 +173,7 @@ schedule_plan_firings() {
     done
     _spf_last="$(pool_read "$_spf_dir/last-slot")"
     if [ -z "$_spf_last" ] || [ "$_spf_last" -lt "$SCHEDULE_SLOT" ]; then
-        pool_write "$_spf_dir/last-slot" "$SCHEDULE_SLOT" || return 1
+        state_v2_write_scalar "$_spf_dir/last-slot" "$SCHEDULE_SLOT" || return 1
     fi
 }
 
@@ -216,20 +204,20 @@ schedule_submit() {
             _ss_run="$(sed -n '1p' "$_ss_fdir/stdout")"
             if hydra_valid_id "$_ss_run" 2>/dev/null; then
                 SCHEDULE_SUBMIT_RUN="$_ss_run"
-                pool_write "$_ss_fdir/run-id" "$_ss_run" || return 1
+                state_v2_write_scalar "$_ss_fdir/run-id" "$_ss_run" || return 1
             fi
             ;;
         pool-add)
             SCHEDULE_SUBMIT_TASK="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$_ss_fdir/stdout" | sed -n '1p')"
-            [ -z "$SCHEDULE_SUBMIT_TASK" ] || pool_write "$_ss_fdir/task-id" "$SCHEDULE_SUBMIT_TASK" || return 1
+            [ -z "$SCHEDULE_SUBMIT_TASK" ] || state_v2_write_scalar "$_ss_fdir/task-id" "$SCHEDULE_SUBMIT_TASK" || return 1
             ;;
     esac
-    pool_write "$_ss_fdir/exit-code" "$SCHEDULE_SUBMIT_CODE" || return 1
-    pool_write "$_ss_fdir/completed-at" "$(date +%s)" || return 1
+    state_v2_write_scalar "$_ss_fdir/exit-code" "$SCHEDULE_SUBMIT_CODE" || return 1
+    state_v2_write_scalar "$_ss_fdir/completed-at" "$(date +%s)" || return 1
     if [ "$SCHEDULE_SUBMIT_CODE" -eq 0 ]; then
-        pool_write "$_ss_fdir/state" finished || return 1
+        state_v2_write_scalar "$_ss_fdir/state" finished || return 1
     else
-        pool_write "$_ss_fdir/state" failed || return 1
+        state_v2_write_scalar "$_ss_fdir/state" failed || return 1
     fi
     schedule_event "$_ss_dir" schedule.submitted "token=$_ss_token exit=$SCHEDULE_SUBMIT_CODE run=${SCHEDULE_SUBMIT_RUN:--} task=${SCHEDULE_SUBMIT_TASK:--}"
 }

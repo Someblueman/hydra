@@ -52,6 +52,9 @@ int wdr_first_line(const char *path, char *out, size_t size);
 bool wdr_exists(const char *path);
 bool wdr_is_dir(const char *path);
 int wdr_private_touch(const char *path);
+/* Room for one more than count items of size bytes; on failure the array and
+ * its capacity are as they were. */
+int wdr_grow(void **items, size_t *capacity, size_t count, size_t size);
 int wdr_scalar(const char *path, const char *value);
 int wdr_scalar_long(const char *path, long value);
 int wdr_run_scalar(const struct wdr_run *run, const char *name, const char *value);

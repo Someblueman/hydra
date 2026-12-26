@@ -19,15 +19,6 @@ static const char policy[] =
 bool hd_text(const char *text, size_t limit) {
     return text && *text && f_safe_text(text, limit);
 }
-bool hd_keys(json_object *object, const char *const *keys) {
-    if (!json_object_is_type(object, json_type_object)) return false;
-    json_object_object_foreach(object, key, value) {
-        size_t i; (void)value;
-        for (i = 0; keys[i] && strcmp(key, keys[i]); i++) { }
-        if (!keys[i]) return false;
-    }
-    return true;
-}
 void hd_id(char id[520], const char *target) {
     static const char hex[] = "0123456789abcdef";
     size_t i, n = strlen(target);

@@ -17,10 +17,7 @@ export HYDRA_HOME HYDRA_FLEET_BIN HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_N
 cleanup() {
     workflow_task_fixture_quiesce || return 1
     if [ "${HYDRA_TEST_KEEP_FIXTURE:-0}" = 1 ]; then printf 'Task DAG evidence: %s\n' "$fixture" >&2; return 0; fi
-    for workspace in "$HYDRA_HOME"/fleet/tasks/task_*/workspace; do
-        [ -f "$workspace/.git/hydra/project-id" ] || continue
-        (cd "$workspace" && "$root/bin/hydra" kill --all --force) >/dev/null 2>&1 || :
-    done
+    workflow_task_fixture_kill
     test_tmux_fixture_cleanup "$fixture" || return 1
     if [ "${passed:-0}" = 1 ]; then rm -rf "$fixture"; else printf 'Task DAG evidence: %s\n' "$fixture" >&2; fi
 }

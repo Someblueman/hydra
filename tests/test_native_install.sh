@@ -136,6 +136,35 @@ HOME="$home" PREFIX="$prefix" HYDRA_INSTALL_CORE=required \
 assert_failure $? "version-skewed native artifact is rejected"
 assert_equal "$installed_hash" "$(file_hash "$prefix/libexec/hydra/hydra-core")" "handshake failure preserves installed core"
 
+# A replacement that fails half way puts every previous file back.
+real_mv="$(command -v mv)"
+mkdir -p "$test_root/mv-bin"
+cat > "$test_root/mv-bin/mv" <<EOF
+#!/bin/sh
+for target; do :; done
+case "\$target:\$*" in
+    *.source:*.rollback*) ;;
+    */hydra-*.source:*) exit 1 ;;
+esac
+exec "$real_mv" "\$@"
+EOF
+chmod +x "$test_root/mv-bin/mv"
+helper_files() { (cd "$prefix/libexec/hydra" && for file in hydra-*; do printf '%s %s\n' "$(file_hash "$file")" "$file"; done); }
+for helper in core tui; do
+    # Files that differ from what the package would install.
+    printf 'previous install\n' > "$prefix/libexec/hydra/hydra-$helper.dependencies"
+    rm -f "$prefix/libexec/hydra/"*.rollback
+    before="$(helper_files)"
+    if [ "$helper" = core ]; then core_mode=required tui_mode=auto; else core_mode=never tui_mode=required; fi
+    HOME="$home" PREFIX="$prefix" PATH="$test_root/mv-bin:$PATH" \
+        HYDRA_INSTALL_CORE="$core_mode" HYDRA_INSTALL_TUI="$tui_mode" \
+        HYDRA_CORE_ARTIFACT="$package/hydra-core" HYDRA_TUI_ARTIFACT="$package/hydra-tui" \
+        sh "$repo_root/install.sh" > "$test_root/mv-$helper.out" 2>&1
+    assert_failure $? "a failed replacement of the native $helper fails the installation"
+    assert_contains "$(cat "$test_root/mv-$helper.out")" "restoring prior" "the failed $helper replacement is reported"
+    assert_equal "$before" "$(helper_files)" "a failed $helper replacement restores every installed file"
+done
+
 HOME="$home" PREFIX="$prefix" sh "$repo_root/uninstall.sh" --purge >/dev/null 2>&1
 assert_test "uninstall removes native helper and metadata" ! -e "$prefix/libexec/hydra"
 

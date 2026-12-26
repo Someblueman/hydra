@@ -5,22 +5,6 @@
 # Provides session kill capabilities for single and bulk operations.
 # Dependencies: paths.sh, git.sh, tmux.sh, state.sh
 
-# Get the worktree path recorded for a durable head.
-get_head_worktree_path() {
-    _branch="$1"
-    if [ -z "$_branch" ]; then
-        return 1
-    fi
-
-    hydra_load_project_id 2>/dev/null || return 1
-    state_v2_lookup_head "$HYDRA_LOADED_PROJECT_ID" "$_branch" || return 1
-    hydra_valid_id "$STATE_V2_HEAD_ID" || return 1
-    state_v2_read_scalar "$STATE_V2_HEAD_DIR/worktree"
-    _path="$STATE_V2_SCALAR"
-    [ -n "$_path" ] || return 1
-    printf '%s\n' "$_path"
-}
-
 # Show active-head teardown targets without touching sessions, state, or the index.
 # Usage: kill_preview_heads <state_list_heads rows>
 kill_preview_heads() {
@@ -33,7 +17,7 @@ kill_preview_heads() {
 
     while IFS=' ' read -r _kp_branch _kp_session _kp_rest; do
         [ -n "$_kp_branch" ] || continue
-        _kp_path="$(get_head_worktree_path "$_kp_branch" 2>/dev/null || true)"
+        _kp_path="$(_state_read_field "$_kp_branch" worktree 2>/dev/null || true)"
         _kp_tracked=unknown
         _kp_untracked=unknown
         _kp_unavailable=""
@@ -71,9 +55,9 @@ EOF
 # Returns: 0 if teardown may proceed, 1 if the worktree is not removable
 _kill_preflight() {
     _pf_branch="$1"
-    _pf_path="$(get_head_worktree_path "$_pf_branch" || true)"
+    _pf_path="$(_state_read_field "$_pf_branch" worktree || true)"
     if [ -n "$_pf_path" ] && [ -d "$_pf_path" ]; then
-        _pf_norm="$(normalize_path "$_pf_path")"
+        _pf_norm="$(worktree_physical_path "$_pf_path")"
         if ! check_worktree_removable "$_pf_norm" "${kill_protect_untracked:-false}"; then
             echo "Error: Refusing to kill '$_pf_branch'; session and state left intact" >&2
             return 1
@@ -89,10 +73,8 @@ _kill_teardown() {
     _td_branch="$1"
     _td_session="$2"
 
-    if command -v lifecycle_prepare_teardown >/dev/null 2>&1; then
-        lifecycle_prepare_teardown "$_td_branch" "$_td_session" \
-            "${HYDRA_TEARDOWN_TRANSCRIPT_POLICY:-none}" || return 1
-    fi
+    lifecycle_prepare_teardown "$_td_branch" "$_td_session" \
+        "${HYDRA_TEARDOWN_TRANSCRIPT_POLICY:-none}" || return 1
 
     # Serialize the durable head transition before irreversible tmux teardown.
     if ! _lock_head_state; then
@@ -115,9 +97,9 @@ _kill_teardown() {
         echo "  Session '$_td_session' not found, completing durable teardown..."
     fi
 
-    _td_path="$(get_head_worktree_path "$_td_branch" || true)"
+    _td_path="$(_state_read_field "$_td_branch" worktree || true)"
     if [ -n "$_td_path" ] && [ -d "$_td_path" ]; then
-        _td_norm="$(normalize_path "$_td_path")"
+        _td_norm="$(worktree_physical_path "$_td_path")"
         echo "  Removing worktree at '$_td_norm'..."
         if ! delete_worktree "$_td_norm" force; then
             echo "  Failed to remove worktree for '$_td_branch'" >&2
@@ -126,23 +108,17 @@ _kill_teardown() {
         fi
     fi
 
-    if command -v cleanup_messages_for_branch >/dev/null 2>&1; then
-        cleanup_messages_for_branch "$_td_branch"
+    cleanup_messages_for_branch "$_td_branch"
+
+    if ! parallel_release_head_records "$_td_branch"; then
+        echo "  Parallel claims or resources remain recorded for recovery" >&2
+        _unlock_head_state
+        return 1
     fi
 
-    if command -v parallel_release_head_records >/dev/null 2>&1; then
-        if ! parallel_release_head_records "$_td_branch"; then
-            echo "  Parallel claims or resources remain recorded for recovery" >&2
-            _unlock_head_state
-            return 1
-        fi
-    fi
-
-    if command -v lifecycle_finish_teardown >/dev/null 2>&1; then
-        if ! lifecycle_finish_teardown "$_td_branch" "$_td_session"; then
-            _unlock_head_state
-            return 1
-        fi
+    if ! lifecycle_finish_teardown "$_td_branch" "$_td_session"; then
+        _unlock_head_state
+        return 1
     fi
 
     _unlock_head_state
@@ -193,16 +169,8 @@ EOF
         # Check if we're in interactive mode
         if [ -t 0 ] && [ -z "${CI:-}" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
             # Interactive mode - ask for confirmation
-            printf "\nKill all %d hydra heads? [y/N] " "$count"
-            read -r response || response=""
-            case "$response" in
-                [yY][eE][sS]|[yY])
-                    ;;
-                *)
-                    echo "Aborted"
-                    return 0
-                    ;;
-            esac
+            echo ""
+            confirm "Kill all $count hydra heads?" || { echo "Aborted"; return 0; }
         else
             # Non-interactive mode without force - fail safe
             echo "Error: Cannot kill all sessions in non-interactive mode without --force" >&2

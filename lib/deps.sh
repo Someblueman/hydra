@@ -119,24 +119,10 @@ wait_for_deps() {
 
         all_complete=1
         pending=""
-        remaining="$deps_spec"
-        while [ -n "$remaining" ]; do
-            dep="${remaining%%,*}"
-            if [ "$dep" = "$remaining" ]; then
-                remaining=""
-            else
-                remaining="${remaining#*,}"
-            fi
-
-            [ -z "$dep" ] && continue
-
+        for dep in $(printf '%s' "$deps_spec" | tr , ' '); do
             if ! is_dep_complete "$dep"; then
                 all_complete=0
-                if [ -n "$pending" ]; then
-                    pending="$pending, $dep"
-                else
-                    pending="$dep"
-                fi
+                pending="${pending:+$pending, }$dep"
             fi
         done
 
@@ -167,17 +153,7 @@ build_dep_tree() {
     fi
     echo "  depends on:"
 
-    remaining="$deps"
-    while [ -n "$remaining" ]; do
-        dep="${remaining%%,*}"
-        if [ "$dep" = "$remaining" ]; then
-            remaining=""
-        else
-            remaining="${remaining#*,}"
-        fi
-
-        [ -z "$dep" ] && continue
-
+    for dep in $(printf '%s' "$deps" | tr , ' '); do
         if is_dep_complete "$dep"; then
             echo "    [done] $dep"
         else

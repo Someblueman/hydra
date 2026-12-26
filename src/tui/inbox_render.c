@@ -1,6 +1,7 @@
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
+#include "pane.h"
 /* Inbox on screen. At 100 columns and more the list (two lines per item,
  * under section headings) and the selected item's detail sit side by side;
  * below that the list takes the width and Enter opens the detail in its
@@ -10,8 +11,6 @@
 
 #define INFO KT_STYLE(KT_COLOR_INFO, KT_COLOR_SURFACE, 0)
 #define WIDE_INBOX 100
-
-static const char *glyph(const struct app *app, const char *utf8, const char *ascii) { return app->ascii ? ascii : utf8; }
 
 const char *inbox_section_name(enum inbox_section section) {
     static const char *const names[] = {"Decisions", "Failed", "Ready for review", "Agents", "Repairs", "Your actions", "Seen"};
@@ -151,18 +150,10 @@ void inbox_entry_title(struct app *app, const struct inbox_entry *e, char *title
 
 /* ---- the list --------------------------------------------------------------- */
 
-/* A pane: its titled rule on row y, content from row body to bottom. */
-struct pane { int x, y, width, bottom, body; bool focused; };
-
 static int row_height(size_t row) { return row < INBOX_ENTRIES ? 2 : 1; }
 
 static void draw_heading(struct app *app, const struct pane *p, int y, enum inbox_section section) {
-    char count[24];
-    const char *name = inbox_section_name(section);
-    int width = kt_text_width(name);
-    snprintf(count, sizeof(count), "%zu", app->inbox->section_count[section]);
-    kt_text(&app->frame, (struct kt_rect){p->x, y, p->width, 1}, name, KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, KT_BOLD));
-    kt_text(&app->frame, (struct kt_rect){p->x + width + 1, y, p->width - width - 1, 1}, count, FAINT);
+    pane_heading(app, p, 0, y, inbox_section_name(section), app->inbox->section_count[section]);
 }
 
 static void draw_group(struct app *app, const struct pane *p, int y, bool selected) {
@@ -223,13 +214,6 @@ static void list_rows(struct app *app, const struct pane *p, int y) {
         if (offset >= (int)in->scroll) { draw_row(app, p, y, i); y += height; }
         offset += height;
     }
-}
-
-static void rule_note(struct app *app, const struct pane *p, const char *note) {
-    int width = kt_text_width(note);
-    if (width + 16 > p->width) return;
-    kt_fill(&app->frame, (struct kt_rect){p->x + p->width - width - 4, p->y, width + 2, 1}, KT_BASE);
-    kt_text(&app->frame, (struct kt_rect){p->x + p->width - width - 3, p->y, width, 1}, note, KT_MUTED);
 }
 
 static int note(struct app *app, const struct pane *p, int y, const char *text, struct kt_style tone) {
@@ -294,7 +278,7 @@ static void draw_list(struct app *app, const struct pane *p) {
     pane_rule_styled(&app->frame, (struct kt_rect){p->x, p->y, p->width + 1, 1}, "Needs you", p->focused);
     if (app->cols >= WIDE_INBOX) snprintf(note, sizeof(note), "%zu%s%zu seen", waiting, dot(app), in->section_count[INBOX_SEEN]);
     else snprintf(note, sizeof(note), "%zu%senter opens", waiting, dot(app));
-    if (in->row_count) rule_note(app, p, note);
+    if (in->row_count) pane_note(app, p, note);
     y = list_notes(app, p, p->body);
     if (!in->row_count) { empty_list(app, p, y); return; }
     list_rows(app, p, y);
@@ -304,22 +288,7 @@ static void draw_list(struct app *app, const struct pane *p) {
 
 static void page_strip(struct app *app, const struct pane *p) {
     static const char *const names[] = {"Summary", "Review", "References", "Technical"};
-    int x = p->x, i;
-    pane_rule_styled(&app->frame, (struct kt_rect){p->x, p->y, p->width + 1, 1}, NULL, p->focused);
-    for (i = 0; i < INBOX_PAGES; i++) {
-        int width = kt_text_width(names[i]);
-        bool active = (int)app->inbox->page == i;
-        struct kt_style tone = active ? (p->focused ? KT_FOCUS : KT_STRONG) : KT_MUTED;
-        if (x + width + 2 > p->x + p->width) break;
-        kt_fill(&app->frame, (struct kt_rect){x, p->y, width + 2, 1}, KT_BASE);
-        kt_text(&app->frame, (struct kt_rect){x, p->y, width, 1}, names[i], tone);
-        x += width + 2;
-    }
-}
-
-static void content(struct app *app, const struct pane *p) {
-    app->content_x = p->x; app->content_width = p->width;
-    app->line = p->body; app->limit = p->bottom;
+    pane_strip(app, p, names, INBOX_PAGES, (size_t)app->inbox->page);
 }
 
 /* A labelled value, wrapped under its label; an absent value adds no row. */
@@ -560,7 +529,7 @@ static void review_page(struct app *app, bool references) {
 static void draw_detail(struct app *app, const struct pane *p) {
     const struct inbox_entry *e = inbox_selected(app);
     page_strip(app, p);
-    content(app, p);
+    pane_content(app, p);
     if (!e) { style(app, TONE_MUTED); paragraph(app, "Select an item to see what it needs.", KT_MUTED); style(app, TONE_BASE); return; }
     switch (app->inbox->page) {
     case INBOX_REVIEW: review_page(app, false); break;

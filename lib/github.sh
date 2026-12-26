@@ -111,26 +111,6 @@ generate_branch_from_issue() {
     echo "$branch_name"
 }
 
-# Parse JSON value using portable method
-# Usage: parse_json_value <json> <key>
-# Returns: Value on stdout
-parse_json_value() {
-    json="$1"
-    key="$2"
-    
-    # Extract value for given key
-    # This is a simple parser that works for flat JSON
-    # First try quoted strings, then unquoted values
-    result="$(echo "$json" | sed -n "s/.*\"$key\":\"\([^\"]*\)\".*/\1/p" | head -1)"
-    
-    if [ -z "$result" ]; then
-        # Try for unquoted values (numbers, booleans)
-        result="$(echo "$json" | sed -n "s/.*\"$key\":\([^,}]*\).*/\1/p" | head -1)"
-    fi
-    
-    echo "$result"
-}
-
 # =============================================================================
 # Pull Request Functions
 # =============================================================================
@@ -142,12 +122,11 @@ get_pr_branch() {
     pr_num="$1"
 
     # Use gh CLI to get PR head ref
-    pr_json="$(gh pr view "$pr_num" --json headRefName 2>/dev/null)" || {
+    branch="$(gh pr view "$pr_num" --json headRefName --jq .headRefName 2>/dev/null)" || {
         echo "Error: Failed to fetch PR #$pr_num" >&2
         return 1
     }
 
-    branch="$(parse_json_value "$pr_json" "headRefName")"
     if [ -z "$branch" ]; then
         echo "Error: Could not get branch name from PR" >&2
         return 1
@@ -166,19 +145,10 @@ get_pr_status() {
         return 1
     fi
 
-    pr_json="$(gh pr view "$pr_num" --json state,isDraft 2>/dev/null)" || {
+    gh pr view "$pr_num" --json state,isDraft --jq 'if .isDraft then "DRAFT" else .state end' 2>/dev/null || {
         echo "Error: Failed to fetch PR #$pr_num" >&2
         return 1
     }
-
-    state="$(parse_json_value "$pr_json" "state")"
-    is_draft="$(parse_json_value "$pr_json" "isDraft")"
-
-    if [ "$is_draft" = "true" ]; then
-        echo "DRAFT"
-    else
-        echo "$state"
-    fi
 }
 
 # =============================================================================
@@ -380,16 +350,7 @@ spawn_from_issue() {
     
     if [ "$issue_state" = "CLOSED" ]; then
         echo "Warning: Issue #$issue_num is closed" >&2
-        printf "Continue anyway? [y/N] " >&2
-        read -r response || response=""
-        case "$response" in
-            [yY][eE][sS]|[yY])
-                ;;
-            *)
-                echo "Aborted" >&2
-                return 1
-                ;;
-        esac
+        confirm "Continue anyway?" >&2 || { echo "Aborted" >&2; return 1; }
     fi
     
     branch_name="$(generate_branch_from_issue "$issue_num" "$issue_title")"

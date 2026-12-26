@@ -26,7 +26,7 @@ grep -q '"code":"trust_required"' "$fixture/error"
 : > "$fixture/transport/lose-ack"
 if task start build --id "$command_id" --trust-spec "$command_digest" > "$fixture/error"; then exit 1; fi
 grep -q '"code":"outcome_unknown"' "$fixture/error"
-await "$command_id" '"state":"succeeded"' "$fixture/command-status"
+await build "$command_id" '"state":"succeeded"' "$fixture/command-status"
 grep -q '"run_id":"run_' "$fixture/command-status"
 [ "$(cat "$fixture/executions")" = once ]
 task start build --id "$command_id" --trust-spec "$command_digest" > "$fixture/command-restart"
@@ -62,7 +62,7 @@ grep -q '"hex":"6c6976652d776f726b65722d6f757470757400' "$fixture/worker-logs"
 task logs build --id "$command_id" --source work --offset 4096 > "$fixture/worker-end"
 grep -q '"hex":""' "$fixture/worker-end"
 # Exact output: sealed on the receiver, verified and collected on the coordinator.
-await "$command_id" '"result_state":"ready"' "$fixture/command-status"
+await build "$command_id" '"result_state":"ready"' "$fixture/command-status"
 task result build --id "$command_id" > "$fixture/command-result-preview"
 grep -q '"path":"result.txt"' "$fixture/command-result-preview"
 grep -q '"path":"attempt.json"' "$fixture/command-result-preview"

@@ -17,10 +17,7 @@ cleanup() {
     for cleanup_home in "$fixture/host" "$fixture/local-home"; do
         [ -d "$cleanup_home" ] || continue
         workflow_task_fixture_quiesce "$cleanup_home" || return 1
-        for workspace in "$cleanup_home"/fleet/tasks/task_*/workspace; do
-            [ -f "$workspace/.git/hydra/project-id" ] || continue
-            (cd "$workspace" && env PATH="$receiver_path" HYDRA_HOME="$cleanup_home" "$root/bin/hydra" kill --all --force) >/dev/null 2>&1 || :
-        done
+        workflow_task_fixture_kill "$cleanup_home" "$receiver_path"
     done
     test_tmux_fixture_cleanup "$fixture" || return 1
     if [ "${passed:-0}" = 1 ] && [ "${HYDRA_TEST_KEEP_FIXTURE:-0}" != 1 ]; then
@@ -64,20 +61,6 @@ task() { "$root/bin/hydra" fleet task "$@"; }
 receiver_hydra() { env PATH="$receiver_path" HYDRA_HOME="$fixture/host" "$root/bin/hydra" "$@"; }
 json_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$2" | sed -n '1p'; }
 acceptances() { find "$fixture/host/fleet/tasks" -name acceptance.json | wc -l | tr -d ' '; }
-# Poll the receiver through the alias until a pattern appears in its status.
-await() {
-    _aw_polls=0
-    while [ "$_aw_polls" -lt "${4:-300}" ]; do
-        task status build --id "$1" > "$3"
-        if grep -q "$2" "$3"; then return 0; fi
-        if grep -Eq '"state":"(failed|outcome_unknown)"|"result_state":"unavailable"' "$3"; then break; fi
-        sleep 0.2
-        _aw_polls=$((_aw_polls + 1))
-    done
-    cat "$3" >&2
-    [ ! -f "$fixture/host/fleet/tasks/$1/stderr" ] || cat "$fixture/host/fleet/tasks/$1/stderr" >&2
-    return 1
-}
 
 for repository in source receiver; do
     git -C "$fixture/$repository" init -q

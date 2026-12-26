@@ -249,6 +249,40 @@ test_typed_message_receipts() {
     cleanup_test_env
 }
 
+test_recv_json() {
+    echo "Testing recv --json..."
+    setup_test_env
+    # shellcheck disable=SC1091
+    . "$SCRIPT_DIR/../lib/cmd_messages.sh"
+    # shellcheck disable=SC2317,SC2329
+    get_current_session() { echo target; }
+
+    first="$(send_message target 'Say "hi"' sender steer safe-point)"
+    msg_dir="$(get_message_dir target)"
+    printf 'Plain note\n' > "$msg_dir/queue/9999999998_old_sender_1"
+    # Written for an instance that has since been replaced.
+    printf 'Too late\n' > "$msg_dir/queue/9999999999_sender_2"
+    printf 'type=note\ndelivery=inbox\ntarget_instance=instance_gone\n' > "$msg_dir/metadata/9999999999_sender_2"
+    instance="$(message_current_instance target)"
+    expected="$(printf '{"schema_version":1,"ok":true,"command":"recv","data":{"branch":"target","messages":[{"message_id":"%s","from": "sender", "timestamp": %s, "type":"steer","delivery":"safe-point","target_instance":"%s","message": "Say \\"hi\\""},{"message_id":"9999999998_old_sender_1","from": "old_sender", "timestamp": 9999999998, "type":"note","delivery":"inbox","target_instance":null,"message": "Plain note"}]}}' \
+        "$first" "${first%%_*}" "$instance")"
+
+    output="$(cmd_recv --peek --json)"
+    assert_equal "$expected" "$output" "recv --peek --json prints every current message"
+    assert_test "peeking keeps the message for a replaced instance queued" -f "$msg_dir/queue/9999999999_sender_2"
+
+    output="$(cmd_recv --json)"
+    assert_equal "$expected" "$output" "recv --json prints the same messages"
+    assert_equal "" "$(ls "$msg_dir/queue")" "recv --json empties the queue"
+    assert_contains "$(cat "$msg_dir/receipts/$first")" "status=delivered" "recv --json writes a delivery receipt"
+    assert_contains "$(cat "$msg_dir/receipts/9999999999_sender_2")" "status=stale" "recv --json marks a message for a replaced instance stale"
+    assert_test "a stale message is archived" -f "$msg_dir/archive/9999999999_sender_2"
+    assert_equal '{"schema_version":1,"ok":true,"command":"recv","data":{"branch":"target","messages":[]}}' \
+        "$(cmd_recv --json)" "recv --json prints an empty list for an empty queue"
+
+    cleanup_test_env
+}
+
 # =============================================================================
 # Group Workflow Tests (CLI validation only - no tmux required)
 # =============================================================================
@@ -338,6 +372,7 @@ test_send_message
 test_send_message_lock_owner
 test_recv_messages
 test_typed_message_receipts
+test_recv_json
 
 echo ""
 echo "--- Group Workflow Validation Tests ---"

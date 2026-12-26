@@ -51,11 +51,7 @@ cmd_pr() {
 # Usage: cmd_pr_offer_browser <pr>
 cmd_pr_offer_browser() {
     [ -t 0 ] || return 0
-    printf "Open in browser? [y/N] "
-    read -r response || response=""
-    case "$response" in
-        [yY][eE][sS]|[yY]) gh pr view "$1" --web ;;
-    esac
+    if confirm "Open in browser?"; then gh pr view "$1" --web; fi
 }
 
 # Usage: template_require_name <name> <subcommand>

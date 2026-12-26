@@ -122,22 +122,7 @@ static void recovery_record(const char *name, json_object *host) {
     field(f_string(f_field(host, "error"), "code")); puts("\tobserved\tinspect cached snapshot");
 }
 
-static int fleet_tui_v1(unsigned seconds, unsigned jobs) {
-    json_object *result = f_aggregate("list", seconds, jobs), *hosts = f_field(f_field(result, "data"), "hosts"); size_t i;
-    puts("HYDRA_FLEET_TUI\t1");
-    if (!json_object_is_type(hosts, json_type_array)) puts("R\tfleet\tall\tlimit or adapter failure\tobserved\tinspect CLI");
-    for (i = 0; json_object_is_type(hosts, json_type_array) && i < json_object_array_length(hosts); i++) {
-        json_object *host = json_object_array_get_idx(hosts, i), *heads = f_field(f_field(host, "data"), "heads");
-        const char *name = f_string(host, "host");
-        if (!json_object_get_boolean(f_field(host, "ok"))) {
-            printf("R\tfleet\t"); field(name); printf("\t"); field(f_string(f_field(host, "error"), "code")); puts("\tobserved\treconcile"); continue;
-        }
-        head_records(heads, name);
-    }
-    json_object_put(result); return ferror(stdout) ? 1 : 0;
-}
-
-static int fleet_tui_v3(unsigned seconds, unsigned jobs) {
+int f_tui_data(unsigned seconds, unsigned jobs) {
     /* One SSH session per host answers both the listing and the overview. */
     json_object *list_hosts = NULL, *observed = f_observation_aggregate_listed(seconds, jobs, &list_hosts);
     json_object *observed_hosts = f_field(f_field(observed, "data"), "hosts"); size_t i;
@@ -157,9 +142,4 @@ static int fleet_tui_v3(unsigned seconds, unsigned jobs) {
         host_record_v3(NULL, observed_host, NULL, name); task_records(observed_host, name); recovery_record(name, observed_host);
     }
     json_object_put(list_hosts); json_object_put(observed); return ferror(stdout) ? 1 : 0;
-}
-
-int f_tui_data(unsigned seconds, unsigned jobs, bool include_hosts) {
-    if (!include_hosts) return fleet_tui_v1(seconds, jobs);
-    return fleet_tui_v3(seconds, jobs);
 }

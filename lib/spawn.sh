@@ -159,7 +159,7 @@ spawn_single() {
     fi
 
     # Best-effort cleanup of stale session-name locks
-    cleanup_stale_locks 2>/dev/null || true
+    clean_stale_locks >/dev/null 2>&1 || true
 
     # Interactive heads require tmux; headless heads deliberately do not.
     if [ "$terminal_mode" = interactive ] && ! check_tmux_version; then
@@ -216,7 +216,7 @@ spawn_single() {
 # Continues spawn_single under its receiving-host reservation.
 spawn_admitted() {
     project_worktree_lock="worktree_project_${project_id}"
-    acquire_lock "$project_worktree_lock" "spawn worktree creation" "$head_id" || return 1
+    acquire_lock "$project_worktree_lock" "spawn worktree creation" || return 1
     if state_v2_find_head_by_branch "$project_id" "$branch" >/dev/null 2>&1; then
         echo "Error: head '$branch' was created while waiting for admission; use hydra resume" >&2
         release_lock "$project_worktree_lock"
@@ -288,7 +288,7 @@ spawn_admitted() {
 # the caller owns rollback so every failure follows the same retirement order.
 spawn_start_session() {
     provenance_capture_head "$branch" || return 1
-    provenance_capture_instance "$branch" launch "$launch_command" || return 1
+    provenance_capture_instance "$branch" || return 1
 
     if [ "$terminal_mode" = headless ]; then
         event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local \
