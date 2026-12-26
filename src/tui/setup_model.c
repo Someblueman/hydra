@@ -132,6 +132,7 @@ static void parse_requirements(struct setup_envelope *e, const struct sj_doc *d,
 static void parse_agent(struct setup_agent *a, const struct sj_doc *d, int item) {
     int candidates = sj_find(d, item, "candidates");
     read_text(d, item, "executable", a->name, sizeof(a->name));
+    read_text(d, item, "profile", a->profile, sizeof(a->profile));
     read_text(d, item, "status", a->status, sizeof(a->status));
     read_text(d, item, "recorded", a->path, sizeof(a->path));
     if (!a->path[0]) read_text(d, item, "on_path", a->path, sizeof(a->path));
@@ -262,6 +263,13 @@ const char *setup_ready_agent(const struct setup_envelope *e) {
             if (!strncmp(e->steps[i].id, kinds[k], strlen(kinds[k])) && !strcmp(e->steps[i].status, "done"))
                 return e->steps[i].id + strlen(kinds[k]);
     return NULL;
+}
+
+bool setup_starts_heads(const char *profile) { return profile[0] && strcmp(profile, "pi"); }
+
+const char *setup_head_profile(const struct setup_agent *a) {
+    bool found = !strcmp(a->status, "on_path") || !strcmp(a->status, "recorded");
+    return found && setup_starts_heads(a->profile) ? a->profile : NULL;
 }
 
 /* ---- Plain language ---- */

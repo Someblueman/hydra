@@ -221,11 +221,11 @@ static bool host_inventory(struct app *app, const char *host, struct setup_envel
 static bool host_agents(struct app *app, const char *host, const char *ready, struct task_agents *a) {
     struct setup_envelope *e = calloc(1, sizeof(*e));
     bool read = e && host_inventory(app, host, e);
+    const char *profile;
     size_t i;
     memset(a, 0, sizeof(*a));
-    if (read && ready) agents_add(a, ready);
-    for (i = 0; read && i < e->agent_count; i++)
-        if (!strcmp(e->agents[i].status, "on_path") || !strcmp(e->agents[i].status, "recorded")) agents_add(a, e->agents[i].name);
+    if (read && ready && setup_starts_heads(ready)) agents_add(a, ready);
+    for (i = 0; read && i < e->agent_count; i++) if ((profile = setup_head_profile(&e->agents[i])) != NULL) agents_add(a, profile);
     if (a->count == TASK_AGENTS) a->count--;
     agents_add(a, "none");
     free(e);

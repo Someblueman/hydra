@@ -178,6 +178,7 @@ static void start_task(struct kt_session *s) {
     see(s, "/home/deploy/widget"); see(s, "claude");
     kt_send(s, "Fix login");
     kt_until(s, "Branch: fix-login", 3);
+    see(s, "cursor"); CHECK(!kt_contains(s, "cursor-agent"), "the form offers profiles, not executables");
     capture(s, "13-task-form");
     kt_send(s, "\t\tMake it work\r");
     kt_until(s, "Heads \xc2\xb7 host ovh", 8);

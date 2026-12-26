@@ -107,6 +107,9 @@ static void envelope_cases(struct setup_envelope *e) {
           !strcmp(e->agents[1].path, "/usr/local/bin/codex") && !strcmp(e->agents[2].path, "/home/deploy/.local/bin/cursor-agent") &&
           !strcmp(e->agents[2].status, "recorded") && !strcmp(e->agents[1].version, "codex-cli 0.46.0"),
           "agent inventory rows keep executable, status, location and version");
+    check(setup_head_profile(&e->agents[2]) && !strcmp(setup_head_profile(&e->agents[2]), "cursor") && !setup_head_profile(&e->agents[0]) &&
+          !strcmp(e->agents[5].profile, "pi") && strcpy(e->agents[5].status, "on_path") && !setup_head_profile(&e->agents[5]),
+          "a head on the host starts with the agent's profile, not its executable; missing and headless-only agents are left out");
     check(load_envelope("agents.json", e, 0) && e->choice_count == 6 && !strcmp(e->choices[0].agent, "claude") && e->choices[0].install &&
           !strcmp(e->choices[1].agent, "codex") && !e->choices[1].install, "installer choices say whether to install or sign in");
     check(load_envelope("status-sign-failed.json", e, 0) && e->step_count == 8 && !strcmp(e->steps[5].id, "sign_in:claude") &&

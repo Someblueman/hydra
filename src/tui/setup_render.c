@@ -361,6 +361,7 @@ static void done_project(const struct native_setup *s, char *label, size_t label
 static void done_task(const struct native_setup *s, char *label, size_t label_size, char *note, size_t note_size) {
     const struct setup_envelope *e = s->current;
     const char *agent = setup_ready_agent(e);
+    if (agent && !setup_starts_heads(agent)) agent = NULL;
     text_set(label, label_size, "Start a task on %.120s%s", s->name, e->project_path[0] ? "" : " (needs a project first)");
     note[0] = '\0';
     if (!e->project_path[0]) return;
