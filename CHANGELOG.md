@@ -76,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guided setup shows `-` for a value a host did not report.
 
 ### Fixed
+- `hydra spawn` failed for a head with an agent when `.hydra/config.yml` or a template
+  defines `windows:`. The agent now has the head's first window, and yours follow it.
 - An alias added with `--multiplex` no longer waits an extra second on its first call, no
   longer keeps timing out after the network drops, and names the host key on every call.
 - `hydra land` could land work as verified that no check had tested: an agent step after the

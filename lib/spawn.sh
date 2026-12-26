@@ -390,14 +390,14 @@ spawn_start_session() {
             # Windows the configuration describes replace the layout.
             yaml_config_records "$merged_cfg" | grep -q '^WIN' ||
                 apply_custom_layout_or_default "$layout" "$session" "$worktree_path" "$repo_root"
-            if ! apply_yaml_config "$merged_cfg" "$session" "$worktree_path" "$repo_root" user-template; then
+            if ! apply_yaml_config "$merged_cfg" "$session" "$worktree_path" "$repo_root" user-template "$ai_tool"; then
                 rm -f "$merged_cfg"
                 return 1
             fi
             rm -f "$merged_cfg"
         fi
     elif [ -z "${HYDRA_DISABLE_YAML:-}" ] && cfgpath="$(locate_yaml_config "$worktree_path" "$repo_root" 2>/dev/null || true)" && [ -n "$cfgpath" ]; then
-        apply_yaml_config "$cfgpath" "$session" "$worktree_path" "$repo_root" || return 1
+        apply_yaml_config "$cfgpath" "$session" "$worktree_path" "$repo_root" repository "$ai_tool" || return 1
     else
         apply_custom_layout_or_default "$layout" "$session" "$worktree_path" "$repo_root"
         # Send optional startup commands
