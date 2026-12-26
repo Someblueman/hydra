@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
+- **Waiting agents on other hosts.** Work, Inbox and `hydra fleet list` also show when
+  the agent of a remote head needs you. The host needs this version too.
+- `hydra fleet tail` prints the last lines of a remote head's terminal without attaching,
+  and `hydra fleet send` leaves a message in a remote head's inbox.
 
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and

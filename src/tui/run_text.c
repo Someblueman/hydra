@@ -170,9 +170,16 @@ void head_agent_text(const struct app *app, const struct head *h, char *out, siz
     snprintf(out, size, "%s%sstep %s%s%s", step->profile[0] ? step->profile : "command", dot(app), step->id, dot(app), step->state);
 }
 
+/* A wait is news only while the host's report is; "stale" and the like stay. */
+static const char *remote_list_status(const struct app *app, const struct head *h) {
+    const char *status = remote_head_status(app, h);
+    if (strcmp(status, "running")) return status;
+    return head_asks(h) ? "needs you" : head_turn_over(h) ? "your turn" : status;
+}
+
 const char *head_list_status(const struct app *app, const struct head *h) {
     const struct workflow_node *step;
-    if (head_remote(h)) return remote_head_status(app, h);
+    if (head_remote(h)) return remote_list_status(app, h);
     if (!head_headless(h)) return head_turn_over(h) ? "your turn" : status_label(h);
     step = head_step(app, h);
     if (!step) return "headless";

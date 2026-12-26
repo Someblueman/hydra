@@ -735,6 +735,21 @@ contains 'builder/feature-build' "$test_root/location-host.txt" 'a host filter k
 "$tui" --headless-fixture "$fixture" --remote-fixture "$remote_fixture" --ascii --size 100x24 --view detail --location builder > "$test_root/location-host-detail.txt"
 contains 'fresh, 3s old' "$test_root/location-host-detail.txt" 'a fresh remote head shows the observation age'
 if grep -Fq 'feature-live' "$test_root/location-host.txt"; then assert_success 1 'a host filter hides local heads'; else assert_success 0 'a host filter hides local heads'; fi
+# A host says what its agents wait for in the last field of the head's row.
+remote_waiting() {
+    awk -F '\t' -v OFS='\t' -v host="$1" -v wait="$2" '$1 == "F" && $2 == host { print $0, wait; next } { print }' "$remote_fixture" > "$test_root/remote-waiting.tsv"
+    "$tui" --headless-fixture "$fixture" --remote-fixture "$test_root/remote-waiting.tsv" --size 140x40 --view "$3" --location "$1" > "$test_root/remote-waiting.txt"
+}
+remote_waiting builder "permission $waiting_since Bash: make install" inbox
+contains 'Needs permission: builder/feature-build' "$test_root/remote-waiting.txt" 'a remote agent that asks is a decision in Inbox'
+contains 'Tool        Bash: make install' "$test_root/remote-waiting.txt" 'Inbox shows what a remote agent wants to do'
+remote_waiting builder "permission $waiting_since Bash: make install" work
+contains 'needs you' "$test_root/remote-waiting.txt" 'Work says that a remote head needs the user'
+contains 'The agent needs your permission.' "$test_root/remote-waiting.txt" 'Details say what a remote agent waits for'
+remote_waiting builder "turn $waiting_since -" inbox
+contains 'Your turn: builder/feature-build' "$test_root/remote-waiting.txt" 'a finished remote turn is the user'"'"'s turn'
+remote_waiting archive "question $waiting_since Which colour?" inbox
+if grep -Fq 'Has a question' "$test_root/remote-waiting.txt"; then assert_success 1 'a stale host is not asked about'; else assert_success 0 'a stale host is not asked about'; fi
 "$tui" --headless-fixture "$fixture" --remote-fixture "$remote_fixture" --ascii --size 100x24 --view work --location local > "$test_root/location-local.txt"
 contains 'Heads / local work' "$test_root/location-local.txt" 'the local filter is named'
 if grep -Fq 'builder/' "$test_root/location-local.txt"; then assert_success 1 'the local filter hides remote heads'; else assert_success 0 'the local filter hides remote heads'; fi

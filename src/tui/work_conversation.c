@@ -64,7 +64,7 @@ static struct kt_style header_text(struct app *app, const struct head *h, char *
     struct kt_style tone;
     *mark = work_head_glyph(app, h, &tone);
     if (head_remote(h))
-        snprintf(out, size, "%s%son %.100s%sdesired %.40s", remote_head_status(app, h), dot(app), h->remote_host, dot(app),
+        snprintf(out, size, "%s%son %.100s%sdesired %.40s", head_list_status(app, h), dot(app), h->remote_host, dot(app),
                  h->desired[0] ? h->desired : "unknown");
     else header_local(app, h, out, size);
     return tone;
