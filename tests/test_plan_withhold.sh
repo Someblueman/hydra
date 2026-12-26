@@ -104,9 +104,12 @@ printf 'old\n' > "$tree/build/old"
 printf 'build/\nlib/\nnode_modules/\n' > "$tree/.gitignore"
 workflow_plan_ignored "$tree" | grep -v '^lib/' > "$root/run/steps/implement/ignored-before"
 printf 'code\n' > "$tree/lib/m.py"
+printf 'code\n' > "$tree/lib/n.py"
+printf 'result\n' > "$tree/build/new"
 printf 'x\n' > "$tree/node_modules/x/index.js"
 if workflow_plan_commit "$run" implement "$tree" "$attempt5"; then status=0; else status=1; fi
 assert_success "$status" "a step whose work is ignored is committed"
-assert_equal 'lib/' "$(cat "$attempt5/ignored")" "the attempt names the ignored files the agent made"
+assert_equal 'build/new
+lib/' "$(cat "$attempt5/ignored")" "the attempt names the ignored files the agent made, also in a directory that was there"
 
 test_summary

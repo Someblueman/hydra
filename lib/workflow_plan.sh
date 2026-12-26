@@ -272,24 +272,38 @@ workflow_plan_record_tree() (
     [ "$_wprt_count" -eq 0 ] || state_v2_write_scalar "$2/head-untracked" "$_wprt_count"
 )
 
-# Usage: workflow_plan_ignored <worktree>
-# Lists what is in the worktree but ignored by Git, whole directories as one
-# entry, without the caches that tools make again.
+# Usage: workflow_plan_ignored <worktree> [--directory]
+# Lists the files in the worktree that Git ignores, without the caches that
+# tools make again. With --directory, a whole directory is one entry.
 workflow_plan_ignored() (
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-    git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard --directory |
-        grep -Ev '(^|/)(node_modules|__pycache__|\.(pytest_cache|mypy_cache|ruff_cache|tox|venv|gradle|cache))/$|\.(pyc|pyo|o)$|(^|/)\.DS_Store$' || :
+    git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard ${2:+"$2"} |
+        grep -Ev '(^|/)(node_modules|__pycache__|\.(pytest_cache|mypy_cache|ruff_cache|tox|venv|gradle|cache))/|\.(pyc|pyo|o)$|(^|/)\.DS_Store$' || :
 )
 
 # Usage: workflow_plan_ignored_new <step-dir> <worktree> <attempt-dir>
 # After an agent step, lists the ignored files that were not there before it in
-# <attempt-dir>/ignored. They are in no commit, so the checks' evidence names
-# them and landing keeps the worktree that holds the only copy.
+# <attempt-dir>/ignored, a directory that is all new as one entry. They are in
+# no commit, so the checks' evidence names them and landing keeps the worktree
+# that holds the only copy.
 workflow_plan_ignored_new() {
     [ -f "$1/ignored-before" ] || return 0
-    workflow_plan_ignored "$2" > "$3/.ignored" || return 1
-    awk 'NR == FNR && FILENAME == ARGV[1] { before[$0] = 1; next } !($0 in before)' "$1/ignored-before" "$3/.ignored" > "$3/ignored" || return 1
-    rm -f "$3/.ignored"
+    workflow_plan_ignored "$2" > "$3/.ignored" && workflow_plan_ignored "$2" --directory > "$3/.ignored-dirs" || return 1
+    awk '
+        # The ignored directory that holds a file, and "" when none does.
+        function top(name,   i, n, part, at) {
+            n = split(name, part, "/"); at = ""
+            for (i = 1; i < n; i++) { at = at part[i] "/"; if (at in dirs) return at }
+            return ""
+        }
+        FILENAME == ARGV[1] { if ($0 ~ /\/$/) dirs[$0] = 1; next }
+        { dir = top($0) }
+        FILENAME == ARGV[2] { before[$0] = 1; if (dir != "") old[dir] = 1; next }
+        $0 in before { next }
+        dir == "" || dir in old { print; next }
+        !(dir in shown) { shown[dir] = 1; print dir }
+    ' "$3/.ignored-dirs" "$1/ignored-before" "$3/.ignored" > "$3/ignored" || return 1
+    rm -f "$3/.ignored" "$3/.ignored-dirs"
     [ -s "$3/ignored" ] || rm -f "$3/ignored"
 }
 
