@@ -80,7 +80,13 @@ operations_capture_stream() (
     exec 3< "$_ocs_fifo" || exit 1
     : > "$_ocs_output" || exit 1
     if [ "$_ocs_max" -gt 0 ]; then
-        head -c "$_ocs_max" <&3 > "$_ocs_output"
+        # The control centre shows the output while the command runs, so it is
+        # written as it comes. head waits for a full buffer.
+        if _ocs_core="$(hydra_core_path 2>/dev/null)" && [ -x "$_ocs_core" ]; then
+            "$_ocs_core" copy "$_ocs_max" <&3 > "$_ocs_output"
+        else
+            head -c "$_ocs_max" <&3 > "$_ocs_output"
+        fi
     fi
     cat <&3 >/dev/null || exit 1
     : > "$4"
@@ -133,6 +139,8 @@ operations_exec_worker() {
     operations_capture_stream "$_oew_stderr_pipe" "$_oew_dir/stderr" "$_oew_max" "$_oew_stderr_done" &
     _oew_stderr_pid=$!
     _oew_started="$(date +%s)"
+    # Already now: this is how a running step's output is found.
+    printf '%s\n' "$_oew_started" > "$_oew_dir/started-at"
     _oew_instance="$(sed -n '1p' "$HYDRA_STATE_V2_ROOT/projects/$LIFECYCLE_PROJECT_ID/heads/$_oew_head/current-instance" 2>/dev/null || true)"
     (cd "$_oew_worktree" && umask "$_oew_user_umask" && exec "$@") > "$_oew_stdout_pipe" 2> "$_oew_stderr_pipe" &
     _oew_pid=$!
@@ -201,7 +209,6 @@ operations_exec_worker() {
     if [ -f "$_oew_timed" ]; then _oew_status=124; else _oew_status="$_oew_wait_status"; fi
     printf '%s\n' "$_oew_status" > "$_oew_dir/status"
     printf '%s\n' "$_oew_branch" > "$_oew_dir/branch"
-    printf '%s\n' "$_oew_started" > "$_oew_dir/started-at"
     printf '%s\n' "$(date +%s)" > "$_oew_dir/finished-at"
     printf '%s\n' "$(printf '%s\000' "$@" | hydra_hash)" > "$_oew_dir/argv-hash"
     chmod 600 "$_oew_dir/stdout" "$_oew_dir/stderr" "$_oew_dir/status" \

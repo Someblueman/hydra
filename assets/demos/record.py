@@ -32,7 +32,7 @@ from driver import Driver  # noqa: E402
 import render as cells_render  # noqa: E402
 import themes  # noqa: E402
 
-COLUMNS, ROWS = 120, 32
+COLUMNS, ROWS = 140, 38
 ESC = "\x1b"
 FPS = 10  # screen samples per second; the TUI repaints at most this often anyway
 FINAL_HOLD = 2.5  # seconds the last frame stays before the GIF loops
@@ -69,7 +69,7 @@ class Tour:
 
     def wait(self, *markers: str, timeout: float = 20.0) -> None:
         self.d.wait_for(*markers, timeout=timeout)
-        self.d.settle(0.2)
+        self.d.pump(0.3)  # a run at work keeps moving, so the screen never settles
 
     def press(self, key: str, label: str) -> None:
         self.d.events.append((self.d.now(), "key", label))
@@ -90,7 +90,7 @@ class Tour:
         """Move the list's selection bar to the row showing ``text``, one
         key press at a time, in the direction of that row."""
         for _ in range(16):
-            self.d.settle(0.15)
+            self.d.pump(0.15)
             lines = self.d.text().splitlines()
             bar = [i for i, line in enumerate(lines) if line.lstrip().startswith("\u258c")]
             target = [i for i, line in enumerate(lines) if text in line]
@@ -131,6 +131,23 @@ def tour(t: Tour) -> None:
     t.wait("Keys go to Hydra")
     t.hold(2.2)
 
+    t.caption("d shows what an agent changed, new files included")
+    t.press("d", "d")
+    t.wait("src/rank.c", "by_score_then_path")
+    t.hold(3.0)
+    t.press("n", "n")
+    t.hold(1.0)
+    t.caption("c writes a note on the line, for the agent")
+    t.press("c", "c")
+    t.hold(0.6)
+    t.type("name the test for this")
+    t.hold(0.8)
+    t.press("\r", "Enter")
+    t.hold(2.5)
+    t.escape()
+    t.wait("tab here to type")
+    t.hold(0.6)
+
     t.caption("A planning agent: the plan it published waits on the Plan page")
     t.select("search-index")
     t.wait("Waiting for your approval", "Plan ready · published")
@@ -142,25 +159,29 @@ def tour(t: Tour) -> None:
     t.press("]", "]")
     t.wait("Plan ready · published")
     t.hold(1.5)
-    t.caption("A workflow run: its graph, steps and evidence on the Run page")
+    t.caption("A run at work: its steps as cards, and what each one waits for")
+    t.select("run nightly-bench")
+    t.wait("small-files", "waits for")
+    t.hold(5.0)
+    t.caption("A finished run: steps, timing and the selected step's evidence")
     t.select("run ci-check")
-    t.wait("succeeded · run ci-check", "STEP")
-    t.hold(4.0)
+    t.wait("4 of 4 done")
+    t.hold(3.0)
 
     t.caption("2 Inbox: everything that waits for you")
     t.press("2", "2")
     t.wait("Approve publish: release-notes", "Terminal stopped: docs-refresh")
     t.hold(3.0)
     t.select("Step failed: docs-check")
-    t.wait("What failed", "r Review")
+    t.wait("Review the evidence")
     t.hold(2.5)
     t.select("Approve publish: release-notes")
     t.press("\r", "Enter")
-    t.wait("What is waiting", "Y Approve")
+    t.hold(0.5)
     t.hold(1.5)
     t.caption("Every action asks first, naming exactly what it changes")
     t.press("Y", "Y")
-    t.wait("Approve publish?", "esc cancel")
+    t.wait("Approve publish?")
     t.hold(3.5)
     t.escape()
     t.wait("Nothing was decided")
@@ -168,19 +189,19 @@ def tour(t: Tour) -> None:
 
     t.caption("3 Hosts: this machine and the remote hosts Hydra observes")
     t.press("3", "3")
-    t.wait("This machine", "build-box", "on PATH")
+    t.wait("This machine", "build-box")
     t.hold(2.5)
     t.select("build-box")
-    t.wait("Connection: reachable")
+    t.hold(0.5)
     t.hold(2.5)
 
-    t.caption("4 Stats: recorded workflow runs and head sessions")
+    t.caption("4 Stats: runs, sessions, tokens and what your accounts have left")
     t.press("4", "4")
     t.wait("Workflow runs", "ci-check", "Retries")
-    t.hold(3.5)
-    t.press("]", "]")
-    t.wait("Head sessions", "fix-tests")
-    t.hold(3.5)
+    t.hold(2.5)
+    t.press("[", "[")
+    t.wait("Head sessions", "Account limits")
+    t.hold(5.0)
 
     t.caption("? lists every key of the place you are in")
     t.press("?", "?")
@@ -200,7 +221,7 @@ def capture(args: argparse.Namespace) -> int:
     env = dict(os.environ)
     for name in ("NO_COLOR", "TMUX", "TMUX_PANE", "COLUMNS", "LINES"):
         env.pop(name, None)
-    env.update(TERM="xterm-256color", HYDRA_TUI_THEME="dark", LANG="C.UTF-8", LC_ALL="C.UTF-8")
+    env.update(TERM="xterm-256color", COLORTERM="truecolor", HYDRA_TUI_THEME="dark", LANG="C.UTF-8", LC_ALL="C.UTF-8")
     driver = Recorder([str(args.tui), "--hydra", str(args.hydra)], args.cells, args.cwd, env,
                       COLUMNS, ROWS)
     try:

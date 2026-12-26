@@ -20,7 +20,7 @@ use ordinary shell sessions alongside agents.
 [![Release](https://img.shields.io/github/v/release/Someblueman/hydra)](https://github.com/Someblueman/hydra/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![hydra tui: the Work screen with heads, workflow runs and a remote head beside an agent's live conversation, then talking to the agent, the Plan and Run pages, an Inbox approval dialog, Hosts, Stats and help](assets/demos/quick-tour.gif)
+![hydra tui: the Work screen with heads, workflow runs and a remote head beside an agent's live conversation, then talking to the agent, the diff page with a note, the Plan page, a run at work drawn as step cards, an Inbox approval dialog, Hosts, Stats with tokens and account limits, and help](assets/demos/quick-tour.gif)
 
 A tour of the four screens of `hydra tui`, recorded from this checkout against a
 throwaway repository: real heads, plan and workflow runs, a scripted stand-in for

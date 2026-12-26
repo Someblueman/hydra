@@ -127,6 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
 
 ### Fixed
+- What a workflow step's command prints shows on the run's page while it runs. It appeared
+  only after the command had ended.
 - With several workers in one plan, the control centre named the first worker's branch as
   the result, also for `L` (land). It now names the branch the check looked at, or says that
   there is no single one. A failed run no longer suggests landing.
