@@ -254,9 +254,9 @@ cannot be combined.
   as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null,"id":<wait ID>,"reply":...}`.
   `id` is `<instance-id>:<since>:<key>` and names this wait alone. `reply` says how
   `hydra reply` can answer it: `decision` (allow or deny), `answers` (one for each
-  question), `prompt` (a text) or `terminal` (not at all). A host adds the
-  object, with `kind`, `since` and `detail`, to a waiting head in its fleet `list`
-  answer and leaves the member out otherwise; an older host never sends it.
+  question), `prompt` (a text) or `terminal` (not at all). A host adds the same object to
+  a waiting head in its fleet `list` answer and leaves the member out otherwise; an
+  older host never sends it.
 - `hydra adapter claude-hook <project-id> <head-id> <instance-id> [request]` (internal) is
   what writes it, from one Claude Code hook's JSON on stdin of any length. An
   instance that is not the head's current one is refused. Interactive heads with
@@ -791,8 +791,9 @@ qualified by Hydra's own tests; the generated text is.
 The internal native adapter begins with `HYDRA_TUI<TAB>2`, followed by bounded `H`
 head and `R` recovery rows whose fields contain no tabs or newlines. The fleet
 overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: `T` host rows carry connection and
-freshness fields, `F` rows heads and bounded `O` rows tasks. The optional eighth field
-of an `F` row is what the agent waits for: `-` or `<kind> <epoch> <detail>`. Version-1 fleet fixtures
+freshness fields, `F` rows heads and bounded `O` rows tasks. Two optional
+trailing fields of an `F` row say what the agent waits for, `-` or
+`<kind> <epoch> <detail>`, and how that can be answered, `-` or `<reply> <key>`. Version-1 fleet fixtures
 remain readable. Unsupported protocol
 versions fail closed. This adapter is not a general automation API.
 

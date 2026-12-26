@@ -30,8 +30,9 @@ void remote_detail(struct app *app, const struct head *head) {
     if (head->retained || !strcmp(status, "disconnected") || !strcmp(status, "stale"))
         paragraph(app, "This is the host's last observation, not its current state. Its agent may still be working; nothing here completes or stops it. r retries the host.", KT_WARNING);
     if (head_asks(head)) {
-        snprintf(text, sizeof(text), "The agent %s. Answer it in its terminal%s%.150s",
+        snprintf(text, sizeof(text), "The agent %s. Answer it in %sits terminal%s%.150s",
                  !strcmp(head->waiting, "question") ? "has a question for you" : "needs your permission",
+                 head->waiting_reply[0] ? "Inbox (2) or in " : "",
                  head->waiting_detail[0] ? ": " : "", head->waiting_detail);
         paragraph(app, text, KT_WARNING);
     }

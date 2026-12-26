@@ -550,16 +550,15 @@ Some waits can only be answered in the terminal, where `o` in Inbox takes you:
 - a permission that a subagent asks for, because Claude Code shows that
   prompt only once Hydra stops waiting for an answer;
 - a request too long to show (128 KiB);
-- an agent that was started before this version, until it is resumed;
-- an agent on another host.
+- an agent that was started before this version, until it is resumed.
 
 A message to a finished turn is typed into the agent's prompt, so Hydra sends it only
 while that prompt is empty: a draft you left there stays as it is. A message that
 starts with `/` or `!` is refused, because the agent would run it as a command.
 
 `s` puts the item away until the agent's next wait. `hydra lifecycle <branch>` prints
-the question too, and `hydra list --json` has it as `waiting`. Heads on other hosts
-show it too.
+the question too, and `hydra list --json` has it as `waiting`. Heads on other hosts show
+and answer their waits the same way.
 
 To be told outside Hydra, turn on a notification (off by default, for this
 repository, at most one a minute for each head):

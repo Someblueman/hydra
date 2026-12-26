@@ -1,10 +1,13 @@
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
+#include "setup_json.h"
+#include <stdlib.h>
 /* Answering an agent that waits, from Inbox: what it asks, read from the
  * request its hook recorded (lib/agent_reply.sh), and the dialogs that answer
  * it. Every answer goes through `hydra reply` with the ID of the wait it was
- * written for, so one that comes too late reaches no other question. */
+ * written for, so one that comes too late reaches no other question. For a
+ * head on another host both go through `hydra fleet reply`. */
 
 #define REPLY_TEXT 4096
 /* Questions one request may ask here, and the longest wait ID. */
@@ -21,20 +24,24 @@ static void request_path(const struct head *h, const char *file, char *out, size
                   sum ? sum + 1 : h->waiting_key, file);
 }
 
+/* Ends a text that fills out with how to read the rest. */
+static size_t cut_note(char *out, size_t length, size_t size, const char *command, const char *branch) {
+    char note[TEXT + 80];
+    snprintf(note, sizeof(note), "\n(cut here; hydra %s %.200s shows all of it)", command, branch);
+    for (length -= strlen(note); length && ((unsigned char)out[length] & 0xC0U) == 0x80U; length--) {}
+    return length + (size_t)snprintf(out + length, size - length, "%s", note);
+}
+
 void inbox_wait_text(const struct head *h, char *out, size_t size) {
-    char path[SOURCE_TEXT + 2 * TEXT + 64], note[TEXT + 80];
+    char path[SOURCE_TEXT + 2 * TEXT + 64];
     FILE *file;
     size_t length;
     out[0] = '\0';
-    if (!inbox_wait_answerable(h)) return;
+    if (!inbox_wait_answerable(h) || head_remote(h)) return;
     request_path(h, "text", path, sizeof(path));
     if (!(file = fopen(path, "rb"))) return;
     length = fread(out, 1U, size - 1U, file);
-    if (length == size - 1U && fgetc(file) != EOF) {
-        snprintf(note, sizeof(note), "\n(cut here; hydra reply %.200s shows all of it)", h->branch);
-        for (length -= strlen(note); length && ((unsigned char)out[length] & 0xC0U) == 0x80U; length--) {}
-        length += (size_t)snprintf(out + length, size - length, "%s", note);
-    }
+    if (length == size - 1U && fgetc(file) != EOF) length = cut_note(out, length, size, "reply", h->branch);
     fclose(file);
     while (length && out[length - 1U] == '\n') length--;
     out[length] = '\0';
@@ -51,6 +58,100 @@ static size_t question_count(const struct head *h) {
     while ((c = fgetc(file)) != EOF) if (c == '\n') count++;
     fclose(file);
     return count;
+}
+
+/* ---- the command ---------------------------------------------------------- */
+
+/* What an answer is for, copied before its dialog opens: the list may be read
+ * again while the user writes. host is empty for a local head. */
+struct waited { char name[TEXT], branch[TEXT], id[WAIT_ID], host[128], project[SOURCE_TEXT]; };
+#define REPLY_ARGS 12
+
+static struct waited waited_of(const struct head *h) {
+    struct waited w;
+    copy_text(w.name, sizeof(w.name), h->branch);
+    copy_text(w.branch, sizeof(w.branch), head_remote(h) ? h->remote_branch : h->branch);
+    copy_text(w.host, sizeof(w.host), h->remote_host);
+    copy_text(w.project, sizeof(w.project), h->remote_project);
+    snprintf(w.id, sizeof(w.id), "%s:%s:%s", h->instance, h->waiting_since, h->waiting_key);
+    return w;
+}
+
+/* The command up to the answer; how many of the REPLY_ARGS words it takes. */
+static size_t reply_command(const struct app *app, struct waited *w, char **argv) {
+    char *remote[] = {(char *)"fleet", (char *)"reply", w->host, (char *)"--project", w->project, (char *)"--timeout", (char *)"20", (char *)"--"};
+    size_t count = 0, i;
+    argv[count++] = (char *)app->hydra;
+    if (w->host[0]) for (i = 0; i < sizeof(remote) / sizeof(remote[0]); i++) argv[count++] = remote[i];
+    else argv[count++] = (char *)"reply";
+    argv[count++] = w->branch; argv[count++] = (char *)"--wait"; argv[count++] = w->id;
+    return count;
+}
+
+/* The next look at the head shows what became of the wait. */
+static void observe_again(struct app *app, const struct waited *w) {
+    if (w->host[0]) { native_observations_cancel(app, 5); app->remote_next = 0; }
+    native_observations_tick(app, true);
+}
+
+/* Replaces a fleet answer by its message. False when it leaves open whether
+ * the agent got the reply. */
+static bool remote_failure(char *output, size_t size) {
+    struct sj_token tokens[64];
+    struct sj_doc doc;
+    char code[64] = "", message[2 * TEXT] = "";
+    if (sj_parse(&doc, output, strlen(output), tokens, 64)) return false;
+    (void)sj_path_text(&doc, 0, "error.code", code, sizeof(code));
+    (void)sj_path_text(&doc, 0, "error.message", message, sizeof(message));
+    text_set(output, size, "%s (%s)", message[0] ? message : "The host gave no reason", code[0] ? code : "unknown");
+    return code[0] && strcmp(code, "outcome_unknown") && strcmp(code, "unconfirmed");
+}
+
+/* ---- the request of a remote head ------------------------------------------- */
+
+/* A request is at most 128 KiB, and JSON may escape it. */
+#define REMOTE_ANSWER (512U * 1024U)
+#define REMOTE_TOKENS 512
+
+static bool parse_request(const char *answer, const struct waited *w, char *out, size_t size, size_t *questions) {
+    struct sj_token tokens[REMOTE_TOKENS];
+    struct sj_doc doc;
+    char id[WAIT_ID];
+    int list;
+    if (sj_parse(&doc, answer, strlen(answer), tokens, REMOTE_TOKENS) || !sj_path_text(&doc, 0, "data.id", id, sizeof(id)) || strcmp(id, w->id)) return false;
+    list = sj_path(&doc, 0, "data.questions");
+    if (questions) *questions = sj_type_of(&doc, list) == SJ_ARRAY ? (size_t)tokens[list].size : 0U;
+    if (!sj_lines(&doc, sj_path(&doc, 0, "data.text"), out, size) && out[0]) (void)cut_note(out, strlen(out), size, "fleet reply", w->host);
+    return true;
+}
+
+static bool remote_request(struct app *app, struct waited *w, char *out, size_t size, size_t *questions) {
+    char *argv[REPLY_ARGS + 1] = {NULL}, *answer = malloc(REMOTE_ANSWER), title[TEXT + 64];
+    bool read = false;
+    (void)reply_command(app, w, argv);
+    if (!answer) { toast(app, KT_TOAST_ERROR, "Not enough memory to read the request"); return false; }
+    notice_set(app, "Reading what the agent of %.200s asks...", w->name);
+    if (run_captured(app, argv, answer, REMOTE_ANSWER, 30000L) == 0) read = parse_request(answer, w, out, size, questions);
+    app->notice[0] = '\0';
+    if (!read) {
+        snprintf(title, sizeof(title), "Could not read what the agent of %.200s asks", w->name);
+        (void)remote_failure(answer, REMOTE_ANSWER);
+        show_result(app, title, answer);
+        observe_again(app, w);
+    }
+    free(answer);
+    return read;
+}
+
+bool inbox_read_request(struct app *app, const struct head *h, char *out, size_t size, size_t *questions) {
+    struct waited w = waited_of(h);
+    out[0] = '\0';
+    if (questions) *questions = 0;
+    if (!inbox_wait_answerable(h)) return true;
+    if (head_remote(h)) return remote_request(app, &w, out, size, questions);
+    inbox_wait_text(h, out, size);
+    if (questions) *questions = question_count(h);
+    return true;
 }
 
 /* ---- the text above a form ------------------------------------------------ */
@@ -97,38 +198,29 @@ static bool answer_given(void *context, const char *text, char *error, size_t ca
 
 /* ---- sending ---------------------------------------------------------------- */
 
-/* What an answer is for, copied before its dialog opens: the list may be read
- * again while the user writes. */
-struct waited { char branch[TEXT], id[WAIT_ID]; };
-
-static struct waited waited_of(const struct head *h) {
-    struct waited w;
-    copy_text(w.branch, sizeof(w.branch), h->branch);
-    snprintf(w.id, sizeof(w.id), "%s:%s:%s", h->instance, h->waiting_since, h->waiting_key);
-    return w;
-}
-
-/* Runs hydra reply with the answer's arguments. What the user wrote is kept
- * with a failure, to be copied from there. */
+/* Runs hydra reply with the answer's arguments, on the head's host when it has
+ * one. What the user wrote is kept with a failure, to be copied from there. */
 static void send_answer(struct app *app, struct waited *w, char *const answer[], const char *done, const char *wrote) {
-    char *argv[6 + 2 * REPLY_QUESTIONS + 1] = {(char *)app->hydra, (char *)"reply", w->branch, (char *)"--wait", w->id};
+    char *argv[REPLY_ARGS + 2 * REPLY_QUESTIONS + 1] = {NULL};
     char output[8192], text[TEXT + 64];
-    size_t count = 5, i;
+    bool unsent = true;
+    size_t count = reply_command(app, w, argv), i;
     for (i = 0; answer[i] && count + 1U < sizeof(argv) / sizeof(argv[0]); i++) argv[count++] = answer[i];
-    notice_set(app, "Sending to the agent of %.200s...", w->branch);
+    notice_set(app, "Sending to the agent of %.200s...", w->name);
     if (run_captured(app, argv, output, sizeof(output), 30000L) == 0) {
-        snprintf(text, sizeof(text), "%s: %.200s", done, w->branch);
+        snprintf(text, sizeof(text), "%s: %.200s", done, w->name);
         toast(app, KT_TOAST_SUCCESS, text);
-        native_observations_tick(app, true);
+        observe_again(app, w);
         return;
     }
+    if (w->host[0]) unsent = remote_failure(output, sizeof(output));
     if (!output[0]) copy_text(output, sizeof(output), "The command produced no output.");
     if (wrote[0]) text_append(output, sizeof(output), "\n\nYou wrote:\n%s", wrote);
-    snprintf(text, sizeof(text), "The agent of %.200s did not get your reply", w->branch);
+    snprintf(text, sizeof(text), unsent ? "The agent of %.200s did not get your reply" : "It is not known whether the agent of %.200s got your reply", w->name);
     copy_text(app->notice, sizeof(app->notice), text);
     action_failed(app, text, output);
     show_result(app, text, output);
-    native_observations_tick(app, true);
+    observe_again(app, w);
 }
 
 static void nothing_sent(struct app *app) {
@@ -142,7 +234,7 @@ static void allow(struct app *app, const struct head *h) {
     struct waited w = waited_of(h);
     char request[INBOX_REQUEST_TEXT], body[INBOX_REQUEST_TEXT + 2 * TEXT];
     char *answer[] = {(char *)"--allow", NULL};
-    inbox_wait_text(h, request, sizeof(request));
+    if (!inbox_read_request(app, h, request, sizeof(request), NULL)) return;
     text_set(body, sizeof(body), "The agent of %s asks for permission: %s\n\n%s", h->branch, h->waiting_detail, request);
     if (!dialog_confirm(app, "Allow this once", body, "Allow", false)) { nothing_sent(app); return; }
     send_answer(app, &w, answer, "Allowed", "");
@@ -173,7 +265,8 @@ static void answer_questions(struct app *app, const struct head *h) {
     struct kt_field fields[REPLY_QUESTIONS];
     char body[INBOX_REQUEST_TEXT], labels[REPLY_QUESTIONS][32], wrote[REPLY_TEXT] = "";
     char *answer[2 * REPLY_QUESTIONS + 1] = {NULL};
-    size_t count = question_count(h), i;
+    size_t count, i;
+    if (!inbox_read_request(app, h, body, sizeof(body), &count)) return;
     if (!count || count > REPLY_QUESTIONS) {
         toast(app, KT_TOAST_ERROR, "These questions can only be answered in the agent's terminal; o opens it");
         return;
@@ -188,7 +281,6 @@ static void answer_questions(struct app *app, const struct head *h) {
         answer[2U * i] = (char *)"--answer"; answer[2U * i + 1U] = replies[i];
     }
     fields[count - 1U].hint = hint;
-    inbox_wait_text(h, body, sizeof(body));
     excerpt(app, body, sizeof(body), body_room(app, count), false);
     if (dialog_form_body(app, "Answer", body, fields, count) != 0) { nothing_sent(app); return; }
     for (i = 0; i < count; i++) text_append(wrote, sizeof(wrote), "%s%s", i ? "\n" : "", replies[i]);
@@ -206,7 +298,7 @@ static void write_back(struct app *app, const struct head *h) {
     kt_textinput_init(&input, text, sizeof(text));
     input.validate = answer_given;
     field.kind = KT_FIELD_TEXT; field.input = &input; field.label = "Your message";
-    inbox_wait_text(h, body, sizeof(body));
+    if (!inbox_read_request(app, h, body, sizeof(body), NULL)) return;
     excerpt(app, body, sizeof(body), body_room(app, 1), true);
     if (dialog_form_body(app, "Reply", body, &field, 1) != 0) { nothing_sent(app); return; }
     send_answer(app, &w, answer, "Sent", text);
@@ -219,7 +311,11 @@ bool inbox_reply_applies(const struct head *h, enum key_action action) {
     return action == KEY_INBOX_REPLY && (!strcmp(h->waiting_reply, "answers") || !strcmp(h->waiting_reply, "prompt"));
 }
 
-void inbox_reply_perform(struct app *app, const struct head *h, enum key_action action) {
+void inbox_reply_perform(struct app *app, const struct head *row, enum key_action action) {
+    /* The model may be replaced while a dialog is open or a host answers. */
+    const struct head copy = *row, *h = &copy;
+    char refusal[TEXT];
+    if (remote_action_refusal(app, h, refusal, sizeof(refusal))) { toast(app, KT_TOAST_ERROR, refusal); return; }
     if (action == KEY_INBOX_APPROVE) allow(app, h);
     else if (action == KEY_INBOX_REJECT) refuse(app, h);
     else if (!strcmp(h->waiting_reply, "answers")) answer_questions(app, h);

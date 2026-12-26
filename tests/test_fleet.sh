@@ -323,12 +323,52 @@ guard_waiting
 if grep -q '"waiting"' "$fixture/wait"; then echo 'a working agent is reported as waiting'; exit 1; fi
 printf '1700000100\tturn\tk1\t-\n1700000200\tpermission\tk2\tBash: make install\n1700000300\tquestion\tk3\tlater\n' > "$guard_record"
 guard_waiting
-grep -q '"waiting":{"kind":"permission","since":1700000200,"detail":"Bash: make install"}' "$fixture/wait" || { cat "$fixture/wait"; echo 'fleet list does not say what the agent waits for'; exit 1; }
+grep -q '"waiting":{"kind":"permission","since":1700000200,"detail":"Bash: make install","id":"'"$guard_instance"':1700000200:k2","reply":"terminal"}' "$fixture/wait" || { cat "$fixture/wait"; echo 'fleet list does not say what the agent waits for'; exit 1; }
 "$root/bin/hydra" fleet tui-visual-data > "$fixture/wait"
-grep -q "^F	guard	.*	permission 1700000200 Bash: make install\$" "$fixture/wait" || { cat "$fixture/wait"; echo 'the control centre is not told what the agent waits for'; exit 1; }
+grep -q "^F	guard	.*	permission 1700000200 Bash: make install	terminal k2\$" "$fixture/wait" || { cat "$fixture/wait"; echo 'the control centre is not told what the agent waits for'; exit 1; }
 printf 'nonsense\n0\tturn\tk\t-\n1700000100\tturn\tk1\t-\n' > "$guard_record"
 guard_waiting
-guard_expect '"waiting":{"kind":"turn","since":1700000100,"detail":null}' "$fixture/wait"
+guard_expect '"waiting":{"kind":"turn","since":1700000100,"detail":null,"id":"'"$guard_instance"':1700000100:k1","reply":"terminal"}' "$fixture/wait"
+# A reply travels as `hydra reply` on the host. An answer must name its wait.
+guard_requests="$guard_head_dir/instances/$guard_instance/requests"
+guard_wait="$guard_instance:1700000200:s/k2"
+printf '1700000200\tpermission\ts/k2\tBash: make install\n' > "$guard_record"
+mkdir -p "$guard_requests/1700000200-k2"
+printf 'make install "all"' > "$guard_requests/1700000200-k2/text"
+printf '%s\n' $$ > "$guard_requests/1700000200-k2/listener"
+guard_waiting
+guard_expect "\"id\":\"$guard_instance:1700000200:s.*/k2\",\"reply\":\"decision\"" "$fixture/wait"
+"$root/bin/hydra" fleet tui-visual-data > "$fixture/wait"
+guard_expect "	permission 1700000200 Bash: make install	decision s/k2\$" "$fixture/wait"
+guard_fleet reply -- fleet-guard > "$fixture/reply"
+guard_expect '"reply":"decision","text":"make install \\"all\\""' "$fixture/reply"
+guard_refused() {
+    _code=$1; shift
+    if guard_fleet reply -- "$@" > "$fixture/reply"; then echo "fleet reply accepted: $*"; exit 1; fi
+    guard_expect "\"code\":\"$_code\"" "$fixture/reply"
+}
+guard_refused invalid_input fleet-guard --allow
+guard_refused invalid_input fleet-guard -- hello
+guard_refused invalid_input fleet-guard --wait '' --allow
+guard_refused invalid_input fleet-guard --wait "$guard_wait" --wait '' --allow
+guard_refused invalid_input fleet-guard --wait "$guard_wait" --stdin
+guard_refused invalid_input --allow
+guard_refused stale_instance fleet-guard --wait "instance_old:1700000200:s/k2" --allow
+guard_refused wait_ended fleet-guard --wait "$guard_instance:1700000201:s/k2" --allow
+guard_refused wait_mismatch fleet-guard --wait "$guard_wait" -- go on
+# The hook that waits takes the answer by renaming it, and again once passed on.
+(
+    until [ -e "$guard_requests/1700000200-k2/answer" ]; do sleep 0.05; done
+    mv "$guard_requests/1700000200-k2/answer" "$guard_requests/1700000200-k2.taken"
+    cat "$guard_requests/1700000200-k2.taken" > "$fixture/answer"
+    mv "$guard_requests/1700000200-k2.taken" "$guard_requests/1700000200-k2.passed"
+) &
+guard_taker=$!
+guard_fleet reply -- fleet-guard --wait "$guard_wait" --deny -- 'use "make  check"' > "$fixture/reply" || { kill "$guard_taker" 2>/dev/null || :; cat "$fixture/reply"; exit 1; }
+wait "$guard_taker"
+guard_expect '"delivered":true' "$fixture/reply"
+guard_expect 'use \\"make  check\\"' "$fixture/answer"
+rm -rf "$guard_requests"
 : > "$guard_head_dir/instances/$guard_instance/agent-exit"
 guard_waiting
 if grep -q '"waiting"' "$fixture/wait"; then echo 'an agent that has exited is reported as waiting'; exit 1; fi

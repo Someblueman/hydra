@@ -2,6 +2,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/transport/remote.h"
+#include "fleet/transport/reply.h"
 #include "fleet/transport/server.h"
 #include "fleet/transport/bundle.h"
 #include "fleet/transport/platform.h"
@@ -177,18 +178,25 @@ static json_object *tail_result(const char *action, const struct fleet_options *
     print_remote_text(f_string(f_field(result, "data"), "text"));
     json_object_put(result); return NULL;
 }
-json_object *f_cli(int argc, char **argv) {
+static bool only_reads(const char *action, const struct f_reply *reply) {
     static const char *const observations[] = {"list", "doctor", "admission", "tail", NULL};
+    return !strcmp(action, "reply") ? !reply->answers : f_listed(observations, action);
+}
+static json_object *command_arguments(int argc, char **argv, int first) {
+    json_object *args = json_object_new_array();
+    for (; first < argc; first++) json_object_array_add(args, json_object_new_string(argv[first]));
+    return args;
+}
+json_object *f_cli(int argc, char **argv) {
     const char *action;
     struct fleet_options options = {.seconds = 5, .jobs = 4, .interval = 5, .rest = argc};
-    int i;
-    json_object *result, *request, *args; struct f_remote remote; bool observation; unsigned seconds;
+    json_object *result, *request, *args; struct f_remote remote; struct f_reply reply; bool observation; unsigned seconds;
     if (argc < 1) return f_error("fleet", "invalid_input", "use hydra fleet help");
     action = argv[0];
     if (domain_cli(argc, argv, &result)) return result;
     if (!strcmp(action, "help") || !strcmp(action, "--help")) {
         json_object *data = json_object_new_object();
-        f_string_add(data, "usage", "fleet discover|qualify --ssh ALIAS ... [--inventory FILE --select NAME ...] [--source ssh-config[:FILE]|ansible-inventory:FILE|dns-sd[:DOMAIN] ... [--select NAME ...] [--diff]] [--ssh-config FILE] [--timeout 1-30]; fleet enroll review --input QUALIFICATION --candidate ID [--candidate ID...] --output INTENT --project /absolute [--package FILE --sha256 HASH --prefix /path]; fleet enroll apply --input INTENT --confirm DIGEST; fleet enroll status --input INTENT; fleet revoke candidate|source|transport|package|project ID --reason TEXT; fleet revoke list [--scope SCOPE]; fleet list|overview|attention|doctor|reconcile|watch [--timeout N --jobs N]; fleet package --source ROOT --binary FILE --output NEW [--platform OS-ARCH]; fleet bootstrap HOST --input PACKAGE --sha256 HASH; fleet send HOST --project /path [--instance ID] -- BRANCH MESSAGE; fleet tail HOST --project /path [--instance ID] [--json] -- BRANCH [LINES]; fleet init|spawn|signal|cancel|workflow|attach|export|import HOST --project /path -- ARGS; fleet placement explain|replay|withdraw TASK_ID; fleet placement drain|undrain HOST; fleet placement policy");
+        f_string_add(data, "usage", "fleet discover|qualify --ssh ALIAS ... [--inventory FILE --select NAME ...] [--source ssh-config[:FILE]|ansible-inventory:FILE|dns-sd[:DOMAIN] ... [--select NAME ...] [--diff]] [--ssh-config FILE] [--timeout 1-30]; fleet enroll review --input QUALIFICATION --candidate ID [--candidate ID...] --output INTENT --project /absolute [--package FILE --sha256 HASH --prefix /path]; fleet enroll apply --input INTENT --confirm DIGEST; fleet enroll status --input INTENT; fleet revoke candidate|source|transport|package|project ID --reason TEXT; fleet revoke list [--scope SCOPE]; fleet list|overview|attention|doctor|reconcile|watch [--timeout N --jobs N]; fleet package --source ROOT --binary FILE --output NEW [--platform OS-ARCH]; fleet bootstrap HOST --input PACKAGE --sha256 HASH; fleet send HOST --project /path [--instance ID] -- BRANCH MESSAGE; fleet tail HOST --project /path [--instance ID] [--json] -- BRANCH [LINES]; fleet reply HOST --project /path -- BRANCH [--wait ID --allow|--deny [-- WHY]|--answer ANSWER...|-- TEXT]; fleet init|spawn|signal|cancel|workflow|attach|export|import HOST --project /path -- ARGS; fleet placement explain|replay|withdraw TASK_ID; fleet placement drain|undrain HOST; fleet placement policy");
         return f_success("fleet-help", data);
     }
     result = parse_options(argc, argv, &options);
@@ -219,10 +227,12 @@ json_object *f_cli(int argc, char **argv) {
     }
     if (!options.name || f_remote_load(options.name, &remote)) return f_error("fleet", "invalid_alias", "register a remote with hydra remote add");
     if (!strcmp(action, "bootstrap")) return bootstrap_alias(&remote, &options);
-    /* list, doctor, admission and tail only read on the receiver, so they travel
+    args = command_arguments(argc, argv, options.rest); reply = f_reply_read(args); json_object_put(args);
+    if (!strcmp(action, "reply") && !reply.valid) return f_error("fleet", "invalid_input", F_REPLY_USAGE);
+    /* list, doctor, admission, tail and a reply without an answer only read on the receiver, so they travel
      * in the handshake's SSH session and are judged after it; every other
      * action is sent only to a receiver whose handshake has been judged. */
-    observation = f_listed(observations, action);
+    observation = only_reads(action, &reply);
     seconds = options.explicit_timeout ? options.seconds : (observation && strcmp(action, "admission") ? 5 : 300);
     /* The handshake is the receiver's capability list, so no capability gates
      * it: its answer, judged, is the result (offline, remote_failed and
@@ -234,12 +244,12 @@ json_object *f_cli(int argc, char **argv) {
         if (!f_advertises(result, action)) { json_object_put(result); return f_error("fleet", "capability_unavailable", "remote does not advertise this operation"); }
         json_object_put(result);
     }
-    request = json_object_new_object(); args = json_object_new_array();
+    request = json_object_new_object();
     json_object_object_add(request, "protocol", json_object_new_int(F_PROTOCOL)); f_string_add(request, "action", action);
     if (options.project) f_string_add(request, "project", options.project);
     if (options.instance) f_string_add(request, "instance", options.instance);
     if (options.run) f_string_add(request, "run", options.run);
-    for (i = options.rest; i < argc; i++) json_object_array_add(args, json_object_new_string(argv[i]));
+    args = command_arguments(argc, argv, options.rest);
     json_object_object_add(request, "args", args);
     if (!strcmp(action, "import")) {
         char *text = options.input ? f_read(options.input, F_LIMIT) : NULL; json_object *bundle = text ? f_parse(text) : NULL; free(text);
