@@ -134,6 +134,9 @@ assert_equal 'one two' "$(git show clash-api:api.txt | tr '\n' ' ')$(git show cl
 hydra land clash >/dev/null 2>&1
 assert_failure $? 'nothing of the failed run can be landed'
 
+hydra workflow plan schema | grep -q '"merge": {'
+assert_success $? 'the published schema for expert plans has the merge step'
+
 # The limits a user can change, one or several at a time.
 hydra plan policy --steps 3 --minutes 90 --heads 8 >/dev/null
 grep -q '"parallelism":3,"timeout_seconds":5400,.*"max_heads":8,' "$store/plan-policy.json"
