@@ -2,30 +2,33 @@
 
 View the [GIF](quick-tour.gif).
 
-The recording is this checkout's native control centre (`hydra tui`) at 120x32
-in the default dark theme, about 70 seconds long. A caption bar under the
+The recording is this checkout's native control centre (`hydra tui`) at 140x38
+in the default dark theme, about 80 seconds long. A caption bar under the
 terminal names each part of the tour and the key just pressed; the recorder draws
 that bar, Hydra does not.
 
 ## What the recording shows
 
 1. **1 Work**: the list of heads (three local heads, a head on the remote host
-   `build-box`, and three workflow runs, collapsed, with their finished steps)
+   `build-box`, and four workflow runs, collapsed, with their finished steps)
    beside the selected head's live conversation and its Details page.
 2. Enter on `fix-tests` hands the keys to its agent. The question "why was it
    flaky?" is typed into the conversation and the agent answers; `ctrl+]` gives
    the keys back to Hydra while the agent keeps running.
-3. `search-index` is a planning head: the plan it published waits on the Plan
-   page, `]` pages the side pane to Details and back to Plan. The `ci-check` run
-   shows its Run page: the step graph, the steps and the selected step's evidence.
-4. **2 Inbox**: an approval request, a published plan, a failed step and a
+3. `d` opens the diff page: the files and coloured changes of `fix-tests`. `c`
+   writes a note for the agent on a line; it is not sent.
+4. `search-index` is a planning head: the plan it published waits on the Plan
+   page, `]` pages the side pane to Details and back to Plan. The `nightly-bench`
+   run is at work: its steps as cards, what the last one waits for, and the output
+   of a running step. `ci-check` is a finished run with its timing and evidence.
+5. **2 Inbox**: an approval request, a published plan, a failed step and a
    stopped terminal. The failed step's detail, then the approval's detail and its
    confirmation dialog, dismissed with Esc: nothing is approved.
-5. **3 Hosts**: this machine (its heads, tmux and Hydra versions and the agent
+6. **3 Hosts**: this machine (its heads, tmux and Hydra versions and the agent
    commands on its PATH) and the observed host `build-box`.
-6. **4 Stats**: the Runs page (tiles, timing and the runs table), then the
-   Sessions page with the head sessions.
-7. `?` lists the keys of Stats, then `q` quits.
+7. **4 Stats**: the Runs page (tiles, timing and the runs table), then the
+   Sessions page with tokens, account limits and the head sessions.
+8. `?` lists the keys of Stats, then `q` quits.
 
 ## What is real and what is not
 
@@ -42,10 +45,13 @@ Real, made with this checkout's `bin/hydra`:
   `hydra plan propose` by the recorder.
 - The workflow runs, with shell commands as their steps
   ([workflows/](workflows)): `ci-check` succeeded after one retried step,
-  `docs-check` failed and `release-notes` waits at an approval.
+  `docs-check` failed, `release-notes` waits at an approval and `nightly-bench`
+  counts rounds while the tour is recorded.
 - What Work, Inbox, Stats and "This machine" show about them: Hydra's own
   records and observations, read by the control centre as usual. Typing to the
   agent goes through the control centre's real attach to its tmux session.
+
+- The changes on the diff page: `record.sh` makes them in the head's worktree.
 
 Not real:
 
@@ -54,6 +60,8 @@ Not real:
   profile named `scripted`. It prints a canned transcript for its branch and
   answers each typed line from a fixed list. It runs no model and changes no
   files; its own first line says so.
+- **Tokens and account limits are sample numbers.** `record.sh` writes them into
+  the files where Hydra keeps them; no account is involved.
 - **No remote host is contacted.** `build-box` and its head `bench-tuning` are
   a recorded observation, [fixtures/remote.tsv](fixtures/remote.tsv), which
   [hydra-shim.sh](hydra-shim.sh) returns for the control centre's
@@ -69,7 +77,7 @@ sh assets/demos/record.sh
 ```
 
 It overwrites `quick-tour.gif` beside this file and takes
-about two minutes: setup, a tour of about 70 seconds in real time, then
+about two minutes: setup, a tour of about 80 seconds in real time, then
 rendering and encoding. It needs a C99 compiler, Make, pkg-config and JSON-C
 development files (for `hydra-fleet`, which plans need), Git, tmux 3.0 or
 later, Python 3 with Pillow, ffmpeg, and fontconfig with DejaVu

@@ -47,8 +47,15 @@ stop_named() {
     done
 }
 
+bench=
+stop_bench() {
+    [ -z "$bench" ] || kill -TERM "-$bench" 2>/dev/null || :
+    bench=
+}
+
 cleanup() {
     status=$?
+    stop_bench
     trap - EXIT INT TERM HUP
     TMUX_TMPDIR=$sockets "$real_tmux" kill-server 2>/dev/null || :
     stop_named "$scratch"
@@ -95,7 +102,19 @@ mkdir src tests
 printf '# search\n\nA small C service that indexes and searches local text files.\n' > README.md
 printf 'test:\n\tsh tests/search_test.sh\n' > Makefile
 printf '/* Scans every file for each query. */\nint search(const char *query);\n' > src/search.c
-printf '/* Orders results by score. */\nint rank(void);\n' > src/rank.c
+cat > src/rank.c <<'EOF'
+#include "rank.h"
+
+/* Orders results by score, best first. */
+static int by_score(const void *a, const void *b) {
+    const struct result *left = a, *right = b;
+    return (left->score < right->score) - (left->score > right->score);
+}
+
+void rank(struct result *results, size_t count) {
+    qsort(results, count, sizeof(*results), by_score);
+}
+EOF
 printf '#!/bin/sh\necho 42 passed\n' > tests/search_test.sh
 git add .
 git commit -qm 'Initial search service'
@@ -111,6 +130,13 @@ quiet hydra spawn search-index --profile scripted --prompt 'Plan an inverted ind
 quiet hydra plan propose "$here/plan.json" --branch search-index
 quiet hydra spawn fix-tests --profile scripted --prompt 'Fix the flaky rank test'
 quiet hydra spawn docs-refresh --profile scripted --prompt 'Refresh the README examples'
+# What the scripted agent says it did: the change the diff page shows.
+fixed=$(git worktree list --porcelain | awk '$1 == "worktree" { path = substr($0, 10) } $2 == "refs/heads/fix-tests" { print path }')
+sed -i.bak -e 's|best first\. |best first; equal scores by path. |' -e 's|by_score|by_score_then_path|' \
+    -e 's|    return (left->score < right->score) - (left->score > right->score);|    int order = (left->score < right->score) - (left->score > right->score);\
+    return order ? order : strcmp(left->path, right->path);|' "$fixed/src/rank.c"
+rm "$fixed/src/rank.c.bak"
+printf '#!/bin/sh\n# Equal scores must not follow the order of readdir().\nprintf "b 1\\na 1\\n" | ./rank | cmp - tests/ties.expected\n' > "$fixed/tests/ties_test.sh"
 # The recording never shows the clock or the host name of tmux's status line.
 tmux set-option -g status off
 # A terminal that stopped: its worktree stays and Inbox offers a restart.
@@ -128,6 +154,29 @@ run_workflow() {
 run_workflow ci-check 0
 run_workflow docs-check fail
 run_workflow release-notes 3
+
+# Sample token counts and account limits, in the files Hydra keeps for them:
+# the scripted agent uses no tokens and there is no account.
+now=$(date +%s)
+mkdir -p "$HYDRA_HOME/limits"
+printf 'L\t%s\t300\t62\t%s\nL\t%s\t10080\t44\t%s\n' "$now" $((now + 6400)) "$now" $((now + 260000)) > "$HYDRA_HOME/limits/claude"
+printf 'L\t%s\t300\t21\t%s\nL\t%s\t10080\t83\t%s\n' "$now" $((now + 9900)) "$now" $((now + 180000)) > "$HYDRA_HOME/limits/codex"
+sample=0
+for instance in "$HYDRA_HOME"/state/v2/projects/*/heads/*/instances/instance_*; do
+    # Agents only: the runs' heads have none.
+    [ "$(cat "$instance/resolved-profile" 2>/dev/null)" = scripted ] || continue
+    usage=${instance%/heads/*}/usage
+    mkdir -p "$usage"
+    sample=$((sample + 1))
+    awk -v now="$now" -v sample="$sample" 'BEGIN { for (day = 13; day >= 0; day--) {
+        used = int((day * 7 + sample * 5) % 11 * 61000 / sample) + (day ? 0 : 90000)
+        if (used) printf "D\t%d\t%d\t%d\t%d\n", now - day * 86400, used, int(used * 0.8), int(used / 25) } }' > "$usage/${instance##*/}.sample"
+done
+
+# One run goes on while the tour is recorded, in a process group of its own.
+"$python" -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+    hydra workflow run "$here/workflows/nightly-bench.yml" >/dev/null 2>&1 &
+bench=$!
 
 # The agents have printed their transcripts once their prompt is up.
 for head in search-index fix-tests; do
@@ -148,6 +197,7 @@ HYDRA_DEMO_HYDRA="$repo/bin/hydra" HYDRA_DEMO_REMOTE_FIXTURE="$here/fixtures/rem
     --cells "$build/kettle-cells" --cwd "$project" --out "$scratch/capture"
 
 # Every process of the session ends before the slow part.
+stop_bench
 TMUX_TMPDIR=$sockets "$real_tmux" kill-server 2>/dev/null || :
 stop_named "$scratch"
 

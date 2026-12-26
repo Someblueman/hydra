@@ -1,0 +1,42 @@
+version: 1
+id: nightly-bench
+description: Measure the search service while the tour is recorded
+parallelism: 2
+resources:
+  disk_mb: 1
+steps:
+  - id: create
+    kind: spawn
+    needs: []
+    idempotent: false
+    args:
+      branch: nightly-bench
+      terminal_mode: headless
+  - id: build
+    kind: exec
+    needs: [create]
+    idempotent: true
+    args:
+      head: nightly-bench
+      argv: [sh, -c, "echo compiling 14 files; sleep 1; echo build ok"]
+  - id: small-files
+    kind: exec
+    needs: [build]
+    idempotent: true
+    args:
+      head: nightly-bench
+      argv: [sh, -c, "i=0; while [ $i -lt 300 ]; do i=$((i + 1)); echo round $i of 300; sleep 2; done"]
+  - id: large-files
+    kind: exec
+    needs: [build]
+    idempotent: true
+    args:
+      head: nightly-bench
+      argv: [sh, -c, "i=0; while [ $i -lt 200 ]; do i=$((i + 1)); echo round $i of 200; sleep 3; done"]
+  - id: compare
+    kind: exec
+    needs: [small-files, large-files]
+    idempotent: true
+    args:
+      head: nightly-bench
+      argv: [sh, -c, "echo within 2% of yesterday"]

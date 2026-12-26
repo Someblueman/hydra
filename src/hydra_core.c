@@ -1,14 +1,18 @@
+#define _POSIX_C_SOURCE 200809L
 #include "libhydra.h"
 #include "hydra_statistics.h"
 #include "hydra_usage.h"
 
+#include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static void usage(FILE *out) {
-    fputs("usage: hydra-core [--version|--protocol-version|validate-events <file>|snapshot <root>|statistics-json <feed>|statistics-compare <left> <right> [--format json|text]|agent-usage claude|codex <since> <directory> <file>...|agent-limits claude|claude-status-line command|options <settings>...]\n", out);
+    fputs("usage: hydra-core [--version|--protocol-version|validate-events <file>|snapshot <root>|statistics-json <feed>|statistics-compare <left> <right> [--format json|text]|agent-usage claude|codex <since> <directory> <file>...|agent-limits claude|claude-status-line command|options <settings>...|copy <max-bytes>]\n", out);
 }
 
 static int statistics_command(int argc, char **argv) {
@@ -45,12 +49,46 @@ static int information_command(int argc, char **argv) {
     return -1;
 }
 
+static bool write_whole(const char *bytes, size_t length) {
+    while (length) {
+        ssize_t put = write(STDOUT_FILENO, bytes, length);
+        if (put < 0 && errno != EINTR) return false;
+        if (put < 0) continue;
+        bytes += put;
+        length -= (size_t)put;
+    }
+    return true;
+}
+
+static ssize_t read_some(char *bytes, size_t capacity) {
+    ssize_t got;
+    do got = read(STDIN_FILENO, bytes, capacity);
+    while (got < 0 && errno == EINTR);
+    return got;
+}
+
+/* Copies at most `limit` bytes of stdin to stdout as they arrive, unlike
+ * `head -c`, which keeps short output back until its buffer is full. */
+static int copy_command(const char *limit) {
+    char buffer[65536], *end;
+    unsigned long long left = strtoull(limit, &end, 10);
+    if (limit[0] < '0' || limit[0] > '9' || *end) return -1;
+    while (left) {
+        ssize_t got = read_some(buffer, left < sizeof(buffer) ? (size_t)left : sizeof(buffer));
+        if (got <= 0) return got ? 1 : 0;
+        if (!write_whole(buffer, (size_t)got)) return 1;
+        left -= (unsigned long long)got;
+    }
+    return 0;
+}
+
 static int data_command(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "validate-events") == 0) {
         if (hydra_validate_events(argv[2], stderr) != 0) return 1;
         fputs("{\"protocol_version\":1,\"ok\":true,\"validation\":\"events-v1\"}\n", stdout);
         return 0;
     }
+    if (argc == 3 && strcmp(argv[1], "copy") == 0) return copy_command(argv[2]);
     if (argc == 3 && strcmp(argv[1], "snapshot") == 0) {
         return hydra_write_snapshot(argv[2], stdout, stderr) == 0 ? 0 : 1;
     }

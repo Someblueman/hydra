@@ -98,14 +98,16 @@ tui_head_output_agent() {
     tui_head_output_result "$3" "$4"
 }
 
-# Usage: tui_head_output_command <exec-head-dir>
+# Usage: tui_head_output_command <exec-head-dir> <state>
 tui_head_output_command() {
     for _thoc_stream in stdout stderr; do
         [ -s "$1/$_thoc_stream" ] || continue
         printf 'Command %s (last lines):\n' "$_thoc_stream"
         tui_head_output_tail 3072 "$1/$_thoc_stream" | tui_head_output_clean | tail -n 30
     done
-    [ -s "$1/stdout" ] || [ -s "$1/stderr" ] || printf 'The command printed no output.\n'
+    if [ -s "$1/stdout" ] || [ -s "$1/stderr" ]; then return 0; fi
+    if [ "$2" = running ]; then printf 'The command is running; its output appears here as it arrives.\n'
+    else printf 'The command printed no output.\n'; fi
 }
 
 # Usage: tui_head_output <branch>
@@ -138,7 +140,7 @@ EOF
     if [ "$_tho_profile" != - ]; then
         tui_head_output_agent "$_tho_exec_dir" "$_tho_profile" "$_tho_attempt_dir" "$_tho_result" "${_tho_state:-unknown}"
     else
-        tui_head_output_command "$_tho_exec_dir"
+        tui_head_output_command "$_tho_exec_dir" "$_tho_state"
         [ "$_tho_state" = running ] || tui_head_output_result "$_tho_attempt_dir" -
     fi
 )

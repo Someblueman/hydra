@@ -215,4 +215,40 @@ contains "$(printf 'R\t%s\tstop-check\tspawn-check\tverifier\tretired\t' "$stop_
 branch_kept stop-check
 assert_success $? 'the cancelled run keeps the verifier branch'
 
+# --- What a plain command prints is there while it runs, not only afterwards.
+: > "$root/hold"
+cat > "$root/live.yml" <<EOF
+version: 1
+id: live-command
+resources:
+  disk_mb: 1
+steps:
+  - id: create
+    kind: spawn
+    needs: []
+    idempotent: false
+    args:
+      branch: live-command
+      terminal_mode: headless
+  - id: count
+    kind: exec
+    needs: [create]
+    idempotent: true
+    args:
+      head: live-command
+      argv: [sh, -c, "echo round 1; while [ -e $root/hold ]; do sleep 0.1; done; echo round 2"]
+EOF
+"$HYDRA_BIN" workflow run "$root/live.yml" > "$root/live.run" 2>&1 &
+owner=$!
+# shellcheck disable=SC2329,SC2317 # Invoked through wait_for.
+command_output_shows() { "$HYDRA_BIN" tui --head-output live-command > "$root/live-output" 2>&1; grep -Fq "$1" "$root/live-output"; }
+wait_for 'the running command to show its first line' command_output_shows 'round 1'
+output="$(cat "$root/live-output")"
+contains 'Step count (exec) running' "$output" 'the step that prints is still running'
+contains 'round 1' "$output" 'a running command shows what it printed so far'
+rm -f "$root/hold"
+wait "$owner"
+assert_success $? 'the run of the command succeeds'
+contains 'round 2' "$("$HYDRA_BIN" tui --head-output live-command)" 'and all of it once the command ended'
+
 test_summary
