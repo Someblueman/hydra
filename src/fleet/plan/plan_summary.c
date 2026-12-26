@@ -122,6 +122,16 @@ static void step_text(json_object *row, const char *kind, json_object *args, jso
     else (void)f_format(text, sizeof(text), "A %s step", kind);
     f_string_add(row, "text", text);
 }
+/* A step of a review round runs only when it is needed. */
+static void condition_text(json_object *row, json_object *args) {
+    const char *fixes = f_string(args, "fixes"), *repeats = f_string(args, "repeats"), *format = "Only if %s rejects the work: %s";
+    char text[1024];
+    if (!fixes && !repeats) return;
+    if (repeats) format = f_field(args, "review") ? "Unless %s approved: %s" : "Only if the commit changed since step %s: %s";
+    (void)f_format(text, sizeof(text), format, fixes ? fixes : repeats, f_string(row, "text"));
+    f_string_add(row, "text", text);
+    f_string_add(row, fixes ? "fixes" : "repeats", fixes ? fixes : repeats);
+}
 static json_object *summary_step(json_object *compiled, json_object *step) {
     json_object *plan = f_field(compiled, "plan"), *row = json_object_new_object(), *args;
     const char *kind, *head;
@@ -132,6 +142,7 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
     json_object_object_add(row, "needs", json_object_get(f_field(step, "needs")));
     if (f_field(args, "timeout")) f_int_add(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
     step_text(row, kind, args, f_field(plan, "steps"));
+    condition_text(row, args);
     if (f_field(args, "review")) f_string_add(row, "review", f_string(args, "review"));
     if (!strcmp(kind, "agent") || !strcmp(kind, "review")) {
         f_string_add(row, "profile", f_string(args, "profile"));

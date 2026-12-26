@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its findings. `hydra plan policy --review <profile>` makes such a review mandatory for
   what every plan lands. See
   [Reviews by another agent](docs/workflows.md#reviews-by-another-agent).
+- **Rejected work goes back to its author.** When a review rejects, the author fixes the
+  findings, the checks run again and the work is reviewed again. `rounds` on a review, or
+  `hydra plan policy --rounds <n>`, caps how often (0 to 5, once by default); after that you
+  are asked. The plan you approve lists every round, and steps that are not needed are
+  skipped. See [Fix and review again](docs/workflows.md#fix-and-review-again).
 - **Protected paths.** `hydra plan policy --protect <path>` marks files, such as migrations
   or CI settings. A plan whose work changes one stops and asks you, naming the files,
   before it can land; other plans go on without asking. See

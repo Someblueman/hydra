@@ -2,6 +2,7 @@
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_rounds.h"
 #include "fleet/plan/plan_inspect.h"
 #include "fleet/plan/plan_expansion.h"
 #include "fleet/retention/retention.h"
@@ -406,8 +407,8 @@ typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
         {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli}, {"policy-review", plan_policy_review_cli},
-        {"policy-protect", plan_policy_protect_cli},
-        {"question", plan_question_cli}, {"review-record", plan_review_record_cli},
+        {"policy-protect", plan_policy_protect_cli}, {"policy-rounds", plan_policy_rounds_cli},
+        {"question", plan_question_cli}, {"again", plan_again_cli}, {"judges", plan_judges_cli}, {"review-record", plan_review_record_cli},
         {"policy-text", plan_policy_text_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };

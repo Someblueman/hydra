@@ -386,6 +386,61 @@ workflow_plan_merge() (
     done
 )
 
+# Usage: workflow_plan_prepare <run-dir> <step> <kind> <worktree> <head> <attempt-dir>
+# Before an exec step on a plan's own head: a command records the commit it
+# starts on, a reviewer gets that commit, and a round that has nothing to do
+# sets _ws_skip to "why<TAB>earlier step<TAB>result file".
+workflow_plan_prepare() {
+    [ "$3" != merge ] || return 0
+    _wpp_commit="$(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -C "$4" rev-parse HEAD)" || return 1
+    [ "$3" != review ] || _wpp_commit="$(sed -n '1p' "$6/inputs/subject")" || return 1
+    _wpp_again="$(workflow_plan_tool again "$1" "$2" "$_wpp_commit")" || return 1
+    case "$_wpp_again" in skip*) _ws_skip="${_wpp_again#*	}" ;; esac
+    case "$3" in
+        agent) [ "$_wpp_again" != fix ] || workflow_plan_fix_start "$1" "$2" "$6" ;;
+        review) [ -n "$_ws_skip" ] || workflow_plan_review_start "$1" "$2" "$4" "$5" "$6" "$_wpp_again" ;;
+        *)
+            workflow_plan_record_commit "$4" "$6/head-commit" || return 1
+            [ -n "$_ws_skip" ] || workflow_plan_record_tree "$4" "$6" ;;
+    esac
+}
+
+# Usage: workflow_plan_skip <run-dir> <kind> <attempt-dir> <why, step and result file>
+# Stands in for a step of a review round that has nothing to do. A repeated
+# review keeps the approval of the one before it.
+workflow_plan_skip() {
+    _wps_why="${4%%	*}" _wps_rest="${4#*	}"
+    _wps_step="${_wps_rest%%	*}" _wps_result="${_wps_rest#*	}"
+    hydra_private_touch "$3/skipped" || return 1
+    printf '%s\n' "$_wps_why" > "$3/skipped" || return 1
+    printf 'Skipped: %s.\n' "$_wps_why"
+    case "$2" in
+        agent) printf 'Nothing to fix: %s.\n' "$_wps_why" > "$3/outputs/$_wps_result" ;;
+        review)
+            _wps_from="$1/steps/$_wps_step"
+            _wps_from="$_wps_from/attempt-$(sed -n '1p' "$_wps_from/authoritative-attempt")/artifacts" || return 1
+            cp "$_wps_from/review" "$_wps_from/verdict" "$3/outputs/" ;;
+    esac
+}
+
+# Usage: workflow_plan_prompt <run-dir> <step> <attempt-dir>
+# The step's prompt from the plan. A plan may name the input that holds it.
+workflow_plan_prompt() {
+    _wppr_input="$(awk -F '\t' -v id="$2" '$1=="profile_args" && $2==id {print $4; exit}' "$1/graph.tsv")" || return 1
+    case "$_wppr_input" in ''|-|*/*) return 1 ;; esac
+    cat "$3/inputs/$_wppr_input"
+}
+
+# Usage: workflow_plan_fix_start <run-dir> <step> <attempt-dir>
+# Sets _ws_prompt to the plan's prompt with what the reviewer found.
+workflow_plan_fix_start() {
+    hydra_private_touch "$3/fix-prompt" || return 1
+    {
+        workflow_plan_prompt "$1" "$2" "$3" && printf '\nThe review:\n' && cat "$3/inputs/review" && printf '\n'
+    } > "$3/fix-prompt" || return 1
+    _ws_prompt="$3/fix-prompt"
+}
+
 # Usage: workflow_plan_review_checkout <worktree> <head> <commit>
 # Puts the reviewer's own head on exactly the commit, whatever was there.
 workflow_plan_review_checkout() (
@@ -395,9 +450,9 @@ workflow_plan_review_checkout() (
         [ "$(git -C "$1" rev-parse HEAD)" = "$3" ]
 )
 
-# Usage: workflow_plan_review_start <run-dir> <step> <worktree> <head> <attempt-dir>
-# Checks out the commit under review and sets _ws_review_prompt to the plan's
-# prompt with the commits to compare.
+# Usage: workflow_plan_review_start <run-dir> <step> <worktree> <head> <attempt-dir> <again|run>
+# Checks out the commit under review and sets _ws_prompt to the plan's prompt
+# with the commits to compare, and with again the findings of the review before.
 workflow_plan_review_start() {
     _wprs_commit="$(sed -n '1p' "$5/inputs/subject")" || return 1
     case "$_wprs_commit" in ''|*[!0-9a-f]*) return 1 ;; esac
@@ -405,11 +460,16 @@ workflow_plan_review_start() {
     workflow_plan_review_checkout "$3" "$4" "$_wprs_commit" >/dev/null 2>&1 || return 1
     hydra_private_touch "$5/review-prompt" || return 1
     {
-        cat "$5/inputs/prompt-$2" &&
+        workflow_plan_prompt "$1" "$2" "$5" &&
             printf '\nThe work started from commit %s. The commit to review is %s.\nThe change is: git diff %s %s\n' \
-                "$_wprs_base" "$_wprs_commit" "$_wprs_base" "$_wprs_commit"
+                "$_wprs_base" "$_wprs_commit" "$_wprs_base" "$_wprs_commit" &&
+            if [ "$6" = again ]; then
+                printf '\nAn earlier review of this work follows. Its author has worked on it since: check that every finding was dealt with, and that the change brought no new problem.\n\n'
+                cat "$5/inputs/previous"
+                printf '\n'
+            fi
     } > "$5/review-prompt" || return 1
-    _ws_review_prompt="$5/review-prompt"
+    _ws_prompt="$5/review-prompt"
 }
 
 # Usage: workflow_plan_review_finish <run-dir> <step> <worktree> <head> <attempt-dir> <exit-code>

@@ -14,6 +14,9 @@ workflow_status_steps() {
                 printf "%s{\"step_id\":\"%s\",\"state\":\"%s\",\"attempts\":%s}", separator, $2, state, attempts
                 separator = ","
             } else {
+                why = ""; file = dir "/steps/" $2 "/attempt-" attempts "/skipped"
+                getline why < file; close(file)
+                if (why != "") state = "skipped, " why
                 printf "  %s [%s]: %s (attempts=%s)\n", $2, $3, state, attempts
             }
         }' "$1/graph.tsv"

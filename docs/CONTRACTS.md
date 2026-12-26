@@ -1552,7 +1552,8 @@ shows it in words (`--json` prints the file); `--allow-tool <tool>`,
 `--remove-tool <tool>`, `--review <profile>|off` and `--reset` edit it. The optional
 policy member `review` names the profile that has to review the last commit of the
 result: a short plan gets the step `final-review` when it has none, and any other plan
-fails with `review_required`. `--protect <path>` and `--unprotect <path>` edit the optional
+fails with `review_required`. `--rounds <n>` edits the optional member `rounds` (0 to 5,
+absent means 1), the default of `rounds` on a short plan's reviews. `--protect <path>` and `--unprotect <path>` edit the optional
 member `protected`, 1 to 32 Git pathspecs without magic, each at most 200 bytes: a short
 plan gets the last step `protected-paths`, and any other plan fails with
 `protection_required` unless a gate on the result's head lists them all after its last
@@ -1585,7 +1586,8 @@ acceptance digest), `questions`, `context`; `steps[]` in plan order, each with
 `instructions` (the full inline prompt) or `instructions_input`, and `commits`
 (whether Hydra commits after it), for a command step `argv`,
 for a human step `question`, for a review the step it is about in `review`, with `profile`
-and `instructions`, and for its verdict the review step in `review`; `done_when[]`
+and `instructions`, for its verdict the review step in `review`, and for a step of a review
+round `fixes` or `repeats`; `done_when[]`
 (`id`, `criterion`, `check`); `checks[]` (`id`, `method`, `step`,
 `definition`); `changes` (`branches` the plan creates, declared `writes`,
 `only_new_branches`); `limits` (`minutes`, `heads`, `parallel_steps`,
@@ -1652,7 +1654,21 @@ Otherwise it asks the user like any `approval-wait` step. An `approval-wait` ste
 `head` and `protect` passes the same way, with the event `protected.unchanged`, when
 `git diff` between the run's `base-commit` and the head's commit names no file that matches
 (renames count as a deletion and an addition; case is ignored), and otherwise asks and
-names the files. A diff that fails never passes. The result review's step rows
+names the files. A diff that fails never passes.
+
+An agent step on the reviewed head may name in `fixes` a review it waits for, whose output
+`review` is its input `review`. A command may name in `repeats` a command it waits for,
+with the same `head` and `argv`, and a review a review with the same `head` and `profile`,
+whose output `review` is its input `previous`; those reviews share one head, and only the
+last needs a gate. Anything else fails with `invalid_round`. Before such a step runs Hydra
+decides whether it is needed: a fix only when the verdict is `reject`; a command unless the
+earlier one started and ended on the commit the head is on, with no uncommitted changes to
+tracked files; a review unless the earlier one approved the same commit. A step that is not
+needed succeeds with the event `step.skipped` and the reason in `skipped` in its attempt
+directory. A skipped fix offers the unchanged commit, a skipped command check reports on
+that commit, and a skipped review copies the earlier `review` and `verdict`. A short plan's
+review with `rounds` lowers to these steps. The result review's step rows have the reason
+in `skipped` (or null). The result review's step rows
 carry the verdict as `review`.
 
 `hydra plan approve`, `hydra workflow plan run`, the launch owner, `hydra plan decide`

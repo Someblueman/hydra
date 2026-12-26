@@ -67,9 +67,10 @@ git, make and the planning head's own agent profile, writes only inside branches
 the plan creates, two steps at a time, at most 120 minutes and four heads, 1 MiB of
 artifacts, a 1 GiB free-space floor, no retries or repairs) and
 `--allow-tool <tool>`, `--remove-tool <tool>`, `--steps <n>`, `--minutes <n>`,
-`--heads <n>`, `--review <profile>|off`,
+`--heads <n>`, `--review <profile>|off`, `--rounds <n>`,
 `--protect <path>`, `--unprotect <path>` and `--reset` change it. With `--review` that agent
-reviews what every plan lands; with `--protect` you are asked before a change to that path
+reviews what every plan lands; `--rounds` is how often rejected work goes back to its
+author before you are asked; with `--protect` you are asked before a change to that path
 can land. A project keeps the policy it was first given:
 one from before parallel steps still allows one step at a time and 60 minutes until
 you run `hydra plan policy --steps 2 --minutes 120`. Approval
@@ -200,7 +201,7 @@ hydra plan status [RUN_ID]
 hydra plan decide approve|reject [RUN_ID] [--step STEP]   # answer a question of the plan
 hydra plan review [RUN_ID] [--json]
 hydra land WORKER [--into BRANCH] [--dry-run] [--keep-head]
-hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --review PROFILE|off | --protect PATH | --unprotect PATH | --reset]
+hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --review PROFILE|off | --rounds N | --protect PATH | --unprotect PATH | --reset]
 
 # Advanced plans: the full schema, explicit policies and compiled artifacts
 hydra workflow plan schema

@@ -46,8 +46,9 @@ static void step_arg(FILE *yaml, json_object *step, const char *key, json_object
     /* The published syntax cannot hold any question: the run reads it from the
      * compiled plan, and the request is named by its step. */
     if (plan_human(step) && asked) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
-    /* The run's hooks name what a review looks at. */
-    else if (!review) yaml_arg(yaml, key, value);
+    /* The run's hooks name what a review looks at, and the compiled plan which
+     * step a fix or a repeated step follows. */
+    else if (!review && strcmp(key, "fixes") && strcmp(key, "repeats")) yaml_arg(yaml, key, value);
 }
 /* Lower only already checked values. This projection uses the published YAML
  * syntax; its graph is also checked by the existing workflow data validator. */

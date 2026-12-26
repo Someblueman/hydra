@@ -6,6 +6,7 @@
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_protect.h"
+#include "fleet/plan/plan_rounds.h"
 #include "fleet/review_result.h"
 #include "fleet/task/task.h"
 #include <fcntl.h>
@@ -52,7 +53,7 @@ json_object *plan_check_cli(int argc, char **argv) {
 }
 
 static bool policy_shape(json_object *policy) {
-    const char *const keys[] = {"schema_version", "envelope", "review", "protected", NULL};
+    const char *const keys[] = {"schema_version", "envelope", "review", "rounds", "protected", NULL};
     return policy && task_keys(policy, keys) && f_number_is(policy, "schema_version", 1) &&
         json_object_is_type(f_field(f_field(policy, "envelope"), "tools"), json_type_array);
 }
@@ -184,6 +185,10 @@ static void writes_line(json_object *writes) {
         puts("  Changes: only inside the branches a plan creates; your checkout and existing branches are never written");
     else list_line("Changes allowed in", writes, "nothing");
 }
+static void rounds_line(int64_t rounds) {
+    if (rounds) printf("  Rejected work: goes back to its author at most %lld time%s, then you are asked\n", (long long)rounds, rounds == 1 ? "" : "s");
+    else puts("  Rejected work: you are asked at once");
+}
 /* policy-text <policy.json>: the policy in words. */
 json_object *plan_policy_text_cli(int argc, char **argv) {
     json_object *policy = argc == 2 ? plan_read(argv[1]) : NULL, *env = f_field(policy, "envelope");
@@ -193,6 +198,7 @@ json_object *plan_policy_text_cli(int argc, char **argv) {
     puts("  Agents: the planning head's own agent profile, plus any profile:<name> listed above");
     if (f_string(policy, "review")) printf("  Review: %s reviews what every plan lands; you are asked unless it approves\n", f_string(policy, "review"));
     else puts("  Review: only where a plan has a review step");
+    rounds_line(plan_rounds_allowed(policy));
     if (f_field(policy, "protected")) list_line("Protected, so you are asked before a change to them can land", f_field(policy, "protected"), "nothing");
     writes_line(f_field(env, "writes"));
     printf("  Time: at most %lld minute%s per plan, summed over its steps\n", (long long)((seconds + 59) / 60), seconds > 60 ? "s" : "");
