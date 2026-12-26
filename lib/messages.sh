@@ -73,15 +73,8 @@ send_message() {
     msg_dir="$(get_message_dir "$target")" || return 1
     msg_lock="$(get_message_lock "$target")" || return 1
 
-    # Generate unique filename: timestamp_sender_hash
-    timestamp="$(date +%s)"
-    hash="$(printf '%s%s%s' "$timestamp" "$sender" "$$" | cksum | cut -d' ' -f1)"
     # Sanitize sender for filename
     safe_sender="$(printf '%s' "$sender" | sed 's/[^a-zA-Z0-9_-]/_/g')"
-    filename="${timestamp}_${safe_sender}_${hash}"
-    msg_file="$msg_dir/queue/$filename"
-    meta_file="$msg_dir/metadata/$filename"
-    receipt_file="$msg_dir/receipts/$filename"
     target_instance="$(message_current_instance "$target")"
 
     # The shared lock path: it retries, and takes over a lock whose owner died
@@ -90,13 +83,23 @@ send_message() {
         echo "Error: Failed to acquire message lock for '$target'" >&2
         return 1
     fi
-    while [ -e "$msg_file" ] || [ -e "$meta_file" ] || [ -e "$receipt_file" ]; do
-        hash=$((hash + 1))
-        filename="${timestamp}_${safe_sender}_${hash}"
-        msg_file="$msg_dir/queue/$filename"
-        meta_file="$msg_dir/metadata/$filename"
-        receipt_file="$msg_dir/receipts/$filename"
+    # The name is <timestamp>-<number>_<sender>_<hash>. The number counts the
+    # messages of one second, so that they are received as they were sent; under
+    # the lock no two get the same.
+    timestamp="$(date +%s)"
+    hash="$(printf '%s%s%s' "$timestamp" "$sender" "$$" | cksum | cut -d' ' -f1)"
+    _sm_number=0
+    while :; do
+        _sm_number=$((_sm_number + 1))
+        _sm_order="$timestamp-$(printf '%05d' "$_sm_number")"
+        _sm_taken=0
+        for _sm_file in "$msg_dir"/*/"$_sm_order"_*; do [ ! -e "$_sm_file" ] || _sm_taken=1; done
+        [ "$_sm_taken" -eq 1 ] || break
     done
+    filename="${_sm_order}_${safe_sender}_${hash}"
+    msg_file="$msg_dir/queue/$filename"
+    meta_file="$msg_dir/metadata/$filename"
+    receipt_file="$msg_dir/receipts/$filename"
     _sm_body_tmp="$(mktemp_adjacent "$msg_file")" || { release_lock "$msg_lock"; return 1; }
     _sm_meta_tmp="$(mktemp_adjacent "$meta_file")" || { rm -f "$_sm_body_tmp"; release_lock "$msg_lock"; return 1; }
     _sm_receipt_tmp="$(mktemp_adjacent "$receipt_file")" || { rm -f "$_sm_body_tmp" "$_sm_meta_tmp"; release_lock "$msg_lock"; return 1; }
@@ -189,7 +192,7 @@ recv_messages() {
     msg_lock="$(get_message_lock "$branch")" || return 1
     msg_count=0
 
-    # The names begin with a timestamp, so they sort by age.
+    # The names begin with a timestamp and a number, so they sort by age.
     for msg_file in "$msg_dir"/queue/*; do
         [ -f "$msg_file" ] || continue
         acquire_lock "$msg_lock" "message receive" || {
@@ -207,8 +210,9 @@ recv_messages() {
 
 # Print and take the message in msg_file, on the variables of recv_messages.
 _recv_message_locked() {
-    # Parse filename: timestamp_sender_hash
+    # Parse filename: timestamp-number_sender_hash; older ones have no number.
     filename="${msg_file##*/}"
+    _rml_at="${filename%%_*}"
     sender="${filename#*_}"
     sender="${sender%_*}"
 
@@ -231,7 +235,7 @@ _recv_message_locked() {
     if [ "$recv_json" -eq 1 ]; then
         [ "$msg_count" -eq 1 ] || printf ','
         printf '{"message_id":"%s","from": "%s", "timestamp": %s, "type":"%s","delivery":"%s","target_instance":%s,"message": "%s"}' \
-            "$(json_escape "$filename")" "$(json_escape "$sender")" "${filename%%_*}" \
+            "$(json_escape "$filename")" "$(json_escape "$sender")" "${_rml_at%%-*}" \
             "$(json_escape "$msg_type")" "$(json_escape "$delivery")" \
             "$(json_string_or_null "$target_instance")" "$(json_escape "$message")"
     elif [ -f "$meta_file" ]; then

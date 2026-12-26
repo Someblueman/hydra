@@ -59,6 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names such a lock if there is one.
 - `hydra broadcast` presses Enter after a line that ends in `;`, and types a word such as
   `Space` instead of pressing that key.
+- A headless agent step counts by how it ended: an error that Codex or Pi got over no longer
+  fails it, and an agent that stops without finishing its turn no longer passes.
+- Token counts of headless steps cover the whole run with OpenCode and Pi, include Claude
+  Code's cache, and carry the cost where the agent reports it. Codex heads below a linked
+  worktree root are counted too, and Stats keeps working with thousands of old sessions.
+- An idle agent no longer puts older subscription limits back over newer ones.
+- A finished turn shows as `your turn` even if a permission was refused in the terminal
+  before. `hydra reply` and Inbox say that an allow or refusal was sent, not that it was in time.
+- Messages sent within one second arrive in the order they were sent.
 - `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
   names outside ASCII, and two first commands in a new repository no longer give it two identities.
 

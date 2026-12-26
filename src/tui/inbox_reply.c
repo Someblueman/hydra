@@ -244,7 +244,7 @@ static void allow(struct app *app, const struct head *h) {
     if (!inbox_read_request(app, h, request, sizeof(request), NULL)) return;
     text_set(body, sizeof(body), "The agent of %s asks for permission: %s\n\n%s", h->branch, h->waiting_detail, request);
     if (!dialog_confirm(app, "Allow this once", body, "Allow", false)) { nothing_sent(app); return; }
-    (void)send_answer(app, &w, answer, "Allowed", "");
+    (void)send_answer(app, &w, answer, "Allow sent", "");
 }
 
 /* N: refuses it. With a reason the agent goes on and is told why. */
@@ -260,7 +260,7 @@ static void refuse(struct app *app, const struct head *h) {
     field.hint = "With a reason the agent goes on; without one it stops";
     snprintf(body, sizeof(body), "The agent of %.200s asks for permission: %s", h->branch, h->waiting_detail);
     if (dialog_form_body(app, "Refuse", body, &field, 1) != 0) { nothing_sent(app); return; }
-    (void)send_answer(app, &w, why[strspn(why, " ")] ? with : without, "Refused", why);
+    (void)send_answer(app, &w, why[strspn(why, " ")] ? with : without, "Refusal sent", why);
 }
 
 /* a on a question: one field for each that the agent asks. */

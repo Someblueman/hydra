@@ -265,7 +265,7 @@ test_recv_json() {
     printf 'type=note\ndelivery=inbox\ntarget_instance=instance_gone\n' > "$msg_dir/metadata/9999999999_sender_2"
     instance="$(message_current_instance target)"
     expected="$(printf '{"schema_version":1,"ok":true,"command":"recv","data":{"branch":"target","messages":[{"message_id":"%s","from": "sender", "timestamp": %s, "type":"steer","delivery":"safe-point","target_instance":"%s","message": "Say \\"hi\\""},{"message_id":"9999999998_old_sender_1","from": "old_sender", "timestamp": 9999999998, "type":"note","delivery":"inbox","target_instance":null,"message": "Plain note"}]}}' \
-        "$first" "${first%%_*}" "$instance")"
+        "$first" "${first%%-*}" "$instance")"
 
     output="$(cmd_recv --peek --json)"
     assert_equal "$expected" "$output" "recv --peek --json prints every current message"

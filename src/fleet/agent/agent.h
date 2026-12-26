@@ -53,18 +53,25 @@ json_object *agent_arguments(json_object *profile, const char *mode, json_object
  * the user's own; failed is set when they could not be added. */
 json_object *agent_permissions(const char *name, json_object *args, bool *failed);
 json_object *agent_run_cli(int argc, char **argv);
+/* How the work stands after an event: the last one that says so counts. */
+enum agent_end { AGENT_NOT_ENDED, AGENT_ENDED_WELL, AGENT_ENDED_BADLY };
 struct agent_event {
     const char *kind, *status, *session, *text, *permission;
     json_object *usage;
+    bool usage_adds; /* the usage is of one call, not of all so far */
+    enum agent_end ended;
 };
 /* Event strings borrow the input; usage is owned and must be released. */
 int agent_decode(const char *adapter, json_object *input, struct agent_event *event);
+/* Whether the provider always says how its work ended. */
+bool agent_reports_end(const char *adapter);
 struct agent_stream {
     const char *adapter, *branch, *instance, *current_path;
     char session[129];
     char *answer;
     size_t consumed, received, line_start;
-    bool malformed, stale, failed, permission, session_seen, events_truncated;
+    enum agent_end ended;
+    bool malformed, stale, permission, session_seen, events_truncated;
     json_object *events, *usage;
     /* A model or effort the provider itself reported in its event stream. */
     char observed_model[97], observed_effort[33];
@@ -96,5 +103,7 @@ int agent_retain(const char *head, const char *run, const struct f_capture *capt
 json_object *agent_excerpt(const char *text, size_t size);
 /* Adds "diagnostic" to a failed receipt (undecoded stdout and stderr excerpts)
  * and to any receipt whose status observations could not all be recorded. */
+/* The provider ended without the event that says how its work went. */
+bool agent_unfinished(const struct agent_stream *stream);
 void agent_diagnose(json_object *record, const struct agent_stream *stream, const struct f_capture *cap, int status);
 #endif

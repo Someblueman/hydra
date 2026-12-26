@@ -107,6 +107,10 @@ static int apply_steering(json_object *profile, char **prompt, struct agent_stre
     if (agent_stop(stream)) return -1;
     return 0;
 }
+/* An exit status of 0 says nothing about the work; the provider's last word does. */
+static int ended_status(const struct agent_stream *stream, const struct f_capture *cap) {
+    return !cap->status && (stream->ended == AGENT_ENDED_BADLY || agent_unfinished(stream)) ? 1 : cap->status;
+}
 static const char *end_state(int status, const struct f_capture *cap, const struct agent_stream *stream) {
     const char *end_state = status ? "failed" : "completed";
     if (cap->status == 130) end_state = "cancelled";
@@ -249,8 +253,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     if (invoked && !cap.cancelled && !cap.timeout) agent_observe_final(&stream);
     if (stream.stale || stream.malformed) status = 125;
     else if (stream.permission) status = 3;
-    else if (stream.failed && !cap.status) status = 1;
-    else status = cap.status;
+    else status = ended_status(&stream, &cap);
     if (!status && *request.answer_path) {
         const char *answer = !strcmp(stream.adapter, "none") ? cap.out : stream.answer;
         size_t bytes = !strcmp(stream.adapter, "none") ? cap.out_bytes : (answer ? strlen(answer) : 0);

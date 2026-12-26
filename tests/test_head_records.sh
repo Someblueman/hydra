@@ -109,6 +109,15 @@ hydra broadcast Space >/dev/null 2>&1
 wait_for 'the command named like a key' test -e "$test_root/key-name"
 assert_success $? "a command with the name of a key is typed, not pressed"
 
+# Messages of one second arrive as they were sent, whoever sent them.
+for text in one two three four five; do
+    hydra send typed "$text" >/dev/null
+done
+hydra broadcast "'$HYDRA_BIN' recv --json > '$test_root/received'; : > '$test_root/received-all'" >/dev/null 2>&1
+wait_for 'the messages to arrive' test -e "$test_root/received-all"
+assert_equal "one two three four five " "$(sed 's/{"message_id"/\
+&/g' "$test_root/received" | sed -n 's/.*"timestamp": [0-9]*,.*"message": "\([^"]*\)".*/\1/p' | tr '\n' ' ')" "messages are received in the order they were sent"
+
 # A lock whose holder was killed while it took it.
 project="$(sed -n '1p' .git/hydra/project-id)"
 mkdir "$HYDRA_HOME/locks/state_$project.lock"
