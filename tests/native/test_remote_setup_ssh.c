@@ -280,7 +280,8 @@ static void control_persist_ignored(const char *known) {
   nt_write(alias, record);
   assert(!bounded(config, (const char *[]){"fleet", "list", "persist", "--json", NULL}));
   no_user_master(config, "fleet list");
-  assert(!unlink(alias));
+  /* Closes the alias's own shared connection too. */
+  assert(!bounded(config, (const char *[]){"remote", "remove", "persist", NULL}));
 }
 static void changed_key_refused(const char *known) {
   char *old = fingerprint(host_pub), *fp, *before = snapshot(known);
