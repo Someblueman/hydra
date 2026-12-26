@@ -111,7 +111,7 @@ test_completion_includes_shipped_commands() {
     zsh_out=$(generate_completion zsh)
     fish_out=$(generate_completion fish)
 
-    for cmd in spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send recv tail broadcast wait-idle pool schedule; do
+    for cmd in spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send reply recv tail broadcast wait-idle pool schedule; do
         assert_contains "$bash_out" "$cmd" "bash completion includes $cmd"
         assert_contains "$zsh_out" "$cmd" "zsh completion includes $cmd"
         assert_contains "$fish_out" "$cmd" "fish completion includes $cmd"

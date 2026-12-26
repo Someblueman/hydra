@@ -5,7 +5,7 @@
  * listed. inbox.c builds the list from the attention read, the head snapshot
  * (stopped terminals, approval gates, published plans), the recovery
  * findings and the in-app actions that failed this session, and performs
- * its actions; inbox_render.c draws it. Include after internal.h. */
+ * its actions; inbox_reply.c answers agents; inbox_render.c draws it. Include after internal.h. */
 #include "keys.h"
 
 enum inbox_section {
@@ -77,6 +77,15 @@ bool inbox_back(struct app *app);
 /* A mouse report on a row recorded by the last frame. */
 void inbox_click(struct app *app, size_t row, unsigned button);
 void inbox_destroy(struct app *app);
+/* Answering an agent that waits (inbox_reply.c). Whether hydra reply can
+ * answer it, else only its terminal can; what it asks, or said at the end of
+ * its turn, as its hook recorded it (empty when it can only be answered in
+ * its terminal); whether Y, N or a answers it, and the dialog of each. */
+#define INBOX_REQUEST_TEXT 32768
+bool inbox_wait_answerable(const struct head *h);
+void inbox_wait_text(const struct head *h, char *out, size_t size);
+bool inbox_reply_applies(const struct head *h, enum key_action action);
+void inbox_reply_perform(struct app *app, const struct head *h, enum key_action action);
 /* A recovery finding's recorded check (c), and removing a leftover worktree
  * through hydra gc after a confirmation (x). */
 void recovery_check_action(struct app *app, size_t index);

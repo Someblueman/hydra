@@ -79,8 +79,9 @@ static void detail_identity(struct app *app, const struct head *head) {
 static void detail_decision(struct app *app, const struct head *head) {
     char text[256];
     if (head_asks(head)) {
-        snprintf(text, sizeof(text), "The agent %s. Answer it in its terminal%s%.150s",
+        snprintf(text, sizeof(text), "The agent %s. Answer it in %sits terminal%s%.150s",
                  !strcmp(head->waiting, "question") ? "has a question for you" : "needs your permission",
+                 head->waiting_reply[0] ? "Inbox (2) or in " : "",
                  head->waiting_detail[0] ? ": " : "", head->waiting_detail);
         paragraph(app, text, KT_WARNING);
     } else if (head->head_id[0] && head->gates > head->approved) {

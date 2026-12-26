@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
   names the files. See [parallel steps](docs/workflows.md#parallel-steps).
 - `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
+- **Answer a waiting agent without opening its terminal.** Inbox shows what Claude Code
+  asks, and `Y` allows it, `N` refuses it with an optional reason and `a` answers its
+  questions or writes to an agent that finished its turn. `hydra reply <branch>` does
+  the same from a script. An answer reaches only the question it was written for: when
+  that one is gone, nothing is sent. `waiting` in `list`, `status` and
+  `lifecycle --json` has two new members, `id` and `reply`.
 
 ### Changed
 - **The Plan and Run pages of the control centre show the whole graph.** Steps that can

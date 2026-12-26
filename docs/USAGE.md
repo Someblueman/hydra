@@ -520,9 +520,46 @@ Most agents can say which, so for a head that runs one of
 - **your turn**: it finished its turn, or you stopped it, and it does nothing until
   you write to it. The head is under Agents in Inbox until it reports an outcome.
 
-`o` in Inbox opens the head in Work, where you answer in its terminal; `s` puts the
-item away until the agent's next wait. `hydra lifecycle <branch>` prints the
-question, and `hydra list --json` has it as `waiting`. Heads on other hosts show it too.
+You can answer Claude Code without opening its terminal. In Inbox, select the agent and
+read what it asks beside the list; then:
+
+- `Y` allows what it asks permission for, once, and `N` refuses it. A refusal can
+  carry what to do instead: the agent goes on with that. Without it the agent stops,
+  as it does when you choose No in its terminal.
+- `a` answers its questions, by an option's number or in your own words, or writes the
+  next message to an agent that finished its turn.
+
+The command does the same, from another terminal or a script:
+
+```sh
+hydra reply feature-x                         # what it asks, and how to answer
+hydra reply feature-x --allow
+hydra reply feature-x --deny -- "Use make check instead"
+hydra reply feature-x --answer 2 --answer 1,3 # one for each question, in order
+hydra reply feature-x -- "Now open a pull request"
+```
+
+An answer reaches only the question it was written for. If the agent was answered in
+its terminal, stopped or asks something else by then, Hydra sends nothing and says
+so. In a script, pass the wait ID that `hydra reply feature-x` prints with
+`--wait ID`, so that the question you read is the one you answer.
+
+Some waits can only be answered in the terminal, where `o` in Inbox takes you:
+
+- every agent other than Claude Code;
+- a permission that a subagent asks for, because Claude Code shows that
+  prompt only once Hydra stops waiting for an answer;
+- a request too long to show (128 KiB);
+- an agent that was started before this version, until it is resumed;
+- an agent on another host.
+
+A message to a finished turn is typed into the agent's prompt, so Hydra sends it only
+while that prompt is empty: a draft you left there stays as it is. A message that
+starts with `/` or `!` is refused, because the agent would run it as a command.
+
+`s` puts the item away until the agent's next wait. `hydra lifecycle <branch>` prints
+the question too, and `hydra list --json` has it as `waiting`. Heads on other hosts
+show it too.
 
 To be told outside Hydra, turn on a notification (off by default, for this
 repository, at most one a minute for each head):
@@ -570,8 +607,7 @@ Limits:
   Claude Code reports nothing when you answer. The other agents report it at once.
 - Whether to trust a folder, asked before the agent starts working, is reported by
   Codex and `agy` only.
-- Remote heads, and heads started before this version, show as `running` while they
-  wait.
+- Heads started before this version show as `running` while they wait.
 - If your own Claude Code settings contain `disableAllHooks`, these hooks are off as
   well. If you set `OPENCODE_CONFIG_CONTENT` or `AGY_CLI_OSC7501` yourself, Hydra
   leaves it as it is. Gemini CLI says nothing with its window title turned off.
@@ -972,8 +1008,9 @@ Nothing is approved, rejected or removed without a confirmation that names it.
 
 | Key | Action |
 |-----|--------|
-| `Enter` | Open the item's detail |
-| `Y` / `N` | Approve / reject the request (confirmed) |
+| `Enter` | Open the item's detail; for an agent that waits, all it asks |
+| `Y` / `N` | Approve / reject the request (confirmed); allow or refuse what an agent asks permission for |
+| `a` | Answer an agent's question, or write to one that finished its turn |
 | `R` | Resume the run, or restart the stopped terminal (`hydra resume --terminal`) |
 | `F` | Send a failed plan back to its planning agent with your feedback |
 | `L` | Land a finished plan worker (`hydra land`, confirmed) |

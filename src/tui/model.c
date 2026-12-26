@@ -59,8 +59,21 @@ static bool agent_exit_field(const char *text) {
     return !strcmp(text, "-") || (length && length <= 3U && !text[length]);
 }
 
+/* "-", or "<reply> <key>" for the wait of the field before. */
+static bool reply_field(struct head *head, const char *text) {
+    size_t reply = strcspn(text, " ");
+    if (!strcmp(text, "-")) return true;
+    if (!text[reply] || !text[reply + 1U] || reply >= sizeof(head->waiting_reply)) return false;
+    /* A key too long to be named again is answered in the terminal. */
+    if (!strncmp(text, "terminal ", reply + 1U) || strlen(text + reply + 1U) >= sizeof(head->waiting_key)) return true;
+    snprintf(head->waiting_reply, sizeof(head->waiting_reply), "%.*s", (int)reply, text);
+    copy_text(head->waiting_key, sizeof(head->waiting_key), text + reply + 1U);
+    return !strcmp(head->waiting_reply, "decision") || !strcmp(head->waiting_reply, "answers") || !strcmp(head->waiting_reply, "prompt");
+}
+
 /* The optional trailing fields of a local head row: its terminal mode, the
- * status its agent exited with and what its agent waits for ("-" for none). */
+ * status its agent exited with, what its agent waits for and how that can be
+ * answered ("-" for none). */
 static int head_trailing(struct head *head, size_t count, char **fields, char *error, size_t error_size) {
     if (count > 30U && strcmp(fields[30], "interactive") && strcmp(fields[30], "headless")) {
         copy_text(error, error_size, "native data contains an invalid terminal mode");
@@ -70,7 +83,7 @@ static int head_trailing(struct head *head, size_t count, char **fields, char *e
         copy_text(error, error_size, "native data contains an invalid agent exit status");
         return -1;
     }
-    if (count > 32U && !waiting_field(head, fields[32])) {
+    if ((count > 32U && !waiting_field(head, fields[32])) || (count > 33U && !reply_field(head, fields[33]))) {
         copy_text(error, error_size, "native data contains an invalid agent wait");
         return -1;
     }
@@ -245,7 +258,7 @@ static int fleet_record_line(struct model *model, const struct stream_state *sta
 }
 
 static int local_record_line(struct model *model, size_t count, char **fields, char *error, size_t error_size) {
-    if (count >= 30U && count <= 33U && !strcmp(fields[0], "H")) return head_record(model, count, fields, error, error_size);
+    if (count >= 30U && count <= 34U && !strcmp(fields[0], "H")) return head_record(model, count, fields, error, error_size);
     return 1;
 }
 
