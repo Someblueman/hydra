@@ -173,7 +173,8 @@ static bool native_plan_snapshot(struct native_plan *p, char draft[4096], char p
 bool native_plan_compile(struct app *app) {
     struct native_plan *p=app->plan;
     char draft[4096], policy[4096], assets[4096];
-    char *argv[10];
+    char *argv[12];
+    int n=7;
     struct stat info;
     if (!p || !p->path[0] || p->job.pid) return false;
     if (!native_plan_current(app,p)) return false;
@@ -181,11 +182,14 @@ bool native_plan_compile(struct app *app) {
     p->compilation++;
     if (!native_plan_snapshot(p,draft,policy)) return false;
     argv[0]=(char *)app->hydra; argv[1]="workflow"; argv[2]="plan"; argv[3]="compile";
-    argv[4]=draft; argv[5]=policy; argv[6]=p->compiled; argv[7]=NULL;
+    argv[4]=draft; argv[5]=policy; argv[6]=p->compiled;
+    /* A head that plans a part of an epic starts from the epic's branch. */
+    if (p->proposal_head[0]) { argv[n++]="--head"; argv[n++]=p->proposal_head; }
     /* The compiled artifact embeds the assets, so approval binds their bytes. */
     if (native_plan_assets_dir(p->path,assets) && !lstat(assets,&info) && S_ISDIR(info.st_mode)) {
-        argv[7]="--assets-dir"; argv[8]=assets; argv[9]=NULL;
+        argv[n++]="--assets-dir"; argv[n++]=assets;
     }
+    argv[n]=NULL;
     p->digest[0]='\0'; p->projecting=false; p->state=PLAN_VALIDATING;
     native_plan_message(p,"Validating the draft and policy, binding source and inputs. Agent terminal input remains available.");
     if (native_capture_start(&p->job,argv,30000)) return true;

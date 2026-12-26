@@ -1,0 +1,255 @@
+#define _POSIX_C_SOURCE 200809L
+#include "fleet/plan/epic.h"
+#include "fleet/support/files.h"
+#include "planning_prompt.h"
+#include <stdlib.h>
+#include <string.h>
+
+/* The epic commands of hydra-fleet workflow-plan, which lib/epic.sh calls.
+ * Each borrows argv and returns caller-owned JSON, or prints and returns NULL. */
+
+static json_object *refused(json_object *errors) {
+    json_object *result = plan_failure("epic", "invalid_epic", "the epic cannot be used; see data.diagnostics", "fix each listed problem and publish it again");
+    json_object *data = json_object_new_object();
+    json_object_object_add(data, "diagnostics", errors);
+    json_object_object_add(result, "data", data);
+    return result;
+}
+
+/* epic-read <draft> [<part>...]: the epic with every member written out. The
+ * named parts have started, so the epic must keep them. */
+static json_object *read_command(int argc, char **argv) {
+    json_object *errors = json_object_new_array(), *draft = argc >= 2 ? plan_read(argv[1]) : NULL, *epic = NULL;
+    if (!draft) plan_error(errors, "$", "invalid_json", "expected a bounded UTF-8 JSON object without duplicate members");
+    else epic = epic_normal(draft, errors);
+    for (int i = 2; epic && i < argc; i++) {
+        char message[160];
+        if (plan_index(f_field(epic, "parts"), argv[i]) >= 0) continue;
+        (void)f_format(message, sizeof(message), "part %.64s has started, so the epic must keep it", argv[i]);
+        plan_error(errors, "parts", "started_part", message);
+    }
+    json_object_put(draft);
+    if (json_object_array_length(errors)) { json_object_put(epic); return refused(errors); }
+    puts(json_object_to_json_string_ext(epic, JSON_C_TO_STRING_PLAIN));
+    json_object_put(errors); json_object_put(epic);
+    return NULL;
+}
+
+/* epic-plan <epic> <part> <attempt>: the short plan of a part; nothing when it
+ * is planned later. */
+static json_object *plan_command(int argc, char **argv) {
+    json_object *epic = argc == 4 ? plan_read(argv[1]) : NULL, *plan;
+    if (!epic || plan_index(f_field(epic, "parts"), argv[2]) < 0) { json_object_put(epic); return plan_failure("epic", "invalid_arguments", "the epic has no such part", "see hydra epic status"); }
+    plan = epic_part_plan(epic, argv[2], strtol(argv[3], NULL, 10));
+    if (plan) puts(json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN));
+    json_object_put(plan); json_object_put(epic);
+    return NULL;
+}
+
+static json_object *unreadable(void) {
+    return plan_failure("epic", "epic_not_found", "there is no such epic, or its records are damaged", "see hydra epic list");
+}
+
+/* Text an agent wrote, on one line of at most limit bytes. */
+static void line_text(const char *text, size_t limit) {
+    char *copy = strdup(text);
+    size_t length = copy ? strlen(copy) : 0;
+    if (!copy) return;
+    plan_clean(copy, false);
+    if (length > limit) {
+        for (length = limit; length && ((unsigned char)copy[length] & 0xC0U) == 0x80U; length--) {}
+        copy[length] = '\0';
+    }
+    printf("%s%s", copy, strlen(text) > limit ? "..." : "");
+    free(copy);
+}
+
+/* epic-goal <epic>, epic-parts <epic> (one ID a line, each after those it
+ * needs) and epic-heading <epic> <part>. */
+static json_object *goal_command(int argc, char **argv) {
+    json_object *epic = argc == 2 ? plan_read(argv[1]) : NULL;
+    if (!epic) return unreadable();
+    line_text(f_string(epic, "goal"), EPIC_GOAL_LIMIT);
+    putchar('\n');
+    json_object_put(epic);
+    return NULL;
+}
+static json_object *parts_command(int argc, char **argv) {
+    json_object *epic = argc == 2 ? plan_read(argv[1]) : NULL, *parts = f_field(epic, "parts");
+    size_t order[PLAN_STEPS], count;
+    if (!epic) return unreadable();
+    count = plan_order(parts, order);
+    for (size_t i = 0; i < count; i++) puts(f_string(json_object_array_get_idx(parts, order[i]), "id"));
+    json_object_put(epic);
+    return NULL;
+}
+static json_object *heading_command(int argc, char **argv) {
+    json_object *epic = argc == 3 ? plan_read(argv[1]) : NULL, *part = plan_find(f_field(epic, "parts"), argc == 3 ? argv[2] : NULL), *needs = f_field(part, "needs");
+    if (!part) { json_object_put(epic); return unreadable(); }
+    printf("Part %s, ", argv[2]);
+    for (size_t i = 0; i < json_object_array_length(needs); i++) printf("%s%s", i ? ", " : "after ", f_text(json_object_array_get_idx(needs, i)));
+    printf("%s\n", json_object_array_length(needs) ? "" : "starts at once");
+    line_text(f_string(part, "objective"), EPIC_OBJECTIVE_LIMIT);
+    putchar('\n');
+    json_object_put(epic);
+    return NULL;
+}
+
+static bool load(struct epic *epic, int argc, char **argv) {
+    if (argc >= 5 && epic_load(epic, argv[1], argv[2], argv[3], argv[4])) return true;
+    if (argc >= 5) epic_free(epic);
+    return false;
+}
+static const char *or_dash(const char *text) { return text[0] ? text : "-"; }
+
+/* epic-rows <project> <epic> <document> <worktree>: for the shell, one row for
+ * the epic and one for each part, in an order that follows the needs. */
+static json_object *rows_command(int argc, char **argv) {
+    struct epic epic;
+    if (!load(&epic, argc, argv)) return unreadable();
+    printf("E\t%s\t%zu\t%zu\t", epic.id, epic.done, epic.count);
+    line_text(epic.goal, EPIC_GOAL_LIMIT);
+    putchar('\n');
+    for (size_t i = 0; i < epic.count; i++) {
+        const struct epic_part *part = &epic.part[epic.order[i]];
+        char missing[EPIC_PARTS * (EPIC_PART_LIMIT + 1)];
+        epic_missing(&epic, epic.order[i], missing, sizeof(missing));
+        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : "open",
+               or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(missing));
+    }
+    epic_free(&epic);
+    return NULL;
+}
+
+/* What the state means and what the user can do about it. */
+static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
+    const char *id = epic->id;
+    switch (part->state) {
+        case EPIC_WAITING: printf("waits for %s", missing); if (!part->planned) printf("; then an agent plans it with you"); break;
+        case EPIC_READY: printf("%s", part->planned ? "can start" : "can start; an agent then plans it with you"); break;
+        case EPIC_PLANNING: printf("plan it with its agent: hydra switch %s", part->branch); break;
+        case EPIC_PROPOSED: printf("its plan waits for you: hydra plan show %s, then hydra plan approve %s", part->branch, part->branch); break;
+        case EPIC_STOPPED: printf("its planning head was stopped: hydra resume %s", part->branch); break;
+        case EPIC_RUNNING: if (part->run[0]) printf("follow it with hydra plan status %s", part->run); else printf("starting"); break;
+        case EPIC_ASKING: printf("asks you something: hydra plan status %s", part->run); break;
+        case EPIC_FAILED:
+            if (part->problem[0]) { line_text(part->problem, 400); printf("; "); }
+            else if (part->run[0]) printf("see hydra plan review %s; ", part->run);
+            printf("then hydra epic retry %s, or hydra epic replan %s", part->id, part->id);
+            break;
+        case EPIC_MERGING: printf("its result goes onto the epic's branch next"); break;
+        case EPIC_CONFLICT: line_text(part->problem, 700); printf("; then hydra epic continue %s", id); break;
+        case EPIC_DONE: printf("on the epic's branch"); break;
+    }
+}
+
+/* epic-status <project> <epic> <document> <worktree> */
+static json_object *status_command(int argc, char **argv) {
+    struct epic epic;
+    int width = 0;
+    if (!load(&epic, argc, argv)) return unreadable();
+    printf("Epic %s: %zu of %zu part%s done\n  ", epic.id, epic.done, epic.count, epic.count == 1 ? "" : "s");
+    line_text(epic.goal, EPIC_GOAL_LIMIT);
+    printf("\n\n");
+    for (size_t i = 0; i < epic.count; i++) if ((int)strlen(epic.part[i].id) > width) width = (int)strlen(epic.part[i].id);
+    for (size_t i = 0; i < epic.count; i++) {
+        const struct epic_part *part = &epic.part[epic.order[i]];
+        char missing[EPIC_PARTS * (EPIC_PART_LIMIT + 1)];
+        epic_missing(&epic, epic.order[i], missing, sizeof(missing));
+        printf("  %-*s  %-8s  ", width, part->id, epic_state_name(part->state));
+        hint(&epic, part, missing);
+        putchar('\n');
+    }
+    epic_free(&epic);
+    return NULL;
+}
+
+/* epic-json <project> <epic> <document> <worktree> */
+static json_object *json_command(int argc, char **argv) {
+    struct epic epic;
+    json_object *data, *parts;
+    if (!load(&epic, argc, argv)) return unreadable();
+    data = json_object_new_object(); parts = json_object_new_array();
+    f_string_add(data, "id", epic.id); f_string_add(data, "goal", epic.goal);
+    f_int_add(data, "done", (int64_t)epic.done); f_int_add(data, "total", (int64_t)epic.count);
+    for (size_t i = 0; i < epic.count; i++) {
+        const struct epic_part *part = &epic.part[epic.order[i]];
+        json_object *row = json_object_new_object();
+        f_string_add(row, "id", part->id); f_string_add(row, "objective", part->objective);
+        f_string_add(row, "state", epic_state_name(part->state));
+        json_object_object_add(row, "needs", json_object_get(f_field(json_object_array_get_idx(epic.parts, epic.order[i]), "needs")));
+        json_object_object_add(row, "planned", json_object_new_boolean(part->planned));
+        f_nullable_add(row, "head", part->branch[0] ? part->branch : NULL);
+        f_nullable_add(row, "run", part->run[0] ? part->run : NULL);
+        f_nullable_add(row, "problem", part->problem[0] ? part->problem : NULL);
+        json_object_array_add(parts, row);
+    }
+    json_object_object_add(data, "parts", parts);
+    epic_free(&epic);
+    return f_success("epic status", data);
+}
+
+#define PROMPT_LIMIT 60000U
+/* What the planner of one part has to know about the others. */
+static char *part_context(const struct epic *epic, size_t at) {
+    char *text = NULL;
+    size_t size = 0;
+    FILE *out = open_memstream(&text, &size);
+    if (!out) return NULL;
+    fprintf(out, "%s\n\nThis is the part %s of the epic %s. The goal of the whole epic: %s\nThe other parts have plans of their own, so leave their work to them:\n",
+            epic->part[at].objective, epic->part[at].id, epic->id, epic->goal);
+    for (size_t i = 0; i < epic->count; i++) {
+        const struct epic_part *part = &epic->part[epic->order[i]];
+        if (epic->order[i] != at) fprintf(out, "- %s (%s): %.300s\n", part->id, part->state == EPIC_DONE ? "done, and in this worktree" : "not done yet", part->objective);
+    }
+    if (epic->part[at].run[0]) fprintf(out, "An earlier plan of this part failed; hydra plan review %s shows why.\n", epic->part[at].run);
+    fprintf(out, "Plan only this part. Its plan starts from the epic's branch, and Hydra merges the result there when the checks pass. Give the plan no id and no worker branch that another part could use.");
+    if (fclose(out)) { free(text); return NULL; }
+    return text;
+}
+
+/* epic-prompt <project> <epic> <document> <worktree> <part> <branch> <profile>:
+ * the first instruction of the agent that plans a part. */
+static json_object *prompt_command(int argc, char **argv) {
+    struct epic epic;
+    char *objective, *prompt = malloc(PROMPT_LIMIT);
+    int at;
+    bool made = false;
+    if (argc != 8 || !prompt || !load(&epic, argc, argv)) { free(prompt); return unreadable(); }
+    if ((at = plan_index(epic.parts, argv[5])) >= 0 && (objective = part_context(&epic, (size_t)at))) {
+        made = planning_prompt(argv[5], argv[6], argv[7], objective, argv[4], false, prompt, PROMPT_LIMIT);
+        free(objective);
+    }
+    if (made) puts(prompt);
+    free(prompt); epic_free(&epic);
+    return made ? NULL : unreadable();
+}
+
+/* epic-new-prompt <branch> <checkout> <goal>: the first instruction of the
+ * agent that divides a goal into an epic. */
+static json_object *new_prompt_command(int argc, char **argv) {
+    if (argc != 4) return plan_failure("epic", "invalid_arguments", "use epic-new-prompt <branch> <checkout> <goal>", "run hydra epic --help");
+    printf("Branch: %s\nDivide this goal into an epic with the user: %s\n\n"
+        "Hydra epic handoff: plan only; do not implement or run anything. Never commit, and never change the user's checkout at %s or any branch; write only your epic file in this worktree. "
+        "An epic is a goal and its parts. Each part is one plan with one result, and needs name the parts that have to be finished before it. Parts without needs between them run at the same time, so give such parts different files. "
+        "hydra epic schema prints the format of an epic, and hydra plan schema the format of the plan in a part. "
+        "Read the code, discuss the parts with the user, and write the plan of as many parts as you can now. "
+        "Leave the plan out of a part that cannot be planned well before the parts it needs are written, or where the user wants to stop and decide: when its turn comes, an agent plans it with the user. "
+        "End with a part that needs the others and checks the whole, because the other parts are checked one by one. "
+        "Publish from this head with hydra epic propose <epic.json>. Hydra checks it at once and prints what to fix: fix it and publish again. Republish when the user asks for changes. "
+        "The user reviews it with hydra epic show and approves it with hydra epic approve; never approve or start an epic yourself. "
+        "Run updates arrive in this conversation as lines starting with Hydra:; report them, but do not execute or modify a run. "
+        "A saved epic is not approval or completed work.\n", argv[1], argv[3], argv[2]);
+    return NULL;
+}
+
+json_object *epic_cli(int argc, char **argv) {
+    static const struct { const char *name; json_object *(*call)(int argc, char **argv); } commands[] = {
+        {"epic-read", read_command}, {"epic-plan", plan_command}, {"epic-rows", rows_command}, {"epic-status", status_command},
+        {"epic-json", json_command}, {"epic-goal", goal_command}, {"epic-parts", parts_command}, {"epic-heading", heading_command},
+        {"epic-prompt", prompt_command}, {"epic-new-prompt", new_prompt_command},
+    };
+    for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
+        if (!strcmp(argv[0], commands[i].name)) return commands[i].call(argc, argv);
+    return plan_failure("epic", "invalid_arguments", "unknown epic command", "run hydra epic --help");
+}

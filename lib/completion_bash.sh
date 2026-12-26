@@ -27,7 +27,7 @@ _hydra_completion() {
         fi
     fi
 
-    commands="remote fleet admission spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send reply recv tail broadcast wait-idle pool schedule plan"
+    commands="remote fleet admission spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send reply recv tail broadcast wait-idle pool schedule plan epic"
     opts="-h --help -v --version"
     if [[ ${COMP_WORDS[1]:-} == remote && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
@@ -67,6 +67,19 @@ _hydra_completion() {
                 review) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
                 policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --steps --minutes --heads --review --rounds --protect --unprotect --push --reset" -- "${cur}")); return 0 ;;
                 propose) COMPREPLY=($(compgen -W "--branch --asset" -- "${cur}")); return 0 ;;
+            esac
+        fi
+    fi
+    if [[ ${COMP_WORDS[1]:-} == epic ]]; then
+        if [[ $COMP_CWORD -eq 2 ]]; then COMPREPLY=($(compgen -W "new list show approve status pause continue retry replan done land remove schema propose" -- "${cur}")); return 0; fi
+        if [[ -z $cur || $cur == -* ]]; then
+            case ${COMP_WORDS[2]:-} in
+                new) COMPREPLY=($(compgen -W "--profile --branch" -- "${cur}")); return 0 ;;
+                approve) COMPREPLY=($(compgen -W "--accept --parallel" -- "${cur}")); return 0 ;;
+                status) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
+                retry|replan|done) COMPREPLY=($(compgen -W "--epic" -- "${cur}")); return 0 ;;
+                land) COMPREPLY=($(compgen -W "--so-far --keep-head" -- "${cur}")); return 0 ;;
+                propose) COMPREPLY=($(compgen -W "--branch" -- "${cur}")); return 0 ;;
             esac
         fi
     fi
@@ -291,7 +304,7 @@ _hydra_completion() {
     fi
     if [[ "${COMP_WORDS[@]}" =~ workflow ]]; then
         if [[ "${prev}" == plan ]]; then COMPREPLY=($(compgen -W "schema propose proposal validate compile show obligations checks explain compare evaluate observed decision expand run result" -- "${cur}")); return 0; fi
-        if [[ "${COMP_WORDS[@]}" =~ plan && "${cur}" == -* ]]; then COMPREPLY=($(compgen -W "--accept --json --branch --local-policy --return --asset --assets-dir --run --proposal" -- "${cur}")); return 0; fi
+        if [[ "${COMP_WORDS[@]}" =~ plan && "${cur}" == -* ]]; then COMPREPLY=($(compgen -W "--accept --json --branch --local-policy --return --asset --assets-dir --head --run --proposal" -- "${cur}")); return 0; fi
         case "${cur}" in -*) COMPREPLY=($(compgen -W "--json" -- ${cur})); return 0 ;; esac
     fi
     if [[ "${COMP_WORDS[@]}" =~ integrate ]]; then

@@ -1,0 +1,252 @@
+#!/bin/sh
+# Epics: a goal and its parts, a graph of plans. Records live in the project's
+# state directory, epics/<id>/: draft.json is what was proposed last,
+# approved.json and policy.json what the user approved, head the epic's own
+# headless head, whose branch collects the results, and parts/<part>/ what was
+# started for a part. The state of a part is worked out from these, never
+# stored (src/fleet/plan/epic_state.c).
+
+# Usage: epic_dir <id>
+epic_dir() {
+    case "$1" in ''|*[!a-z0-9_-]*) return 1 ;; esac
+    _ed_project="$(hydra_get_project_id)" || return 1
+    printf '%s/epics/%s\n' "$(state_v2_project_dir "$_ed_project")" "$1"
+}
+
+# Usage: epic_scalar <file>
+epic_scalar() { sed -n '1p' "$1" 2>/dev/null || true; }
+
+# The checkout an epic starts from and lands in.
+epic_checkout() {
+    _ec_project="$(hydra_get_project_id)" || return 1
+    _ec_root="$(epic_scalar "$(state_v2_project_dir "$_ec_project")/repo-root")"
+    [ -d "$_ec_root" ] || _ec_root="$(get_repo_root)" || return 1
+    printf '%s\n' "$_ec_root"
+}
+
+# Usage: epic_worktree <epic-dir>
+# The worktree of an approved epic's branch.
+epic_worktree() {
+    _ew_head="$(epic_scalar "$1/head")"
+    [ -n "$_ew_head" ] || return 1
+    _ew_tree="$(epic_scalar "${1%/epics/*}/heads/$_ew_head/worktree")"
+    [ -n "$_ew_tree" ] && [ -d "$_ew_tree" ] || return 1
+    printf '%s\n' "$_ew_tree"
+}
+
+# Usage: epic_head_root <head-dir>
+# Where the plan of a head that plans a part starts from.
+epic_head_root() {
+    _ehr_epic="$(cut -f1 "$1/epic")" || return 1
+    epic_worktree "${1%/heads/*}/epics/$_ehr_epic"
+}
+
+# Usage: epic_view <rows|status|json> <epic-dir>
+epic_view() {
+    _ev_document=approved.json
+    [ -f "$2/approved.json" ] || _ev_document=draft.json
+    _ev_tree="$(epic_worktree "$2")" || _ev_tree="$(epic_checkout)" || return 1
+    workflow_plan_tool "epic-$1" "${2%/epics/*}" "${2##*/}" "$_ev_document" "$_ev_tree"
+}
+
+# Usage: epic_part_state <epic-dir> <part>
+epic_part_state() { epic_view rows "$1" | awk -F '\t' -v id="$2" '$1 == "P" && $2 == id { print $3 }'; }
+
+# Usage: epic_policy <epic-dir> <output-dir>
+# Writes policy.json: the project's plan policy, which also authorizes the
+# agent profile of the head that proposed the epic.
+epic_policy() {
+    _load_lib workflow_plan_proposal
+    workflow_plan_head_policy "${1%/epics/*}/heads/$(epic_scalar "$1/owner")" "$2"
+}
+
+# Usage: epic_compile <document> <part> <attempt> <policy> <root> <output-dir>
+# Compiles the plan a part carries into <output-dir>/compiled.json and sets
+# _epc_digest. Diagnostics are left in <output-dir>/compile.json.
+epic_compile() {
+    workflow_plan_tool epic-plan "$1" "$2" "$3" > "$6/plan.json" || return 1
+    rm -f "$6/compiled.json"
+    (cd "$5" && workflow_plan_tool compile "$6/plan.json" "$4" "$5" "$6/compiled.json") > "$6/compile.json" 2>&1 || return 1
+    _epc_digest="$(sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p' "$6/compile.json")"
+    [ "${#_epc_digest}" -eq 64 ]
+}
+
+# Usage: epic_problem <part-dir> <text>
+epic_problem() { state_v2_write_scalar "$1/problem" "$(printf '%s' "$2" | tr '\n\t\r' '   ' | cut -c1-900)"; }
+
+# Usage: epic_error_text <log>
+# The last error a command printed and its next step, as one line.
+epic_error_text() {
+    awk '/^Error: / { error = substr($0, 8); next_step = "" } /^Next: / { next_step = "; " substr($0, 7) } NF { last = $0 }
+        END { print error == "" ? last : error next_step }' "$1"
+}
+
+# Usage: epic_launch <epic-dir> <part> <worktree>
+# Starts the plan a part carries, from the epic's branch as it is now.
+epic_launch() {
+    _el_part="$1/parts/$2"
+    hydra_private_mkdir "$_el_part" || return 1
+    _el_attempt="$(epic_scalar "$_el_part/attempt")"
+    _el_tmp="$(mktemp -d "$1/.launch.XXXXXX")" || return 1
+    if ! epic_compile "$1/approved.json" "$2" "${_el_attempt:-1}" "$1/policy.json" "$3" "$_el_tmp"; then
+        _load_lib workflow_plan_proposal
+        epic_problem "$_el_part" "its plan cannot start: $(workflow_plan_diagnostics < "$_el_tmp/compile.json")"
+        rm -rf "$_el_tmp"
+        return 1
+    fi
+    # Runs belong to the conversation that proposed the epic while it is there.
+    _el_owner="$(epic_scalar "$1/owner")" _el_instance=""
+    [ -z "$_el_owner" ] || _el_instance="$(epic_scalar "${1%/epics/*}/heads/$_el_owner/current-instance")"
+    [ -n "$_el_instance" ] || _el_owner=""
+    state_v2_write_scalar "$_el_part/launch" "$_epc_digest" || return 1
+    _load_lib cmd_plan
+    if (
+        HYDRA_EPIC_PART="$(printf '%s\t%s' "${1##*/}" "$2")"
+        export HYDRA_EPIC_PART
+        cmd_plan_launch "$_epc_digest" "$_el_owner" "$_el_instance" "$_el_tmp/compiled.json" "$3"
+    ) > "$_el_tmp/launch.log" 2>&1; then
+        printf 'Started %s.\n' "$2"
+        _el_status=0
+    else
+        epic_problem "$_el_part" "$(epic_error_text "$_el_tmp/launch.log")"
+        _el_status=1
+    fi
+    rm -rf "$_el_tmp"
+    return "$_el_status"
+}
+
+# Usage: epic_plan_part <epic-dir> <part> <worktree>
+# Starts the agent that plans a part with the user, on the epic's branch.
+epic_plan_part() {
+    _epp_part="$1/parts/$2" _epp_project="$(hydra_get_project_id)" || return 1
+    hydra_private_mkdir "$_epp_part" || return 1
+    _epp_branch="${1##*/}-$2-plan" _epp_try=1
+    while state_v2_find_head_by_branch "$_epp_project" "$_epp_branch" >/dev/null 2>&1 || git_branch_exists "$_epp_branch"; do
+        _epp_try=$((_epp_try + 1))
+        _epp_branch="${1##*/}-$2-plan-$_epp_try"
+    done
+    _epp_profile="$(epic_scalar "$1/profile")"
+    _epp_tmp="$(mktemp -d "$1/.plan.XXXXXX")" || return 1
+    if workflow_plan_tool epic-prompt "${1%/epics/*}" "${1##*/}" approved.json "$3" "$2" "$_epp_branch" "$_epp_profile" > "$_epp_tmp/prompt" &&
+        (cd "$3" && HYDRA_NO_SWITCH=1 HYDRA_NONINTERACTIVE=1 "$HYDRA_BIN_PATH" spawn "$_epp_branch" ${_epp_profile:+--profile "$_epp_profile"} \
+            --prompt-file "$_epp_tmp/prompt") > "$_epp_tmp/log" 2>&1 < /dev/null &&
+        _epp_head="$(state_v2_find_head_by_branch "$_epp_project" "$_epp_branch")" &&
+        state_v2_write_scalar "$(state_v2_head_dir "$_epp_project" "$_epp_head")/epic" "$(printf '%s\t%s' "${1##*/}" "$2")" &&
+        state_v2_write_scalar "$_epp_part/head" "$_epp_head"; then
+        rm -f "$_epp_part/launch" "$_epp_part/problem"
+        rm -rf "$_epp_tmp"
+        printf 'An agent now plans %s with you: hydra switch %s\n' "$2" "$_epp_branch"
+        return 0
+    fi
+    epic_problem "$_epp_part" "its planning agent did not start: $(epic_error_text "$_epp_tmp/log")"
+    rm -rf "$_epp_tmp"
+    return 1
+}
+
+# Usage: epic_merge <epic-dir> <part> <worker> <worktree>
+# Merges a part's verified result into the epic's branch.
+epic_merge() {
+    _em_part="$1/parts/$2"
+    hydra_private_mkdir "$_em_part" || return 1
+    _load_libs hooks integration integration_plan kill
+    _em_log="$(mktemp "$1/.merge.XXXXXX")" || return 1
+    if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; cd "$4" && integration_land_verified "$3" "" 0 0 "$4") > "$_em_log" 2>&1 < /dev/null; then
+        rm -f "$_em_part/problem" "$_em_log"
+        printf 'Merged %s into the epic'"'"'s branch.\n' "$2"
+        return 0
+    fi
+    epic_problem "$_em_part" "in the epic's worktree $4: $(epic_error_text "$_em_log")"
+    rm -f "$_em_log"
+    return 1
+}
+
+# Usage: epic_advance_locked <epic-dir> <worktree> <again>
+# Merges what succeeded, then starts what became ready. With again, results
+# that could not be merged before are tried once more.
+epic_advance_locked() {
+    epic_view rows "$1" > "$1/rows.tmp" || return 1
+    while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing; do
+        [ "$_ea_kind" = P ] || continue
+        case "$_ea_state:$3" in merging:*|conflict:1) epic_merge "$1" "$_ea_part" "$_ea_worker" "$2" || true ;; esac
+    done < "$1/rows.tmp"
+    # Merging can change what is ready.
+    epic_view rows "$1" > "$1/rows.tmp" || return 1
+    if [ ! -f "$1/paused" ]; then
+        _ea_slots="$(epic_scalar "$1/parallel")"
+        _ea_slots=$((${_ea_slots:-2} - $(awk -F '\t' '$1 == "P" && ($3 == "running" || $3 == "asking") { n++ } END { print n + 0 }' "$1/rows.tmp")))
+        while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing; do
+            [ "$_ea_kind:$_ea_state" = P:ready ] || continue
+            if [ "$_ea_planned" = open ]; then epic_plan_part "$1" "$_ea_part" "$2" || true
+            elif [ "$_ea_slots" -gt 0 ]; then
+                if epic_launch "$1" "$_ea_part" "$2"; then _ea_slots=$((_ea_slots - 1)); fi
+            fi
+        done < "$1/rows.tmp"
+    fi
+    epic_finished "$1"
+    rm -f "$1/rows.tmp"
+}
+
+# Usage: epic_finished <epic-dir>
+# Tells the conversation that proposed the epic, once, that every part is done.
+epic_finished() {
+    awk -F '\t' '$1 == "E" { exit !($3 == $4) }' "$1/rows.tmp" || return 0
+    [ ! -f "$1/finished" ] || return 0
+    state_v2_write_scalar "$1/finished" "$(date +%s)" || return 1
+    printf 'Every part of %s is done. Land it with: hydra epic land %s\n' "${1##*/}" "${1##*/}"
+    epic_tell_owner "$1" "Hydra: every part of the epic ${1##*/} is done. Tell the user, who lands it with hydra epic land ${1##*/}. Do not land it yourself."
+}
+
+# Usage: epic_tell_owner <epic-dir> <message>
+epic_tell_owner() {
+    _eto_branch="$(epic_scalar "${1%/epics/*}/heads/$(epic_scalar "$1/owner")/branch")"
+    [ -n "$_eto_branch" ] || return 0
+    _load_lib messages
+    send_message "$_eto_branch" "$2" hydra note inbox >/dev/null 2>&1 || true
+}
+
+# Usage: epic_advance <epic-dir> [again]
+epic_advance() (
+    [ -f "$1/approved.json" ] && [ ! -f "$1/landed" ] && [ ! -f "$1/removed" ] || exit 0
+    _ead_tree="$(epic_worktree "$1")" || {
+        cli_error epic worktree_missing "the worktree of the epic ${1##*/} is not available" "bring it back with hydra resume ${1##*/}-epic"
+        exit 1
+    }
+    # What an agent or a step inherits must not reach what starts here.
+    unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
+    _ead_lock="epic_$(hydra_get_project_id)_${1##*/}"
+    # Another end of a run may be starting parts right now: wait for it.
+    acquire_lock "$_ead_lock" 'advance an epic' 4800 || { cli_error epic busy "the epic ${1##*/} is being worked on by another process" 'try again in a moment'; exit 1; }
+    trap 'release_lock "$_ead_lock"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    # A launch that never got as far as a record of its own is not under way.
+    for _ead_launch in "$1"/parts/*/launch; do
+        [ ! -f "$_ead_launch" ] || [ -d "${1%/epics/*}/workflows/launches/$(epic_scalar "$_ead_launch")" ] || rm -f "$_ead_launch"
+    done
+    if [ "${2:-}" = again ]; then _ead_again=1; else _ead_again=0; fi
+    epic_advance_locked "$1" "$_ead_tree" "$_ead_again"
+)
+
+# Usage: epic_advance_detached <"epic<TAB>part"> <run-dir>
+# The run's driver calls this when the run ended, so a process of its own
+# waits for the driver and takes the epic on.
+epic_advance_detached() (
+    _eav_epic="$(printf '%s\n' "$1" | cut -f1)"
+    _eav_dir="$(epic_dir "$_eav_epic")" && [ -d "$_eav_dir" ] || exit 0
+    unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
+    cd "$(epic_checkout)" || exit 1
+    workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_eav_epic" "${2##*/}" > /dev/null
+)
+
+# Usage: epic_advance_after <epic-id> <run-id>
+epic_advance_after() {
+    _eaa_dir="$(epic_dir "$1")" || return 1
+    _eaa_run="${_eaa_dir%/epics/*}/workflows/runs/$2" _eaa_tries=0
+    # The driver still retires the run's verifier heads.
+    while workflow_run_owner_active "$_eaa_run" && [ "$_eaa_tries" -lt 60 ]; do
+        _eaa_tries=$((_eaa_tries + 1))
+        sleep 1
+    done
+    hydra_private_touch "$_eaa_dir/advance.log" || return 1
+    epic_advance "$_eaa_dir" >> "$_eaa_dir/advance.log" 2>&1
+}

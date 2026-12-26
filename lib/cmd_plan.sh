@@ -134,6 +134,10 @@ cmd_plan_compile() {
     _cpc_project="$(hydra_get_project_id)" || return 1
     _cpc_root="$(sed -n '1p' "$(state_v2_project_dir "$_cpc_project")/repo-root" 2>/dev/null || true)"
     [ -d "$_cpc_root" ] || _cpc_root="$(get_repo_root 2>/dev/null)" || return 1
+    if [ -f "$_cpc_head_dir/epic" ]; then
+        _load_lib epic
+        _cpc_root="$(epic_head_root "$_cpc_head_dir")" || { cli_error plan epic_unavailable "the worktree of the epic that $1 plans a part of is not available" 'see hydra epic status'; return 1; }
+    fi
     if ! (cd "$_cpc_root" && workflow_plan_tool compile "$_cpc_dir/draft.json" "$_cpc_dir/policy.json" "$_cpc_root" "$2/compiled.json" \
         --assets-dir "$_cpc_dir/assets") > "$2/compile.json" 2>&1; then
         printf 'Revision %s of the plan from %s cannot be approved:\n' "$_cpc_revision" "$1" >&2
@@ -182,7 +186,7 @@ cmd_plan_show() {
     return "$_cps_status"
 }
 
-# Usage: cmd_plan_launch <digest> <head-id> <instance-id> <compiled> <root>
+# Usage: cmd_plan_launch <digest> <head-id|""> <instance-id> <compiled> <root>
 # Starts the detached launch owner for an approved revision and waits for its
 # run receipt. Sets _cpl_run.
 cmd_plan_launch() {
@@ -204,7 +208,7 @@ cmd_plan_launch() {
     # guard, so the owner is not refused for it.
     (
         cd "$5" || exit 1
-        HYDRA_PLAN_ALLOW_AGENT=1 workflow_plan_tool detach "$4" "$HYDRA_BIN_PATH" workflow plan --workspace-owner "$1" "$2" "$3"
+        HYDRA_PLAN_ALLOW_AGENT=1 workflow_plan_tool detach "$4" "$HYDRA_BIN_PATH" workflow plan --workspace-owner "$1" ${2:+"$2" "$3"}
     ) > /dev/null || {
         cli_error plan launch_failed 'the plan could not be started' 'approve it again'
         return 1

@@ -446,6 +446,7 @@ static void missing_member_cases(const char *root) {
     expect_cli(root, plan, policy, NULL, "missing_repair_context"); json_object_put(plan); json_object_put(policy);
 }
 #include "test_plan_text.inc"
+#include "test_epic.inc"
 int main(void) {
     char root[] = "/tmp/hydra-plan-unit.XXXXXX";
     assert(mkdtemp(root)); f_home = root; f_hydra = "hydra";
@@ -453,7 +454,7 @@ int main(void) {
     repair_policy_cases(); check_ownership_cases(); obligation_cases(); parse_cases(root); report_cases(); structured_report_cases();
     bundle_cases(root); missing_member_cases(root); simple_lowering_cases();
     simple_default_cases(); command_check_cases(); parallel_simple_cases(); human_simple_cases(); review_simple_cases(); round_cases(); round_order_cases(); push_cases(); repository_cases(); checks_cases(); review_verdict_cases(); protect_cases();
-    canonical_write_cases(root); reach_order_cases(); printed_text_cases();
+    canonical_write_cases(root); epic_cases(); epic_state_cases(root); reach_order_cases(); printed_text_cases();
     source_case("/nonexistent/hydra-plan-source", "/nonexistent/hydra-plan-source", "missing_directory");
     { char real[F_PATH]; assert(realpath(root, real)); source_case(root, real, "not_repository"); }
     assert(!f_remove_tree(root));
