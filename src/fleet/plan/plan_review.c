@@ -204,17 +204,24 @@ json_object *plan_review_read(const char *run, const char *step) {
     if (!step || plan_attempt_directory(run, step, attempt) || f_path(path, sizeof(path), attempt, "artifacts/verdict")) return NULL;
     return f_read_json(path, 16U * 1024U);
 }
+static void reviewer_name(json_object *verdict, char *out, size_t size) {
+    const char *model = f_string(verdict, "model"), *reviewer = f_string(verdict, "reviewer");
+    (void)snprintf(out, size, "%.64s (%s%.100s)", reviewer ? reviewer : "The reviewer", model ? "model " : "model unknown", model ? model : "");
+}
+static void rejected_question(const char *who, const char *commit, const char *reason, char *out, size_t size) {
+    const char *separator = reason && *reason ? " | " : "";
+    (void)snprintf(out, size, "%s rejects commit %.12s: %s%sAccept the work anyway?", who, commit, reason ? reason : "", separator);
+}
 static void gate_question(json_object *verdict, const char *commit, char *out, size_t size) {
-    const char *model = f_string(verdict, "model"), *word = f_string(verdict, "verdict"), *reason = f_string(verdict, "reason");
-    const char *reviewer = f_string(verdict, "reviewer"), *reviewed = f_string(verdict, "commit");
+    const char *word = f_string(verdict, "verdict"), *reviewed = f_string(verdict, "commit");
     char who[256];
-    (void)snprintf(who, sizeof(who), "%.64s (%s%.100s)", reviewer ? reviewer : "The reviewer", model ? "model " : "model unknown", model ? model : "");
+    reviewer_name(verdict, who, sizeof(who));
     if (!is(reviewed, commit))
         (void)snprintf(out, size, "The code changed after %s reviewed commit %.12s. Go on with commit %.12s, which was not reviewed?", who, reviewed ? reviewed : "?", commit);
     else if (is(word, "approve"))
         (void)snprintf(out, size, "%s approves commit %.12s, but the same model wrote the work. Accept this review?", who, commit);
     else if (is(word, "reject"))
-        (void)snprintf(out, size, "%s rejects commit %.12s: %s%sAccept the work anyway?", who, commit, reason ? reason : "", reason && *reason ? " | " : "");
+        rejected_question(who, commit, f_string(verdict, "reason"), out, size);
     else
         (void)snprintf(out, size, "%s gave no verdict on commit %.12s. Go on without a review?", who, commit);
 }

@@ -431,14 +431,18 @@ static json_object *branch_writes(const char *branch) {
     (void)snprintf(text, sizeof(text), "%s:*", branch);
     return texts(text, NULL);
 }
+static void tool_name(struct simple *s, size_t i, char *out, size_t size) {
+    json_object *step = json_object_array_get_idx(s->steps, i);
+    const char *profile = f_string(step, "profile");
+    if (agent_at(s, i) || review_at(s, i)) (void)snprintf(out, size, "profile:%s", profile ? profile : s->profile);
+    else (void)f_copy(out, size, f_text(json_object_array_get_idx(f_field(step, "run"), 0)));
+}
 static json_object *lowered_tools(struct simple *s) {
     json_object *tools = json_object_new_array();
     for (size_t i = 0; i < s->count; i++) {
-        json_object *step = json_object_array_get_idx(s->steps, i);
         char tool[80];
         if (merge_list(s, i) || asks_at(s, i)) continue; /* Hydra merges and asks; the plan runs no tool. */
-        if (agent_at(s, i) || review_at(s, i)) (void)snprintf(tool, sizeof(tool), "profile:%s", f_string(step, "profile") ? f_string(step, "profile") : s->profile);
-        else (void)f_copy(tool, sizeof(tool), f_text(json_object_array_get_idx(f_field(step, "run"), 0)));
+        tool_name(s, i, tool, sizeof(tool));
         if (!plan_has(tools, tool)) json_object_array_add(tools, json_object_new_string(tool));
     }
     return tools;

@@ -260,6 +260,10 @@ static void repair_version(json_object *plan, json_object *errors) {
     if (f_number_is(plan, "schema_version", 1) && !f_number_is(f_field(plan, "envelope"), "repair_budget", 0))
         plan_error(errors, "envelope.repair_budget", "unsupported_repair", "repairs require plan schema 2");
 }
+/* The gates the user requires of every plan. */
+static bool policy_gates(json_object *policy) {
+    return !f_field(policy, "review") || plan_id(f_string(policy, "review"));
+}
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
     const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", NULL};
@@ -275,7 +279,7 @@ int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
         plan_error(errors, "$", "invalid_plan", "expected schema 1 or 2, objective, ID and explicit context, assumptions and questions arrays; unknown fields are rejected");
     if (plan_list(f_field(plan, "questions"), 1, 64)) plan_error(errors, "questions", "unresolved_question", "resolve material questions before compilation");
     if (!envelope(env, false) || !task_keys(policy, policy_keys) || !f_number_is(policy, "schema_version", 1) || !envelope(allowed, true) ||
-        (f_field(policy, "review") && !plan_id(f_string(policy, "review"))) || !plan_expansion_policy(policy, errors)) {
+        !policy_gates(policy) || !plan_expansion_policy(policy, errors)) {
         plan_error(errors, "envelope", "invalid_policy", "explicit bounded plan and policy envelopes required; execution retries must be zero, repairs bounded to 0 through 10 and expansion bounds, when declared, complete"); return -1;
     }
     if (!placed_hosts(plan, env))
