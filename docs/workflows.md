@@ -302,6 +302,49 @@ A `human` step stops the run until you answer its question:
 useful in the middle of a plan. In a schema 1 plan the step has the kind `approval-wait`,
 the role `verify` and the arguments `head` and `question`.
 
+### Reviews by another agent
+
+A `review` step has another agent look at the work before the run goes on:
+
+```json
+"steps": [
+  {"id": "api", "agent": "Build the orders API.", "profile": "codex"},
+  {"id": "check", "run": ["make", "check"]},
+  {"id": "review", "review": "Look for unsafe SQL and missing tests.", "profile": "claude"}
+]
+```
+
+The reviewer gets a checkout of its own with exactly the last commit before the review.
+It reads the objective, the `done_when` criteria, your instructions and the change, but
+nothing the author said about the work. What it changes there is thrown away.
+
+- If it approves, the run goes on. If it rejects, gives no clear verdict or fails, the run
+  stops and asks you, with its findings in `hydra plan status` and Inbox.
+  `hydra plan decide approve` accepts the work anyway, `reject` ends the run.
+- The reviewer cannot use a profile that wrote the work. Two profiles can still run the
+  same model: when both report the same one, you are asked even if it approves. When an
+  agent does not report its model, the result says so.
+- The verdict is about one commit. If the branch moved since, you are asked.
+- `hydra plan review` keeps the verdict, the reviewer, its model and any decision of yours.
+
+A review is a second opinion from a model, not a proof. Keep the checks in `done_when`,
+which cannot name a `review` step.
+
+To have what every plan lands reviewed, choose the reviewer once:
+
+```sh
+hydra plan policy --review claude
+hydra plan policy --review off
+```
+
+Hydra then allows that profile and adds a last step `final-review` to a short plan that
+does not already have such a review. A schema 1 plan without it is refused. Turning this
+off, or choosing another reviewer, also removes the old one from the allowed profiles.
+Agents cannot change this.
+
+In a schema 1 plan a review is an agent step with the argument `review`, the step whose
+commit it looks at, and an `approval-wait` step with the arguments `head` and `review`.
+
 ### Publishing, approving and landing
 
 The agent publishes with `hydra plan propose plan.json`. Each publication is a
@@ -320,7 +363,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan decide approve\|reject [<run>]` | Answers the question a run stopped at. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
-| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--reset` change it. |
+| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--review`, `--reset` change it. |
 
 What stays guaranteed:
 

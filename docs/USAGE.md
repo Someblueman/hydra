@@ -46,7 +46,9 @@ approve it yourself:
    branch, Hydra commits what it changed, and each check passes when its
    command exits 0 on that commit. A plan can stop at a question for you
    (a `human` step): `hydra plan status` and Inbox show it, and `hydra plan decide
-   approve` or `reject` answers it. The run then goes on by itself.
+   approve` or `reject` answers it. The run then goes on by itself. A
+   [`review` step](workflows.md#reviews-by-another-agent) has another agent review the
+   work, and asks you unless it approves.
 4. `hydra plan review` shows the verdict, the worker's commits and diff, and the
    checks with their logs.
 5. `hydra land <worker>` merges exactly the verified commit into your checkout's
@@ -65,7 +67,8 @@ git, make and the planning head's own agent profile, writes only inside branches
 the plan creates, two steps at a time, at most 120 minutes and four heads, 1 MiB of
 artifacts, a 1 GiB free-space floor, no retries or repairs) and
 `--allow-tool <tool>`, `--remove-tool <tool>`, `--steps <n>`, `--minutes <n>`,
-`--heads <n>` and `--reset` change it. A project keeps the policy it was first given:
+`--heads <n>`, `--review <profile>|off` and `--reset` change it. With `--review` that agent
+reviews what every plan lands. A project keeps the policy it was first given:
 one from before parallel steps still allows one step at a time and 60 minutes until
 you run `hydra plan policy --steps 2 --minutes 120`. Approval
 reads the checkout Hydra runs in at its current commit; commit or stash tracked
@@ -195,7 +198,7 @@ hydra plan status [RUN_ID]
 hydra plan decide approve|reject [RUN_ID] [--step STEP]   # answer a question of the plan
 hydra plan review [RUN_ID] [--json]
 hydra land WORKER [--into BRANCH] [--dry-run] [--keep-head]
-hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --reset]
+hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --review PROFILE|off | --reset]
 
 # Advanced plans: the full schema, explicit policies and compiled artifacts
 hydra workflow plan schema

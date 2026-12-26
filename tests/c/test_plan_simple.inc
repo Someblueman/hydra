@@ -162,6 +162,72 @@ static void human_simple_cases(void) {
     draft = simple_draft(); json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"look\",\"human\":\"ok?\",\"profile\":\"codex\"}")); expect_simple(draft, policy, "invalid_step");
     json_object_put(policy);
 }
+static json_object *review_policy(void) {
+    json_object *policy = simple_policy(), *limits = f_field(policy, "envelope");
+    json_object_array_add(f_field(limits, "tools"), json_object_new_string("profile:claude"));
+    json_object_object_add(limits, "timeout_seconds", json_object_new_int(7200));
+    json_object_object_add(limits, "max_heads", json_object_new_int(4));
+    return policy;
+}
+static json_object *review_draft(const char *review) {
+    json_object *draft = simple_draft();
+    simple_step_set(draft, 0, "profile", "\"codex\"");
+    if (review) json_object_array_add(f_field(draft, "steps"), f_parse(review));
+    return draft;
+}
+/* A review lowers to an agent step on a head of its own and a step that asks
+ * the user unless it approves. */
+static void review_simple_cases(void) {
+    const char *const reviewed = "{\"id\":\"look\",\"review\":\"Is it sound?\",\"profile\":\"claude\"}";
+    json_object *policy = review_policy(), *plan, *review, *gate, *copy, *errors;
+    plan = lowered_ok(review_draft(reviewed), policy);
+    review = plan_find(f_field(plan, "steps"), "look"); gate = plan_find(f_field(plan, "steps"), "look-verdict");
+    assert(plan_review_step(review) && !plan_commits(review) && plan_review_gate(gate) && !plan_review_gate(review));
+    assert(!strcmp(f_string(f_field(review, "args"), "review"), "implement") &&
+           strcmp(f_string(f_field(review, "args"), "head"), f_string(f_field(gate, "args"), "head")) &&
+           strstr(f_string(f_field(review, "args"), "prompt"), "Is it sound?"));
+    /* The validator holds a hand-written review to the same rules. */
+    copy = plan_canonical(plan); f_string_add(f_field(plan_find(f_field(copy, "steps"), "look"), "args"), "profile", "codex");
+    expect(copy, policy, "review_not_independent"); json_object_put(copy);
+    copy = plan_canonical(plan); f_string_add(f_field(plan_find(f_field(copy, "steps"), "look"), "args"), "head", f_string(f_field(gate, "args"), "head"));
+    expect(copy, policy, "invalid_review"); json_object_put(copy);
+    copy = plan_canonical(plan); f_string_add(f_field(plan_find(f_field(copy, "steps"), "look-verdict"), "args"), "review", "implement");
+    expect(copy, policy, "unused_review"); json_object_put(copy);
+    json_object_put(plan);
+    expect_simple(review_draft("{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"verdict\":\"check\"}"), policy, "invalid_step");
+    expect_simple(review_draft("{\"id\":\"look\",\"review\":\"ok?\",\"run\":[\"true\"]}"), policy, "invalid_step");
+    /* A required review is added to a short plan and demanded of a full one. */
+    plan = lowered_ok(review_draft(NULL), policy);
+    f_string_add(policy, "review", "claude");
+    expect(plan, policy, "review_required"); json_object_put(plan);
+    plan = lowered_ok(review_draft(NULL), policy);
+    assert(plan_review_step(plan_find(f_field(plan, "steps"), "final-review")));
+    json_object_put(plan);
+    plan = lowered_ok(review_draft(reviewed), policy);
+    assert(!plan_find(f_field(plan, "steps"), "final-review"));
+    json_object_put(plan);
+    /* The author is the one other profile, so the draft need not name it. */
+    errors = json_object_new_array(); copy = simple_draft(); plan = plan_simple_lower(copy, policy, errors);
+    assert(plan && !strcmp(f_string(f_field(plan_find(f_field(plan, "steps"), "implement"), "args"), "profile"), "codex"));
+    json_object_put(copy); json_object_put(plan); json_object_put(errors); json_object_put(policy);
+}
+/* Only a last line of exactly the asked form is a verdict. */
+static void review_verdict_cases(void) {
+    static const struct { const char *text, *verdict, *reason; } cases[] = {
+        {"Fine.\nVERDICT: APPROVE\n", "approve", "Fine."}, {"- **Leaks** memory\n\n**VERDICT: REJECT**\n\n", "reject", "Leaks** memory"},
+        {"VERDICT: APPROVE\r\n", "approve", ""}, {"VERDICT: APPROVE\nbut see below", "none", "but see below"},
+        {"VERDICT: APPROVE or VERDICT: REJECT", "none", "VERDICT: APPROVE or VERDICT: REJECT"}, {"I approve", "none", "I approve"},
+        {"VERDICT: REJECT\nVERDICT: APPROVE", "approve", ""}, {"verdict: approve", "none", "verdict: approve"}, {"", "none", ""}, {"\n---\n", "none", ""}};
+    char reason[16], wide[] = "aaaaaaaaaaaaaa\xc3\xa9";
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char full[128];
+        assert(!strcmp(plan_review_verdict(cases[i].text, full, sizeof(full)), cases[i].verdict));
+        if (strcmp(full, cases[i].reason)) { fprintf(stderr, "case %zu: %s\n", i, full); assert(false); }
+    }
+    /* A long reason is cut between characters. */
+    (void)plan_review_verdict(wide, reason, sizeof(reason));
+    assert(!strcmp(reason, "aaaaaaaaaaaaaa"));
+}
 static void parallel_simple_cases(void) {
     json_object *policy = simple_policy(), *limits = f_field(policy, "envelope"), *draft, *plan, *merge;
     json_object_object_add(limits, "parallelism", json_object_new_int(4));

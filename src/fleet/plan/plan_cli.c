@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
+#include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_inspect.h"
 #include "fleet/plan/plan_expansion.h"
 #include "fleet/retention/retention.h"
@@ -293,15 +294,6 @@ static json_object *command_report_command(char **argv, bool *printed) {
         f_success("workflow plan command-report", json_object_new_object());
 }
 
-/* The question a human step of the compiled plan asks, as one line. */
-static json_object *question_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *step = plan_find(f_field(f_field(compiled, "plan"), "steps"), argv[2]);
-    json_object *question = f_field(f_field(step, "args"), "question");
-    if (plan_human(step) && plan_question(question)) { puts(f_text(question)); *printed = true; }
-    json_object_put(compiled);
-    return NULL;
-}
-
 static json_object *timeout_command(char **argv, bool *printed) {
     json_object *compiled = plan_read(argv[1]), *envelope = f_field(f_field(compiled, "plan"), "envelope");
     if (envelope) { printf("%d\n", json_object_get_int(f_field(envelope, "timeout_seconds"))); *printed = true; }
@@ -413,7 +405,8 @@ static json_object *compile_dispatch(int argc, char **argv, bool *matched) {
 typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
-        {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli},
+        {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli}, {"policy-review", plan_policy_review_cli},
+        {"question", plan_question_cli}, {"review-record", plan_review_record_cli},
         {"policy-text", plan_policy_text_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };
@@ -470,7 +463,6 @@ json_object *plan_cli(int argc, char **argv) {
         {"guard", 2, guard_command},
         {"guard", 3, guard_command},
         {"timeout", 2, timeout_command},
-        {"question", 3, question_command},
         {"projection", 2, projection_command},
         {"data-match", 3, data_match_command},
         {"check-definition", 3, check_definition_command},

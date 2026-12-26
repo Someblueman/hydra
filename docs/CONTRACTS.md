@@ -1549,7 +1549,10 @@ planning command needs it. A planning head plans under it plus
 policy-for`); `proposal --local-policy` now writes exactly that, which equals
 the guided policy until the user edits the project policy. `hydra plan policy`
 shows it in words (`--json` prints the file); `--allow-tool <tool>`,
-`--remove-tool <tool>` and `--reset` edit it.
+`--remove-tool <tool>`, `--review <profile>|off` and `--reset` edit it. The optional
+policy member `review` names the profile that has to review the last commit of the
+result: a short plan gets the step `final-review` when it has none, and any other plan
+fails with `review_required`.
 
 `hydra plan show [<head>] [--technical | --json]`, `approve [<head>] [--accept
 <sha256>] [--allow-agent-environment]`, `status [<run-id>]` and `review
@@ -1572,12 +1575,13 @@ plan show`; `--technical` keeps the earlier preview, `--json` the projection).
 The projection, for the TUI and automation, is the envelope's `data` object,
 schema 1, for a valid compiled artifact only: `plan`, `objective`, `sha256` (the
 acceptance digest), `questions`, `context`; `steps[]` in plan order, each with
-`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, or the plan kind otherwise),
+`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, or the plan kind otherwise),
 `head`, `needs`, `minutes` (timeout rounded up), `text` (one line), `checks`
 (the requirement IDs it proves) and, for an agent step, `profile`,
 `instructions` (the full inline prompt) or `instructions_input`, and `commits`
 (whether Hydra commits after it), for a command step `argv`,
-for a human step `question`; `done_when[]`
+for a human step `question`, for a review the step it is about in `review`, with `profile`
+and `instructions`, and for its verdict the review step in `review`; `done_when[]`
 (`id`, `criterion`, `check`); `checks[]` (`id`, `method`, `step`,
 `definition`); `changes` (`branches` the plan creates, declared `writes`,
 `only_new_branches`); `limits` (`minutes`, `heads`, `parallel_steps`,
@@ -1624,6 +1628,24 @@ rows (`question`, `commit`, `decision`, `decided_by`). The seconds a plan's run 
 at `waiting-approval` add up in `plan-waited` and move its deadline by as much.
 `hydra plan decide` fails with `no_question`, `ambiguous_question` or
 `question_changed`.
+
+A review is an exec step with a `profile` and the argument `review`, the ID of an agent
+or merge step on another head. It has a spawned head that no other step uses, takes that
+step's `commit` as its input `subject`, and declares an object output `verdict`. An
+`approval-wait` step with `head` and `review` has to name it. Otherwise the plan fails
+with `invalid_review`, `unused_review`, or `review_not_independent` when an author among
+the steps it depends on has the same profile. Hydra resets the review's head to `subject`
+before and after the agent runs, so nothing the reviewer changes is kept. Its answer (up
+to 32 KiB) is the output `review`. The output `verdict` holds `schema_version` 1,
+`reviewer`, `model` (or null), `commit`, `subject` (the step), `verdict` (`approve`,
+`reject` or `none`), `independent` (false when an author reported the same model, null
+when a model is unknown) and `reason` (the first line of the review). The verdict is
+`approve` or `reject` only when the last line that is not empty reads `VERDICT: APPROVE`
+or `VERDICT: REJECT`. A reviewer that fails or runs out of time gives `none`, and its step
+still succeeds. The gate passes without a request, with the event `review.approved`, when
+the verdict is `approve` for the commit its head is on and `independent` is not false.
+Otherwise it asks the user like any `approval-wait` step. The result review's step rows
+carry the verdict as `review`.
 
 `hydra plan approve`, `hydra workflow plan run`, the launch owner, `hydra plan decide`
 and `hydra workflow decide` refuse with `agent_environment` when `HYDRA_HEAD_ID` or

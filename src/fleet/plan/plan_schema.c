@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/plan/plan_expansion.h"
 #include "fleet/task/task.h"
+#include "fleet/plan/plan_review.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -88,7 +89,7 @@ static bool agent_recipe(json_object *args) {
 }
 static bool argv_recipe(json_object *args) {
     return plan_list(f_field(args, "argv"), 1, 64) && !f_field(args, "profile") && !f_field(args, "prompt_input") &&
-        !f_field(args, "prompt") && !f_field(args, "result_file");
+        !f_field(args, "prompt") && !f_field(args, "result_file") && !f_field(args, "review");
 }
 /* A merge step is Hydra's own: it merges the commits other steps left on their
  * branches into its head, in the listed order. */
@@ -103,12 +104,15 @@ bool plan_question(json_object *value) {
     for (; *text; text++) if ((unsigned char)*text < 32 || *text == 127) return false;
     return true;
 }
-/* A human step changes nothing: it asks about the head it names. */
+/* A human step changes nothing: it asks about the head it names, or only when
+ * the review it names does not approve. */
 static bool human_recipe(json_object *args, const char *role, json_object *writes, json_object *errors, const char *path) {
-    const char *const keys[] = {"head", "question", NULL};
-    if (task_keys(args, keys) && plan_id(f_string(args, "head")) && plan_question(f_field(args, "question")) &&
+    const char *const keys[] = {"head", "question", NULL}, *const gate_keys[] = {"head", "review", NULL};
+    bool gate = f_field(args, "review") != NULL;
+    if (task_keys(args, gate ? gate_keys : keys) && plan_id(f_string(args, "head")) &&
+        (gate ? plan_id(f_string(args, "review")) : plan_question(f_field(args, "question"))) &&
         !strcmp(role, "verify") && !json_object_array_length(writes)) return true;
-    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and question (one line, at most 1000 bytes)");
+    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and either question (one line, at most 1000 bytes) or review (the review step it judges)");
     return false;
 }
 static bool yaml_argv(json_object *argv) {
@@ -116,7 +120,7 @@ static bool yaml_argv(json_object *argv) {
     return true;
 }
 static bool exec_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
-    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "timeout", NULL};
+    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "review", "timeout", NULL};
     json_object *argv = f_field(args, "argv");
     char tool[128];
     if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400)) goto invalid;
@@ -173,6 +177,18 @@ static bool spawn_recipe(json_object *args, const char *role, json_object *write
     if (!task_keys(args, keys) || !plan_id(f_string(args, "branch")) || strcmp(role, "work") || json_object_array_length(writes)) return false;
     return !json_object_object_get_ex(args, "terminal_mode", &value) || (terminal && (!strcmp(terminal, "interactive") || !strcmp(terminal, "headless")));
 }
+static bool review_recipe(json_object *args, const char *role, json_object *writes, json_object *errors, const char *path) {
+    if (!f_field(args, "review") || (plan_id(f_string(args, "review")) && !strcmp(role, "verify") && !json_object_array_length(writes))) return true;
+    plan_error(errors, path, "invalid_step", "a review names the step whose commit it looks at, and has the role verify and no writes");
+    return false;
+}
+/* A step that runs here on a head: a question for the user or an exec step. */
+static bool local_recipe(json_object *step, json_object *env, json_object *errors, const char *path) {
+    json_object *args = f_field(step, "args"), *writes = f_field(step, "writes");
+    const char *role = f_string(step, "role");
+    if (plan_human(step)) return human_recipe(args, role, writes, errors, path);
+    return exec_recipe(args, env, errors, path) && review_recipe(args, role, writes, errors, path);
+}
 static bool recipe(json_object *step, json_object *env, json_object *errors, const char *path, bool distributed) {
     const char *kind = f_string(step, "kind"), *role = f_string(step, "role");
     json_object *args = f_field(step, "args"), *writes = f_field(step, "writes");
@@ -186,7 +202,7 @@ static bool recipe(json_object *step, json_object *env, json_object *errors, con
     } else if (!strcmp(kind, "spawn")) {
         if (!spawn_recipe(args, role, writes)) goto invalid;
         if (!plan_has(f_field(env, "effects"), "worktree")) goto unauthorized;
-    } else if (!(plan_human(step) ? human_recipe(args, role, writes, errors, path) : exec_recipe(args, env, errors, path))) return false;
+    } else if (!local_recipe(step, env, errors, path)) return false;
     for (i = 0; i < json_object_array_length(writes); i++) {
         const char *s = f_text(json_object_array_get_idx(writes, i));
         if (!scope(s)) goto invalid;
@@ -246,7 +262,7 @@ static void repair_version(json_object *plan, json_object *errors) {
 }
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
-    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", NULL};
+    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", NULL};
     const char *const deliverable_keys[] = {"id", "description", "step", "output", "destination", NULL};
     const char *const requirement_keys[] = {"id", "criterion", "deliverable", "check", NULL};
     const char *const check_keys[] = {"id", "method", "definition", "step", "input", "report", "deliverable", NULL};
@@ -259,7 +275,7 @@ int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
         plan_error(errors, "$", "invalid_plan", "expected schema 1 or 2, objective, ID and explicit context, assumptions and questions arrays; unknown fields are rejected");
     if (plan_list(f_field(plan, "questions"), 1, 64)) plan_error(errors, "questions", "unresolved_question", "resolve material questions before compilation");
     if (!envelope(env, false) || !task_keys(policy, policy_keys) || !f_number_is(policy, "schema_version", 1) || !envelope(allowed, true) ||
-        !plan_expansion_policy(policy, errors)) {
+        (f_field(policy, "review") && !plan_id(f_string(policy, "review"))) || !plan_expansion_policy(policy, errors)) {
         plan_error(errors, "envelope", "invalid_policy", "explicit bounded plan and policy envelopes required; execution retries must be zero, repairs bounded to 0 through 10 and expansion bounds, when declared, complete"); return -1;
     }
     if (!placed_hosts(plan, env))
@@ -285,5 +301,6 @@ int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     (void)plan_obligations_validate(plan, errors);
     if (json_object_array_length(errors)) return -1;
     (void)plan_relations(plan, errors);
+    plan_review_required(plan, policy, errors);
     return plan_graph(plan, errors);
 }

@@ -1,0 +1,21 @@
+#ifndef HYDRA_PLAN_REVIEW_H
+#define HYDRA_PLAN_REVIEW_H
+#include "fleet/plan/plan.h"
+
+/* The bytes kept of what a reviewer wrote. */
+#define PLAN_REVIEW_TEXT 32768U
+
+/* A step in which another agent reviews one commit, and the step that asks the
+ * user unless that review approves. */
+bool plan_review_step(json_object *step);
+bool plan_review_gate(json_object *step);
+void plan_review_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
+/* Checks policy.review, the profile that has to review what lands. */
+void plan_review_required(json_object *plan, json_object *policy, json_object *errors);
+/* "approve", "reject" or "none", with the review's first line in reason. */
+const char *plan_review_verdict(const char *text, char *reason, size_t size);
+/* The verdict a review step recorded, owned by the caller, or NULL. */
+json_object *plan_review_read(const char *run, const char *step);
+json_object *plan_review_record_cli(int argc, char **argv);
+json_object *plan_question_cli(int argc, char **argv);
+#endif

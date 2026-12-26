@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   then goes on by itself. If the code changed since you were asked, the answer is refused
   and the step asks again. Waiting does not use up the plan's time limit. See
   [Questions for you](docs/workflows.md#questions-for-you).
+- **Another agent can review a plan's work.** A `review` step gives one exact commit to an
+  agent with another profile than the author's, in a checkout of its own. The run goes on
+  when it approves. When it rejects, gives no clear verdict or fails, you are asked, with
+  its findings. `hydra plan policy --review <profile>` makes such a review mandatory for
+  what every plan lands. See
+  [Reviews by another agent](docs/workflows.md#reviews-by-another-agent).
 - Host setup can put your repository on the host. Run inside a repository, `hydra remote
   setup` offers it as the last step, and `hydra remote project NAME` does it for a host
   that is already set up. The host clones the branch itself when it can read it, else the

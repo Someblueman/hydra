@@ -228,6 +228,7 @@ complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_s
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from decide' -l step -r -d 'Step whose question to answer'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l allow-tool -r -d 'Allow a tool'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l remove-tool -r -d 'Remove a tool'
+complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l review -r -d 'Profile that reviews every plan, or off'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l steps -r -d 'Steps at a time'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l minutes -r -d 'Minutes per plan'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l heads -r -d 'Heads per plan'

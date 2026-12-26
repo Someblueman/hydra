@@ -3,6 +3,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/plan/plan.h"
+#include "fleet/plan/plan_review.h"
 #include "fleet/task/task.h"
 #include "fleet/workflow/workflow_data.h"
 #include "fleet/agent/agent.h"
@@ -40,6 +41,14 @@ static void yaml_arg(FILE *yaml, const char *key, json_object *value) {
     else fputs(f_text(value), yaml);
     fputc('\n', yaml);
 }
+static void step_arg(FILE *yaml, json_object *step, const char *key, json_object *value) {
+    bool review = !strcmp(key, "review");
+    /* The published syntax cannot hold any question: the run reads it from the
+     * compiled plan, and the request is named by its step. */
+    if (plan_human(step) && (review || !strcmp(key, "question"))) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
+    /* The run's hooks name what a review looks at. */
+    else if (!review) yaml_arg(yaml, key, value);
+}
 /* Lower only already checked values. This projection uses the published YAML
  * syntax; its graph is also checked by the existing workflow data validator. */
 int plan_lower(json_object *plan, const char *directory) {
@@ -53,12 +62,7 @@ int plan_lower(json_object *plan, const char *directory) {
         json_object *step = json_object_array_get_idx(steps, i), *args = f_field(step, "args"), *needs = f_field(step, "needs");
         fprintf(yaml, "  - id: %s\n    kind: %s\n    needs: [", f_string(step, "id"), f_string(step, "kind")); list(yaml, needs);
         fprintf(yaml, "]\n    retry: 0\n    idempotent: false\n    args:\n");
-        json_object_object_foreach(args, key, value) {
-            /* The published syntax cannot hold any question: the run reads it
-             * from the compiled plan, and the request is named by its step. */
-            if (plan_human(step) && !strcmp(key, "question")) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
-            else yaml_arg(yaml, key, value);
-        }
+        json_object_object_foreach(args, key, value) step_arg(yaml, step, key, value);
         fprintf(graph, "step\t%s\t%s\t", f_string(step, "id"), f_string(step, "kind"));
         if (json_object_array_length(needs)) list(graph, needs); else fputc('-', graph);
         fputc('\n', graph);
