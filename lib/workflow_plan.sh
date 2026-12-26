@@ -391,7 +391,7 @@ workflow_plan_merge() (
 # starts on, a reviewer gets that commit, and a round that has nothing to do
 # sets _ws_skip to "why<TAB>earlier step<TAB>result file".
 workflow_plan_prepare() {
-    [ "$3" != merge ] || return 0
+    case "$3" in merge|push|checks) return 0 ;; esac
     _wpp_commit="$(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -C "$4" rev-parse HEAD)" || return 1
     [ "$3" != review ] || _wpp_commit="$(sed -n '1p' "$6/inputs/subject")" || return 1
     _wpp_again="$(workflow_plan_tool again "$1" "$2" "$_wpp_commit")" || return 1

@@ -4,6 +4,7 @@
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_protect.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/review_result.h"
 #include "fleet/task/task.h"
 #include <stdio.h>
@@ -248,6 +249,13 @@ static bool protected_answer(const char *run, json_object *step, char *const arg
     else if (asks > 0) printf("ask\t%s\n", text);
     return asks >= 0;
 }
+/* What a gate asks about the checks of the pushed commit. */
+static bool checks_answer(const char *run, json_object *step, const char *commit, char *text, size_t size) {
+    int asks = plan_checks_question(run, step, commit, text, size);
+    if (!asks) puts("pass\tchecks.passed");
+    else if (asks > 0) printf("ask\t%s\n", text);
+    return asks >= 0;
+}
 /* question <run> <step> <commit> <worktree>: "ask<TAB>question" for what a gate
  * asks the user about the commit its head is on, or "pass<TAB>event" when the
  * run may go on without an answer. */
@@ -266,6 +274,8 @@ json_object *plan_question_cli(int argc, char **argv) {
         printed = true;
     } else if (plan_protect_gate(step)) {
         printed = protected_answer(argv[1], step, argv + 3, text, sizeof(text));
+    } else if (plan_checks_gate(step)) {
+        printed = checks_answer(argv[1], step, argv[3], text, sizeof(text));
     } else if (plan_human(step) && plan_question(f_field(args_of(step), "question"))) {
         printf("ask\t%s\n", f_string(args_of(step), "question"));
         printed = true;

@@ -375,6 +375,12 @@ EOF
             set -- workflow_plan_skip "$_wss_dir" "$_ws_hook_kind" "$_wss_attempt_dir" "$_ws_skip"
         elif [ "$_ws_hook_kind" = merge ]; then
             set -- workflow_plan_merge "$_wss_dir" "$_wss_id" "$_ws_tree" "$_ws_hook_head" "${11}" "$_ws_hook_rest"
+        elif [ "$_ws_hook_kind" = push ]; then
+            _load_lib workflow_plan_push
+            set -- workflow_plan_push "$_wss_dir" "$_wss_id" "$_ws_tree" "$_ws_hook_head" "${11}"
+        elif [ "$_ws_hook_kind" = checks ]; then
+            _load_lib workflow_plan_push
+            set -- workflow_plan_checks "${11}"
         else
             set -- workflow_step_command "$_wss_dir" "$_wss_id" "$_wss_kind" "$@"
         fi
@@ -403,7 +409,7 @@ EOF
                 _ws_code=1
                 workflow_event "$_wss_dir" "$_wss_id" step.commit_failed
             fi
-        elif [ "$_ws_hook_kind" = review ]; then :
+        elif [ "$_ws_hook_kind" = review ] || [ "$_ws_hook_kind" = push ] || [ "$_ws_hook_kind" = checks ]; then :
         elif [ "$_ws_hook_kind" = merge ]; then
             workflow_plan_offer_commit "$_ws_tree" "$_wss_attempt_dir" || _ws_code=1
         elif ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit-after"; then

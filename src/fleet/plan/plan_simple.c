@@ -4,6 +4,7 @@
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_rounds.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/task/task.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +23,8 @@
 #define SIMPLE_RUN_TIMEOUT 600
 #define SIMPLE_MERGE_TIMEOUT 300
 #define SIMPLE_REVIEW_TIMEOUT 900
+#define SIMPLE_PUSH_TIMEOUT 300
+#define SIMPLE_CHECKS_TIMEOUT 1800
 #define SIMPLE_REVIEW_LIMIT 8192U
 /* The review that the plan policy requires, when the plan has none. */
 #define SIMPLE_REQUIRED_REVIEW "final-review"
@@ -116,9 +119,9 @@ static void policy_profile(struct simple *s) {
     if (found != 1) s->profile[0] = '\0';
 }
 
-/* A review becomes two steps: the reviewer's, and the gate ID-verdict that
- * asks the user unless the reviewer approves. Whatever waits for the review
- * waits for the gate. */
+/* A review or a wait for checks becomes two steps: that one, and the gate
+ * ID-verdict that asks the user unless the answer is good. Whatever waits for
+ * the first waits for the gate. */
 static json_object *gate_draft(json_object *review) {
     json_object *gate = json_object_new_object();
     char id[80];
@@ -134,7 +137,7 @@ static json_object *gated_needs(json_object *steps, json_object *needs) {
         json_object *need = json_object_array_get_idx(needs, i), *step = f_text(need) ? plan_find(steps, f_text(need)) : NULL;
         char id[80];
         (void)snprintf(id, sizeof(id), "%.64s-verdict", f_text(need) ? f_text(need) : "");
-        json_object_array_add(out, f_field(step, "review") ? json_object_new_string(id) : json_object_get(need));
+        json_object_array_add(out, f_field(step, "review") || f_field(step, "checks") ? json_object_new_string(id) : json_object_get(need));
     }
     return out;
 }
@@ -163,10 +166,11 @@ static bool simple_expand(struct simple *s) {
         if (json_object_is_type(needs, json_type_array)) json_object_object_add(step, "needs", gated_needs(s->steps, needs));
         if (f_field(step, "review")) add_review(s, step);
         else json_object_array_add(s->steps, step);
+        if (f_field(step, "checks")) json_object_array_add(s->steps, gate_draft(step));
     }
     s->count = json_object_array_length(s->steps);
     if (s->count < PLAN_STEPS) return true;
-    plan_error(s->errors, "steps", "invalid_steps", "expected at most 63 steps, where a review counts as two");
+    plan_error(s->errors, "steps", "invalid_steps", "expected at most 63 steps, where a review and checks count as two");
     return false;
 }
 
@@ -196,6 +200,7 @@ static bool has(struct simple *s, size_t i, const char *kind) { return f_field(j
 static bool review_at(struct simple *s, size_t i) { return has(s, i, "review"); }
 /* A step that asks the user: always, unless a review approves, or when a
  * protected path changed. */
+static bool sends_at(struct simple *s, size_t i) { return has(s, i, "push") || has(s, i, "checks"); }
 static bool asks_at(struct simple *s, size_t i) { return has(s, i, "human") || has(s, i, "verdict") || has(s, i, "protect"); }
 static json_object *merge_list(struct simple *s, size_t i) { return f_field(json_object_array_get_idx(s->steps, i), "merge"); }
 static size_t merge_count(json_object *merge) { return merge ? json_object_array_length(merge) : 0; }
@@ -269,6 +274,18 @@ static bool review_ok(struct simple *s, json_object *step, const char *path) {
     plan_error(s->errors, path, "unsupported_profile", "a review names its reviewer with profile: an agent profile other than the one that writes the work, which the plan policy allows");
     return false;
 }
+/* A push names a branch on origin, and checks an earlier push. */
+static bool send_ok(struct simple *s, json_object *step, const char *path) {
+    json_object *request = f_field(step, "pull_request");
+    if (f_field(step, "push") && !plan_push_branch(f_string(step, "push"), false)) {
+        plan_error(s->errors, path, "invalid_step", "push is the branch on origin that Hydra pushes the work to, such as hydra/orders-api"); return false;
+    }
+    if (f_field(step, "checks") && !plan_id(f_string(step, "checks"))) { plan_error(s->errors, path, "invalid_step", "checks is the id of the push step whose commit has to be green"); return false; }
+    if ((request && (!f_field(step, "push") || !json_object_is_type(request, json_type_boolean))) || f_field(step, "branch")) {
+        plan_error(s->errors, path, "invalid_step", "pull_request is true or false and only fits a push step; push and checks take no branch of their own"); return false;
+    }
+    return true;
+}
 /* The timeout and profile a step may have beside what it does. */
 static bool step_limits(struct simple *s, json_object *step, const char *path) {
     if (f_field(step, "rounds") && !f_field(step, "review")) { plan_error(s->errors, path, "invalid_step", "rounds only fits a review step"); return false; }
@@ -278,11 +295,23 @@ static bool step_limits(struct simple *s, json_object *step, const char *path) {
     if (f_field(step, "profile") && ((!f_field(step, "agent") && !f_field(step, "review")) || !plan_id(f_string(step, "profile")))) { plan_error(s->errors, path, "invalid_step", "profile names an agent profile and only fits an agent or review step"); return false; }
     return true;
 }
+/* How many things the step does: it has to be one. */
+static size_t recipes(json_object *step) {
+    const char *const keys[] = {"agent", "run", "merge", "human", "review", "push", "checks"};
+    size_t count = 0;
+    for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) if (f_field(step, keys[k])) count++;
+    return count;
+}
+/* A review, a push or a wait for checks, if the step is one. */
+static bool answer_ok(struct simple *s, json_object *step, const char *path) {
+    bool send = f_field(step, "push") || f_field(step, "checks") || f_field(step, "pull_request");
+    return (!f_field(step, "review") || review_ok(s, step, path)) && (!send || send_ok(s, step, path));
+}
 static bool step_recipe(struct simple *s, json_object *step, const char *path) {
-    json_object *agent = f_field(step, "agent"), *run = f_field(step, "run"), *merge = f_field(step, "merge"), *timeout = f_field(step, "timeout"), *human = f_field(step, "human"), *review = f_field(step, "review");
+    json_object *agent = f_field(step, "agent"), *run = f_field(step, "run"), *merge = f_field(step, "merge"), *timeout = f_field(step, "timeout"), *human = f_field(step, "human");
     if (f_field(step, "verdict") || f_field(step, "protect")) return true; /* Hydra wrote it. */
-    if (!!agent + !!run + !!merge + !!human + !!review != 1) { plan_error(s->errors, path, "invalid_step", "each step has exactly one of agent (the worker's instructions), run (a command as an argv list), merge (the steps whose branches to merge), human (a question for the user) or review (what another agent looks at)"); return false; }
-    if (review && !review_ok(s, step, path)) return false;
+    if (recipes(step) != 1) { plan_error(s->errors, path, "invalid_step", "each step has exactly one of agent (the worker's instructions), run (a command as an argv list), merge (the steps whose branches to merge), human (a question for the user), review (what another agent looks at), push (a branch on origin) or checks (the push step whose commit has to be green)"); return false; }
+    if (!answer_ok(s, step, path)) return false;
     if (human && (!plan_question(human) || timeout)) { plan_error(s->errors, path, "invalid_step", "human is the question the user answers, as one line of at most 1000 bytes; it waits as long as the user needs, so it takes no timeout"); return false; }
     if (merge && (!plan_list(merge, 1, PLAN_STEPS) || !distinct_ids(merge))) { plan_error(s->errors, path, "invalid_step", "merge must list the IDs of agent steps, each once"); return false; }
     if (!agent_ok(agent)) {
@@ -292,13 +321,13 @@ static bool step_recipe(struct simple *s, json_object *step, const char *path) {
     return step_limits(s, step, path);
 }
 static bool simple_step(struct simple *s, size_t i) {
-    const char *const keys[] = {"id", "agent", "run", "merge", "human", "review", "rounds", "verdict", "protect", "fixes", "repeats", "first", "branch", "needs", "timeout", "profile", NULL};
+    const char *const keys[] = {"id", "agent", "run", "merge", "human", "review", "push", "pull_request", "checks", "rounds", "verdict", "protect", "fixes", "repeats", "first", "branch", "needs", "timeout", "profile", NULL};
     json_object *step = json_object_array_get_idx(s->steps, i);
     const char *id = f_string(step, "id");
     char path[64];
     (void)snprintf(path, sizeof(path), "steps[%zu]", i);
     if (!task_keys(step, keys) || !plan_id(id) || !strcmp(id, SIMPLE_SPAWN) || earlier_step(s, i, id) >= 0) {
-        plan_error(s->errors, path, "invalid_step", "each step has a unique id (not spawn-worker) and only id, agent, run, merge, human or review, branch, needs, timeout and profile, and for a review rounds");
+        plan_error(s->errors, path, "invalid_step", "each step has a unique id (not spawn-worker) and only id, agent, run, merge, human, review, push or checks, branch, needs, timeout and profile, for a review rounds and for a push pull_request");
         return false;
     }
     if (!step_recipe(s, step, path) || !step_branch(s, i, step, path) || !step_needs(s, i, path)) return false;
@@ -472,7 +501,7 @@ static json_object *lowered_tools(struct simple *s) {
     json_object *tools = json_object_new_array();
     for (size_t i = 0; i < s->count; i++) {
         char tool[80];
-        if (merge_list(s, i) || asks_at(s, i)) continue; /* Hydra merges and asks; the plan runs no tool. */
+        if (merge_list(s, i) || asks_at(s, i) || sends_at(s, i)) continue; /* Hydra merges, pushes and asks; the plan runs no tool. */
         tool_name(s, i, tool, sizeof(tool));
         if (!plan_has(tools, tool)) json_object_array_add(tools, json_object_new_string(tool));
     }
@@ -528,7 +557,7 @@ static json_object *lowered_human(struct simple *s, size_t i) {
     f_string_add(step, "id", f_string(draft, "id")); f_string_add(step, "role", "verify"); f_string_add(step, "kind", PLAN_HUMAN_KIND);
     json_object_object_add(step, "needs", lowered_needs(s, i)); json_object_object_add(step, "writes", json_object_new_array());
     f_string_add(args, "head", s->branches[s->branch[i]]);
-    if (f_field(draft, "verdict")) f_string_add(args, "review", f_string(draft, "verdict"));
+    if (f_field(draft, "verdict")) f_string_add(args, f_field(plan_find(s->steps, f_string(draft, "verdict")), "checks") ? "checks" : "review", f_string(draft, "verdict"));
     else if (f_field(draft, "protect")) json_object_object_add(args, "protect", json_object_get(f_field(draft, "protect")));
     else f_string_add(args, "question", f_string(draft, "human"));
     json_object_object_add(step, "args", args);
@@ -610,8 +639,17 @@ static void step_recipe_args(struct simple *s, size_t i, json_object *args) {
         else f_string_add(args, "prompt", f_string(draft, "agent"));
         f_string_add(args, "result_file", "summary");
     } else if (merge_list(s, i)) json_object_object_add(args, "merge", json_object_get(merge_list(s, i)));
-    else json_object_object_add(args, "argv", json_object_get(f_field(draft, "run")));
+    else if (f_field(draft, "checks")) f_string_add(args, "checks", f_string(draft, "checks"));
+    else if (f_field(draft, "push")) {
+        f_string_add(args, "push", f_string(draft, "push"));
+        if (json_object_get_boolean(f_field(draft, "pull_request"))) json_object_object_add(args, "pull_request", json_object_new_boolean(true));
+    } else json_object_object_add(args, "argv", json_object_get(f_field(draft, "run")));
     if (f_field(draft, "repeats")) f_string_add(args, "repeats", f_string(draft, "repeats"));
+}
+static int64_t default_timeout(struct simple *s, size_t i) {
+    if (agent_at(s, i)) return SIMPLE_AGENT_TIMEOUT;
+    if (merge_list(s, i)) return SIMPLE_MERGE_TIMEOUT;
+    return has(s, i, "push") ? SIMPLE_PUSH_TIMEOUT : has(s, i, "checks") ? SIMPLE_CHECKS_TIMEOUT : SIMPLE_RUN_TIMEOUT;
 }
 /* A command that done_when names, or that a review round does again as one, only looks. */
 static bool only_checks(struct simple *s, size_t i) {
@@ -629,12 +667,12 @@ static json_object *lowered_step(struct simple *s, size_t i, int64_t *seconds) {
     json_object *draft = json_object_array_get_idx(s->steps, i), *step = json_object_new_object(), *args = json_object_new_object();
     const char *branch = s->branches[s->branch[i]];
     int64_t timeout = f_field(draft, "timeout") ? json_object_get_int64(f_field(draft, "timeout")) :
-        agent_at(s, i) ? SIMPLE_AGENT_TIMEOUT : merge_list(s, i) ? SIMPLE_MERGE_TIMEOUT : SIMPLE_RUN_TIMEOUT;
+        default_timeout(s, i);
     f_string_add(step, "id", f_string(draft, "id"));
-    f_string_add(step, "role", s->check[i] ? "verify" : subject_of_check(s, i) ? "compose" : "work");
+    f_string_add(step, "role", s->check[i] || sends_at(s, i) ? "verify" : subject_of_check(s, i) ? "compose" : "work");
     f_string_add(step, "kind", "exec");
     json_object_object_add(step, "needs", lowered_needs(s, i));
-    json_object_object_add(step, "writes", only_checks(s, i) ? json_object_new_array() : branch_writes(branch));
+    json_object_object_add(step, "writes", only_checks(s, i) || sends_at(s, i) ? json_object_new_array() : branch_writes(branch));
     f_string_add(args, "head", branch);
     step_recipe_args(s, i, args);
     f_int_add(args, "timeout", timeout); *seconds += timeout;
@@ -681,6 +719,15 @@ static void merge_data(json_object *merge, json_object *row, json_object *output
     json_object_object_add(row, "inputs", inputs);
     json_object_object_add(outputs, "commit", output("file", "commit", 128));
 }
+/* A push takes the last commit, and the wait for checks what was pushed. */
+static void send_data(struct simple *s, size_t i, json_object *row, json_object *outputs) {
+    json_object *draft = json_object_array_get_idx(s->steps, i), *inputs = json_object_new_object();
+    bool push = has(s, i, "push");
+    if (push) json_object_object_add(inputs, "subject", commit_of(f_string(json_object_array_get_idx(s->steps, (size_t)s->subject[i]), "id")));
+    else json_object_object_add(inputs, "pushed", output_of(f_string(draft, "checks"), "pushed"));
+    json_object_object_add(row, "inputs", inputs);
+    json_object_object_add(outputs, push ? "pushed" : "verdict", output("object", push ? "pushed" : "verdict", 8192));
+}
 static json_object *lowered_data(struct simple *s) {
     json_object *data = json_object_new_object(), *steps = json_object_new_object();
     f_int_add(data, "schema_version", 1); json_object_object_add(data, "inputs", json_object_new_object());
@@ -690,6 +737,7 @@ static json_object *lowered_data(struct simple *s) {
         if (agent_at(s, i)) agent_data(json_object_array_get_idx(s->steps, i), row, outputs);
         else if (merge_list(s, i)) merge_data(merge_list(s, i), row, outputs);
         else if (review_at(s, i)) review_data(s, i, row, outputs);
+        else if (sends_at(s, i)) send_data(s, i, row, outputs);
         else if (s->check[i]) {
             json_object *inputs = json_object_new_object();
             json_object_object_add(inputs, "subject", commit_of(f_string(json_object_array_get_idx(s->steps, (size_t)s->subject[i]), "id"))); json_object_object_add(row, "inputs", inputs);
@@ -804,11 +852,41 @@ static bool write_rounds(struct simple *s, bool *found) {
     plan_error(s->errors, "steps", "invalid_steps", "with the rounds of its reviews the plan has more than 63 steps; use fewer steps, or set rounds on its reviews");
     return false;
 }
-static json_object *lower_steps(struct simple *s, size_t before) {
+/* Takes the steps from the first push on out of the list: what the policy adds
+ * comes before them. */
+static json_object *take_tail(struct simple *s) {
+    json_object *before = json_object_new_array(), *tail = json_object_new_array();
+    for (size_t i = 0; i < json_object_array_length(s->steps); i++) {
+        json_object *step = json_object_array_get_idx(s->steps, i);
+        json_object_array_add(json_object_array_length(tail) || f_field(step, "push") ? tail : before, json_object_get(step));
+    }
+    json_object_put(s->steps);
+    s->steps = before;
+    return tail;
+}
+/* The push waits for all that comes before it, whatever it says it needs. */
+static bool add_tail(struct simple *s, json_object *tail) {
+    size_t count = json_object_array_length(tail);
+    if (s->count + count >= PLAN_STEPS) { plan_error(s->errors, "steps", "invalid_steps", "the plan has more than 63 steps with what the plan policy adds; use fewer"); return false; }
+    for (size_t i = 0; i < count; i++) {
+        json_object *step = json_object_array_get_idx(tail, i);
+        if (f_field(step, "agent") || f_field(step, "merge") || f_field(step, "review") || (i && f_field(step, "push"))) {
+            plan_error(s->errors, "steps", "early_push", "nothing changes or reviews the work after it was pushed: place the push after those steps, and push once"); return false;
+        }
+        if (!i) json_object_object_add(step, "needs", every_step(s));
+        json_object_array_add(s->steps, json_object_get(step));
+        if (!simple_step(s, s->count++)) return false;
+    }
+    simple_subjects(s);
+    if (!count || s->subject[s->count - count] >= 0) return true;
+    plan_error(s->errors, "steps", "invalid_push", "a push comes after the agent or merge step whose commit it pushes");
+    return false;
+}
+static json_object *lower_steps(struct simple *s, json_object *tail, size_t before) {
     bool again = true;
     policy_profile(s);
     while (again) if (!read_steps(s) || !reviews_commit(s) || !write_rounds(s, &again)) return NULL;
-    if (!add_protected(s) || !branches_joined(s)) return NULL;
+    if (!add_protected(s) || !add_tail(s, tail) || !branches_joined(s)) return NULL;
     simple_subjects(s);
     if (!simple_done(s) || !agents_checked(s) || json_object_array_length(s->errors) != before) return NULL;
     return lowered_plan(s);
@@ -821,7 +899,11 @@ json_object *plan_simple_lower(json_object *draft, json_object *policy, json_obj
     s.draft = draft; s.policy = policy; s.errors = errors;
     if (!simple_header(&s)) return NULL;
     s.done = s.done ? plan_canonical(s.done) : NULL; /* The rounds rename its checks. */
-    if (simple_expand(&s)) lowered = lower_steps(&s, before);
+    if (simple_expand(&s)) {
+        json_object *tail = take_tail(&s);
+        lowered = lower_steps(&s, tail, before);
+        json_object_put(tail);
+    }
     json_object_put(s.steps); json_object_put(s.done);
     return lowered;
 }
