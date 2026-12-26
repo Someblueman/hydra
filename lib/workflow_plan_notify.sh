@@ -30,6 +30,10 @@ workflow_plan_notice_state() {
 # Records each notice at most once per run, event type and step.
 workflow_plan_notify() (
     _wpn_dir="$1" _wpn_step="$2" _wpn_type="$3"
+    # The end of a part's run is what lets its epic go on.
+    if [ -f "$_wpn_dir/epic" ]; then
+        case "$_wpn_type" in run.succeeded|run.failed|run.cancelled) _load_lib epic; epic_advance_detached "$(sed -n '1p' "$_wpn_dir/epic")" "$_wpn_dir" || true ;; esac
+    fi
     [ -f "$_wpn_dir/planning-head" ] || exit 0
     _wpn_run="$(sed -n '1p' "$_wpn_dir/run-id")"
     _wpn_text="$(workflow_plan_notice_text "$_wpn_run" "$_wpn_type" "$_wpn_step")"

@@ -10,7 +10,8 @@ workflow_plan_launch_dir() {
 }
 
 # Usage: workflow_plan_launch_planning <launch-dir> <head-id> <instance-id>
-# Binds the launch to the exact planning head instance that proposed it. The
+# Sets _wpl_epic_root when the head plans a part of an epic, whose plan runs
+# from the epic's branch. Binds the launch to the exact planning head instance that proposed it. The
 # association is refused when that instance is no longer current, or when its
 # current draft is a revision the user returned for changes.
 workflow_plan_launch_planning() {
@@ -21,9 +22,18 @@ workflow_plan_launch_planning() {
         return 1
     }
     _load_lib workflow_plan_proposal
-    if workflow_plan_returned "$_wplp_head_dir/planning"; then
+    # A plan the epic carries is not the draft of the head that proposed it.
+    if [ -z "${HYDRA_EPIC_PART:-}" ] && workflow_plan_returned "$_wplp_head_dir/planning"; then
         echo 'Launch refused: this proposal was returned for changes.'
         return 1
+    fi
+    if [ -z "${HYDRA_EPIC_PART:-}" ] && [ -f "$_wplp_head_dir/epic" ]; then
+        _load_lib epic
+        HYDRA_EPIC_PART="$(sed -n '1p' "$_wplp_head_dir/epic")"
+        _wpl_epic_root="$(epic_head_root "$_wplp_head_dir")" || {
+            echo 'Launch refused: the worktree of this epic is not available.'
+            return 1
+        }
     fi
     state_v2_write_scalar "$1/planning-head" "$2" &&
         state_v2_write_scalar "$1/planning-instance" "$3" &&
@@ -97,16 +107,19 @@ workflow_plan_launch_owner() (
     fi
     exec > "$_workflow_plan_launch/owner.log" 2>&1
     state_v2_write_scalar "$_workflow_plan_launch/state" starting || exit 1
+    _wpl_epic_root=""
     if ! workflow_plan_agent_guard 'workflow plan' 'launch a plan' ||
         { [ "$#" -eq 3 ] && ! workflow_plan_launch_planning "$_workflow_plan_launch" "$2" "$3"; } ||
         { ! cat > "$_workflow_plan_launch/compiled.json" &&
-            echo 'Launch refused: the compiled plan could not be read.'; }; then
+            echo 'Launch refused: the compiled plan could not be read.'; } ||
+        { [ -n "${HYDRA_EPIC_PART:-}" ] && ! state_v2_write_scalar "$_workflow_plan_launch/epic" "$HYDRA_EPIC_PART"; } ||
+        { [ -n "$_wpl_epic_root" ] && ! cd "$_wpl_epic_root"; }; then
         workflow_plan_launch_failure "$_workflow_plan_launch"
         state_v2_write_scalar "$_workflow_plan_launch/state" failed
         exit 1
     fi
     # The override was for this launch: the run's own agents must not have it.
-    unset HYDRA_PLAN_ALLOW_AGENT
+    unset HYDRA_PLAN_ALLOW_AGENT HYDRA_EPIC_PART
     # The run keeps its own records private; its heads, agents and commands
     # inherit the user's umask like any other workflow run.
     umask "$_wpl_user_umask"

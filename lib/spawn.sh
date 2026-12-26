@@ -234,7 +234,16 @@ spawn_single() {
 # Continues spawn_single under its receiving-host reservation.
 spawn_admitted() {
     project_worktree_lock="worktree_project_${project_id}"
-    acquire_lock "$project_worktree_lock" "spawn worktree creation" || return 1
+    # Held while another head of the project gets its worktree and runs its setup
+    # commands, which can take minutes.
+    if ! acquire_lock "$project_worktree_lock" "spawn worktree creation"; then
+        echo "Waiting for another head of this project to be set up..." >&2
+        acquire_lock "$project_worktree_lock" "spawn worktree creation" "${HYDRA_WORKTREE_LOCK_TRIES:-12000}" || {
+            echo "Error: another process is still changing this project's worktrees; '$branch' was not started" >&2
+            echo "Next: try again when it is done" >&2
+            return 1
+        }
+    fi
     if state_v2_find_head_by_branch "$project_id" "$branch" >/dev/null 2>&1; then
         echo "Error: head '$branch' was created while waiting for admission; use hydra resume" >&2
         release_lock "$project_worktree_lock"

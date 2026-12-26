@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
+#include "fleet/plan/epic.h"
 #include "fleet/plan/plan_review.h"
 #include "fleet/plan/plan_push.h"
 #include "fleet/plan/plan_rounds.h"
@@ -416,7 +417,7 @@ static flow_call flow_command(const char *name) {
     };
     for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++)
         if (!strcmp(name, flows[i].name)) return flows[i].call;
-    return NULL;
+    return strncmp(name, "epic-", 5) ? NULL : epic_cli;
 }
 
 /* Commands that fail without saying why share this catch-all; errors that

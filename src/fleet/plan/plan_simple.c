@@ -60,10 +60,7 @@ static json_object *texts(const char *first, const char *second) {
 static bool is_letter(char c) { return c >= 'a' && c <= 'z'; }
 static bool is_alnum(char c) { return is_letter(c) || (c >= '0' && c <= '9'); }
 
-/* A plan ID from the objective's first whole words: lowercase letters and
- * digits joined by single hyphens, at most 24 characters, starting with a
- * letter ("Add a greeting file and a test" gives add-a-greeting-file-and). */
-static void objective_slug(const char *text, char out[65]) {
+void plan_slug(const char *text, const char *fallback, char out[65]) {
     size_t n = 0, word = 0; bool gap = false;
     for (const char *p = text ? text : ""; *p; p++) {
         char c = (*p >= 'A' && *p <= 'Z') ? (char)(*p - 'A' + 'a') : *p;
@@ -73,8 +70,8 @@ static void objective_slug(const char *text, char out[65]) {
         out[n++] = c;
     }
     out[n] = '\0';
-    if (!n) (void)f_copy(out, 65, "plan");
-    else if (!is_letter(out[0])) { char copy[65]; (void)f_copy(copy, sizeof(copy), out); (void)f_format(out, 65, "plan-%.59s", copy); }
+    if (!n) (void)f_copy(out, 65, fallback);
+    else if (!is_letter(out[0])) { char copy[65]; (void)f_copy(copy, sizeof(copy), out); (void)f_format(out, 65, "%s-%.59s", fallback, copy); }
 }
 
 /* ID-work, with a long ID cut where the result is still a plan ID. */
@@ -95,7 +92,7 @@ static bool simple_header(struct simple *s) {
     if (f_field(draft, "id") && !plan_id(f_string(draft, "id"))) plan_error(s->errors, "id", "invalid_plan", "id must be lowercase letters and digits separated by single - or _, at most 64 characters");
     if (f_field(draft, "worker") && !plan_id(f_string(draft, "worker"))) plan_error(s->errors, "worker", "invalid_plan", "worker must be a branch name of lowercase letters and digits separated by single - or _");
     if (f_field(draft, "id")) (void)f_copy(s->id, sizeof(s->id), f_string(draft, "id"));
-    else objective_slug(f_string(draft, "objective"), s->id);
+    else plan_slug(f_string(draft, "objective"), "plan", s->id);
     if (f_field(draft, "worker")) (void)f_copy(s->worker, sizeof(s->worker), f_string(draft, "worker"));
     else default_worker(s);
     s->steps = f_field(draft, "steps"); s->done = f_field(draft, "done_when");

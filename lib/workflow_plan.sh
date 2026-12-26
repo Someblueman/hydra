@@ -46,10 +46,13 @@ cmd_workflow_plan() (
             ;;
         validate|compile)
             if [ "$_cwp_action" = validate ]; then _cwp_count=3; else _cwp_count=4; fi
-            _cwp_usage='use validate <plan.json> <policy.json> or compile <plan.json> <policy.json> <new-output.json>, each with an optional --assets-dir <dir>'
+            _cwp_usage='use validate <plan.json> <policy.json> or compile <plan.json> <policy.json> <new-output.json>, each with an optional --head <head> and --assets-dir <dir>, in this order'
             [ "$#" -ge "$_cwp_count" ] || { cli_error 'workflow plan' invalid_arguments "$_cwp_usage" 'run hydra workflow plan --help'; exit 1; }
             _cwp_plan="$2" _cwp_policy="$3" _cwp_output="${4:-}"
             shift "$_cwp_count"
+            # A head that plans a part of an epic plans from the epic's branch.
+            _cwp_head=""
+            if [ "$#" -ge 2 ] && [ "$1" = --head ]; then _cwp_head="$2"; shift 2; fi
             # Assets a plan names by data.inputs.<name>.asset come from this
             # directory, never from the source checkout.
             if [ "$#" -eq 2 ] && [ "$1" = --assets-dir ]; then set -- --assets-dir "$2"
@@ -58,6 +61,14 @@ cmd_workflow_plan() (
                 cli_error 'workflow plan' invalid_source "source $(pwd) is not a Git repository" "run validation from the project's main checkout"
                 exit 1
             }
+            if [ -n "$_cwp_head" ]; then
+                parallel_head_load "$_cwp_head" || exit 1
+                if [ -f "$PARALLEL_HEAD_DIR/epic" ]; then
+                    _load_lib epic
+                    _cwp_root="$(epic_head_root "$PARALLEL_HEAD_DIR")" || { cli_error 'workflow plan' epic_unavailable "the worktree of the epic that $_cwp_head plans a part of is not available" 'see hydra epic status'; exit 1; }
+                    cd "$_cwp_root" || exit 1
+                fi
+            fi
             if [ "$_cwp_action" = validate ]; then workflow_plan_tool validate "$_cwp_plan" "$_cwp_policy" "$_cwp_root" "$@"
             else workflow_plan_tool compile "$_cwp_plan" "$_cwp_policy" "$_cwp_root" "$_cwp_output" "$@"; fi
             ;;
@@ -126,7 +137,7 @@ cmd_workflow_plan() (
                 '       hydra workflow plan propose <draft.json> [--branch <head>] [--asset NAME=FILE]...' \
                 '       hydra workflow plan proposal <head> [--local-policy | --return <feedback>]' \
                 '       hydra workflow plan validate <plan.json> <policy.json> [--assets-dir <dir>]' \
-                '       hydra workflow plan compile <plan.json> <policy.json> <new-output.json> [--assets-dir <dir>]' \
+                '       hydra workflow plan compile <plan.json> <policy.json> <new-output.json> [--head <head>] [--assets-dir <dir>]' \
                 '       hydra workflow plan show <compiled.json> [--json]' \
                 '       hydra workflow plan obligations <compiled.json> [--json]' \
                 '       hydra workflow plan explain <compiled.json> [--estimates <estimates.json>]' \
@@ -162,7 +173,7 @@ workflow_plan_initialize() {
     cp "$_workflow_plan_stage/compiled.json" "$1/compiled.json" || return 1
     state_v2_write_scalar "$1/plan-accepted" "$_workflow_plan_accepted" || return 1
     # The launch owner's planning association travels with the run it creates.
-    for _wpi_name in planning-head planning-instance planning-branch; do
+    for _wpi_name in planning-head planning-instance planning-branch epic; do
         [ ! -f "${_workflow_plan_launch:-}/$_wpi_name" ] || cp "$_workflow_plan_launch/$_wpi_name" "$1/$_wpi_name" || return 1
     done
     # Step roles (work, compose, verify) and heads, for display and for

@@ -62,7 +62,8 @@ and the [TUI review guide](docs/TUI-REVIEW.md).
   durable approval waits and bounded retries. Exchange messages, declare file
   scopes, and detect collisions between heads.
 - **Deliver an objective.** Let an agent propose a short plan, read and approve it
-  in one step, and land the commit its checks verified.
+  in one step, and land the commit its checks verified. For a bigger goal, approve
+  an [epic](docs/workflows.md#epics): several plans, side by side where they can be.
 - **Review and integrate.** Inspect diffs and provenance, run verification gates,
   and use guarded integration commands to assemble changes.
 

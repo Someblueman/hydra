@@ -317,11 +317,12 @@ static int take_event_lock(struct wdr_run *run, const char *lock) {
     return record_event_owner(lock, owner_file);
 }
 
-static bool notice_type(const char *type) {
+/* Whether a conversation or an epic waits to hear of this event. */
+static bool noticed(const struct wdr_run *run, const char *type) {
     static const char *const types[] = {"run.created", "approval.requested", "step.failed", "step.recovery-required",
         "step.recovery_required", "run.succeeded", "run.failed", "run.cancelled", "run.recovery-required",
         "run.recovery_required", NULL};
-    return f_listed(types, type);
+    return f_listed(types, type) && (wdr_run_has(run, "planning-head") || wdr_run_has(run, "epic"));
 }
 
 static size_t format_event(char *line, size_t size, const struct wdr_run *run, long sequence, const char *step,
@@ -362,7 +363,7 @@ int wdr_event(struct wdr_run *run, const char *step, const char *type, const cha
     if (status == 0 && run->events.counted) { run->events.size += (off_t)size; run->events.lines++; run->events.last = '\n'; }
     else run->events.counted = false;
     (void)f_remove_tree(lock);
-    if (status == 0 && notice_type(type) && wdr_run_has(run, "planning-head"))
+    if (status == 0 && noticed(run, type))
         (void)wdr_hook(run, NULL, 0, false, "notify", step ? step : "", type);
     return status;
 }

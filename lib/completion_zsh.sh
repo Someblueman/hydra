@@ -144,13 +144,16 @@ _hydra() {
                     ;;
                 workflow)
                     if [[ ${words[2]} == plan ]]; then
-                        _arguments '2:planning action:(schema propose proposal validate compile show obligations checks explain compare evaluate observed decision expand run result)' '--accept[Accept exact compiled digest]:sha256:' '--run[Base run to expand]:run ID:' '--proposal[Expansion proposal]:file:_files' '--json[Output resolved JSON]' '--branch[Head that owns the proposal]:branch:' '--local-policy[Write the local policy preset]' '--return[Return the proposal with requested changes]:feedback:' '*--asset[Publish a proposal asset NAME=FILE]:asset:' '--assets-dir[Directory holding the plan assets]:directory:_files -/' '*:file:_files'
+                        _arguments '2:planning action:(schema propose proposal validate compile show obligations checks explain compare evaluate observed decision expand run result)' '--accept[Accept exact compiled digest]:sha256:' '--run[Base run to expand]:run ID:' '--proposal[Expansion proposal]:file:_files' '--json[Output resolved JSON]' '--branch[Head that owns the proposal]:branch:' '--local-policy[Write the local policy preset]' '--return[Return the proposal with requested changes]:feedback:' '*--asset[Publish a proposal asset NAME=FILE]:asset:' '--head[Head whose plan this is]:head:_hydra_sessions' '--assets-dir[Directory holding the plan assets]:directory:_files -/' '*:file:_files'
                         return
                     fi
                     _arguments '1:subcommand:(list show validate dry-run run status cancel resume replay requests decide statistics-data statistics-json statistics-compare plan)' '--json[Output versioned status JSON]' '2:workflow or run:'
                     ;;
                 plan)
                     _arguments '1:subcommand:(show approve status decide review policy schema propose)' '2:head, run, answer or file:_files' '--technical[Technical view]' '--accept[Digest to approve]:SHA256:' '--allow-agent-environment[Approve from an agent session]' '--allow-tool[Allow a tool]:tool:' '--remove-tool[Remove a tool]:tool:' '--steps[Steps at a time]:count:' '--minutes[Minutes per plan]:minutes:' '--heads[Heads per plan]:count:' '--review[Profile that reviews every plan, or off]:profile:' '--rounds[How often rejected work goes back to its author]:count:' '--protect[Ask before a change to a path lands]:path:_files' '--unprotect[Stop asking about a path]:path:_files' '--push[Branches that plans may push to, or off]:branch:' '--reset[Restore the default policy]' '--step[Step whose question to answer]:step:' '--branch[Head that proposes]:head:_hydra_sessions' '*--asset[NAME=FILE]:asset:' '--json[Output versioned JSON]'
+                    ;;
+                epic)
+                    _arguments '1:subcommand:(new list show approve status pause continue retry replan done land remove schema propose)' '2:epic, part, goal or file:_files' '--profile[Agent that divides the goal]:profile:' '--branch[Head that proposes]:head:_hydra_sessions' '--accept[Digest to approve]:SHA256:' '--parallel[Parts at a time]:count:' '--epic[Epic of the part]:epic:' '--so-far[Land the parts that are done]' '--keep-head[Keep the epic head]' '--json[Output versioned JSON]'
                     ;;
                 pool)
                     _arguments '1:subcommand:(create add seal claim complete cancel status list run)' '2:pool:' '--max-tasks[Sealed task bound]:count:' '--max-outstanding[Claimed tasks at once]:count:' '--max-expansions[Sealed expansion bound]:count:' '--max-artifact-bytes[Task definition byte bound]:bytes:' '--max-repair-rounds[Operator retry bound]:count:' '--lease[Claim lease seconds]:seconds:' '--retry[Retries for idempotent tasks]:count:' '--workflow[Workflow ID or path]:workflow:' '--exec[Head that runs the argv]:head:_hydra_sessions' '--id[Task ID]:task:' '--idempotent[Task may retry]' '--seal[Seal the expansion after adding]' '--worker[Worker label]:label:' '--owner-pid[Worker process ID]:pid:' '--token[Claim token]:token:' '--by[Operator label]:label:' '--outcome[Reported outcome]:outcome:(succeeded failed retry)' '--run[Workflow run ID]:run:' '--max[Tasks to execute]:count:' '--json[Output versioned JSON]'
@@ -239,6 +242,7 @@ _hydra_commands() {
         'admission:Inspect or configure host-wide execution reservations'
         'workflow:Run or inspect a finite trusted workflow DAG'
         'plan:Review, approve and follow a plan an agent proposed'
+        'epic:Work towards a bigger goal with several plans'
         'path:Print a stored worktree path'
         'lifecycle:Show declared, observed, and live head state'
         'outcome:Declare an instance-scoped outcome'

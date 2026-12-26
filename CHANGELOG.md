@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Epics: several plans that lead to one goal.** `hydra epic new "A notes app"` starts an
+  agent that divides a goal into parts, each a plan of its own, and says which build on
+  which. You approve the epic once. Parts that do not need each other run side by side,
+  and the others start by themselves when their turn comes. A part can also be left
+  without a plan: the epic stops there, and an agent plans it with you on the code written
+  so far. Results collect on one branch, which `hydra epic land` merges when you say so.
+  See [Epics](docs/workflows.md#epics).
 - **Read what an agent changed, and answer on the line.** `d` in Work opens a page with the
   files and coloured changes of a head since its branch began, new files included. `c`
   writes a note on a line and `S` sends the notes to the agent. `Space` marks a file seen,
@@ -127,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
 
 ### Fixed
+- Two heads started at the same moment in one project: the second waits for the first
+  one's worktree and setup commands, and says so. It used to give up after a quarter of a
+  second, without a message.
 - What a workflow step's command prints shows on the run's page while it runs. It appeared
   only after the command had ended.
 - With several workers in one plan, the control centre named the first worker's branch as
