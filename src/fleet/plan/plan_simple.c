@@ -180,17 +180,23 @@ static bool step_branch(struct simple *s, size_t i, json_object *step, const cha
     s->branch[i] = b;
     return true;
 }
+static bool timeout_ok(json_object *timeout) {
+    return !timeout || (json_object_is_type(timeout, json_type_int) && json_object_get_int64(timeout) >= 1 && json_object_get_int64(timeout) <= 86400);
+}
+static bool agent_ok(json_object *agent) {
+    const char *text = f_text(agent);
+    return !agent || (json_object_is_type(agent, json_type_string) && text && *text && strlen(text) <= PLAN_PROMPT_LIMIT);
+}
 static bool step_recipe(struct simple *s, json_object *step, const char *path) {
     json_object *agent = f_field(step, "agent"), *run = f_field(step, "run"), *merge = f_field(step, "merge"), *timeout = f_field(step, "timeout"), *human = f_field(step, "human");
-    const char *text = f_text(agent);
     if (!!agent + !!run + !!merge + !!human != 1) { plan_error(s->errors, path, "invalid_step", "each step has exactly one of agent (the worker's instructions), run (a command as an argv list), merge (the steps whose branches to merge) or human (a question for the user)"); return false; }
     if (human && (!plan_question(human) || timeout)) { plan_error(s->errors, path, "invalid_step", "human is the question the user answers, as one line of at most 1000 bytes; it waits as long as the user needs, so it takes no timeout"); return false; }
     if (merge && (!plan_list(merge, 1, PLAN_STEPS) || !distinct_ids(merge))) { plan_error(s->errors, path, "invalid_step", "merge must list the IDs of agent steps, each once"); return false; }
-    if (agent && (!json_object_is_type(agent, json_type_string) || !text || !*text || strlen(text) > PLAN_PROMPT_LIMIT)) {
+    if (!agent_ok(agent)) {
         plan_error(s->errors, path, "invalid_step", "agent must be the worker's complete instructions as text, at most 32 KiB"); return false;
     }
     if (run && !run_strings(run)) { plan_error(s->errors, path, "invalid_step", "run must be a command as a list of 1 to 64 strings, for example [\"make\", \"check\"]"); return false; }
-    if (timeout && (!json_object_is_type(timeout, json_type_int) || json_object_get_int64(timeout) < 1 || json_object_get_int64(timeout) > 86400)) {
+    if (!timeout_ok(timeout)) {
         plan_error(s->errors, path, "invalid_step", "timeout is whole seconds from 1 to 86400"); return false;
     }
     if (f_field(step, "profile") && (!agent || !plan_id(f_string(step, "profile")))) { plan_error(s->errors, path, "invalid_step", "profile names an agent profile and only fits an agent step"); return false; }

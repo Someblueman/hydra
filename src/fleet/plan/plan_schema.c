@@ -104,10 +104,12 @@ bool plan_question(json_object *value) {
     return true;
 }
 /* A human step changes nothing: it asks about the head it names. */
-static bool human_recipe(json_object *args, const char *role, json_object *writes) {
+static bool human_recipe(json_object *args, const char *role, json_object *writes, json_object *errors, const char *path) {
     const char *const keys[] = {"head", "question", NULL};
-    return task_keys(args, keys) && plan_id(f_string(args, "head")) && plan_question(f_field(args, "question")) &&
-        !strcmp(role, "verify") && !json_object_array_length(writes);
+    if (task_keys(args, keys) && plan_id(f_string(args, "head")) && plan_question(f_field(args, "question")) &&
+        !strcmp(role, "verify") && !json_object_array_length(writes)) return true;
+    plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and question (one line, at most 1000 bytes)");
+    return false;
 }
 static bool yaml_argv(json_object *argv) {
     for (size_t i = 0; i < json_object_array_length(argv); i++) if (!yaml_text(f_text(json_object_array_get_idx(argv, i)))) return false;
@@ -184,13 +186,7 @@ static bool recipe(json_object *step, json_object *env, json_object *errors, con
     } else if (!strcmp(kind, "spawn")) {
         if (!spawn_recipe(args, role, writes)) goto invalid;
         if (!plan_has(f_field(env, "effects"), "worktree")) goto unauthorized;
-    } else if (plan_human(step)) {
-        if (!human_recipe(args, role, writes)) {
-            plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and question (one line, at most 1000 bytes)"); return false;
-        }
-    } else {
-        if (!exec_recipe(args, env, errors, path)) return false;
-    }
+    } else if (!(plan_human(step) ? human_recipe(args, role, writes, errors, path) : exec_recipe(args, env, errors, path))) return false;
     for (i = 0; i < json_object_array_length(writes); i++) {
         const char *s = f_text(json_object_array_get_idx(writes, i));
         if (!scope(s)) goto invalid;

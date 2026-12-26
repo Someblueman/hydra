@@ -375,32 +375,46 @@ int wdr_cancel_steps(struct wdr_run *run) {
     return status;
 }
 
+/* A plan's clock stops while only the user is awaited. */
+static void waiting_since(struct wdr_run *run, long remote) {
+    char text[64];
+    if (remote || !wdr_run_has(run, "compiled.json")) return;
+    snprintf(text, sizeof(text), "%ld", now());
+    (void)wdr_run_scalar(run, WDR_WAITING_SINCE, text);
+}
+
+struct wdr_tally { long approval, remote, active, ready; };
+static struct wdr_tally tally(struct wdr_run *run) {
+    struct wdr_tally t = {0, 0, 0, 0};
+    wdr_read_states(run);
+    for (size_t i = 0; i < run->count; i++) {
+        const char *s = run->steps[i].state;
+        if (same(s, "waiting-approval")) t.approval++;
+        else if (same(s, "waiting-remote")) t.remote++;
+        else if (same(s, "running") || same(s, "retrying")) t.active++;
+        else if (same(s, "ready")) t.ready++;
+    }
+    return t;
+}
 /* workflow_waiting_state: the run waits for approval or remote work when
  * nothing else can progress. */
 bool wdr_waiting_state(struct wdr_run *run) {
-    long approval = 0, remote = 0, active = 0, ready = 0, parallelism; size_t i;
+    struct wdr_tally t = tally(run);
+    long parallelism;
     char text[64]; const char *state;
-    wdr_read_states(run);
-    for (i = 0; i < run->count; i++) {
-        const char *s = run->steps[i].state;
-        if (same(s, "waiting-approval")) approval++;
-        else if (same(s, "waiting-remote")) remote++;
-        else if (same(s, "running") || same(s, "retrying")) active++;
-        else if (same(s, "ready")) ready++;
-    }
-    if (approval + remote == 0 || active) return false;
-    if (ready > 0) {
+    if (t.approval + t.remote == 0 || t.active) return false;
+    /* The last active step may have ended after this round decided what is
+     * ready. Nothing runs any more, so deciding again is final. */
+    if (!wdr_cancel_requested(run)) { wdr_refresh(run); t = tally(run); }
+    if (t.ready > 0) {
         wdr_run_line(run, "parallelism", text, sizeof(text));
-        if (!wdr_number(text, &parallelism) || remote < parallelism) return false;
+        if (!wdr_number(text, &parallelism) || t.remote < parallelism) return false;
     }
-    state = remote ? "waiting-remote" : "waiting-approval";
-    if (!remote && wdr_run_has(run, "compiled.json")) {
-        snprintf(text, sizeof(text), "%ld", now());
-        (void)wdr_run_scalar(run, WDR_WAITING_SINCE, text);
-    }
+    state = t.remote ? "waiting-remote" : "waiting-approval";
+    waiting_since(run, t.remote);
     (void)wdr_run_scalar(run, "state", state);
     /* The run waits whether or not the event log could take the event. */
-    (void)wdr_event(run, NULL, remote ? "run.waiting_remote" : "run.waiting_approval", "");
+    (void)wdr_event(run, NULL, t.remote ? "run.waiting_remote" : "run.waiting_approval", "");
     return true;
 }
 

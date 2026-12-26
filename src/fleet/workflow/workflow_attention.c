@@ -406,6 +406,12 @@ request_release(struct wa_request *r)
     free(r->expires); free(r->message); free(r->attempts); free(r->bound_head);
     free(r->bound_instance); free(r->request_state);
 }
+/* The question a request asks, when it is still open. */
+static void
+request_question(json_object *item, const struct wa_request *r)
+{
+    if (item && r->message && *r->message) f_string_add(item, "question", r->message);
+}
 static void
 request_bind_and_emit(struct wa_request *r, struct wa *w, const char *run, const char *step,
                       json_object *sem)
@@ -429,7 +435,7 @@ request_bind_and_emit(struct wa_request *r, struct wa *w, const char *run, const
     ex = expiry(r->expires);
     if (ex == 2) unknown(w, "malformed_expiry", run, step, r->aid, r->head, r->instance, r->rid, r->binding, sem);
     else item = add(w, ex == 1 ? "approval_expired" : "approval", ex == 1 ? "approval_expired" : "approval_pending", run, step, r->aid, r->head, r->instance, r->rid, r->binding, ex == 1 ? "expired" : "fresh", "inspect workflow request", sem, true);
-    if (item && r->message && *r->message) f_string_add(item, "question", r->message);
+    request_question(item, r);
 }
 static void
 request(struct wa *w, const char *run, const char *rd, const char *step, const char *sd)

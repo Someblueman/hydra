@@ -470,7 +470,7 @@ int main(int argc, char **argv) {
         {"ownerless-empty-record", run_ownerless_empty}, {"late-owner", late_owner}, {"announced-breaker", announced_breaker}, {"stale-view", stale_view},
         {"contention-dead-owner", run_contention_dead}, {"contention-ownerless", run_contention_ownerless},
         {"owner-record-failed", owner_record_failed}, {"residual-write-failed", residual_write_failed},
-        {"waiting-unlogged", waiting_unlogged}, {"refresh-unrecorded", refresh_unrecorded}, {"unknown-step-state", unknown_step_state}};
+        {"waiting-unlogged", waiting_unlogged}, {"waiting-released", waiting_released}, {"refresh-unrecorded", refresh_unrecorded}, {"unknown-step-state", unknown_step_state}};
     enum { COUNT = sizeof(cases) / sizeof(cases[0]) };
     pid_t pids[COUNT]; size_t i; int failed = 0;
     const char *tmp = getenv("TMPDIR");
