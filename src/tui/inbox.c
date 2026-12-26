@@ -615,11 +615,13 @@ static bool decision_send(struct app *app, const struct attention_item *d, bool 
 
 static void decision_body(const struct attention_item *d, bool remote, bool approve, char *body, size_t size) {
     const char *effect = approve ? "continues: the waiting step may run" : "fails at this step and stops";
+    char asks[ATTENTION_REASON + 8] = "";
+    if (attention_present(d->detail)) snprintf(asks, sizeof(asks), "%s\n\n", d->detail);
     if (remote) snprintf(body, size, "%s %s on %s?\n\nTask %s %s.\n\nRequest %s. The host's receiver acts on exactly "
                          "this task, request and specification; if any of them changes before you confirm, nothing is sent.",
                          approve ? "Approve" : "Reject", d->step, d->host, d->task, effect, d->request);
-    else snprintf(body, size, "%s %s?\n\nRun %s %s.\n\nRequest %s. If the run or request changes before you "
-                  "confirm, nothing is sent.", approve ? "Approve" : "Reject", d->step, d->run, effect, d->request);
+    else snprintf(body, size, "%s %s?\n\n%sRun %s %s.\n\nRequest %s. If the run or request changes before you "
+                  "confirm, nothing is sent.", approve ? "Approve" : "Reject", d->step, asks, d->run, effect, d->request);
 }
 
 /* Y and N on a request: the confirmation names the exact run, step and
@@ -708,8 +710,8 @@ static void restart_terminal(struct app *app, const struct head *h) {
 static void resume_run(struct app *app, const struct attention_item *item) {
     char run[ATTENTION_TEXT], body[512];
     copy_text(run, sizeof(run), item->run);
-    snprintf(body, sizeof(body), "Resume run %s?\n\nIts owner continues the steps that are ready. A decision alone never "
-             "resumes a run; this does.", run);
+    snprintf(body, sizeof(body), "Resume run %s?\n\nIts owner continues the steps that are ready. A decision alone "
+             "resumes only a plan; this resumes any run.", run);
     if (!dialog_confirm(app, "Resume run", body, "Resume", false)) {
         copy_text(app->notice, sizeof(app->notice), "Control not submitted; nothing changed.");
         return;

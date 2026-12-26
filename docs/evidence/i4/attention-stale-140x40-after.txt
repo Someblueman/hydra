@@ -15,8 +15,8 @@ FRAME 1 140x40
   ✓ Result ready: feature-build                                  Host        this machine                                                  
     run run_71a2b3c4d5e6 · step verify · attempt 2 · on buil…    Status      New: not marked seen yet.                                     
   ✓ Result ready: feature/very-long-task-name-for-the-wrappi…    Next        r reviews the request and its evidence. Y approves and N      
-    run run_0f1e2d3c4b5a · step implement · attempt 3 · new                  rejects it, after a confirmation; a decision alone never      
- Agents 1                                                                    resumes a run.                                                
+    run run_0f1e2d3c4b5a · step implement · attempt 3 · new                  rejects it, after a confirmation. A plan then goes on by      
+ Agents 1                                                                    itself; any other run waits until you resume it.              
   ▲ Terminal stopped: notes-cleanup                                                                                                        
     worktree and files kept · R restarts it                      Y Approve    N Reject    r Review    s Seen                               
  Repairs 2                                                                                                                                 

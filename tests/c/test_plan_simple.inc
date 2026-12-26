@@ -135,6 +135,33 @@ static json_object *lowered_ok(json_object *draft, json_object *policy) {
 static void refuse_parallel(const char *extra, size_t index, json_object *policy, const char *code) {
     expect_simple(parallel_draft(extra, index), policy, code);
 }
+/* A question for the user lowers to a step that names its question and runs no
+ * tool. */
+static void human_simple_cases(void) {
+    json_object *policy = simple_policy(), *draft, *plan, *step;
+    char long_question[PLAN_QUESTION_LIMIT + 64];
+    draft = simple_draft();
+    json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"look\",\"human\":\"Is it [right]: \\\"yes\\\" & #1?\"}"));
+    plan = lowered_ok(draft, policy);
+    step = plan_find(f_field(plan, "steps"), "look");
+    assert(plan_human(step) && !strcmp(f_string(step, "role"), "verify") && !json_object_array_length(f_field(step, "writes")) &&
+           !f_field(f_field(step, "args"), "timeout") && !strcmp(f_string(f_field(step, "args"), "question"), "Is it [right]: \"yes\" & #1?"));
+    /* The user's time is not part of the plan's. */
+    draft = simple_draft(); step = lowered_ok(draft, policy);
+    assert(json_object_get_int(f_field(f_field(plan, "envelope"), "timeout_seconds")) == json_object_get_int(f_field(f_field(step, "envelope"), "timeout_seconds")));
+    json_object_put(step);
+    /* Nothing may change the head while the question is open. */
+    step = plan_canonical(plan_find(f_field(plan, "steps"), "implement"));
+    f_string_add(step, "id", "late"); json_object_array_add(f_field(plan, "steps"), step);
+    json_object_object_add(f_field(plan, "envelope"), "timeout_seconds", json_object_new_int(7200));
+    json_object_object_add(f_field(policy, "envelope"), "timeout_seconds", json_object_new_int(7200));
+    expect(plan, policy, "write_conflict");
+    json_object_put(plan);
+    (void)snprintf(long_question, sizeof(long_question), "{\"id\":\"look\",\"human\":\"%0*d\"}", (int)PLAN_QUESTION_LIMIT + 1, 0);
+    draft = simple_draft(); json_object_array_add(f_field(draft, "steps"), f_parse(long_question)); expect_simple(draft, policy, "invalid_step");
+    draft = simple_draft(); json_object_array_add(f_field(draft, "steps"), f_parse("{\"id\":\"look\",\"human\":\"ok?\",\"profile\":\"codex\"}")); expect_simple(draft, policy, "invalid_step");
+    json_object_put(policy);
+}
 static void parallel_simple_cases(void) {
     json_object *policy = simple_policy(), *limits = f_field(policy, "envelope"), *draft, *plan, *merge;
     json_object_object_add(limits, "parallelism", json_object_new_int(4));

@@ -76,6 +76,10 @@ workflow_approval_create() (
     _wac_hash="$(workflow_approval_binding "$_wac_dir" "$_wac_step" "$_wac_head" "$_wac_name" "$_wac_tmp/binding.tsv")" || exit 1
     _wac_previous="$(sed -n '1p' "$_wac_sd/request-id" 2>/dev/null || true)"
     _wac_id="$(hydra_new_id step "$_wac_dir|$_wac_step|$_wac_hash|$_wac_previous|$_wac_tmp")" || exit 1
+    # Read after the binding: a commit made in between makes the binding stale,
+    # so the commit shown is always the one an answer is about.
+    parallel_head_load "$_wac_head" || exit 1
+    _wac_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || exit 1
     _wac_now="$(date +%s)" _wac_expires=0
     [ "$_wac_timeout" = - ] || _wac_expires=$((_wac_now + _wac_timeout))
     state_v2_write_scalar "$_wac_tmp/request-id" "$_wac_id" &&
@@ -84,6 +88,7 @@ workflow_approval_create() (
         state_v2_write_scalar "$_wac_tmp/name" "$_wac_name" &&
         state_v2_write_scalar "$_wac_tmp/message" "$_wac_message" &&
         state_v2_write_scalar "$_wac_tmp/binding-hash" "$_wac_hash" &&
+        state_v2_write_scalar "$_wac_tmp/commit" "$_wac_commit" &&
         state_v2_write_scalar "$_wac_tmp/created-at" "$_wac_now" &&
         state_v2_write_scalar "$_wac_tmp/expires-at" "$_wac_expires" &&
         state_v2_write_scalar "$_wac_tmp/state" pending || exit 1
@@ -182,6 +187,24 @@ workflow_approval_decide() (
     workflow_event "$_wad_dir" "$_wad_step" approval.decided "request=$_wad_id action=$_wad_action source=local-cli"
 )
 
+# Usage: workflow_approval_wake <run-dir>
+# Makes a plan run take up a decision, or ask again about code that changed,
+# without a resume from the user; other workflows wait for one. A driver that is
+# still working finds the file; otherwise a detached owner resumes the run.
+workflow_approval_wake() {
+    [ -f "$1/compiled.json" ] || return 0
+    state_v2_write_scalar "$1/approval-wake" "$(date +%s)" || return 1
+    [ "$(sed -n '1p' "$1/state")" = waiting-approval ] || return 0
+    _waw_root="$(sed -n '1p' "$(state_v2_project_dir "$(sed -n '1p' "$1/project-id")")/repo-root" 2>/dev/null || true)"
+    [ -d "$_waw_root" ] || _waw_root="$(get_repo_root)" || return 1
+    # The owner works for the run, not for the head this was called from.
+    (
+        cd "$_waw_root" || exit 1
+        unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
+        workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" workflow --workspace-control "${1##*/}" continue -
+    ) > /dev/null
+}
+
 workflow_approval_list() {
     _wal_dir="$1" _wal_json="$2" _wal_first=1
     if [ "$_wal_json" = --json ]; then
@@ -195,10 +218,11 @@ workflow_approval_list() {
         _wal_state="$(sed -n '1p' "$_wal_rd/state")"
         if [ "$_wal_json" = --json ]; then
             [ "$_wal_first" -eq 1 ] || printf ','; _wal_first=0
-            printf '{"request_id":"%s","step_id":"%s","state":"%s","binding":"%s","expires_at":%s,"message":"%s","evidence_path":"%s","decision":"%s"}' \
+            printf '{"request_id":"%s","step_id":"%s","state":"%s","binding":"%s","expires_at":%s,"message":"%s","evidence_path":"%s","decision":"%s","commit":"%s"}' \
                 "$_wal_id" "$(basename "$_wal_sd")" "$_wal_state" "$(sed -n '1p' "$_wal_rd/binding-hash")" \
                 "$(sed -n '1p' "$_wal_rd/expires-at")" "$(json_escape "$(sed -n '1p' "$_wal_rd/message")")" \
-                "$(json_escape "$_wal_rd/binding.tsv")" "$(sed -n '1p' "$_wal_rd/decision/action" 2>/dev/null || true)"
+                "$(json_escape "$_wal_rd/binding.tsv")" "$(sed -n '1p' "$_wal_rd/decision/action" 2>/dev/null || true)" \
+                "$(sed -n '1p' "$_wal_rd/commit" 2>/dev/null || true)"
         else
             printf '%s [%s]: %s; binding=%s; evidence=%s\n' "$_wal_id" "$(basename "$_wal_sd")" "$_wal_state" "$(sed -n '1p' "$_wal_rd/binding-hash")" "$_wal_rd/binding.tsv"
         fi
@@ -206,7 +230,9 @@ workflow_approval_list() {
     [ "$_wal_json" != --json ] || printf ']}}\n'
 }
 
-# A decision may be recorded long before its dependent gets a worker slot.
+# A decision may be recorded long before its dependent gets a worker slot. In a
+# plan the first dependent to start releases the question: what the others find
+# changed after that is the work of the plan's own steps.
 workflow_approval_guard() (
     _wag_dir="$1" _wag_step="$2"
     _wag_needs="$(awk -F '\t' -v id="$_wag_step" '$1=="step" && $2==id {print $4; exit}' "$_wag_dir/graph.tsv")"
@@ -230,9 +256,11 @@ workflow_approval_guard() (
         hydra_valid_id "$_wag_id" || exit 1
         _wag_rd="$_wag_dir/approvals/$_wag_id"
         [ "$(sed -n '1p' "$_wag_rd/decision/action")" = approve ] || exit 1
+        [ ! -f "$_wag_rd/released" ] || continue
         _wag_hash="$(workflow_approval_binding "$_wag_dir" "$_wag_dep" "$(sed -n '1p' "$_wag_rd/head")" "$(sed -n '1p' "$_wag_rd/name")" "$_wag_tmp/binding.tsv")" || exit 1
         [ "$_wag_hash" = "$(sed -n '1p' "$_wag_rd/decision/binding-hash")" ] || exit 1
         _wag_expires="$(sed -n '1p' "$_wag_rd/expires-at")"
         [ "$_wag_expires" -eq 0 ] || [ "$(date +%s)" -lt "$_wag_expires" ] || exit 1
+        [ ! -f "$_wag_dir/compiled.json" ] || state_v2_write_scalar "$_wag_rd/released" "$_wag_step" || exit 1
     done
 )

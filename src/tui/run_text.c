@@ -168,7 +168,7 @@ void head_agent_text(const struct app *app, const struct head *h, char *out, siz
     if (!head_headless(h)) { snprintf(out, size, "%s", native_agent_name(h)); return; }
     step = head_step(app, h);
     if (!step) { snprintf(out, size, "no agent step yet"); return; }
-    snprintf(out, size, "%s%sstep %s%s%s", step->profile[0] ? step->profile : "command", dot(app), step->id, dot(app), step->state);
+    snprintf(out, size, "%s%sstep %s%s%s", step->profile[0] ? step->profile : strcmp(step->kind, "approval-wait") ? "command" : "your answer", dot(app), step->id, dot(app), step->state);
 }
 
 /* A wait is news only while the host's report is; "stale" and the like stay. */

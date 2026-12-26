@@ -232,6 +232,18 @@ static void agent_line(struct out *o, json_object *agent)
     say(o, "      tokens in %s, cached %s, out %s; %s", in, cached, out, cost);
 }
 
+/* The question, and the answer with the one commit it is about. */
+static void answer_line(struct out *o, json_object *row)
+{
+    const char *decision = f_string(row, "decision"), *commit = f_string(row, "commit");
+    say(o, "      asked: %s", f_string(row, "question"));
+    if (decision)
+        say(o, "      %s by %s on commit %.12s", !strcmp(decision, "approve") ? "approved" : "rejected",
+            text(row, "decided_by", "the user"), commit ? commit : "unknown");
+    else
+        say(o, "      not answered%s%.12s", commit ? "; it is about commit " : "", commit ? commit : "");
+}
+
 static void steps(struct out *o, json_object *rows)
 {
     say(o, "");
@@ -240,9 +252,12 @@ static void steps(struct out *o, json_object *rows)
         json_object *row = json_object_array_get_idx(rows, i);
         char duration[32];
         duration_text(row, duration, sizeof(duration));
-        say(o, "  %-18s %-6s %-10s %-12s attempts %s%s%s", text(row, "id", "?"), text(row, "kind", "?"),
+        say(o, "  %-18s %-6s %-10s %-12s attempts %s%s%s", text(row, "id", "?"),
+            f_string(row, "question") ? "human" : text(row, "kind", "?"),
             text(row, "state", "unknown"), duration, text(row, "attempts", "?"), f_string(row, "head") ? ", head " : "",
             text(row, "head", ""));
+        if (f_string(row, "question"))
+            answer_line(o, row);
         if (f_field(row, "agent"))
             agent_line(o, f_field(row, "agent"));
         if (f_string(row, "reason"))

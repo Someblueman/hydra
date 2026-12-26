@@ -6,8 +6,8 @@ static void control_body(const char *action, const char *run, const char *reques
                  !strcmp(action, "approve") ? "continues: the waiting step may run" : "fails at this step and stops",
                  request);
     else if (!strcmp(action, "resume"))
-        snprintf(body, size, "Resume run %s?\n\nIts owner continues the steps that are ready. A decision alone never "
-                 "resumes a run; this does.", run);
+        snprintf(body, size, "Resume run %s?\n\nIts owner continues the steps that are ready. A decision alone "
+                 "resumes only a plan; this resumes any run.", run);
     else
         snprintf(body, size, "Cancel run %s?\n\nSteps that are running are stopped and the run ends as cancelled. "
                  "Heads it created and their work are kept.", run);

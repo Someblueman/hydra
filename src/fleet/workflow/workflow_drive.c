@@ -42,18 +42,41 @@ static bool approval_waiting(struct wdr_run *run) {
     return false;
 }
 
+/* A decision on a plan's question, or a question the code moved away from,
+ * leaves this file (workflow_approval_continue in lib/workflow_approval.sh). */
+#define APPROVAL_WAKE "approval-wake"
+
+static int apply_decisions(struct wdr_run *run) {
+    char path[F_PATH];
+    /* Removed first: a decision made from here on wakes the run again. */
+    if (!wdr_join(path, run->dir, APPROVAL_WAKE)) (void)unlink(path);
+    if (wdr_cancel_requested(run) || !approval_waiting(run) || !wdr_hook(run, NULL, 0, false, "approval-resume", NULL, NULL)) return 0;
+    (void)wdr_run_scalar(run, "state", "recovery-required");
+    release(run);
+    return 1;
+}
+
+/* The time a plan spent waiting for its user is not part of its limit. */
+static void resume_clock(struct wdr_run *run) {
+    char text[64], path[F_PATH]; long since, before, waited;
+    if (!wdr_run_has(run, WDR_WAITING_SINCE) || wdr_join(path, run->dir, WDR_WAITING_SINCE)) return;
+    wdr_run_line(run, WDR_WAITING_SINCE, text, sizeof(text));
+    if (wdr_number(text, &since) && (waited = now() - since) > 0) {
+        wdr_run_line(run, WDR_WAITED, text, sizeof(text));
+        if (!wdr_number(text, &before)) before = 0;
+        if (!wdr_join(path, run->dir, WDR_WAITED)) (void)wdr_scalar_long(path, before + waited);
+    }
+    if (!wdr_join(path, run->dir, WDR_WAITING_SINCE)) (void)unlink(path);
+}
+
 static int prologue(struct wdr_run *run) {
     char pid[32];
     snprintf(pid, sizeof(pid), "%ld", (long)getpid());
     if (wdr_run_scalar(run, "owner-pid", pid) || heartbeat(run) || wdr_run_scalar(run, "state", "running")) return 1;
     /* Each drive records which driver it is; the removed shell driver recorded driver=shell. */
     (void)wdr_event(run, NULL, "run.running", "driver=native");
-    if (!wdr_cancel_requested(run) && approval_waiting(run) &&
-        wdr_hook(run, NULL, 0, false, "approval-resume", NULL, NULL)) {
-        (void)wdr_run_scalar(run, "state", "recovery-required");
-        release(run);
-        return 1;
-    }
+    resume_clock(run);
+    if (apply_decisions(run)) return 1;
     if (repair(run, "repair-resume", NULL, 0)) return 1;
     wdr_recover(run);
     if (wdr_task_resume(run)) return 1;
@@ -163,6 +186,7 @@ static void advance(struct wdr_run *run) {
         (void)wdr_cancel_steps(run);
     } else {
         wdr_retry_ready(run);
+        wdr_end_rejected(run);
         wdr_refresh(run);
     }
 }
@@ -172,12 +196,20 @@ static int poll_once(struct wdr_run *run) {
     run->woken = false;
     (void)heartbeat(run);
     request_cancel_on_deadline(run);
+    if (wdr_run_has(run, APPROVAL_WAKE) && apply_decisions(run)) return 1;
     advance(run);
     active = wdr_count(run, "running", NULL);
     if (!wdr_cancel_requested(run) && (status = schedule(run, active)) != CONTINUE) return status;
     /* Count active work first so a concurrent waiting-remote publication cannot look terminal. */
     nonterminal = wdr_count(run, "queued ready running retrying", NULL);
-    if (wdr_waiting_state(run)) { release(run); return 3; }
+    if (wdr_waiting_state(run)) {
+        /* Whoever decides leaves the wake file and then reads the run's state;
+         * the state is written before this looks for the file, so a decision
+         * made at this moment is seen here or there. */
+        if (!wdr_run_has(run, APPROVAL_WAKE)) { release(run); return 3; }
+        resume_clock(run);
+        return wdr_run_scalar(run, "state", "running") ? 1 : CONTINUE;
+    }
     if (nonterminal == 0) return finish(run);
     if (residual_expired(run)) {
         (void)wdr_run_scalar(run, "state", "recovery-required");

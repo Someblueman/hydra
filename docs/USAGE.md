@@ -44,7 +44,9 @@ approve it yourself:
    `hydra plan show --json` prints; `HYDRA_NONINTERACTIVE` never approves.
 3. `hydra plan status` follows the run. The worker agent works on its own new
    branch, Hydra commits what it changed, and each check passes when its
-   command exits 0 on that commit.
+   command exits 0 on that commit. A plan can stop at a question for you
+   (a `human` step): `hydra plan status` and Inbox show it, and `hydra plan decide
+   approve` or `reject` answers it. The run then goes on by itself.
 4. `hydra plan review` shows the verdict, the worker's commits and diff, and the
    checks with their logs.
 5. `hydra land <worker>` merges exactly the verified commit into your checkout's
@@ -190,6 +192,7 @@ hydra plan schema                     # the short plan format
 hydra plan show [HEAD] [--technical | --json]
 hydra plan approve [HEAD]             # one y on the revision shown
 hydra plan status [RUN_ID]
+hydra plan decide approve|reject [RUN_ID] [--step STEP]   # answer a question of the plan
 hydra plan review [RUN_ID] [--json]
 hydra land WORKER [--into BRANCH] [--dry-run] [--keep-head]
 hydra plan policy [--allow-tool TOOL | --remove-tool TOOL | [--steps N] [--minutes N] [--heads N] | --reset]

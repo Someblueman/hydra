@@ -104,6 +104,17 @@ static bool worktree_race(json_object *a, json_object *b, json_object *errors) {
     plan_error(errors, "steps.needs", "write_conflict", message);
     return true;
 }
+/* The user answers for the state of one head, so no step may change it while
+ * the question is open, not even one after another. */
+static bool human_race(json_object *a, json_object *b, json_object *errors) {
+    const char *head = f_string(f_field(a, "args"), "head"), *other = f_string(f_field(b, "args"), "head");
+    char message[512];
+    if ((!plan_human(a) && !plan_human(b)) || !head || !other || strcmp(head, other) || (!changes_worktree(a) && !changes_worktree(b))) return false;
+    (void)snprintf(message, sizeof(message), "one of the steps %.64s and %.64s asks the user about %.64s while the other may change it; make one need the other",
+                   f_string(a, "id"), f_string(b, "id"), head);
+    plan_error(errors, "steps.needs", "write_conflict", message);
+    return true;
+}
 /* An inline prompt becomes a generated input during compilation. */
 static void profile_handoff(json_object *plan, json_object *s, json_object *errors) {
     json_object *args = f_field(s, "args"), *decl = plan_output(plan, f_string(s, "id"), f_string(args, "result_file"));
@@ -130,12 +141,17 @@ static void merge_sources(json_object *plan, json_object *step, json_object *err
             plan_error(errors, "steps.args.merge", "invalid_merge", "merge names agent or merge steps on other heads the plan creates, each with an input of the same name that takes its commit output");
     }
 }
+/* What two steps that may run in either order would do to each other. */
+static void unordered(json_object *a, json_object *b, bool parallel, json_object *errors) {
+    if (human_race(a, b, errors) || (parallel && worktree_race(a, b, errors))) return;
+    write_conflicts(f_field(a, "writes"), f_field(b, "writes"), errors);
+}
 int plan_graph(json_object *plan, json_object *errors) {
     bool reach[PLAN_STEPS][PLAN_STEPS] = {{false}}, parallel = json_object_get_int64(f_field(f_field(plan, "envelope"), "parallelism")) > 1;
     json_object *steps = f_field(plan, "steps"); size_t n = json_object_array_length(steps), i, j;
     plan_reachability(steps, reach, errors);
     for (i = 0; i < n; i++) {
-        json_object *s = json_object_array_get_idx(steps, i), *writes = f_field(s, "writes");
+        json_object *s = json_object_array_get_idx(steps, i);
         const char *head = f_string(f_field(s, "args"), "head"); unsigned producers = 0;
         if (f_string(f_field(s, "args"), "profile")) profile_handoff(plan, s, errors);
         merge_sources(plan, s, errors);
@@ -149,7 +165,7 @@ int plan_graph(json_object *plan, json_object *errors) {
             if (branch && f_string(f_field(s, "args"), "branch") && !strcmp(branch, f_string(f_field(s, "args"), "branch")))
                 plan_error(errors, "steps.args.branch", "duplicate_head", "each head has exactly one spawn recipe");
             if (reach[i][j] || reach[j][i]) continue;
-            if (!parallel || !worktree_race(s, t, errors)) write_conflicts(writes, f_field(t, "writes"), errors);
+            unordered(s, t, parallel, errors);
         }
         if (head && producers != 1) plan_error(errors, "steps.args.head", "unbound_head", "initial plans create every execution head from the bound source");
     }

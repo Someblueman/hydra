@@ -87,6 +87,9 @@ static void schema_step(const struct sj_doc *d, int step, struct plan_draft_step
         set_text(s->agent, sizeof(s->agent), "merge");
         set_text(s->what, sizeof(s->what), "merges ");
         joined(d, sj_find(d, args, "merge"), ", ", s->what + 7, sizeof(s->what) - 7U);
+    } else if (args >= 0 && sj_find(d, args, "question") >= 0) {
+        set_text(s->agent, sizeof(s->agent), "asks you");
+        text_of(d, args, "question", s->what, sizeof(s->what));
     } else if (args >= 0 && sj_find(d, args, "profile") >= 0) agent_text(d, args, s);
 }
 
@@ -121,15 +124,22 @@ static void simple_merge(const struct sj_doc *d, int merge, struct plan_draft_st
 }
 
 /* A simple-form step: "agent" is the worker's instructions, "run" a command
- * and "merge" the steps whose branches come together. It works on the
- * plan's worker branch unless it names one. */
+ * "merge" the steps whose branches come together and "human" a question for
+ * the user. It works on the plan's worker branch unless it names one. */
 static void simple_step(const struct sj_doc *d, int step, const struct plan_draft *out, struct plan_draft_step *s) {
     int agent = sj_find(d, step, "agent"), run = sj_find(d, step, "run"), merge = sj_find(d, step, "merge"), needs = sj_find(d, step, "needs");
+    int human = sj_find(d, step, "human");
     bool own = sj_find(d, step, "branch") >= 0;
     if (own) text_of(d, step, "branch", s->head, sizeof(s->head));
     else set_text(s->head, sizeof(s->head), out->worker);
     if (needs >= 0) joined(d, needs, ",", s->needs, sizeof(s->needs));
     else implied_need(out, s, own);
+    if (human >= 0) {
+        set_text(s->kind, sizeof(s->kind), "human");
+        set_text(s->agent, sizeof(s->agent), "asks you");
+        token_text(d, human, s->what, sizeof(s->what));
+        return;
+    }
     s->command = agent < 0 && merge < 0;
     set_text(s->kind, sizeof(s->kind), agent >= 0 ? "agent" : merge >= 0 ? "merge" : "run");
     if (agent < 0) {

@@ -52,6 +52,7 @@ bool native_control_submit(struct app *app, const char *run, const char *action,
     for (i=0;i<4;i++) if (!app->control_pids[i]) break;
     if (i==4 || !native_detached_start(&app->control_pids[i],argv,-1)) return false;
     snprintf(app->control_labels[i],sizeof(app->control_labels[i]),"%s run %s",action,run);
-    notice_set(app, "%s requested. Decisions do not resume work automatically.",app->control_labels[i]);
+    notice_set(app, "%s requested.%s",app->control_labels[i],
+               strcmp(action,"approve") && strcmp(action,"reject") ? "" : " A plan goes on by itself; resume any other run with R.");
     return true;
 }

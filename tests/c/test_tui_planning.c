@@ -124,6 +124,8 @@ static void draft_cases(void) {
         "\"args\":{\"branch\":\"plan-smoke\"}},{\"id\":\"compose\",\"role\":\"compose\",\"kind\":\"exec\",\"needs\":[\"spawn\"],"
         "\"args\":{\"head\":\"plan-smoke\",\"argv\":[\"sh\",\"compose.sh\"],\"timeout\":30}},{\"id\":\"write\",\"role\":\"work\","
         "\"kind\":\"exec\",\"args\":{\"head\":\"plan-smoke\",\"profile\":\"codex\",\"prompt\":\"Write the report.\",\"result_file\":\"r\"}}]}";
+    static const char asks[] = "{\"plan\":\"simple-1\",\"steps\":[{\"id\":\"implement\",\"agent\":\"Create greeting.txt.\"},"
+        "{\"id\":\"look\",\"human\":\"Is it right?\"}]}";
     static const char simple[] = "{\"plan\":\"simple-1\",\"steps\":[{\"id\":\"implement\",\"agent\":\"Create greeting.txt.\"},"
         "{\"id\":\"check\",\"run\":[\"make\",\"check\"],\"needs\":[\"implement\"]}]}";
     struct plan_draft *d = calloc(1, sizeof(*d));
@@ -137,6 +139,8 @@ static void draft_cases(void) {
     check(plan_draft_parse(simple, sizeof(simple) - 1U, d) && d->step_count == 2U && !strcmp(d->steps[0].kind, "agent") &&
           !strcmp(d->steps[0].what, "Create greeting.txt.") && !strcmp(d->steps[1].what, "make check"),
           "a simple draft gives the agent's instructions and the command it runs");
+    check(plan_draft_parse(asks, sizeof(asks) - 1U, d) && !strcmp(d->steps[1].kind, "human") && !strcmp(d->steps[1].what, "Is it right?") &&
+          !strcmp(d->steps[1].agent, "asks you") && !d->steps[1].command, "a question for the user is shown as one, not as a command");
     check(!plan_draft_parse("{\"broken\":", 10U, d) && !plan_draft_parse("[]", 2U, d), "a draft that is not a plan object is not summarised");
     free(d);
 }

@@ -23,6 +23,27 @@ static void waiting_unlogged(void) {
     wdr_free(&run);
 }
 
+/* A step that ends after the round decided what is ready frees the next one:
+ * the run must not stop at the open question beside it. */
+static void waiting_released(void) {
+    struct wdr_run run; char dir[F_PATH], step[F_PATH], state[64];
+    static const char *const steps[][2] = {{"ask", "waiting-approval\n"}, {"done", "succeeded\n"}, {"next", "queued\n"}};
+    new_run(&run, dir, "waiting-released");
+    put(dir, "graph.tsv", "step\task\tapproval-wait\t-\t0\t0\t-\t-\nstep\tdone\texec\t-\t0\t0\t-\t-\nstep\tnext\texec\tdone\t0\t0\t-\t-\n");
+    CHECK(!f_path(step, sizeof(step), dir, "steps") && !mkdir(step, 0700), "steps directory");
+    for (size_t i = 0; i < 3; i++) {
+        CHECK(!f_format(step, sizeof(step), "%s/steps/%s", dir, steps[i][0]) && !mkdir(step, 0700), "step directory");
+        put(step, "state", steps[i][1]);
+    }
+    CHECK(!wdr_load(&run, dir) && run.count == 3, "load the run");
+    CHECK(!wdr_waiting_state(&run), "a run with a step that can start does not wait");
+    wdr_step_line(&run, 2, "state", state, sizeof(state));
+    CHECK(!strcmp(state, "ready"), "the freed step is ready, not '%s'", state);
+    put(step, "state", "succeeded\n");
+    CHECK(wdr_waiting_state(&run), "with nothing left to start it waits");
+    wdr_free(&run);
+}
+
 /* No file can grow, as on a full disk: the decision that the step is ready
  * cannot be recorded, and refreshing must still return. */
 static void refresh_unrecorded(void) {

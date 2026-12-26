@@ -203,6 +203,29 @@ static void step_reason(json_object *row, json_object *step, const char *attempt
     free(text);
 }
 
+/* What the user answered to a human step, who and about which commit. */
+static void step_answer(json_object *row, const struct rr *r, json_object *step)
+{
+    char directory[F_PATH], decision[F_PATH], *request, *commit, *action, *actor;
+    f_string_add(row, "question", f_string(f_field(step, "args"), "question"));
+    if (snprintf(directory, sizeof(directory), "%s/steps/%s", r->run, f_string(step, "id")) >= (int)sizeof(directory) ||
+        !(request = review_scalar(directory, "request-id")))
+        return;
+    if (f_name(request) && snprintf(directory, sizeof(directory), "%s/approvals/%s", r->run, request) < (int)sizeof(directory)) {
+        commit = review_scalar(directory, "commit");
+        copy_text_field(row, "commit", commit);
+        free(commit);
+        if (!f_path(decision, sizeof(decision), directory, "decision") && (action = review_scalar(decision, "action"))) {
+            actor = review_scalar(decision, "actor-label");
+            f_string_add(row, "decision", action);
+            copy_text_field(row, "decided_by", actor && *actor ? actor : NULL);
+            free(actor);
+            free(action);
+        }
+    }
+    free(request);
+}
+
 static json_object *step_row(const struct rr *r, json_object *step)
 {
     const char *id = f_string(step, "id");
@@ -218,6 +241,8 @@ static json_object *step_row(const struct rr *r, json_object *step)
         json_object_object_add(row, "agent", agent);
     if (has_attempt)
         step_reason(row, step, attempt);
+    if (plan_human(step))
+        step_answer(row, r, step);
     return row;
 }
 

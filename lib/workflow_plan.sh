@@ -8,17 +8,27 @@ workflow_plan_tool() (
     cmd_fleet_dispatch workflow-plan "$@"
 )
 
-# Usage: workflow_plan_agent_guard <command> <action>
-# Refuses to approve or run a plan from inside an agent's head, where Hydra
-# sets HYDRA_HEAD_ID and HYDRA_INSTANCE_ID, unless HYDRA_PLAN_ALLOW_AGENT=1.
+# Usage: workflow_plan_agent_guard <command> <action> [<next>]
+# Refuses what only the user does (approving, running and landing a plan, its
+# policy, the answer to a run's question) from inside an agent's head, where
+# Hydra sets HYDRA_HEAD_ID and HYDRA_INSTANCE_ID, and from inside a step of a
+# run, where it sets HYDRA_WORKFLOW_STEP, unless HYDRA_PLAN_ALLOW_AGENT=1.
 # This guards against an obedient agent approving its own plan; it is not a
 # security boundary, since the agent runs as the same user with the same files.
 workflow_plan_agent_guard() {
-    [ -n "${HYDRA_HEAD_ID:-}${HYDRA_INSTANCE_ID:-}" ] || return 0
+    [ -n "${HYDRA_HEAD_ID:-}${HYDRA_INSTANCE_ID:-}${HYDRA_WORKFLOW_STEP:-}" ] || return 0
     [ "${HYDRA_PLAN_ALLOW_AGENT:-}" != 1 ] || return 0
-    cli_error "$1" agent_environment "refusing to $2 from inside an agent's head (HYDRA_HEAD_ID or HYDRA_INSTANCE_ID is set): the user approves plans" \
-        "approve it from your own terminal with hydra plan approve, or in the control centre; experts can set HYDRA_PLAN_ALLOW_AGENT=1"
+    if [ -n "${HYDRA_HEAD_ID:-}${HYDRA_INSTANCE_ID:-}" ]; then
+        _wpag_where="an agent's head (HYDRA_HEAD_ID or HYDRA_INSTANCE_ID is set)"
+    else _wpag_where="a step of a run (HYDRA_WORKFLOW_STEP is set)"; fi
+    cli_error "$1" agent_environment "refusing to $2 from inside $_wpag_where: the user approves plans" \
+        "${3:-approve it from your own terminal with hydra plan approve, or in the control centre}; experts can set HYDRA_PLAN_ALLOW_AGENT=1"
     return 1
+}
+
+# Usage: workflow_decision_agent_guard <command>
+workflow_decision_agent_guard() {
+    workflow_plan_agent_guard "$1" "answer a run's question" "answer it from your own terminal or in the control centre's Inbox"
 }
 
 cmd_workflow_plan() (
@@ -84,6 +94,8 @@ cmd_workflow_plan() (
             fi
             # A launch owner was already checked when it started.
             [ -n "${_workflow_plan_launch:-}" ] || workflow_plan_agent_guard 'workflow plan' 'run a plan' || exit 1
+            # Nor do the run's own agents get the override.
+            unset HYDRA_PLAN_ALLOW_AGENT
             _cwp_root="$(get_repo_root 2>/dev/null)" || exit 1
             _workflow_plan_stage="$(mktemp -d)" || exit 1
             trap 'rm -rf "$_workflow_plan_stage"' EXIT

@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A plan can stop and ask you.** A `human` step in a short plan holds a question, such as
+  "Is the new schema right before the API is built on it?". The run waits there, Inbox and
+  `hydra plan status` show the question and the commit it is about, and
+  `hydra plan decide approve` or `reject` (or `Y` and `N` in Inbox) answers it. The run
+  then goes on by itself. If the code changed since you were asked, the answer is refused
+  and the step asks again. Waiting does not use up the plan's time limit. See
+  [Questions for you](docs/workflows.md#questions-for-you).
 - Host setup can put your repository on the host. Run inside a repository, `hydra remote
   setup` offers it as the last step, and `hydra remote project NAME` does it for a host
   that is already set up. The host clones the branch itself when it can read it, else the
@@ -76,6 +83,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shell that was too slow to pass the hangup on left them running.
 
 ### Security
+- An agent step of a plan can no longer approve, answer, land or change the policy of a
+  plan. The check for "inside an agent" only knew interactive heads, and a run started
+  with `hydra plan approve` also passed its own override on to its agents. `hydra workflow
+  decide` had no such check. As before, this stops an obedient agent; it is not a security
+  boundary.
 - A revoked host can no longer return under another name. `hydra remote setup` and
   `hydra remote add` compared only the alias name; they now refuse a host that presents
   a revoked alias's key, as `fleet enroll review` already did. `remote add` records the

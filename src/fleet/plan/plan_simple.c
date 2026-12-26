@@ -126,6 +126,7 @@ static int default_need(struct simple *s, size_t i) {
         if (!s->branch[i] || s->branch[j - 1] == s->branch[i]) return (int)j - 1;
     return -1;
 }
+static bool human_at(struct simple *s, size_t i) { return f_field(json_object_array_get_idx(s->steps, i), "human") != NULL; }
 static json_object *merge_list(struct simple *s, size_t i) { return f_field(json_object_array_get_idx(s->steps, i), "merge"); }
 static size_t merge_count(json_object *merge) { return merge ? json_object_array_length(merge) : 0; }
 /* A merge step waits for every step it merges, whatever else it needs. */
@@ -179,29 +180,36 @@ static bool step_branch(struct simple *s, size_t i, json_object *step, const cha
     s->branch[i] = b;
     return true;
 }
-static bool step_recipe(struct simple *s, json_object *step, const char *path) {
-    json_object *agent = f_field(step, "agent"), *run = f_field(step, "run"), *merge = f_field(step, "merge"), *timeout = f_field(step, "timeout");
+static bool timeout_ok(json_object *timeout) {
+    return !timeout || (json_object_is_type(timeout, json_type_int) && json_object_get_int64(timeout) >= 1 && json_object_get_int64(timeout) <= 86400);
+}
+static bool agent_ok(json_object *agent) {
     const char *text = f_text(agent);
-    if (!!agent + !!run + !!merge != 1) { plan_error(s->errors, path, "invalid_step", "each step has exactly one of agent (the worker's instructions), run (a command as an argv list) or merge (the steps whose branches to merge)"); return false; }
+    return !agent || (json_object_is_type(agent, json_type_string) && text && *text && strlen(text) <= PLAN_PROMPT_LIMIT);
+}
+static bool step_recipe(struct simple *s, json_object *step, const char *path) {
+    json_object *agent = f_field(step, "agent"), *run = f_field(step, "run"), *merge = f_field(step, "merge"), *timeout = f_field(step, "timeout"), *human = f_field(step, "human");
+    if (!!agent + !!run + !!merge + !!human != 1) { plan_error(s->errors, path, "invalid_step", "each step has exactly one of agent (the worker's instructions), run (a command as an argv list), merge (the steps whose branches to merge) or human (a question for the user)"); return false; }
+    if (human && (!plan_question(human) || timeout)) { plan_error(s->errors, path, "invalid_step", "human is the question the user answers, as one line of at most 1000 bytes; it waits as long as the user needs, so it takes no timeout"); return false; }
     if (merge && (!plan_list(merge, 1, PLAN_STEPS) || !distinct_ids(merge))) { plan_error(s->errors, path, "invalid_step", "merge must list the IDs of agent steps, each once"); return false; }
-    if (agent && (!json_object_is_type(agent, json_type_string) || !text || !*text || strlen(text) > PLAN_PROMPT_LIMIT)) {
+    if (!agent_ok(agent)) {
         plan_error(s->errors, path, "invalid_step", "agent must be the worker's complete instructions as text, at most 32 KiB"); return false;
     }
     if (run && !run_strings(run)) { plan_error(s->errors, path, "invalid_step", "run must be a command as a list of 1 to 64 strings, for example [\"make\", \"check\"]"); return false; }
-    if (timeout && (!json_object_is_type(timeout, json_type_int) || json_object_get_int64(timeout) < 1 || json_object_get_int64(timeout) > 86400)) {
+    if (!timeout_ok(timeout)) {
         plan_error(s->errors, path, "invalid_step", "timeout is whole seconds from 1 to 86400"); return false;
     }
     if (f_field(step, "profile") && (!agent || !plan_id(f_string(step, "profile")))) { plan_error(s->errors, path, "invalid_step", "profile names an agent profile and only fits an agent step"); return false; }
     return true;
 }
 static bool simple_step(struct simple *s, size_t i) {
-    const char *const keys[] = {"id", "agent", "run", "merge", "branch", "needs", "timeout", "profile", NULL};
+    const char *const keys[] = {"id", "agent", "run", "merge", "human", "branch", "needs", "timeout", "profile", NULL};
     json_object *step = json_object_array_get_idx(s->steps, i);
     const char *id = f_string(step, "id");
     char path[64];
     (void)snprintf(path, sizeof(path), "steps[%zu]", i);
     if (!task_keys(step, keys) || !plan_id(id) || !strcmp(id, SIMPLE_SPAWN) || earlier_step(s, i, id) >= 0) {
-        plan_error(s->errors, path, "invalid_step", "each step has a unique id (not spawn-worker) and only id, agent, run or merge, branch, needs, timeout and profile");
+        plan_error(s->errors, path, "invalid_step", "each step has a unique id (not spawn-worker) and only id, agent, run, merge or human, branch, needs, timeout and profile");
         return false;
     }
     if (!step_recipe(s, step, path) || !step_branch(s, i, step, path) || !step_needs(s, i, path)) return false;
@@ -275,7 +283,7 @@ static bool simple_done(struct simple *s) {
         int step = earlier_step(s, s->count, f_string(item, "check"));
         char path[64];
         (void)snprintf(path, sizeof(path), "done_when[%zu]", i);
-        if (!task_keys(item, keys) || !plan_text(f_field(item, "criterion")) || step < 0 || agent_at(s, (size_t)step)) {
+        if (!task_keys(item, keys) || !plan_text(f_field(item, "criterion")) || step < 0 || agent_at(s, (size_t)step) || human_at(s, (size_t)step)) {
             plan_error(s->errors, path, "invalid_record", "each criterion is text and check names a run step"); return false;
         }
         if (s->branch[step]) { plan_error(s->errors, path, "invalid_verification", "a check runs on the worker branch, whose commit lands; leave out its branch and place it after the merge step"); return false; }
@@ -316,7 +324,7 @@ static json_object *lowered_tools(struct simple *s) {
     for (size_t i = 0; i < s->count; i++) {
         json_object *step = json_object_array_get_idx(s->steps, i);
         char tool[80];
-        if (merge_list(s, i)) continue; /* Hydra merges; the plan runs no tool. */
+        if (merge_list(s, i) || human_at(s, i)) continue; /* Hydra merges and asks; the plan runs no tool. */
         if (agent_at(s, i)) (void)snprintf(tool, sizeof(tool), "profile:%s", f_string(step, "profile") ? f_string(step, "profile") : s->profile);
         else (void)f_copy(tool, sizeof(tool), f_text(json_object_array_get_idx(f_field(step, "run"), 0)));
         if (!plan_has(tools, tool)) json_object_array_add(tools, json_object_new_string(tool));
@@ -364,6 +372,15 @@ static json_object *lowered_needs(struct simple *s, size_t i) {
 static bool subject_of_check(struct simple *s, size_t producer) {
     for (size_t i = 0; i < s->count; i++) if (s->check[i] && s->subject[i] == (int)producer) return true;
     return false;
+}
+/* A question about the branch as the steps before it left it. */
+static json_object *lowered_human(struct simple *s, size_t i) {
+    json_object *draft = json_object_array_get_idx(s->steps, i), *step = json_object_new_object(), *args = json_object_new_object();
+    f_string_add(step, "id", f_string(draft, "id")); f_string_add(step, "role", "verify"); f_string_add(step, "kind", PLAN_HUMAN_KIND);
+    json_object_object_add(step, "needs", lowered_needs(s, i)); json_object_object_add(step, "writes", json_object_new_array());
+    f_string_add(args, "head", s->branches[s->branch[i]]); f_string_add(args, "question", f_string(draft, "human"));
+    json_object_object_add(step, "args", args);
+    return step;
 }
 static json_object *lowered_step(struct simple *s, size_t i, int64_t *seconds) {
     json_object *draft = json_object_array_get_idx(s->steps, i), *step = json_object_new_object(), *args = json_object_new_object();
@@ -487,7 +504,7 @@ static json_object *lowered_plan(struct simple *s) {
     json_object_object_add(plan, "assumptions", json_object_new_array());
     json_object_object_add(plan, "questions", optional_list(s->draft, "questions"));
     for (size_t b = 0; b < s->branch_count; b++) json_object_array_add(steps, spawn_step(s, b));
-    for (size_t i = 0; i < s->count; i++) json_object_array_add(steps, lowered_step(s, i, &seconds));
+    for (size_t i = 0; i < s->count; i++) json_object_array_add(steps, human_at(s, i) ? lowered_human(s, i) : lowered_step(s, i, &seconds));
     json_object_object_add(plan, "envelope", lowered_envelope(s, seconds));
     json_object_object_add(plan, "steps", steps);
     lowered_acceptance(s, plan);
