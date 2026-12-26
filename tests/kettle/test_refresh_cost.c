@@ -208,6 +208,12 @@ struct cost { int refreshes, git, tmux, hydra, captures; };
  * between two later ones. */
 static struct cost watch(struct kt_session *s, double seconds) {
     struct cost c;
+    double end = kt_now() + 10;
+    /* A refresh lists the sessions, then reads worktrees and captures the
+     * selected head. A second after it began, half way to the next one, none
+     * of its commands is still to be logged. */
+    kt_write(calls, "");
+    while (!logged("tmux ", "list-sessions") && kt_now() < end) kt_pump(s, 0.05);
     kt_pump(s, 1.0);
     kt_write(calls, "");
     kt_pump(s, seconds);
