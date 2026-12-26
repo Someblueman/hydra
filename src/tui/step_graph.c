@@ -534,7 +534,7 @@ static void draw_lines(struct kt_canvas *c, int x, int y, const struct step_grap
     for (row = 0; row < rows; row++) {
         level_row(g, l, level, row, selected, &r);
         for (at = 0; at < ROW_COLUMNS; at++)
-            if (r.cells[at] & 15U) kt_put(c, x + at, y + l->row[level] + 1 + row, line_glyph(r.cells[at], c->unicode), r.cells[at] & LIT ? KT_FOCUS : KT_BORDER);
+            if (r.cells[at] & 15U) kt_put(c, x + at, y + l->row[level] + 1 + row, line_glyph(r.cells[at], c->unicode), r.cells[at] & LIT ? KT_FOCUS : KT_FAINT);
     }
 }
 
@@ -542,7 +542,7 @@ static void draw_arrows(struct kt_canvas *c, int x, int y, const struct step_gra
     size_t i;
     for (i = 1; i < l->slot_count; i++)
         kt_put(c, x + l->slots[i].x - 2, y + l->slots[i].y, c->unicode ? 0x2192 : '>',
-               pair_lit(g, l->slots[i - 1U].step, l->slots[i].step, selected) ? KT_FOCUS : KT_BORDER);
+               pair_lit(g, l->slots[i - 1U].step, l->slots[i].step, selected) ? KT_FOCUS : KT_FAINT);
 }
 
 static void draw_step(struct kt_canvas *c, int x, int y, const struct step_graph *g, const struct step_graph_slot *s,
@@ -562,7 +562,7 @@ void step_graph_draw(struct kt_canvas *c, int x, int y, const struct step_graph 
     x++;
     for (i = 0; i < l->slot_count; i++) {
         const struct step_graph_slot *s = &l->slots[i];
-        if (s->via) kt_put(c, x + s->x, y + s->y, line_glyph(UP | DOWN, c->unicode), slot_lit(g, s, NULL, selected) ? KT_FOCUS : KT_BORDER);
+        if (s->via) kt_put(c, x + s->x, y + s->y, line_glyph(UP | DOWN, c->unicode), slot_lit(g, s, NULL, selected) ? KT_FOCUS : KT_FAINT);
         else draw_step(c, x + s->x, y + s->y, g, s, &looks[s->step], selected);
     }
     if (l->chain) { draw_arrows(c, x, y, g, l, selected); return; }

@@ -544,11 +544,12 @@ static bool starts(const char *text, size_t length, const char *prefix)
 static enum tone line_tone(const char *text, size_t length, bool diff)
 {
     if (heading_line(text, length)) return TONE_STRONG;
-    if (diff && starts(text, length, "    @@")) return TONE_BORDER;
+    if (diff && starts(text, length, "    @@")) return TONE_FOCUS;
     if (diff && starts(text, length, "    +") && !starts(text, length, "    +++")) return TONE_SUCCESS;
-    if (diff && starts(text, length, "    -") && !starts(text, length, "    ---")) return TONE_WARNING;
+    if (diff && starts(text, length, "    -") && !starts(text, length, "    ---")) return TONE_DANGER;
     if (starts(text, length, "  PASS ")) return TONE_SUCCESS;
-    if (starts(text, length, "  FAIL ") || starts(text, length, "  Note:") || starts(text, length, "  NOT REPORTED") ||
+    if (starts(text, length, "  FAIL ")) return TONE_DANGER;
+    if (starts(text, length, "  Note:") || starts(text, length, "  NOT REPORTED") ||
         starts(text, length, "  UNVERIFIED") || starts(text, length, "readiness: revoked")) return TONE_WARNING;
     return TONE_BASE;
 }

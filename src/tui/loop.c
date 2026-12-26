@@ -115,6 +115,7 @@ static void loop_view(const void *model, struct kt_frame *frame) {
     struct kt_msg clock;
     size_t i;
     app->target = kt_frame_canvas(frame);
+    app->rich = app->theme > 0 && kt_frame_profile(frame) >= KT_PROFILE_256;
     app->cols = app->target->width; app->rows = app->target->height;
     memset(&app->frame, 0, sizeof(app->frame));
     clock_seen = false;

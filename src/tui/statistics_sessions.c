@@ -127,7 +127,7 @@ static const char *state_glyph(const struct app *app, const struct hs_session *s
 
 static kt_color state_color(const struct hs_session *s) {
     if (s->state == HS_SESSION_SUPERSEDED) return KT_COLOR_MUTED;
-    return session_failed(s) ? KT_COLOR_WARNING : KT_COLOR_SUCCESS;
+    return session_failed(s) ? KT_COLOR_DANGER : KT_COLOR_SUCCESS;
 }
 
 static uint64_t observed_seconds(const struct hs_session *s) {

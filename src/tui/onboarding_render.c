@@ -13,7 +13,7 @@ void onb_job_label(enum onb_job kind, char *out, size_t size) {
 }
 
 static void title(struct app *app, struct kt_style tone, const char *text) {
-    style(app, kt_style_equal(tone, KT_WARNING) ? TONE_WARNING : kt_style_equal(tone, KT_SUCCESS) ? TONE_SUCCESS : TONE_STRONG);
+    style(app, kt_style_equal(tone, KT_WARNING) ? TONE_WARNING : kt_style_equal(tone, KT_DANGER) ? TONE_DANGER : kt_style_equal(tone, KT_SUCCESS) ? TONE_SUCCESS : TONE_STRONG);
     linef(app, "%s", text);
     style(app, TONE_BASE);
 }
@@ -45,7 +45,8 @@ static void revocation_pairs(struct pen *p, const struct onb_revocation *r) {
 static struct kt_style typed_tone(enum onb_typed typed, bool selected) {
     if (selected) return KT_SELECTED;
     if (typed == ONB_ENROLLED) return KT_SUCCESS;
-    if (typed == ONB_FAILED || typed == ONB_REVOKED || typed == ONB_CONFLICTING || typed == ONB_UNKNOWN) return KT_WARNING;
+    if (typed == ONB_FAILED) return KT_DANGER;
+    if (typed == ONB_REVOKED || typed == ONB_CONFLICTING || typed == ONB_UNKNOWN) return KT_WARNING;
     return KT_BASE;
 }
 /* A row as every list draws it: the selected one filled, with the bar. */
@@ -283,7 +284,7 @@ static void field_row(struct app *app, struct native_onboarding *s, int index, c
     struct kt_rect area = {app->content_x + label_width + 2, app->line, width > 90 ? 90 : width, 1};
     input->focused = s->focus == index;
     input->style.text = input->focused ? KT_SELECTED : KT_BASE;
-    input->style.field = input->focused ? KT_SELECTED : KT_BORDER;
+    input->style.field = input->focused ? KT_SELECTED : KT_STYLE(KT_COLOR_TEXT, KT_COLOR_SUNKEN, 0);
     column(app, 0, label_width + 2, input->focused ? KT_STRONG : KT_MUTED, label);
     if (app->line < app->limit) { kt_textinput_place(input, area); kt_textinput_view(input, &app->frame, area); }
     app->line++;
@@ -393,7 +394,7 @@ static void render_error(struct app *app) {
     const struct onb_envelope *e = &s->model->last;
     struct pen p;
     char text[400];
-    title(app, KT_WARNING, "NOT DONE");
+    title(app, KT_DANGER, "NOT DONE");
     pen_begin(&p, app, app->onboarding->scroll, 2);
     snprintf(text, sizeof(text), "%s (exit status %d)", e->code[0] ? e->code : "unknown", e->exit_status);
     pen_pair(&p, "Result", text, KT_WARNING);

@@ -66,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
 
 ### Changed
+- **The control centre has a new look.** Its dark and light themes are 24-bit palettes
+  (the nearest colours on a 256-colour terminal). The top bar, the footer and lists sit
+  a shade below the page and dialogs a shade above it. A dialog darkens the page behind
+  it and keeps its colours. The selected row is a quiet tint with a bright bar, and its
+  status keeps its own colour. Failures are red; before, they looked like warnings. The
+  `terminal` theme, 16 colours and `NO_COLOR` still work.
 - **The Plan and Run pages of the control centre show the whole graph.** Steps that can
   run at the same time share a row, and lines run down to what depends on them, small
   enough to fit the side pane; before, about one step fitted. The Plan page keeps each

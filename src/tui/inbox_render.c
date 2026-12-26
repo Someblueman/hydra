@@ -19,7 +19,7 @@ const char *inbox_section_name(enum inbox_section section) {
 
 static const char *attention_glyph(const struct app *app, const struct attention_item *item, struct kt_style *tone) {
     if (attention_is_approval(item)) { *tone = KT_WARNING; return glyph(app, "\xe2\x97\x90", "~"); }
-    if (attention_is_failure(item)) { *tone = DANGER; return glyph(app, "\xe2\x9c\x97", "x"); }
+    if (attention_is_failure(item)) { *tone = KT_DANGER; return glyph(app, "\xe2\x9c\x97", "x"); }
     if (!strcmp(item->kind, "result")) { *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+"); }
     *tone = KT_WARNING;
     return glyph(app, "\xe2\x96\xb2", "!");
@@ -36,11 +36,11 @@ const char *inbox_glyph(const struct app *app, const struct inbox_entry *e, stru
         *tone = head_asks(&app->model.heads[e->index]) ? KT_WARNING : KT_MUTED;
         return glyph(app, "\xe2\x97\x90", "~");
     case INBOX_PULL:
-        if (e->index % PULL_GROUPS == PULL_CHECKS) { *tone = DANGER; return glyph(app, "\xe2\x9c\x97", "x"); }
+        if (e->index % PULL_GROUPS == PULL_CHECKS) { *tone = KT_DANGER; return glyph(app, "\xe2\x9c\x97", "x"); }
         *tone = KT_WARNING; return glyph(app, "\xe2\x97\x90", "~");
     case INBOX_RECOVERY: *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!");
     case INBOX_LAND: *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+");
-    default: *tone = DANGER; return glyph(app, "\xe2\x9c\x97", "x");
+    default: *tone = KT_DANGER; return glyph(app, "\xe2\x9c\x97", "x");
     }
 }
 
@@ -179,29 +179,20 @@ static void draw_group(struct app *app, const struct pane *p, int y, bool select
     struct native_inbox *in = app->inbox;
     snprintf(text, sizeof(text), "%s Seen %zu  %s", in->seen_open ? glyph(app, "\xe2\x96\xbe", "v") : glyph(app, "\xe2\x96\xb8", ">"),
              in->section_count[INBOX_SEEN], in->seen_open ? "enter hides them" : "marked seen; enter shows them");
-    if (selected && p->focused) kt_fill(&app->frame, (struct kt_rect){p->x, y, p->width, 1}, KT_SELECTED);
-    kt_text(&app->frame, (struct kt_rect){p->x + (selected ? 1 : 0), y, p->width - 1, 1}, text, selected && p->focused ? KT_SELECTED : KT_MUTED);
-    if (selected) kt_text(&app->frame, (struct kt_rect){p->x, y, 1, 1}, glyph(app, "\xe2\x96\x8c", ">"), p->focused ? KT_FOCUS : FAINT);
+    kt_text(&app->frame, (struct kt_rect){p->x + (selected ? 1 : 0), y, p->width - 1, 1}, text, KT_MUTED);
+    if (selected) selection_mark(app, (struct kt_rect){p->x, y, p->width, 1}, p->focused);
 }
 
 static void draw_entry(struct app *app, const struct pane *p, int y, size_t index, bool selected) {
     const struct inbox_entry *e = &app->inbox->entries[index];
     char title[512], line[512];
-    struct kt_style tone, text = KT_BASE, second = KT_MUTED;
+    struct kt_style tone, text = selected && p->focused ? KT_STRONG : KT_BASE;
     const char *mark = inbox_glyph(app, e, &tone);
     inbox_entry_title(app, e, title, sizeof(title), line, sizeof(line));
-    if (selected && p->focused) {
-        kt_fill(&app->frame, (struct kt_rect){p->x, y, p->width, 2}, KT_SELECTED);
-        tone = text = second = KT_SELECTED;
-        text.attrs |= KT_BOLD;
-    }
-    if (selected) {
-        kt_text(&app->frame, (struct kt_rect){p->x, y, 1, 1}, glyph(app, "\xe2\x96\x8c", ">"), p->focused ? KT_FOCUS : FAINT);
-        kt_text(&app->frame, (struct kt_rect){p->x, y + 1, 1, 1}, glyph(app, "\xe2\x96\x8c", ">"), p->focused ? KT_FOCUS : FAINT);
-    }
     kt_text(&app->frame, (struct kt_rect){p->x + 1, y, 1, 1}, mark, tone);
     kt_text_aligned(&app->frame, (struct kt_rect){p->x + 3, y, p->width - 4, 1}, title, KT_ALIGN_LEFT, text);
-    if (y + 1 < p->bottom) kt_text_aligned(&app->frame, (struct kt_rect){p->x + 3, y + 1, p->width - 4, 1}, line, KT_ALIGN_LEFT, second);
+    if (y + 1 < p->bottom) kt_text_aligned(&app->frame, (struct kt_rect){p->x + 3, y + 1, p->width - 4, 1}, line, KT_ALIGN_LEFT, KT_MUTED);
+    if (selected) selection_mark(app, (struct kt_rect){p->x, y, p->width, y + 1 < p->bottom ? 2 : 1}, p->focused);
 }
 
 static void draw_row(struct app *app, const struct pane *p, int y, size_t at) {
@@ -634,6 +625,7 @@ void inbox_render(struct app *app) {
         detail = (struct pane){list.x + list.width + 3, top, 0, bottom, body, in->focus_detail};
         detail.width = app->cols - detail.x - 1;
         draw_list(app, &list);
+        pane_sink(app, &list);
         draw_detail(app, &detail);
         return;
     }

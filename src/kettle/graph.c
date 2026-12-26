@@ -102,22 +102,22 @@ void kt_graph(struct kt_canvas *c, struct kt_rect r, const struct kt_node *nodes
         ty = (int64_t)r.y + layout->y[edges[i].to] + 1 - pan_y;
         bend = sx + 2;
         for (x = 0; x < c->width; x++) {
-            if (x >= sx && x <= bend) point(c, r, x, sy, c->unicode ? 0x2500U : '-', KT_BORDER);
-            if (x >= bend && x <= tx) point(c, r, x, ty, c->unicode ? 0x2500U : '-', KT_BORDER);
+            if (x >= sx && x <= bend) point(c, r, x, sy, c->unicode ? 0x2500U : '-', KT_FAINT);
+            if (x >= bend && x <= tx) point(c, r, x, ty, c->unicode ? 0x2500U : '-', KT_FAINT);
         }
         for (y = 0; y < c->height; y++) if (y >= (sy < ty ? sy : ty) && y <= (sy > ty ? sy : ty))
-            point(c, r, bend, y, c->unicode ? 0x2502U : '|', KT_BORDER);
+            point(c, r, bend, y, c->unicode ? 0x2502U : '|', KT_FAINT);
         /* Each edge adds the directions it leaves its bends in; edges that
          * share a bend merge into one junction glyph below. */
         junction_add(junctions, &junction_count, bend, sy, GRAPH_LEFT | (ty == sy ? GRAPH_RIGHT : ty > sy ? GRAPH_DOWN : GRAPH_UP));
         if (ty != sy) junction_add(junctions, &junction_count, bend, ty, GRAPH_RIGHT | (ty > sy ? GRAPH_UP : GRAPH_DOWN));
     }
     for (i = 0; i < junction_count; i++)
-        point(c, r, junctions[i].x, junctions[i].y, junction_glyph(c->unicode, junctions[i].directions), KT_BORDER);
+        point(c, r, junctions[i].x, junctions[i].y, junction_glyph(c->unicode, junctions[i].directions), KT_FAINT);
     for (i = 0; i < edge_count; i++) {
         int64_t tx = (int64_t)r.x + layout->x[edges[i].to] - 1 - pan_x;
         int64_t ty = (int64_t)r.y + layout->y[edges[i].to] + 1 - pan_y;
-        point(c, r, tx, ty, '>', KT_BORDER);
+        point(c, r, tx, ty, '>', KT_FAINT);
     }
     for (i = 0; i < node_count; i++) {
         int64_t nx = (int64_t)r.x + layout->x[i] - pan_x, ny = (int64_t)r.y + layout->y[i] - pan_y;

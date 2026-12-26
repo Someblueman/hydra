@@ -167,6 +167,43 @@ static kt_color resolved(kt_color color, const struct kt_paint *paint, unsigned 
     return token_shown(&theme->tokens[KT_COLOR_VALUE(color)], paint->profile, attrs);
 }
 
+/* The 24-bit value behind a colour, or false for one only the terminal knows
+ * (its default and its sixteen). */
+static bool known_rgb(kt_color color, const struct kt_paint *paint, uint32_t *rgb) {
+    const struct kt_theme *theme = paint->theme ? paint->theme : &kt_theme_terminal;
+    if (KT_COLOR_KIND(color) == KT_KIND_TOKEN) {
+        if (KT_COLOR_VALUE(color) >= KT_TOKEN_COUNT) return false;
+        color = theme->tokens[KT_COLOR_VALUE(color)].color;
+    }
+    *rgb = KT_COLOR_VALUE(color);
+    if (KT_COLOR_KIND(color) == KT_KIND_RGB) return true;
+    if (KT_COLOR_KIND(color) != KT_KIND_INDEX || *rgb < 16) return false;
+    *rgb = kt_palette_rgb(*rgb);
+    return true;
+}
+
+/* `percent` of the way from one colour to another. */
+static uint32_t mixed(uint32_t from, uint32_t to, uint32_t percent) {
+    uint32_t out = 0;
+    unsigned shift;
+    for (shift = 0; shift < 24; shift += 8)
+        out |= (((from >> shift & 255U) * (100U - percent) + (to >> shift & 255U) * percent) / 100U) << shift;
+    return out;
+}
+
+/* KT_SHADE: see style.h. */
+static void recede(struct kt_style style, const struct kt_paint *paint, struct kt_style *out) {
+    uint32_t fg, bg;
+    out->attrs &= ~(unsigned)KT_BOLD;
+    if (paint->profile < KT_PROFILE_256 || !known_rgb(style.fg, paint, &fg) || !known_rgb(style.bg, paint, &bg)) {
+        out->attrs |= KT_DIM;
+        return;
+    }
+    bg = mixed(bg, 0, 20);
+    out->bg = shown(KT_HEX(bg), paint->profile);
+    out->fg = shown(KT_HEX(mixed(fg, bg, 50)), paint->profile);
+}
+
 struct kt_style kt_style_resolve(struct kt_style style, const struct kt_paint *paint) {
     static const struct kt_paint none = {NULL, KT_PROFILE_NONE};
     struct kt_style out;
@@ -174,6 +211,7 @@ struct kt_style kt_style_resolve(struct kt_style style, const struct kt_paint *p
     out.attrs = style.attrs;
     out.fg = resolved(style.fg, paint, &out.attrs);
     out.bg = resolved(style.bg, paint, &out.attrs);
+    if (style.attrs & (unsigned)KT_SHADE) recede(style, paint, &out);
     out.attrs &= (unsigned)(KT_BOLD | KT_DIM | KT_ITALIC | KT_UNDERLINE | KT_REVERSE);
     return out;
 }

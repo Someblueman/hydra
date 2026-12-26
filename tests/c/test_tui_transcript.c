@@ -251,9 +251,9 @@ static void codex_width(struct transcript *t, const struct document *d, int widt
     rows = (int)layout.rows;
     same_content(&c, rows, d->plain);
     assert(!layout.hints && count_glyph(&c, rows, '?') == 0);
-    assert(kt_style_equal(look(&c, rows, "-w\xc3\xb6rld", 0), KT_WARNING));
+    assert(kt_style_equal(look(&c, rows, "-w\xc3\xb6rld", 0), KT_DANGER));
     assert(kt_style_equal(look(&c, rows, "+world", 0), KT_SUCCESS));
-    assert(kt_style_equal(look(&c, rows, "@@ -1,3 +1,3 @@", 0), KT_BORDER));
+    assert(kt_style_equal(look(&c, rows, "@@ -1,3 +1,3 @@", 0), KT_FOCUS));
     assert(kt_style_equal(look(&c, rows, "--- a/greeting.txt", 0), KT_STRONG));
     assert(kt_style_equal(look(&c, rows, " hello", 1), KT_BASE));
     /* Captured bold is kept as captured: bold in the terminal's own colours. */

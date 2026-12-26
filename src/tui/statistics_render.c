@@ -196,7 +196,7 @@ void stats_bar(struct kt_canvas *c, int x, int y, int width, const char *label, 
     char text[48];
     (void)snprintf(text, sizeof(text), "%-4s%3zu", label, count);
     kt_text(c, (struct kt_rect){x, y, 8, 1}, text, KT_BASE);
-    kt_text(c, (struct kt_rect){x, y, kt_text_width(label), 1}, label, KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0));
+    kt_text(c, (struct kt_rect){x, y, kt_text_width(label), 1}, label, KT_FAINT);
     if (width <= 10 || !count) return;
     stats_fraction(c, (struct kt_rect){x + 9, y, width - 10, 1}, fraction);
 }
@@ -472,13 +472,13 @@ static void run_summary(const struct app *app, struct kt_canvas *c, int y, int w
     (void)kt_text_aligned(c, (struct kt_rect){1, y, width, 1}, text, KT_ALIGN_LEFT, KT_BASE);
 }
 
-/* One outcome: its name (warning when runs failed or are blocked), its
+/* One outcome: its name (toned when runs failed or are blocked), its
  * count and its share of the runs. */
 static void outcome_row(struct kt_canvas *c, int x, int y, int width, enum hs_state state, const struct hs_summary *s) {
     static const char *names[] = {"Succeeded", "Failed", "Running", "Queued", "Blocked", "Cancelled", "Unknown"};
     size_t count = s->run_states[state];
     bool warn = count && (state == HS_FAILED || state == HS_BLOCKED);
-    canvas_text(c, x, y, 12, warn ? KT_WARNING : KT_BASE, "%s", names[state]);
+    canvas_text(c, x, y, 12, !warn ? KT_BASE : state == HS_FAILED ? KT_DANGER : KT_WARNING, "%s", names[state]);
     canvas_text(c, x + 12, y, 5, KT_MUTED, "%3zu", count);
     if (count && width > 30)
         stats_fraction(c, (struct kt_rect){x + 18, y, width - 18 < 40 ? width - 18 : 40, 1},
@@ -590,7 +590,7 @@ static void host_cell(void *context, size_t row, int column, char *out, size_t s
     struct app *app = context;
     const struct host_observation *h = &app->model.hosts[app->statistics->visible[row]];
     if (column == HOST_NAME) copy_text(out, size, h->name);
-    else if (column == HOST_STATE) { copy_text(out, size, h->state); *color = host_failed(h) ? KT_COLOR_WARNING : KT_COLOR_MUTED; }
+    else if (column == HOST_STATE) { copy_text(out, size, h->state); *color = host_failed(h) ? KT_COLOR_DANGER : KT_COLOR_MUTED; }
     else if (host_failed(h)) { copy_text(out, size, "--"); *color = KT_COLOR_MUTED; }
     else { (void)snprintf(out, size, "%u", h->heads); *color = KT_COLOR_MUTED; }
 }
@@ -611,7 +611,7 @@ static void host_counts(const struct app *app, struct host_counts *n) {
 static void host_tiles(struct kt_canvas *c, int y, int width, const struct host_counts *n, const char *heads) {
     char responded[24], failed[24];
     struct stats_tile tiles[4] = {
-        {"Responded", responded, "latest response", KT_SUCCESS}, {"Failed", failed, "no response", KT_WARNING},
+        {"Responded", responded, "latest response", KT_SUCCESS}, {"Failed", failed, "no response", n->failed ? KT_DANGER : KT_MUTED},
         {"Reported heads", heads, "from hosts that responded", KT_BASE},
         {"Remote history", "--", "workflow, CPU, memory, cost", KT_MUTED}};
     (void)snprintf(responded, sizeof(responded), "%zu", n->responded);

@@ -122,7 +122,7 @@ static void detail_attention(struct app *app, const struct head *head) {
     else if (!strcmp(display_status(head), "STOPPED") && !strcmp(head->observed, "exited"))
         paragraph(app, "The agent reported that it exited and its terminal is closed. Files in the worktree are kept: a restarts the terminal there.", KT_BASE);
     else if (!strcmp(display_status(head), "STOPPED") && !strcmp(head->observed, "failed"))
-        paragraph(app, "The agent reported a failure and its terminal is closed. Files in the worktree are kept: a restarts the terminal there.", KT_WARNING);
+        paragraph(app, "The agent reported a failure and its terminal is closed. Files in the worktree are kept: a restarts the terminal there.", KT_DANGER);
     else detail_decision(app, head);
 }
 
@@ -148,7 +148,7 @@ static void detail_step(struct app *app, const struct head *head) {
     snprintf(title, sizeof(title), "%s  %s%s%s, attempt %u", step->profile[0] ? "AGENT STEP" : "STEP", step->id,
              step->role[0] ? " / " : "", step->role, step->attempts);
     section(app, title);
-    labelled(app, "State", step->state, !strcmp(step->state, "failed") ? KT_WARNING : !strcmp(step->state, "running") ? KT_SUCCESS : KT_BASE);
+    labelled(app, "State", step->state, !strcmp(step->state, "failed") ? KT_DANGER : !strcmp(step->state, "running") ? KT_SUCCESS : KT_BASE);
     if (step->profile[0]) detail_step_exec(app, step);
     step_duration_text(step, duration, sizeof(duration));
     labelled(app, "Duration", duration, KT_BASE);
@@ -222,7 +222,7 @@ static void technical_row(struct app *app, const char *label, const char *format
 }
 
 static void technical_heading(struct app *app, const char *label, bool first) {
-    if (first) { style(app, TONE_BORDER); linef(app, "%s", label); style(app, TONE_BASE); }
+    if (first) { style(app, TONE_STRONG); linef(app, "%s", label); style(app, TONE_BASE); }
     else section(app, label);
 }
 
