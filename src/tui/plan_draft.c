@@ -25,10 +25,12 @@ static bool append(char *out, size_t size, size_t limit, const char *text) {
 
 /* One text, whole or marked as cut. */
 static void set_text(char *out, size_t size, const char *text) {
+    size_t length = strlen(text);
     out[0] = '\0';
-    if (strlen(text) < size) memcpy(out, text, strlen(text) + 1U);
-    else if (size > DRAFT_MARK) (void)append(out, size, size - DRAFT_MARK, text);
-    else snprintf(out, size, "%s", text);
+    if (length >= size && size > DRAFT_MARK) { (void)append(out, size, size - DRAFT_MARK, text); return; }
+    if (length >= size) length = size - 1U;
+    memcpy(out, text, length);
+    out[length] = '\0';
 }
 
 /* The string items of an array joined with ", " (argv with spaces). Items
