@@ -1119,7 +1119,7 @@ screens with the location filter preset to remote work (Work's rule reads
 `attention-data` streams. Its keys are the same, except that Stats shows the
 hosts' own latest response instead of the local session and run pages, and the
 local-only Inbox actions (request changes, land, run a check, remove a leftover
-worktree) are not offered. Paths and identifiers that
+worktree, reply to an agent) are not offered. Paths and identifiers that
 cannot be represented within native text bounds require the CLI.
 
 Qualification evidence is host- and provider-specific; local fixtures and controlled

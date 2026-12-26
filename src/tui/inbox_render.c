@@ -108,7 +108,8 @@ static void wait_lines(const struct app *app, const struct head *h, char *title,
     epoch_age_text(h->waiting_since, age, sizeof(age));
     snprintf(title, size, "%s: %s", !strcmp(h->waiting, "permission") ? "Needs permission" :
              !strcmp(h->waiting, "question") ? "Has a question" : "Your turn", h->branch);
-    snprintf(line, line_size, "%s%s%s", age, dot(app), h->waiting_detail[0] ? h->waiting_detail : "o opens it in Work");
+    snprintf(line, line_size, "%s%s%s", age, dot(app), h->waiting_detail[0] ? h->waiting_detail :
+             inbox_wait_answerable(h) ? "a writes to it" : "o opens it in Work");
 }
 
 static void gate_lines(struct app *app, const struct inbox_entry *e, char *title, size_t size, char *line, size_t line_size) {
@@ -315,10 +316,18 @@ static void heading(struct app *app, const char *text) {
     style(app, TONE_STRONG); linef(app, "%s", text); style(app, TONE_BASE);
 }
 
+/* What a key does to this kind of item, where that has a better name. */
+static const char *button_label(const struct inbox_entry *e, enum key_action action, const char *label) {
+    if (e && e->kind == INBOX_HEAD && action == KEY_INBOX_RESUME) return "Restart terminal";
+    if (e && e->kind == INBOX_WAIT && action == KEY_INBOX_APPROVE) return "Allow";
+    if (e && e->kind == INBOX_WAIT && action == KEY_INBOX_REJECT) return "Refuse";
+    return label;
+}
+
 /* The keys that act on the item, as the footer names them. */
 static void buttons(struct app *app) {
     static const struct { enum key_action action; const char *label; } keys[] = {
-        {KEY_INBOX_APPROVE, "Approve"}, {KEY_INBOX_REJECT, "Reject"}, {KEY_INBOX_RESUME, "Resume"},
+        {KEY_INBOX_APPROVE, "Approve"}, {KEY_INBOX_REJECT, "Reject"}, {KEY_INBOX_REPLY, "Reply"}, {KEY_INBOX_RESUME, "Resume"},
         {KEY_INBOX_RETURN, "Request changes"}, {KEY_INBOX_LAND, "Land"}, {KEY_INBOX_REVIEW, "Review"},
         {KEY_INBOX_CHECK, "Run check"}, {KEY_INBOX_REMOVE, "Remove"}, {KEY_INBOX_GOTO, "Open in Work"},
         {KEY_INBOX_SEEN, "Seen"}};
@@ -329,9 +338,8 @@ static void buttons(struct app *app) {
     for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         char key[32];
         int width;
-        const char *label = keys[i].label;
+        const char *label = button_label(inbox_selected(app), keys[i].action, keys[i].label);
         if (!inbox_applies(app, keys[i].action) || !key_text(app, keys[i].action, key, sizeof(key))) continue;
-        if (keys[i].action == KEY_INBOX_RESUME && inbox_selected(app)->kind == INBOX_HEAD) label = "Restart terminal";
         width = kt_text_width(key) + 1 + kt_text_width(label);
         if (x + width > app->content_x + app->content_width) break;
         kt_text(&app->frame, (struct kt_rect){x, app->line, kt_text_width(key), 1}, key, KT_STRONG);
@@ -422,16 +430,45 @@ static void head_summary(struct app *app, const struct head *h) {
     label_value(app, "Agent", h->profile);
 }
 
+/* What the agent asks, line for line, in the rows that are left above the
+ * labels and keys below it. */
+static void request_rows(struct app *app, const struct head *h) {
+    char text[INBOX_REQUEST_TEXT], *line = text, *end;
+    int limit = app->limit;
+    inbox_wait_text(h, text, sizeof(text));
+    if (!text[0]) return;
+    heading(app, head_turn_over(h) ? "What it said" : "What it asks");
+    app->limit = limit - 7 > app->line ? limit - 7 : app->line;
+    while (line && app->line < app->limit) {
+        if ((end = strchr(line, '\n')) != NULL) *end = '\0';
+        paragraph(app, line[0] ? line : " ", KT_BASE);
+        line = end ? end + 1 : NULL;
+    }
+    app->limit = limit;
+    if (line) paragraph(app, "enter shows all of it", KT_MUTED);
+}
+
+/* What the keys do about a wait, or why its terminal must answer it. */
+static const char *wait_choices(const struct head *h) {
+    if (!strcmp(h->waiting_reply, "decision"))
+        return "Y allows this once; N refuses it, and you can say what to do instead. A tool that is allowed may still run "
+               "when this is gone from the list.";
+    if (!strcmp(h->waiting_reply, "answers")) return "a answers it here. If you answer in its terminal first, that stands.";
+    if (!strcmp(h->waiting_reply, "prompt")) return "a writes to it here; s puts this away until its next turn ends.";
+    if (head_turn_over(h)) return "o opens it in Work, where you write to it; s puts this away until its next turn ends.";
+    return "o opens it in Work; answer in its terminal. A tool you have approved stays listed until it finishes; s puts it away.";
+}
+
 static void wait_summary(struct app *app, const struct head *h) {
     char text[1024];
     heading(app, "What is waiting");
     if (head_turn_over(h))
         snprintf(text, sizeof(text), "The agent of %.200s finished its turn and does nothing until you write to it. It has "
-                 "not reported an outcome. o opens it in Work; s puts this away until its next turn ends.", h->branch);
-    else snprintf(text, sizeof(text), "The agent of %.200s stopped and %s. o opens it in Work; answer in its terminal. A tool "
-                  "you have approved stays listed until it finishes; s puts it away.", h->branch,
-                  !strcmp(h->waiting, "question") ? "has a question for you" : "needs your permission to go on");
+                 "not reported an outcome. %s", h->branch, wait_choices(h));
+    else snprintf(text, sizeof(text), "The agent of %.200s stopped and %s. %s", h->branch,
+                  !strcmp(h->waiting, "question") ? "has a question for you" : "needs your permission to go on", wait_choices(h));
     paragraph(app, text, KT_BASE);
+    request_rows(app, h);
     if (app->line < app->limit) app->line++;
     label_value(app, !strcmp(h->waiting, "question") ? "Question" : "Tool", h->waiting_detail);
     label_value(app, "Head", h->branch);

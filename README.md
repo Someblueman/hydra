@@ -152,7 +152,8 @@ In the native control centre `1`-`4` switch between Work, Inbox, Hosts and
 Stats, `Tab` moves between a screen's panes, `[` / `]` between a pane's pages,
 arrows select, `Enter` opens and `Esc` steps back. In Work `n` starts a task,
 Enter (or `a`) talks to the selected agent, `x` removes heads after an in-app
-confirmation; Inbox is where approvals, failed checks and results to review wait.
+confirmation; Inbox is where approvals, failed checks and results to review wait,
+and where you answer an agent's question without opening its terminal.
 `:` searches every action, `?` shows the keys for where you are and `q` exits.
 See [TUI](docs/USAGE.md#tui) for each screen.
 

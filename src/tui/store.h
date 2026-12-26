@@ -36,6 +36,8 @@ struct store_head {
     char agent_exit[8];
     /* What the agent waits for, "<kind> <epoch> <detail>", or "-". */
     char waiting[STORE_TEXT];
+    /* How `hydra reply` can answer that, "<reply> <key>", or "-". */
+    char waiting_reply[STORE_TEXT];
     char adapter[STORE_TEXT], adapter_confidence[STORE_TEXT];
     char head_dir[STORE_PATH], source[STORE_PATH], adapter_source[STORE_PATH];
     /* The head's worktree when it is a directory, otherwise empty. */

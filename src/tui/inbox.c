@@ -452,7 +452,7 @@ static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key
     case INBOX_RECOVERY:
         if (action == KEY_INBOX_REMOVE) return !strcmp(r->kind, "orphan-worktree") && !app->fleet;
         return action == KEY_INBOX_CHECK && r->action[0] && !user_finding(r);
-    case INBOX_WAIT: return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN;
+    case INBOX_WAIT: return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN || inbox_reply_applies(&app->model.heads[e->index], action);
     case INBOX_LAND: return action == KEY_INBOX_LAND || action == KEY_INBOX_GOTO;
     default: return action == KEY_INBOX_SEEN;
     }
@@ -504,12 +504,23 @@ static void show_detail(struct app *app, struct native_inbox *in) {
     else in->focus_detail = true;
 }
 
+/* Enter on a wait whose detail is on screen: what the agent asks, whole. */
+static bool show_request(struct app *app, const struct head *h) {
+    char text[sizeof(app->result_text)], title[TEXT + 32];
+    inbox_wait_text(h, text, sizeof(text));
+    if (!text[0]) return false;
+    snprintf(title, sizeof(title), "%s: %.200s", head_turn_over(h) ? "What the agent said" : "What the agent asks", h->branch);
+    show_result(app, title, text);
+    return true;
+}
+
 static void open_entry(struct app *app, struct native_inbox *in) {
     const struct inbox_entry *e = inbox_selected(app);
     size_t row = in->selected_row < in->row_count ? in->rows[in->selected_row] : 0;
     if (row == INBOX_ROW_GROUP) { in->seen_open = !in->seen_open; inbox_build(app); return; }
     if (!e) return;
     if (e->kind == INBOX_FAILED_ACTION) { show_result(app, app->failed[e->index].title, app->failed[e->index].output); return; }
+    if (e->kind == INBOX_WAIT && (app->cols >= 100 || in->detail_open) && show_request(app, &app->model.heads[e->index])) return;
     show_detail(app, in);
 }
 
@@ -762,6 +773,10 @@ static void review_perform(struct app *app, struct native_inbox *in, enum key_ac
 
 static void entry_perform(struct app *app, struct native_inbox *in, const struct inbox_entry *e, enum key_action action) {
     const struct recovery *r = entry_recovery(app, e);
+    if (e->kind == INBOX_WAIT && inbox_reply_applies(&app->model.heads[e->index], action)) {
+        inbox_reply_perform(app, &app->model.heads[e->index], action);
+        return;
+    }
     switch (action) {
     case KEY_INBOX_APPROVE: case KEY_INBOX_REJECT: approve_entry(app, e, action == KEY_INBOX_APPROVE); break;
     case KEY_INBOX_RESUME: resume_entry(app, e); break;

@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
 
+- **Answer a waiting agent without opening its terminal.** Inbox shows what Claude Code
+  asks, and `Y` allows it, `N` refuses it with an optional reason and `a` answers its
+  questions or writes to an agent that finished its turn. `hydra reply <branch>` does
+  the same from a script. An answer reaches only the question it was written for: when
+  that one is gone, nothing is sent. `waiting` in `list`, `status` and
+  `lifecycle --json` has two new members, `id` and `reply`.
+
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
   `hydra remote add` compared only the alias name; they now refuse a host that presents
