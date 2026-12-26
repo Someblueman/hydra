@@ -228,23 +228,32 @@ static bool sees(struct simple *s, size_t i, size_t j) {
     return false;
 }
 /* Every branch starts from the approved commit, so waiting for work on another
- * branch does not bring it in, and work no step merges would be lost. */
+ * branch does not bring it in. */
+static bool sees_needs(struct simple *s, size_t i, const char *path) {
+    char message[512];
+    for (size_t j = 0; j < i; j++) {
+        if (!s->reach[i][j] || !commits_at(s, j) || sees(s, i, j)) continue;
+        (void)snprintf(message, sizeof(message), "this step waits for %.64s but would not see its work, which is on another branch: "
+                       "every branch starts from the approved commit; %s",
+                       f_string(json_object_array_get_idx(s->steps, j), "id"),
+                       s->branch[i] ? "put both on one branch, or do not wait for it" : "merge that step first, or put both on one branch");
+        plan_error(s->errors, path, "unmerged_dependency", message);
+        return false;
+    }
+    return true;
+}
+/* Whether an agent step's work reaches the worker branch, or would be lost. */
+static bool merged_later(struct simple *s, size_t i) {
+    if (!s->branch[i] || !agent_at(s, i)) return true;
+    for (size_t m = i + 1; m < s->count; m++) if (merges(s, m, i)) return true;
+    return false;
+}
 static bool branches_joined(struct simple *s) {
-    char path[64], message[512];
+    char path[64];
     for (size_t i = 0; i < s->count; i++) {
-        bool merged = !s->branch[i] || !agent_at(s, i);
         (void)snprintf(path, sizeof(path), "steps[%zu]", i);
-        for (size_t j = 0; j < i; j++) {
-            if (!s->reach[i][j] || !commits_at(s, j) || sees(s, i, j)) continue;
-            (void)snprintf(message, sizeof(message), "this step waits for %.64s but would not see its work, which is on another branch: "
-                           "every branch starts from the approved commit; %s",
-                           f_string(json_object_array_get_idx(s->steps, j), "id"),
-                           s->branch[i] ? "put both on one branch, or do not wait for it" : "merge that step first, or put both on one branch");
-            plan_error(s->errors, path, "unmerged_dependency", message);
-            return false;
-        }
-        for (size_t m = i + 1; m < s->count && !merged; m++) merged = merges(s, m, i);
-        if (merged) continue;
+        if (!sees_needs(s, i, path)) return false;
+        if (merged_later(s, i)) continue;
         plan_error(s->errors, path, "unmerged_step", "no merge step brings this agent step's branch into the worker branch, so its work would not land; add a merge step that lists the branch's last agent step");
         return false;
     }
@@ -302,9 +311,8 @@ static json_object *branch_writes(const char *branch) {
     (void)snprintf(text, sizeof(text), "%s:*", branch);
     return texts(text, NULL);
 }
-static json_object *lowered_envelope(struct simple *s, int64_t seconds) {
-    json_object *env = json_object_new_object(), *tools = json_object_new_array(), *allowed = f_field(s->policy, "envelope");
-    json_object *writes = json_object_new_array();
+static json_object *lowered_tools(struct simple *s) {
+    json_object *tools = json_object_new_array();
     for (size_t i = 0; i < s->count; i++) {
         json_object *step = json_object_array_get_idx(s->steps, i);
         char tool[80];
@@ -313,12 +321,16 @@ static json_object *lowered_envelope(struct simple *s, int64_t seconds) {
         else (void)f_copy(tool, sizeof(tool), f_text(json_object_array_get_idx(f_field(step, "run"), 0)));
         if (!plan_has(tools, tool)) json_object_array_add(tools, json_object_new_string(tool));
     }
+    return tools;
+}
+static json_object *lowered_envelope(struct simple *s, int64_t seconds) {
+    json_object *env = json_object_new_object(), *writes = json_object_new_array(), *allowed = f_field(s->policy, "envelope");
     for (size_t b = 0; b < s->branch_count; b++) {
         char text[80];
         (void)snprintf(text, sizeof(text), "%s:*", s->branches[b]);
         json_object_array_add(writes, json_object_new_string(text));
     }
-    json_object_object_add(env, "hosts", texts("local", NULL)); json_object_object_add(env, "tools", tools);
+    json_object_object_add(env, "hosts", texts("local", NULL)); json_object_object_add(env, "tools", lowered_tools(s));
     json_object_object_add(env, "effects", texts("execute", "worktree")); json_object_object_add(env, "writes", writes);
     f_int_add(env, "parallelism", parallel_steps(s)); f_int_add(env, "timeout_seconds", seconds);
     f_int_add(env, "artifact_bytes", f_field(allowed, "artifact_bytes") ? json_object_get_int64(f_field(allowed, "artifact_bytes")) : 1048576);

@@ -96,17 +96,21 @@ static bool merge_recipe(json_object *args) {
     const char *const keys[] = {"head", "merge", "timeout", NULL};
     return task_keys(args, keys) && strings(f_field(args, "merge"), 1, true);
 }
+static bool yaml_argv(json_object *argv) {
+    for (size_t i = 0; i < json_object_array_length(argv); i++) if (!yaml_text(f_text(json_object_array_get_idx(argv, i)))) return false;
+    return true;
+}
 static bool exec_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
     const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "timeout", NULL};
     json_object *argv = f_field(args, "argv");
-    size_t i; char tool[128];
+    char tool[128];
     if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400)) goto invalid;
     if (f_field(args, "merge")) {
         if (!merge_recipe(args)) goto invalid;
         if (!plan_has(f_field(env, "effects"), "worktree")) goto unauthorized;
     } else if (argv) {
         if (!argv_recipe(args)) goto invalid;
-        for (i = 0; i < json_object_array_length(argv); i++) if (!yaml_text(f_text(json_object_array_get_idx(argv, i)))) {
+        if (!yaml_argv(argv)) {
             plan_error(errors, path, "unsupported_argument", "argv must fit workflow schema 1 scalar syntax; put complex code in a repository script or a proposal asset passed as @input/<name>"); return false;
         }
         if (!plan_has(f_field(env, "tools"), f_text(json_object_array_get_idx(argv, 0)))) goto unauthorized;
