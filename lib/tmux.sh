@@ -316,17 +316,9 @@ create_session() {
     fi
     _cs_target="$(tmux_exact_target "$session")"
     if [ "$_cs_env_flags" -eq 1 ]; then
-        if [ -n "$_cs_command" ]; then
-            tmux new-session -d -s "$session" -c "$start_dir" "$@" "$_cs_command" || return 1
-        else
-            tmux new-session -d -s "$session" -c "$start_dir" "$@" || return 1
-        fi
+        tmux new-session -d -s "$session" -c "$start_dir" "$@" ${_cs_command:+"$_cs_command"} || return 1
     else
-        if [ -n "$_cs_command" ]; then
-            tmux new-session -d -s "$session" -c "$start_dir" "$_cs_command" || return 1
-        else
-            tmux new-session -d -s "$session" -c "$start_dir" || return 1
-        fi
+        tmux new-session -d -s "$session" -c "$start_dir" ${_cs_command:+"$_cs_command"} || return 1
         for _cs_pair in "$@"; do
             tmux set-environment -t "$_cs_target" "${_cs_pair%%=*}" "${_cs_pair#*=}" || {
                 tmux kill-session -t "$_cs_target" 2>/dev/null || true
@@ -337,23 +329,13 @@ create_session() {
 
     # Hydra's public pane-target contract is session:0.0. Normalize indexes even
     # when the user's global tmux configuration starts windows or panes at 1.
-    _created_window="$(tmux display-message -p -t "$_cs_target" '#{window_index}' 2>/dev/null)" || {
+    if ! _created_window="$(tmux display-message -p -t "$_cs_target" '#{window_index}' 2>/dev/null)" ||
+        ! tmux set-option -t "$_cs_target" base-index 0 >/dev/null ||
+        ! tmux set-window-option -t "$_cs_target" pane-base-index 0 >/dev/null ||
+        { [ "$_created_window" != "0" ] &&
+            ! tmux move-window -s "$(tmux_exact_target "$session:$_created_window")" -t "$(tmux_exact_target "$session:0")"; }; then
         tmux kill-session -t "$_cs_target" 2>/dev/null || true
         return 1
-    }
-    tmux set-option -t "$_cs_target" base-index 0 >/dev/null || {
-        tmux kill-session -t "$_cs_target" 2>/dev/null || true
-        return 1
-    }
-    tmux set-window-option -t "$_cs_target" pane-base-index 0 >/dev/null || {
-        tmux kill-session -t "$_cs_target" 2>/dev/null || true
-        return 1
-    }
-    if [ "$_created_window" != "0" ]; then
-        tmux move-window -s "$(tmux_exact_target "$session:$_created_window")" -t "$(tmux_exact_target "$session:0")" || {
-            tmux kill-session -t "$_cs_target" 2>/dev/null || true
-            return 1
-        }
     fi
     tmux_clear_snapshot
     return 0

@@ -97,18 +97,10 @@ workflow_plan_launch_owner() (
     fi
     exec > "$_workflow_plan_launch/owner.log" 2>&1
     state_v2_write_scalar "$_workflow_plan_launch/state" starting || exit 1
-    if ! workflow_plan_agent_guard 'workflow plan' 'launch a plan'; then
-        workflow_plan_launch_failure "$_workflow_plan_launch"
-        state_v2_write_scalar "$_workflow_plan_launch/state" failed
-        exit 1
-    fi
-    if [ "$#" -eq 3 ] && ! workflow_plan_launch_planning "$_workflow_plan_launch" "$2" "$3"; then
-        workflow_plan_launch_failure "$_workflow_plan_launch"
-        state_v2_write_scalar "$_workflow_plan_launch/state" failed
-        exit 1
-    fi
-    if ! cat > "$_workflow_plan_launch/compiled.json"; then
-        echo 'Launch refused: the compiled plan could not be read.'
+    if ! workflow_plan_agent_guard 'workflow plan' 'launch a plan' ||
+        { [ "$#" -eq 3 ] && ! workflow_plan_launch_planning "$_workflow_plan_launch" "$2" "$3"; } ||
+        { ! cat > "$_workflow_plan_launch/compiled.json" &&
+            echo 'Launch refused: the compiled plan could not be read.'; }; then
         workflow_plan_launch_failure "$_workflow_plan_launch"
         state_v2_write_scalar "$_workflow_plan_launch/state" failed
         exit 1

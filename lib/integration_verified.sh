@@ -185,7 +185,7 @@ integration_verified_interrupt() {
     _ivi_run="$3"
     _ivi_child="$(sed -n '1p' "$_ivi_report/active-child" 2>/dev/null || true)"
     if process_alive "$_ivi_child"; then
-        operations_signal_tree "$_ivi_child" TERM 2>/dev/null || kill -TERM "$_ivi_child" 2>/dev/null || true
+        hydra_core_signal_tree "$_ivi_child" TERM 2>/dev/null || kill -TERM "$_ivi_child" 2>/dev/null || true
     fi
     _ivi_worktree="$(sed -n '1p' "$_ivi_report/worktree" 2>/dev/null || true)"
     if [ -n "$_ivi_worktree" ] && git -C "$_ivi_worktree" rev-parse --verify MERGE_HEAD >/dev/null 2>&1; then

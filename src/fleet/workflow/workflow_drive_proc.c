@@ -250,8 +250,8 @@ static size_t children_of(long pid, struct process_table *children) {
     return children->count;
 }
 
-/* operations_signal_tree: each process's children, listed afresh as the
- * shell lists them at every level, are signalled before the process. */
+/* Each process's children, listed afresh at every level, are signalled before
+ * the process. */
 static void signal_from(long pid, int signal_number, int depth) {
     struct process_table children; size_t i;
     if (depth < 64) {

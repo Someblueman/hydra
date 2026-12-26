@@ -522,6 +522,17 @@ parallel_gate_run() {
     return "$_pgr_status"
 }
 
+# True when a gate's latest run passed on what the loaded head's worktree holds
+# now: the same commit and the same uncommitted content.
+# Usage: parallel_gate_current <gate-directory>
+parallel_gate_current() {
+    _pgc_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || return 1
+    _pgc_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || return 1
+    [ "$(sed -n '1p' "$1/latest-status" 2>/dev/null || true)" = 0 ] && \
+        [ "$(sed -n '1p' "$1/latest-head-commit" 2>/dev/null || true)" = "$_pgc_commit" ] && \
+        [ "$(sed -n '1p' "$1/latest-worktree-hash" 2>/dev/null || true)" = "$_pgc_hash" ]
+}
+
 parallel_gate_approve() {
     _pga_branch="$1"
     _pga_name="$2"
@@ -535,21 +546,8 @@ parallel_gate_approve() {
     _pga_gate="$LIFECYCLE_HEAD_DIR/gates/$_pga_name"
     _pga_lock="gate_${LIFECYCLE_HEAD_ID}_${_pga_name}"
     acquire_lock "$_pga_lock" "parallel gate approval" || return 1
-    _pga_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || {
-        release_lock "$_pga_lock"
-        return 1
-    }
-    _pga_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || {
-        release_lock "$_pga_lock"
-        return 1
-    }
-    if [ "$(sed -n '1p' "$_pga_gate/latest-status" 2>/dev/null || true)" != 0 ] || \
-       [ "$(sed -n '1p' "$_pga_gate/latest-head-commit" 2>/dev/null || true)" != "$_pga_commit" ] || \
-       [ "$(sed -n '1p' "$_pga_gate/latest-worktree-hash" 2>/dev/null || true)" != "$_pga_worktree_hash" ]; then
-        release_lock "$_pga_lock"
-        return 1
-    fi
-    if ! state_v2_write_scalar "$_pga_gate/approved-by" "$_pga_actor" || \
+    if ! parallel_gate_current "$_pga_gate" || \
+       ! state_v2_write_scalar "$_pga_gate/approved-by" "$_pga_actor" || \
        ! state_v2_write_scalar "$_pga_gate/approved-at" "$(date +%s)" || \
        ! state_v2_write_scalar "$_pga_gate/approval-reason" "$_pga_reason"; then
         release_lock "$_pga_lock"

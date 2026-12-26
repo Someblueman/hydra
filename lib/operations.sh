@@ -67,15 +67,6 @@ EOF
     [ -s "$_osh_file" ] || { echo "Error: selection contains no available worktrees" >&2; return 1; }
 }
 
-operations_signal_tree() (
-    _ost_pid="$1"
-    _ost_signal="$2"
-    for _ost_child in $(ps -eo pid=,ppid= 2>/dev/null | awk -v parent="$_ost_pid" '$2 == parent { print $1 }'); do
-        operations_signal_tree "$_ost_child" "$_ost_signal"
-    done
-    kill "-$_ost_signal" "$_ost_pid" 2>/dev/null || true
-)
-
 # True while PID is an unreaped child of OWNER, so it cannot have been reused.
 operations_owns_pid() {
     _oop_parent="$(ps -o ppid= -p "$2" 2>/dev/null | tr -d ' ')"
@@ -174,21 +165,21 @@ operations_exec_worker() {
                     if [ -n "${_ce_profile:-}" ]; then
                         kill -TERM "$_oew_pid" 2>/dev/null || true
                     else
-                        operations_signal_tree "$_oew_pid" TERM
+                        hydra_core_signal_tree "$_oew_pid" TERM
                     fi
                 fi
                 sleep 1
                 [ -f "$_oew_exited" ] || ! operations_owns_pid "$_oew_owner" "$_oew_pid" ||
-                    operations_signal_tree "$_oew_pid" KILL
+                    hydra_core_signal_tree "$_oew_pid" KILL
                 # A reparented descendant may keep the pipes open after the
                 # direct command exits. Bound capture without claiming that
                 # an unowned descendant has been terminated.
                 if [ ! -f "$_oew_stdout_done" ] || [ ! -f "$_oew_stderr_done" ]; then
                     : > "$_oew_incomplete"
                     [ -f "$_oew_stdout_done" ] || ! operations_owns_pid "$_oew_owner" "$_oew_stdout_pid" ||
-                        operations_signal_tree "$_oew_stdout_pid" KILL
+                        hydra_core_signal_tree "$_oew_stdout_pid" KILL
                     [ -f "$_oew_stderr_done" ] || ! operations_owns_pid "$_oew_owner" "$_oew_stderr_pid" ||
-                        operations_signal_tree "$_oew_stderr_pid" KILL
+                        hydra_core_signal_tree "$_oew_stderr_pid" KILL
                 fi
             fi
         ) >/dev/null 2>&1 &

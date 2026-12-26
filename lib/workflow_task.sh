@@ -23,7 +23,7 @@ workflow_task_worker() {
     # Remote task records are Hydra evidence; no local user command runs here.
     umask 077
     _wts_pid=""
-    trap '[ -z "$_wts_pid" ] || operations_signal_tree "$_wts_pid" TERM' HUP INT TERM
+    trap '[ -z "$_wts_pid" ] || hydra_core_signal_tree "$_wts_pid" TERM' HUP INT TERM
     if ! workflow_bindings_match "$_wts_run"; then
         state_v2_write_scalar "$_wts_sd/state" recovery-required
         exit 1
