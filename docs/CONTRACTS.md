@@ -260,6 +260,15 @@ cannot be combined.
   prints nothing and always succeeds, so it never decides anything for the agent.
   A wait begins with `PermissionRequest`, or a `Notification` about a question; it
   ends when the same tool call finishes, the agent's turn ends, or a prompt is sent.
+- A head's pull request, as last read from GitHub, is `pull-request/status` in the head's
+  directory: tab-separated rows `HYDRA_PR 1`, `PR`, `CHECKS`, `ITEM`, `GROUP` and `END`,
+  replaced whole and documented in `lib/pull_requests.sh`. `pull-request/error` holds one
+  line while the latest read failed; the last good record stays. Only `hydra pr` writes
+  them. A `GROUP` row's revision is a checksum of the group's new items: `--send`, `--seen`
+  and `--feedback` with `--revision` fail with `changed` when it is no longer that.
+- `hydra pr --send` hands its text to `hydra reply --kind turn`, and marks the items as sent
+  only when that succeeded. No Hydra command merges, approves or comments on a pull
+  request.
 - `hydra adapter watch` records that an observer is watching the project's
   interactive heads now; recording a change does the same. Coverage is kept in
   `projects/<project>/activity/coverage`: a first line

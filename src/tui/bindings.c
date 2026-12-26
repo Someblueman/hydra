@@ -216,6 +216,8 @@ uint32_t key_applying(const struct app *app, struct kt_binding rows[KEY_ACTIONS]
     /* x interrupts a selected remote head's agent instead of removing it;
      * Enter talks to a head and expands or collapses a run. */
     if (remote_head_selected(app) && !app->marked_count) rows[KEY_HEAD_REMOVE].label = "interrupt";
+    if (app->view == 9 && inbox_selected((struct app *)app) && inbox_selected((struct app *)app)->kind == INBOX_PULL)
+        rows[KEY_INBOX_RETURN].label = "send to agent";
     rows[KEY_HEADS_OPEN].label = work_open_label(app);
     rows[KEY_HOSTS_OPEN].label = hosts_open_label(app);
     rows[KEY_SETUP_UP].label = rows[KEY_SETUP_DOWN].label = native_setup_label(app, KEY_SETUP_UP);

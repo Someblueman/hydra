@@ -94,6 +94,7 @@ void inbox_refresh(struct app *app) {
     size_t i;
     if (!in) return;
     in->gate_count = in->plan_count = 0;
+    pulls_refresh(app);
     for (i = 0; !app->fleet && i < app->model.head_count; i++) {
         const struct head *h = &app->model.heads[i];
         if (h->gates > h->approved) head_gates(in, h);
@@ -156,6 +157,17 @@ static void add_waits(struct native_inbox *in, const struct app *app, enum inbox
     }
 }
 
+/* Failed checks are failures and comments wait for a decision, until they were
+ * sent or put away. */
+static void add_pulls(struct native_inbox *in, const struct app *app, enum inbox_section section) {
+    size_t i;
+    bool seen;
+    for (i = 0; app->pulls && i < app->pulls->count * PULL_GROUPS; i++) {
+        enum inbox_section own = i % PULL_GROUPS == PULL_CHECKS ? INBOX_FAILED : INBOX_DECISIONS;
+        if (pull_listed(app, i, &seen) && (seen ? INBOX_SEEN : own) == section) add(in, INBOX_PULL, section, i);
+    }
+}
+
 /* A head that needs the user because of its terminal: stopped, or a state
  * Hydra cannot read. Heads of a run report through the run. */
 static bool agent_listed(const struct app *app, const struct head *h) {
@@ -207,7 +219,9 @@ static void add_sources(struct native_inbox *in, struct app *app) {
     add_attention(in, app, INBOX_DECISIONS);
     for (i = 0; i < in->plan_count; i++) add(in, INBOX_PLAN, INBOX_DECISIONS, i);
     for (i = 0; i < in->gate_count; i++) add(in, INBOX_GATE, INBOX_DECISIONS, i);
+    add_pulls(in, app, INBOX_DECISIONS);
     add_attention(in, app, INBOX_FAILED);
+    add_pulls(in, app, INBOX_FAILED);
     for (i = 0; app->workflows && i < app->workflows->run_count; i++)
         if ((worker = land_worker(app, i)) != SIZE_MAX) add(in, INBOX_LAND, INBOX_RESULTS, worker);
     add_attention(in, app, INBOX_RESULTS);
@@ -220,6 +234,7 @@ static void add_sources(struct native_inbox *in, struct app *app) {
     for (i = app->failed_count; i-- > 0;) if (!app->failed[i].dismissed) add(in, INBOX_FAILED_ACTION, INBOX_ACTIONS, i);
     add_attention(in, app, INBOX_SEEN);
     add_waits(in, app, INBOX_SEEN);
+    add_pulls(in, app, INBOX_SEEN);
     for (i = app->failed_count; i-- > 0;) if (app->failed[i].dismissed) add(in, INBOX_FAILED_ACTION, INBOX_SEEN, i);
 }
 
@@ -253,6 +268,7 @@ static void entry_key(const struct app *app, const struct native_inbox *in, size
     case INBOX_PLAN: text_set(out, size, "p:%.200s", in->plans[e->index].branch); break;
     case INBOX_HEAD: text_set(out, size, "h:%.200s", app->model.heads[e->index].branch); break;
     case INBOX_WAIT: text_set(out, size, "w:%.200s", app->model.heads[e->index].branch); break;
+    case INBOX_PULL: text_set(out, size, "q:%zu:%.200s", e->index % PULL_GROUPS, pull_of_entry(app, e->index)->branch); break;
     case INBOX_RECOVERY: text_set(out, size, "r:%.60s:%.200s", app->model.recovery[e->index].kind, app->model.recovery[e->index].label); break;
     case INBOX_LAND: text_set(out, size, "l:%.200s", app->workflows->heads[e->index].branch); break;
     default: text_set(out, size, "f:%lld:%.200s", (long long)app->failed[e->index].at, app->failed[e->index].title); break;
@@ -406,7 +422,8 @@ static const struct head *planning_head(struct app *app, const char *run) {
 static const struct head *entry_head(struct app *app, const struct inbox_entry *e) {
     const char *branch = NULL;
     if (e->kind == INBOX_HEAD || e->kind == INBOX_WAIT) return &app->model.heads[e->index];
-    if (e->kind == INBOX_GATE) branch = app->inbox->gates[e->index].branch;
+    if (e->kind == INBOX_PULL) branch = pull_of_entry(app, e->index)->branch;
+    else if (e->kind == INBOX_GATE) branch = app->inbox->gates[e->index].branch;
     else if (e->kind == INBOX_PLAN) branch = app->inbox->plans[e->index].branch;
     else if (e->kind == INBOX_RECOVERY) branch = app->model.recovery[e->index].label;
     else if (e->kind == INBOX_LAND) branch = app->workflows->heads[e->index].branch;
@@ -440,6 +457,12 @@ static bool attention_applies(const struct app *app, const struct attention_item
     }
 }
 
+/* What was sent or put away is taken back with s before it is sent again. */
+static bool pull_applies(const struct inbox_entry *e, enum key_action action) {
+    if (action == KEY_INBOX_RETURN || action == KEY_INBOX_REVIEW) return e->section != INBOX_SEEN;
+    return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN;
+}
+
 static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key_action action) {
     const struct recovery *r = entry_recovery(app, e);
     switch (e->kind) {
@@ -453,6 +476,7 @@ static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key
         if (action == KEY_INBOX_REMOVE) return !strcmp(r->kind, "orphan-worktree") && !app->fleet;
         return action == KEY_INBOX_CHECK && r->action[0] && !user_finding(r);
     case INBOX_WAIT: return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN;
+    case INBOX_PULL: return pull_applies(e, action);
     case INBOX_LAND: return action == KEY_INBOX_LAND || action == KEY_INBOX_GOTO;
     default: return action == KEY_INBOX_SEEN;
     }
@@ -523,7 +547,9 @@ static bool refuse_stale(struct app *app) {
 
 static void review_entry(struct app *app, struct native_inbox *in) {
     const struct attention_item *item = selected_item(app);
+    const struct inbox_entry *e = inbox_selected(app);
     struct native_review_identity id;
+    if (e && e->kind == INBOX_PULL) { pull_review(app, e->index); return; }
     if (!item || refuse_stale(app)) return;
     attention_review_identity(item, &id);
     native_review_open(app, &id);
@@ -538,6 +564,7 @@ static void seen_entry(struct app *app) {
         attention_toggle_seen(app, e->index);
         if (app->attention->feedback[0]) toast(app, KT_TOAST_SUCCESS, app->attention->feedback);
     } else if (e->kind == INBOX_WAIT) toggle_wait(app->inbox, &app->model.heads[e->index]);
+    else if (e->kind == INBOX_PULL) pull_toggle_seen(app, e->index);
     else if (e->kind == INBOX_FAILED_ACTION) app->failed[e->index].dismissed = !app->failed[e->index].dismissed;
     inbox_build(app);
 }
@@ -688,6 +715,7 @@ static void return_entry(struct app *app, const struct inbox_entry *e) {
     char branch[TEXT], run[ATTENTION_TEXT], what[ATTENTION_TEXT * 2];
     const struct attention_item *item;
     const struct head *h;
+    if (e->kind == INBOX_PULL) { pull_send(app, e->index); return; }
     if (e->kind == INBOX_PLAN) {
         copy_text(branch, sizeof(branch), app->inbox->plans[e->index].branch);
         plan_action_return_published(app, branch);
@@ -713,7 +741,7 @@ static void goto_entry(struct app *app, struct native_inbox *in, const struct in
     /* The page that answers the item: the Run page for a run, the Plan page
      * for a plan, the terminal for an agent that waits, the Details page for
      * another head. */
-    if (e->kind == INBOX_WAIT) page = WORK_CONVERSATION;
+    if (e->kind == INBOX_WAIT || e->kind == INBOX_PULL) page = WORK_CONVERSATION;
     else if (h) page = e->kind == INBOX_PLAN || e->kind == INBOX_LAND ? WORK_PLAN : WORK_DETAILS;
     work_open(app, page);
     in->jumped = true;

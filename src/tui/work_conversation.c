@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "pull_requests.h"
 /* Work's conversation: the selected head's agent. Not attached, it shows the
  * head's latest output read-only (one capture of that head per refresh); a
  * headless head shows its step's output and a run row the output of the head
@@ -41,6 +42,15 @@ bool work_preview_wanted(struct app *app) {
 
 /* ---- the header line ------------------------------------------------------ */
 
+static void header_pull(const struct app *app, const struct head *h, char *out, size_t size) {
+    const struct pull_request *p = pull_of_branch(app, h->branch);
+    char state[160];
+    text_append(out, size, "%sPR %.40s", dot(app), h->pr);
+    if (!p) return;
+    pull_state_text(app, p, state, sizeof(state));
+    text_append(out, size, " %s", state);
+}
+
 static void header_local(struct app *app, const struct head *h, char *out, size_t size) {
     const char *sep = dot(app);
     char agent[TEXT + 96];
@@ -56,7 +66,7 @@ static void header_local(struct app *app, const struct head *h, char *out, size_
     if (h->gates) text_append(out, size, "%s%u of %u approvals", sep, h->approved, h->gates);
     if (h->diff) text_append(out, size, "%s%u file%s changed", sep, h->diff, h->diff == 1 ? "" : "s");
     if (work_head_plan_ready(app, h)) text_append(out, size, "%splan ready", sep);
-    if (h->pr[0] && strcmp(h->pr, "-")) text_append(out, size, "%sPR %.40s", sep, h->pr);
+    if (h->pr[0] && strcmp(h->pr, "-")) header_pull(app, h, out, size);
 }
 
 /* State, agent, approvals and plan or PR, after the head's glyph. */

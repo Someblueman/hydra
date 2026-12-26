@@ -1233,12 +1233,12 @@ static int special_test_mode(int argc, char **argv) {
 /* The groups HYDRA_TEST_ONLY names; each runs its cases in order. */
 typedef void (*pty_case)(const char *, const char *, const char *);
 static int selected_tests(const char *only, char **argv) {
-    static const struct { const char *name; pty_case cases[4]; } groups[] = {
+    static const struct { const char *name; pty_case cases[5]; } groups[] = {
         {"layout", {test_workspace_layout, test_workspace_enter}},
         {"mouse", {test_mouse}},
         {"visualization", {test_visualization, test_visualization_short, test_visualization_hosts}},
         {"details", {test_details_agent_exited}},
-        {"attention", {test_attention, test_inbox_decisions, test_inbox_waiting}},
+        {"attention", {test_attention, test_inbox_decisions, test_inbox_waiting, test_inbox_pull}},
         {"interaction", {test_small_list, test_interaction}},
         {"stack", {test_small_stack}},
         {"themes", {test_themes}},
@@ -1252,7 +1252,7 @@ static int selected_tests(const char *only, char **argv) {
     for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
         if (strcmp(only, groups[i].name)) continue;
         named = true;
-        for (j = 0; j < 4 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
+        for (j = 0; j < 5 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
     }
     if (!named) { fprintf(stderr, "HYDRA_TEST_ONLY=%s names no group\n", only); return 2; }
     printf("Selected tests: %d passed, %d failed\n", tests - failures, failures);
@@ -1306,6 +1306,7 @@ static void screen_tests(char **argv) {
     test_inbox_decisions(argv[1], argv[2], argv[3]);
     test_inbox_restart(argv[1], argv[2], argv[3]);
     test_inbox_waiting(argv[1], argv[2], argv[3]);
+    test_inbox_pull(argv[1], argv[2], argv[3]);
     test_inbox_land(argv[1], argv[2], argv[3]);
     test_help_scroll(argv[1], argv[2], argv[3]);
 }

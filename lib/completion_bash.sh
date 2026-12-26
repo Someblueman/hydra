@@ -325,7 +325,7 @@ _hydra_completion() {
     # Complete pr command with hydra session branches
     if [[ "${COMP_WORDS[@]}" =~ " pr" ]]; then
         local branches=$(_hydra_active_heads)
-        COMPREPLY=($(compgen -W "${branches}" -- ${cur}))
+        COMPREPLY=($(compgen -W "${branches} --status --refresh --all --feedback --send --seen --unseen --group --revision --json" -- ${cur}))
         return 0
     fi
     

@@ -290,6 +290,14 @@ complete -c hydra -f -n '__fish_seen_subcommand_from kill' -l transcript -d 'Tra
 complete -c hydra -f -n '__fish_seen_subcommand_from switch' -a '(hydra list --json 2>/dev/null | tr "{" "\n" | sed -n "s/.*\\\"branch\\\": \\\"\\([^\\\"]*\\)\\\".*/\\1/p")'
 
 # Complete pr command with hydra sessions
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l status -d 'Show the pull request as last read'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l refresh -d 'Read it from GitHub'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l all -d 'With --refresh: every head'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l feedback -d 'Print what --send would send'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l send -d 'Send new feedback to the waiting agent'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l seen -d 'Put new feedback away'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l unseen -d 'Make feedback new again'
+complete -c hydra -f -n '__fish_seen_subcommand_from pr' -l group -r -a 'checks review outside' -d 'Which feedback'
 complete -c hydra -f -n '__fish_seen_subcommand_from pr' -a '(hydra list --json 2>/dev/null | tr "{" "\n" | sed -n "s/.*\\\"branch\\\": \\\"\\([^\\\"]*\\)\\\".*/\\1/p")'
 complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and __fish_seen_subcommand_from task; and __fish_seen_subcommand_from logs' -l stream -r
 complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and __fish_seen_subcommand_from task; and __fish_seen_subcommand_from logs' -l offset -r

@@ -342,6 +342,66 @@ cleanup:
     unlink(nothing);
 }
 
+/* The feedback on a head's pull request is in Inbox and its state in Work. F
+ * sends a group to the agent, for text of outsiders only after a question, and
+ * r shows that text first. */
+static void test_inbox_pull(const char *tui, const char *hydra, const char *fake_bin) {
+    static const char record[] =
+        "HYDRA_PR\t1\nPR\t7\topen\t0\tabc\tchanges_requested\thttps://github.com/o/r/pull/7\nCHECKS\t3\t1\t0\t4\n"
+        "ITEM\tchecks\tC\tnew\tCI / unit\tjob 11\thttps://github.com/o/r/job/11\t\n"
+        "ITEM\toutside\tO\tnew\tstranger (not a member)\tsrc/a.c:3\thttps://github.com/o/r/7#O\tFirst line\\nsecond \\\\n line\n"
+        "GROUP\tchecks\t11-1\t1\t1\nGROUP\toutside\t22-2\t1\t1\nEND\t1788786009\n";
+    struct session session;
+    char heads[4096], path[PATH_MAX + 256], argv_path[64], nothing[] = "/tmp/hydra-inbox-pull.XXXXXX";
+    const char *built;
+    int fd = mkstemp(nothing);
+    if (!result(fd >= 0, "create the attention answer of the pull request terminal")) return;
+    close(fd);
+    result(write_attention_fixture(nothing, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\n"), "nothing else waits");
+    snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-inbox-pr-%ld", (long)getpid());
+    unlink(argv_path);
+    setenv("HYDRA_TEST_PR_ARGV", argv_path, 1);
+    setenv("HYDRA_ATTENTION_FIXTURE", nothing, 1);
+    fixture_path(heads, sizeof(heads), "agent-waiting.tsv");
+    setenv("HYDRA_TUI_FIXTURE", heads, 1);
+    built = fixture_store();
+    snprintf(path, sizeof(path), "%s/home/state/v2/projects/project_00000000000000f1/heads/head_aaaaaaaaaaaaaaaa/pull-request",
+             built ? built : "");
+    if (!result(built && mkdir(path, 0700) == 0, "the head has a pull request record")) goto cleanup;
+    strncat(path, "/status", sizeof(path) - strlen(path) - 1U);
+    result(write_attention_fixture(path, record), "write the pull request record");
+    if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open the pull request terminal")) goto cleanup;
+    (void)wait_for_model(&session);
+    write_input(session.master, "2", 1U);
+    result(wait_for_markers(&session, "Checks failed: feature-live", "Comments from outside: feature-live", 5000),
+           "Inbox lists failed checks and outside comments apart");
+    result(wait_for_markers(&session, "stranger (not a member), src/a.c:3", "second \\n line", 2000), "a comment is shown line by line");
+    write_input(session.master, "r", 1U);
+    result(wait_for_marker(&session, "EXACT TEXT FOR THE AGENT", 3000), "r shows exactly what the agent would get");
+    write_input(session.master, "\033", 1U);
+    result(wait_for_marker(&session, "Needs you", 2000), "and Esc closes it");
+    unlink(argv_path);
+    write_input(session.master, "F", 1U);
+    result(wait_for_marker(&session, "Send outside comments", 2000) && access(argv_path, F_OK) != 0, "F asks before it sends what outsiders wrote");
+    write_input(session.master, "y", 1U);
+    result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\noutside\n--revision\n22-2\n", 3000),
+           "and sends exactly the comments on screen");
+    unlink(argv_path);
+    write_input(session.master, "j", 1U);
+    result(wait_for_marker(&session, "CI / unit", 2000), "the failed check names itself");
+    write_input(session.master, "F", 1U);
+    result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\nchecks\n--revision\n11-1\n", 3000),
+           "one key sends a failed check");
+    write_input(session.master, "1", 1U);
+    result(wait_for_marker(&session, "1 check failed", 3000), "Work shows the state of the pull request");
+    write_input(session.master, "q", 1U);
+    result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the pull request terminal restores");
+    close_session(&session);
+cleanup:
+    unlink(nothing); unlink(argv_path);
+    unsetenv("HYDRA_TEST_PR_ARGV"); unsetenv("HYDRA_TUI_FIXTURE"); unsetenv("HYDRA_ATTENTION_FIXTURE");
+}
+
 static void test_inbox_restart(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char argv_path[256];

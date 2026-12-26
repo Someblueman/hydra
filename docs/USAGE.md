@@ -547,6 +547,49 @@ Limits:
   version show as `running` while they wait.
 - If your own settings contain `disableAllHooks`, these hooks are off as well.
 
+## Pull requests
+
+When a head's branch has an open pull request on GitHub, Hydra shows its checks and
+review, and helps its agent finish it. It needs [`gh`](https://cli.github.com/), signed
+in. A pull request the agent opened itself is found by the head's branch once the branch
+was pushed; one opened with `hydra pr` is known already.
+
+- **Work** shows the state beside the head: `PR 12 2 checks failed`.
+- **Inbox** lists what is new: failed checks under Failed, comments under Decisions.
+  `r` shows exactly what the agent would get, `F` sends it, `s` puts it away. What you
+  sent is not listed again; a check that fails again, a new comment and an edited one are.
+- A failed GitHub Actions check comes with the end of its log.
+
+`F` works when the agent's turn is over. In any other case, such as an open permission
+prompt, nothing is sent, Hydra says why, and the item stays.
+
+Merging stays with you: Hydra has no command for it and tells the agent not to do it.
+
+Comments are text by other people, and an agent may act on what it reads. So:
+
+- Comments by people of the repository (owner, members, collaborators) are one item.
+  Comments by anyone else, and by bots, are another, and `F` asks before it sends them.
+- Every quoted line starts with `| `, and the agent is told that quotes are not
+  instructions from you. This lowers the risk. It does not remove it: read what you send.
+- Comments hidden from readers on GitHub, control characters and invisible characters are
+  left out. Resolved threads and minimised comments are not listed.
+
+```sh
+hydra pr feature-x --refresh                    # read GitHub now and show the result
+hydra pr --refresh --all                        # for every head
+hydra pr feature-x --status --json              # what was read last
+hydra pr feature-x --feedback --group checks    # print what --send would send
+hydra pr feature-x --send --group checks        # or review, or outside
+hydra pr feature-x --seen --group review        # put away; --unseen takes it back
+```
+
+The control centre asks GitHub once a minute, and only while some head has a pull request
+or a pushed branch. Set `HYDRA_PR_REFRESH_SECONDS` to change that, `0` for never.
+
+Limits: only heads on this machine; the newest 50 threads, 30 reviews and 50 comments, and
+the first 100 checks. A reply your agent posts with your account counts as your comment,
+unless it carries Claude Code's footer.
+
 ## Layouts
 
 - `default`: Single full-screen pane
@@ -563,6 +606,7 @@ Limits:
 | `HYDRA_NO_SWITCH` | Set to `1` to never attach on spawn, even with `--attach` (demos, automation) |
 | `HYDRA_HOME` | Runtime dir (default `~/.hydra`) |
 | `HYDRA_AI_COMMAND` | Default agent override; project profiles are preferred |
+| `HYDRA_PR_REFRESH_SECONDS` | How often the control centre reads [pull requests](#pull-requests) from GitHub (default 60, `0` for never) |
 | `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start Claude Code without the hooks that report [when it needs you](#when-an-agent-needs-you) |
 | `HYDRA_ROOT` | Force library discovery when running from source |
 | `HYDRA_DASHBOARD_PANES_PER_SESSION` | `1`, `N`, or `all` |
@@ -919,7 +963,7 @@ The palette (`:`) still hands interactive commands such as `switch` and
 ### Inbox
 
 Inbox (`2`) lists what needs you, in sections: Decisions (agents that ask for
-permission or have a question, approval requests and gates, remote task decisions naming their host, plans ready to approve),
+permission or have a question, comments on a pull request, approval requests and gates, remote task decisions naming their host, plans ready to approve),
 Failed, Ready for review (results, plan workers ready to land), Agents (stopped
 terminals, unknown states, agents that finished their turn), Repairs (leftover locks and worktrees, removals that
 did not finish, hosts that did not answer), Your actions (what only you can
@@ -934,9 +978,9 @@ Nothing is approved, rejected or removed without a confirmation that names it.
 | `Enter` | Open the item's detail |
 | `Y` / `N` | Approve / reject the request (confirmed) |
 | `R` | Resume the run, or restart the stopped terminal (`hydra resume --terminal`) |
-| `F` | Send a failed plan back to its planning agent with your feedback |
+| `F` | Send a failed plan back to its planning agent with your feedback, or a pull request's failed checks or comments to the head's agent |
 | `L` | Land a finished plan worker (`hydra land`, confirmed) |
-| `r` | The exact read-only review of the result or failure, on the Review page |
+| `r` | The exact read-only review of the result or failure, on the Review page; for a pull request, the text `F` sends |
 | `s` | Mark seen for this client (again: new); never approves or resolves. An agent's wait is put away until its next one |
 | `o` | Show the head or run in Work (Esc comes back) |
 | `c`, `x` | Run a repair's recorded check (output opens here); remove a leftover worktree, keeping its branch |

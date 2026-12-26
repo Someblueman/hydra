@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
 
+- **Pull requests are followed from Hydra.** A head whose branch has a pull request on
+  GitHub shows its checks and review in Work. Failed checks and new comments are Inbox
+  items, and `F` sends them to the head's agent, checks with the end of their logs.
+  Comments by people outside the repository and by bots are kept apart and are sent only
+  after a question. `hydra pr <branch> --refresh`, `--status`, `--feedback`, `--send` and
+  `--seen` do the same from the command line. It needs `gh`, signed in; the control centre
+  asks GitHub once a minute while a head has a pull request or a pushed branch
+  (`HYDRA_PR_REFRESH_SECONDS`, `0` for never). Hydra never merges a pull request. See
+  [Pull requests](docs/USAGE.md#pull-requests).
+
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
   `hydra remote add` compared only the alias name; they now refuse a host that presents
