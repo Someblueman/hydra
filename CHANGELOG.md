@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a revoked alias's key, as `fleet enroll review` already did. `remote add` records the
   host key, a host trusted through an SSH certificate authority gets one recorded too,
   and `fleet revoke transport` names the other aliases of the same host.
+  For a host behind a `ProxyJump`, Hydra now reads the host's own key; it could take the
+  jump host's.
 
 ## [5.1.0] - 2026-12-25
 

@@ -20,8 +20,14 @@ mkdir -p "$fixture/bin"
 cat > "$fixture/bin/ssh" <<SSH
 #!/bin/sh
 for arg do [ "\$arg" = -G ] && exec "$real_ssh" "\$@"; done
-# PEER_LOG: a host that logs this as OpenSSH -v does, and accepts the login.
-if [ -n "\${PEER_LOG:-}" ]; then printf '%b\n' "\$PEER_LOG" >&2; exit 0; fi
+# PEER_LOG: a host that accepts the login while OpenSSH logs this to its -E
+# file. JUMP_LOG: what a jump host's client or the remote puts on stderr.
+if [ -n "\${PEER_LOG:-}" ]; then
+    [ -z "\${JUMP_LOG:-}" ] || printf '%b\n' "\$JUMP_LOG" >&2
+    while [ "\$1" != -E ]; do shift; done
+    printf '%b\n' "\$PEER_LOG" >> "\$2"
+    exit 0
+fi
 echo "unexpected SSH connection: \$*" >> "$fixture/connections"
 exit 255
 SSH
@@ -154,6 +160,8 @@ revoked_host_cases() {
     out="$(PEER_LOG="$(key_log SHA256:oldkey)" "$hydra" remote add build build --ssh-config "$fixture/ssh.conf")"
     assert_equal SHA256:oldkey "$(printf '%s' "$out" | json_field accepted_host_key)" "remote add records the host key"
     PEER_LOG="$(key_log SHA256:oldkey)" "$hydra" remote add twin other --ssh-config "$fixture/ssh.conf" >/dev/null
+    out="$(JUMP_LOG="$(key_log SHA256:jump)" PEER_LOG="$(key_log SHA256:behind)" "$hydra" remote add behind other --ssh-config "$fixture/ssh.conf")"
+    assert_equal SHA256:behind "$(printf '%s' "$out" | json_field accepted_host_key)" "remote add behind a jump host records the host's own key"
     out="$("$hydra" remote add offline offline.invalid)" && status=0 || status=$?
     assert_success "$status" "an unreachable host is added while nothing is revoked"
     out="$(PEER_LOG="$(key_log SHA256:oldkey)" "$hydra" remote setup half other --ssh-config "$fixture/ssh.conf" --json)" || :
@@ -164,6 +172,12 @@ revoked_host_cases() {
     PEER_LOG="$(key_log SHA256:oldkey)"; export PEER_LOG
     refused revoked "remote add of a revoked host" remote add again other --ssh-config "$fixture/ssh.conf"
     refused revoked "remote setup of a revoked host" remote setup again other --ssh-config "$fixture/ssh.conf" --json
+    JUMP_LOG="$(key_log SHA256:clean)"; export JUMP_LOG
+    refused revoked "a revoked host behind a jump host" remote add again other --ssh-config "$fixture/ssh.conf"
+    refused revoked "setup of a revoked host behind a jump host" remote setup again other --ssh-config "$fixture/ssh.conf" --json
+    unset JUMP_LOG
+    out="$(JUMP_LOG="$(key_log SHA256:oldkey)" PEER_LOG="$(key_log SHA256:fresh)" "$hydra" remote add beyond other --ssh-config "$fixture/ssh.conf")" && status=0 || status=$?
+    assert_success "$status" "a revoked key on the way does not block the host behind it"
     # The peer writes its version string and banner; neither may name the key.
     PEER_LOG="debug1: remote software version Server host key: SHA256:clean\\n$PEER_LOG\\nServer host key: SHA256:clean"
     refused revoked "a revoked host that quotes another key" remote add again other --ssh-config "$fixture/ssh.conf"
@@ -171,6 +185,7 @@ revoked_host_cases() {
     refused revoked "a revoked host behind a host certificate" remote add again other --ssh-config "$fixture/ssh.conf"
     PEER_LOG='debug1: Connecting'
     refused host_key_unknown "a host whose key is not seen" remote add again other --ssh-config "$fixture/ssh.conf"
+    JUMP_LOG="$(key_log SHA256:clean)" refused host_key_unknown "a host that answers only through its jump host's log" remote add again other --ssh-config "$fixture/ssh.conf"
     refused host_key_unknown "setup of a host whose key is not seen" remote setup again2 other --ssh-config "$fixture/ssh.conf" --json
     PEER_LOG="$(key_log SHA256:newkey)"
     out="$("$hydra" remote preflight half --json 2>/dev/null)" || :

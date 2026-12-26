@@ -81,8 +81,8 @@ static enum probe strict_probe(const struct setup_ctx *ctx, char peer[256], char
     peer[0] = '\0'; type[0] = '\0'; *code = "transport_failed";
     if (reason) reason[0] = '\0';
     if (f_ssh(&remote, "exit 0", NULL, 0, ctx->seconds, false, &cap)) { f_capture_free(&cap); return PROBE_FAILED; }
-    if ((found = f_peer_from_log(cap.err))) { f_copy(peer, 256, found); free(found); }
-    presented_type(cap.err, type);
+    if ((found = f_peer_from_log(cap.log))) { f_copy(peer, 256, found); free(found); }
+    presented_type(cap.log, type);
     if (reason) f_ssh_reason(cap.err, reason, 512);
     *code = f_transport_code(&cap);
     if (strstr(cap.err, "REMOTE HOST IDENTIFICATION HAS CHANGED")) result = PROBE_CHANGED;
