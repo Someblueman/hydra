@@ -18,6 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
 
+### Changed
+- **The Plan and Run pages of the control centre show the whole graph.** Steps that can
+  run at the same time share a row, and lines run down to what depends on them, small
+  enough to fit the side pane; before, about one step fitted. The Plan page keeps each
+  step's agent, branch and full instructions after validation, says how many steps run at
+  once and names the branch that will hold the result; `d` shows the compiled preview. The
+  Run page shows when each step ran and what a waiting step waits for, opens on the step
+  that failed, waits for you or runs, and `Enter` opens that step's conversation. The keys
+  that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
+
+### Fixed
+- With several workers in one plan, the control centre named the first worker's branch as
+  the result, also for `L` (land). It now names the branch the check looked at, or says that
+  there is no single one. A failed run no longer suggests landing.
+
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
   `hydra remote add` compared only the alias name; they now refuse a host that presents

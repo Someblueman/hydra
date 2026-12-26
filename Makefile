@@ -260,17 +260,18 @@ $(BUILD_DIR)/test-tui-transcript: tests/c/test_tui_transcript.c $(BUILD_DIR)/tui
 
 -include $(BUILD_DIR)/test-tui-planning.d $(BUILD_DIR)/test-tui-transcript.d
 
-TUI_APP_TESTS = setup keymap setup-upgrade onboarding
+TUI_APP_TESTS = setup keymap setup-upgrade onboarding step-graph
 $(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui_$(subst -,_,$(n)).c))
 $(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
-TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap actions planning transcript setup setup-upgrade onboarding)
+TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap actions planning step-graph transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-input
 	$(BUILD_DIR)/test-tui-keymap
 	$(BUILD_DIR)/test-tui-actions
 	$(BUILD_DIR)/test-tui-planning
+	$(BUILD_DIR)/test-tui-step-graph
 	$(BUILD_DIR)/test-tui-transcript
 	$(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup
 	$(BUILD_DIR)/test-tui-setup-upgrade tests/fixtures/tui/setup

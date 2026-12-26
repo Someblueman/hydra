@@ -253,8 +253,8 @@ size_t outline_position(const struct app *app, const struct outline_row *rows, s
 
 void outline_select(struct app *app, const struct outline_row *row) {
     if (row->kind == OUTLINE_RUN) {
-        if (app->workflow_run != row->run) app->workflow_node = 0;
-        app->run_row = true; app->task_row = false; app->workflow_run = row->run;
+        run_show(app, row->run);
+        app->run_row = true; app->task_row = false;
     } else if (row->kind == OUTLINE_HEAD) {
         app->run_row = false; app->task_row = false; app->selected = row->head;
     } else if (row->kind == OUTLINE_TASK) {
@@ -297,6 +297,6 @@ bool outline_toggle(struct app *app, int direction) {
     run = head_owner_run(app, &app->model.heads[app->selected], NULL);
     if (run == SIZE_MAX) return false;
     run_set_expanded(app, run, false);
-    app->run_row = true; app->workflow_run = run;
+    app->run_row = true; run_show(app, run);
     return true;
 }

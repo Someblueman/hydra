@@ -344,9 +344,9 @@ version, the model and reasoning effort, tokens and duration. A model the provid
 reports is shown as reported; one read from its configuration is labelled
 "configured default … (not observed)"; otherwise it is unknown. The conversation
 pane shows the running step's live events (or a command's output, or a finished
-step's declared result) in place of a terminal. The run's Run page in Work lists
-every step with its kind and role, state, attempts, duration and head, and what
-comes next.
+step's declared result) in place of a terminal. The run's Run page in Work shows
+the whole graph, when each step ran and for how long, what a waiting step waits
+for, the selected step's branch, agent, attempts and needs, and what comes next.
 
 When the run succeeds, fails or is cancelled, verifier heads are retired with
 `hydra kill --protect-untracked` after their evidence is sealed in the run record;

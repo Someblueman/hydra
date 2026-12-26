@@ -85,7 +85,7 @@ static void runs_jumps(struct kt_session *p) {
     PS("0/visualization\r");
     PU("1 of 1" DOT "newest first");
     PS("g");
-    PU("STEP");
+    PU("of 4 done");
     PU("prepare");
     PS("\033");
     PU("Workflow runs");

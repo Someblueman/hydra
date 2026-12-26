@@ -223,30 +223,9 @@ int load_workflow_fixture(struct app *app, const char *fixture) {
     return accept_workflows(app, fopen(fixture, "r"));
 }
 
-static void workflow_move(struct app *app, int direction) {
-    size_t indices[KT_GRAPH_MAX_NODES], n;
-    if (!app->workflows) return;
-    n = workflow_nodes(app->workflows, app->workflow_run, indices);
-    if (direction > 0 && app->workflow_node + 1 < n) app->workflow_node++;
-    if (direction < 0 && app->workflow_node) app->workflow_node--;
-    app->graph_follow = true;
-}
-
-/* Moves a pan offset by step within 0..limit. */
-static int pan(int at, int step, int limit) {
-    at += step;
-    if (at < 0) return 0;
-    return at > limit ? limit : at;
-}
-
-/* The Run page's graph keys: j/k select a step, h/l and J/K pan (the graph
- * stops following the selection), Enter recentres on the selected step. */
+/* The Run page's keys: j/k pick a step, Enter opens its conversation. */
 void workflow_key(struct app *app, enum key_action action) {
-    switch (action) {
-    case KEY_FLOW_UP: case KEY_FLOW_DOWN: workflow_move(app, action == KEY_FLOW_DOWN ? 1 : -1); return;
-    case KEY_FLOW_LEFT: case KEY_FLOW_RIGHT: app->graph_x = pan(app->graph_x, action == KEY_FLOW_RIGHT ? 8 : -8, 3500); break;
-    case KEY_FLOW_PAN_UP: case KEY_FLOW_PAN_DOWN: app->graph_y = pan(app->graph_y, action == KEY_FLOW_PAN_DOWN ? 4 : -4, 650); break;
-    default: app->graph_follow = true; return;
-    }
-    app->graph_follow = false;
+    if (!app->workflows) return;
+    if (action == KEY_FLOW_OPEN) run_step_open(app);
+    else run_step_move(app, action == KEY_FLOW_DOWN ? 1 : -1);
 }

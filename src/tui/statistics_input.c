@@ -28,7 +28,7 @@ static bool statistics_graph_open(struct app *app) {
     struct statistics_view *v = app->statistics;
     size_t i = run_index(app, v->selected_id);
     if (i == SIZE_MAX) return false;
-    app->workflow_run=i; app->workflow_node=0; app->graph_x=app->graph_y=0; app->graph_follow=true;
+    run_show(app,i);
     app->run_row=true; app->task_row=false; run_set_expanded(app,i,true);
     work_open(app,WORK_RUN); v->graph_open=true;
     return true;

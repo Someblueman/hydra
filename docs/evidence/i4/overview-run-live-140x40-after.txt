@@ -2,35 +2,35 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  kill-dry-run-worker ───────────────── latest output · read-only  Details  Run ─────────────────────────  
-  ● add-kill           codex      ● worker · codex · step implement · running · headless, no ter…  ● running · step 2 of 4 · plan run kil  
- ▌  ▸ ● plan run kill… 1/4                                                                                                                 
-  ▲ notes-cleanup      claude     Reading the step output...                                       ╭────────────────────╮     ╭─────────   
-                                                                                                   │ spawn-worker       │──┬─>│ implemen   
-                                                                                                   │ succeeded          │  │  │ running    
-                                                                                                   ╰────────────────────╯  │  ╰─────────   
-                                                                                                                           │               
-                                                                                                   ╭────────────────────╮  │               
-                                                                                                   │ spawn-check        │──┘               
-                                                                                                   │ ready              │                  
-                                                                                                   ╰────────────────────╯                  
+  ● add-kill           codex      ● worker · codex · step implement · running · headless, no ter…  ● running · 0 of 2 done · 1 working     
+ ▌  ▸ ● plan run kill… 1/4                                                                           plan run kill-dry-run                 
+  ▲ notes-cleanup      claude     Reading the step output...                                                                               
+                                                                                                   [● implement]→ ○ verify                 
                                                                                                                                            
-                                                                                                    STEP          STATE         TIME       
-                                                                                                   ▌spawn-worker  ✓ succeeded   5s         
-                                                                                                    implement     ● running     1180h00m   
-                                                                                                    spawn-check   ○ ready       -          
-                                                                                                    verify        ○ queued      -          
+                                                                                                   ▌● implement ━━━━━━━━━━━━━━━ 2176h33m   
+                                                                                                    ○ verify    waits for implement        
                                                                                                                                            
-                                                                                                   spawn-worker ─────────────── evidence   
-                                                                                                   Head    kill-dry-run-worker             
-                                                                                                   Kind    spawn/work, attempt 1           
-                                                                                                   Needs   -                               
+                                                                                                   implement · running ──────── evidence   
+                                                                                                   Next       Running step implement on    
+                                                                                                              kill-dry-run-worker          
+                                                                                                              (codex); its output is in    
+                                                                                                              the conversation             
                                                                                                                                            
-                                                                                                   Next    Running step implement on       
-                                                                                                           kill-dry-run-worker (codex);    
-                                                                                                           its output is in the            
-                                                                                                           conversation                    
-                                                                                                   Heads   kill-dry-run-worker (worker)    
-                                                                                                           kill-dry-run-check (pending)    
+                                                                                                   Branch     kill-dry-run-worker          
+                                                                                                   Agent      codex, attempt 1             
+                                                                                                   Model      configured default:          
+                                                                                                              gpt-6-sol (not observed)     
+                                                                                                   Tokens     reported when the step       
+                                                                                                              finishes                     
+                                                                                                   Needs      nothing                      
+                                                                                                   Needed by  verify                       
+                                                                                                                                           
+                                                                                                   Heads      kill-dry-run-worker          
+                                                                                                              (worker)                     
+                                                                                                              kill-dry-run-check           
+                                                                                                              (pending)                    
+                                                                                                                                           
+                                                                                                                                           
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

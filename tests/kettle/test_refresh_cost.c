@@ -340,12 +340,12 @@ static void workflow_reads(void) {
     CHECK(logged("hydra ", "") == 0, "an ended, unchanged run and unchanged workspace links are not asked of the CLI again");
     /* The run is a row after the two heads; its Run page names its state. */
     S("jj");
-    U("finished \xc2\xb7 run release", 4);
+    U("finished \xc2\xb7 2 of 2 done", 4);
     record_run(project, "failed");
-    U("failed \xc2\xb7 run release", 5);
+    U("failed \xc2\xb7 2 of 2 done", 5);
     /* The CLI calls a run without a live owner stale: only it can tell. */
     record_run(project, "running");
-    U("stale \xc2\xb7 run release", 5);
+    U("stale \xc2\xb7 2 of 2 done", 5);
     kt_pump(&s, 1.0);
     kt_write(calls, "");
     kt_pump(&s, 4.6);

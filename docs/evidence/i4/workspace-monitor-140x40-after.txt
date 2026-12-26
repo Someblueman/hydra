@@ -4,8 +4,8 @@ FRAME 1 140x40
  Heads ─────────────────────── 3  add-kill ──────────────────────── latest output · enter to talk  Details  Plan ────────────────────────  
  ▌● add-kill           codex      ● running · codex                                                No plan on screen for this head.        
     ▸ ✓ plan run kill… 4/4                                                                                                                 
-  ▲ notes-cleanup      claude     No terminal output yet.                                          L land worker…  r result review  s run  
-                                                                                                   status                                  
+  ▲ notes-cleanup      claude     No terminal output yet.                                          L land kill-dry-run-worker…  r result   
+                                                                                                   review  s run status                    
                                                                                                                                            
                                                                                                    Runs it launched                        
                                                                                                    Plan    plan 60c5133478a6 approved      

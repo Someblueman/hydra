@@ -709,7 +709,7 @@ static void goto_entry(struct app *app, struct native_inbox *in, const struct in
     if (!h && run == SIZE_MAX) { copy_text(app->notice, sizeof(app->notice), "It is not listed in Work"); return; }
     app->task_row = false;
     if (h) { app->run_row = false; app->selected = (size_t)(h - app->model.heads); }
-    else { app->run_row = true; app->workflow_run = run; run_set_expanded(app, run, true); }
+    else { app->run_row = true; run_show(app, run); run_set_expanded(app, run, true); }
     /* The page that answers the item: the Run page for a run, the Plan page
      * for a plan, the terminal for an agent that waits, the Details page for
      * another head. */

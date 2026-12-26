@@ -162,7 +162,8 @@ for size in 80x24 140x40; do
     contains "The terminal is gone; the agent was" "$i4" "a stopped terminal's details lead with what is known at $size"
     "$tui" --ascii --headless-fixture "$runs_heads" --workflow-fixture "$runs_done" --view overview --size "$size" > "$i4"
     fits_width "$i4" "$size" "run panel"
-    contains "+ succeeded / plan run kill-dry-run" "$i4" "the Run page leads with the run's state at $size"
+    contains "+ succeeded / 2 of 2 done" "$i4" "the Run page leads with the run's state at $size"
+    contains "plan run kill-dry-run" "$i4" "the Run page names the run at $size"
 done
 contains "> + plan run kill..." "$test_root/i4-attention-80x24.out" "a run's name in the list ends in an ellipsis instead of a cut word at 80 columns"
 "$tui" --ascii --headless-fixture "$runs_heads" --attention-fixture "$attention_fx" --view inbox --size 80x24 > "$test_root/i4-ellipsis.out"

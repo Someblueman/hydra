@@ -181,7 +181,7 @@ static void frame_selection(struct app *app, struct native_workspace *w) {
         w->run_auto = app->run_row;
     }
     if (w->chosen == WORK_RUN && !w->chosen_for[0] && !work_page_available(app, WORK_RUN) && overview_run(app) != SIZE_MAX) {
-        app->run_row = true; app->task_row = false; app->workflow_run = overview_run(app);
+        app->run_row = true; app->task_row = false; run_show(app, overview_run(app));
     }
 }
 
