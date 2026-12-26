@@ -99,16 +99,23 @@ void labelled_at(struct app *app, int label_width, const char *label, const char
 /* Wrapped prose after skipping *skip rows, as labelled_skip does. */
 void paragraph_skip(struct app *app, const char *text, struct kt_style tone, size_t *skip) {
     size_t length = strlen(text), offset = 0U, width = app->content_width > 0 ? (size_t)app->content_width : 1U;
-    int saved = app->tone;
-    app->tone = (int)style_tone(tone);
     while (offset < length) {
         size_t chunk = wrap_chunk(text + offset, length - offset, width);
         if (*skip) (*skip)--;
-        else if (app->line < app->limit) linef(app, "%.*s", (int)chunk, text + offset);
+        else if (app->line < app->limit) {
+            char line[2048];
+            text_set(line, sizeof(line), "%.*s", (int)chunk, text + offset);
+            column(app, 0, app->content_width, tone, line);
+            app->line++;
+        }
         offset += chunk;
         offset += strspn(text + offset, " ");
     }
-    app->tone = saved;
+}
+
+void paragraph(struct app *app, const char *text, struct kt_style tone) {
+    size_t skip = 0U;
+    paragraph_skip(app, text, tone, &skip);
 }
 
 void labelled(struct app *app, const char *label, const char *text, struct kt_style tone) {

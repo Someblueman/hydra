@@ -180,7 +180,7 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     write_input(session.master, "a", 1U);
     result(wait_for_marker(&session, "host builder is disconnected", 3000), "a disconnected host refuses to attach");
     result(access(attach_path, F_OK) != 0, "a disconnected host never invokes fleet attach");
-    write_input(session.master, "H", 1U);
+    write_input(session.master, "3", 1U);
     result(wait_for_marker(&session, "disconnected", 2000), "Hosts shows the host as disconnected");
     result(wait_for_marker(&session, "retained row", 2000), "Hosts counts the retained rows");
     (void)unlink(switch_path);

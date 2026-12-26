@@ -17,6 +17,7 @@ struct native_onboarding *native_onboarding_state(struct app *app) {
     if (!s->model) { free(s); return NULL; }
     s->job.fd = -1;
     s->filter.typed = -1;
+    onb_form_init(s);
     app->onboarding = s;
     return s;
 }

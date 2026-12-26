@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "pen.h"
 #include "onboarding_flow.h"
 /* Onboarding screens. Values come from the CLI envelopes; the fixed
  * sentences say what each screen is and which command a key would run. The
@@ -11,51 +12,6 @@ void onb_job_label(enum onb_job kind, char *out, size_t size) {
     copy_text(out, size, labels[kind]);
 }
 
-/* A scrolled body between a fixed title and footer. */
-struct pen { struct app *app; size_t row, skip; int top, bottom; bool more; };
-
-static void pen_begin(struct pen *p, struct app *app, int footer) {
-    p->app = app; p->row = 0; p->skip = app->onboarding->scroll; p->more = false; p->bottom = app->limit - footer;
-    p->top = app->line;
-}
-static void pen_line(struct pen *p, int indent, struct kt_style tone, const char *text) {
-    struct app *app = p->app;
-    if (p->row++ < p->skip) return;
-    if (app->line >= p->bottom) { p->more = true; return; }
-    column(app, indent, app->content_width - indent, tone, text);
-    app->line++;
-}
-/* label in a fixed column, value wrapped with a hanging indent. */
-static void pen_pair(struct pen *p, const char *label, const char *value, struct kt_style tone) {
-    struct app *app = p->app;
-    int label_width = app->content_width < 70 ? 14 : 20, width = app->content_width - 2 - label_width;
-    const char *rest = value[0] ? value : "-";
-    char line[1024];
-    bool first = true;
-    if (width < 8) width = 8;
-    do {
-        size_t take = wrap_length(rest, width);
-        if (p->row >= p->skip && app->line < p->bottom && first) column(app, 2, label_width, KT_MUTED, label);
-        first = false;
-        snprintf(line, sizeof(line), "%.*s", (int)(take < sizeof(line) ? take : sizeof(line) - 1), rest);
-        pen_line(p, 2 + label_width, tone, line);
-        rest += take;
-        while (*rest == ' ') rest++;
-    } while (*rest);
-}
-static void pen_text(struct pen *p, const char *text, struct kt_style tone) {
-    const char *rest = text;
-    char line[1024];
-    int width = p->app->content_width;
-    do {
-        size_t take = wrap_length(rest, width);
-        snprintf(line, sizeof(line), "%.*s", (int)(take < sizeof(line) ? take : sizeof(line) - 1), rest);
-        pen_line(p, 0, tone, line);
-        rest += take;
-        while (*rest == ' ') rest++;
-    } while (*rest);
-}
-static void pen_blank(struct pen *p) { pen_line(p, 0, KT_BASE, ""); }
 static void title(struct app *app, struct kt_style tone, const char *text) {
     style(app, kt_style_equal(tone, KT_WARNING) ? TONE_WARNING : kt_style_equal(tone, KT_SUCCESS) ? TONE_SUCCESS : TONE_STRONG);
     linef(app, "%s", text);
@@ -63,11 +19,9 @@ static void title(struct app *app, struct kt_style tone, const char *text) {
 }
 static void footer(struct app *app, struct pen *p) {
     struct native_onboarding *s = app->onboarding;
-    size_t visible = p->bottom > p->top ? (size_t)(p->bottom - p->top) : 1U;
     s->more = p->more;
-    /* How far the body scrolls: its last row at the bottom of the area, so
-     * keys that arrive before the next frame cannot scroll past it. */
-    s->scroll_limit = p->row > visible ? p->row - visible : 0U;
+    /* Keys that arrive before the next frame cannot scroll past it. */
+    s->scroll_limit = pen_scroll_limit(p);
     app->line = app->limit - 2;
     if (p->more || p->skip)
         column(app, 0, app->content_width, KT_MUTED, p->more ? (app->ascii ? "v more below" : "\xe2\x86\x93 more below") : (app->ascii ? "^ more above" : "\xe2\x86\x91 more above"));
@@ -83,7 +37,7 @@ static void revocation_pairs(struct pen *p, const struct onb_revocation *r) {
     pen_pair(p, "Revoked", by, KT_WARNING);
     pen_pair(p, "Reason", r->reason, KT_WARNING);
     pen_pair(p, "Revoked at", when, KT_BASE);
-    pen_text(p, "A revoked identity can be inspected here and nowhere else: no review, enrollment or apply is offered for it.", KT_MUTED);
+    pen_text(p, 0, KT_MUTED, "A revoked identity can be inspected here and nowhere else: no review, enrollment or apply is offered for it.");
 }
 
 /* ---- List ---- */
@@ -190,12 +144,12 @@ static void key_change_pairs(struct pen *p, const struct onb_candidate *c) {
     }
     if (!c->recorded_count) pen_pair(p, "Recorded key", "none on record for this target", KT_BASE);
     if (c->known_hosts[0]) { snprintf(text, sizeof(text), "%s line %lld", c->known_hosts, c->known_hosts_line); pen_pair(p, "known_hosts", text, KT_BASE); }
-    pen_text(p, "Hydra did not accept the new key and never edits known_hosts. Verify it out of band; if the change is expected, remove the old entry yourself (ssh-keygen -R), re-qualify and review enrollment afresh.", KT_MUTED);
+    pen_text(p, 0, KT_MUTED, "Hydra did not accept the new key and never edits known_hosts. Verify it out of band; if the change is expected, remove the old entry yourself (ssh-keygen -R), re-qualify and review enrollment afresh.");
 }
 static void enrollment_pairs(struct pen *p, const struct onb_host *h) {
     char text[600];
     if (!h) return;
-    pen_blank(p);
+    pen_text(p, 0, KT_BASE, "");
     snprintf(text, sizeof(text), "%s / phase %s%s", h->status, h->phase, h->attempted ? "" : " (not attempted yet)");
     pen_pair(p, "Enrollment", text, !strcmp(h->status, "enrolled") ? KT_SUCCESS : strcmp(h->status, "not_started") ? KT_WARNING : KT_BASE);
     pen_pair(p, "Alias", h->alias, KT_BASE);
@@ -244,7 +198,7 @@ static void render_detail(struct app *app) {
     struct native_onboarding *s = app->onboarding;
     struct pen p;
     title(app, KT_STRONG, s->detail_record ? "REPORTED RECORD (inspection only)" : "CANDIDATE DETAIL");
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->onboarding->scroll, 2);
     if (s->detail_record && s->detail_index < s->model->record_count) {
         const struct onb_record *r = &s->model->records[s->detail_index];
         pen_pair(&p, "Record", r->name, KT_STRONG);
@@ -252,7 +206,7 @@ static void render_detail(struct app *app) {
         pen_pair(&p, "Source", r->source, KT_BASE);
         pen_pair(&p, "Why not imported", r->revocation.present ? "identity revoked" : r->reason, KT_WARNING);
         revocation_pairs(&p, &r->revocation);
-        if (!r->revocation.present) pen_text(&p, "A conflicting record (two names for one target, one name for two targets, or a target another name held before) is reported with its provenance and never imported; selecting it is an error.", KT_MUTED);
+        if (!r->revocation.present) pen_text(&p, 0, KT_MUTED, "A conflicting record (two names for one target, one name for two targets, or a target another name held before) is reported with its provenance and never imported; selecting it is an error.");
     } else if (!s->detail_record && s->detail_index < s->model->candidate_count) render_candidate(app, &p, &s->model->candidates[s->detail_index]);
     footer(app, &p);
 }
@@ -301,7 +255,7 @@ static void source_block(struct pen *p, const struct onb_source_report *r) {
     pen_pair(p, "Since then", text, r->conflicting_count || r->revoked_count ? KT_WARNING : KT_BASE);
     changed_names(p, r);
     if (names_unlisted(r)) pen_pair(p, "Names", "run discover with --diff to list them", KT_MUTED);
-    pen_blank(p);
+    pen_text(p, 0, KT_BASE, "");
 }
 static void render_changes(struct app *app) {
     struct native_onboarding *s = app->onboarding;
@@ -310,8 +264,8 @@ static void render_changes(struct app *app) {
     size_t i;
     char text[600];
     title(app, KT_STRONG, "SNAPSHOT CHANGES / live sources since their previous acquisition");
-    pen_begin(&p, app, 2);
-    if (!m->source_count) pen_text(&p, "No live source was acquired for these candidates. Discover with a source (f: ssh-config, ansible-inventory:FILE or dns-sd) to compare it with its previous private snapshot.", KT_BASE);
+    pen_begin(&p, app, app->onboarding->scroll, 2);
+    if (!m->source_count) pen_text(&p, 0, KT_BASE, "No live source was acquired for these candidates. Discover with a source (f: ssh-config, ansible-inventory:FILE or dns-sd) to compare it with its previous private snapshot.");
     for (i = 0; i < m->source_count; i++) source_block(&p, &m->sources[i]);
     for (i = 0; i < m->record_count; i++) {
         const struct onb_record *r = &m->records[i];
@@ -324,20 +278,16 @@ static void render_changes(struct app *app) {
 /* ---- Forms ---- */
 
 static void field_row(struct app *app, struct native_onboarding *s, int index, const char *label, const char *help) {
-    const struct onb_field *f = &onb_form_fields(s)[index];
+    struct kt_textinput *input = &onb_form_fields(s)[index].input;
     int label_width = app->content_width < 70 ? 14 : 20, width = app->content_width - label_width - 2;
-    size_t start = 0, length = strlen(f->text);
-    bool focused = s->focus == index;
-    char shown[1100];
-    if (width > 90) width = 90;
-    while (f->cursor > start && (int)(f->cursor - start) >= width - 1) start++;
-    snprintf(shown, sizeof(shown), "%.*s", width - 1, f->text + start);
-    column(app, 0, label_width + 2, focused ? KT_STRONG : KT_MUTED, label);
-    column(app, label_width + 2, width, focused ? KT_SELECTED : KT_BORDER, "");
-    column(app, label_width + 2, width, focused ? KT_SELECTED : KT_BASE, shown);
-    if (focused && f->cursor <= length) column(app, label_width + 2 + (int)(f->cursor - start), 1, KT_FOCUS, f->cursor < length ? "" : "_");
+    struct kt_rect area = {app->content_x + label_width + 2, app->line, width > 90 ? 90 : width, 1};
+    input->focused = s->focus == index;
+    input->style.text = input->focused ? KT_SELECTED : KT_BASE;
+    input->style.field = input->focused ? KT_SELECTED : KT_BORDER;
+    column(app, 0, label_width + 2, input->focused ? KT_STRONG : KT_MUTED, label);
+    if (app->line < app->limit) { kt_textinput_place(input, area); kt_textinput_view(input, &app->frame, area); }
     app->line++;
-    if (app->line < app->limit) { column(app, label_width + 2, width, KT_MUTED, help); app->line++; }
+    if (app->line < app->limit) { column(app, label_width + 2, area.width, KT_MUTED, help); app->line++; }
 }
 static void render_select(struct app *app) {
     struct native_onboarding *s = app->onboarding;
@@ -391,7 +341,7 @@ static void host_block(struct pen *p, const struct onb_host *h, size_t number) {
     pen_pair(p, "Operation", h->operation_id, KT_MUTED);
     if (h->key_changed) { snprintf(text, sizeof(text), "reviewed %s, presented %s; not accepted", h->reviewed, h->presented); pen_pair(p, "Host key", text, KT_WARNING); }
     revocation_pairs(p, &h->revocation);
-    pen_blank(p);
+    pen_text(p, 0, KT_BASE, "");
 }
 static void render_intent(struct app *app) {
     struct native_onboarding *s = app->onboarding;
@@ -400,22 +350,22 @@ static void render_intent(struct app *app) {
     size_t i, open = 0;
     char text[700], when[48];
     title(app, KT_STRONG, "ENROLLMENT INTENT / bindings and per-host progress");
-    pen_begin(&p, app, 2);
-    if (!in->loaded) { pen_text(&p, "No reviewed intent is loaded.", KT_BASE); footer(app, &p); return; }
+    pen_begin(&p, app, app->onboarding->scroll, 2);
+    if (!in->loaded) { pen_text(&p, 0, KT_BASE, "No reviewed intent is loaded."); footer(app, &p); return; }
     onb_time_text(in->reviewed_at, when, sizeof(when));
     pen_pair(&p, "Intent digest", in->digest, KT_STRONG);
     pen_pair(&p, "Intent file", in->path, KT_BASE);
     snprintf(text, sizeof(text), "%s, %zu host%s%s%s", when, in->host_count, in->host_count == 1 ? "" : "s", in->progress_recorded ? ", progress recorded" : ", not applied yet", in->partial ? ", partial" : "");
     pen_pair(&p, "Reviewed", text, KT_BASE);
-    pen_blank(&p);
+    pen_text(&p, 0, KT_BASE, "");
     for (i = 0; i < in->host_count; i++) {
         host_block(&p, &in->hosts[i], i + 1);
         if (strcmp(in->hosts[i].status, "enrolled") && strcmp(in->hosts[i].status, "revoked")) open++;
     }
     snprintf(text, sizeof(text), "hydra fleet enroll apply --input %s --confirm %s --json", in->path, in->digest);
     pen_pair(&p, "Apply command", text, KT_STRONG);
-    pen_text(&p, open ? "a asks you to confirm the digest and then runs exactly that command: the CLI authenticates each host against its reviewed fingerprint, applies the recorded steps and records every row; rows already enrolled are skipped and a revoked binding is refused before any connection."
-                      : "Every host is enrolled or revoked; the command has nothing left to apply.", KT_MUTED);
+    pen_text(&p, 0, KT_MUTED, open ? "a asks you to confirm the digest and then runs exactly that command: the CLI authenticates each host against its reviewed fingerprint, applies the recorded steps and records every row; rows already enrolled are skipped and a revoked binding is refused before any connection."
+                      : "Every host is enrolled or revoked; the command has nothing left to apply.");
     footer(app, &p);
 }
 
@@ -444,13 +394,13 @@ static void render_error(struct app *app) {
     struct pen p;
     char text[400];
     title(app, KT_WARNING, "NOT DONE");
-    pen_begin(&p, app, 2);
+    pen_begin(&p, app, app->onboarding->scroll, 2);
     snprintf(text, sizeof(text), "%s (exit status %d)", e->code[0] ? e->code : "unknown", e->exit_status);
     pen_pair(&p, "Result", text, KT_WARNING);
     pen_pair(&p, "Detail", e->message, KT_BASE);
     if (e->recovery[0]) pen_pair(&p, "Next", e->recovery, KT_BASE);
-    if (!strcmp(e->code, "revoked")) pen_text(&p, "A revoked identity never enters a new intent or apply; it stays inspectable in the list.", KT_MUTED);
-    if (!strcmp(e->code, "no_result")) pen_text(&p, "No result does not mean nothing happened: Enter reads the recorded enrollment status instead of retrying.", KT_MUTED);
+    if (!strcmp(e->code, "revoked")) pen_text(&p, 0, KT_MUTED, "A revoked identity never enters a new intent or apply; it stays inspectable in the list.");
+    if (!strcmp(e->code, "no_result")) pen_text(&p, 0, KT_MUTED, "No result does not mean nothing happened: Enter reads the recorded enrollment status instead of retrying.");
     footer(app, &p);
 }
 

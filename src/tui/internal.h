@@ -616,6 +616,13 @@ void workflow_key(struct app *app, enum key_action action);
 void native_capture_destroy(struct native_capture *p);
 void native_capture_stop(struct native_capture *p);
 void native_captures_destroy(struct native_capture *const captures[], size_t count);
+/* Starts argv in a session of its own, its output on the non-blocking *fd and
+ * a temporary file in *output to keep it. On failure nothing is left open:
+ * *pid is 0, *fd -1 and *output NULL. */
+bool capture_spawn(char *const argv[], pid_t *pid, int *fd, FILE **output);
+/* Moves what fd has now to output, up to limit bytes in all; more sets *failed. */
+enum capture_input { CAPTURE_OPEN, CAPTURE_ENDED, CAPTURE_BROKEN };
+enum capture_input capture_drain(int fd, FILE *output, size_t *bytes, size_t limit, bool *failed);
 bool native_capture_start(struct native_capture *p, char *const argv[], long budget_ms);
 bool native_capture_step(struct native_capture *p);
 FILE *native_capture_result(struct native_capture *p, bool *success);
@@ -658,7 +665,6 @@ void style(struct app *app, enum tone tone);
  * the style a tone draws in. */
 const struct kt_theme *tui_theme(int theme);
 struct kt_style tone_style(int tone);
-enum tone style_tone(struct kt_style style);
 const char *theme_name(int theme);
 void linef(struct app *app, const char *format, ...);
 const char *display_status(const struct head *head);
