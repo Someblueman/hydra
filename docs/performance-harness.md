@@ -90,25 +90,6 @@ status. The command exits 1 on a missed signal, a false positive, an explicit-er
 mismatch, an unmatched unknown count, a failed cleanup or an incomplete case, which
 fails the Make target. `tests/test_attention_corpus.sh` runs it under `make test`.
 
-`python3 scripts/bench-attention.py --local-corpus --out DIR` calls the same
-function and exits 1 when the report is incomplete, names an error, or counts a
-false positive or a missed signal.
-
-## Attention and review benchmark
-
-A separate benchmark drives two real native PTYs against the public fleet fixture
-and measures attention, review and client overhead. It needs the native helpers and a
-new output directory (existing evidence is never overwritten):
-
-```sh
-output_parent=$(mktemp -d "${TMPDIR:-/tmp}/hydra-attention.XXXXXX") && make build-tui build-fleet \
-  && python3 scripts/bench-attention.py --tui build/hydra-tui --fleet build/hydra-fleet --out "$output_parent/run"
-```
-
-It creates private disposable fixture repositories, uses no network SSH, and fails
-closed on missing evidence, identity mismatches, missed frames and failed cleanup.
-`--repetitions` (at least 3), `--interval` and `--window` bound the schedule.
-
 ## Limits
 
 Measurements come from deterministic stand-in workers on one host: they do not

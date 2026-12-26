@@ -75,7 +75,7 @@ cmd_events() {
         repair) _ce_backup="$(event_repair_file "$_ce_file" "$1" "$2")" && echo "Corrupt input saved to $_ce_backup" ;;
         retain)
             _ce_lock="events_$1_$2"
-            acquire_lock "$_ce_lock" "event retention" "$2" || return 1
+            acquire_lock "$_ce_lock" "event retention" || return 1
             _ce_status=0
             _ce_archive="$( _event_retain_file_locked "$_ce_file" "$_ce_max" "$1" "$2" "$_ce_archive_count" "$_ce_archive_bytes" "$_ce_archive_seconds" "$_ce_dry_run" )" || _ce_status=$?
             release_lock "$_ce_lock"

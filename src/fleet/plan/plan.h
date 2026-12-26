@@ -87,6 +87,9 @@ json_object *plan_obligations_reviews(json_object *plan);
 int plan_lower(json_object *plan, const char *directory);
 json_object *plan_task_bindings(json_object *plan, json_object *data, json_object *source, const char *scratch, json_object *errors);
 json_object *plan_validation_context(json_object *compiled, const char *step);
+/* Whether digest is the one the run accepted (plan-accepted). */
+bool plan_accepted(const char *run, const char *digest);
+/* The run's compiled plan, once it validates and is the accepted one. */
 json_object *plan_run_definition(const char *run);
 int plan_attempt_directory(const char *run, const char *step, char directory[F_PATH]);
 json_object *plan_repair_evidence(const char *run, json_object *compiled);
@@ -119,6 +122,8 @@ void plan_argv_text(json_object *argv, char *out, size_t size);
  * plan_digest. 0 on success, -1 when it cannot be serialized, 1 when it is
  * over PLAN_LIMIT or the file cannot be written. */
 int plan_write_canonical(json_object *compiled, const char *output, char digest[65]);
+/* The same, for directory/name. */
+int plan_write_record(const char *directory, const char *name, json_object *value, char digest[65]);
 /* Borrowed JSON inputs. Digest is caller-owned; reports retain no references.
  * INVALID is malformed/stale evidence, distinct from a valid negative verdict. */
 enum plan_verdict { PLAN_INVALID, PLAN_PASS, PLAN_FAIL, PLAN_INCONCLUSIVE };

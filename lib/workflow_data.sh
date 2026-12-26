@@ -27,7 +27,7 @@ workflow_data_initialize() {
         cli_error workflow invalid_data 'workflow inputs could not be snapshotted and validated' 'inspect the data manifest, input types, paths, sizes, and digests'
         return 1
     }
-    workflow_atomic_scalar "$_wdi_dir/data-hash" "$(git hash-object "$_wdi_dir/data.json")"
+    state_v2_write_scalar "$_wdi_dir/data-hash" "$(git hash-object "$_wdi_dir/data.json")"
 }
 
 workflow_data_definition_matches() {

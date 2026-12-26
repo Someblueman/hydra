@@ -8,20 +8,12 @@
 
 bool enrollment_path(const char *path) { return path && path[0] == '/' && hd_text(path, F_PATH); }
 bool enrollment_digest(const char *value) { return task_hex(value, 64); }
-/* f_write stages, replaces and syncs the directory of path. */
+/* Stores exactly the bytes task_json_hash digests for value: its plain
+ * serialisation, no trailing newline. Records carry that digest and hosts
+ * compare it with the file's (enrollment_file_matches). */
 int enrollment_write(const char *path, json_object *value, bool replace) {
     const char *text = json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN);
     return f_write(path, text, strlen(text), replace) ? -1 : 0;
-}
-/* The digest of exactly the bytes enrollment_write stores for value: its
- * plain serialisation, no trailing newline. Records carry this digest and
- * hosts compare it (enrollment_file_matches reads it back from the file),
- * so the two functions must keep serialising alike. */
-int enrollment_hash(json_object *value, char hash[65]) {
-    const char *text = json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN);
-    if (!text) return -1;
-    f_sha256_text(text, strlen(text), hash);
-    return 0;
 }
 bool enrollment_intent_valid(json_object *intent) {
     char actual[65]; const char *digest = f_string(intent, "intent_sha256");
@@ -30,7 +22,7 @@ bool enrollment_intent_valid(json_object *intent) {
         !json_object_array_length(hosts) || json_object_array_length(hosts) > ENROLL_HOSTS) return false;
     if (json_object_deep_copy(intent, &copy, NULL)) return false;
     json_object_object_del(copy, "intent_sha256");
-    valid = !enrollment_hash(copy, actual) && !strcmp(actual, digest);
+    valid = !task_json_hash(copy, actual) && !strcmp(actual, digest);
     json_object_put(copy); return valid;
 }
 bool enrollment_file_matches(const char *path, const char *hash) {

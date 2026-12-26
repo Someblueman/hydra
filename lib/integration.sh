@@ -27,12 +27,7 @@ integration_gate_approved() {
     parallel_validate_name "$_iga_name" || return 1
     parallel_head_load "$_iga_branch" || return 1
     _iga_dir="$LIFECYCLE_HEAD_DIR/gates/$_iga_name"
-    _iga_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || return 1
-    _iga_worktree_hash="$(parallel_worktree_hash "$PARALLEL_WORKTREE")" || return 1
-    [ "$(sed -n '1p' "$_iga_dir/latest-status" 2>/dev/null || true)" = 0 ] && \
-        [ -n "$(sed -n '1p' "$_iga_dir/approved-by" 2>/dev/null || true)" ] && \
-        [ "$(sed -n '1p' "$_iga_dir/latest-head-commit" 2>/dev/null || true)" = "$_iga_commit" ] && \
-        [ "$(sed -n '1p' "$_iga_dir/latest-worktree-hash" 2>/dev/null || true)" = "$_iga_worktree_hash" ]
+    [ -n "$(sed -n '1p' "$_iga_dir/approved-by" 2>/dev/null || true)" ] && parallel_gate_current "$_iga_dir"
 }
 
 # Broader than workflow_plan_secret_path, which it includes: a refused file
@@ -44,6 +39,13 @@ integration_sensitive_path() {
         .env|*/.env|.env.*|*/.env.*|*.pem|*.key|*credentials*|*secret*|*token*|*id_rsa*|*.p12|*.pfx) return 0 ;;
         *) return 1 ;;
     esac
+}
+
+# Usage: integration_manifest_row <kind> <file in the pack being written>
+integration_manifest_row() {
+    printf '%s\t%s\t%s\t%s\n' "$1" "$2" \
+        "$(LC_ALL=C wc -c < "$_icc_tmp/$2" | tr -d ' ')" \
+        "$(git hash-object "$_icc_tmp/$2")" >> "$_icc_tmp/manifest.tsv"
 }
 
 integration_context_create() {
@@ -60,7 +62,7 @@ integration_context_create() {
     _icc_pack="$(hydra_new_id pack "$_icc_head|context")" || return 1
     _icc_root="$PARALLEL_HEAD_DIR/context-packs"
     _icc_lock="context_${_icc_head}"
-    acquire_lock "$_icc_lock" "typed context pack" "$_icc_head" || return 1
+    acquire_lock "$_icc_lock" "typed context pack" || return 1
     hydra_private_mkdir "$_icc_root" || { release_lock "$_icc_lock"; return 1; }
     _icc_tmp="$(mktemp -d "$_icc_root/.pack.XXXXXX")" || {
         release_lock "$_icc_lock"; return 1;
@@ -106,16 +108,12 @@ EOF
         git -C "$_icc_worktree" diff --binary "$_icc_base" -- > "$_icc_tmp/diff.patch" || {
             rm -rf "$_icc_tmp"; release_lock "$_icc_lock"; return 1;
         }
-        printf 'diff\tdiff.patch\t%s\t%s\n' \
-            "$(LC_ALL=C wc -c < "$_icc_tmp/diff.patch" | tr -d ' ')" \
-            "$(git hash-object "$_icc_tmp/diff.patch")" >> "$_icc_tmp/manifest.tsv"
+        integration_manifest_row diff diff.patch
     fi
     if [ -n "$_icc_notes" ]; then
         state_v2_write_text "$_icc_tmp/notes.txt" "$_icc_notes
 " || { rm -rf "$_icc_tmp"; release_lock "$_icc_lock"; return 1; }
-        printf 'notes\tnotes.txt\t%s\t%s\n' \
-            "$(LC_ALL=C wc -c < "$_icc_tmp/notes.txt" | tr -d ' ')" \
-            "$(git hash-object "$_icc_tmp/notes.txt")" >> "$_icc_tmp/manifest.tsv"
+        integration_manifest_row notes notes.txt
     fi
     case "$_icc_history" in ''|*[!0-9]*) rm -rf "$_icc_tmp"; release_lock "$_icc_lock"; return 1 ;; esac
     if [ "$_icc_history" -gt 0 ]; then
@@ -124,9 +122,7 @@ EOF
         git -C "$_icc_worktree" log -n "$_icc_history" --format='%H%x09%aI%x09%s' > "$_icc_tmp/history.tsv" || {
             rm -rf "$_icc_tmp"; release_lock "$_icc_lock"; return 1;
         }
-        printf 'history\thistory.tsv\t%s\t%s\n' \
-            "$(LC_ALL=C wc -c < "$_icc_tmp/history.tsv" | tr -d ' ')" \
-            "$(git hash-object "$_icc_tmp/history.tsv")" >> "$_icc_tmp/manifest.tsv"
+        integration_manifest_row history history.tsv
     fi
     if [ -n "$_icc_artifacts" ]; then
         hydra_private_touch "$_icc_tmp/artifacts.tsv" || { rm -rf "$_icc_tmp"; release_lock "$_icc_lock"; return 1; }
@@ -144,9 +140,7 @@ EOF
         done <<EOF
 $_icc_artifacts
 EOF
-        printf 'artifact-references\tartifacts.tsv\t%s\t%s\n' \
-            "$(LC_ALL=C wc -c < "$_icc_tmp/artifacts.tsv" | tr -d ' ')" \
-            "$(git hash-object "$_icc_tmp/artifacts.tsv")" >> "$_icc_tmp/manifest.tsv"
+        integration_manifest_row artifact-references artifacts.tsv
     fi
     if ! mv "$_icc_tmp" "$_icc_root/$_icc_pack"; then
         rm -rf "$_icc_tmp"; release_lock "$_icc_lock"; return 1
@@ -207,54 +201,46 @@ integration_sync() {
     _is_worktree="$PARALLEL_WORKTREE"
     _is_integration_lock="integration_${PARALLEL_HEAD_ID}"
     _is_gate_lock="gate_${PARALLEL_HEAD_ID}_${_is_gate}"
-    acquire_lock "$_is_integration_lock" "sync operation" "$PARALLEL_HEAD_ID" || return 1
-    acquire_lock "$_is_gate_lock" "sync gate barrier" "$PARALLEL_HEAD_ID" || {
+    acquire_lock "$_is_integration_lock" "sync operation" || return 1
+    acquire_lock "$_is_gate_lock" "sync gate barrier" || {
         release_lock "$_is_integration_lock"
         return 1
     }
-    integration_require_clean "$_is_worktree" "head '$_is_branch'" || {
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
-        return 1
-    }
+    _is_status=0
+    integration_sync_locked || _is_status=$?
+    integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
+    return "$_is_status"
+}
+
+# The part of integration_sync that runs under its locks, on its variables.
+integration_sync_locked() {
+    integration_require_clean "$_is_worktree" "head '$_is_branch'" || return 1
     integration_gate_approved "$_is_branch" "$_is_gate" || {
         echo "Error: gate '$_is_gate' is not both passing and explicitly approved" >&2
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
         return 1
     }
     _is_source_commit="$(git -C "$_is_worktree" rev-parse --verify "$_is_source^{commit}" 2>/dev/null)" || {
         echo "Error: source ref '$_is_source' is unavailable" >&2
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
         return 1
     }
     if [ "$_is_dry" -eq 1 ]; then
-        if integration_merge_dry_run "$_is_worktree" HEAD "$_is_source_commit"; then
-            _is_status=0
-        else
-            _is_status=$?
-        fi
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
-        return "$_is_status"
+        integration_merge_dry_run "$_is_worktree" HEAD "$_is_source_commit"
+        return
     fi
     if ! integration_require_clean "$_is_worktree" "head '$_is_branch'" || \
        ! integration_gate_approved "$_is_branch" "$_is_gate"; then
         echo "Error: sync preflight changed before merge; nothing was changed" >&2
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
         return 1
     fi
-    integration_archive_locked "$_is_branch" sync "$_is_source_commit" "$_is_worktree" || {
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
-        return 1
-    }
+    integration_archive_locked "$_is_branch" sync "$_is_source_commit" "$_is_worktree" || return 1
     _is_pre="$(git -C "$_is_worktree" rev-parse HEAD)"
     if git -C "$_is_worktree" merge --no-edit "$_is_source_commit" \
         > "$INTEGRATION_ARCHIVE_DIR/merge.stdout" 2> "$INTEGRATION_ARCHIVE_DIR/merge.stderr"; then
         if ! state_v2_write_scalar "$PARALLEL_HEAD_DIR/base-ref" "$_is_source_commit" || \
            ! state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" success; then
-            integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
             echo "Error: sync merged but durable result recording requires recovery; archive: $INTEGRATION_ARCHIVE_DIR" >&2
             return 1
         fi
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
         printf '%s\n' "$INTEGRATION_RUN_ID"
         return 0
     fi
@@ -262,12 +248,10 @@ integration_sync() {
     if [ "$(git -C "$_is_worktree" rev-parse HEAD)" != "$_is_pre" ] || \
        integration_worktree_dirty "$_is_worktree"; then
         state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovery-required || true
-        integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
         echo "Error: sync failed and automatic recovery is incomplete; archive: $INTEGRATION_ARCHIVE_DIR" >&2
         return 1
     fi
     state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovered || true
-    integration_release_locks "$_is_gate_lock" "$_is_integration_lock"
     echo "Error: sync conflict was aborted; head restored; archive: $INTEGRATION_ARCHIVE_DIR" >&2
     return 1
 }
@@ -284,83 +268,19 @@ integration_land() {
     _il_integration_lock="integration_${PARALLEL_HEAD_ID}"
     _il_target_lock="integration_target_${LIFECYCLE_PROJECT_ID}"
     _il_gate_lock="gate_${PARALLEL_HEAD_ID}_${_il_gate}"
-    acquire_lock "$_il_integration_lock" "land source operation" "$PARALLEL_HEAD_ID" || return 1
-    acquire_lock "$_il_target_lock" "land target operation" "$PARALLEL_HEAD_ID" || {
+    acquire_lock "$_il_integration_lock" "land source operation" || return 1
+    acquire_lock "$_il_target_lock" "land target operation" || {
         release_lock "$_il_integration_lock"
         return 1
     }
-    acquire_lock "$_il_gate_lock" "land gate barrier" "$PARALLEL_HEAD_ID" || {
+    acquire_lock "$_il_gate_lock" "land gate barrier" || {
         integration_release_locks "$_il_target_lock" "$_il_integration_lock"
         return 1
     }
-    _il_current="$(git -C "$_il_target_worktree" branch --show-current)"
-    [ "$_il_current" = "$_il_target" ] || {
-        echo "Error: land target '$_il_target' is not the current branch '$_il_current'" >&2
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    }
-    integration_require_clean "$_il_source_worktree" "source head '$_il_branch'" || {
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    }
-    integration_require_clean "$_il_target_worktree" "target branch '$_il_target'" || {
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    }
-    integration_gate_approved "$_il_branch" "$_il_gate" || {
-        echo "Error: gate '$_il_gate' is not both passing and explicitly approved" >&2
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    }
-    _il_source_ref="$(git -C "$_il_source_worktree" rev-parse HEAD)" || {
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    }
-    if [ "$_il_dry" -eq 1 ]; then
-        if integration_merge_dry_run "$_il_target_worktree" HEAD "$_il_source_ref"; then
-            _il_status=0
-        else
-            _il_status=$?
-        fi
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return "$_il_status"
-    fi
-    _il_current="$(git -C "$_il_target_worktree" branch --show-current)"
-    if [ "$_il_current" != "$_il_target" ] || \
-       ! integration_require_clean "$_il_source_worktree" "source head '$_il_branch'" || \
-       ! integration_require_clean "$_il_target_worktree" "target branch '$_il_target'" || \
-       ! integration_gate_approved "$_il_branch" "$_il_gate" || \
-       [ "$(git -C "$_il_source_worktree" rev-parse HEAD)" != "$_il_source_ref" ]; then
-        echo "Error: land preflight changed before merge; nothing was changed" >&2
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    fi
-    integration_archive_locked "$_il_branch" land "$_il_source_ref" "$_il_target_worktree" || {
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        return 1
-    }
-    _il_pre="$(git -C "$_il_target_worktree" rev-parse HEAD)"
-    if ! git -C "$_il_target_worktree" merge --no-ff --no-edit "$_il_source_ref" \
-        > "$INTEGRATION_ARCHIVE_DIR/merge.stdout" 2> "$INTEGRATION_ARCHIVE_DIR/merge.stderr"; then
-        git -C "$_il_target_worktree" merge --abort >/dev/null 2>&1 || true
-        if [ "$(git -C "$_il_target_worktree" rev-parse HEAD)" != "$_il_pre" ] || \
-           integration_worktree_dirty "$_il_target_worktree"; then
-            state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovery-required || true
-            integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-            echo "Error: land failed and automatic recovery is incomplete; archive: $INTEGRATION_ARCHIVE_DIR" >&2
-            return 1
-        fi
-        state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovered || true
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        echo "Error: land conflict was aborted; target restored; archive: $INTEGRATION_ARCHIVE_DIR" >&2
-        return 1
-    fi
-    if ! state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" success; then
-        integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
-        echo "Error: land merged but durable result recording requires recovery; archive: $INTEGRATION_ARCHIVE_DIR" >&2
-        return 1
-    fi
+    _il_status=0
+    integration_land_locked || _il_status=$?
     integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
+    if [ "$_il_status" -ne 0 ] || [ "$_il_dry" -eq 1 ]; then return "$_il_status"; fi
     if [ "$_il_keep" -eq 0 ]; then
         _il_session="$(sed -n '1p' "$PARALLEL_HEAD_DIR/session")"
         kill_single_head "$_il_branch" "$_il_session" || {
@@ -371,4 +291,50 @@ integration_land() {
     printf '%s\n' "$INTEGRATION_RUN_ID"
 }
 
-
+# The part of integration_land that runs under its locks, on its variables.
+integration_land_locked() {
+    _il_current="$(git -C "$_il_target_worktree" branch --show-current)"
+    [ "$_il_current" = "$_il_target" ] || {
+        echo "Error: land target '$_il_target' is not the current branch '$_il_current'" >&2
+        return 1
+    }
+    integration_require_clean "$_il_source_worktree" "source head '$_il_branch'" || return 1
+    integration_require_clean "$_il_target_worktree" "target branch '$_il_target'" || return 1
+    integration_gate_approved "$_il_branch" "$_il_gate" || {
+        echo "Error: gate '$_il_gate' is not both passing and explicitly approved" >&2
+        return 1
+    }
+    _il_source_ref="$(git -C "$_il_source_worktree" rev-parse HEAD)" || return 1
+    if [ "$_il_dry" -eq 1 ]; then
+        integration_merge_dry_run "$_il_target_worktree" HEAD "$_il_source_ref"
+        return
+    fi
+    _il_current="$(git -C "$_il_target_worktree" branch --show-current)"
+    if [ "$_il_current" != "$_il_target" ] || \
+       ! integration_require_clean "$_il_source_worktree" "source head '$_il_branch'" || \
+       ! integration_require_clean "$_il_target_worktree" "target branch '$_il_target'" || \
+       ! integration_gate_approved "$_il_branch" "$_il_gate" || \
+       [ "$(git -C "$_il_source_worktree" rev-parse HEAD)" != "$_il_source_ref" ]; then
+        echo "Error: land preflight changed before merge; nothing was changed" >&2
+        return 1
+    fi
+    integration_archive_locked "$_il_branch" land "$_il_source_ref" "$_il_target_worktree" || return 1
+    _il_pre="$(git -C "$_il_target_worktree" rev-parse HEAD)"
+    if ! git -C "$_il_target_worktree" merge --no-ff --no-edit "$_il_source_ref" \
+        > "$INTEGRATION_ARCHIVE_DIR/merge.stdout" 2> "$INTEGRATION_ARCHIVE_DIR/merge.stderr"; then
+        git -C "$_il_target_worktree" merge --abort >/dev/null 2>&1 || true
+        if [ "$(git -C "$_il_target_worktree" rev-parse HEAD)" != "$_il_pre" ] || \
+           integration_worktree_dirty "$_il_target_worktree"; then
+            state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovery-required || true
+            echo "Error: land failed and automatic recovery is incomplete; archive: $INTEGRATION_ARCHIVE_DIR" >&2
+            return 1
+        fi
+        state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovered || true
+        echo "Error: land conflict was aborted; target restored; archive: $INTEGRATION_ARCHIVE_DIR" >&2
+        return 1
+    fi
+    if ! state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" success; then
+        echo "Error: land merged but durable result recording requires recovery; archive: $INTEGRATION_ARCHIVE_DIR" >&2
+        return 1
+    fi
+}

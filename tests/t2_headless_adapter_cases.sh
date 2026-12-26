@@ -87,7 +87,7 @@ grep -q '"code":"offline"' "$fixture/agent-offline"
 if task logs build --id "$agent_id" > "$fixture/agent-offline-logs"; then exit 1; fi
 rm "$fixture/transport/offline"
 # Reconnect: the detached owner finished the run without any terminal.
-await "$agent_id" '"result_state":"ready"' "$fixture/agent-status"
+await build "$agent_id" '"result_state":"ready"' "$fixture/agent-status"
 grep -q '"state":"succeeded"' "$fixture/agent-status"
 agent_run="$(json_field run_id "$fixture/agent-status")"
 agent_run_dir="$(find "$fixture/host/state/v2/projects" -path "*/workflows/runs/$agent_run" -type d -print)"
@@ -106,6 +106,8 @@ grep -q '"provider_observations"' "$fixture/agent-observation"
 # The exact adapter artifact reaches the coordinator through result collection.
 task result build --id "$agent_id" > "$fixture/agent-result-preview"
 sed 's,\\/,/,g' "$fixture/agent-result-preview" | grep -q 'steps/first/attempt-1/stdout'
+# The provider receipt (its profile_sha256) travels in the workflow's stdout evidence.
+grep -q '70726f66696c655f736861323536' "$fixture/agent-result-preview"
 grep -q '"path":"answer.txt"' "$fixture/agent-result-preview"
 task result build --id "$agent_id" --output "$fixture/agent-result" >/dev/null
 task collect --input "$fixture/agent-result" --into "$fixture/collector" > "$fixture/agent-collected" || { cat "$fixture/agent-collected"; exit 1; }

@@ -88,30 +88,23 @@ _lifecycle_release_head_lock() {
     [ "$LIFECYCLE_STATE_LOCK_OWNED" -eq 0 ] || release_lock "$LIFECYCLE_STATE_LOCK"
 }
 
-lifecycle_write_head_scalar() {
-    _lwhs_branch="$1"
-    _lwhs_name="$2"
-    _lwhs_value="$3"
-    case "$_lwhs_name" in ''|*[!a-z0-9-]*) return 1 ;; esac
-    _lifecycle_load_head_locked "$_lwhs_branch" "update lifecycle head" || return 1
-    if ! state_v2_write_scalar "$LIFECYCLE_HEAD_DIR/$_lwhs_name" "$_lwhs_value"; then
-        _lifecycle_release_head_lock
-        return 1
-    fi
+# Usage: _lifecycle_write_scalar <head|instance> <branch> <name> <value>
+_lifecycle_write_scalar() {
+    case "$3" in ''|*[!a-z0-9-]*) return 1 ;; esac
+    _lifecycle_load_head_locked "$2" "update lifecycle $1" || return 1
+    if [ "$1" = head ]; then _lws_dir="$LIFECYCLE_HEAD_DIR"; else _lws_dir="$LIFECYCLE_INSTANCE_DIR"; fi
+    _lws_status=0
+    state_v2_write_scalar "$_lws_dir/$3" "$4" || _lws_status=1
     _lifecycle_release_head_lock
+    return "$_lws_status"
+}
+
+lifecycle_write_head_scalar() {
+    _lifecycle_write_scalar head "$@"
 }
 
 lifecycle_write_instance_scalar() {
-    _lwis_branch="$1"
-    _lwis_name="$2"
-    _lwis_value="$3"
-    case "$_lwis_name" in ''|*[!a-z0-9-]*) return 1 ;; esac
-    _lifecycle_load_head_locked "$_lwis_branch" "update lifecycle instance" || return 1
-    if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/$_lwis_name" "$_lwis_value"; then
-        _lifecycle_release_head_lock
-        return 1
-    fi
-    _lifecycle_release_head_lock
+    _lifecycle_write_scalar instance "$@"
 }
 
 lifecycle_set_outcome() {
@@ -126,11 +119,7 @@ lifecycle_set_outcome() {
     # contention window for the shared project state; explicit retry policy wins.
     HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" \
         _lifecycle_load_head_locked "$_lso_branch" "declare lifecycle outcome" || return 1
-    _lso_now="$(date +%s)"
     if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/declared-outcome" "$_lso_outcome" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/outcome-actor-kind" "$_lso_actor_kind" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/outcome-actor-id" "$_lso_actor_id" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/outcome-at" "$_lso_now" || \
        ! state_v2_write_text "$LIFECYCLE_INSTANCE_DIR/outcome-summary" "$_lso_summary"; then
         _lifecycle_release_head_lock
         return 1
@@ -216,27 +205,6 @@ lifecycle_set_observed() {
         "{\"status\":\"$(json_escape "$_lso_status")\",\"confidence\":\"$(json_escape "$_lso_confidence")\",\"exit_code\":$_lso_exit_json}" >/dev/null
 }
 
-# True when tmux has a session of exactly this name.
-# Usage: _lifecycle_session_live <session> [snapshot]
-# With "snapshot", a batched tmux snapshot that an observing command loaded
-# (tmux_load_snapshot) answers: the name has to be one whole line of it.
-# Otherwise tmux is asked, with "=name:", its exact session match. Neither
-# form accepts a session that the name is only a prefix of. (Inline: fleet-local
-# loads this file without lib/tmux.sh and its tmux_exact_target.)
-_lifecycle_session_live() {
-    if [ "${2:-}" = snapshot ] && [ -n "${_TMUX_SNAPSHOT_LOADED:-}" ]; then
-        case "
-${_TMUX_SNAPSHOT_SESSIONS:-}
-" in
-            *"
-$1
-"*) return 0 ;;
-        esac
-        return 1
-    fi
-    tmux has-session -t "=$1:" 2>/dev/null
-}
-
 # Sets LIFECYCLE_LIVENESS (live, stopped or unavailable) for the head that
 # lifecycle_load_head loaded. Prints nothing.
 # Usage: _lifecycle_load_liveness [snapshot]
@@ -254,19 +222,18 @@ _lifecycle_load_liveness() {
         _ll_pid="$STATE_V2_SCALAR"
         case "$_ll_observed" in
             starting|running)
-                case "$_ll_pid" in ''|*[!0-9]*) LIFECYCLE_LIVENESS=unavailable ;; *)
-                    if kill -0 "$_ll_pid" 2>/dev/null; then LIFECYCLE_LIVENESS=live; else LIFECYCLE_LIVENESS=unavailable; fi
-                ;; esac
+                if process_alive "$_ll_pid"; then LIFECYCLE_LIVENESS=live; else LIFECYCLE_LIVENESS=unavailable; fi
                 ;;
             idle|unavailable) LIFECYCLE_LIVENESS=unavailable ;;
             *) LIFECYCLE_LIVENESS=stopped ;;
         esac
         return 0
     fi
-    if [ -n "$_ll_session" ] && _lifecycle_session_live "$_ll_session" "${1:-}"; then
+    LIFECYCLE_LIVENESS=stopped
+    if [ "${1:-}" = snapshot ]; then
+        if tmux_snapshot_has_session "$_ll_session"; then LIFECYCLE_LIVENESS=live; fi
+    elif tmux_session_exists "$_ll_session"; then
         LIFECYCLE_LIVENESS=live
-    else
-        LIFECYCLE_LIVENESS=stopped
     fi
 }
 
@@ -396,7 +363,7 @@ lifecycle_abort_new_instance() {
     hydra_valid_id "$_lani_previous" || return 1
     _lani_previous_dir="$LIFECYCLE_HEAD_DIR/instances/$_lani_previous"
     _lani_lock="state_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "$_lani_lock" "abort lifecycle instance" "$LIFECYCLE_HEAD_ID" || return 1
+    acquire_lock "$_lani_lock" "abort lifecycle instance" || return 1
     if [ "$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/current-instance" 2>/dev/null || true)" != "$_lani_new" ] || \
        ! _lifecycle_restore_instance_locked "$_lani_backup" "$LIFECYCLE_HEAD_DIR" "$_lani_previous_dir" "$_lani_new_dir"; then
         release_lock "$_lani_lock"
@@ -491,9 +458,8 @@ lifecycle_archive_transcript() {
         lifecycle_write_instance_scalar "$_lat_branch" transcript-policy none || return 1
         return 0
     fi
-    _lat_max="${HYDRA_TRANSCRIPT_MAX_BYTES:-1048576}"
-    _lat_keep="${HYDRA_TRANSCRIPT_KEEP:-10}"
-    case "$_lat_max:$_lat_keep" in *[!0-9:]*) return 1 ;; esac
+    _lat_max=1048576
+    _lat_keep=10
     _lat_dir="$LIFECYCLE_HEAD_DIR/transcripts"
     hydra_private_mkdir "$_lat_dir" || return 1
     chmod 700 "$_lat_dir" 2>/dev/null || true

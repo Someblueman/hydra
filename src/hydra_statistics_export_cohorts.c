@@ -1,4 +1,5 @@
 #include "hydra_statistics.h"
+#include "libhydra.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -7,16 +8,6 @@
  * eligible step reported it ("known"), otherwise null with the state saying
  * whether some ("partial"), none ("unknown") or nothing applied
  * ("unavailable"). Reasons are the recorded ones, never inferred. */
-
-void hs_json_string(FILE *out, const char *value) {
-    const unsigned char *p;
-    fputc('"', out);
-    for (p = (const unsigned char *)value; *p; p++) {
-        if (*p == '"' || *p == '\\') fputc('\\', out);
-        if (*p < 0x20) fputc(' ', out); else fputc(*p, out);
-    }
-    fputc('"', out);
-}
 
 const char *hs_coverage(size_t eligible, size_t known) {
     if (!eligible) return "unavailable";
@@ -49,17 +40,17 @@ static void write_usage_measures(FILE *out, size_t agent_steps, const size_t *kn
 }
 
 static void write_cohort(FILE *out, const struct hs_cohort *c) {
-    fputs("{\"key\":", out); hs_json_string(out, c->key);
+    fputs("{\"key\":", out); (void)hydra_json_write_string(out, c->key);
     fprintf(out, ",\"runs\":%zu,\"steps\":%zu,\"succeeded\":%zu,\"failed\":%zu,\"duration\":", c->runs, c->steps,
             c->step_states[HS_SUCCEEDED], c->step_states[HS_FAILED]);
     fprintf(out, "{\"state\":\"%s\",\"eligible\":%zu,\"known\":%zu,\"sum\":", hs_coverage(c->steps, c->duration_known), c->steps, c->duration_known);
     if (c->duration_known == c->steps && c->steps) fprintf(out, "%llu", (unsigned long long)c->duration_sum); else fputs("null", out);
-    fprintf(out, "},\"remote_steps\":%zu,\"telemetry_steps\":%zu,\"telemetry\":{", c->remote_steps, c->remote_telemetry);
-    write_remote_measures(out, c->remote_steps, c->remote_known, c->remote);
-    fprintf(out, "},\"agent_steps\":%zu,\"usage\":{", c->agent_steps);
-    write_usage_measures(out, c->agent_steps, c->usage_known, c->usage);
+    fprintf(out, "},\"remote_steps\":%zu,\"telemetry_steps\":%zu,\"telemetry\":{", c->totals.remote_steps, c->totals.remote_telemetry);
+    write_remote_measures(out, c->totals.remote_steps, c->totals.remote_known, c->totals.remote);
+    fprintf(out, "},\"agent_steps\":%zu,\"usage\":{", c->totals.agent_steps);
+    write_usage_measures(out, c->totals.agent_steps, c->totals.usage_known, c->totals.usage);
     fprintf(out, "},\"unmeasured_steps\":%zu,\"unmeasured_reason\":", c->unmeasured);
-    if (c->reason[0]) hs_json_string(out, c->reason); else fputs("null", out);
+    if (c->reason[0]) (void)hydra_json_write_string(out, c->reason); else fputs("null", out);
     fputc('}', out);
 }
 

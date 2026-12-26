@@ -234,17 +234,11 @@ agent_locate_expand_dirs() {
 
 # First line of `PATH --version`, bounded to five seconds and printable ASCII.
 agent_locate_version() {
-    _alv_out="$(mktemp "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
-    "$1" --version < /dev/null > "$_alv_out" 2>/dev/null &
-    _alv_pid=$!
-    (sleep 5; kill "$_alv_pid"; sleep 1; kill -9 "$_alv_pid") > /dev/null 2>&1 &
-    _alv_watch=$!
-    if wait "$_alv_pid" 2>/dev/null; then
-        sed -n '1p' "$_alv_out" | LC_ALL=C tr -cd ' -~' | cut -c1-200
+    _alv_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
+    if hydra_run_bounded "$_alv_dir" 5 "$1" --version < /dev/null; then
+        sed -n '1p' "$_alv_dir/stdout" | LC_ALL=C tr -cd ' -~' | cut -c1-200
     fi
-    kill "$_alv_watch" 2>/dev/null || :
-    wait "$_alv_watch" 2>/dev/null || :
-    rm -f "$_alv_out"
+    rm -rf "${_alv_dir:?}"
 }
 
 # Usage: agent_locate_candidates <executable>
@@ -423,16 +417,8 @@ cmd_capabilities() {
 
 cmd_path() {
     _cp_branch="${1:-$(git branch --show-current 2>/dev/null || true)}"
-    _cp_project="$(hydra_get_project_id)" || return 1
-    _cp_head="$(state_v2_find_head_by_branch "$_cp_project" "$_cp_branch")" || {
+    project_branch_worktree "$_cp_branch" || {
         echo "Error: no Hydra head for branch '$_cp_branch' in this project" >&2
         return 1
     }
-    _cp_dir="$(state_v2_head_dir "$_cp_project" "$_cp_head")" || return 1
-    _cp_stored="$(sed -n '1p' "$_cp_dir/worktree" 2>/dev/null || true)"
-    if [ -n "$_cp_stored" ]; then
-        printf '%s\n' "$_cp_stored"
-    else
-        project_worktree_path "$_cp_project" "$_cp_head"
-    fi
 }

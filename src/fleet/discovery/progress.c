@@ -13,34 +13,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-int hd_private_directory(char path[F_PATH], const char *child) {
-    char home[F_PATH]; struct stat st;
-    int home_fd = -1, fleet_fd = -1, directory_fd = -1, child_fd = -1, status = -1;
-    if (f_mkdirs(f_home) || !realpath(f_home, home)) goto done;
-    home_fd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-    if (home_fd < 0 || fstat(home_fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022)) goto done;
-    fleet_fd = task_owned_directory(home_fd, "fleet", true);
-    if (fleet_fd < 0) goto done;
-    directory_fd = task_owned_directory(fleet_fd, "discovery", true);
-    if (directory_fd < 0 || f_path(path, F_PATH, home, "fleet/discovery")) goto done;
-    if (child) {
-        char relative[F_PATH];
-        child_fd = task_owned_directory(directory_fd, child, true);
-        if (child_fd < 0 || f_path(relative, sizeof(relative), "fleet/discovery", child) || f_path(path, F_PATH, home, relative)) goto done;
-    }
-    status = 0;
-done:
-    if (child_fd >= 0) close(child_fd);
-    if (directory_fd >= 0) close(directory_fd);
-    if (fleet_fd >= 0) close(fleet_fd);
-    if (home_fd >= 0) close(home_fd);
-    return status;
-}
+int hd_private_directory(char path[F_PATH], const char *child) { return task_fleet_directory("discovery", child, false, path); }
 static int progress_lock(struct hd_progress *progress, const char *export) {
     char directory[F_PATH], id[65], filename[80], lock_path[F_PATH]; struct stat st;
     json_object *label = json_object_new_object();
     f_string_add(label, "export", export);
-    int status = enrollment_hash(label, id); json_object_put(label);
+    int status = task_json_hash(label, id); json_object_put(label);
     if (status || hd_private_directory(directory, NULL) || snprintf(filename, sizeof(filename), "%s.json", id) >= (int)sizeof(filename) ||
         f_path(progress->path, sizeof(progress->path), directory, filename) ||
         snprintf(lock_path, sizeof(lock_path), "%s.lock", progress->path) >= (int)sizeof(lock_path)) return -1;
@@ -75,7 +53,7 @@ static json_object *binding(const struct hd_options *options, json_object *rows)
     for (size_t i = 0; options->live && i < json_object_array_length(options->live); i++) {
         json_object *report = json_object_array_get_idx(options->live, i), *item = json_object_new_object();
         f_string_add(item, "kind", f_string(report, "kind")); f_string_add(item, "locator", f_string(report, "locator"));
-        if (enrollment_hash(f_field(report, "records"), digest)) { json_object_put(item); goto bad; }
+        if (task_json_hash(f_field(report, "records"), digest)) { json_object_put(item); goto bad; }
         f_string_add(item, "records_sha256", digest);
         if (!f_field(out, "sources")) json_object_object_add(out, "sources", json_object_new_array());
         json_object_array_add(f_field(out, "sources"), item);

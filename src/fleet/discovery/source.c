@@ -1,5 +1,6 @@
 #include "fleet/discovery/discovery.h"
 #include "fleet/support/json.h"
+#include "fleet/task/task.h"
 #include "fleet/transport/remote.h"
 #include <string.h>
 #include <sys/stat.h>
@@ -17,7 +18,7 @@ static bool labels_valid(json_object *labels) {
 }
 static bool record_valid(json_object *record) {
     static const char *const keys[] = {"name", "target", "labels", NULL};
-    return hd_keys(record, keys) && hd_text(f_string(record, "name"), 128) &&
+    return task_keys(record, keys) && hd_text(f_string(record, "name"), 128) &&
         target_valid(f_string(record, "target")) && labels_valid(f_field(record, "labels"));
 }
 static bool timestamp_valid(json_object *value) {
@@ -47,7 +48,7 @@ static bool snapshot_record_valid(json_object *record, const char *kind) {
     static const char *const config[] = {"host", "address", "labels", NULL};
     const char *const *keys = !strcmp(kind, "mdns") ? mdns : !strcmp(kind, "vpn") ? vpn :
         !strcmp(kind, "cloud-tags") ? cloud : config;
-    if (!hd_keys(record, keys) ||
+    if (!task_keys(record, keys) ||
         !hd_text(snapshot_identifier(record, kind), 128) || !target_valid(snapshot_target(record, kind)) ||
         !labels_valid(f_field(record, "labels"))) return false;
     return !strcmp(kind, "mdns") ? json_object_is_type(f_field(record, "port"), json_type_int) &&
@@ -70,7 +71,7 @@ json_object *hd_find(json_object *records, const char *member, const char *value
 static bool snapshot_valid(json_object *snapshot) {
     static const char *const keys[] = {"kind", "locator", "scope", "observed_at", "freshness", "records", NULL};
     const char *kind = f_string(snapshot, "kind"); json_object *records = f_field(snapshot, "records");
-    if (!hd_keys(snapshot, keys) || !snapshot_kind(kind) || !hd_text(f_string(snapshot, "locator"), F_PATH) ||
+    if (!task_keys(snapshot, keys) || !snapshot_kind(kind) || !hd_text(f_string(snapshot, "locator"), F_PATH) ||
         !hd_text(f_string(snapshot, "scope"), 256) || !timestamp_valid(f_field(snapshot, "observed_at")) ||
         !hd_text(f_string(snapshot, "freshness"), 64) || !json_object_is_type(records, json_type_array) || json_object_array_length(records) > 100) return false;
     for (size_t i = 0; i < json_object_array_length(records); i++) {
@@ -83,7 +84,7 @@ static bool inventory_valid(json_object *inventory) {
     static const char *const keys1[] = {"schema_version", "observed_at", "hosts", NULL};
     static const char *const keys2[] = {"schema_version", "observed_at", "hosts", "source_snapshot", NULL};
     json_object *hosts = f_field(inventory, "hosts"), *at = f_field(inventory, "observed_at");
-    if ((!f_number_is(inventory, "schema_version", 1) && !f_number_is(inventory, "schema_version", 2)) || (f_number_is(inventory, "schema_version", 1) ? !hd_keys(inventory, keys1) : !hd_keys(inventory, keys2)) ||
+    if ((!f_number_is(inventory, "schema_version", 1) && !f_number_is(inventory, "schema_version", 2)) || (f_number_is(inventory, "schema_version", 1) ? !task_keys(inventory, keys1) : !task_keys(inventory, keys2)) ||
         !timestamp_valid(at) || !json_object_is_type(hosts, json_type_array) ||
         json_object_array_length(hosts) > 1024) return false;
     if (f_number_is(inventory, "schema_version", 2) && !snapshot_valid(f_field(inventory, "source_snapshot"))) return false;

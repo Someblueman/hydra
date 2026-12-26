@@ -9,6 +9,9 @@ int f_mkdirs(const char *path);
 char *f_read(const char *path, size_t limit);
 /* The first line of directory/name, a file of at most limit bytes; NULL when unreadable. */
 char *f_read_line(const char *directory, const char *name, size_t limit);
+/* Reads fd to its end into buffer, which holds limit + 1 bytes, and ends it
+ * with a NUL. -1 on a read error or more than limit bytes. */
+int f_read_fd(int fd, char *buffer, size_t limit, size_t *length);
 /* Writes every byte, or returns -1 with errno set. */
 int f_write_all(int fd, const char *data, size_t size);
 /* The one durable write. The bytes go to a new private (0600) file beside
@@ -53,5 +56,7 @@ bool f_name(const char *value);
 int f_hash(const char *path, char digest[65]);
 char *f_hex_read(const char *path);
 int f_remove_tree(const char *path);
+/* Decodes the 2 * size lowercase digits at hex into size bytes and a NUL. */
+int f_hex_decode(const char *hex, size_t size, char *bytes);
 int f_hex_write(const char *path, const char *hex, unsigned mode);
 #endif

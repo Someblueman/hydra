@@ -81,6 +81,8 @@ assert_equal "feature with spaces" "$(sed -n '1p' "$spaced_dir/branch")" "per-he
 state_v2_write_scalar "$spaced_dir/task" "line one
 line two" >/dev/null 2>&1
 assert_failure $? "scalar layout rejects embedded newlines"
+state_v2_write_scalar "$spaced_dir/task" "$(printf 'one\rtwo')" >/dev/null 2>&1
+assert_failure $? "scalar layout rejects carriage returns"
 
 # A record write that fails must report failure and keep the previous value.
 # The failure injected here is a real one: with the file size limit at zero

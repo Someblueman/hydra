@@ -23,22 +23,22 @@ workflow_task_worker() {
     # Remote task records are Hydra evidence; no local user command runs here.
     umask 077
     _wts_pid=""
-    trap '[ -z "$_wts_pid" ] || operations_signal_tree "$_wts_pid" TERM' HUP INT TERM
+    trap '[ -z "$_wts_pid" ] || hydra_core_signal_tree "$_wts_pid" TERM' HUP INT TERM
     if ! workflow_bindings_match "$_wts_run"; then
-        workflow_atomic_scalar "$_wts_sd/state" recovery-required
+        state_v2_write_scalar "$_wts_sd/state" recovery-required
         exit 1
     fi
     if [ ! -d "$_wts_attempt/remote" ]; then
         # No dispatch exists: incomplete preparation can be reconstructed.
         rm -rf "$_wts_attempt/inputs" "$_wts_attempt/outputs"
         if ! workflow_data_tool prepare "$_wts_run" "$_wts_id" "$_wts_attempt" > "$_wts_attempt/data-preparation.json"; then
-            workflow_atomic_scalar "$_wts_sd/state" failed
+            state_v2_write_scalar "$_wts_sd/state" failed
             exit 1
         fi
     fi
     workflow_task_tool run "$_wts_run" "$_wts_id" "$_wts_attempt" > "$_wts_attempt/remote-response.json" 2> "$_wts_attempt/stderr" &
     _wts_pid=$!
-    workflow_atomic_scalar "$_wts_sd/command-pid" "$_wts_pid"
+    state_v2_write_scalar "$_wts_sd/command-pid" "$_wts_pid"
     if wait "$_wts_pid"; then _wts_code=0; else _wts_code=$?; fi
     trap - HUP INT TERM
     # Reaped: its pid may be reused before the step records its result.
@@ -54,7 +54,7 @@ workflow_task_worker() {
     if [ "$_wts_code" -eq 0 ] && [ -f "$_wts_run/compiled.json" ]; then
         workflow_plan_tool step-check "$_wts_run" "$_wts_id" > "$_wts_attempt/validation-result.json" || _wts_code=1
     fi
-    workflow_atomic_scalar "$_wts_attempt/exit-code" "$_wts_code"
+    state_v2_write_scalar "$_wts_attempt/exit-code" "$_wts_code"
     case "$_wts_code" in
         75|129|130|143) _wts_state=waiting-remote ;;
         76) _wts_state=recovery-required ;;
@@ -66,10 +66,10 @@ workflow_task_worker() {
     fi
     case "$_wts_state" in
         succeeded|failed|cancelled)
-            workflow_atomic_scalar "$_wts_attempt/completed-at" "$(date +%s)" || exit 1
+            state_v2_write_scalar "$_wts_attempt/completed-at" "$(date +%s)" || exit 1
             ;;
     esac
-    case "$_wts_state" in succeeded|failed) workflow_atomic_scalar "$_wts_sd/authoritative-attempt" "$_wts_number" ;; esac
-    workflow_atomic_scalar "$_wts_sd/state" "$_wts_state"
+    case "$_wts_state" in succeeded|failed) state_v2_write_scalar "$_wts_sd/authoritative-attempt" "$_wts_number" ;; esac
+    state_v2_write_scalar "$_wts_sd/state" "$_wts_state"
     workflow_event "$_wts_run" "$_wts_id" "step.$_wts_state" task_observation
 }

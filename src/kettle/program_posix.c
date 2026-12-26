@@ -117,8 +117,6 @@ static void on_fatal(int number) {
     (void)raise(number);
 }
 
-static void session_kill(pid_t session);
-
 /* exit() from inside the loop skips kt_program_end. */
 static void on_exit_restore(void) {
     struct kt_posix *b = active;
@@ -126,7 +124,7 @@ static void on_exit_restore(void) {
     if (!b) return;
     restore_now(b);
     for (i = 0; i < b->owned_count; i++) {
-        session_kill(b->owned[i]);
+        kt_session_kill(b->owned[i]);
         (void)kill(-b->owned[i], SIGKILL);
         (void)kill(b->owned[i], SIGKILL);
     }
@@ -372,9 +370,8 @@ static bool posix_posted(void *context, struct kt_msg *msg) {
 
 /* ---- children ----------------------------------------------------------- */
 
-/* Job-control shells put helpers in other process groups of the session.
- * Only an escalation to SIGKILL walks the process table for them. */
-static void session_kill(pid_t session) {
+/* Walks the process table, so only for an escalation to SIGKILL. */
+void kt_session_kill(pid_t session) {
 #ifdef __APPLE__
     int size = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0), used, i;
     pid_t *pids;
@@ -501,7 +498,7 @@ static long posix_child_read(void *context, pid_t pid, int fd, void *buffer, siz
  * not reaped before its output closes, so the group id cannot be reused. */
 static void posix_child_signal(void *context, pid_t pid, int signal_number) {
     (void)context;
-    if (signal_number == SIGKILL) session_kill(pid);
+    if (signal_number == SIGKILL) kt_session_kill(pid);
     (void)kill(-pid, signal_number);
     (void)kill(pid, signal_number);
 }

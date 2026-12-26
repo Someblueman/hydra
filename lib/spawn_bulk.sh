@@ -1,17 +1,37 @@
 #!/bin/sh
 # Hydra bulk spawn operations
 
-# After a failed head: go on, or remove the heads created so far. No answer,
-# as at the end of input, means no.
-# Usage: spawn_bulk_continue <created-branches>
-spawn_bulk_continue() {
-    printf "Continue with remaining heads? [y/N] "
-    read -r response || response=""
-    case "$response" in
-        [yY][eE][sS]|[yY]) return 0 ;;
-    esac
+# Ask before a large batch, and reset the counts of the loop that follows.
+# Usage: spawn_bulk_start <count>
+spawn_bulk_start() {
+    total_count="$1"
+    succeeded=0
+    failed=0
+    created_branches=""
+    [ "$total_count" -le 3 ] || confirm "Are you sure you want to spawn $total_count sessions?" || {
+        echo "Aborted" >&2
+        return 1
+    }
+}
+
+# Create one head of the batch. After a failed one, ask whether to go on or to
+# remove the heads created so far; returns 1 once they are removed.
+# Usage: spawn_bulk_one <number> <ai_tool> [message suffix]
+spawn_bulk_one() {
+    branch_name="$base_branch-$1"
+    echo ""
+    echo "[$1/$total_count] Creating head '$branch_name'${3:-}..."
+    if session="$(spawn_single "$branch_name" "$layout" "$2" "$group")"; then
+        succeeded=$((succeeded + 1))
+        created_branches="${created_branches:+$created_branches }$branch_name"
+        echo "[$1/$total_count] Successfully created session: $session"
+        return 0
+    fi
+    failed=$((failed + 1))
+    echo "[$1/$total_count] Failed to create head '$branch_name'" >&2
+    if [ "$1" -ge "$total_count" ] || confirm "Continue with remaining heads?"; then return 0; fi
     echo "Rolling back created heads..."
-    for b in $1; do
+    for b in $created_branches; do
         echo "Removing $b..."
         cmd_kill "$b" >/dev/null 2>&1 || true
     done
@@ -48,50 +68,12 @@ spawn_bulk() {
     ai_tool="${4:-}"
     group="${5:-}"
 
-    # Confirm if spawning many sessions
-    if [ "$count" -gt 3 ]; then
-        printf "Are you sure you want to spawn %d sessions? [y/N] " "$count"
-        read -r response || response=""
-        case "$response" in
-            [yY][eE][sS]|[yY])
-                ;;
-            *)
-                echo "Aborted" >&2
-                return 1
-                ;;
-        esac
-    fi
-
+    spawn_bulk_start "$count" || return 1
     echo "Spawning $count sessions based on '$base_branch'..."
-
-    succeeded=0
-    failed=0
-    created_branches=""
 
     i=1
     while [ "$i" -le "$count" ]; do
-        branch_name="${base_branch}-${i}"
-        echo ""
-        echo "[$i/$count] Creating head '$branch_name'..."
-
-        if session="$(spawn_single "$branch_name" "$layout" "$ai_tool" "$group")"; then
-            succeeded=$((succeeded + 1))
-            if [ -z "$created_branches" ]; then
-                created_branches="$branch_name"
-            else
-                created_branches="$created_branches $branch_name"
-            fi
-            echo "[$i/$count] Successfully created session: $session"
-        else
-            failed=$((failed + 1))
-            echo "[$i/$count] Failed to create head '$branch_name'" >&2
-
-            # Ask whether to continue or rollback
-            if [ "$i" -lt "$count" ]; then
-                spawn_bulk_continue "$created_branches" || return 1
-            fi
-        fi
-
+        spawn_bulk_one "$i" "$ai_tool" || return 1
         i=$((i + 1))
     done
 
@@ -109,11 +91,7 @@ spawn_bulk_mixed() {
 
     echo "Parsing agents specification: $agents_spec"
 
-    total_count=0
-    session_num=1
-    succeeded=0
-    failed=0
-    created_branches=""
+    agent_total=0
 
     # Process each agent:count pair
     while [ -n "$agents_spec" ]; do
@@ -153,41 +131,15 @@ spawn_bulk_mixed() {
             return 1
         fi
 
-        total_count=$((total_count + agent_count))
+        agent_total=$((agent_total + agent_count))
     done
 
-    # Confirm if spawning many sessions
-    if [ "$total_count" -gt 3 ]; then
-        printf "Are you sure you want to spawn %d sessions? [y/N] " "$total_count"
-        read -r response || response=""
-        case "$response" in
-            [yY][eE][sS]|[yY])
-                ;;
-            *)
-                echo "Aborted" >&2
-                return 1
-                ;;
-        esac
-    fi
-
-    # Reset agents_spec for actual processing
-    agents_spec="$2"
-
+    spawn_bulk_start "$agent_total" || return 1
     echo "Spawning $total_count sessions with mixed agents..."
 
-    # Process each agent:count pair again for actual spawning
-    while [ -n "$agents_spec" ]; do
-        # Extract first agent:count pair
-        pair="${agents_spec%%,*}"
-
-        # Remove processed pair from spec
-        if [ "$pair" = "$agents_spec" ]; then
-            agents_spec=""
-        else
-            agents_spec="${agents_spec#*,}"
-        fi
-
-        # Parse agent and count (already validated in first loop)
+    session_num=1
+    # Every pair was checked above.
+    for pair in $(printf '%s' "$2" | tr , ' '); do
         agent="${pair%%:*}"
         agent_count="${pair#*:}"
 
@@ -196,28 +148,7 @@ spawn_bulk_mixed() {
 
         i=1
         while [ "$i" -le "$agent_count" ]; do
-            branch_name="${base_branch}-${session_num}"
-            echo ""
-            echo "[$session_num/$total_count] Creating head '$branch_name' with $agent..."
-
-            if session="$(spawn_single "$branch_name" "$layout" "$agent" "$group")"; then
-                succeeded=$((succeeded + 1))
-                if [ -z "$created_branches" ]; then
-                    created_branches="$branch_name"
-                else
-                    created_branches="$created_branches $branch_name"
-                fi
-                echo "[$session_num/$total_count] Successfully created session: $session"
-            else
-                failed=$((failed + 1))
-                echo "[$session_num/$total_count] Failed to create head '$branch_name'" >&2
-
-                # Ask whether to continue or rollback
-                if [ "$session_num" -lt "$total_count" ]; then
-                    spawn_bulk_continue "$created_branches" || return 1
-                fi
-            fi
-
+            spawn_bulk_one "$session_num" "$agent" " with $agent" || return 1
             i=$((i + 1))
             session_num=$((session_num + 1))
         done

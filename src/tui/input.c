@@ -28,7 +28,7 @@ static void enter_view_refresh(struct app *app, int view) {
 void enter_view(struct app *app, int view) {
     if (view < 6 || view > 9) return;
     if (view != app->view) work_selection_notice_clear(app);
-    if (view == 8) { if (app->view != 8) statistics_toggle(app); return; }
+    if (view == 8) { statistics_show(app); return; }
     if (app->view == 8 && app->statistics) app->statistics->detail = false;
     app->view = view;
     app->diagnostics = false; app->help = false; app->result_open = false;
@@ -52,7 +52,7 @@ void select_tab(struct app *app, int direction) {
 }
 
 /* Esc after a screen's own steps: back to the screen a jump came from (o
- * from Inbox, g from Stats, the old letters W, I, H and D), or nothing. */
+ * from Inbox, g from Stats), or nothing. */
 static void jump_return(struct app *app) {
     int back = app->jump_back - 1;
     if (app->view == 7 && app->inbox && app->inbox->jumped) { app->inbox->jumped = false; enter_view(app, 9); return; }
@@ -65,7 +65,7 @@ static void jump_return(struct app *app) {
     if (back >= 0 && back != app->view) enter_view(app, back);
 }
 
-/* A letter that opens a screen is a jump: Esc there comes back. */
+/* A key that opens a screen from another is a jump: Esc there comes back. */
 void screen_jump(struct app *app, int view) {
     if (view == app->view) return;
     app->jump_back = app->view + 1;
@@ -144,16 +144,6 @@ static void handle_mouse(struct app *app, const struct kt_event *e) {
 }
 
 
-static void horizontal_arrow(struct app *app, int direction) {
-    if (app->result_open || app->help) return;
-    select_tab(app, direction);
-}
-/* Up and Down select; Inbox and Work bind them as their own actions. */
-static void selection_arrow(struct app *app, int direction) {
-    if (app->result_open) { if (direction < 0 && app->result_scroll) app->result_scroll--; else if (direction > 0) app->result_scroll++; return; }
-    if (app->help) { help_scroll(app, direction); return; }
-    move_selection(app, direction);
-}
 /* PgUp/PgDn page the output viewer. */
 static void page_output(struct app *app, bool up) {
     size_t page = app->rows > 12 ? (size_t)app->rows / 2U : 6U;
@@ -164,9 +154,8 @@ static void page_output(struct app *app, bool up) {
 }
 
 /* / filters the Work list as you type. */
-static void interactive_prompt(struct app *app, char prefix) {
+static void search_prompt(struct app *app) {
     char query[TEXT];
-    if (prefix != '/') { palette_open(app); return; }
     if (prompt_text(app, "Filter heads: ", query, sizeof(query)) != 0) return;
     app->notice[0] = '\0';
     copy_text(app->search, sizeof(app->search), query);
@@ -191,24 +180,6 @@ static bool help_key(struct app *app, char key) {
 static bool overlay_key(struct app *app, char key) {
     if (app->result_open) { result_key(app, key); return true; }
     return app->help && help_key(app, key);
-}
-
-bool screen_alias(struct app *app, enum key_action action) {
-    static const struct { enum key_action old; int view; enum key_action now; const char *name; } aliases[] = {
-        {KEY_VIEW_WORKSPACE, 7, KEY_VIEW_1, "Work"}, {KEY_VIEW_ATTENTION, 9, KEY_VIEW_2, "Inbox"},
-        {KEY_VIEW_HOSTS, 6, KEY_VIEW_3, "Hosts"}, {KEY_VIEW_STATS, 8, KEY_VIEW_4, "Stats"}};
-    char old[32], now[32], text[128];
-    size_t i;
-    for (i = 0; i < sizeof(aliases) / sizeof(aliases[0]) && aliases[i].old != action; i++) {}
-    if (i == sizeof(aliases) / sizeof(aliases[0])) return false;
-    /* D was a toggle: on Stats it still goes back where it came from. */
-    if (action == KEY_VIEW_STATS && app->view == 8) { app->jump_back = 0; statistics_toggle(app); return true; }
-    screen_jump(app, aliases[i].view);
-    (void)key_text(app, action, old, sizeof(old));
-    if (!key_text(app, aliases[i].now, now, sizeof(now))) copy_text(now, sizeof(now), "its tab");
-    snprintf(text, sizeof(text), "%s is %s now; %s is its old key", aliases[i].name, now, old);
-    toast(app, KT_TOAST_INFO, text);
-    return true;
 }
 
 /* x: a local head is removed; a remote head's agent is interrupted on its host. */
@@ -248,9 +219,7 @@ static void technical(struct app *app) {
 /* Keys that act on the selected or marked heads in Work. */
 static void head_key(struct app *app, char key) {
     switch (key) {
-        case 'j': move_selection(app, 1); break;
-        case 'k': move_selection(app, -1); break;
-        case '/': case ':': interactive_prompt(app, key); break;
+        case '/': search_prompt(app); break;
         case 'n': new_task_action(app); break;
         case 'L': location_cycle(app); work_selection_changed(app); break;
         case 'r': retry_selected(app); break;
@@ -272,14 +241,6 @@ void input_character(struct app *app, char key) {
     head_key(app, key);
 }
 
-/* Any key that arrives as an escape sequence closes help and does nothing
- * else; over the result overlay only the keys that scroll it act. */
-static bool overlay_takes(struct app *app, const struct kt_event *e) {
-    bool scrolls = e->key == KT_KEY_UP || e->key == KT_KEY_DOWN || e->key == KT_KEY_PAGE_UP || e->key == KT_KEY_PAGE_DOWN;
-    if (app->help && !(scrolls && !e->mods)) { app->help = false; app->help_scroll = 0; return true; }
-    return app->result_open && !scrolls;
-}
-
 /* Fixture rendering replays keys without a terminal, each decoded as the
  * terminal's byte would be (a lone Escape is Escape), through the same path
  * as interactive input, so a fixture screen is the screen those keys reach. */
@@ -290,27 +251,13 @@ void headless_key(struct app *app, char key) {
     if (kt_input_feed(&decoder, (unsigned char)key, &e) || kt_input_flush(&decoder, &e)) input_event(app, &e);
 }
 
-static void arrow_key(struct app *app, uint32_t key) {
-    switch (key) {
-        case KT_KEY_UP: selection_arrow(app, -1); break;
-        case KT_KEY_DOWN: selection_arrow(app, 1); break;
-        case KT_KEY_RIGHT: horizontal_arrow(app, 1); break;
-        case KT_KEY_LEFT: horizontal_arrow(app, -1); break;
-        case KT_KEY_PAGE_UP: page_output(app, true); break;
-        case KT_KEY_PAGE_DOWN: page_output(app, false); break;
-        default: break;
-    }
-}
-
-/* Keys that arrive as an escape sequence: arrows, pages and Shift-Tab. */
-void input_named(struct app *app, uint32_t key, unsigned mods) {
-    struct kt_event e;
-    memset(&e, 0, sizeof(e));
-    e.type = KT_KEY; e.key = key; e.mods = mods;
-    if (overlay_takes(app, &e)) return;
+/* The actions that stand for a key without a character: PgUp and PgDn over an
+ * overlay, Left and Right between the screens. */
+void input_named(struct app *app, uint32_t key) {
     /* The statistics view drops its notice on any key, these included. */
     if (app->view == 8 && app->statistics && !app->result_open) app->notice[0] = '\0';
-    if (!mods) arrow_key(app, key);
+    if (key == KT_KEY_LEFT || key == KT_KEY_RIGHT) select_tab(app, key == KT_KEY_LEFT ? -1 : 1);
+    else page_output(app, key == KT_KEY_PAGE_UP);
 }
 
 /* One key for the binding table: a single character as itself, Escape as

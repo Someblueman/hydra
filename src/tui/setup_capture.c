@@ -10,49 +10,19 @@
 #define SETUP_OUTPUT_LIMIT (1024U * 1024U)
 #define SETUP_CANCEL_GRACE_MS 2000L
 
-static void capture_child(int output, char *const argv[]) {
-    int null_fd;
-    if (setsid() < 0 || (null_fd = open("/dev/null", O_RDWR)) < 0) _exit(126);
-    if (dup2(output, STDOUT_FILENO) < 0 || dup2(null_fd, STDIN_FILENO) < 0 || dup2(null_fd, STDERR_FILENO) < 0) _exit(126);
-    close(null_fd); close(output);
-    child_signals();
-    execvp(argv[0], argv);
-    _exit(127);
-}
-
 bool setup_capture_start(struct setup_capture *c, char *const argv[], long budget_ms) {
-    int pipes[2];
-    memset(c, 0, sizeof(*c)); c->fd = -1; c->budget_ms = budget_ms;
-    if (pipe(pipes) < 0) return false;
-    if (fcntl(pipes[0], F_SETFD, FD_CLOEXEC) < 0 || fcntl(pipes[0], F_SETFL, O_NONBLOCK) < 0 ||
-        !(c->output = tmpfile()) || fcntl(fileno(c->output), F_SETFD, FD_CLOEXEC) < 0) {
-        close(pipes[0]); close(pipes[1]);
-        if (c->output) fclose(c->output);
-        c->output = NULL;
-        return false;
-    }
-    c->pid = fork();
-    if (c->pid == 0) { close(pipes[0]); capture_child(pipes[1], argv); }
-    close(pipes[1]);
-    if (c->pid < 0) { close(pipes[0]); fclose(c->output); c->output = NULL; c->pid = 0; return false; }
-    c->fd = pipes[0]; c->active = true;
+    memset(c, 0, sizeof(*c)); c->budget_ms = budget_ms;
+    if (!capture_spawn(argv, &c->pid, &c->fd, &c->output)) return false;
+    c->active = true;
     (void)clock_gettime(CLOCK_MONOTONIC, &c->started);
     return true;
 }
 
-static void capture_drain(struct setup_capture *c) {
-    for (size_t chunks = 0; chunks < 32; chunks++) {
-        char bytes[8192];
-        ssize_t n = read(c->fd, bytes, sizeof(bytes));
-        if (n <= 0) {
-            if (!n) c->eof = true;
-            else if (errno != EAGAIN && errno != EINTR) { c->failed = true; c->eof = true; }
-            return;
-        }
-        if (c->failed) continue;
-        if ((size_t)n > SETUP_OUTPUT_LIMIT - c->bytes || fwrite(bytes, 1, (size_t)n, c->output) != (size_t)n) c->failed = true;
-        else c->bytes += (size_t)n;
-    }
+/* The child is never stopped for a broken pipe, so that ends its output too. */
+static void drain(struct setup_capture *c) {
+    enum capture_input input = capture_drain(c->fd, c->output, &c->bytes, SETUP_OUTPUT_LIMIT, &c->failed);
+    if (input != CAPTURE_OPEN) c->eof = true;
+    if (input == CAPTURE_BROKEN) c->failed = true;
 }
 
 void setup_capture_cancel(struct setup_capture *c) {
@@ -81,14 +51,14 @@ bool setup_capture_step(struct setup_capture *c) {
     if (c->cancelled && !c->reaped && elapsed_ms(&c->cancel_started) >= SETUP_CANCEL_GRACE_MS) {
         (void)kill(-c->pid, SIGKILL); (void)kill(c->pid, SIGKILL);
     }
-    if (!c->eof) capture_drain(c);
+    if (!c->eof) drain(c);
     if (!c->reaped) {
         pid_t result = waitpid(c->pid, &c->status, WNOHANG);
         if (result == c->pid) c->reaped = true;
         else if (result < 0 && errno != EINTR) { c->reaped = true; c->failed = true; }
     }
     /* A background grandchild may hold the pipe; the exit status decides. */
-    if (c->reaped && !c->eof) capture_drain(c);
+    if (c->reaped && !c->eof) drain(c);
     if (!c->reaped) capture_wake(c);
     return c->reaped;
 }

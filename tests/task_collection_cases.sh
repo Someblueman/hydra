@@ -8,14 +8,7 @@ task prepare --source "$fixture/source" --spec "$fixture/collection-spec" --outp
 collection_digest="$(sed -n 's/.*"spec_sha256":"\([^"]*\)".*/\1/p' "$fixture/collection-preview")"
 task submit build --input "$fixture/collection-package" --key collection --trust-spec "$collection_digest" > "$fixture/collection-receipt"
 collection_task="$(sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$fixture/collection-receipt")"
-collection_attempt=0
-while [ "$collection_attempt" -lt 100 ]; do
-    task status build --id "$collection_task" > "$fixture/collection-status"
-    if grep -q '"result_state":"ready"' "$fixture/collection-status"; then break; fi
-    if grep -q '"result_state":"unavailable"' "$fixture/collection-status"; then cat "$fixture/collection-status"; exit 1; fi
-    sleep 0.1; collection_attempt=$((collection_attempt + 1))
-done
-grep -q '"result_state":"ready"' "$fixture/collection-status"
+await build "$collection_task" '"result_state":"ready"' "$fixture/collection-status"
 task result build --id "$collection_task" --output "$fixture/collection-result" >/dev/null
 git clone -q "$fixture/source" "$fixture/collector"
 printf 'dirty local work\n' >> "$fixture/collector/task-work.sh"

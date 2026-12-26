@@ -37,7 +37,7 @@ case "${1:-}:${2:-}" in
         if [ -n "${HYDRA_TEST_FLEET_FRESH:-}" ]; then
             cat "$fixture_dir/fleet-fresh.tsv"
         else
-            cat "$fixture_dir/fleet-v2.tsv"
+            cat "$fixture_dir/fleet-hosts.tsv"
         fi
         ;;
     fleet:cancel)

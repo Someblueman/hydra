@@ -7,16 +7,13 @@
  * filters (typed as you go), the evidence and the jumps to Work. Nothing here
  * changes anything outside the screen. */
 
-void statistics_toggle(struct app *app) {
-    if (!statistics_init(app)) return;
-    if (app->view == 8) app->view = app->statistics->back_view;
-    else {
-        app->statistics->back_view = app->view;
-        app->statistics->graph_open = false;
-        app->statistics->head_open = false;
-        app->view = 8;
-        statistics_request(app);
-    }
+void statistics_show(struct app *app) {
+    if (app->view == 8 || !statistics_init(app)) return;
+    app->statistics->back_view = app->view;
+    app->statistics->graph_open = false;
+    app->statistics->head_open = false;
+    app->view = 8;
+    statistics_request(app);
     app->help = false; app->diagnostics = false;
     app->notice[0] = '\0';
 }

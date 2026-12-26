@@ -74,7 +74,7 @@ static void revocation_unusable(const char *path) {
 }
 static void test_revocation_unusable(void) {
     char path[F_PATH], file[128], digest[65], *text; json_object *id = json_object_new_string("unit");
-    assert(!enrollment_hash(id, digest)); json_object_put(id);
+    assert(!task_json_hash(id, digest)); json_object_put(id);
     assert(!f_format(file, sizeof(file), "fleet/revocations/transport/%s.json", digest) && !f_path(path, sizeof(path), f_home, file));
     assert((text = f_read(path, 65536)) && !chmod(path, 0640)); revocation_unusable(path);
     assert(!chmod(path, 0600) && !f_write(path, "{", 1, true)); revocation_unusable(path);
@@ -105,14 +105,14 @@ static void test_revocation_identity(void) {
     assert(!revocation_find_key("SHA256:none"));
     test_revocation_unusable();
 }
-/* enrollment_hash is the digest of the file enrollment_write stores. Records
+/* task_json_hash is the digest of the file enrollment_write stores. Records
  * carry it, other hosts compare it and revocation records are named by it,
  * so it may never change. The expected digests were recorded from the
  * earlier implementation, which wrote that file and hashed it, and checked
  * with sha256sum over the serialised bytes. Takes ownership of value. */
 static void enrollment_digest_is(json_object *value, const char *expected) {
     char digest[65], stored[65], path[F_PATH];
-    assert(!enrollment_hash(value, digest));
+    assert(!task_json_hash(value, digest));
     if (strcmp(digest, expected)) fprintf(stderr, "enrollment digest %s (want %s) of %s\n", digest, expected, json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN));
     assert(!strcmp(digest, expected));
     assert(!f_path(path, sizeof(path), f_home, "enrollment-digest.json") && !enrollment_write(path, value, true));

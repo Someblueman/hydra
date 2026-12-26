@@ -165,7 +165,7 @@ hydra_core_stop_tree() {
 }
 
 # Runs the helper with stdout and stderr captured into the supplied directory and
-# returns 124 when it exceeds HYDRA_CORE_TIMEOUT_SECONDS. The helper runs in its
+# returns 124 when it exceeds the given number of seconds. The helper runs in its
 # own session (see hydra_core_isolated), so a timeout signals its whole subtree as
 # one process group; without one the subtree is found from a process table snapshot.
 # A watchdog subshell applies the timeout. Once it has fired, the parent waits
@@ -173,12 +173,12 @@ hydra_core_stop_tree() {
 # so no descendant outlives the call; after a normal exit the watchdog is stopped
 # with USR1 and reaped. A HUP, INT or TERM that reaches the watchdog while the
 # helper still runs is forwarded to the helper, whose own session would not see it.
-hydra_core_run_bounded() {
+# Usage: hydra_run_bounded <dir> <seconds> <command> [argument...]
+hydra_run_bounded() {
     _hcr_dir="$1"
-    shift
-    case "$HYDRA_CORE_TIMEOUT_SECONDS" in
-        ''|*[!0-9]*|0) HYDRA_CORE_TIMEOUT_SECONDS=2 ;;
-    esac
+    _hcr_limit="$2"
+    shift 2
+    case "$_hcr_limit" in ''|*[!0-9]*|0) _hcr_limit=2 ;; esac
     hydra_core_isolated "$@" > "$_hcr_dir/stdout" 2> "$_hcr_dir/stderr" &
     _hcr_pid=$!
     (
@@ -187,7 +187,7 @@ hydra_core_run_bounded() {
         trap '[ -z "$_hcr_sleep" ] || kill "$_hcr_sleep" 2>/dev/null
             if kill -0 "$_hcr_pid" 2>/dev/null; then hydra_core_signal_tree "$_hcr_pid" TERM "$(hydra_core_tree_group "$_hcr_pid" || true)"; fi
             exit 0' HUP INT TERM
-        sleep "$HYDRA_CORE_TIMEOUT_SECONDS" &
+        sleep "$_hcr_limit" &
         _hcr_sleep=$!
         wait "$_hcr_sleep" || exit 0
         kill -0 "$_hcr_pid" 2>/dev/null || exit 0
@@ -289,7 +289,7 @@ hydra_core_step() {
     _hcs_dir="$2"
     shift 2
     rm -f "$_hcs_dir/stdout" "$_hcs_dir/stderr" "$_hcs_dir/timed-out"
-    hydra_core_run_bounded "$_hcs_dir" "$@" && return 0
+    hydra_run_bounded "$_hcs_dir" "$HYDRA_CORE_TIMEOUT_SECONDS" "$@" && return 0
     if [ $? -eq 124 ]; then _hsn_reason="$_hcs_step-timeout"; else _hsn_reason="$_hcs_step-failure"; fi
     return 1
 }

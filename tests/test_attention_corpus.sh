@@ -20,6 +20,16 @@ import sys
 from pathlib import Path
 
 root, report_path = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root / "scripts"))
+from attention_corpus import parse_rows
+
+for malformed in ("", "HYDRA_ATTENTION\t3\n", "HYDRA_ATTENTION\t3\nEND\t1\t0\t0\n"):
+    try:
+        parse_rows(malformed)
+    except (ValueError, IndexError):
+        pass
+    else:
+        raise AssertionError("an incomplete stream was accepted")
 report = json.loads(report_path.read_text())
 spec = json.loads((root / "tests/fixtures/perf/attention-cases.json").read_text())
 assert report["complete"] and report["error"] is None, report["error"]

@@ -447,14 +447,6 @@ jobs:
     steps:
     - name: Require every full qualification job
       run: |
-        test "${{ needs.lint.result }}" = success
-        test "${{ needs.u10-loopback.result }}" = success
-        test "${{ needs.quality-c.result }}" = success
-        test "${{ needs.test.result }}" = success
-        test "${{ needs.umask.result }}" = success
-        test "${{ needs.compatibility.result }}" = success
-        test "${{ needs.native.result }}" = success
-        test "${{ needs.sanitize.result }}" = success
-        test "${{ needs.opt-levels.result }}" = success
-        test "${{ needs.fleet.result }}" = success
-        test "${{ needs.fleet-static.result }}" = success
+        for result in ${{ join(needs.*.result, ' ') }}; do
+          test "$result" = success
+        done

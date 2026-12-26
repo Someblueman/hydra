@@ -85,7 +85,7 @@ static void view_command(struct app *app, enum key_action action, const struct k
 static void key_command(struct app *app, const struct kt_binding *binding, const struct kt_event *e) {
     enum key_action action=(enum key_action)binding->action;
     if (action==KEY_APP_QUIT) { app->running=false; return; }
-    if (action==KEY_VIEW_STATISTICS || action==KEY_SCREEN_STATS) { if (app->view!=8) statistics_toggle(app); return; }
+    if (action==KEY_VIEW_STATISTICS || action==KEY_SCREEN_STATS) { statistics_show(app); return; }
     if (action>=KEY_SCREEN_WORK && action<=KEY_SCREEN_HOSTS) { enter_screen(app,(int)(action-KEY_SCREEN_WORK)); return; }
     if (!native_workspace_init(app)) return;
     switch (action) {

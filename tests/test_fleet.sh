@@ -115,7 +115,6 @@ grep -q '"ok":false' "$fixture/sessions-out"
 # both come from one session.
 [ "$(sessions "$root/bin/hydra" fleet tui-visual-data)" -eq 1 ] || { echo 'the control centre data is not one SSH session per host'; exit 1; }
 awk -F '\t' '$1=="T" && $2=="good" && $3=="responded" && $4==0 && $6=="reachable" {found=1} END {exit !found}' "$fixture/sessions-out"
-[ "$(sessions "$root/bin/hydra" fleet tui-data)" -eq 1 ] || { echo 'the legacy remote data is not one SSH session per host'; exit 1; }
 "$root/bin/hydra" remote add muxed good --hydra "$root/bin/hydra" --multiplex
 : > "$fixture/ssh-argv"
 "$root/bin/hydra" fleet list muxed --json > "$fixture/muxed-result"
@@ -201,9 +200,6 @@ grep -q '"code":"version_mismatch"' "$fixture/specific"
 "$root/bin/hydra" fleet handshake nocapsolo --json > "$fixture/specific" || { echo 'fleet handshake HOST needs an advertised capability'; exit 1; }
 grep -q '"capabilities":\[\]' "$fixture/specific"
 for host in nohydra nocap nocapsolo refusing; do "$root/bin/hydra" remote remove "$host" >/dev/null; done
-"$root/bin/hydra" fleet tui-data > "$fixture/tui-v1"
-[ "$(head -n 1 "$fixture/tui-v1")" = "$(printf 'HYDRA_FLEET_TUI\t1')" ]
-if grep -q '^T' "$fixture/tui-v1"; then echo 'legacy fleet data changed'; exit 1; fi
 "$root/bin/hydra" remote add slowgood slowgood --hydra "$root/bin/hydra"
 "$root/bin/hydra" fleet tui-visual-data > "$fixture/tui-v2"
 awk -F '\t' '$1=="T" && $2=="good" && $3=="responded" && $4==0 {empty=1}

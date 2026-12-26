@@ -85,20 +85,7 @@ int setup_asset_table(char path[F_PATH]) {
 }
 
 /* ---- Private caches ---- */
-int setup_private_dir(const char *name, char path[F_PATH]) {
-    char home[F_PATH], fleet[F_PATH]; struct stat st; int home_fd = -1, fleet_fd = -1, dir_fd = -1, status = -1;
-    if (f_mkdirs(f_home) || !realpath(f_home, home)) return -1;
-    home_fd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-    if (home_fd < 0 || fstat(home_fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022)) goto done;
-    if ((fleet_fd = task_owned_directory(home_fd, "fleet", true)) < 0 || (dir_fd = task_owned_directory(fleet_fd, name, true)) < 0) goto done;
-    if (fstat(dir_fd, &st) || (st.st_mode & 0077) || f_path(fleet, sizeof(fleet), home, "fleet") || f_path(path, F_PATH, fleet, name)) goto done;
-    status = 0;
-done:
-    if (dir_fd >= 0) close(dir_fd);
-    if (fleet_fd >= 0) close(fleet_fd);
-    if (home_fd >= 0) close(home_fd);
-    return status;
-}
+int setup_private_dir(const char *name, char path[F_PATH]) { return task_fleet_directory(name, NULL, true, path); }
 static int temp_file(const char *dir, char temp[F_PATH]) {
     if (snprintf(temp, F_PATH, "%s/.partial.XXXXXX", dir) >= F_PATH) return -1;
     return mkstemp(temp);

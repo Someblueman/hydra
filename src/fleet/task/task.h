@@ -35,6 +35,11 @@ json_object *task_status(const char *id);
 /* Receiver-owned read-only execution observations. Returned JSON belongs to caller. */
 json_object *task_observation(const char *id, json_object *request);
 json_object *task_overview(void);
+/* Opens, creating as needed, $HYDRA_HOME/fleet/NAME, and CHILD in it unless
+ * NULL, and stores its path. No link is followed below the home, and every
+ * directory must be the user's own and not writable by others; strict also
+ * refuses a last directory that others can read or enter. */
+int task_fleet_directory(const char *name, const char *child, bool strict, char path[F_PATH]);
 int task_store_root(char root[F_PATH]);
 int task_sync_dir(const char *path);
 /* One durable record in a task directory (f_write_at): NAME is replaced or

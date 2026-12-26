@@ -10,29 +10,10 @@ workflow_runs_dir() {
     printf '%s/workflows/runs\n' "$_wrd_project_dir"
 }
 
-workflow_atomic_scalar() {
-    hydra_private_mkdir "$(dirname "$1")" || return 1
-    state_v2_write_scalar "$1" "$2"
-}
-
 # The event lock is the directory <run>/.events.lock, taken with
 # hydra_exclusive_mkdir; its owner-pid names the process that writes. The
 # native driver (take_event_lock in src/fleet/workflow/workflow_drive_io.c)
 # takes and breaks it by the same rules.
-
-# True when a live process other than this one has announced, in
-# <lock>.breaking.<pid>, that it is breaking the lock. An announcement counts
-# only while its process lives; a dead one is left alone, as its PID may name
-# a new process that has just announced under the same name.
-# Usage: workflow_event_lock_breaker <lock> <own-announcement>
-workflow_event_lock_breaker() {
-    for _welk_claim in "$1".breaking.*; do
-        [ "$_welk_claim" != "$2" ] || continue
-        [ -f "$_welk_claim" ] || continue
-        if process_alive "${_welk_claim##*.breaking.}"; then return 0; fi
-    done
-    return 1
-}
 
 # True while the lock is the one a waiting writer judged stale: it still names
 # the dead owner the writer read or, for a lock without an owner record, has
@@ -69,7 +50,7 @@ workflow_event_lock_break() {
     _welb_claim="$1.breaking.$4"
     (umask 077; : > "$_welb_claim") 2>/dev/null || return 1
     _welb_status=1
-    if ! workflow_event_lock_breaker "$1" "$_welb_claim" && workflow_event_lock_stale "$1" "$2" "$3"; then
+    if ! lock_breaker_active "$1" "$_welb_claim" && workflow_event_lock_stale "$1" "$2" "$3"; then
         _welb_grave="$1.dead.$4"
         rm -rf "$_welb_grave"
         if mv "$1" "$_welb_grave" 2>/dev/null; then _welb_status=0; fi
@@ -238,53 +219,37 @@ workflow_step_command() {
             if [ -n "$_wsc_profile" ]; then
                 workflow_profile_command "$_wsc_dir" "$_wsc_id" "$_wsc_head" "$_wsc_profile" "$_wsc_timeout"
                 return $?
-            elif [ -n "$_wsc_argv" ]; then
-                set -- exec --exit-code
-                [ -z "$_wsc_head" ] || set -- "$@" --branch "$_wsc_head"
-                [ -z "$_wsc_timeout" ] || set -- "$@" --timeout "$_wsc_timeout"
-                set -- "$@" --
-                _wsc_oldifs="$IFS"
-                _wsc_oldflags="$-"
-                IFS=,
-                set -f
-                for _wsc_arg in $_wsc_argv; do
-                    # A compiled plan passes one of this step's materialized
-                    # inputs (such as a proposal asset) as @input/<name>.
-                    case "$_wsc_arg" in
-                        @input/?*)
-                            if [ -f "$_wsc_dir/compiled.json" ] && [ -n "${HYDRA_WORKFLOW_INPUTS_DIR:-}" ]; then
-                                _wsc_arg="$HYDRA_WORKFLOW_INPUTS_DIR/${_wsc_arg#@input/}"
-                            fi
-                            ;;
-                    esac
-                    set -- "$@" "$_wsc_arg"
-                done
-                IFS="$_wsc_oldifs"
-                case "$_wsc_oldflags" in *f*) ;; *) set +f ;; esac
-            else
-                set -- exec --exit-code
-                [ -z "$_wsc_head" ] || set -- "$@" --branch "$_wsc_head"
-                [ -z "$_wsc_timeout" ] || set -- "$@" --timeout "$_wsc_timeout"
-                set -- "$@" --shell "$_wsc_command" --allow-shell
             fi
+            set -- exec --exit-code
+            [ -z "$_wsc_head" ] || set -- "$@" --branch "$_wsc_head"
+            [ -z "$_wsc_timeout" ] || set -- "$@" --timeout "$_wsc_timeout"
+            if [ -n "$_wsc_argv" ]; then set -- "$@" --; else set -- "$@" --shell "$_wsc_command" --allow-shell; fi
             ;;
         gate)
             set -- gate run "$_wsc_head" --name "$_wsc_name" --
-            if [ -n "$_wsc_argv" ]; then
-                _wsc_oldifs="$IFS"
-                _wsc_oldflags="$-"
-                IFS=,
-                set -f
-                for _wsc_arg in $_wsc_argv; do set -- "$@" "$_wsc_arg"; done
-                IFS="$_wsc_oldifs"
-                case "$_wsc_oldflags" in *f*) ;; *) set +f ;; esac
-            else
+            if [ -z "$_wsc_argv" ]; then
                 [ "$_wsc_allow" = true ] || return 2
                 set -- "$@" sh -c "$_wsc_command"
             fi
             ;;
         *) return 2 ;;
     esac
+    # An exec or gate argv, separated by commas. This process ends with the
+    # step command, so IFS and set -f need no restoring.
+    IFS=,
+    set -f
+    for _wsc_arg in $_wsc_argv; do
+        # A compiled plan passes one of this step's materialized inputs (such
+        # as a proposal asset) to an exec step as @input/<name>.
+        case "$_wsc_kind:$_wsc_arg" in
+            exec:@input/?*)
+                if [ -f "$_wsc_dir/compiled.json" ] && [ -n "${HYDRA_WORKFLOW_INPUTS_DIR:-}" ]; then
+                    _wsc_arg="$HYDRA_WORKFLOW_INPUTS_DIR/${_wsc_arg#@input/}"
+                fi
+                ;;
+        esac
+        set -- "$@" "$_wsc_arg"
+    done
     "$HYDRA_BIN_PATH" "$@"
 }
 
@@ -324,6 +289,15 @@ workflow_start_step() {
     workflow_step_run "$_wss_dir" "$_wss_id" "$_wss_kind" "$_wss_retry" "$_wss_idem" "$_wss_worker" "$@"
 }
 
+# Record why the attempt of workflow_step_run did not start, and end its worker.
+# Usage: workflow_step_refuse <state> <event> <detail>
+workflow_step_refuse() {
+    [ "$1" != failed ] || state_v2_write_scalar "$_wss_attempt_dir/exit-code" 1
+    state_v2_write_scalar "$_wss_sd/state" "$1"
+    workflow_event "$_wss_dir" "$_wss_id" "$2" "$3"
+    exit 1
+}
+
 # Usage: workflow_step_run <run-dir> <step> <kind> <retry> <idempotent> <attempt> <argument>...
 # The worker of one step attempt: runs the step command and records its
 # result. It runs in a subshell or a process of its own, and may exit.
@@ -334,25 +308,18 @@ workflow_step_run() {
     _wss_attempt_dir="$_wss_sd/attempt-$_wss_attempt"
     _ws_command_pid=""
     _ws_cancelled=0
-    trap '_ws_cancelled=1; [ -z "$_ws_command_pid" ] || operations_signal_tree "$_ws_command_pid" TERM' HUP INT TERM
+    trap '_ws_cancelled=1; [ -z "$_ws_command_pid" ] || hydra_core_signal_tree "$_ws_command_pid" TERM' HUP INT TERM
     if ! workflow_plan_bindings_match "$_wss_dir"; then
-        workflow_atomic_scalar "$_wss_sd/state" recovery-required
-        workflow_event "$_wss_dir" "$_wss_id" step.recovery_required stale_plan
-        exit 1
+        workflow_step_refuse recovery-required step.recovery_required stale_plan
     fi
     if ! workflow_approval_guard "$_wss_dir" "$_wss_id"; then
-        workflow_atomic_scalar "$_wss_sd/state" recovery-required
-        workflow_event "$_wss_dir" "$_wss_id" step.recovery_required stale_approval
-        exit 1
+        workflow_step_refuse recovery-required step.recovery_required stale_approval
     fi
     if [ -f "$_wss_dir/data.json" ]; then
         hydra_private_touch "$_wss_attempt_dir/data-preparation.json" || exit 1
         if ! workflow_data_definition_matches "$_wss_dir" ||
             ! workflow_data_tool prepare "$_wss_dir" "$_wss_id" "$_wss_attempt_dir" > "$_wss_attempt_dir/data-preparation.json"; then
-            workflow_atomic_scalar "$_wss_attempt_dir/exit-code" 1
-            workflow_atomic_scalar "$_wss_sd/state" failed
-            workflow_event "$_wss_dir" "$_wss_id" step.failed invalid_inputs
-            exit 1
+            workflow_step_refuse failed step.failed invalid_inputs
         fi
         HYDRA_WORKFLOW_INPUTS_DIR="$_wss_attempt_dir/inputs"
         HYDRA_WORKFLOW_OUTPUTS_DIR="$_wss_attempt_dir/outputs"
@@ -362,10 +329,7 @@ workflow_step_run() {
         HYDRA_WORKFLOW_VALIDATION_FILE="$_wss_attempt_dir/validation-context.json"
         hydra_private_touch "$HYDRA_WORKFLOW_VALIDATION_FILE" || exit 1
         if ! workflow_plan_tool check-context "$_wss_dir/compiled.json" "$_wss_id" > "$HYDRA_WORKFLOW_VALIDATION_FILE"; then
-            workflow_atomic_scalar "$_wss_attempt_dir/exit-code" 1
-            workflow_atomic_scalar "$_wss_sd/state" failed
-            workflow_event "$_wss_dir" "$_wss_id" step.failed invalid_validation_context
-            exit 1
+            workflow_step_refuse failed step.failed invalid_validation_context
         fi
         export HYDRA_WORKFLOW_VALIDATION_FILE
     else
@@ -380,10 +344,7 @@ EOF
     if [ -n "$_ws_hook_kind" ]; then
         if ! _ws_tree="$(workflow_plan_worktree "$_wss_dir" "$_ws_hook_head")" ||
             { [ "$_ws_hook_kind" != agent ] && ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit"; }; then
-            workflow_atomic_scalar "$_wss_attempt_dir/exit-code" 1
-            workflow_atomic_scalar "$_wss_sd/state" failed
-            workflow_event "$_wss_dir" "$_wss_id" step.failed worker_head_unavailable
-            exit 1
+            workflow_step_refuse failed step.failed worker_head_unavailable
         fi
     fi
     # Attempt evidence is private; the step command keeps the user's umask.
@@ -391,7 +352,7 @@ EOF
     hydra_private_touch "$_wss_attempt_dir/stdout" "$_wss_attempt_dir/stderr" || exit 1
     workflow_step_command "$_wss_dir" "$_wss_id" "$_wss_kind" "$@" >"$_wss_attempt_dir/stdout" 2>"$_wss_attempt_dir/stderr" &
     _ws_command_pid=$!
-    workflow_atomic_scalar "$_wss_sd/command-pid" "$_ws_command_pid"
+    state_v2_write_scalar "$_wss_sd/command-pid" "$_ws_command_pid"
     if wait "$_ws_command_pid"; then _ws_code=0; else _ws_code=$?; fi
     trap - HUP INT TERM
     # The command is reaped, so its pid is free for the system to reuse while
@@ -426,10 +387,10 @@ EOF
             workflow_event "$_wss_dir" "$_wss_id" step.invalid_outputs
         fi
     fi
-    workflow_atomic_scalar "$_wss_attempt_dir/exit-code" "$_ws_code"
-    workflow_atomic_scalar "$_wss_attempt_dir/completed-at" "$(date +%s)"
+    state_v2_write_scalar "$_wss_attempt_dir/exit-code" "$_ws_code"
+    state_v2_write_scalar "$_wss_attempt_dir/completed-at" "$(date +%s)"
     if [ -f "$_wss_dir/cancel-requested" ]; then
-        workflow_atomic_scalar "$_wss_sd/state" cancelled
+        state_v2_write_scalar "$_wss_sd/state" cancelled
         workflow_event "$_wss_dir" "$_wss_id" step.cancelled "attempt=$_wss_attempt"
     else
         workflow_attempt_result "$_wss_dir" "$_wss_id" "$_wss_retry" "$_wss_idem" "$_ws_code"
