@@ -622,11 +622,10 @@ static const char *wait_reply(const char *directory, char *const field[4]) {
 static void first_wait(FILE *file, const char *directory, struct store_head *h) {
     char *line = NULL;
     size_t capacity = 0;
-    ssize_t length;
-    while ((length = getline(&line, &capacity, file)) >= 0) {
+    while (getline(&line, &capacity, file) >= 0) {
         char *field[4];
         bool turn;
-        if (length && line[length - 1] == '\n') line[length - 1] = '\0';
+        line[strcspn(line, "\n")] = '\0';
         if (!waiting_fields(line, field)) continue;
         turn = !strcmp(field[1], "turn");
         if (turn && (h->declared[0] || h->waiting[0] != '-')) continue;
