@@ -342,6 +342,161 @@ cleanup:
     unlink(nothing);
 }
 
+/* The request behind a wait of that head, as its hook records it, with this
+ * process as the hook that stays for the answer. */
+static bool write_request(const char *store, const char *name, const char *text, const char *questions) {
+    char directory[PATH_MAX + 256], path[PATH_MAX + 288], pid[32];
+    snprintf(directory, sizeof(directory), "%s/home/state/v2/projects/project_00000000000000f1/heads/head_aaaaaaaaaaaaaaaa/"
+             "instances/instance_aaaaaaaaaaaaaaaa/requests", store);
+    if (mkdir(directory, 0700) != 0 && errno != EEXIST) return false;
+    snprintf(path, sizeof(path), "%s/%s", directory, name);
+    if (mkdir(path, 0700) != 0) return false;
+    snprintf(pid, sizeof(pid), "%ld\n", (long)getpid());
+    snprintf(path, sizeof(path), "%s/%s/text", directory, name);
+    if (!write_attention_fixture(path, text)) return false;
+    snprintf(path, sizeof(path), "%s/%s/questions", directory, name);
+    if (questions && !write_attention_fixture(path, questions)) return false;
+    snprintf(path, sizeof(path), "%s/%s/listener", directory, name);
+    return write_attention_fixture(path, pid);
+}
+
+#define REPLY_WAIT "reply\nfeature-live\n--wait\ninstance_aaaaaaaaaaaaaaaa:"
+
+/* Three agents' worth of waits answered from Inbox without a terminal: a
+ * permission, a question and a finished turn, each for exactly its wait. */
+static void test_inbox_reply(const char *tui, const char *hydra, const char *fake_bin) {
+    struct session session;
+    char heads[4096], store[PATH_MAX + 32], argv_path[256], nothing[] = "/tmp/hydra-inbox-reply.XXXXXX";
+    const char *built;
+    int fd = mkstemp(nothing);
+    if (!result(fd >= 0, "create the attention answer of the reply terminal")) return;
+    close(fd);
+    result(write_attention_fixture(nothing, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\n"), "nothing else needs the user");
+    snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-inbox-reply-argv-%ld", (long)getpid());
+    unlink(argv_path);
+    setenv("HYDRA_ATTENTION_FIXTURE", nothing, 1);
+    setenv("HYDRA_TEST_REPLY_ARGV", argv_path, 1);
+    fixture_path(heads, sizeof(heads), "agent-waiting.tsv");
+    setenv("HYDRA_TUI_FIXTURE", heads, 1);
+    built = fixture_store();
+    snprintf(store, sizeof(store), "%s", built ? built : "");
+    result(built && write_request(store, "1788786001-7", "command: make install\n  --prefix /opt\n", NULL) &&
+           write_waiting(store, "1788786001\tpermission\t-/Bash/7\tBash: make install\n"), "the hook that asks for permission waits for an answer");
+    result(built && open_session(&session, tui, hydra, fake_bin, 120, 36) == 0, "open the reply terminal");
+    unsetenv("HYDRA_TUI_FIXTURE");
+    if (!built) goto cleanup;
+    (void)wait_for_model(&session);
+    write_input(session.master, "2", 1U);
+    result(wait_for_markers(&session, "--prefix /opt", "N Refuse", 5000), "Inbox shows the whole request and how to answer it");
+    write_input(session.master, "Y", 1U);
+    result(wait_for_marker(&session, "Allow this once", 2000), "Y asks first");
+    write_input(session.master, "\r", 1U);
+    result(wait_for_marker(&session, "Nothing was sent", 2000) && !marker_file_exists(argv_path), "Enter on the question is Cancel: nothing is sent");
+    write_input(session.master, "Y", 1U);
+    (void)wait_for_marker(&session, "Allow this once", 2000);
+    write_input(session.master, "y", 1U);
+    result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786001:-/Bash/7\n--allow\n", 3000), "y allows exactly that request");
+    unlink(argv_path);
+    write_input(session.master, "N", 1U);
+    result(wait_for_marker(&session, "What to do instead", 2000), "N offers to say why");
+    write_input(session.master, "use make check\r", 15U);
+    result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786001:-/Bash/7\n--deny\n--\nuse make check\n", 3000), "a refusal carries its reason");
+    result(wait_for_markers(&session, "did not get your reply", "You wrote:", 3000), "a reply that was not delivered is shown with its reason and text");
+    unlink(argv_path);
+    write_input(session.master, "\033", 1U);
+    result(write_request(store, "1788786002-8", "Which colour?\n  1. Red\n  2. Blue\n\nWhich size?\n  1. S\n  2. L\n",
+                         "0\tWhich colour?\tRed\tBlue\n0\tWhich size?\tS\tL\n") &&
+           write_waiting(store, "1788786002\tquestion\t-/AskUserQuestion/8\tWhich colour?\n"), "the agent asks two questions");
+    result(wait_for_marker(&session, "Has a question: feature-live", 8000), "they are listed");
+    write_input(session.master, "a", 1U);
+    result(wait_for_markers(&session, "2. Blue", "Answer 2", 2000), "a shows the options with a field for each question");
+    write_input(session.master, "2\r", 2U);
+    write_input(session.master, "\r", 1U);
+    result(wait_for_marker(&session, "Write an answer", 2000) && !marker_file_exists(argv_path), "an answer left empty is not sent");
+    write_input(session.master, "medium\r", 7U);
+    result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786002:-/AskUserQuestion/8\n--answer\n2\n--answer\nmedium\n", 3000),
+           "each question gets its answer");
+    unlink(argv_path);
+    result(write_request(store, "turn", "All done.\nShall I open a pull request?\n", NULL) &&
+           write_waiting(store, "1788786003\tturn\tturn\t-\n"), "the agent finishes its turn");
+    result(wait_for_markers(&session, "Your turn: feature-live", "Shall I open a pull request?", 8000), "Inbox shows what it said");
+    write_input(session.master, "a", 1U);
+    (void)wait_for_marker(&session, "Your message", 2000);
+    write_input(session.master, "-- yes, a draft\r", 16U);
+    result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786003:turn\n--\n-- yes, a draft\n", 3000), "a writes the next message to it, as typed");
+    write_input(session.master, "q", 1U);
+    result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the reply terminal restores");
+    close_session(&session);
+cleanup:
+    unsetenv("HYDRA_ATTENTION_FIXTURE"); unsetenv("HYDRA_TEST_REPLY_ARGV");
+    unlink(nothing); unlink(argv_path);
+}
+
+/* The feedback on a head's pull request is in Inbox and its state in Work. F
+ * sends a group to the agent, for text of outsiders only after a question, and
+ * r shows that text first. */
+static void test_inbox_pull(const char *tui, const char *hydra, const char *fake_bin) {
+    static const char record[] =
+        "HYDRA_PR\t1\nPR\t7\topen\t0\tabc\tchanges_requested\thttps://github.com/o/r/pull/7\nCHECKS\t3\t1\t0\t4\n"
+        "ITEM\tchecks\tC\tnew\tCI / unit\tjob 11\thttps://github.com/o/r/job/11\t\n"
+        "ITEM\toutside\tO\tnew\tstranger (not a member)\tsrc/a.c:3\thttps://github.com/o/r/7#O\tFirst line\\nsecond \\\\n line\n"
+        "GROUP\tchecks\t11-1\t1\t1\nGROUP\toutside\t22-2\t1\t1\nEND\t1788786009\n";
+    struct session session;
+    char heads[4096], path[PATH_MAX + 256], argv_path[64], changed[sizeof(record)], nothing[] = "/tmp/hydra-inbox-pull.XXXXXX";
+    const char *built;
+    int fd = mkstemp(nothing);
+    if (!result(fd >= 0, "create the attention answer of the pull request terminal")) return;
+    close(fd);
+    result(write_attention_fixture(nothing, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\n"), "nothing else waits");
+    snprintf(argv_path, sizeof(argv_path), "/tmp/hydra-inbox-pr-%ld", (long)getpid());
+    unlink(argv_path);
+    setenv("HYDRA_TEST_PR_ARGV", argv_path, 1);
+    setenv("HYDRA_ATTENTION_FIXTURE", nothing, 1);
+    fixture_path(heads, sizeof(heads), "agent-waiting.tsv");
+    setenv("HYDRA_TUI_FIXTURE", heads, 1);
+    built = fixture_store();
+    snprintf(path, sizeof(path), "%s/home/state/v2/projects/project_00000000000000f1/heads/head_aaaaaaaaaaaaaaaa/pull-request",
+             built ? built : "");
+    if (!result(built && mkdir(path, 0700) == 0, "the head has a pull request record")) goto cleanup;
+    strncat(path, "/status", sizeof(path) - strlen(path) - 1U);
+    result(write_attention_fixture(path, record), "write the pull request record");
+    if (!result(open_session(&session, tui, hydra, fake_bin, 120, 30) == 0, "open the pull request terminal")) goto cleanup;
+    (void)wait_for_model(&session);
+    write_input(session.master, "2", 1U);
+    result(wait_for_markers(&session, "Checks failed: feature-live", "Comments from outside: feature-live", 5000),
+           "Inbox lists failed checks and outside comments apart");
+    result(wait_for_markers(&session, "stranger (not a member), src/a.c:3", "second \\n line", 2000), "a comment is shown line by line");
+    write_input(session.master, "r", 1U);
+    result(wait_for_marker(&session, "EXACT TEXT FOR THE AGENT", 3000), "r shows exactly what the agent would get");
+    write_input(session.master, "\033", 1U);
+    result(wait_for_marker(&session, "Needs you", 2000), "and Esc closes it");
+    unlink(argv_path);
+    write_input(session.master, "F", 1U);
+    result(wait_for_marker(&session, "Send outside comments", 2000) && access(argv_path, F_OK) != 0, "F asks before it sends what outsiders wrote");
+    snprintf(changed, sizeof(changed), "%s", record);
+    memcpy(strstr(changed, "22-2"), "33-3", 4U);
+    memcpy(strstr(changed, "PR\t7"), "PR\t8", 4U); /* what the list shows beside the dialog */
+    result(write_attention_fixture(path, changed) && wait_for_marker(&session, "PR 8", 8000),
+           "another comment arrives while the question is open");
+    write_input(session.master, "y", 1U);
+    result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\noutside\n--revision\n22-2\n", 3000),
+           "and sends only the comments it asked about, so hydra refuses the change");
+    unlink(argv_path);
+    write_input(session.master, "j", 1U);
+    result(wait_for_marker(&session, "CI / unit", 2000), "the failed check names itself");
+    write_input(session.master, "F", 1U);
+    result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\nchecks\n--revision\n11-1\n", 3000),
+           "one key sends a failed check");
+    write_input(session.master, "1", 1U);
+    result(wait_for_marker(&session, "1 check failed", 3000), "Work shows the state of the pull request");
+    write_input(session.master, "q", 1U);
+    result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the pull request terminal restores");
+    close_session(&session);
+cleanup:
+    unlink(nothing); unlink(argv_path);
+    unsetenv("HYDRA_TEST_PR_ARGV"); unsetenv("HYDRA_TUI_FIXTURE"); unsetenv("HYDRA_ATTENTION_FIXTURE");
+}
+
 static void test_inbox_restart(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     char argv_path[256];

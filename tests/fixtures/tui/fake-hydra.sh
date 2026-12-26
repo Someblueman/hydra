@@ -88,9 +88,19 @@ case "${1:-}:${2:-}" in
         # Inbox decisions: the exact argv the control owner receives.
         if [ -n "${HYDRA_TEST_CONTROL_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_CONTROL_ARGV"; fi
         ;;
+    reply:*)
+        if [ -n "${HYDRA_TEST_REPLY_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_REPLY_ARGV"; fi
+        if [ "${5:-}" = --deny ]; then echo "Error: the question was answered meanwhile; nothing was sent"; exit 1; fi
+        printf 'Sent to the agent of %s\n' "$2"
+        ;;
     resume:--terminal)
         if [ -n "${HYDRA_TEST_RESUME_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_RESUME_ARGV"; fi
         printf 'Terminal restarted for %s\n' "${3:-}"
+        ;;
+    pr:feature-live)
+        # What Inbox does with a pull request's feedback: the exact argv.
+        [ -z "${HYDRA_TEST_PR_ARGV:-}" ] || printf '%s\n' "$@" > "$HYDRA_TEST_PR_ARGV"
+        [ "$3" != --feedback ] || printf 'EXACT TEXT FOR THE AGENT\n'
         ;;
     workflow:attention-data|fleet:attention-data|tui:--attention-data)
         if [ -n "${HYDRA_TEST_ATTENTION_FAIL_FILE:-}" ] && [ -f "$HYDRA_TEST_ATTENTION_FAIL_FILE" ]; then exit 1; fi

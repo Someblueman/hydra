@@ -75,6 +75,7 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_INBOX_OPEN, KEY_SCOPE_INBOX, "inbox.open", "open", G_INBOX, 8),
     ROW(KEY_INBOX_APPROVE, KEY_SCOPE_INBOX, "inbox.approve", "approve", G_INBOX, 8),
     ROW(KEY_INBOX_REJECT, KEY_SCOPE_INBOX, "inbox.reject", "reject", G_INBOX, 8),
+    ROW(KEY_INBOX_REPLY, KEY_SCOPE_INBOX, "inbox.reply", "reply", G_INBOX, 8),
     ROW(KEY_INBOX_REVIEW, KEY_SCOPE_INBOX, "inbox.review", "review", G_INBOX, 7),
     ROW(KEY_INBOX_SEEN, KEY_SCOPE_INBOX, "inbox.seen", "seen", G_INBOX, 7),
     ROW(KEY_INBOX_RESUME, KEY_SCOPE_INBOX, "inbox.resume", "resume", G_INBOX, 7),
@@ -233,7 +234,7 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
 enum { MODE_BOTH, MODE_LOCAL };
 static const unsigned char key_modes[KEY_ACTIONS] = {
     [KEY_INBOX_RETURN] = MODE_LOCAL, [KEY_INBOX_REMOVE] = MODE_LOCAL, [KEY_INBOX_LAND] = MODE_LOCAL,
-    [KEY_INBOX_CHECK] = MODE_LOCAL,
+    [KEY_INBOX_CHECK] = MODE_LOCAL, [KEY_INBOX_REPLY] = MODE_LOCAL,
     [KEY_STATS_PAGE_PREVIOUS] = MODE_LOCAL, [KEY_STATS_PAGE_NEXT] = MODE_LOCAL, [KEY_STATS_GRAPH] = MODE_LOCAL,
     [KEY_STATS_RANGE] = MODE_LOCAL, [KEY_STATS_METRIC] = MODE_LOCAL, [KEY_STATS_WORKFLOW] = MODE_LOCAL,
     [KEY_STATS_COHORTS] = MODE_LOCAL, [KEY_STATS_LOCATION] = MODE_LOCAL,
@@ -295,7 +296,7 @@ static const char default_keys[] =
     "review.top = g\nreview.end = G\nreview.next-section = n\nreview.previous-section = N\n"
     "review.open = enter\nreview.reference = +\nreview.log = L\nreview.reload = r\n"
     "inbox.up = up, k\ninbox.down = down, j\ninbox.open = enter\ninbox.approve = Y\ninbox.reject = N\n"
-    "inbox.review = r\ninbox.seen = s\ninbox.resume = R\ninbox.return = F\ninbox.land = L\ninbox.goto = o\n"
+    "inbox.reply = a\ninbox.review = r\ninbox.seen = s\ninbox.resume = R\ninbox.return = F\ninbox.land = L\ninbox.goto = o\n"
     "inbox.check = c\ninbox.remove = x\ninbox.pane = tab\ninbox.pane-previous = shift+tab\n"
     "inbox.page-previous = [\ninbox.page-next = ]\n"
     "statistics.up = up, k\nstatistics.down = down, j\nstatistics.open = enter\n"

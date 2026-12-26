@@ -14,6 +14,7 @@
 #   question    the agent asked something
 #   turn        the agent finished its turn and has nothing else running
 # lifecycle_load_waiting (lib/lifecycle.sh) and src/tui/store_rows.c read it.
+# How a wait is answered from elsewhere is lib/agent_reply.sh.
 
 # The oldest Claude Code that accepts every hook event below. An event name a
 # version does not know makes it refuse the file or stop at a warning.
@@ -56,6 +57,9 @@ agent_hooks_settings_file() {
 agent_hooks_write() {
     _ahw_file="$(agent_hooks_settings_file "$3" "$4")"
     _ahw_run="HYDRA_HOME=$(profile_shell_quote "$HYDRA_HOME") HYDRA_STATE_V2_ROOT=$(profile_shell_quote "$HYDRA_STATE_V2_ROOT") $(profile_shell_quote "$HYDRA_BIN_PATH") adapter claude-hook $1 $2 $4 >/dev/null 2>&1 || :"
+    # What a permission hook prints is the answer that `hydra reply` gave it, for
+    # which it stays while the prompt is open: a week at most.
+    _ahw_ask="${_ahw_run% >/dev/null*} request 2>/dev/null || :"
     # A finished tool matters only while something waits, and tools finish
     # often: the shell looks before it starts Hydra.
     _ahw_if_waiting="[ ! -s $(profile_shell_quote "$3/instances/$4/waiting") ] || $_ahw_run"
@@ -64,13 +68,15 @@ agent_hooks_write() {
         printf '{"hooks":{'
         _ahw_separator=""
         for _ahw_event in PermissionRequest Notification Stop UserPromptSubmit SessionEnd PostToolUse PostToolUseFailure Interrupt; do
-            _ahw_command="$_ahw_run"
+            _ahw_command="$_ahw_run" _ahw_timeout=10
             case "$_ahw_event" in
+                PermissionRequest) _ahw_command="$_ahw_ask" _ahw_timeout=604800 ;;
+                Stop) _ahw_command="${_ahw_run% >/dev/null*} request >/dev/null 2>&1 || :" ;;
                 PostToolUse*) _ahw_command="$_ahw_if_waiting" ;;
                 Interrupt) _agent_version_at_least "$AGENT_HOOKS_VERSION" "$AGENT_HOOKS_CLAUDE_INTERRUPT_MIN" || continue ;;
             esac
-            printf '%s"%s":[{"hooks":[{"type":"command","command":"%s","timeout":10}]}]' \
-                "$_ahw_separator" "$_ahw_event" "$(json_escape "$_ahw_command")"
+            printf '%s"%s":[{"hooks":[{"type":"command","command":"%s","timeout":%s}]}]' \
+                "$_ahw_separator" "$_ahw_event" "$(json_escape "$_ahw_command")" "$_ahw_timeout"
             _ahw_separator=,
         done
         printf '}}\n'
@@ -153,14 +159,14 @@ _agent_hook_parse() {
 }
 
 # Drops the waits that awk condition <expression> names and adds <line>, under
-# the instance's lock. Fields in the expression: $2 kind, $3 key; `key` and
+# the instance's lock. Fields in the expression: $1 since, $2 kind, $3 key; `key` and
 # `prefix` are the arguments.
 # Usage: _agent_waiting_update <dir> <expression> <key> <prefix> [line]
 _agent_waiting_update() {
-    _awu_file="$1/waiting"
+    _awu_file="$1/waiting" _awu_tab="$(printf '\t')"
     _awu_tmp="$(mktemp_adjacent "$_awu_file")" || return 1
     if { [ ! -f "$_awu_file" ] || awk -F '\t' -v key="$3" -v prefix="$4" "!($2)" "$_awu_file"; } > "$_awu_tmp" &&
-        { [ -z "${5:-}" ] || printf '%s\n' "$5" >> "$_awu_tmp"; }; then
+        { [ -z "${5:-}" ] || { printf '%s\n' "$5" >> "$_awu_tmp" && printf '%s\n' "${5%%"$_awu_tab"*}" > "$1/last-wait"; }; }; then
         if [ -s "$_awu_tmp" ]; then atomic_replace "$_awu_file" "$_awu_tmp"; return $?; fi
         rm -f "$_awu_tmp" "$_awu_file"
         return 0
@@ -188,6 +194,13 @@ EOF
     _aha_prefix="${_aha_agent:--}/$_aha_tool/"
     _aha_key="$_aha_prefix$(printf '%s' "$_aha_input" | cksum | tr ' ' -)"
     _aha_now="$(date +%s)"
+    # No two waits of an instance begin at the same time, since that time is
+    # part of a wait's ID. A clock that was set back starts afresh.
+    state_v2_read_scalar "$_aha_dir/last-wait" 2>/dev/null
+    case "$STATE_V2_SCALAR" in
+        ''|0*|*[!0-9]*) ;;
+        *) if [ "$STATE_V2_SCALAR" -ge "$_aha_now" ] && [ $((STATE_V2_SCALAR - _aha_now)) -lt 60 ]; then _aha_now=$((STATE_V2_SCALAR + 1)); fi ;;
+    esac
     _aha_kind=permission
     # The expressions are awk's, not the shell's.
     # shellcheck disable=SC2016
@@ -226,7 +239,7 @@ EOF
             _AGENT_HOOK_EVENT=lifecycle.turn-ended _AGENT_HOOK_PAYLOAD='{}'
             return 0
             ;;
-        UserPromptSubmit|SessionEnd) rm -f "$_aha_dir/waiting"; return $? ;;
+        UserPromptSubmit|SessionEnd) rm -rf "$_aha_dir/waiting" "$_aha_dir/requests/turn"; return $? ;;
         # Stopped by hand, so nobody needs to be told; the prompt is empty again.
         Interrupt)
             _agent_waiting_update "$_aha_dir" 1 "" "" "$_aha_now${_aha_tab}turn${_aha_tab}turn$_aha_tab-"
@@ -238,14 +251,35 @@ EOF
     _AGENT_HOOK_PAYLOAD="{\"kind\":\"$_aha_kind\",\"tool\":$(json_string_or_null "$_aha_tool")}"
 }
 
-# hydra adapter claude-hook <project> <head> <instance>, JSON on stdin. Run by
-# the settings file above, never by hand. An instance that is no longer the
-# head's current one changes nothing.
+# hydra adapter claude-hook <project> <head> <instance> [request], JSON on stdin.
+# Run by the settings file above, never by hand. An instance that is no longer
+# the head's current one changes nothing. With `request`, what the agent asks or
+# last said is kept as well, and a hook whose request can be answered from
+# elsewhere stays until it is, then prints the answer.
 agent_hook_ingest() {
-    if [ $# -ne 3 ] || ! hydra_valid_id "$1" || ! hydra_valid_id "$2" || ! hydra_valid_id "$3"; then
-        echo "Usage: hydra adapter claude-hook <project-id> <head-id> <instance-id>" >&2
+    if [ $# -lt 3 ] || [ $# -gt 4 ] || [ "${4:-request}" != request ] ||
+        ! hydra_valid_id "$1" || ! hydra_valid_id "$2" || ! hydra_valid_id "$3"; then
+        echo "Usage: hydra adapter claude-hook <project-id> <head-id> <instance-id> [request]" >&2
         return 1
     fi
+    _load_lib agent_reply
+    AGENT_REQUEST_DIR=""
+    if [ -z "${4:-}" ]; then _agent_hook_record "$1" "$2" "$3" ""; return $?; fi
+    _ahi_input="$(mktemp "${TMPDIR:-/tmp}/hydra-hook.XXXXXX")" || return 1
+    trap 'rm -f "$_ahi_input"' 0
+    trap 'exit 0' HUP INT TERM
+    cat > "$_ahi_input"
+    # shellcheck disable=SC2094 # only read
+    _agent_hook_record "$1" "$2" "$3" "$_ahi_input" < "$_ahi_input" >/dev/null || return 1
+    rm -f "$_ahi_input"
+    [ -n "$AGENT_REQUEST_DIR" ] || return 0
+    # The hook's own shell stands between the agent and this process.
+    _ahi_agent="$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')"
+    agent_request_await "$_ahi_head_dir" "$3" "$_aha_now" "$_aha_key" "${_ahi_agent:-$PPID}"
+}
+
+# Usage: _agent_hook_record <project> <head> <instance> <input-file-or-empty>
+_agent_hook_record() {
     _ahi_parsed="$(_agent_hook_parse)" || return 1
     _ahi_head_dir="$(state_v2_head_dir "$1" "$2")" || return 1
     state_v2_read_scalar "$_ahi_head_dir/current-instance"
@@ -256,11 +290,19 @@ agent_hook_ingest() {
     _AGENT_HOOK_EVENT="" _AGENT_HOOK_PAYLOAD=""
     HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" acquire_lock "waiting_$3" "record agent wait" || return 1
     if _agent_hook_apply "$_ahi_head_dir/instances/$3" "$_ahi_parsed"; then _ahi_status=0; else _ahi_status=1; fi
+    if [ "$_ahi_status" -eq 0 ] && [ -n "$4" ]; then
+        case "$_aha_event" in
+            Stop) agent_turn_record "$_ahi_head_dir/instances/$3" "$4" || : ;;
+            # Claude Code shows a subagent's prompt only after its hooks ended,
+            # so those are left to the terminal.
+            PermissionRequest) [ -n "$_aha_agent" ] || agent_request_offer "$_ahi_head_dir/instances/$3" "$_aha_now" "$_aha_key" "$4" ;;
+        esac
+    fi
     release_lock "waiting_$3"
     [ "$_ahi_status" -eq 0 ] && [ -n "$_AGENT_HOOK_EVENT" ] || return "$_ahi_status"
     # Notification settings belong to the repository; the agent may have
     # changed to a directory outside it.
     state_v2_read_scalar "$_ahi_head_dir/worktree"
     cd "$STATE_V2_SCALAR" 2>/dev/null || :
-    event_emit "$1" "$2" "$3" "$_AGENT_HOOK_EVENT" adapter claude "$_AGENT_HOOK_PAYLOAD" >/dev/null
+    event_emit "$1" "$2" "$3" "$_AGENT_HOOK_EVENT" adapter claude "$_AGENT_HOOK_PAYLOAD" >/dev/null || :
 }

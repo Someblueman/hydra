@@ -287,7 +287,7 @@ _agent_status_apply() {
             _AGENT_HOOK_PAYLOAD="{\"kind\":\"$3\",\"tool\":null}"
             ;;
         done|idle)
-            _asa_line="$(date +%s)${_asa_tab}turn${_asa_tab}turn$_asa_tab-"
+            _asa_line="$(date +%s)${_asa_tab}turn${_asa_tab}status/turn$_asa_tab-"
             [ "$2" = idle ] || { _AGENT_HOOK_EVENT=lifecycle.turn-ended; _AGENT_HOOK_PAYLOAD='{}'; }
             ;;
         working) ;;

@@ -26,6 +26,9 @@ struct head {
     /* What the agent waits for: permission, question or turn (its turn is
      * over), since when (epoch seconds) and the question; empty for nothing. */
     char waiting[16], waiting_since[16], waiting_detail[TEXT];
+    /* How `hydra reply` can answer it: decision, answers or prompt; empty
+     * when only the terminal can. The key is the last part of its wait ID. */
+    char waiting_reply[16], waiting_key[TEXT];
     /* Remote heads: the host observation's freshness and age, and whether
      * the row was retained from an earlier observation of a host that no
      * longer answers (never fresh, never an authority for actions). */

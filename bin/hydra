@@ -139,6 +139,9 @@ _load_libs_for_cmd() {
             _load_runtime_libs
             _load_libs notify operations cmd_evidence
             ;;
+        reply)
+            _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
+            ;;
         exec|diff|review|provenance)
             _load_runtime_libs
             _load_libs operations cmd_operations
@@ -173,7 +176,7 @@ _load_libs_for_cmd() {
             _load_libs output state tmux locks identity state_v2 messages cmd_group cmd_messages
             ;;
         pr|template)
-            _load_libs output locks state identity state_v2 github template cmd_github
+            _load_libs output locks core state identity state_v2 github pull_requests template cmd_github
             ;;
         tail|broadcast|wait-idle)
             _load_libs locks state tmux identity state_v2 cmd_session_ops

@@ -57,7 +57,7 @@ Failure has:
 required. Error `code`, `message`, and `recovery` are required strings. Envelope v1 is
 used by `init`, `capabilities`, `list`, `status`, `group status`, `recv`, `receipts`,
 `lifecycle`, `wait`, `exec`, `diff`, `review`, `provenance`, `workflow`,
-`collision`, `resource`, `gate`, `du`, `snapshot`, `pool`, and `schedule` where their
+`collision`, `resource`, `gate`, `du`, `snapshot`, `pool`, `schedule`, and `reply` where their
 help documents `--json`.
 
 `json_escape` accepts POSIX C strings (there is no NUL). It escapes JSON syntax and
@@ -249,23 +249,29 @@ cannot be combined.
   there is none. `kind` is `permission`, `question` or `turn`; `detail` is one line
   of at most 160 bytes, or `-`. Readers take the first permission or question, else
   the turn unless an outcome was declared, and nothing when the terminal is gone or
-  `agent-exit` exists. `list --json`, `status --json` and `lifecycle --json` give it
-  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null}`. A host
-  adds the same object to a waiting head in its fleet `list` answer and leaves the
-  member out otherwise; an older host never sends it.
-- `hydra adapter claude-hook <project-id> <head-id> <instance-id>` (internal) is
+  `agent-exit` exists. `since` differs between any two waits of an instance (it moves
+  one second on when they begin together; `last-wait` holds the latest). `list --json`, `status --json` and `lifecycle --json` give it
+  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null,"id":<wait ID>,"reply":...}`.
+  `id` is `<instance-id>:<since>:<key>` and names this wait alone. `reply` says how
+  `hydra reply` can answer it: `decision` (allow or deny), `answers` (one for each
+  question), `prompt` (a text) or `terminal` (not at all). A host adds the
+  object, with `kind`, `since` and `detail`, to a waiting head in its fleet `list`
+  answer and leaves the member out otherwise; an older host never sends it.
+- `hydra adapter claude-hook <project-id> <head-id> <instance-id> [request]` (internal) is
   what writes it, from one Claude Code hook's JSON on stdin of any length. An
   instance that is not the head's current one is refused. Interactive heads with
   the built-in `claude` profile are started with
   `--settings instances/<instance>/claude-settings.json`, which adds these hooks for
   versions 2.1.0 and newer and `Interrupt` for 2.1.335 and newer, since Claude Code
   stops at a warning when a settings file names an event it does not know. A hook
-  prints nothing and always succeeds, so it never decides anything for the agent.
+  always succeeds, and prints nothing except the answer below, so it decides nothing
+  of its own for the agent.
   A wait begins with `PermissionRequest`, or a `Notification` about a question; it
   ends when the same tool call finishes, the agent's turn ends, or a prompt is sent.
 - `hydra adapter agent-output <profile> <project-id> <head-id> <instance-id>` and
   `hydra adapter agent-status` with the same arguments (both internal) write the same
-  record for the other agents, with keys `status/<id>`. `agent-output` reads the
+  record for the other agents, with keys `status/<id>` (`status/turn` for a finished
+  turn), so their waits have the reply `terminal`. `agent-output` reads the
   pane's output from `tmux pipe-pane -O`, set by the launcher before the agent starts,
   or before the agent is typed, for `codex`, `copilot`, `agy`, `gemini` and custom
   profiles. It takes OSC 7501 reports (`state`, `kind`, `id` and `msg`), and Gemini CLI's
@@ -275,6 +281,38 @@ cannot be combined.
   `done`, and `kind=auth` as a question. When the input ends, the record is removed; a
   line for an instance that is not current, or whose agent has exited, ends the reader.
   Neither sends anything to the agent.
+- With `request` the hook also records what the agent asks, and for a permission or a
+  question it stays until that is answered. Claude Code shows its own prompt meanwhile
+  and takes the answer that comes first. The record is
+  `instances/<instance>/requests/<since>-<last part of key>/`, private to the user:
+  `text` (what people read, with control and direction characters as `?`), `input` (the
+  tool's input as JSON), `questions` (one line each: `1` when several options may be
+  chosen, the question and its options, escaped as in JSON) and `listener`, the process
+  ID of the hook. It is removed when the hook ends. `requests/turn/text` is what the
+  agent said at the end of its turn. No request is recorded for a subagent or for an
+  input of more than 131072 bytes.
+- `hydra reply <branch> [--wait <id>] [--kind permission|question|turn] [--json]`
+  without an answer gives `data` `{id, kind, since, reply, text,
+  questions[{question, multiple, options}]}`. With one of `--allow`,
+  `--deny [-- <why>|--stdin]`, `--answer <text>` (repeated, one for each question) or
+  `-- <text>`/`--stdin` it hands the answer over and gives `{id, kind, delivered}`,
+  where `delivered` is `true`: the hook took the answer, or the agent confirmed the
+  prompt that was typed. A text is at most 32768 bytes. Without `--wait` the answer
+  goes to what the agent waits for now; with it, to that wait or nowhere. Error codes
+  are `unknown_head`, `invalid_input`, `stale_instance` (the agent was restarted),
+  `wait_ended`, `wait_mismatch` (another kind of answer is asked for),
+  `terminal_only`, `not_delivered` and `unconfirmed`. Nothing was sent for any of
+  them but `unconfirmed`, where the answer was handed over or typed and nothing
+  confirmed that the agent got it.
+- A head's pull request, as last read from GitHub, is `pull-request/status` in the head's
+  directory: tab-separated rows `HYDRA_PR 1`, `PR`, `CHECKS`, `ITEM`, `GROUP` and `END`,
+  replaced whole and documented in `lib/pull_requests.sh`. `pull-request/error` holds one
+  line while the latest read failed; the last good record stays. Only `hydra pr` writes
+  them. A `GROUP` row's revision is a checksum of the group's new items: `--send`, `--seen`
+  and `--feedback` with `--revision` fail with `changed` when it is no longer that.
+- `hydra pr --send` hands its text to `hydra reply --kind turn`, and marks the items as sent
+  only when that succeeded. No Hydra command merges, approves or comments on a pull
+  request.
 - `hydra adapter watch` records that an observer is watching the project's
   interactive heads now; recording a change does the same. Coverage is kept in
   `projects/<project>/activity/coverage`: a first line
@@ -792,7 +830,8 @@ read from the current instance's `agent-exit` record (see the launcher in
 [Process, install, and platform contracts](#process-install-and-platform-contracts));
 `-` stands for no record or one not of its form. A third trailing field is what the
 agent waits for, `<kind> <epoch> <detail>` from the instance's `waiting` record, or
-`-`. Readers accept rows without these fields. `hydra tui` reads both streams and
+`-`. A fourth is how `hydra reply` can answer that and the key of its wait ID,
+`<reply> <key>`, or `-`. Readers accept rows without these fields. `hydra tui` reads both streams and
 composes one model: local heads first, then remote heads, with the hosts and
 remote tasks of the latest remote observation. `hydra tui --remote-data`
 (internal) is the remote source: the fleet visual stream when the optional

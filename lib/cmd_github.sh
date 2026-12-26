@@ -1,6 +1,9 @@
 #!/bin/sh
 
 cmd_pr() {
+    for _cp_argument in "$@"; do
+        case "$_cp_argument" in -*) cmd_pr_follow "$@"; return $? ;; esac
+    done
     # Create or show PR for a branch
     branch="${1:-}"
 
@@ -46,6 +49,93 @@ cmd_pr() {
 
     echo "Created PR #$new_pr"
     cmd_pr_offer_browser "$new_pr"
+}
+
+# The recorded pull request of a head: reading it from GitHub, showing it, and
+# sending what is new in one group to the agent.
+cmd_pr_follow() {
+    _cpf_action="" _cpf_branch="" _cpf_group="" _cpf_revision="" _cpf_all=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --status|--refresh|--feedback|--send|--seen|--unseen)
+                [ -z "$_cpf_action" ] || cli_invalid pr "$1 cannot be used with --$_cpf_action" || return 1
+                _cpf_action="${1#--}" ;;
+            --group|--revision)
+                [ $# -ge 2 ] || cli_invalid pr "$1 requires a value" || return 1
+                if [ "$1" = --group ]; then _cpf_group="$2"; else _cpf_revision="$2"; fi
+                shift ;;
+            --all) _cpf_all=1 ;;
+            -j|--json) ;;
+            -*) cli_invalid pr "Unknown option '$1'"; return 1 ;;
+            *) [ -z "$_cpf_branch" ] || cli_invalid pr "Unexpected argument '$1'" || return 1; _cpf_branch="$1" ;;
+        esac
+        shift
+    done
+    _cpf_action="${_cpf_action:-status}"
+    if [ "$_cpf_all" -eq 1 ]; then
+        [ "$_cpf_action" = refresh ] && [ -z "$_cpf_branch" ] || cli_invalid pr "--all goes with --refresh alone" || return 1
+        cmd_pr_need_gh || return 1
+        pull_request_refresh_all
+        return $?
+    fi
+    [ -n "$_cpf_branch" ] || cli_invalid pr "--$_cpf_action needs a branch" || return 1
+    if ! _pull_request_dir "$_cpf_branch"; then
+        cli_error pr head_not_found "No head found for branch '$_cpf_branch'" "run hydra list"
+        return 1
+    fi
+    case "$_cpf_action" in
+        refresh) cmd_pr_need_gh && pull_request_refresh "$_cpf_branch" && cmd_pr_status "$_cpf_branch" ;;
+        status) cmd_pr_status "$_cpf_branch" ;;
+        *) cmd_pr_group ;;
+    esac
+}
+
+# An unauthenticated gh says so itself when it is asked something.
+cmd_pr_need_gh() {
+    command -v gh >/dev/null 2>&1 && return 0
+    cli_error pr gh_unavailable "GitHub CLI (gh) is not installed" "install it from https://cli.github.com/"
+    return 1
+}
+
+cmd_pr_status() {
+    _cps_file="$PULL_REQUEST_DIR/status" _cps_error=""
+    state_v2_read_scalar "$PULL_REQUEST_DIR/error"
+    _cps_error="$STATE_V2_SCALAR"
+    if [ "${HYDRA_JSON_REQUESTED:-0}" -eq 1 ]; then
+        json_success pr "$(pull_request_json "$_cps_file" "$1" "$_cps_error")"
+        return
+    fi
+    if [ ! -f "$_cps_file" ]; then echo "No pull request is recorded for '$1'"
+    else pull_request_summary "$_cps_file"; fi
+    [ -z "$_cps_error" ] || echo "The last read from GitHub failed: $_cps_error"
+}
+
+# --feedback, --send, --seen and --unseen act on one group of _cpf_branch.
+cmd_pr_group() {
+    case "$_cpf_group" in checks|review|outside) ;; *) cli_invalid pr "--$_cpf_action needs --group checks, review or outside"; return 1 ;; esac
+    _cpg_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-pull-request.XXXXXX")" || return 1
+    if ! pull_request_take "$_cpf_branch" "$_cpf_group" "$_cpf_revision" "$_cpg_dir/status"; then
+        cli_error pr changed "The feedback on '$_cpf_branch' is not what you looked at any more" "look again: hydra pr $_cpf_branch --status"
+        _cpg_result=1
+    elif [ "$_cpf_action" != unseen ] && [ -z "$(_pull_request_new "$_cpg_dir/status" "$_cpf_group")" ]; then
+        cli_error pr nothing_new "Nothing new in $_cpf_group for '$_cpf_branch'" "read GitHub again: hydra pr $_cpf_branch --refresh"
+        _cpg_result=1
+    elif cmd_pr_group_act; then _cpg_result=0; else _cpg_result=$?; fi
+    rm -rf "$_cpg_dir"
+    return "$_cpg_result"
+}
+
+cmd_pr_group_act() {
+    case "$_cpf_action" in
+        feedback) pull_request_text "$_cpg_dir" "$_cpf_group" && cat "$_cpg_dir/text" ;;
+        seen) pull_request_mark "$_cpf_branch" "$_cpf_group" seen "$_cpg_dir/status" ;;
+        unseen) pull_request_mark "$_cpf_branch" "$_cpf_group" new "$_cpg_dir/status" ;;
+        send)
+            pull_request_text "$_cpg_dir" "$_cpf_group" || return 1
+            pull_request_deliver "$_cpf_branch" "$_cpg_dir/text" || return $?
+            pull_request_mark "$_cpf_branch" "$_cpf_group" sent "$_cpg_dir/status" ||
+                echo "Warning: it was sent, but could not be marked as sent" >&2 ;;
+    esac
 }
 
 # Usage: cmd_pr_offer_browser <pr>

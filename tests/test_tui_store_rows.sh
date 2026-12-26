@@ -271,6 +271,9 @@ put "$rich_instance/waiting" "1788786000	permission	-/Bash/1	Bash: ls"
     printf 'not a record\n1788786000\tturn\tturn\t-\n0123\tquestion\tk\tzero\n1788786000\tother\tk\tkind\n'
     printf '1788786001\tquestion\t-/AskUserQuestion/1\tWhich colour?\n1788786002\tpermission\tk\tlater\n'
 } > "$heads/head_0000000000000001/instances/instance_0000000000000001/waiting"
+# The hook that asked still waits for the answer: this process stands for it.
+mkdir -p "$heads/head_0000000000000001/instances/instance_0000000000000001/requests/1788786001-1"
+put "$heads/head_0000000000000001/instances/instance_0000000000000001/requests/1788786001-1/listener" "$$"
 printf '1788786000\tturn\tturn\t-\n' > "$heads/head_000000000000000c/instances/instance_000000000000000c/waiting"
 printf '%s\n' '{"type":"lifecycle.started"}' '{"type":"signal.idle"}' '{"type":"message.sent"}' \
     '{"note":"\"type\":\"signalx"}' > "$rich/events/events.jsonl"

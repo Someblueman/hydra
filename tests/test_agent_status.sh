@@ -102,6 +102,8 @@ assert_contains "$("$HYDRA_BIN" list --no-pr-status)" "needs you" "list says tha
 assert_equal null "$(waits codex1 | sed -n 's/.*"detail":\([^,}]*\).*/\1/p')" "a report without a text has no detail"
 says codex1 "$(st 'state=working:app=codex')" "" "it ends as soon as the user approves"
 says codex1 "$(st 'state=done:app=codex')$(st 'state=done:app=codex')" turn "a finished turn is the user's"
+assert_equal terminal "$(waits codex1 | sed -n 's/.*"reply":"\([a-z]*\)".*/\1/p')" "only Claude Code confirms a prompt, so this one is answered in the terminal"
+assert_equal terminal_only "$("$HYDRA_BIN" reply codex1 --json -- "go on" | sed -n 's/.*"code": *"\([a-z_]*\)".*/\1/p')" "and hydra reply types nothing"
 wait_for "the event" is_events lifecycle.turn-ended codex 1
 assert_equal 1 "$(events_of lifecycle.turn-ended codex)" "a repeated report is one event"
 says codex1 "$(st 'state=idle:app=codex')$(st 'state=working:app=codex')" "" "the next prompt starts the turn"

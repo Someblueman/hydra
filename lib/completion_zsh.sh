@@ -211,7 +211,17 @@ _hydra() {
                     _arguments '1:session:_hydra_sessions'
                     ;;
                 pr)
-                    _arguments '1:branch:_hydra_sessions'
+                    _arguments '1:branch:_hydra_sessions' \
+                        '--status[Show the pull request as last read]' \
+                        '--refresh[Read it from GitHub]' \
+                        '--all[With --refresh: every head]' \
+                        '--feedback[Print what --send would send]' \
+                        '--send[Send new feedback to the waiting agent]' \
+                        '--seen[Put new feedback away]' \
+                        '--unseen[Make feedback new again]' \
+                        '--group[Which feedback]:group:(checks review outside)' \
+                        '--revision[Only if this is still what is new]:revision:' \
+                        '--json[Output in JSON format]'
                     ;;
             esac
             ;;
@@ -273,6 +283,7 @@ _hydra_commands() {
         'help:Show help message'
         'group:Show or set session groups'
         'send:Queue a message to a session inbox'
+        'reply:Show or answer what a waiting agent asks'
         'recv:Read messages for the current session'
         'tail:View output from a session'
         'broadcast:Send a command to sessions'
