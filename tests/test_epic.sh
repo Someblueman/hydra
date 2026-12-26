@@ -43,6 +43,10 @@ HYDRA_HEAD_ID=head_x hydra epic approve notes --accept "$(printf '%064d' 0)" 2>&
 assert_success $? 'an agent cannot approve an epic'
 assert_equal "" "$(git for-each-ref --format='%(refname:short)' refs/heads/notes-epic)" 'nothing ran before the approval'
 
+git branch notes-epic
+accept notes > "$root/out" 2>&1
+assert_failure $? 'a branch with the name of the epic is not taken over'
+git branch -D notes-epic > /dev/null
 base="$(git rev-parse HEAD)"
 accept notes > "$root/approve"
 assert_success $? 'the digest from show approves the epic'

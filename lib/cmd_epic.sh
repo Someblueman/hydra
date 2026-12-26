@@ -255,6 +255,11 @@ cmd_epic_head() {
         cli_error epic worktree_missing "the worktree of the epic ${1##*/} is not available" "bring it back with hydra resume ${1##*/}-epic"
         return 1
     fi
+    # A branch left from something else would bring its commits into the epic.
+    if git_branch_exists "${1##*/}-epic"; then
+        cli_error epic branch_exists "a branch named ${1##*/}-epic exists already" 'rename or delete it, or ask the agent to give the epic another id'
+        return 1
+    fi
     (cd "$(epic_checkout)" && HYDRA_NO_SWITCH=1 "$HYDRA_BIN_PATH" spawn "${1##*/}-epic" --headless) > "$1/spawn.log" 2>&1 < /dev/null || {
         cli_error epic branch_failed "the branch ${1##*/}-epic could not be made: $(epic_error_text "$1/spawn.log")" 'fix the cause and approve again'
         return 1
