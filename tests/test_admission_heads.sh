@@ -80,7 +80,12 @@ for action in spawn resume; do
     first=$!
     "$CLI" "$@" > "$fixture/race-two" 2>&1 &
     second=$!
-    wait_for 'both callers to queue' admission_has '"queued":2'
+    wait_for 'both callers to queue' admission_has '"queued":2' || {
+        # Why one of them did not queue is in what it said.
+        cat "$fixture/race-one" "$fixture/race-two" >&2
+        "$CLI" admission status >&2 || :
+        exit 1
+    }
     "$CLI" admission release "blocker-$action" --confirmed >/dev/null
     wins=0
     if wait "$first"; then wins=$((wins + 1)); fi

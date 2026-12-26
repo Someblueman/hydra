@@ -102,9 +102,30 @@ static void statistics_session_compare(const struct hs_model *model) {
     out = tmpfile(); assert(out);
     assert(hs_write_metrics_compare_text(out, &other, model, &filter));
     read_all(out, json, sizeof(json));
-    assert(strstr(json, "right sessions count=3 open=1 length_known=2 length_sum=2400 activity_known=2 active_sum=850 quiet_sum=1050 coverage_known=2 unobserved_sum=500 reported_sum=300 inferred_from=tmux\n"));
+    assert(strstr(json, "right sessions count=3 open=1 length_known=2 length_sum=2400 activity_known=2 active_sum=850 quiet_sum=1050 coverage_known=2 unobserved_sum=500 reported_sum=300 inferred_from=tmux tokens_known=0 tokens_in=0 tokens_out=0\n"));
     assert(!strstr(json, "left sessions"));
     fclose(out);
+}
+
+/* Schema 7 feeds add tokens (export schema 5). A session without a report
+ * leaves the sum partial. */
+static void statistics_token_cases(void) {
+    static struct hs_model model;
+    struct hs_filter filter = {0};
+    char json[32768];
+    load_text(&model, "HYDRA_STATISTICS\t7\t1788789600\n"
+        "H\thead_a\tinstance_a1\talpha\tcodex\tinteractive\tended\t1788786000\t1788787800\tdone\t600\t900\t300\t0\n"
+        "H\thead_b\tinstance_b1\tbeta\tclaude\tinteractive\topen\t1788789000\t-\t-\t250\t150\t200\t300\n"
+        "K\tinstance_a1\t-\t100\t60\t5\n"
+        "Z\t0\t0\t2\n");
+    export_json(&model, &filter, json, sizeof(json));
+    assert(strstr(json, "{\"schema_version\":5,"));
+    assert(strstr(json, "\"tokens_in\":{\"state\":\"partial\",\"eligible\":2,\"known\":1,\"sum\":100}"));
+    assert(strstr(json, "\"tokens_cached\":{\"state\":\"partial\",\"eligible\":2,\"known\":1,\"sum\":60}"));
+    assert(strstr(json, "\"tokens_out\":{\"state\":\"partial\",\"eligible\":2,\"known\":1,\"sum\":5}"));
+    memcpy(filter.query, "beta", 5);
+    export_json(&model, &filter, json, sizeof(json));
+    assert(strstr(json, "\"tokens_in\":{\"state\":\"unknown\",\"eligible\":1,\"known\":0,\"sum\":null}"));
 }
 
 static void statistics_compare_cases(void) {
@@ -169,6 +190,7 @@ int main(void) {
     statistics_export_cases();
     statistics_compare_cases();
     statistics_session_cases();
+    statistics_token_cases();
     statistics_remote_cases();
     puts("Statistics exporter: bounded JSON metrics, comparison, sessions, remote cohorts and fail-closed input passed");
     return 0;
