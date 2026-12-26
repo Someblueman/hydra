@@ -225,6 +225,7 @@ void work_page_step(struct app *app, int direction);
 void work_pane_step(struct app *app, int direction);
 void work_focus_list(struct app *app);
 void work_focus_page(struct app *app, int page);
+void work_focus_conversation(struct app *app);
 /* The selection moved: its pages start at the top and its output is read. */
 void work_selection_changed(struct app *app);
 /* A notice that holds only for the selection and page shown now: it is

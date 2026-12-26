@@ -84,7 +84,7 @@ void run_step_open(struct app *app) {
         if (h) {
             run_set_expanded(app, run, true);
             app->run_row = app->task_row = false; app->selected = (size_t)(h - app->model.heads);
-            work_focus_page(app, WORK_CONVERSATION);
+            work_focus_conversation(app);
         } else notice_set(app, n->head[0] ? "Step %s ran on %s, which is no longer active" : "Step %s runs on no head of its own", n->id, n->head);
     }
     free(v);
