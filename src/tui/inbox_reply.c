@@ -200,7 +200,7 @@ static bool answer_given(void *context, const char *text, char *error, size_t ca
 
 /* Runs hydra reply with the answer's arguments, on the head's host when it has
  * one. What the user wrote is kept with a failure, to be copied from there. */
-static void send_answer(struct app *app, struct waited *w, char *const answer[], const char *done, const char *wrote) {
+static bool send_answer(struct app *app, struct waited *w, char *const answer[], const char *done, const char *wrote) {
     char *argv[REPLY_ARGS + 2 * REPLY_QUESTIONS + 1] = {NULL};
     char output[8192], text[TEXT + 64];
     bool unsent = true;
@@ -211,7 +211,7 @@ static void send_answer(struct app *app, struct waited *w, char *const answer[],
         snprintf(text, sizeof(text), "%s: %.200s", done, w->name);
         toast(app, KT_TOAST_SUCCESS, text);
         observe_again(app, w);
-        return;
+        return true;
     }
     if (w->host[0]) unsent = remote_failure(output, sizeof(output));
     if (!output[0]) copy_text(output, sizeof(output), "The command produced no output.");
@@ -221,6 +221,13 @@ static void send_answer(struct app *app, struct waited *w, char *const answer[],
     action_failed(app, text, output);
     show_result(app, text, output);
     observe_again(app, w);
+    return false;
+}
+
+bool inbox_reply_send(struct app *app, const struct head *h, char *text) {
+    struct waited w = waited_of(h);
+    char *answer[] = {(char *)"--", text, NULL};
+    return send_answer(app, &w, answer, "Sent", "");
 }
 
 static void nothing_sent(struct app *app) {
@@ -237,7 +244,7 @@ static void allow(struct app *app, const struct head *h) {
     if (!inbox_read_request(app, h, request, sizeof(request), NULL)) return;
     text_set(body, sizeof(body), "The agent of %s asks for permission: %s\n\n%s", h->branch, h->waiting_detail, request);
     if (!dialog_confirm(app, "Allow this once", body, "Allow", false)) { nothing_sent(app); return; }
-    send_answer(app, &w, answer, "Allowed", "");
+    (void)send_answer(app, &w, answer, "Allowed", "");
 }
 
 /* N: refuses it. With a reason the agent goes on and is told why. */
@@ -253,7 +260,7 @@ static void refuse(struct app *app, const struct head *h) {
     field.hint = "With a reason the agent goes on; without one it stops";
     snprintf(body, sizeof(body), "The agent of %.200s asks for permission: %s", h->branch, h->waiting_detail);
     if (dialog_form_body(app, "Refuse", body, &field, 1) != 0) { nothing_sent(app); return; }
-    send_answer(app, &w, why[strspn(why, " ")] ? with : without, "Refused", why);
+    (void)send_answer(app, &w, why[strspn(why, " ")] ? with : without, "Refused", why);
 }
 
 /* a on a question: one field for each that the agent asks. */
@@ -284,7 +291,7 @@ static void answer_questions(struct app *app, const struct head *h) {
     excerpt(app, body, sizeof(body), body_room(app, count), false);
     if (dialog_form_body(app, "Answer", body, fields, count) != 0) { nothing_sent(app); return; }
     for (i = 0; i < count; i++) text_append(wrote, sizeof(wrote), "%s%s", i ? "\n" : "", replies[i]);
-    send_answer(app, &w, answer, "Answered", wrote);
+    (void)send_answer(app, &w, answer, "Answered", wrote);
 }
 
 /* a on a finished turn: the next message to the agent, below the end of what
@@ -301,7 +308,7 @@ static void write_back(struct app *app, const struct head *h) {
     if (!inbox_read_request(app, h, body, sizeof(body), NULL)) return;
     excerpt(app, body, sizeof(body), body_room(app, 1), true);
     if (dialog_form_body(app, "Reply", body, &field, 1) != 0) { nothing_sent(app); return; }
-    send_answer(app, &w, answer, "Sent", text);
+    (void)send_answer(app, &w, answer, "Sent", text);
 }
 
 /* ---- the keys ------------------------------------------------------------------- */

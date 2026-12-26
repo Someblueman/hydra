@@ -16,9 +16,9 @@ FRAME 1 140x40
                                                                                                                                            
                                   verify · succeeded ────────────────────────────────── evidence                                           
                                   Next       Worker branch kill-dry-run-worker holds the result:                                           
-                                             review (: diff) · land (hydra land                                                            
-                                             kill-dry-run-worker) · dismiss (x removes the                                                 
-                                             worker head, keeps the branch)                                                                
+                                             review (d) · land (hydra land kill-dry-run-worker)                                            
+                                             · dismiss (x removes the worker head, keeps the                                               
+                                             branch)                                                                                       
                                                                                                                                            
                                   Branch     kill-dry-run-check                                                                            
                                   Kind       exec, attempt 1                                                                               
@@ -38,4 +38,4 @@ FRAME 1 140x40
                                                                                                                                            
   2 heads · 1 needs you                                                                                                                    
   ● live   plan run kill-dry-run · succeeded · 2 heads                                                                                     
- ↑/↓ select • enter expand • ←/→ collapse/expand • n new task • / filter • L location • tab/shift+tab pane • [/] page • ? help • q quit    
+ ↑/↓ select • enter expand • ←/→ collapse/expand • n new task • / filter • L location • d diff • tab/shift+tab pane • ? help • q quit      

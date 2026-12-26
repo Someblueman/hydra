@@ -22,4 +22,4 @@ FRAME 1 80x24
                           SOURCES                                              
   2 heads · 1 needs you   Lifecycle   lifecycle source: /tmp/hydra/state/head  
   ● live   kill-dry-run-worker · done                                          
- ↑/↓ select • ←/→ collapse/expand • x remove • n new task • ? help • q quit    
+ ↑/↓ select • x remove • n new task • d diff • ? help • q quit                 

@@ -23,6 +23,7 @@ static void usage(FILE *out) {
           "  [--data]\n"
           "  [--headless-fixture FILE [--remote-fixture FILE] [--workflow-fixture FILE]\n"
           "   [--statistics-fixture FILE] [--attention-fixture FILE]... [--review-fixture FILE]\n"
+          "   [--diff-fixture FILE]\n"
           "   [--onboarding-fixture FILE [--onboarding-intent FILE]\n"
           "   [--onboarding-screen list|detail|changes|intent|select|review] [--onboarding-dump]]\n"
           "   [--keys KEYS]... --size COLSxROWS --frames N]\n", out);
@@ -79,7 +80,7 @@ struct onboarding_fixtures { const char *export_file, *intent_file, *screen; boo
  * binds to the selected attention item, and keys replay before the first
  * frame so a fixture screen is the one those keys reach interactively. */
 struct screen_fixtures {
-    const char *attention[2], *review, *keys[2];
+    const char *attention[2], *review, *diff, *keys[2];
     size_t attention_count, key_count;
 };
 
@@ -101,12 +102,21 @@ static void app_release(struct app *app) {
     model_release(app);
 }
 
+/* Where the file of an option that names one document goes; NULL for others. */
+static const char **document_option(struct screen_fixtures *f, const char *option) {
+    if (!strcmp(option, "--review-fixture")) return &f->review;
+    return strcmp(option, "--diff-fixture") ? NULL : &f->diff;
+}
+
 static bool prepare_screen(struct app *app, const struct screen_fixtures *f) {
     size_t i;
     /* An unreadable stream is a screen too: unavailable, or stale after a good one. */
     for (i = 0; i < f->attention_count; i++) (void)native_attention_load(app, f->attention[i]);
     inbox_refresh(app);
     if (app->view == 7) (void)native_workspace_init(app);
+    if (f->diff && (!selected_head(app) || !diff_page_load(app, selected_head(app)->branch, f->diff))) {
+        fprintf(stderr, "diff fixture needs a head and a readable file: %s\n", f->diff); return false;
+    }
     /* The first key string selects the item the review binds to; the second
      * navigates inside the review. */
     for (i = 0; f->key_count && f->keys[0][i]; i++) headless_key(app, f->keys[0][i]);
@@ -223,7 +233,7 @@ int main(int argc, char **argv) {
     const char *workflow_fixture = NULL;
     const char *statistics_fixture = NULL;
     struct onboarding_fixtures onboarding = {NULL, NULL, NULL, false};
-    struct screen_fixtures screen = {{NULL, NULL}, NULL, {NULL, NULL}, 0, 0};
+    struct screen_fixtures screen = {{NULL, NULL}, NULL, NULL, {NULL, NULL}, 0, 0};
     unsigned frames = 1U;
     int index;
     bool explicit_view = false, print_keys = false, print_data = false;
@@ -255,7 +265,7 @@ int main(int argc, char **argv) {
             if (screen.attention_count == 2U) { usage(stderr); return 2; }
             screen.attention[screen.attention_count++] = argv[++index];
         }
-        else if (strcmp(argv[index], "--review-fixture") == 0 && index + 1 < argc) screen.review = argv[++index];
+        else if (document_option(&screen, argv[index]) && index + 1 < argc) *document_option(&screen, argv[index]) = argv[index + 1], index++;
         else if (strcmp(argv[index], "--keys") == 0 && index + 1 < argc) {
             if (screen.key_count == 2U) { usage(stderr); return 2; }
             screen.keys[screen.key_count++] = argv[++index];
@@ -286,7 +296,7 @@ int main(int argc, char **argv) {
         return render_fixture(&app, fixture, remote_fixture, workflow_fixture, statistics_fixture, &onboarding, &screen, frames, page);
     }
     if (remote_fixture || workflow_fixture || statistics_fixture || onboarding.export_file || onboarding.intent_file ||
-        screen.attention_count || screen.review || screen.key_count) { usage(stderr); return 2; }
+        screen.attention_count || screen.review || screen.diff || screen.key_count) { usage(stderr); return 2; }
     /* Work is the view unless --view named another (initialize_app). */
     start_page(&app, page);
     index = interactive_main(&app);

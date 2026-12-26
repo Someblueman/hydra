@@ -91,6 +91,9 @@ void inbox_wait_text(const struct head *h, char *out, size_t size);
 bool inbox_read_request(struct app *app, const struct head *h, char *out, size_t size, size_t *questions);
 bool inbox_reply_applies(const struct head *h, enum key_action action);
 void inbox_reply_perform(struct app *app, const struct head *h, enum key_action action);
+/* Sends text as the next message to an agent whose turn is over; false when
+ * it did not arrive, which the user has then been told. */
+bool inbox_reply_send(struct app *app, const struct head *h, char *text);
 /* A recovery finding's recorded check (c), and removing a leftover worktree
  * through hydra gc after a confirmation (x). */
 void recovery_check_action(struct app *app, size_t index);

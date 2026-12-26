@@ -109,6 +109,9 @@ static void code_lines(void) {
     code("\t\t\t\t\t\t\t\t\tlong", "c");                        /* past the edge */
     code("\"tail\\", "c");                                       /* ends in an escape */
     CHECK(row_is(0, "\"tail\\"));
+    kt_clear(&canvas, KT_BASE);                                  /* the later columns of a wrapped line */
+    kt_code_line(&canvas, (struct kt_rect){-10, 0, 10 + WIDTH, 1}, "\t\"\001\xe4\xb8\xad four\" x", 14U, "c");
+    CHECK(row_is(0, "our\" x") && cell(0, 0)->foreground == KT_COLOR_WARNING && cell(5, 0)->foreground == KT_COLOR_TEXT);
 }
 
 int main(void) {

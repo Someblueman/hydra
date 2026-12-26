@@ -36,12 +36,15 @@ const uint32_t key_chains[KEY_CHAINS] = {
     [KEY_CHAIN_ONBOARDING_INTENT] = CHAIN_BASE | KEY_SCOPE_ONBOARDING_PAGE | KEY_SCOPE_ONBOARDING_INTENT,
     [KEY_CHAIN_ONBOARDING_RUNNING] = CHAIN_BASE | KEY_SCOPE_ONBOARDING_RUNNING,
     [KEY_CHAIN_ONBOARDING_FORM] = KEY_SCOPE_TERMINAL | KEY_SCOPE_ONBOARDING_FORM,
+    [KEY_CHAIN_DIFF] = CHAIN_BASE | KEY_SCOPE_JUMPS | KEY_SCOPE_DIFF,
+    [KEY_CHAIN_DIFF_NOTE] = KEY_SCOPE_TERMINAL | KEY_SCOPE_DIFF_NOTE,
 };
 
 static enum key_chain_id view_chain(const struct app *app) {
     if (app->view == 9) return inbox_chain(app);
     if (app->view == 8) return statistics_typing(app) ? KEY_CHAIN_STATS_FILTER : KEY_CHAIN_STATISTICS;
     if (app->view == 6) return hosts_chain(app);
+    if (app->view == VIEW_DIFF) return diff_writing(app) ? KEY_CHAIN_DIFF_NOTE : KEY_CHAIN_DIFF;
     return work_chain(app);
 }
 
@@ -97,6 +100,7 @@ static bool heads_applies(const struct app *app, enum key_action action) {
     case KEY_HEAD_REMOVE: return app->marked_count > 0 || head_selected(app);
     case KEY_HEAD_MARK: case KEY_HEAD_MARK_ALL: return app->model.head_count > 0;
     case KEY_HEADS_RETRY: return retry_applies(app);
+    case KEY_HEAD_DIFF: return diff_applies(app);
     case KEY_HEAD_TECHNICAL: return head_selected(app) || selected_task((struct app *)app) || work_focused_page(app) == WORK_PLAN;
     default: return true;
     }
@@ -107,6 +111,7 @@ static bool owner_applies(const struct app *app, enum key_action action, bool *a
     if (action >= KEY_REVIEW_UP && action <= KEY_INBOX_LAST) { *applies = inbox_applies(app, action); return true; }
     if (native_onboarding_applies(app, action, applies)) return true;
     if (hosts_applies(app, action, applies)) return true;
+    if (action >= KEY_DIFF_UP && action <= KEY_DIFF_LAST) { *applies = diff_action_applies(app, action); return true; }
     return work_applies(app, action, applies);
 }
 
@@ -133,7 +138,7 @@ static uint32_t action_key(enum key_action action) {
         [KEY_HELP_UP] = 'k', [KEY_HELP_DOWN] = 'j', [KEY_HELP_PAGE_UP] = KT_KEY_PAGE_UP,
         [KEY_HELP_PAGE_DOWN] = KT_KEY_PAGE_DOWN, [KEY_HELP_CLOSE] = 27,
         [KEY_TASK_NEW] = 'n', [KEY_HEAD_REMOVE] = 'x', [KEY_HEAD_MARK] = ' ', [KEY_HEAD_MARK_ALL] = 'A',
-        [KEY_HEAD_GROUP] = 'G', [KEY_HEAD_TECHNICAL] = 'd', [KEY_HEADS_SEARCH] = '/',
+        [KEY_HEAD_GROUP] = 'G', [KEY_HEAD_DIFF] = 'd', [KEY_HEAD_TECHNICAL] = 'i', [KEY_HEADS_SEARCH] = '/',
         [KEY_HEADS_LOCATION] = 'L', [KEY_HEADS_RETRY] = 'r',
         [KEY_VIEWS_LEFT] = KT_KEY_LEFT, [KEY_VIEWS_RIGHT] = KT_KEY_RIGHT,
         [KEY_THEME] = 't', [KEY_BACK] = 27, [KEY_HELP] = '?', [KEY_QUIT] = 'q'};
@@ -149,6 +154,7 @@ static void refresh_all(struct app *app) {
     remote_retry(app, NULL);
     if (app->view == 9) native_attention_tick(app, true);
     if (app->view == 8) statistics_request(app);
+    diff_reread(app);
     copy_text(app->notice, sizeof(app->notice), "Reading everything again");
 }
 
@@ -157,7 +163,7 @@ void key_perform(struct app *app, enum key_action action) {
     if (action == KEY_REFRESH) { refresh_all(app); return; }
     if (action == KEY_PALETTE) { palette_open(app); return; }
     if (action >= KEY_VIEW_1 && action <= KEY_VIEW_4) { enter_screen(app, (int)(action - KEY_VIEW_1)); return; }
-    if (work_perform(app, action)) return;
+    if (work_perform(app, action) || diff_perform(app, action)) return;
     if (action >= KEY_STATS_UP && action <= KEY_STATS_FILTER_CLEAR) { statistics_perform(app, action); return; }
     if (inbox_perform(app, action)) return;
     if (native_onboarding_perform(app, action)) return;

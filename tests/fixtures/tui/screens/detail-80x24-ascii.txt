@@ -12,14 +12,14 @@ FRAME 1 80x24
                           CHANGES                                              
                           Changed     4 files in the worktree, not yet         
                                       committed                                
-                          Full diff   : diff (everything since the branch      
-                                      base)                                    
+                          Full diff   d (everything since the branch base)     
                                                                                
                           CHECKS                                               
                           Approvals   1 of 2 approved / waiting for your       
                                       decision                                 
                           Messages    3 exchanged with other heads             
                           Coordinate  1 claims / 2 scopes / 0 queued / 1       
-  3 heads / 3 need you                resources                                
+                                      resources                                
+  3 heads / 3 need you    Claims are files a head means to change and scopes   
   * live   feature-live / running                                              
- ^/v select | enter/a talk | x remove | n new task | ? help | q quit           
+ ^/v select | enter/a talk | x remove | n new task | d diff | ? help | q quit  

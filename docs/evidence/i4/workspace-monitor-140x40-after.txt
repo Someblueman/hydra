@@ -14,7 +14,7 @@ FRAME 1 140x40
                                                                                                            succeeded                       
                                                                                                    Next    Worker branch kill-dry-run-wor  
                                                                                                            ker holds the result: review    
-                                                                                                           (: diff) · land (hydra land     
+                                                                                                           (d) · land (hydra land          
                                                                                                            kill-dry-run-worker) · dismiss  
                                                                                                            (x removes the worker head,     
                                                                                                            keeps the branch)               
@@ -38,4 +38,4 @@ FRAME 1 140x40
                                                                                                                                            
   2 heads · 1 needs you                                                                                                                    
   ● live   add-kill · running                                                                                                              
- ↑/↓ select • enter/a talk • x remove • n new task • / filter • L location • tab/shift+tab pane • [/] page • : commands • ? help • q quit  
+ ↑/↓ select • enter/a talk • x remove • n new task • / filter • L location • d diff • tab/shift+tab pane • [/] page • ? help • q quit      

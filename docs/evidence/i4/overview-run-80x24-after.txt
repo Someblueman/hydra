@@ -11,10 +11,10 @@ FRAME 1 80x24
                                                                                
                           verify · succeeded ───────────────────── pgdn more   
                           Next       Worker branch kill-dry-run-worker holds   
-                                     the result: review (: diff) · land        
-                                     (hydra land kill-dry-run-worker) ·        
-                                     dismiss (x removes the worker head,       
-                                     keeps the branch)                         
+                                     the result: review (d) · land (hydra      
+                                     land kill-dry-run-worker) · dismiss (x    
+                                     removes the worker head, keeps the        
+                                     branch)                                   
                                                                                
                           Branch     kill-dry-run-check                        
                           Kind       exec, attempt 1                           
@@ -22,4 +22,4 @@ FRAME 1 80x24
                           Needed by  nothing                                   
   2 heads · 1 needs you                                                        
   ● live   plan run kill-dry-run · succeeded · 2 heads                         
- ↑/↓ select • enter expand • n new task • ? help • q quit                      
+ ↑/↓ select • enter expand • n new task • d diff • ? help • q quit             

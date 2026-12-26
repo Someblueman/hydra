@@ -28,4 +28,4 @@ FRAME 1 100x30
                                                                                                    
   3 heads / 3 need you                                                                             
   * live   feature-live / running                                                                  
- ^/v select | enter/a talk | x remove | n new task | / filter | ? help | q quit                    
+ ^/v select | enter/a talk | x remove | n new task | / filter | d diff | ? help | q quit           

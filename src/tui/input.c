@@ -79,6 +79,7 @@ void go_back(struct app *app) {
     if (app->view == 9 && inbox_back(app)) return;
     if (app->view == 6 && hosts_back(app)) return;
     if (statistics_back(app)) return;
+    if (app->view == VIEW_DIFF) { enter_view(app, 7); return; }
     if (app->view == 7 && !app->search[0] && hosts_jump_return(app)) return;
     if (app->view == 7 && work_back(app)) return;
     jump_return(app);
@@ -114,6 +115,12 @@ static bool tab_click(struct app *app, const unsigned values[3]) {
     return false;
 }
 
+static void item_click(struct app *app, size_t item, unsigned button) {
+    if (app->view == 9) inbox_click(app, item, button);
+    else if (app->view == VIEW_DIFF) diff_click(app, item, button);
+    else if (app->view == 6) hosts_click(app, item, button);
+}
+
 /* values are a report's button, column and row, the latter two counted from
  * one as the terminal sends them. */
 static void handle_mouse(struct app *app, const struct kt_event *e) {
@@ -137,8 +144,7 @@ static void handle_mouse(struct app *app, const struct kt_event *e) {
         values[1] > (unsigned)(app->cols - 3)) return;
     for (index = 0U; index < app->hit_count; index++) {
         if (!mouse_hit(app, values, index)) continue;
-        if (app->view == 9) inbox_click(app, app->hit_items[index], values[0]);
-        else if (app->view == 6) hosts_click(app, app->hit_items[index], values[0]);
+        item_click(app, app->hit_items[index], values[0]);
         return;
     }
 }
@@ -210,7 +216,7 @@ static void cycle_theme(struct app *app) {
     notice_set(app, "Theme: %s%s", theme_name(app->theme), app->no_color ? " (NO_COLOR)" : "");
 }
 
-/* d: the technical details of the selected head, on the Details page; on the
+/* i: the technical details of the selected head, on the Details page; on the
  * Plan page the compiled preview, below the plan. */
 static void technical(struct app *app) {
     app->diagnostics = !app->diagnostics;
@@ -224,7 +230,8 @@ static void head_key(struct app *app, char key) {
         case 'n': new_task_action(app); break;
         case 'L': location_cycle(app); work_selection_changed(app); break;
         case 'r': retry_selected(app); break;
-        case 'd': technical(app); break;
+        case 'd': diff_open(app); break;
+        case 'i': technical(app); break;
         case ' ': toggle_mark(app); break;
         case 'A': select_all_visible(app); break;
         case 'x': remove_or_interrupt(app); break;
@@ -287,7 +294,7 @@ static bool sequence_tail(struct app *app, const struct kt_event *e) {
  * key in quick succession (reported as the key with Alt) are Escape, then the
  * key; arrows, Shift-Tab and the page keys keep their own actions. */
 static void view_key_event(struct app *app, const struct kt_event *e) {
-    if (sequence_tail(app, e)) return;
+    if (sequence_tail(app, e) || diff_text_event(app, e)) return;
     if (e->mods == KT_MOD_ALT && e->length == 2 && e->bytes[0] == '\033') {
         if (e->bytes[1] == '[') { app->sequence_tail = true; return; }
         dispatch_byte(app, 27);
@@ -331,6 +338,6 @@ void input_paste(struct app *app, const char *bytes, size_t length, bool truncat
         native_onboarding_paste(app, bytes, length);
         return;
     }
-    if (statistics_paste(app, bytes, length)) return;
+    if (statistics_paste(app, bytes, length) || diff_text_paste(app, bytes, length)) return;
     copy_text(app->notice, sizeof(app->notice), "bracketed paste ignored");
 }

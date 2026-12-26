@@ -203,8 +203,8 @@ int main(void) {
     U("approved", 5);
     both(&s, "planner-details");
     S(ZOOM_OUT);
-    /* d: the technical details. */
-    S("d" RUN_ZOOMED);
+    /* i: the technical details. */
+    S("i" RUN_ZOOMED);
     U("SOURCES", 5);
     both(&s, "technical-details");
     kt_close(&s, "q", 0, 0);

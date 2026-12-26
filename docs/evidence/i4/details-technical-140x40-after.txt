@@ -38,4 +38,4 @@ FRAME 1 140x40
                                                                                                                delivery delegated)         
   2 heads · 1 needs you                                                                                                                    
   ● live   kill-dry-run-worker · done                                                                                                      
- ↑/↓ select • ←/→ collapse/expand • x remove • n new task • / filter • L location • tab/shift+tab pane • [/] page • ? help • q quit        
+ ↑/↓ select • ←/→ collapse/expand • x remove • n new task • / filter • L location • d diff • tab/shift+tab pane • ? help • q quit          

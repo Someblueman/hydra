@@ -65,10 +65,23 @@ def tones(theme: str) -> dict[str, dict]:
     }
 
 
+# The grounds of changed lines in a diff, and of the part that changed: the
+# percentages ground() in src/tui/diff_draw.c mixes into the surface.
+DIFF_GROUNDS = {"success": (10, 26), "danger": (11, 28)}
+
+
+def diff_grounds(theme: str) -> set[str]:
+    if theme == "terminal":
+        return set()
+    entries = THEMES[theme]
+    return {f"{mixed(entries['surface'], entries[token], percent):06x}"
+            for token, percents in DIFF_GROUNDS.items() for percent in percents}
+
+
 def declared_colours(theme: str) -> set[str | None]:
     entries = THEMES[theme].values()
     shaded = shaded_backgrounds(theme)
-    return {None, *(f"{rgb(theme, entry):06x}" for entry in entries), *shaded,
+    return {None, *(f"{rgb(theme, entry):06x}" for entry in entries), *shaded, *diff_grounds(theme),
             *(f"{mixed(entry, bg, 50):06x}" for entry in entries for bg in shaded.values())}
 
 

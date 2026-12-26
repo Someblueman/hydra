@@ -954,7 +954,7 @@ one of its pages: `detail` (Details) and `overview` (Run). The other names of
 earlier releases were removed and are refused with the name to use: `heads` and
 `workspace` are `work`, `coordination` is `detail`, `workflows` is `overview`,
 `attention` and `recovery` are `inbox`, `statistics` is `stats`. Session states use plain words (`needs you`, `your turn`, `running`, `terminal gone`,
-`stopped`, `unknown`); internal tokens stay behind `d` (technical details).
+`stopped`, `unknown`); internal tokens stay behind `i` (technical details).
 
 One interaction model applies everywhere Hydra has the keys:
 
@@ -1021,7 +1021,8 @@ conversation shows that step's live output. See
 | `Space`, `A`, `G` | list | Mark one head, mark all shown, group the marked heads |
 | `/`, `L`, `r` | list | Filter as you type; location filter (all, local, remote, each host); observe the remote host again |
 | `Y` / `N` / `R` / `X` | Work | On a run or remote task row: approve or reject its waiting request, resume, cancel (each confirmed) |
-| `d` | Work | Technical details (identities, sources) on the Details page; on the Plan page, the compiled preview below the plan |
+| `d` | Work | What the head changed since its branch began, or what the run's result holds: [the diff page](#the-diff-page) |
+| `i` | Work | Technical details (identities, sources) on the Details page; on the Plan page, the compiled preview below the plan |
 | `z`, `S` | Work | Zoom the focused pane (`z` restores); two agents side by side |
 | `E` / `F` / `L` | Plan page | Approve and run exactly this revision; request changes with your feedback; land the finished worker (confirmed) |
 | `r` / `s`, `P` / `V` | Plan page | Result review, run status; review the agent's published proposal, validate a revision |
@@ -1058,6 +1059,37 @@ conversation keeps the agent's colours and wraps long lines (PgUp/PgDn scroll it
 once it has focus); key hints the agent prints there only work in live input.
 The palette (`:`) still hands interactive commands such as `switch` and
 `dashboard` to the shell CLI with argument-vector execution.
+
+### The diff page
+
+`d` on a head in Work shows everything it changed since its branch began:
+commits, changes not yet committed and new files. On a run it shows the branch
+that holds the result, on the Run page the branch of the selected step. While
+the page is open it follows the agent every few seconds, and your place stays on
+the line you were reading. Files that git ignores are left out, and the agent's
+own index is never touched. The first 6 MB are shown.
+
+A note you write on a line goes to the agent with the file, the line and its
+text. Notes are kept with the head until you send or remove them. `S` sends them
+together: an agent that finished its turn gets them as its next message; for any
+other agent they are typed into its prompt, and you press Enter there. The notes
+of a plan's worker go to the head that planned the run. While an agent waits for
+a permission or an answer nothing is sent.
+
+| Key | Action |
+|-----|--------|
+| `Up` / `Down`, PgUp/PgDn | Move by a line or a page |
+| `n` / `p` | Next or previous change, on into the next file |
+| `Tab` / `Shift+Tab` (`]` / `[`) | Next or previous file |
+| `c`, `Enter` | Write a note on the line, or change the one there: `Enter` keeps it, `ctrl+j` starts a new line, `Esc` drops the draft |
+| `x` | Remove the note on the line |
+| `S` | Send the notes to the agent |
+| `Space` | Mark the file seen and go to the next one not seen; a file that changes again is no longer seen |
+| `L` | Land the result of a finished run (confirmed) |
+| `a` | Talk to the agent |
+| `Esc` | Back to Work |
+
+Heads on other hosts have no diff page yet; `a` attaches to them.
 
 ### Inbox
 
@@ -1197,7 +1229,7 @@ scopes...) open inside Hydra.
 | `w` | Workflows | Stats: workflow filter |
 | `c` | Coordination; fleet interrupt | Inbox: run a repair's check; a remote head is interrupted with `x`, a remote task cancelled with `X` |
 | `p` | terminal or step output | free: the latest output is always in the conversation |
-| `d` | technical details; explain (Recovery) | technical details in Work; Inbox has its Technical page |
+| `d` | technical details; explain (Recovery) | the diff page; technical details are `i` in Work, and Inbox has its Technical page |
 | `r` | review (Attention); refresh (Statistics) | review (Inbox); observe a host again (Work, Hosts); refresh everywhere is `ctrl+r` |
 | `s` | mark seen (Attention); sessions / runs (Statistics) | mark seen (Inbox); Stats pages are `[` / `]` |
 | `x` in Recovery | remove a leftover worktree | the same, in Inbox |

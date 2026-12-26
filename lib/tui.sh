@@ -44,6 +44,12 @@ cmd_tui() {
             [ $# -eq 0 ] || return 2
             tui_native_emit_orphans
             ;;
+        --diff-data)
+            shift
+            [ $# -eq 1 ] || return 2
+            _load_libs lifecycle tui_diff
+            tui_diff "$1"
+            ;;
         --head-output)
             shift
             [ $# -eq 1 ] || return 2

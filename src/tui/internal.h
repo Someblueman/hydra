@@ -257,6 +257,24 @@ void work_conversation_draw(struct app *app, struct kt_rect r, bool focused);
 void work_agent_draw(struct app *app, struct kt_rect r, struct native_terminal *t, bool focused);
 /* The side pane's pages (work_pages.c, plan_page.c, run_page.c) and what the
  * Plan and Run pages act on. work_page_lines draws scrolling text. */
+/* What a head changed (diff_page.c), over Work: opened on the selection,
+ * drawn, its keys, the text of a note being written there. */
+#define VIEW_DIFF 10
+bool diff_applies(const struct app *app);
+void diff_open(struct app *app);
+void diff_render(struct app *app);
+void diff_status(const struct app *app, char *out, size_t size);
+void diff_tick(struct app *app, bool request);
+void diff_reread(struct app *app);
+void diff_destroy(struct app *app);
+bool diff_action_applies(const struct app *app, enum key_action action);
+bool diff_perform(struct app *app, enum key_action action);
+void diff_click(struct app *app, size_t item, unsigned button);
+bool diff_writing(const struct app *app);
+bool diff_text_event(struct app *app, const struct kt_event *e);
+bool diff_text_paste(struct app *app, const char *bytes, size_t length);
+/* Opens the page on a recorded `hydra tui --diff-data` document. */
+bool diff_page_load(struct app *app, const char *branch, const char *path);
 void work_page_draw(struct app *app, int page, struct kt_rect r, bool focused);
 size_t work_page_lines(struct app *app, struct kt_rect r, size_t *scroll, void (*draw)(struct app *));
 void work_plan_draw(struct app *app);

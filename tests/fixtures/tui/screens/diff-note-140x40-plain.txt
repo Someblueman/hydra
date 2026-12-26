@@ -1,0 +1,41 @@
+FRAME 1 140x40
+ ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                                       this machine · 3 heads · 1 running  
+                                                                                                                                           
+  feature-live                            docs/keys.txt                                                                      change 1 of 1 
+  compared with main                                                                                                                       
+  4 files                        +27 −5     1     − x closes the head                                                                      
+                                                  ╭─ Your note ──────────────────────────────────────────────────────────────────────────╮ 
+  docs/USAGE.md                   +1 −1           │ ┃ What should the agent know about this line?                                        │ 
+  ■■■■■                                           │ ┃                                                                                    │ 
+▌ docs/keys.txt                   +0 −2           ╰──────────────────────────────────────────────────────────────────────────────────────╯ 
+▌ ■■■■■  deleted                            2     − q quits                                                                                
+  lib/cmd_kill.sh                +16 −2                                                                                                    
+  ■■■■■                                                                                                                                    
+  tests/test_kill.sh             +10 −0                                                                                                    
+  ■■■■■  new                                                                                                                               
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+  ● live   feature-live                                                                                                                    
+ enter keep the note • ctrl+j new line • esc cancel                                                                                        

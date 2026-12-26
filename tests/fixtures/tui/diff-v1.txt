@@ -1,0 +1,79 @@
+HYDRA_DIFF	1
+BASE	789ed08221de19feb196741b614b96be1f809936	main
+PATCH	whole
+diff --git a/docs/USAGE.md b/docs/USAGE.md
+index d94af4a..af65d53 100644
+--- a/docs/USAGE.md
++++ b/docs/USAGE.md
+@@ -3,4 +3,4 @@
+ ## Removing a head
+ 
+ `hydra kill BRANCH` removes the session and the worktree of a head after asking.
+-The branch stays.
++`hydra kill --dry-run BRANCH` only says what would go. The branch stays.
+diff --git a/docs/keys.txt b/docs/keys.txt
+deleted file mode 100644
+index bbe2641..0000000
+--- a/docs/keys.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-x closes the head
+-q quits
+diff --git a/lib/cmd_kill.sh b/lib/cmd_kill.sh
+index 7275d2f..c82484c 100644
+--- a/lib/cmd_kill.sh
++++ b/lib/cmd_kill.sh
+@@ -2,14 +2,21 @@
+ # Removing a head: its session, its worktree and its record.
+ 
+ confirm_kill() {
+-    printf 'Remove %s? [y/N] ' "$1"
++    printf 'Remove %s and its worktree? [y/N] ' "$1"
+     read -r _ckc_answer
+     [ "$_ckc_answer" = y ]
+ }
+ 
+ cmd_kill() {
+     _ck_force=0
+-    _ck_branch="$1"
++    _ck_branch="" _ck_dry_run=0
++    while [ $# -gt 0 ]; do
++        case "$1" in
++            --dry-run) _ck_dry_run=1 ;;
++            *) _ck_branch="$1" ;;
++        esac
++        shift
++    done
+     _ck_items="$(head_items "$_ck_branch")" || return 1
+     # The session goes first, so that nothing types into a gone worktree.
+     _ck_session="$(get_session_for_branch "$_ck_branch")"
+@@ -25,6 +32,13 @@ cmd_kill() {
+     children_stop "$_ck_session"
+     # The inbox forgets it.
+     inbox_drop "$_ck_branch"
++    if [ "$_ck_dry_run" = 1 ]; then
++        # say what would go, touch nothing
++        for item in $_ck_items; do
++            printf 'would remove %s\n' "$item"
++        done
++        return 0
++    fi
+     confirm_kill "$_ck_branch" || return 1
+     remove_session "$_ck_branch"
+     remove_worktree "$_ck_branch"
+diff --git a/tests/test_kill.sh b/tests/test_kill.sh
+new file mode 100644
+index 0000000..87d1b06
+--- /dev/null
++++ b/tests/test_kill.sh
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# hydra kill --dry-run says what would go and removes nothing.
++. "$(dirname "$0")/helpers.sh"
++
++spawn_head kill-me
++assert_output "would remove session kill-me" hydra kill --dry-run kill-me
++assert_success "the head is still listed" hydra list kill-me
++assert_failure "an unknown head is refused" hydra kill --dry-run nobody
++
++test_summary
