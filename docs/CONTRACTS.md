@@ -304,6 +304,15 @@ cannot be combined.
   `terminal_only`, `not_delivered` and `unconfirmed`. Nothing was sent for any of
   them but `unconfirmed`, where the answer was handed over or typed and nothing
   confirmed that the agent got it.
+- A head's pull request, as last read from GitHub, is `pull-request/status` in the head's
+  directory: tab-separated rows `HYDRA_PR 1`, `PR`, `CHECKS`, `ITEM`, `GROUP` and `END`,
+  replaced whole and documented in `lib/pull_requests.sh`. `pull-request/error` holds one
+  line while the latest read failed; the last good record stays. Only `hydra pr` writes
+  them. A `GROUP` row's revision is a checksum of the group's new items: `--send`, `--seen`
+  and `--feedback` with `--revision` fail with `changed` when it is no longer that.
+- `hydra pr --send` hands its text to `hydra reply --kind turn`, and marks the items as sent
+  only when that succeeded. No Hydra command merges, approves or comments on a pull
+  request.
 - `hydra adapter watch` records that an observer is watching the project's
   interactive heads now; recording a change does the same. Coverage is kept in
   `projects/<project>/activity/coverage`: a first line

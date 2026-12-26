@@ -178,6 +178,15 @@ Commands:
                       -j, --json               Output in JSON format
   pr [<branch>]     Create or show GitHub PR for a session
                     If no branch specified, uses current session
+                    Following it (reads GitHub through gh; never merges):
+                      <branch> --refresh        Read its checks and comments from GitHub
+                      --refresh --all           The same for every head
+                      <branch> --status [--json] Show what was read last
+                      <branch> --feedback --group checks|review|outside
+                                                Print what --send would send
+                      <branch> --send --group G [--revision R]
+                                                Send what is new to the waiting agent
+                      <branch> --seen|--unseen --group G  Put it away, or back
   tail <branch>     View output from a session
                     Options:
                       -n, --lines <N>          Number of lines (default: 50)
@@ -330,7 +339,7 @@ main() {
     esac
     HYDRA_JSON_REQUESTED=0
     case "${1:-}" in
-        remote|fleet|init|capabilities|workflow|lifecycle|wait|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|du|snapshot|list|status|group|reply|recv|pool|schedule)
+        remote|fleet|init|capabilities|workflow|lifecycle|wait|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|du|snapshot|list|status|group|reply|recv|pr|pool|schedule)
             for _main_arg in "$@"; do
                 case "$_main_arg" in
                     --) break ;;
