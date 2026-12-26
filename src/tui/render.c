@@ -226,12 +226,18 @@ const char *display_status(const struct head *head) {
     return "STOPPED";
 }
 
+/* A wait counts while its terminal runs. A host reports only such waits; one
+ * from a host that no longer answers is not shown as current. */
+static bool wait_current(const struct head *head) {
+    return head->remote_host[0] ? !head->retained && strcmp(head->freshness, "stale") : !strcmp(display_status(head), "LIVE");
+}
+
 bool head_asks(const struct head *head) {
-    return head->waiting[0] && strcmp(head->waiting, "turn") != 0 && !strcmp(display_status(head), "LIVE");
+    return head->waiting[0] && strcmp(head->waiting, "turn") != 0 && wait_current(head);
 }
 
 bool head_turn_over(const struct head *head) {
-    return !strcmp(head->waiting, "turn") && !strcmp(display_status(head), "LIVE");
+    return !strcmp(head->waiting, "turn") && wait_current(head);
 }
 
 const char *status_label(const struct head *head) {

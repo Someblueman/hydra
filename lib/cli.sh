@@ -64,7 +64,7 @@ Commands:
                     Usage: hydra admission --help
   fleet             Bootstrap, inspect, attach, and operate trusted remote Hydra hosts
                     Commands: list, doctor, admission, handshake, bootstrap, package, init, spawn,
-                              signal, cancel, workflow, attach, export, import,
+                              signal, cancel, send, tail, workflow, attach, export, import,
                               overview, reconcile, watch, tui, task, placement (see fleet help)
                     Placement: fleet task submit --placement auto|HOST --input PACKAGE --key KEY
                                [--separate-from TASK_ID]; fleet placement explain|replay|withdraw
