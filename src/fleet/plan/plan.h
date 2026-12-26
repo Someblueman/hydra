@@ -185,6 +185,7 @@ json_object *plan_check_cli(int argc, char **argv);
 json_object *plan_policy_for_cli(int argc, char **argv);
 json_object *plan_policy_tool_cli(int argc, char **argv);
 json_object *plan_policy_limit_cli(int argc, char **argv);
+json_object *plan_policy_review_cli(int argc, char **argv);
 json_object *plan_policy_text_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_detach_cli(int argc, char **argv);

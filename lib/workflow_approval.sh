@@ -64,6 +64,20 @@ EOF
     git hash-object "$_wab_out"
 )
 
+# Usage: workflow_approval_reviewed <run-dir> <step> <commit>
+# A gate whose review approved the commit passes without asking.
+workflow_approval_reviewed() {
+    _war_sd="$1/steps/$2" _war_now="$(date +%s)"
+    rm -f "$_war_sd/request-id"
+    hydra_private_mkdir "$_war_sd/attempt-1" &&
+        state_v2_write_scalar "$_war_sd/attempts" 1 &&
+        state_v2_write_scalar "$_war_sd/attempt-1/exit-code" 0 &&
+        state_v2_write_scalar "$_war_sd/attempt-1/completed-at" "$_war_now" &&
+        state_v2_write_scalar "$_war_sd/authoritative-attempt" 1 &&
+        state_v2_write_scalar "$_war_sd/state" succeeded || return 1
+    workflow_event "$1" "$2" review.approved "commit=$3"
+}
+
 workflow_approval_create() (
     _wac_dir="$1" _wac_step="$2" _wac_head="$3" _wac_name="$4" _wac_message="$5" _wac_timeout="$6"
     _wac_sd="$_wac_dir/steps/$_wac_step"
@@ -80,6 +94,15 @@ workflow_approval_create() (
     # so the commit shown is always the one an answer is about.
     parallel_head_load "$_wac_head" || exit 1
     _wac_commit="$(git -C "$PARALLEL_WORKTREE" rev-parse HEAD)" || exit 1
+    # The workflow syntax cannot hold a plan's question; the plan can. A review
+    # that approves this very commit answers it.
+    if [ -f "$_wac_dir/compiled.json" ]; then
+        _wac_message="$(workflow_plan_tool question "$_wac_dir" "$_wac_step" "$_wac_commit")" || exit 1
+        case "$_wac_message" in
+            approve*) workflow_approval_reviewed "$_wac_dir" "$_wac_step" "$_wac_commit"; exit $? ;;
+            *) _wac_message="${_wac_message#ask?}" ;;
+        esac
+    fi
     _wac_now="$(date +%s)" _wac_expires=0
     [ "$_wac_timeout" = - ] || _wac_expires=$((_wac_now + _wac_timeout))
     state_v2_write_scalar "$_wac_tmp/request-id" "$_wac_id" &&

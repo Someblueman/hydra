@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan.h"
+#include "fleet/plan/plan_review.h"
 #include "fleet/task/task.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +18,9 @@ static json_object *step_kind(json_object *step, const char **kind) {
     json_object *args = f_field(step, "args");
     const char *value = f_string(step, "kind");
     if (value && !strcmp(value, "spawn")) *kind = "worker";
+    else if (plan_review_gate(step)) *kind = "verdict";
     else if (plan_human(step)) *kind = "human";
+    else if (plan_review_step(step)) *kind = "review";
     else if (f_string(args, "profile")) *kind = "agent";
     else if (f_field(args, "argv")) *kind = "command";
     else if (f_field(args, "merge")) *kind = "merge";
@@ -80,6 +83,15 @@ static void human_text(json_object *row, const char *head, const char *question)
     (void)f_format(text, sizeof(text), "Hydra stops here and asks you about %s: %s", head, question);
     f_string_add(row, "text", text);
 }
+static void review_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
+    char text[512];
+    if (!strcmp(kind, "verdict"))
+        (void)f_format(text, sizeof(text), "Hydra goes on if %s approves, and stops to ask you if not", f_string(args, "review"));
+    else
+        (void)f_format(text, sizeof(text), "The %s agent reviews the commit of step %s in a checkout of its own, for at most %lld minute%s; it cannot change the work",
+                       f_string(args, "profile"), f_string(args, "review"), (long long)limit, limit == 1 ? "" : "s");
+    f_string_add(row, "text", text);
+}
 static void step_text(json_object *row, const char *kind, json_object *args, json_object *steps) {
     char text[512];
     const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
@@ -87,6 +99,7 @@ static void step_text(json_object *row, const char *kind, json_object *args, jso
     if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
     if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
     if (!strcmp(kind, "human")) { human_text(row, head, f_string(args, "question")); return; }
+    if (f_field(args, "review")) { review_text(row, kind, args, limit); return; }
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
@@ -105,11 +118,12 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
     json_object_object_add(row, "needs", json_object_get(f_field(step, "needs")));
     if (f_field(args, "timeout")) f_int_add(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
     step_text(row, kind, args, f_field(plan, "steps"));
-    if (!strcmp(kind, "agent")) {
+    if (f_field(args, "review")) f_string_add(row, "review", f_string(args, "review"));
+    if (!strcmp(kind, "agent") || !strcmp(kind, "review")) {
         f_string_add(row, "profile", f_string(args, "profile"));
         if (f_string(args, "prompt")) f_string_add(row, "instructions", f_string(args, "prompt"));
         else f_string_add(row, "instructions_input", f_string(args, "prompt_input"));
-        json_object_object_add(row, "commits", json_object_new_boolean(plan_spawns(f_field(plan, "steps"), head)));
+        json_object_object_add(row, "commits", json_object_new_boolean(!strcmp(kind, "agent") && plan_spawns(f_field(plan, "steps"), head)));
     }
     if (f_field(args, "question")) f_string_add(row, "question", f_string(args, "question"));
     if (f_field(args, "argv")) json_object_object_add(row, "argv", json_object_get(f_field(args, "argv")));
@@ -256,7 +270,8 @@ static void text_done(json_object *summary) {
 }
 static bool asks_user(json_object *steps) {
     for (size_t i = 0; i < json_object_array_length(steps); i++)
-        if (!strcmp(f_string(json_object_array_get_idx(steps, i), "kind"), "human")) return true;
+        if (!strcmp(f_string(json_object_array_get_idx(steps, i), "kind"), "human") ||
+            !strcmp(f_string(json_object_array_get_idx(steps, i), "kind"), "verdict")) return true;
     return false;
 }
 static void text_changes(json_object *summary) {

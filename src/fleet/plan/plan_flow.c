@@ -51,7 +51,7 @@ json_object *plan_check_cli(int argc, char **argv) {
 }
 
 static bool policy_shape(json_object *policy) {
-    const char *const keys[] = {"schema_version", "envelope", NULL};
+    const char *const keys[] = {"schema_version", "envelope", "review", NULL};
     return policy && task_keys(policy, keys) && f_number_is(policy, "schema_version", 1) &&
         json_object_is_type(f_field(f_field(policy, "envelope"), "tools"), json_type_array);
 }
@@ -103,6 +103,30 @@ json_object *plan_policy_tool_cli(int argc, char **argv) {
     return result;
 }
 
+/* policy-review <policy.json> <profile|off>: the edited policy. Requiring a
+ * reviewer also allows its profile. */
+json_object *plan_policy_review_cli(int argc, char **argv) {
+    json_object *policy = argc == 3 ? plan_read(argv[1]) : NULL, *tools, *result;
+    char tool[80];
+    if (!policy_shape(policy) || !plan_id(argv[2])) {
+        json_object_put(policy);
+        return plan_failure("workflow plan policy", "invalid_arguments", "name an agent profile, such as claude, or off", "run hydra plan policy --review <profile>");
+    }
+    tools = f_field(f_field(policy, "envelope"), "tools");
+    if (f_string(policy, "review")) {
+        (void)snprintf(tool, sizeof(tool), "profile:%.64s", f_string(policy, "review")); tools_remove(tools, tool);
+        json_object_object_del(policy, "review");
+    }
+    if (strcmp(argv[2], "off")) {
+        (void)snprintf(tool, sizeof(tool), "profile:%.64s", argv[2]); tools_remove(tools, tool);
+        json_object_array_add(tools, json_object_new_string(tool));
+        f_string_add(policy, "review", argv[2]);
+    }
+    result = policy_print(policy);
+    json_object_put(policy);
+    return result;
+}
+
 static bool policy_limit(json_object *policy, const char *name, const char *text, char *message, size_t size) {
     static const struct { const char *name, *field; long most, unit; } limits[] = {
         {"steps", "parallelism", 16, 1}, {"minutes", "timeout_seconds", 1440, 60}, {"heads", "max_heads", 64, 1}};
@@ -145,6 +169,8 @@ json_object *plan_policy_text_cli(int argc, char **argv) {
     if (!policy_shape(policy)) { json_object_put(policy); return plan_failure("workflow plan policy", "invalid_policy", "the plan policy is not a schema 1 policy with an envelope", "reset it with hydra plan policy --reset"); }
     list_line("Tools", f_field(env, "tools"), "none");
     puts("  Agents: the planning head's own agent profile, plus any profile:<name> listed above");
+    if (f_string(policy, "review")) printf("  Review: %s reviews what every plan lands; you are asked unless it approves\n", f_string(policy, "review"));
+    else puts("  Review: only where a plan has a review step");
     writes_line(f_field(env, "writes"));
     printf("  Time: at most %lld minute%s per plan, summed over its steps\n", (long long)((seconds + 59) / 60), seconds > 60 ? "s" : "");
     printf("  Heads: at most %d; steps at a time: %d; retries: none; repairs: %d\n", json_object_get_int(f_field(env, "max_heads")),

@@ -386,6 +386,40 @@ workflow_plan_merge() (
     done
 )
 
+# Usage: workflow_plan_review_checkout <worktree> <head> <commit>
+# Puts the reviewer's own head on exactly the commit, whatever was there.
+workflow_plan_review_checkout() (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+    git -C "$1" -c core.hooksPath=/dev/null checkout -q -f -B "$2" "$3" &&
+        git -C "$1" clean -ffdq && git -C "$1" -c core.hooksPath=/dev/null reset -q --hard "$3" &&
+        [ "$(git -C "$1" rev-parse HEAD)" = "$3" ]
+)
+
+# Usage: workflow_plan_review_start <run-dir> <step> <worktree> <head> <attempt-dir>
+# Checks out the commit under review and sets _ws_review_prompt to the plan's
+# prompt with the commits to compare.
+workflow_plan_review_start() {
+    _wprs_commit="$(sed -n '1p' "$5/inputs/subject")" || return 1
+    case "$_wprs_commit" in ''|*[!0-9a-f]*) return 1 ;; esac
+    _wprs_base="$(sed -n '1p' "$1/base-commit")"
+    workflow_plan_review_checkout "$3" "$4" "$_wprs_commit" >/dev/null 2>&1 || return 1
+    hydra_private_touch "$5/review-prompt" || return 1
+    {
+        cat "$5/inputs/prompt-$2" &&
+            printf '\nThe work started from commit %s. The commit to review is %s.\nThe change is: git diff %s %s\n' \
+                "$_wprs_base" "$_wprs_commit" "$_wprs_base" "$_wprs_commit"
+    } > "$5/review-prompt" || return 1
+    _ws_review_prompt="$5/review-prompt"
+}
+
+# Usage: workflow_plan_review_finish <run-dir> <step> <worktree> <head> <attempt-dir> <exit-code>
+# Records the verdict and throws away whatever the reviewer changed.
+workflow_plan_review_finish() {
+    _wprf_project="$(state_v2_project_dir "$(sed -n '1p' "$1/project-id")")" || return 1
+    workflow_plan_tool review-record "$1" "$_wprf_project" "$2" "$5" "$6" >/dev/null || return 1
+    workflow_plan_review_checkout "$3" "$4" "$(sed -n '1p' "$5/inputs/subject")"
+}
+
 workflow_plan_finish() {
     [ -f "$1/compiled.json" ] || return 0
     workflow_plan_bindings_match "$1" && hydra_private_touch "$1/plan-verification.json" &&

@@ -172,7 +172,7 @@ workflow_profile_command() {
     _wpc_requires="$(printf '%s\n' "$_wpc_profile_args" | cut -f4)"
     _wpc_resume_from="$(printf '%s\n' "$_wpc_profile_args" | cut -f5)"
     if [ "$_wpc_prompt_input" != - ]; then
-        _wpc_prompt="$HYDRA_WORKFLOW_INPUTS_DIR/$_wpc_prompt_input"
+        _wpc_prompt="${_ws_review_prompt:-$HYDRA_WORKFLOW_INPUTS_DIR/$_wpc_prompt_input}"
     else
         _wpc_prompt="$("${HYDRA_BIN_CMD:-hydra}" path "$_wpc_head")/$_wpc_prompt_file"
     fi
@@ -291,12 +291,7 @@ workflow_start_step() {
     _wss_idem="$5"
     shift 5
     if [ "$_wss_kind" = approval-wait ]; then
-        _wss_message="$6"
-        # The workflow syntax cannot hold a plan's question; the plan can.
-        if [ -f "$_wss_dir/compiled.json" ]; then
-            _wss_message="$(workflow_plan_tool question "$_wss_dir/compiled.json" "$_wss_id")" || return 1
-        fi
-        workflow_approval_create "$_wss_dir" "$_wss_id" "$1" "$7" "$_wss_message" "${11}"
+        workflow_approval_create "$_wss_dir" "$_wss_id" "$1" "$7" "$6" "${11}"
         return $?
     fi
     # A worker is started only by the driver, which names its attempt.
@@ -357,13 +352,14 @@ workflow_step_run() {
     # An exec step on one of a plan's own heads: commands record the commit
     # they start on, agent steps are committed when they finish, and Hydra
     # itself runs a merge step.
-    _ws_hook_kind="" _ws_hook_head="" _ws_tree=""
+    _ws_hook_kind="" _ws_hook_head="" _ws_tree="" _ws_review_prompt=""
     IFS="$(printf '\t')" read -r _ws_hook_kind _ws_hook_head _ws_hook_rest <<EOF
 $(workflow_plan_step_hook "$_wss_dir" "$_wss_id")
 EOF
     if [ -n "$_ws_hook_kind" ]; then
         if ! _ws_tree="$(workflow_plan_worktree "$_wss_dir" "$_ws_hook_head")" ||
-            { [ "$_ws_hook_kind" != agent ] && [ "$_ws_hook_kind" != merge ] && {
+            { [ "$_ws_hook_kind" = review ] && ! workflow_plan_review_start "$_wss_dir" "$_wss_id" "$_ws_tree" "$_ws_hook_head" "$_wss_attempt_dir"; } ||
+            { [ "$_ws_hook_kind" != agent ] && [ "$_ws_hook_kind" != merge ] && [ "$_ws_hook_kind" != review ] && {
                 ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit" ||
                 ! workflow_plan_record_tree "$_ws_tree" "$_wss_attempt_dir"; }; }; then
             workflow_step_refuse failed step.failed worker_head_unavailable
@@ -393,6 +389,11 @@ EOF
     # signal whatever process gets it next.
     rm -f "$_wss_sd/command-pid"
     [ "$_ws_cancelled" -eq 0 ] || _ws_code=143
+    # A reviewer that fails gave no verdict: the gate behind it asks the user.
+    if [ "$_ws_hook_kind" = review ] && [ "$_ws_cancelled" -eq 0 ]; then
+        if workflow_plan_review_finish "$_wss_dir" "$_wss_id" "$_ws_tree" "$_ws_hook_head" "$_wss_attempt_dir" "$_ws_code" \
+            >>"$_wss_attempt_dir/stderr" 2>&1; then _ws_code=0; else _ws_code=1; fi
+    fi
     if [ "$_ws_code" -eq 0 ] && [ -n "$_ws_tree" ]; then
         if [ "$_ws_hook_kind" = agent ]; then
             if ! workflow_plan_commit "$_wss_dir" "$_wss_id" "$_ws_tree" "$_wss_attempt_dir" \
@@ -400,6 +401,7 @@ EOF
                 _ws_code=1
                 workflow_event "$_wss_dir" "$_wss_id" step.commit_failed
             fi
+        elif [ "$_ws_hook_kind" = review ]; then :
         elif [ "$_ws_hook_kind" = merge ]; then
             workflow_plan_offer_commit "$_ws_tree" "$_wss_attempt_dir" || _ws_code=1
         elif ! workflow_plan_record_commit "$_ws_tree" "$_wss_attempt_dir/head-commit-after"; then

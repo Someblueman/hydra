@@ -232,6 +232,19 @@ static void agent_line(struct out *o, json_object *agent)
     say(o, "      tokens in %s, cached %s, out %s; %s", in, cached, out, cost);
 }
 
+/* Who reviewed which commit, and how independent that was. */
+static void review_line(struct out *o, json_object *review)
+{
+    json_object *independent = f_field(review, "independent");
+    const char *verdict = text(review, "verdict", "none"), *commit = text(review, "commit", "unknown");
+    say(o, "      %s %s commit %.12s; %s", text(review, "reviewer", "the reviewer"),
+        !strcmp(verdict, "approve") ? "approves" : !strcmp(verdict, "reject") ? "rejects" : "gave no verdict on", commit,
+        !independent ? "whether another model wrote the work is unknown"
+        : json_object_get_boolean(independent) ? "another model wrote the work" : "the same model wrote the work");
+    if (*text(review, "reason", ""))
+        say(o, "      %s", f_string(review, "reason"));
+}
+
 /* The question, and the answer with the one commit it is about. */
 static void answer_line(struct out *o, json_object *row)
 {
@@ -256,6 +269,8 @@ static void steps(struct out *o, json_object *rows)
             f_string(row, "question") ? "human" : text(row, "kind", "?"),
             text(row, "state", "unknown"), duration, text(row, "attempts", "?"), f_string(row, "head") ? ", head " : "",
             text(row, "head", ""));
+        if (f_field(row, "review"))
+            review_line(o, f_field(row, "review"));
         if (f_string(row, "question"))
             answer_line(o, row);
         if (f_field(row, "agent"))

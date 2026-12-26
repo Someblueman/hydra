@@ -35,14 +35,19 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
                      until the user approves or rejects what the steps before it
                      left on the branch; a rejection ends the run. Waiting does
                      not use up the plan's time. Only the user can answer.
+              review what another agent looks at. It reviews the last commit
+                     before it, in a checkout of its own, and cannot change the
+                     work. Name it with profile: not the profile that wrote the
+                     work. The run goes on when it approves, and otherwise asks
+                     the user.
             Optional per step:
               branch   a new branch of its own. Agent steps on different branches
                        run at the same time, and each has to be merged before the
                        checks. Use it for work that changes different files.
               needs    ids of earlier steps it waits for (default: the step
                        before; with branch, the step before on that branch)
-              timeout  seconds (default 1800 for agent, 600 for run, 300 for merge;
-                       human has none)
+              timeout  seconds (default 1800 for agent and review, 600 for run,
+                       300 for merge; human has none)
               profile  the agent profile, when the policy allows more than one
 done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
@@ -67,7 +72,7 @@ cmd_plan_usage() {
         '       hydra plan status [<run-id>]' \
         '       hydra plan decide approve|reject [<run-id>] [--step <step>]' \
         '       hydra plan review [<run-id>] [--json]' \
-        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --reset]' \
+        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --reset]' \
         '       hydra plan schema' \
         '       hydra plan propose <plan.json> [--branch <head>] [--asset NAME=FILE]...' \
         'With no <head>, the plan is the current head'"'"'s, or the only head'"'"'s with a proposal.' \
@@ -325,8 +330,21 @@ cmd_plan_questions() {
         _cpq_head="$(sed -n '1p' "$_cpq_request/head")"
         printf '\nStep %s asks you:\n  %s\n' "$_cpq_step" "$(sed -n '1p' "$_cpq_request/message")"
         printf 'It is about commit %.12s on %s; the plan started from %.12s.\n' "$(sed -n '1p' "$_cpq_request/commit")" "$_cpq_head" "$(sed -n '1p' "$1/base-commit")"
+        cmd_plan_review_findings "$1" "$_cpq_step"
         printf 'Answer with: hydra plan decide approve|reject %s --step %s\n' "${1##*/}" "$_cpq_step"
     done
+}
+
+# Usage: cmd_plan_review_findings <run-dir> <gate>
+# What the reviewer wrote, when the question is about a review.
+cmd_plan_review_findings() {
+    _cprf_review="${2%-verdict}"
+    [ "$_cprf_review" != "$2" ] || return 0
+    _cprf_file="$1/steps/$_cprf_review/attempt-$(sed -n '1p' "$1/steps/$_cprf_review/authoritative-attempt" 2>/dev/null)/artifacts/review"
+    [ -f "$_cprf_file" ] || return 0
+    printf 'The review:\n'
+    LC_ALL=C tr -d '\000-\010\013-\037\177' < "$_cprf_file" | sed -n '1,60s/^/  /p'
+    [ "$(wc -l < "$_cprf_file")" -le 60 ] || printf '  [...] (all of it: %s)\n' "$_cprf_file"
 }
 
 cmd_plan_decide() {
@@ -391,7 +409,7 @@ cmd_plan_policy() {
             printf 'Plan policy for this project (%s):\n' "$_cpp_file"
             workflow_plan_tool policy-text "$_cpp_file" || return 1
             printf 'Every plan is checked against it when it is proposed and when you approve it.\n'
-            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --reset.\n'
+            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --review <profile>|off | --reset.\n'
             ;;
         --json) [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1; cat "$_cpp_file" ;;
         --allow-tool|--remove-tool)
@@ -418,6 +436,13 @@ cmd_plan_policy() {
                 cli_error plan invalid_arguments 'a limit is a whole number: 1 to 16 steps, 1 to 1440 minutes, 1 to 64 heads' 'run hydra plan policy'
                 return 1
             fi
+            state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
+            workflow_plan_tool policy-text "$_cpp_file"
+            ;;
+        --review)
+            [ "$#" -eq 2 ] || { cli_error plan invalid_arguments '--review needs one agent profile, or off' 'run hydra plan --help'; return 1; }
+            workflow_plan_agent_guard plan 'change the plan policy' || return 1
+            _cpp_new="$(workflow_plan_tool policy-review "$_cpp_file" "$2")" || return 1
             state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
             workflow_plan_tool policy-text "$_cpp_file"
             ;;

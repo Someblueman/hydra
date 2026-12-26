@@ -123,23 +123,29 @@ static void simple_merge(const struct sj_doc *d, int merge, struct plan_draft_st
     for (i = 0; (token = sj_item(d, merge, i)) >= 0; i++) { token_text(d, token, id, sizeof(id)); add_need(s, id); }
 }
 
-/* A simple-form step: "agent" is the worker's instructions, "run" a command
- * "merge" the steps whose branches come together and "human" a question for
- * the user. It works on the plan's worker branch unless it names one. */
+/* A step that asks someone about the work: the user or another agent. */
+static bool simple_opinion(const struct sj_doc *d, int step, struct plan_draft_step *s) {
+    int human = sj_find(d, step, "human"), review = sj_find(d, step, "review");
+    if (human < 0 && review < 0) return false;
+    set_text(s->kind, sizeof(s->kind), human >= 0 ? "human" : "review");
+    if (human < 0) text_of(d, step, "profile", s->agent, sizeof(s->agent));
+    if (!s->agent[0]) set_text(s->agent, sizeof(s->agent), human >= 0 ? "asks you" : "reviewer");
+    token_text(d, human >= 0 ? human : review, s->what, sizeof(s->what));
+    return true;
+}
+
+/* A simple-form step: "agent" is the worker's instructions, "run" a command,
+ * "merge" the steps whose branches come together, "human" a question for the
+ * user and "review" what another agent looks at. It works on the plan's worker
+ * branch unless it names one. */
 static void simple_step(const struct sj_doc *d, int step, const struct plan_draft *out, struct plan_draft_step *s) {
     int agent = sj_find(d, step, "agent"), run = sj_find(d, step, "run"), merge = sj_find(d, step, "merge"), needs = sj_find(d, step, "needs");
-    int human = sj_find(d, step, "human");
     bool own = sj_find(d, step, "branch") >= 0;
     if (own) text_of(d, step, "branch", s->head, sizeof(s->head));
     else set_text(s->head, sizeof(s->head), out->worker);
     if (needs >= 0) joined(d, needs, ",", s->needs, sizeof(s->needs));
     else implied_need(out, s, own);
-    if (human >= 0) {
-        set_text(s->kind, sizeof(s->kind), "human");
-        set_text(s->agent, sizeof(s->agent), "asks you");
-        token_text(d, human, s->what, sizeof(s->what));
-        return;
-    }
+    if (simple_opinion(d, step, s)) return;
     s->command = agent < 0 && merge < 0;
     set_text(s->kind, sizeof(s->kind), agent >= 0 ? "agent" : merge >= 0 ? "merge" : "run");
     if (agent < 0) {

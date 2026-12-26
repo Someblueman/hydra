@@ -1,6 +1,7 @@
 #include "fleet/review_result.h"
 #include "fleet/agent/agent.h"
 #include "fleet/plan/plan.h"
+#include "fleet/plan/plan_review.h"
 #include "fleet/review_contract.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
@@ -207,11 +208,14 @@ static void step_reason(json_object *row, json_object *step, const char *attempt
 static void step_answer(json_object *row, const struct rr *r, json_object *step)
 {
     char directory[F_PATH], decision[F_PATH], *request, *commit, *action, *actor;
-    f_string_add(row, "question", f_string(f_field(step, "args"), "question"));
+    copy_text_field(row, "question", f_string(f_field(step, "args"), "question"));
     if (snprintf(directory, sizeof(directory), "%s/steps/%s", r->run, f_string(step, "id")) >= (int)sizeof(directory) ||
         !(request = review_scalar(directory, "request-id")))
         return;
     if (f_name(request) && snprintf(directory, sizeof(directory), "%s/approvals/%s", r->run, request) < (int)sizeof(directory)) {
+        char *message = review_scalar(directory, "message");
+        copy_text_field(row, "question", message);
+        free(message);
         commit = review_scalar(directory, "commit");
         copy_text_field(row, "commit", commit);
         free(commit);
@@ -243,6 +247,8 @@ static json_object *step_row(const struct rr *r, json_object *step)
         step_reason(row, step, attempt);
     if (plan_human(step))
         step_answer(row, r, step);
+    if (plan_review_step(step))
+        json_object_object_add(row, "review", plan_review_read(r->run, id));
     return row;
 }
 
