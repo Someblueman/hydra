@@ -235,6 +235,8 @@ static void hydra_startup_selection(void) {
     kt_format(fake, sizeof(fake), "%s/tests/fixtures/tui/fake-hydra.sh", root);
     kt_format(gate, sizeof(gate), "%s/startup-heads-gate", evidence);
     CHECK(!setenv("HYDRA_TEST_TUI_GATE", gate, 1), "configure delayed startup snapshot");
+    /* The mark of a run at work would otherwise turn. */
+    CHECK(!setenv("HYDRA_TUI_MOTION", "off", 1), "keep the marks still");
     hydra_startup_open(&s, tui, fake);
     kt_write(gate, "");
     hydra_startup_repopulation(&s);
