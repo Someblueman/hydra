@@ -236,6 +236,30 @@ cannot be combined.
   equal to the last recorded one (`instances/<instance>/activity-state`) is
   dropped and reported as unchanged, so several observers record one change once,
   and a head that teardown has marked `stopped` records nothing more.
+- `lifecycle.waiting` records that an interactive head's agent stopped at a
+  permission prompt or a question: payload
+  `{"kind":"permission"|"question","tool":<name>|null}`, actor `adapter`/`claude`.
+  `lifecycle.turn-ended` (payload `{}`) records that it finished its turn with no
+  background task left; stopping an agent by hand records none. Both are
+  notification events, rate limited per head. They hold no question, command or
+  path, and do not change `observed-status`, `hydra wait`, completion or liveness.
+- What an agent waits for now is `instances/<instance>/waiting`, private to the
+  user: one line `since<TAB>kind<TAB>key<TAB>detail` for each open wait, absent when
+  there is none. `kind` is `permission`, `question` or `turn`; `detail` is one line
+  of at most 160 bytes, or `-`. Readers take the first permission or question, else
+  the turn unless an outcome was declared, and nothing when the terminal is gone or
+  `agent-exit` exists. `list --json`, `status --json` and `lifecycle --json` give it
+  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null}`.
+- `hydra adapter claude-hook <project-id> <head-id> <instance-id>` (internal) is
+  what writes it, from one Claude Code hook's JSON on stdin of any length. An
+  instance that is not the head's current one is refused. Interactive heads with
+  the built-in `claude` profile are started with
+  `--settings instances/<instance>/claude-settings.json`, which adds these hooks for
+  versions 2.1.0 and newer and `Interrupt` for 2.1.335 and newer, since Claude Code
+  stops at a warning when a settings file names an event it does not know. A hook
+  prints nothing and always succeeds, so it never decides anything for the agent.
+  A wait begins with `PermissionRequest`, or a `Notification` about a question; it
+  ends when the same tool call finishes, the agent's turn ends, or a prompt is sent.
 - `hydra adapter watch` records that an observer is watching the project's
   interactive heads now; recording a change does the same. Coverage is kept in
   `projects/<project>/activity/coverage`: a first line
@@ -718,8 +742,9 @@ Version-2 `H` rows may add a trailing terminal mode (`interactive` or
 `headless`) and, after it, the agent exit status (one to three digits, or `-`)
 read from the current instance's `agent-exit` record (see the launcher in
 [Process, install, and platform contracts](#process-install-and-platform-contracts));
-`-` stands for no record or one not of its form. Readers accept rows without
-either field. `hydra tui` reads both streams and
+`-` stands for no record or one not of its form. A third trailing field is what the
+agent waits for, `<kind> <epoch> <detail>` from the instance's `waiting` record, or
+`-`. Readers accept rows without these fields. `hydra tui` reads both streams and
 composes one model: local heads first, then remote heads, with the hosts and
 remote tasks of the latest remote observation. `hydra tui --remote-data`
 (internal) is the remote source: the fleet visual stream when the optional

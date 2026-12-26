@@ -8,12 +8,13 @@ cmd_lifecycle() {
     _cl_observed="$(lifecycle_read observed-status)"
     _cl_confidence="$(lifecycle_read observed-confidence)"
     _cl_liveness="$(lifecycle_liveness "$_cl_branch")" || return 1
+    lifecycle_load_waiting "$_cl_liveness"
     _cl_policy="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/completion-policy" 2>/dev/null || true)"
     _cl_terminal_mode="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/terminal-mode" 2>/dev/null || echo interactive)"
     case "$_cl_terminal_mode" in headless|interactive) ;; *) _cl_terminal_mode=interactive ;; esac
     if _lifecycle_completion_loaded; then _cl_complete=true; else _cl_complete=false; fi
     if [ "$_cl_json" -eq 1 ]; then
-        json_success lifecycle "{\"project_id\":\"$LIFECYCLE_PROJECT_ID\",\"head_id\":\"$LIFECYCLE_HEAD_ID\",\"instance_id\":\"$LIFECYCLE_INSTANCE_ID\",\"branch\":\"$(json_escape "$_cl_branch")\",\"terminal_mode\":\"$_cl_terminal_mode\",\"declared_outcome\":$(json_string_or_null "$_cl_outcome"),\"observed_status\":$(json_string_or_null "$_cl_observed"),\"observed_confidence\":$(json_string_or_null "$_cl_confidence"),\"liveness\":\"$_cl_liveness\",\"completion_policy\":\"$(json_escape "${_cl_policy:-declared-done}")\",\"complete\":$_cl_complete}"
+        json_success lifecycle "{\"project_id\":\"$LIFECYCLE_PROJECT_ID\",\"head_id\":\"$LIFECYCLE_HEAD_ID\",\"instance_id\":\"$LIFECYCLE_INSTANCE_ID\",\"branch\":\"$(json_escape "$_cl_branch")\",\"terminal_mode\":\"$_cl_terminal_mode\",\"declared_outcome\":$(json_string_or_null "$_cl_outcome"),\"observed_status\":$(json_string_or_null "$_cl_observed"),\"observed_confidence\":$(json_string_or_null "$_cl_confidence"),\"liveness\":\"$_cl_liveness\",\"waiting\":$LIFECYCLE_WAITING_JSON,\"completion_policy\":\"$(json_escape "${_cl_policy:-declared-done}")\",\"complete\":$_cl_complete}"
     else
         echo "Lifecycle for $_cl_branch"
         echo "  project: $LIFECYCLE_PROJECT_ID"
@@ -23,6 +24,15 @@ cmd_lifecycle() {
         echo "  declared outcome: ${_cl_outcome:-none}"
         echo "  observed status: ${_cl_observed:-unavailable} (${_cl_confidence:-unavailable})"
         echo "  liveness: $_cl_liveness"
+        if [ -n "$LIFECYCLE_WAITING_KIND" ]; then
+            state_load_duration $(($(date +%s) - LIFECYCLE_WAITING_SINCE))
+            case "$LIFECYCLE_WAITING_KIND" in
+                permission) _cl_waiting="needs your permission" ;;
+                question) _cl_waiting="has a question for you" ;;
+                *) _cl_waiting="finished its turn" ;;
+            esac
+            echo "  waiting for you: $_cl_waiting, since $STATE_DURATION${LIFECYCLE_WAITING_DETAIL:+ ($LIFECYCLE_WAITING_DETAIL)}"
+        fi
         echo "  completion policy: ${_cl_policy:-declared-done}"
         echo "  completion satisfied: $_cl_complete"
     fi
@@ -122,6 +132,7 @@ cmd_adapter() {
     case "${1:-}" in
         activity) shift; _cmd_adapter_activity "$@"; return $? ;;
         watch) shift; _cmd_adapter_watch "$@"; return $? ;;
+        claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@"; return $? ;;
     esac
     [ "${1:-}" = ingest ] || { echo "Usage: hydra adapter <ingest|activity> <branch> | hydra adapter watch" >&2; return 1; }
     _ca_branch="${2:-}"
@@ -303,7 +314,7 @@ cmd_resume() {
         _cr_profile=none
     fi
     _cr_provider="$(sed -n '1p' "$_cr_old_dir/provider-session-id" 2>/dev/null || true)"
-    _cr_recipe=""
+    _cr_recipe="" AGENT_HOOKS_VERSION=""
     if [ "$_cr_profile" != none ]; then
         _cr_executable="$(profile_executable_path "$_cr_profile")" || {
             echo "Error: profile '$_cr_profile' is unavailable; use --no-agent at initial spawn or install it" >&2
@@ -313,6 +324,8 @@ cmd_resume() {
             echo "Error: profile '$_cr_profile' has no supported resume recipe" >&2
             return 1
         }
+        _load_lib agent_hooks
+        agent_hooks_probe "$_cr_profile" "$_cr_terminal_mode" "$_cr_executable"
     fi
     _cr_admission="$(hydra_new_id claim "$LIFECYCLE_PROJECT_ID|$_cr_branch|resume")" || return 1
     admission_head "$_cr_admission" "$LIFECYCLE_PROJECT_ID" "$_cr_profile" _cmd_resume_admitted
@@ -352,6 +365,16 @@ _cmd_resume_instance() {
     if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/admission-id" "$HEAD_ADMISSION_ID"; then
         _cmd_resume_abort "$_cr_branch" "$_cr_session"
         return 1
+    fi
+    # The settings file lives with the instance, which exists only now.
+    if [ -n "$AGENT_HOOKS_VERSION" ]; then
+        if ! agent_hooks_write "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_HEAD_DIR" "$LIFECYCLE_INSTANCE_ID" ||
+            ! _cr_recipe="$(profile_resume_command "$_cr_profile" "$_cr_provider" "$_cr_executable" \
+                "$(agent_hooks_settings_file "$LIFECYCLE_HEAD_DIR" "$LIFECYCLE_INSTANCE_ID")")" ||
+            ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resume-recipe" "$_cr_recipe"; then
+            _cmd_resume_abort "$_cr_branch" "$_cr_session"
+            return 1
+        fi
     fi
     provenance_capture_instance "$_cr_branch" || {
         _cmd_resume_abort "$_cr_branch" "$_cr_session"

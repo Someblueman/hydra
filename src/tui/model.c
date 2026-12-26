@@ -41,8 +41,23 @@ static bool agent_exit_field(const char *text) {
     return !strcmp(text, "-") || (length && length <= 3U && !text[length]);
 }
 
-/* The optional trailing fields of a local head row: its terminal mode and,
- * after it, the status its agent exited with ("-" while none is recorded). */
+/* "-", or "<kind> <epoch> <detail>" as the store reader writes it. */
+static bool waiting_field(struct head *head, const char *text) {
+    size_t kind = strcspn(text, " "), since;
+    const char *rest = text + kind + 1;
+    if (!strcmp(text, "-")) return true;
+    if (!text[kind] || kind >= sizeof(head->waiting)) return false;
+    since = strspn(rest, "0123456789");
+    if (!since || since > 10U || rest[since] != ' ') return false;
+    snprintf(head->waiting, sizeof(head->waiting), "%.*s", (int)kind, text);
+    if (strcmp(head->waiting, "permission") && strcmp(head->waiting, "question") && strcmp(head->waiting, "turn")) return false;
+    snprintf(head->waiting_since, sizeof(head->waiting_since), "%.*s", (int)since, rest);
+    if (strcmp(rest + since + 1U, "-")) copy_text(head->waiting_detail, sizeof(head->waiting_detail), rest + since + 1U);
+    return true;
+}
+
+/* The optional trailing fields of a local head row: its terminal mode, the
+ * status its agent exited with and what its agent waits for ("-" for none). */
 static int head_trailing(struct head *head, size_t count, char **fields, char *error, size_t error_size) {
     if (count > 30U && strcmp(fields[30], "interactive") && strcmp(fields[30], "headless")) {
         copy_text(error, error_size, "native data contains an invalid terminal mode");
@@ -50,6 +65,10 @@ static int head_trailing(struct head *head, size_t count, char **fields, char *e
     }
     if (count > 31U && !agent_exit_field(fields[31])) {
         copy_text(error, error_size, "native data contains an invalid agent exit status");
+        return -1;
+    }
+    if (count > 32U && !waiting_field(head, fields[32])) {
+        copy_text(error, error_size, "native data contains an invalid agent wait");
         return -1;
     }
     if (count > 30U) copy_text(head->terminal, sizeof(head->terminal), fields[30]);
@@ -223,7 +242,7 @@ static int fleet_record_line(struct model *model, const struct stream_state *sta
 }
 
 static int local_record_line(struct model *model, size_t count, char **fields, char *error, size_t error_size) {
-    if (count >= 30U && count <= 32U && !strcmp(fields[0], "H")) return head_record(model, count, fields, error, error_size);
+    if (count >= 30U && count <= 33U && !strcmp(fields[0], "H")) return head_record(model, count, fields, error, error_size);
     return 1;
 }
 

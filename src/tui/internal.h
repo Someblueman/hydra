@@ -668,6 +668,10 @@ struct kt_style tone_style(int tone);
 const char *theme_name(int theme);
 void linef(struct app *app, const char *format, ...);
 const char *display_status(const struct head *head);
+/* A local agent stopped at a permission prompt or a question, and one whose
+ * turn is over, in a terminal that is running. */
+bool head_asks(const struct head *head);
+bool head_turn_over(const struct head *head);
 const char *status_label(const struct head *head);
 struct kt_style status_tone(const struct head *head);
 const char *dot(const struct app *app);

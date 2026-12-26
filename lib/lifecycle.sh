@@ -243,6 +243,32 @@ lifecycle_liveness() {
     printf '%s\n' "$LIFECYCLE_LIVENESS"
 }
 
+# Sets what the loaded head's agent waits for: LIFECYCLE_WAITING_KIND
+# (permission, question, turn, or empty), _SINCE, _DETAIL and _JSON (an object
+# or null). The oldest question comes before a finished turn. Nothing waits in a
+# terminal that is gone or whose agent has exited, and a finished turn is not a
+# wait once the agent declared an outcome. lib/agent_hooks.sh writes the record.
+# Usage: lifecycle_load_waiting <liveness>
+lifecycle_load_waiting() {
+    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_SINCE="" LIFECYCLE_WAITING_DETAIL="" LIFECYCLE_WAITING_JSON=null
+    [ "$1" = live ] && [ -s "$LIFECYCLE_INSTANCE_DIR/waiting" ] && [ ! -f "$LIFECYCLE_INSTANCE_DIR/agent-exit" ] || return 0
+    _llw_tab="$(printf '\t')"
+    while IFS="$_llw_tab" read -r _llw_since _llw_kind _llw_key _llw_detail; do
+        case "$_llw_since" in ''|0*|*[!0-9]*) continue ;; esac
+        [ "${#_llw_since}" -le 10 ] || continue
+        case "$_llw_kind" in
+            permission|question) ;;
+            turn) [ -z "$LIFECYCLE_WAITING_KIND" ] && [ ! -s "$LIFECYCLE_INSTANCE_DIR/declared-outcome" ] || continue ;;
+            *) continue ;;
+        esac
+        [ "$_llw_detail" != - ] || _llw_detail=""
+        LIFECYCLE_WAITING_KIND="$_llw_kind" LIFECYCLE_WAITING_SINCE="$_llw_since" LIFECYCLE_WAITING_DETAIL="$_llw_detail"
+        [ "$_llw_kind" = turn ] || break
+    done < "$LIFECYCLE_INSTANCE_DIR/waiting"
+    [ -n "$LIFECYCLE_WAITING_KIND" ] || return 0
+    LIFECYCLE_WAITING_JSON="{\"kind\":\"$LIFECYCLE_WAITING_KIND\",\"since\":$LIFECYCLE_WAITING_SINCE,\"detail\":$(json_string_or_null "$LIFECYCLE_WAITING_DETAIL")}"
+}
+
 # One row's lifecycle for list and status: the head is loaded once, and an
 # interactive head's liveness comes from the command's tmux snapshot when it
 # loaded one (a live probe otherwise).
@@ -256,6 +282,8 @@ lifecycle_snapshot() {
     LIFECYCLE_SNAPSHOT_POLICY=""
     LIFECYCLE_SNAPSHOT_TERMINAL_MODE="interactive"
     LIFECYCLE_SNAPSHOT_COMPLETE=false
+    # shellcheck disable=SC2034 # read by list and status
+    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_JSON=null
     if ! lifecycle_load_head "$_ls_branch" 2>/dev/null; then
         return 0
     fi
@@ -270,6 +298,7 @@ lifecycle_snapshot() {
     LIFECYCLE_SNAPSHOT_CONFIDENCE="$STATE_V2_SCALAR"
     _lifecycle_load_liveness snapshot
     LIFECYCLE_SNAPSHOT_LIVENESS="$LIFECYCLE_LIVENESS"
+    lifecycle_load_waiting "$LIFECYCLE_LIVENESS"
     state_v2_read_scalar "$LIFECYCLE_HEAD_DIR/completion-policy"
     LIFECYCLE_SNAPSHOT_POLICY="$STATE_V2_SCALAR"
     if _lifecycle_completion_loaded; then LIFECYCLE_SNAPSHOT_COMPLETE=true; fi

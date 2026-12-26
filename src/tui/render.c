@@ -226,6 +226,14 @@ const char *display_status(const struct head *head) {
     return "STOPPED";
 }
 
+bool head_asks(const struct head *head) {
+    return head->waiting[0] && strcmp(head->waiting, "turn") != 0 && !strcmp(display_status(head), "LIVE");
+}
+
+bool head_turn_over(const struct head *head) {
+    return !strcmp(head->waiting, "turn") && !strcmp(display_status(head), "LIVE");
+}
+
 const char *status_label(const struct head *head) {
     const char *status = display_status(head);
     if (!strcmp(status, "LIVE")) return "running";

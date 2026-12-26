@@ -32,6 +32,9 @@ const char *inbox_glyph(const struct app *app, const struct inbox_entry *e, stru
     case INBOX_HEAD:
         if (head_terminal_gone(&app->model.heads[e->index])) { *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!"); }
         *tone = KT_MUTED; return "?";
+    case INBOX_WAIT:
+        *tone = head_asks(&app->model.heads[e->index]) ? KT_WARNING : KT_MUTED;
+        return glyph(app, "\xe2\x97\x90", "~");
     case INBOX_RECOVERY: *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!");
     case INBOX_LAND: *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+");
     default: *tone = DANGER; return glyph(app, "\xe2\x9c\x97", "x");
@@ -99,6 +102,15 @@ static void head_lines(const struct app *app, const struct head *h, char *title,
     snprintf(line, line_size, "Hydra cannot read whether its terminal runs%so opens it", dot(app));
 }
 
+/* "Needs permission: feat/login", the question and how long it has waited. */
+static void wait_lines(const struct app *app, const struct head *h, char *title, size_t size, char *line, size_t line_size) {
+    char age[48];
+    epoch_age_text(h->waiting_since, age, sizeof(age));
+    snprintf(title, size, "%s: %s", !strcmp(h->waiting, "permission") ? "Needs permission" :
+             !strcmp(h->waiting, "question") ? "Has a question" : "Your turn", h->branch);
+    snprintf(line, line_size, "%s%s%s", age, dot(app), h->waiting_detail[0] ? h->waiting_detail : "o opens it in Work");
+}
+
 static void gate_lines(struct app *app, const struct inbox_entry *e, char *title, size_t size, char *line, size_t line_size) {
     const struct inbox_gate *g = &app->inbox->gates[e->index];
     const struct head *h = head_for_branch(app, g->branch);
@@ -136,6 +148,7 @@ void inbox_entry_title(struct app *app, const struct inbox_entry *e, char *title
         snprintf(line, line_size, "its agent published a plan%sY approves, F sends it back", dot(app));
         return;
     case INBOX_HEAD: head_lines(app, &app->model.heads[e->index], title, size, line, line_size); return;
+    case INBOX_WAIT: wait_lines(app, &app->model.heads[e->index], title, size, line, line_size); return;
     case INBOX_LAND: land_lines(app, e, title, size, line, line_size); return;
     case INBOX_RECOVERY:
         recovery_explain(&app->model.recovery[e->index], title, size, detail, sizeof(detail));
@@ -264,8 +277,8 @@ static void empty_list(struct app *app, const struct pane *p, int y) {
     if (top < y) top = y;
     centred(app, p, top, glyph(app, "\xe2\x9c\x93", "+"), KT_SUCCESS);
     centred(app, p, top + 2, "Nothing needs you", KT_STRONG);
-    centred(app, p, top + 4, "Approvals, failed checks, finished results, stopped terminals", KT_MUTED);
-    centred(app, p, top + 5, "and repairs appear here, with what you can do about each.", KT_MUTED);
+    centred(app, p, top + 4, "Agents that ask, approvals, failed checks, finished results,", KT_MUTED);
+    centred(app, p, top + 5, "stopped terminals and repairs appear here, with what you can do.", KT_MUTED);
     if (attention_no_runs(app))
         centred(app, p, top + 7, "No workflow runs are recorded in this project, so only heads are watched.", KT_MUTED);
 }
@@ -409,6 +422,22 @@ static void head_summary(struct app *app, const struct head *h) {
     label_value(app, "Agent", h->profile);
 }
 
+static void wait_summary(struct app *app, const struct head *h) {
+    char text[1024];
+    heading(app, "What is waiting");
+    if (head_turn_over(h))
+        snprintf(text, sizeof(text), "The agent of %.200s finished its turn and does nothing until you write to it. It has "
+                 "not reported an outcome. o opens it in Work; s puts this away until its next turn ends.", h->branch);
+    else snprintf(text, sizeof(text), "The agent of %.200s stopped and %s. o opens it in Work; answer in its terminal. A tool "
+                  "you have approved stays listed until it finishes; s puts it away.", h->branch,
+                  !strcmp(h->waiting, "question") ? "has a question for you" : "needs your permission to go on");
+    paragraph(app, text, KT_BASE);
+    if (app->line < app->limit) app->line++;
+    label_value(app, !strcmp(h->waiting, "question") ? "Question" : "Tool", h->waiting_detail);
+    label_value(app, "Head", h->branch);
+    label_value(app, "Agent", h->profile);
+}
+
 static void other_summary(struct app *app, const struct inbox_entry *e) {
     const struct native_inbox *in = app->inbox;
     char text[1024];
@@ -436,6 +465,7 @@ static void summary_page(struct app *app, const struct inbox_entry *e) {
     if (e->kind == INBOX_ATTENTION) attention_summary(app, &app->attention->items[e->index]);
     else if (e->kind == INBOX_RECOVERY) recovery_summary(app, &app->model.recovery[e->index]);
     else if (e->kind == INBOX_HEAD) head_summary(app, &app->model.heads[e->index]);
+    else if (e->kind == INBOX_WAIT) wait_summary(app, &app->model.heads[e->index]);
     else if (e->kind == INBOX_LAND) land_summary(app, e);
     else other_summary(app, e);
     buttons(app);
@@ -504,7 +534,7 @@ static void technical_page(struct app *app, const struct inbox_entry *e) {
     switch (e->kind) {
     case INBOX_ATTENTION: attention_technical(app, &app->attention->items[e->index]); break;
     case INBOX_RECOVERY: recovery_technical(app, &app->model.recovery[e->index]); break;
-    case INBOX_HEAD: head_technical(app, &app->model.heads[e->index]); break;
+    case INBOX_HEAD: case INBOX_WAIT: head_technical(app, &app->model.heads[e->index]); break;
     case INBOX_GATE:
         technical_heading(app, "GATE");
         labelled(app, "Head", in->gates[e->index].branch, KT_BASE);

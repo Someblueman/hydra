@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Hydra tells you when Claude Code is waiting for you.** A head whose agent stopped
+  at a permission prompt or a question is `needs you` in `hydra list`, in Work and
+  under Decisions in Inbox, with the question; one that finished its turn is
+  `your turn`. `hydra notify enable lifecycle.waiting` (or `lifecycle.turn-ended`)
+  adds a notification. Heads started or resumed from this version on report it,
+  with Claude Code 2.1.0 or newer. Claude Code is started with an extra settings
+  file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
+  `list`, `status` and `lifecycle --json` have a new `waiting` member. See
+  [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
+
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
   `hydra remote add` compared only the alias name; they now refuse a host that presents
