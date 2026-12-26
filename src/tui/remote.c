@@ -163,6 +163,7 @@ void model_accept(struct app *app, struct model *next) {
     struct task_observation task;
     bool had_head = app->selected < app->model.head_count, had_task = app->task_selected < app->model.task_count;
     bool first_local = next->protocol != MODEL_FLEET && !app->local;
+    const struct native_terminal *typing = native_terminal_focused(app) ? native_workspace_terminal(app, app->workspace->layout.focus) : NULL;
     if (had_head) previous = app->model.heads[app->selected];
     if (had_task) task = app->model.tasks[app->task_selected];
     if (next->protocol == MODEL_FLEET) remote_accept(app, next);
@@ -172,6 +173,7 @@ void model_accept(struct app *app, struct model *next) {
     /* Whichever observation answers first, the control centre opens on the
      * first local head, as it does without remote hosts. */
     if (first_local && app->model.head_count && !app->task_row) app->selected = 0;
+    native_workspace_input_check(app, typing);
 }
 
 void model_release(struct app *app) {

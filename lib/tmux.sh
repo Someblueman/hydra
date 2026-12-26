@@ -124,7 +124,9 @@ tmux_exact_target() {
 
 # Check if a tmux session exists
 # Usage: tmux_session_exists <session_name>
-# Returns: 0 if exists, 1 if not
+# Returns: 0 if exists, 1 if not. A session that Hydra started for a head of
+# another project counts as absent: after tmux ended, a name on record here can
+# have been taken there, and nothing of this project may act on that session.
 tmux_session_exists() {
     _tse_session="$1"
     if [ -z "$_tse_session" ]; then
@@ -134,7 +136,18 @@ tmux_session_exists() {
     # Always live-probe. A loaded snapshot is for batch list/status/TUI
     # observation only; mutation paths (spawn, send-keys, kill) must not
     # miss a session created after the snapshot was taken.
-    tmux has-session -t "$(tmux_exact_target "$_tse_session")" 2>/dev/null
+    _tse_target="$(tmux_exact_target "$_tse_session")"
+    tmux has-session -t "$_tse_target" 2>/dev/null || return 1
+    # Of the session itself: a session without the variable is accepted (the
+    # dashboard, a session restored by a tmux plugin).
+    _tse_head="$(tmux show-environment -t "$_tse_target" HYDRA_HEAD_ID 2>/dev/null)" || return 0
+    case "$_tse_head" in HYDRA_HEAD_ID=?*) _tmux_head_is_ours "${_tse_head#*=}" ;; esac
+}
+
+# True for a head of the current project, and when no project is known.
+_tmux_head_is_ours() {
+    [ -n "${HYDRA_STATE_V2_ROOT:-}" ] && hydra_load_project_id 2>/dev/null || return 0
+    [ -d "$HYDRA_STATE_V2_ROOT/projects/$HYDRA_LOADED_PROJECT_ID/heads/$1" ]
 }
 
 # Snapshot lookup for observation loops that just called tmux_load_snapshot.
@@ -162,9 +175,18 @@ $_tse_session
 
 # Load a one-shot snapshot of session names for batch observation.
 # Usage: tmux_load_snapshot
-# Sets: _TMUX_SNAPSHOT_LOADED, _TMUX_SNAPSHOT_SESSIONS (one name per line)
+# Sets: _TMUX_SNAPSHOT_LOADED, _TMUX_SNAPSHOT_SESSIONS (one name per line;
+# without the sessions of other projects' heads, as in tmux_session_exists)
 tmux_load_snapshot() {
-    _TMUX_SNAPSHOT_SESSIONS="$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)"
+    _TMUX_SNAPSHOT_SESSIONS=""
+    while IFS=: read -r _tls_name _tls_head; do
+        [ -n "$_tls_name" ] || continue
+        [ -z "$_tls_head" ] || _tmux_head_is_ours "$_tls_head" || continue
+        _TMUX_SNAPSHOT_SESSIONS="${_TMUX_SNAPSHOT_SESSIONS:+$_TMUX_SNAPSHOT_SESSIONS
+}$_tls_name"
+    done <<EOF
+$(tmux list-sessions -F '#{session_name}:#{@hydra_head}' 2>/dev/null || true)
+EOF
     _TMUX_SNAPSHOT_LOADED=1
 }
 
@@ -494,7 +516,9 @@ create_head_session() {
         echo "Error: Failed to write head launcher $_chsn_launcher" >&2
         return 1
     fi
-    create_session "$_chsn_session" "$_chsn_worktree" "$(session_launcher_command "$_chsn_launcher")" "$@"
+    create_session "$_chsn_session" "$_chsn_worktree" "$(session_launcher_command "$_chsn_launcher")" "$@" || return 1
+    # Lists of sessions show an option, not the environment.
+    tmux set-option -t "$(tmux_exact_target "$_chsn_session")" @hydra_head "$_chsn_head" >/dev/null 2>&1 || :
 }
 
 # Usage: _tmux_require_session <session_name>

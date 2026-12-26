@@ -49,7 +49,7 @@ worktree_orphan_rows() {
         [ ! -d "$PARALLEL_PROJECT_DIR/heads/$_wor_name" ] || continue
         printf '%s\n' "$_wor_known" | grep -Fqx -e "$_wor_path" -e "$(worktree_physical_path "$_wor_path")" && continue
         # A status failure counts as dirty so unreadable work is never discarded.
-        if _wor_dirty="$(git -C "$_wor_path" status --porcelain=v1 2>/dev/null)" && [ -z "$_wor_dirty" ]; then
+        if _wor_dirty="$(git -C "$_wor_path" status --porcelain=v1 2>/dev/null)" && [ -z "$_wor_dirty" ] && [ -z "$(worktree_unkept_work "$_wor_path")" ]; then
             printf 'clean\t%s\t%s\n' "$_wor_branch" "$_wor_path"
         else
             printf 'dirty\t%s\t%s\n' "$_wor_branch" "$_wor_path"
@@ -229,7 +229,7 @@ worktree_gc_stopped_rows() {
             continue
         fi
         _wgsr_state=clean
-        [ -z "$(git -C "$_wgsr_path" status --porcelain=v1 2>/dev/null || true)" ] || _wgsr_state=dirty
+        [ -z "$(git -C "$_wgsr_path" status --porcelain=v1 2>/dev/null || true)$(worktree_unkept_work "$_wgsr_path")" ] || _wgsr_state=dirty
         worktree_gc_remove_row stopped "$_wgsr_apply" "$_wgsr_include_dirty" "$_wgsr_state" "$_wgsr_repo" "$_wgsr_path" ||
             _wgsr_status=1
         release_lock "$_wgsr_lock"

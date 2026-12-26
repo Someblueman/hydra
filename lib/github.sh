@@ -115,26 +115,6 @@ generate_branch_from_issue() {
 # Pull Request Functions
 # =============================================================================
 
-# Get branch name from PR
-# Usage: get_pr_branch <pr_number>
-# Returns: Branch name on stdout, 1 on error
-get_pr_branch() {
-    pr_num="$1"
-
-    # Use gh CLI to get PR head ref
-    branch="$(gh pr view "$pr_num" --json headRefName --jq .headRefName 2>/dev/null)" || {
-        echo "Error: Failed to fetch PR #$pr_num" >&2
-        return 1
-    }
-
-    if [ -z "$branch" ]; then
-        echo "Error: Could not get branch name from PR" >&2
-        return 1
-    fi
-
-    echo "$branch"
-}
-
 # Get PR status
 # Usage: get_pr_status <pr_number>
 # Returns: OPEN|MERGED|CLOSED|DRAFT on stdout, 1 on error
@@ -293,8 +273,48 @@ create_pr_for_branch() {
     echo "$pr_num"
 }
 
-# Spawn head from GitHub PR
-# Usage: spawn_from_pr <pr_number>
+# Fetches a pull request's commit from the remote that has it. The commit must
+# be the one GitHub named: with a fork as origin, origin has other requests
+# under the same numbers. Sets PR_REMOTE and PR_COMMIT.
+# Usage: _pr_fetch <pr_number> <branch> <expected commit, may be empty>
+_pr_fetch() {
+    _pf_ref="refs/hydra/pull-$1-$$"
+    for PR_REMOTE in $({ echo origin; git remote; } | awk '!seen[$0]++'); do
+        for _pf_source in "refs/pull/$1/head" "refs/heads/$2"; do
+            git fetch -q --no-tags "$PR_REMOTE" "+$_pf_source:$_pf_ref" >/dev/null 2>&1 || continue
+            PR_COMMIT="$(git rev-parse --verify -q "$_pf_ref^{commit}")" || PR_COMMIT=""
+            git update-ref -d "$_pf_ref" 2>/dev/null || true
+            [ -n "$PR_COMMIT" ] || continue
+            [ -z "$3" ] || [ "$PR_COMMIT" = "$3" ] || continue
+            return 0
+        done
+    done
+    return 1
+}
+
+# Makes the local branch hold the pull request's commit: creates it, or moves
+# one that is only behind. Local work is never moved.
+# Usage: _pr_branch <pr_number> <branch> <commit>
+_pr_branch() {
+    if ! git show-ref --verify --quiet "refs/heads/$2"; then
+        git branch --no-track -- "$2" "$3" >&2
+        return
+    fi
+    ! git merge-base --is-ancestor "$3" "refs/heads/$2" 2>/dev/null || return 0
+    if git merge-base --is-ancestor "refs/heads/$2" "$3" 2>/dev/null; then
+        git fetch -q . "$3:refs/heads/$2" >&2 && return 0
+        echo "Error: local branch '$2' is behind PR #$1 and could not be moved" >&2
+        return 1
+    fi
+    echo "Error: local branch '$2' has other commits than PR #$1" >&2
+    echo "Next: rename or merge your branch '$2', then run hydra spawn --pr $1 again" >&2
+    return 1
+}
+
+# Spawn head from GitHub PR: fetches its commits and puts them on a local
+# branch of the same name. The branch of a fork that has the name of a local
+# branch with other work becomes pr-<number>-<name>.
+# Usage: spawn_from_pr <pr_number> [dry-run]
 # Returns: Branch name on stdout, 1 on error
 spawn_from_pr() {
     pr_num="$1"
@@ -312,9 +332,28 @@ spawn_from_pr() {
     echo "Fetching PR #$pr_num from GitHub..." >&2
 
     # Get branch name from PR
-    branch="$(get_pr_branch "$pr_num")" || return 1
-
+    _sfp_view="$(gh pr view "$pr_num" --json headRefName,headRefOid,isCrossRepository \
+        --jq '.headRefName, .headRefOid, .isCrossRepository' 2>/dev/null)" || _sfp_view=""
+    branch="$(printf '%s\n' "$_sfp_view" | sed -n 1p)"
+    _sfp_commit="$(printf '%s\n' "$_sfp_view" | sed -n 2p)"
+    if [ -z "$branch" ] || ! validate_branch_name "$branch"; then
+        echo "Error: Failed to fetch PR #$pr_num" >&2
+        return 1
+    fi
     echo "PR branch: $branch" >&2
+    if [ -z "${2:-}" ]; then
+        if ! _pr_fetch "$pr_num" "$branch" "$_sfp_commit"; then
+            echo "Error: could not fetch the commits of PR #$pr_num from any remote" >&2
+            echo "Next: check 'git remote -v' and 'git fetch', then try again" >&2
+            return 1
+        fi
+        if [ "$(printf '%s\n' "$_sfp_view" | sed -n 3p)" = true ] && git show-ref --verify --quiet "refs/heads/$branch" &&
+            ! git merge-base --is-ancestor "$PR_COMMIT" "refs/heads/$branch" 2>/dev/null; then
+            branch="pr-$pr_num-$branch"
+        fi
+        _pr_branch "$pr_num" "$branch" "$PR_COMMIT" || return 1
+        [ "$(printf '%s\n' "$_sfp_view" | sed -n 3p)" = true ] || git branch -q --set-upstream-to="$PR_REMOTE/$branch" "$branch" >/dev/null 2>&1 || true
+    fi
     echo "$branch"
 }
 

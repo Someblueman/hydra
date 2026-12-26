@@ -16,6 +16,7 @@ static void next_agent(struct app *app) {
     struct native_terminals *set=app->terminals;
     size_t i;
     if (!set) return;
+    (void)native_workspace_current(app);
     for (i=1;i<=NATIVE_TERMINALS;i++) {
         size_t next=(set->selected+i)%NATIVE_TERMINALS;
         const struct head *head;
@@ -69,8 +70,8 @@ static void show_page(struct app *app, enum key_action action) {
 /* Commands on the selected agent view. The literal command sends the key
  * that completed its chord, so a key Hydra keeps can still be typed. */
 static void view_command(struct app *app, enum key_action action, const struct kt_event *e) {
-    struct native_terminal *t=native_terminal_selected(app);
-    if (!t || !t->screen) { work_selection_notice(app,"No agent view is open; a opens the selected one"); return; }
+    struct native_terminal *t=native_workspace_current(app);
+    if (!t) { work_selection_notice(app,"No agent view is open; a opens the selected one"); return; }
     switch (action) {
     case KEY_TERMINAL_RECONNECT: reconnect(app,t); break;
     case KEY_TERMINAL_CLOSE: close_view(app,t); break;
@@ -147,8 +148,9 @@ static void terminal_mouse(struct app *app, const struct kt_event *e) {
 /* Pasted text is the agent's; the brackets go along when it asked for them.
  * True when this layer holds input, whether or not an agent could take it. */
 bool native_terminal_paste(struct app *app, const char *bytes, size_t length) {
-    struct native_terminal *t=native_terminal_selected(app);
+    struct native_terminal *t;
     if (!native_terminal_focused(app)) return native_keys(app)->state.pending.count != 0;
+    t=native_workspace_terminal(app,app->workspace->layout.focus);
     if (t->screen->bracketed_paste) native_terminal_send(app,t,"\033[200~",6);
     native_terminal_send(app,t,bytes,length);
     if (t->screen->bracketed_paste) native_terminal_send(app,t,"\033[201~",6);
@@ -189,7 +191,7 @@ static void terminal_key(struct app *app, const struct kt_event *e) {
     if (match==KT_KEY_ACTION) { key_command(app,binding,e); return; }
     if (match==KT_KEY_ABANDONED) { unbound_notice(app,k); return; }
     if (match==KT_KEY_PENDING || !native_terminal_focused(app)) return;
-    t=native_terminal_selected(app);
+    t=native_workspace_terminal(app,app->workspace->layout.focus);
     if (t->scrolling) { scroll_key(t,e); return; }
     /* The user left the host's copy mode by hand: terminal.live must not type q. */
     if (t->remote_history && (kt_event_is(e,'q',0) || e->key==KT_KEY_ESCAPE || e->key==KT_KEY_ENTER)) t->remote_history=false;

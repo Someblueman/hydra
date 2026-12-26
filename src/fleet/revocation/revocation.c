@@ -28,6 +28,25 @@ static bool source_id(const char *id) {
     if (!colon || colon == id || !colon[1] || (size_t)(colon - id) >= 64) return false;
     return strspn(id, "abcdefghijklmnopqrstuvwxyz-") == (size_t)(colon - id);
 }
+/* One spelling for one path: no doubled or trailing slash, and "." and ".."
+ * taken out by the text alone, because the path is on another host. */
+static bool project_path(const char *path, char out[REVOCATION_ID]) {
+    size_t used = 0, n;
+    if (!enrollment_path(path) || strlen(path) >= REVOCATION_ID) return false;
+    for (path += strspn(path, "/"); *path; path += n, path += strspn(path, "/")) {
+        n = strcspn(path, "/");
+        if (n == 1 && path[0] == '.') continue;
+        if (n == 2 && !strncmp(path, "..", 2)) {
+            while (used && out[--used] != '/') { }
+            continue;
+        }
+        out[used++] = '/';
+        memcpy(out + used, path, n); used += n;
+    }
+    if (!used) out[used++] = '/';
+    out[used] = '\0';
+    return true;
+}
 bool revocation_normalize(const char *scope, const char *id, char out[REVOCATION_ID]) {
     if (!revocation_scope(scope) || !hd_text(id, REVOCATION_ID)) return false;
     if (!strcmp(scope, "candidate")) {
@@ -39,7 +58,7 @@ bool revocation_normalize(const char *scope, const char *id, char out[REVOCATION
     if (!strcmp(scope, "source") && !source_id(id)) return false;
     if (!strcmp(scope, "transport") && (!f_name(id) || strlen(id) >= 128)) return false;
     if (!strcmp(scope, "package") && !enrollment_digest(id)) return false;
-    if (!strcmp(scope, "project") && !enrollment_path(id)) return false;
+    if (!strcmp(scope, "project")) return project_path(id, out);
     return !f_copy(out, REVOCATION_ID, id);
 }
 static int record_path(const char *scope, const char *id, char path[F_PATH], char directory[F_PATH]) {
@@ -81,13 +100,24 @@ static json_object *unreadable(const char *scope, const char *id, const char *pa
     f_string_add(record, "record", path);
     return record;
 }
+/* A project recorded before paths had one spelling: its record is filed under
+ * the text that was typed. */
+static json_object *project_typed(const char *canonical) {
+    json_object *list = revocation_list("project"), *found = NULL;
+    char spelled[REVOCATION_ID];
+    for (size_t i = 0; i < json_object_array_length(list) && !found; i++) {
+        json_object *record = json_object_array_get_idx(list, i);
+        if (!f_field(record, "unreadable") && project_path(f_string(record, "id"), spelled) && !strcmp(spelled, canonical)) found = json_object_get(record);
+    }
+    json_object_put(list); return found;
+}
 json_object *revocation_find(const char *scope, const char *id) {
     char canonical[REVOCATION_ID], path[F_PATH] = "", directory[F_PATH]; json_object *record;
     /* No decision of this scope exists on most alias loads, and then there
      * is no record to name or read. */
     if (!revocation_normalize(scope, id, canonical) || scope_absent(scope)) return NULL;
     if (record_path(scope, canonical, path, directory)) return unreadable(scope, canonical, path);
-    if (absent(path)) return NULL;
+    if (absent(path)) return strcmp(scope, "project") ? NULL : project_typed(canonical);
     record = record_read(path);
     if (record_valid(record, scope, canonical)) return record;
     json_object_put(record); return unreadable(scope, canonical, path);

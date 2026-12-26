@@ -98,6 +98,8 @@ deleted them in 2.0 to 4.0.0, is removed; delete the files by hand to be rid of
 them.
 
 Writers use project- or record-scoped directory locks and adjacent-file rename.
+A writer waits about five seconds for a lock that is held (`HYDRA_LOCK_RETRIES`, in steps of
+0.05 seconds, default 100; some records wait less or longer).
 Failure to acquire a lock is a failed mutation; there is no unlocked write path.
 A lock under `$HYDRA_HOME/locks` records the host and the process that holds it,
 which for a section run in a subshell is that subshell. A lock whose holder died
@@ -1569,7 +1571,7 @@ policy member `review` names the profile that has to review the last commit of t
 result: a short plan gets the step `final-review` when it has none, and any other plan
 fails with `review_required`. `--rounds <n>` edits the optional member `rounds` (0 to 5,
 absent means 1), the default of `rounds` on a short plan's reviews. `--protect <path>` and `--unprotect <path>` edit the optional
-member `protected`, 1 to 32 Git pathspecs without magic, each at most 200 bytes: a short
+member `protected`, 1 to 32 Git pathspecs without magic, without `.`, `..` or empty components, each at most 200 bytes: a short
 plan gets the last step `protected-paths`, and any other plan fails with
 `protection_required` unless a gate on the result's head lists them all after its last
 commit. `--push <pattern>|off` edits the optional member `push`, a branch name or one that

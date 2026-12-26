@@ -12,7 +12,7 @@ $(BUILD_DIR)/test-support/kettle/%.o: tests/kettle/%.c
 	@mkdir -p "$(@D)"
 	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 -include $(PTY_SUPPORT_OBJECTS:.o=.d) $(PTY_HYDRA_FIXTURE:.o=.d)
-PTY_NAMES = pty program-pty statistics-pty fleet-controls fleet-recovery attached-pty attach-cycles output-fidelity terminal-restore interactive-loop plan-workspace plan-launch plan-conversation plan-assets workflow-controls runs-heads first-entry head-removal sign-in-recovery head-changes remote-setup responsive-reads refresh-cost onboarding
+PTY_NAMES = pty program-pty statistics-pty fleet-controls fleet-recovery attached-pty attach-cycles output-fidelity terminal-restore interactive-loop plan-workspace plan-launch plan-conversation plan-assets workflow-controls runs-heads first-entry head-removal sign-in-recovery head-changes remote-setup responsive-reads refresh-cost onboarding typed-target
 PTY_BINS = $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_NAMES))
 $(BUILD_DIR)/native-tests:
 	mkdir -p $@
@@ -27,7 +27,7 @@ $(PTY_BINS): $(PTY_SUPPORT_OBJECTS) $(wildcard tests/kettle/*.h) | $(BUILD_DIR)/
 	$(CC) $(CORE_CFLAGS) $(PTY_JSON_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) $(PTY_JSON_LIB) -o $@
 PTY_ATTACHED = attach-cycles attached-pty interactive-loop output-fidelity terminal-restore
 PTY_PLAN = workflow-controls plan-launch runs-heads plan-conversation head-removal sign-in-recovery plan-workspace plan-assets first-entry head-changes
-PTY_TUI = refresh-cost remote-setup onboarding responsive-reads
+PTY_TUI = refresh-cost typed-target remote-setup onboarding responsive-reads
 test-attached-pty: $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_ATTACHED))
 test-plan-workspace: $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_PLAN))
 test-tui-pty: $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_TUI))

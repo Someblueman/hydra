@@ -244,7 +244,10 @@ since it would vouch for a commit that lacks them. Hydra leaves out new files th
 secrets (`.env` files, private keys and key stores, `credentials`, `.netrc`
 and similar; not `*.example` or `*.sample`): they stay untracked in the
 worker's worktree and are listed in the step attempt's `withheld` file, and
-`hydra land` keeps that worker head instead of removing it.
+`hydra land` keeps that worker head instead of removing it. The same goes for new files that
+`.gitignore` leaves out, which the evidence and the attempt's `ignored` file name (caches such
+as `node_modules` and `__pycache__` do not count). A step that leaves a Git repository of its own
+inside the worktree fails: Git would record only a link to it.
 
 ### Parallel steps
 
@@ -389,7 +392,9 @@ the run stops and asks you, naming the files. When none was, it goes on by itsel
 agent that changes a file and then puts it back changed nothing.
 
 A path is a file, a directory with everything below it, or a pattern whose `*` also
-crosses directories. Upper and lower case count as the same. Agents cannot change the list. A
+crosses directories. Write it as Git does, from the top of the repository: `db`, not `./db`.
+A plan that changes files then needs one result branch.
+Upper and lower case count as the same. Agents cannot change the list. A
 schema 1 plan needs an `approval-wait` step with the arguments `head` and `protect` that
 lists all of the policy's paths, after the last commit of its result.
 

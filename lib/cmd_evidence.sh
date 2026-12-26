@@ -303,7 +303,7 @@ cmd_resume() {
     _cr_old_dir="$LIFECYCLE_INSTANCE_DIR"
     _cr_old_session="$(sed -n '1p' "$_cr_old_dir/session" 2>/dev/null || true)"
     _cr_terminal_mode="$( [ -s "$LIFECYCLE_HEAD_DIR/terminal-mode" ] && sed -n '1p' "$LIFECYCLE_HEAD_DIR/terminal-mode" || echo interactive )"
-    if [ "$_cr_terminal_mode" != headless ] && [ -n "$_cr_old_session" ] && tmux has-session -t "$(tmux_exact_target "$_cr_old_session")" 2>/dev/null; then
+    if [ "$_cr_terminal_mode" != headless ] && [ -n "$_cr_old_session" ] && tmux_session_exists "$_cr_old_session"; then
         echo "Error: head '$_cr_branch' is already live in $_cr_old_session" >&2
         return 1
     fi
@@ -336,7 +336,7 @@ _cmd_resume_admitted() {
     _cr_lock="resume_${LIFECYCLE_PROJECT_ID}_${LIFECYCLE_HEAD_ID}"
     acquire_lock "$_cr_lock" "resume admitted head" || return 1
     if ! lifecycle_load_head "$_cr_branch" || [ "$LIFECYCLE_INSTANCE_ID" != "$_cr_old_instance" ] ||
-        { [ "$_cr_terminal_mode" != headless ] && [ -n "$_cr_old_session" ] && tmux has-session -t "=$_cr_old_session" 2>/dev/null; }; then
+        { [ "$_cr_terminal_mode" != headless ] && [ -n "$_cr_old_session" ] && tmux_session_exists "$_cr_old_session"; }; then
         echo "Error: head changed while waiting for admission; inspect its current instance" >&2
         release_lock "$_cr_lock"
         return 1
@@ -357,7 +357,7 @@ _cmd_resume_instance() {
     else
         # Reserve the name now; the terminal itself is created once the new
         # instance record exists so its launcher can carry the exact identity.
-        _cr_session="$(generate_session_name "$_cr_branch")" || return 1
+        _cr_session="$(generate_session_name "$_cr_branch" "$LIFECYCLE_HEAD_ID")" || return 1
     fi
     if ! lifecycle_new_instance "$_cr_branch" "$_cr_session" "$_cr_provider" "$_cr_recipe"; then
         [ "$_cr_session" = - ] || release_lock "$_cr_session" 2>/dev/null || true

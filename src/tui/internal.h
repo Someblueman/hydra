@@ -460,6 +460,8 @@ void statistics_select(struct app *app, size_t item);
 void statistics_metrics_render(struct app *app, struct kt_canvas *c, struct kt_rect r);
 struct native_terminal *native_workspace_terminal(struct app *app, int pane);
 void native_workspace_sync_terminal(struct app *app);
+struct native_terminal *native_workspace_current(struct app *app);
+void native_workspace_input_check(struct app *app, const struct native_terminal *typing);
 void go_back(struct app *app);
 void enter_view(struct app *app, int view);
 /* The four screens in tab order: Work, Inbox, Hosts, Stats. */

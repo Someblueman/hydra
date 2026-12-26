@@ -232,14 +232,15 @@ static bool subject_commit(const char *attempt, const char *input, char commit[6
 /* Untracked files are not in the commit, and a build may leave them, so they
  * do not fail a check: its evidence says that they were there. */
 static void untracked_note(const char *attempt, char *out, size_t size) {
-    char *count = f_read_line(attempt, "head-untracked", 32);
+    char *count = f_read_line(attempt, "head-untracked", 32), *ignored = f_read_line(attempt, "head-ignored", 512);
     out[0] = '\0';
     if (count) (void)snprintf(out, size, "; untracked files not in that commit were present: %s", count);
-    free(count);
+    if (ignored) (void)snprintf(out + strlen(out), size - strlen(out), "; ignored files the agent made, not in that commit, were present: %s", ignored);
+    free(count); free(ignored);
 }
 static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject, const char *note) {
     json_object *report = json_object_new_object();
-    char command[1024], evidence[1300];
+    char command[1024], evidence[1700];
     plan_argv_text(f_field(f_field(step, "args"), "argv"), command, sizeof(command));
     (void)snprintf(evidence, sizeof(evidence), "%s exited 0 on commit %s%s", command, commit, note);
     json_object_object_add(report, "schema_version", json_object_new_int(1));
@@ -258,7 +259,7 @@ static int write_report(json_object *report, const char *path) {
  * first, so whatever the command wrote there never stands as the report. */
 int plan_command_report(const char *run, const char *step, const char *attempt) {
     json_object *compiled = plan_run_definition(run), *plan = f_field(compiled, "plan"), *check, *declaration, *report = NULL;
-    char path[F_PATH], input[F_PATH], commit[65], subject[65], note[100];
+    char path[F_PATH], input[F_PATH], commit[65], subject[65], note[500];
     const char *id = plan_command_check(plan, step), *file, *name;
     int status = -1, index = plan_index(f_field(plan, "steps"), step);
     check = id ? plan_find(f_field(plan, "checks"), id) : NULL;

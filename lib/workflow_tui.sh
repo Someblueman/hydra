@@ -110,19 +110,38 @@ workflow_tui_run_rows() {
     ' "$1/graph.tsv"
 }
 
+# Prints the run directories to show, at most 32: the runs that have not ended
+# first, then the newest. Run IDs are random, so their order says nothing.
+# Usage: workflow_tui_runs <runs-dir>; an X row says when runs were left out
+workflow_tui_runs() {
+    for _wtl_dir in "$1"/run_*; do
+        [ -d "$_wtl_dir" ] && hydra_valid_id "${_wtl_dir##*/}" && printf '%s\n' "${_wtl_dir##*/}"
+    done | awk -v root="$1" '
+        function first(name,  line) {
+            line = ""
+            if ((getline line < name) < 0) line = ""
+            close(name)
+            return line
+        }
+        {
+            state = first(root "/" $0 "/state")
+            ended = state == "succeeded" || state == "failed" || state == "cancelled"
+            created = first(root "/" $0 "/created-at")
+            print ended, (created == "" ? "-" : created), $0
+        }' | LC_ALL=C sort -k1,1n -k2,2r -k3,3 | awk '
+        NR <= 32 { print $NF }
+        END { if (NR > 32) print "X\t32 of " NR " runs shown: unfinished, then newest" }'
+}
+
 workflow_tui_data() (
     printf 'HYDRA_WORKFLOW_TUI\t2\n'
     _wtd_root="$(workflow_runs_dir 2>/dev/null)" || return 0
     [ -d "$_wtd_root" ] || return 0
     _wtd_exec="$(dirname "$(dirname "$_wtd_root")")/exec"
-    _wtd_runs=0
     _wtd_nodes=0
-    for _wtd_dir in "$_wtd_root"/run_*; do
-        [ -d "$_wtd_dir" ] || continue
-        _wtd_id="$(basename "$_wtd_dir")"
-        hydra_valid_id "$_wtd_id" || continue
-        _wtd_runs=$((_wtd_runs + 1))
-        if [ "$_wtd_runs" -gt 32 ]; then printf 'X\tMore than 32 runs; showing first 32 by ID\n'; break; fi
+    while IFS= read -r _wtd_id <&3; do
+        case "$_wtd_id" in '') continue ;; X*) printf '%s\n' "$_wtd_id"; continue ;; esac
+        _wtd_dir="$_wtd_root/$_wtd_id"
         _wtd_name="$(sed -n '1p' "$_wtd_dir/workflow-id" 2>/dev/null || printf unavailable)"
         _wtd_state="$(sed -n '1p' "$_wtd_dir/state" 2>/dev/null || printf unavailable)"
         if [ "$_wtd_state" = running ] && ! workflow_run_owner_fresh "$_wtd_dir"; then _wtd_state=stale; fi
@@ -153,5 +172,7 @@ workflow_tui_data() (
 $_wtd_rows
 EOF
         [ "$_wtd_over" -ne 3 ] || return 0
-    done
+    done 3<<EOF
+$(workflow_tui_runs "$_wtd_root")
+EOF
 )

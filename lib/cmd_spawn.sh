@@ -196,7 +196,7 @@ cmd_spawn() {
             exit 1
         fi
 
-        branch="$(spawn_from_pr "$pr_num")" || exit 1
+        branch="$(spawn_from_pr "$pr_num" "$dry_run")" || exit 1
     fi
 
     if [ -z "$branch" ]; then

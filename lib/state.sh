@@ -218,6 +218,24 @@ set_group() {
 }
 set_pr_for_branch() { state_update_field "$1" pr "${2:--}"; }
 
+# True while an active head of any project of this Hydra home, other than the
+# given one, has the session name on record. Its terminal may be gone (tmux
+# ended), but the record still leads to the name.
+# Usage: _session_name_recorded <session> [head-id]
+_session_name_recorded() {
+    while IFS= read -r _snr_file; do
+        [ -n "$_snr_file" ] || continue
+        [ "${_snr_file%/*}" != "${_snr_file%/heads/*}/heads/${2:-}" ] || continue
+        if _state_head_is_active "${_snr_file%/*}"; then return 0; fi
+    done <<EOF
+$(grep -lFx -e "$1" "$HYDRA_STATE_V2_ROOT"/projects/*/heads/head_*/session 2>/dev/null)
+EOF
+    return 1
+}
+
+# Reserves a free session name for a branch and prints it. The head that is
+# resumed keeps the name it has on record.
+# Usage: generate_session_name <branch> [head-id]
 generate_session_name() {
     _gsn_branch="$1"
     [ -n "$_gsn_branch" ] || { echo "Error: Branch is required" >&2; return 1; }
@@ -229,7 +247,7 @@ generate_session_name() {
     _gsn_candidate="$_gsn_base"
     while [ "$_gsn_number" -le 100 ]; do
         if try_lock "$_gsn_candidate"; then
-            if ! tmux has-session -t "=$_gsn_candidate:" 2>/dev/null; then
+            if ! tmux has-session -t "=$_gsn_candidate:" 2>/dev/null && ! _session_name_recorded "$_gsn_candidate" "${2:-}"; then
                 printf '%s\n' "$_gsn_candidate"
                 return 0
             fi

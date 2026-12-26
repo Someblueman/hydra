@@ -155,8 +155,13 @@ void diff_reread(struct app *app) {
  * the step; for a run the branch that holds its result, else its step's. */
 static const struct head *step_head(const struct app *app) {
     const struct workflow_model *m = app->workflows;
-    return m && app->workflow_node < m->node_count && m->nodes[app->workflow_node].head[0] ?
-        head_for_branch(app, m->nodes[app->workflow_node].head) : NULL;
+    size_t steps[KT_GRAPH_MAX_NODES], count = 0;
+    const char *head;
+    /* workflow_node counts within the selected run's own steps. */
+    if (m && app->workflow_run < m->run_count) count = workflow_nodes(m, app->workflow_run, steps);
+    if (count > KT_GRAPH_MAX_NODES || app->workflow_node >= count) return NULL;
+    head = m->nodes[steps[app->workflow_node]].head;
+    return head[0] ? head_for_branch(app, head) : NULL;
 }
 
 static const struct head *target(const struct app *app) {

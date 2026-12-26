@@ -13,11 +13,17 @@
 static json_object *args_of(json_object *step) { return f_field(step, "args"); }
 bool plan_protect_gate(json_object *step) { return plan_human(step) && f_field(args_of(step), "protect"); }
 
+/* Git compares the text, so "./db" or "db//x" would protect nothing. Only the
+ * slash after a directory may end a path. */
+static bool part_ok(const char *part) {
+    size_t length = strcspn(part, "/");
+    return length ? strncmp(part, "..", length) || length > 2 : !*part;
+}
 static bool path_ok(const char *path) {
     size_t length = path ? strlen(path) : 0;
     if (!length || length > PLAN_PROTECT_LENGTH || *path == ':' || *path == '/' || *path == '-' || path[length - 1] == ' ') return false;
     for (const char *part = path; part; part = strchr(part, '/') ? strchr(part, '/') + 1 : NULL)
-        if (!strncmp(part, "..", 2) && (!part[2] || part[2] == '/')) return false;
+        if (!part_ok(part)) return false;
     for (; *path; path++) if ((unsigned char)*path < 32 || *path == 127 || *path == '\\') return false;
     return true;
 }
@@ -37,12 +43,22 @@ static bool covers(json_object *gate, json_object *paths) {
         if (!plan_has(f_field(args_of(gate), "protect"), f_text(json_object_array_get_idx(paths, i)))) return false;
     return true;
 }
+/* Without one result branch no gate can stand between the work and landing, as
+ * each checked branch can land by itself. A plan that commits nothing is fine. */
+static void several_results(json_object *steps, json_object *errors) {
+    for (size_t i = 0; i < json_object_array_length(steps); i++)
+        if (plan_commits(json_object_array_get_idx(steps, i))) {
+            plan_error(errors, "deliverables", "protection_required", "the plan policy protects paths: a plan that commits needs one result branch, the commit of its last step, so that a protect gate can stand before it");
+            return;
+        }
+}
 void plan_protect_required(json_object *plan, json_object *policy, json_object *errors) {
     json_object *paths = f_field(policy, "protected"), *steps = f_field(plan, "steps");
     const char *head = plan_result_head(plan);
     bool reach[PLAN_STEPS][PLAN_STEPS];
     int last;
-    if (!paths || !head) return;
+    if (!paths) return;
+    if (!head) { several_results(steps, errors); return; }
     plan_reachability(steps, reach, NULL);
     last = plan_last_commit(steps, head, reach);
     for (size_t i = 0; last >= 0 && i < json_object_array_length(steps); i++) {

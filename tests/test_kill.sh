@@ -237,4 +237,79 @@ for prompt_case in group all; do
     done
 done
 
+# Work that git status does not show: commits on no branch, a rebase half done,
+# commits in a submodule. Its only copy goes with the worktree.
+refused() { # <branch> <what it says> <label>
+    refused_path="$("$HYDRA_BIN" path "$1")"
+    "$HYDRA_BIN" kill "$1" > "$test_root/refused" 2>&1
+    assert_failure $? "kill refuses $3"
+    grep -Fq "$2" "$test_root/refused"
+    assert_success $? "and says why: $2"
+    [ -d "$refused_path" ] && tmux has-session -t "=$1" 2>/dev/null
+    assert_success $? "worktree and session stay"
+}
+"$HYDRA_BIN" spawn detached --no-agent >/dev/null
+detached="$("$HYDRA_BIN" path detached)"
+git -C "$detached" checkout -q --detach
+git -C "$detached" commit -q --allow-empty -m 'on no branch'
+refused detached '1 commit(s) are on no branch' 'commits of a detached HEAD'
+git -C "$detached" branch keeps-it
+"$HYDRA_BIN" kill detached >/dev/null 2>&1
+assert_success $? "once a branch holds them the head can go"
+
+"$HYDRA_BIN" spawn rebasing --no-agent >/dev/null
+rebasing="$("$HYDRA_BIN" path rebasing)"
+for name in one two; do
+    printf '%s\n' "$name" > "$rebasing/$name"
+    git -C "$rebasing" add "$name"
+    git -C "$rebasing" commit -qm "$name"
+done
+GIT_SEQUENCE_EDITOR='sed -i.bak "1s/pick/edit/"' git -C "$rebasing" rebase -q -i HEAD~2 >/dev/null 2>&1
+refused rebasing 'a rebase is in progress' 'a rebase in progress'
+
+git init -q "$test_root/library"
+git -C "$test_root/library" config user.name Test
+git -C "$test_root/library" config user.email test@example.invalid
+git -C "$test_root/library" commit -q --allow-empty -m library
+git -c protocol.file.allow=always submodule --quiet add "$test_root/library" library >/dev/null 2>&1
+git commit -qm submodule
+"$HYDRA_BIN" spawn nested --no-agent >/dev/null
+nested="$("$HYDRA_BIN" path nested)"
+git -C "$nested" -c protocol.file.allow=always submodule --quiet update --init
+git -C "$nested/library" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m 'only here'
+git -C "$nested" commit -qam 'use it'
+refused nested 'submodule library has 1 commit(s) that are on no remote' 'commits of a submodule'
+"$HYDRA_BIN" spawn plain-submodule --no-agent >/dev/null
+git -C "$("$HYDRA_BIN" path plain-submodule)" -c protocol.file.allow=always submodule --quiet update --init
+"$HYDRA_BIN" kill plain-submodule >/dev/null 2>&1
+assert_success $? "a submodule without commits of its own does not keep a head"
+
+# After tmux ended, the name of a session that is gone but on record is not
+# given to a head of another project, and nothing here touches one that has it.
+"$HYDRA_BIN" spawn shared --no-agent >/dev/null
+"$HYDRA_BIN" spawn a/b --no-agent >/dev/null
+tmux kill-server
+other="$test_root/other"
+mkdir -p "$other"
+test_git_repo "$other"
+git -C "$other" commit -q --allow-empty -m init
+(cd "$other" && "$HYDRA_BIN" init --no-agent --trust && "$HYDRA_BIN" spawn shared --no-agent) >/dev/null 2>&1
+if tmux has-session -t '=shared_1' 2>/dev/null; then assert_success 0 "a new head avoids the session name another project has on record"; else assert_success 1 "a new head avoids the session name another project has on record"; fi
+# A session of the other project under the very name (made by an older Hydra).
+tmux rename-session -t '=shared_1' shared
+"$HYDRA_BIN" list | grep '^[* ]*shared ' | grep -q 'terminal gone'
+assert_success $? "list shows the terminal of this project's head as gone"
+"$HYDRA_BIN" broadcast 'echo TYPED' > /dev/null 2>&1
+"$HYDRA_BIN" kill shared >/dev/null 2>&1
+if tmux has-session -t '=shared' 2>/dev/null; then assert_success 0 "killing it leaves the other project's session alone"; else assert_success 1 "killing it leaves the other project's session alone"; fi
+if tmux capture-pane -p -t '=shared:' | grep -q TYPED; then assert_success 1 "and nothing was typed there"; else assert_success 0 "and nothing was typed there"; fi
+
+# Two branches can map to one session name. Removing the stopped one again
+# leaves the other's terminal alone.
+"$HYDRA_BIN" kill a/b >/dev/null 2>&1
+"$HYDRA_BIN" spawn a_b --no-agent >/dev/null
+assert_equal a_b "$(sed -n '1p' "$(head_dir a_b)/session")" "a stopped head's name is free again"
+"$HYDRA_BIN" kill a/b >/dev/null 2>&1
+if tmux has-session -t '=a_b' 2>/dev/null; then assert_success 0 "killing a stopped head closes no other head's terminal"; else assert_success 1 "killing a stopped head closes no other head's terminal"; fi
+
 test_summary

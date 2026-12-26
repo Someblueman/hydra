@@ -265,12 +265,34 @@ static bool diff_lookup(void *context, const char *worktree, unsigned *count) {
 
 /* ---- one refresh ---------------------------------------------------------- */
 
+static bool store_has_head(const struct store_snapshot *store, const char *id, size_t length) {
+    size_t i;
+    for (i = 0; i < store->head_count; i++)
+        if (strlen(store->heads[i].head_id) == length && !memcmp(store->heads[i].head_id, id, length)) return true;
+    return false;
+}
+
+/* A session Hydra started ends its line with a colon and its head's ID. One of
+ * another project is dropped: after tmux ended it can have taken a name that a
+ * head here still has on record. */
+static void sessions_of_store(const struct store_snapshot *store, char *text) {
+    char *from = text, *to = text;
+    while (from && *from) {
+        size_t line = strcspn(from, "\n"), at = line, whole = line + (from[line] == '\n');
+        while (at && from[at - 1U] != ':') at--;
+        if (strncmp(from + at, "head_", 5U) || store_has_head(store, from + at, line - at)) { memmove(to, from, whole); to += whole; }
+        from += whole;
+    }
+    if (to) *to = '\0';
+}
+
 /* tmux lists a live session as its name, a colon (no session name holds
  * one) and when each of its windows last produced output. The rows are written
  * from the names; the whole answer is kept for snapshot_take_activity, so the
  * one tmux command of a refresh also serves whoever watches activity. */
 static void sessions_accept(struct native_snapshot *s, char *text) {
     char *from, *to;
+    sessions_of_store(&s->store, text);
     free(s->activity_text);
     s->activity_text = text ? strdup(text) : NULL;
     s->session_text = text;
@@ -285,7 +307,7 @@ static void sessions_accept(struct native_snapshot *s, char *text) {
 
 /* Reads the store, then asks tmux, git and the CLI for what it cannot say. */
 static void refresh_read(struct native_snapshot *s) {
-    char *sessions[] = {(char *)"tmux", (char *)"list-sessions", (char *)"-F", (char *)"#{session_name}:#{W:#{window_activity} }", NULL};
+    char *sessions[] = {(char *)"tmux", (char *)"list-sessions", (char *)"-F", (char *)"#{session_name}:#{W:#{window_activity} }:#{@hydra_head}", NULL};
     char *leftovers[] = {s->hydra, (char *)"tui", (char *)"--orphan-rows", NULL};
     s->read = true;
     if (!store_read(&s->where, &s->cache, &s->store)) { s->failed = true; return; }
