@@ -921,12 +921,22 @@ conversation shows that step's live output. See
 | `Space`, `A`, `G` | list | Mark one head, mark all shown, group the marked heads |
 | `/`, `L`, `r` | list | Filter as you type; location filter (all, local, remote, each host); observe the remote host again |
 | `Y` / `N` / `R` / `X` | Work | On a run or remote task row: approve or reject its waiting request, resume, cancel (each confirmed) |
-| `d` | Work | Technical details (identities, sources) on the Details page |
+| `d` | Work | Technical details (identities, sources) on the Details page; on the Plan page, the compiled preview below the plan |
 | `z`, `S` | Work | Zoom the focused pane (`z` restores); two agents side by side |
 | `E` / `F` / `L` | Plan page | Approve and run exactly this revision; request changes with your feedback; land the finished worker (confirmed) |
 | `r` / `s`, `P` / `V` | Plan page | Result review, run status; review the agent's published proposal, validate a revision |
-| `j` / `k`, `h` / `l`, `J` / `K` | Run page | Select a step (its evidence shows below), pan the graph |
-| `Enter`, PgUp/PgDn | Run page | Recentre on the selected step; page through its evidence |
+| `j` / `k` | Run page | Select a step: the graph lights up what it depends on and what waits for it, and its evidence shows below |
+| `Enter`, PgUp/PgDn | Run page | Open the conversation of the step's head; page through its evidence |
+
+The Plan and Run pages start with the whole graph of the plan or run. Steps on
+one row can run at the same time, and lines run down to the steps that depend on
+them; steps one after another read as a sentence (`implement → check`). A step
+that only makes the branch another step works on is folded into that step. The
+Plan page then says for each step which agent or command runs it, on which
+branch, what it needs and its full instructions, and names the branch that will
+hold the result. The Run page shows when each step ran and what a waiting step
+waits for; it follows the run until you select a step. In a pane too narrow for
+the graph, `z` zooms it.
 
 `ctrl+\ A`, `ctrl+\ B` and `ctrl+\ C` show the Details, Plan and Run pages from
 anywhere, typing included; a notice says when the selection has no such page,
@@ -1069,7 +1079,7 @@ scopes...) open inside Hydra.
 | Key | Was | Now |
 |-----|-----|-----|
 | `Tab` / `Shift-Tab` | next / previous tab | next / previous pane (screens are `1`-`4`) |
-| `Left` / `Right` | previous / next tab | collapse / expand a run; pan the run graph (in Stats they still change screens) |
+| `Left` / `Right` | previous / next tab | collapse / expand a run (in Stats they still change screens) |
 | `Enter` on a head | open Details | talk to its agent (also `a`) |
 | `1`-`9` | jump to tab 1-9 | `1`-`4` screens; `5`-`9` do nothing |
 | `[` / `]` | previous / next run (Workflows, monitor); workflow filter (Statistics) | previous / next page of a pane; runs are selected in the list; the Stats workflow filter is `w` |

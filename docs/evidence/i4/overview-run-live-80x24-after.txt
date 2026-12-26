@@ -1,25 +1,25 @@
 FRAME 1 80x24
  ◆ hydra  1 Work  2 Inbox ·  3 Hosts  4 Stats             2 heads · 1 running  
  Heads ─────────────── 3  Conversation  Details  Run ────────────────────────  
-  ● add-kill              ● running · step 2 of 4 · plan run kill-dry-run      
- ▌  ▸ ● plan run kill-d…                                                       
-  ▲ notes-cleanup         ╭────────────────────╮     ╭────────────────────╮    
-                          │ spawn-worker       │──┬─>│ implement          │─   
-                          │ succeeded          │  │  │ running            │    
-                          ╰────────────────────╯  │  ╰────────────────────╯    
-                                                  │                            
+  ● add-kill              ● running · 0 of 2 done · 1 working                  
+ ▌  ▸ ● plan run kill-d…    plan run kill-dry-run                              
+  ▲ notes-cleanup                                                              
+                          [● implement]→ ○ verify                              
                                                                                
-                           STEP          STATE               TIME              
-                          ▌spawn-worker  ✓ succeeded         5s                
-                           implement     ● running           1180h00m so far   
-                           spawn-check   ○ ready             -                 
-                           verify        ○ queued            -                 
+                          ▌● implement ━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2176h33m   
+                           ○ verify    waits for implement                     
                                                                                
-                          spawn-worker ──────────────────────────── evidence   
-                          Head    kill-dry-run-worker                          
-                          Kind    spawn/work, attempt 1                        
-                          Needs   -                                            
+                          implement · running ──────────────────── pgdn more   
+                          Next       Running step implement on                 
+                                     kill-dry-run-worker (codex); its output   
+                                     is in the conversation                    
                                                                                
-  2 heads · 1 needs you   Next    Running step implement on                    
+                          Branch     kill-dry-run-worker                       
+                          Agent      codex, attempt 1                          
+                          Model      configured default: gpt-6-sol (not        
+                                     observed)                                 
+                          Tokens     reported when the step finishes           
+                          Needs      nothing                                   
+  2 heads · 1 needs you   Needed by  verify                                    
   ● live   plan run kill-dry-run · running · 2 heads                           
  ↑/↓ select • enter expand • Y approve • N reject • R resume • ? help • q quit 

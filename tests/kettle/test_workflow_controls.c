@@ -215,7 +215,7 @@ int main(void) {
         CHECK(hf_state_is(run_dir, terminal), "workflow terminal outcome");
         if (!s.closed) {
             U(i == 1 ? "Control failed" : "Control completed", 15);
-            kt_format(text, sizeof(text), "%s \xc2\xb7 run workspace-control", terminal);
+            kt_format(text, sizeof(text), " %s \xc2\xb7 %s of 3 done", terminal, i ? "1" : "3");
             U(text, 15);
             CHECK(page_until(&s, run_id, 15), "the evidence names the run");
             hf_sizes_saved(&s, evidence, terminal, "terminal workflow resize");

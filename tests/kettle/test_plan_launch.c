@@ -168,7 +168,7 @@ static void run_rows(struct kt_session *s) {
     kt_until(s, "plan-smoke", 15);
     hf_until_listed(s, "worker plan-sm", 15);
     kt_send(s, "k");
-    kt_until(s, "succeeded \xc2\xb7 plan run plan-fixture", 3); /* the run's Run page */
+    kt_until(s, "2 of 2 done", 3); /* the run's Run page */
     kt_pump(s, .3);
     SOON(s, !hf_listed(s, "worker plan-sm"), "a run collapses when its head is no longer selected");
     kt_send(s, "l");
@@ -191,11 +191,11 @@ static void run_verdict(struct kt_session *s, const char *artifact) {
     CHECK(kt_contains(s, "ARTIFACTS REFUSED"), "trusted provenance refuses artifact");
     CHECK(!kt_contains(s, "VERIFIED: result retrieval"), "stale verified claim removed");
 }
-/* j selects the compose step: its own output, which claims verified
+/* k selects the compose step: its own output, which claims verified
  * artifacts, is shown as output under the refused verdict. */
 static void step_output(struct kt_session *s) {
-    kt_send(s, "j");
-    kt_until(s, "compose \xe2\x94\x80", 5);
+    kt_send(s, "k");
+    kt_until(s, "compose \xc2\xb7 succeeded \xe2\x94\x80", 5);
     kt_until(s, "succeeded / compo", 15);
     CHECK(evidence_shows(s, "Selected step: compose", "Observed state"), "the selected step's evidence");
     CHECK(evidence_shows(s, "stdout: compose-output-proof", "stdout: VERIFIED ARTIFACTS"), "untrusted output shown separately");

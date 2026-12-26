@@ -210,10 +210,11 @@ static void cycle_theme(struct app *app) {
     notice_set(app, "Theme: %s%s", theme_name(app->theme), app->no_color ? " (NO_COLOR)" : "");
 }
 
-/* d: the technical details of the selected head, on the Details page. */
+/* d: the technical details of the selected head, on the Details page; on the
+ * Plan page the compiled preview, below the plan. */
 static void technical(struct app *app) {
     app->diagnostics = !app->diagnostics;
-    if (app->diagnostics) work_set_page(app, WORK_DETAILS);
+    if (app->diagnostics && work_focused_page(app) != WORK_PLAN) work_set_page(app, WORK_DETAILS);
 }
 
 /* Keys that act on the selected or marked heads in Work. */

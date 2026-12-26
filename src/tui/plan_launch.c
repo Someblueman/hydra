@@ -115,7 +115,7 @@ void native_plan_launch_tick(struct app *app, bool watch) {
     launch_observe(app,p);
     /* The workflow snapshot can arrive after the immutable finished receipt. */
     if (p->follow_launched_run && (run=run_index(app,p->launched_run))!=SIZE_MAX) {
-        app->workflow_run=run; app->workflow_node=0; p->follow_launched_run=false;
+        run_show(app,run); p->follow_launched_run=false;
     }
     native_plan_notices_tick(app);
     if (watch && !p->launch_job.pid && p->launched_digest[0] && strcmp(p->launch_state,"finished") && strcmp(p->launch_state,"failed")) {

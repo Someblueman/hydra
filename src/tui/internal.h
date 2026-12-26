@@ -225,6 +225,7 @@ void work_page_step(struct app *app, int direction);
 void work_pane_step(struct app *app, int direction);
 void work_focus_list(struct app *app);
 void work_focus_page(struct app *app, int page);
+void work_focus_conversation(struct app *app);
 /* The selection moved: its pages start at the top and its output is read. */
 void work_selection_changed(struct app *app);
 /* A notice that holds only for the selection and page shown now: it is
@@ -255,8 +256,15 @@ bool work_preview_wanted(struct app *app);
 void work_conversation_note(struct app *app, bool focused, char *out, size_t size);
 void work_conversation_draw(struct app *app, struct kt_rect r, bool focused);
 void work_agent_draw(struct app *app, struct kt_rect r, struct native_terminal *t, bool focused);
-/* The side pane's pages (work_pages.c) and what the Plan and Run pages act on. */
+/* The side pane's pages (work_pages.c, plan_page.c, run_page.c) and what the
+ * Plan and Run pages act on. work_page_lines draws scrolling text. */
 void work_page_draw(struct app *app, int page, struct kt_rect r, bool focused);
+size_t work_page_lines(struct app *app, struct kt_rect r, size_t *scroll, void (*draw)(struct app *));
+void work_plan_draw(struct app *app);
+void work_run_draw(struct app *app, struct kt_rect r, bool focused);
+void run_show(struct app *app, size_t run);
+void run_step_move(struct app *app, int direction);
+void run_step_open(struct app *app);
 size_t work_run(const struct app *app);
 bool work_run_shown(const struct app *app);
 bool work_head_plan_ready(const struct app *app, const struct head *h);
@@ -323,9 +331,6 @@ void outline_select(struct app *app, const struct outline_row *row);
 void outline_move(struct app *app, int direction);
 bool outline_toggle(struct app *app, int direction);
 bool text_matches(const char *text, const char *search);
-/* The class of the head that holds a run's result: "result" when the run
- * recorded that head, else "worker". */
-const char *run_result_class(const struct workflow_model *m, size_t run);
 /* Run and headless-head presentation (run_text.c). Outputs are caller buffers. */
 const char *head_agent_short(const struct app *app, const struct head *head);
 const char *run_head_absence(const struct app *app, const struct workflow_head *r);
@@ -333,6 +338,13 @@ void format_duration(long long seconds, char *out, size_t size);
 void format_tokens(long long value, char *out, size_t size);
 const char *run_label_kind(const struct workflow_run *run);
 void run_summary_text(const struct app *app, size_t run, char *out, size_t size);
+bool run_active(const char *state);
+/* A recorded run as a graph (run_graph.c): nodes are its indices from
+ * workflow_nodes; and the one branch its result is on, if there is one. */
+struct step_graph;
+bool step_needed(const struct workflow_model *m, const size_t *nodes, size_t count, const char *id);
+bool run_step_graph(const struct workflow_model *m, size_t run, const size_t *nodes, size_t count, struct step_graph *g);
+bool run_result_branch(const struct app *app, size_t run, char *out, size_t size);
 void run_next_text(const struct app *app, size_t run, char *out, size_t size);
 size_t overview_run(struct app *app);
 void head_agent_text(const struct app *app, const struct head *h, char *out, size_t size);
@@ -447,7 +459,6 @@ void new_task_attach(struct app *app);
 void native_workspace_show_terminal(struct app *app, bool focus);
 void native_workspace_split_agents(struct app *app);
 void native_workspace_evidence_text(struct app *app, struct kt_canvas *c, size_t *scroll);
-void native_workspace_graph(struct app *app, struct kt_canvas *c);
 /* Remote setup (U10): setup_flow.c, setup_hosts.c, setup_render.c and
  * setup_capture.c. The flow shows in the Hosts detail pane, its approvals
  * and its form as modals; every mutation is a `hydra remote ...` child. */
