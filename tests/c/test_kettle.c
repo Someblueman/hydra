@@ -17,6 +17,29 @@ static void graph_labels(struct kt_canvas *canvas, const struct kt_edge *diamond
     assert(canvas->cells[80].glyph == ' ' && canvas->cells[80].width == 1);
 }
 
+/* Two rows of four samples: a full one, a trace of one, nothing, and half. */
+static void columns_cases(struct kt_canvas *canvas) {
+    static const double values[] = {16, 0.01, 0, 8}, broken[] = {NAN, -1, INFINITY, 1};
+    const struct kt_rect area = {0, 0, 12, 2};
+    kt_clear(canvas, KT_BASE);
+    kt_columns(canvas, area, values, 4, 16, KT_BASE, KT_STYLE(KT_COLOR_TEXT, KT_COLOR_SURFACE, KT_BOLD));
+    assert(canvas->cells[0].glyph == 0x2588 && canvas->cells[1].glyph == 0x2588 && canvas->cells[2].glyph == ' ');
+    assert(canvas->cells[80 + 3].glyph == 0x2581 && canvas->cells[3].glyph == ' ');
+    assert(canvas->cells[80 + 6].glyph == ' ');
+    assert(canvas->cells[80 + 9].glyph == 0x2588 && canvas->cells[9].glyph == ' ');
+    assert(canvas->cells[80 + 9].attributes != canvas->cells[80].attributes);
+    /* Without room for all, the newest; without blocks, whole cells. */
+    kt_clear(canvas, KT_BASE);
+    canvas->unicode = false;
+    kt_columns(canvas, (struct kt_rect){0, 0, 2, 2}, values, 4, 16, KT_BASE, KT_BASE);
+    assert(canvas->cells[80].glyph == ' ' && canvas->cells[81].glyph == '#' && canvas->cells[1].glyph == ' ');
+    canvas->unicode = true;
+    kt_clear(canvas, KT_BASE);
+    kt_columns(canvas, area, broken, 3, 1, KT_BASE, KT_BASE);
+    kt_columns(canvas, area, broken, 4, 0, KT_BASE, KT_BASE);
+    assert(canvas->cells[80].glyph == ' ' && canvas->cells[84].glyph == ' ' && canvas->cells[89].glyph == ' ');
+}
+
 int main(void) {
     struct kt_cell storage[80 * 24 + 2];
     struct kt_canvas canvas;
@@ -52,6 +75,7 @@ int main(void) {
         assert(canvas.cells[i * 80 + 4].glyph == ' ');
     }
     assert(canvas.cells[3 * 80].glyph != ' '); /* zero is a real observation */
+    columns_cases(&canvas);
     assert(kt_graph_layout(diamond, 4, 4, &layout));
     assert(layout.x[0] == 0 && layout.x[1] == 27 && layout.x[2] == 27 && layout.x[3] == 54);
     assert(layout.y[1] != layout.y[2]);

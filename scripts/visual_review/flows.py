@@ -12,6 +12,7 @@ lint exempts them from the identifier rule (docs/TUI-REVIEW.md).
 
 from __future__ import annotations
 
+import shutil
 import time
 from pathlib import Path
 
@@ -162,6 +163,11 @@ def work(s: Session) -> None:
             note="the bounded evidence document with references")
     s.escape()
     s.state("statistics", "Workflow runs", "kill-dry-run", keys="4")
+    s.fixture("statistics", FIXTURES / "statistics-v7-tokens.tsv")
+    shutil.copytree(FIXTURES / "limits", s.state_dir.parent / "store/home/limits")
+    s.refresh(CTRL_R, "Sessions ", "Runs")
+    s.state("statistics-sessions", "Tokens a day", "Account limits", keys="[",
+            note="what the heads used and what the accounts have left")
     s.state("help", "KEYBOARD HELP", keys="?")
     s.keys("?")
     s.state("hosts-hub", "This machine", "+ Add a host", keys="3")

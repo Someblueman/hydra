@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes a note on a line and `S` sends the notes to the agent. `Space` marks a file seen,
   and `L` lands a finished run's result. The technical details that `d` showed are now `i`.
   See [The diff page](docs/USAGE.md#the-diff-page).
+- **Stats shows tokens and your account's limits.** Heads with Claude Code or Codex have
+  their tokens counted, per session and per day. Beside them stand the 5-hour and weekly
+  limits of your subscription, and the fullest one is in the top bar. For this a head's
+  Claude Code gets a status line from Hydra, which runs your own if you have one. See
+  [Stats](docs/USAGE.md#stats).
 - **Inbox, Hosts and the command list say what you can do.** Inbox shows the whole command or
   question of an agent that waits, and the answers as a list you can click. A host's page
   says whether it answers and lists its heads and tasks. `:` describes every command in

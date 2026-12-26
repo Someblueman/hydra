@@ -2,6 +2,7 @@
 #define HYDRA_TUI_APP_H
 #include "model.h"
 #include "keys.h"
+#include "account_limits.h"
 #include "../hydra_tui_workflow.h"
 #include "../kettle/kettle.h"
 #include "../kettle/components.h"
@@ -61,6 +62,7 @@ struct app {
      * is first used. */
     struct native_setup *setup;
     struct native_hosts *hosts;
+    struct native_limits limits;    /* what the agents may still use (account_limits.h) */
     /* Configurable keys; read through native_keys(), which fills the defaults. */
     struct native_keys keys;
     /* The local head snapshot read from the state store in this process

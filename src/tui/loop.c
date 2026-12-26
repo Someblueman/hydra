@@ -34,6 +34,7 @@ static void poll_work(struct app *app, bool request) {
         hosts_machine_tick(app);
     }
     native_activity_tick(app);
+    limits_tick(app);
     native_terminals_pump(app);
     for (i = 0; i < app->modal_count; i++)
         if (app->modals[i].tick) app->modals[i].tick(app, app->modals[i].context);

@@ -593,7 +593,7 @@ or demo runtime dependencies.
 ## Boundaries and behavior
 
 * `kettle.h`: caller-owned cells, borrowed clipped surfaces, text, fills,
-  borders, rules, panels, bars, plots, graphs and presentation. Unchanged frames
+  borders, rules, panels, bars, columns, plots, graphs and presentation. Unchanged frames
   emit zero bytes. A changed run emits cursor positioning and changed cells;
   resizing, another theme or profile, or explicit invalidation repaints. Code
   that calls `kt_present` itself hands it the theme and profile, invalidates

@@ -34,7 +34,7 @@ KETTLE_SOURCES = $(filter-out src/kettle/tools/%,$(filter src/kettle/%.c,$(NATIV
 KETTLE_HEADERS = $(wildcard src/kettle/*.h src/kettle/*.inc)
 KETTLE_OBJECTS = $(patsubst src/kettle/%.c,$(BUILD_DIR)/kettle/%.o,$(KETTLE_SOURCES))
 KETTLE_LIB = $(BUILD_DIR)/libkettle.a
-CORE_STATS_SOURCES = src/hydra_statistics.c src/hydra_statistics_metrics.c src/hydra_statistics_cohorts.c src/hydra_statistics_export.c src/hydra_statistics_export_cohorts.c src/hydra_statistics_cli.c
+CORE_STATS_SOURCES = src/hydra_statistics.c src/hydra_statistics_metrics.c src/hydra_statistics_cohorts.c src/hydra_statistics_export.c src/hydra_statistics_export_cohorts.c src/hydra_statistics_cli.c src/hydra_usage.c
 CORE_STATS_OBJECTS = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(CORE_STATS_SOURCES))
 TUI_DATA_OBJECTS = $(BUILD_DIR)/hydra_statistics.o $(BUILD_DIR)/hydra_statistics_metrics.o $(BUILD_DIR)/hydra_statistics_cohorts.o
 STATS_EXPORT_OBJECTS = $(TUI_DATA_OBJECTS) $(BUILD_DIR)/hydra_statistics_export.o $(BUILD_DIR)/hydra_statistics_export_cohorts.o
@@ -207,7 +207,7 @@ $(BUILD_DIR)/libhydra.a: $(BUILD_DIR)/libhydra.o
 $(CORE_STATS_OBJECTS): $(BUILD_DIR)/%.o: src/%.c src/hydra_statistics.h | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD_DIR)/hydra-core: src/hydra_core.c src/libhydra.h src/hydra_statistics.h $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a
+$(BUILD_DIR)/hydra-core: src/hydra_core.c src/libhydra.h src/hydra_statistics.h src/hydra_usage.h $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a
 	$(CC) $(CORE_CFLAGS) src/hydra_core.c $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
 
 $(BUILD_DIR)/test-statistics-export: tests/c/test_statistics_export.c src/hydra_statistics.h $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a | $(BUILD_DIR)

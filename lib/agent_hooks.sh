@@ -64,6 +64,7 @@ agent_hooks_write() {
     # often: the shell looks before it starts Hydra.
     _ahw_if_waiting="[ ! -s $(profile_shell_quote "$3/instances/$4/waiting") ] || $_ahw_run"
     _ahw_tmp="$(mktemp_adjacent "$_ahw_file")" || return 1
+    _load_lib agent_usage
     if ! {
         printf '{"hooks":{'
         _ahw_separator=""
@@ -79,7 +80,10 @@ agent_hooks_write() {
                 "$_ahw_separator" "$_ahw_event" "$(json_escape "$_ahw_command")" "$_ahw_timeout"
             _ahw_separator=,
         done
-        printf '}}\n'
+        printf '}'
+        state_v2_read_scalar "$3/worktree"
+        agent_usage_status_line "$3/instances/$4" "$STATE_V2_SCALAR"
+        printf '}\n'
     } > "$_ahw_tmp"; then
         rm -f "$_ahw_tmp"
         return 1
@@ -87,10 +91,11 @@ agent_hooks_write() {
     atomic_replace "$_ahw_file" "$_ahw_tmp"
 }
 
-# Reads one hook's JSON on stdin and prints three lines or more:
+# Reads one hook's JSON on stdin and prints four lines:
 #   event<TAB>agent<TAB>tool<TAB>notification type<TAB>running background tasks
 #   the detail to show: the question, or the tool and what it would do
 #   the start of the tool's input, which tells two calls of a tool apart
+#   the file that holds the session
 # The input is streamed, split at quotes: a tool's input and output have no
 # size limit, and only the beginning of a string is ever kept.
 _agent_hook_parse() {
@@ -155,6 +160,7 @@ _agent_hook_parse() {
             printf "%s\t%s\t%s\t%s\t%d\n", token(top["hook_event_name"]), token(top["agent_id"]), name, token(top["notification_type"]), tasks
             print (detail == "" ? "-" : detail)
             print material
+            print plain(top["transcript_path"])
         }' | LC_ALL=C sed "2s/$(printf '\302')[$(printf '\200')-$(printf '\237')]/ /g"
 }
 
@@ -182,7 +188,8 @@ _agent_waiting_update() {
 _agent_hook_apply() {
     _aha_dir="$1"
     _aha_tab="$(printf '\t')"
-    { IFS= read -r _aha_head && IFS= read -r _aha_detail && IFS= read -r _aha_input || :; } <<EOF
+    _aha_detail="" _aha_input="" _aha_transcript="" # Empty lines at the end are gone.
+    { IFS= read -r _aha_head && IFS= read -r _aha_detail && IFS= read -r _aha_input && IFS= read -r _aha_transcript || :; } <<EOF
 $2
 EOF
     # Taken apart by hand: a tab is IFS white space, so read would close up
@@ -299,6 +306,9 @@ _agent_hook_record() {
         esac
     fi
     release_lock "waiting_$3"
+    case "$_ahi_status/$_aha_event" in
+        0/Stop|0/SessionEnd|0/Interrupt) _load_lib agent_usage; agent_usage_record claude "$1" "$2" "$3" "$_aha_transcript" || : ;;
+    esac
     [ "$_ahi_status" -eq 0 ] && [ -n "$_AGENT_HOOK_EVENT" ] || return "$_ahi_status"
     # Notification settings belong to the repository; the agent may have
     # changed to a directory outside it.

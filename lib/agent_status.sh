@@ -315,7 +315,7 @@ _agent_status_apply() {
 # agent, so nothing waits after it.
 # Usage: _agent_status_follow <profile> <project> <head> <instance>
 _agent_status_follow() {
-    _load_lib agent_hooks
+    _load_libs agent_hooks agent_usage
     _asf_head_dir="$(state_v2_head_dir "$2" "$3")" || return 1
     _asf_dir="$_asf_head_dir/instances/$4"
     _asf_tab="$(printf '\t')"
@@ -328,6 +328,7 @@ _agent_status_follow() {
         HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" acquire_lock "waiting_$4" "record agent wait" || continue
         _agent_status_apply "$_asf_dir" "$_asf_state" "$_asf_kind" "$_asf_id" "$_asf_detail" || _AGENT_HOOK_EVENT=""
         release_lock "waiting_$4"
+        case "$_asf_state" in done|idle) agent_usage_record "$1" "$2" "$3" "$4" || : ;; esac
         [ -n "$_AGENT_HOOK_EVENT" ] || continue
         # Notification settings belong to the repository.
         state_v2_read_scalar "$_asf_head_dir/worktree"

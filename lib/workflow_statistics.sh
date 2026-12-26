@@ -16,7 +16,7 @@ workflow_statistics_scalar() {
 
 workflow_statistics_data() (
     _wst_now="$(date +%s)"
-    printf 'HYDRA_STATISTICS\t6\t%s\n' "$_wst_now"
+    printf 'HYDRA_STATISTICS\t7\t%s\n' "$_wst_now"
     _wst_root="$(workflow_runs_dir 2>/dev/null)" || { printf 'X\tProject identity unavailable\n'; printf 'Z\t0\t0\t0\n'; return; }
     _wst_runs=0 _wst_steps=0
     for _wst_dir in "$_wst_root"/run_*; do
@@ -76,6 +76,9 @@ workflow_statistics_data() (
     _load_lib workflow_sessions
     _wst_sessions="$(workflow_sessions_rows "$_wst_now")"
     [ -z "$_wst_sessions" ] || printf '%s\n' "$_wst_sessions"
+    # Schema 7 K rows: what the agents of those sessions used.
+    _load_lib agent_usage
+    printf '%s\n' "$_wst_sessions" | agent_usage_rows "$_wst_now"
     printf 'Z\t%s\t%s\t%s\n' "$_wst_runs" "$_wst_steps" \
         "$(printf '%s\n' "$_wst_sessions" | awk '/^H\t/ { n++ } END { print n + 0 }')"
 )

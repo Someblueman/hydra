@@ -432,15 +432,25 @@ static void header_project(const struct app *app, char *project, size_t size) {
  * columns). Counts describe tasks the user started; heads a run created are
  * counted once, inside their run. With remote hosts the machines are
  * counted apart: "3 local · 2 remote". */
-struct summary { char part[6][128]; int rank[6]; size_t count; };
+struct summary { char part[7][128]; int rank[7]; size_t count; };
 
 static void summary_add(struct summary *s, int rank, const char *format, ...) {
     va_list args;
-    if (s->count >= 6) return;
+    if (s->count >= 7) return;
     va_start(args, format);
     vsnprintf(s->part[s->count], sizeof(s->part[0]), format, args);
     va_end(args);
     s->rank[s->count++] = rank;
+}
+
+/* The account limit nearest its end: always when there is room for it, and
+ * before anything but what runs once it is nearly used up. */
+static void header_limit(const struct app *app, struct summary *s) {
+    const struct account_limit *l = limits_fullest(&app->limits, time(NULL));
+    char window[24];
+    if (!l) return;
+    limit_window_text(l, window, sizeof(window));
+    summary_add(s, l->percent >= 80 ? 7 : 1, "%s %u%% of its %s", l->agent, l->percent, window);
 }
 
 static void header_summary(const struct app *app, struct summary *s) {
@@ -454,6 +464,7 @@ static void header_summary(const struct app *app, struct summary *s) {
     s->count = 0;
     header_project(app, project, sizeof(project));
     if (project[0]) summary_add(s, 9, "%s", project);
+    header_limit(app, s);
     if (!n.heads && !n.run_heads && !remote) { summary_add(s, 8, "nothing running"); return; }
     if (remote) summary_add(s, 6, "%zu local%s%zu remote", n.heads, dot(app), r.heads + r.tasks);
     else {

@@ -370,6 +370,12 @@ for golden_case in sessions:v6-sessions:140x40 sessions:v6-sessions:100x30 sessi
     golden "statistics-$golden_name-${golden_rest##*:}" --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-${golden_rest%%:*}.tsv" \
         --size "${golden_rest##*:}" --view stats
 done
+# What the agents used and may still use, with a session's tokens in its evidence.
+golden statistics-tokens-140x40 --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v7-tokens.tsv" \
+    --limits-fixture "$repo_root/tests/fixtures/tui/limits" --size 140x40 --view stats
+golden statistics-tokens-80x24 --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v7-tokens.tsv" --size 80x24 --view stats
+golden statistics-tokens-evidence-100x30 --statistics-fixture "$repo_root/tests/fixtures/tui/statistics-v7-tokens.tsv" \
+    --limits-fixture "$repo_root/tests/fixtures/tui/limits" --keys "j$(printf '\r')" --size 100x30 --view stats
 # Golden Stats frames of a sample with sessions, runs and remote steps: the
 # three pages ([ from Runs is Sessions, C is Cohorts) and the location chip.
 for golden_case in remote-runs:140x40: remote-runs:80x24: remote-sessions:140x40:[ remote-cohorts:140x40:C \

@@ -1,0 +1,31 @@
+FRAME 1 100x30
+ # hydra  1 Work   2 Inbox .   3 Hosts   4 Stats      codex 88% of its week / 3 heads / 1 running  
+                                                                                                   
+ Sessions  Runs ------------------------------------------------------- all recorded / all heads   
+                                                                                                   
+  Sessions                Active                  Tokens                  Unobserved               
+  5                       1h05m                   2.84M                   3h42m                    
+  1 open now              quiet 1h13m             2.17M of them cached    no Hydra open            
+                                                                                                   
+ Observed 38% of 6h00m; 10m00s reported, the rest inferred from output.                            
+ Known: Length 4/5, Observed 2/5, 1 undated, 0 outside range.                                      
+                                                                                                   
+ Session evidence ------------------------------------------------------------ one head instance   
+  docs-refresh / ended                                                                             
+  head_bbbbbbbbbbbbbbbbbbbb                                                                        
+  instance_bbbbbbbbbbbbbbb2                                                                        
+                                                                                                   
+  Agent      claude                                                                                
+  Terminal   interactive                                                                           
+  Outcome    done                                                                                  
+  Started    09-07 10:00 UTC                                                                       
+  Ended      09-07 12:00 UTC                                                                       
+  Length     2h00m                                                                                 
+  Active     40m00s   Quiet 50m00s                                                                 
+  Unobserved 30m00s   Observed 75%                                                                 
+  Tokens     1.24M in (990.0k cached)   40.0k out                                                  
+  Active and quiet are inferred from terminal output (tmux) while a control centre watched; they   
+  do not say what the agent was waiting for.                                                       
+  Reported by an adapter (exact): 10m00s                                                           
+  * live   Head sessions / all recorded / all heads                                                
+ ^/v select | enter evidence | [/] sessions/runs | T range | / filter | ? help | q quit            

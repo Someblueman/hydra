@@ -8,7 +8,7 @@ FRAME 1 140x40
   1 open now                        inferred from output              inferred, 53% of observed         no Hydra open                      
                                                                                                                                            
  Observed 38% of 6h00m session time; 10m00s reported by adapters, the rest inferred from terminal output.                                  
- Known: Length 4/5, Observed 2/5, 1 undated, 0 outside range. Tokens and cost are not measured for sessions.                               
+ Known: Length 4/5, Observed 2/5, 1 undated, 0 outside range. No tokens recorded yet.                                                      
                                                                                                                                            
  Sessions started, last 7 days                          By agent                                                                           
  -6d   0                                                codex         2 sessions   active 25m00s                                           
@@ -20,12 +20,12 @@ FRAME 1 140x40
  -0d   3  ##########################################                                                                                       
                                                                                                                                            
  Head sessions --------------------------------------------------------------------------------------------------- 1 of 5 / newest first   
-  HEAD                 AGENT     STATE       STARTED      LENGTH  ACTIVE  QUIET    OUTCOME                                                 
-> fix-login-timeout    codex     * open      09-07 13:00  1h00m   25m00s  23m00s   --                                                      
-  docs-refresh         opencode  + ended     09-07 10:00  2h00m   40m00s  50m00s   done                                                    
-  docs-refresh         opencode  r replaced  09-07 08:00  2h00m   --      --       --                                                      
-  nightly-import       codex     ! ended     09-06 13:06  1h00m   --      --       headless                                                
-  old-experiment       -         + ended     --           --      --      --       abandoned                                               
+  HEAD                 AGENT     STATE       STARTED      LENGTH  TOKENS  ACTIVE  QUIET    OUTCOME                                         
+> fix-login-timeout    codex     * open      09-07 13:00  1h00m   --      25m00s  23m00s   --                                              
+  docs-refresh         opencode  + ended     09-07 10:00  2h00m   --      40m00s  50m00s   done                                            
+  docs-refresh         opencode  r replaced  09-07 08:00  2h00m   --      --      --       --                                              
+  nightly-import       codex     ! ended     09-06 13:06  1h00m   --      --      --       headless                                        
+  old-experiment       -         + ended     --           --      --      --      --       abandoned                                       
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            
