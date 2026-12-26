@@ -5,8 +5,9 @@
 /* in_bytes is the child stdin file offset observed after wait, not the bytes
  * staged by the parent; input_complete is true only when the child consumed
  * the complete request. measurement_complete also requires complete output
- * capture; these are transport process stdio counts, never SSH wire bytes. */
-struct f_capture { char *out, *err; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; };
+ * capture; log (else NULL) is what OpenSSH itself logged for a captured
+ * session, which err repeats before the child's own stderr; these are transport process stdio counts, never SSH wire bytes. */
+struct f_capture { char *out, *err, *log; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; };
 /* Borrowed log descriptors and stop context; remaining budgets span invocations. */
 struct f_control {
     bool (*stop)(void *context);

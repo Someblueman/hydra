@@ -1,5 +1,6 @@
 #include "fleet/setup/setup.h"
 #include "fleet/enrollment/enrollment.h"
+#include "fleet/revocation/revocation.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
@@ -322,8 +323,17 @@ static json_object *guided(struct setup_ctx *ctx, const char *approve) {
     json_object_object_add(data, "complete", json_object_new_boolean(true));
     return f_success(ctx->command, data);
 }
+/* A setup whose recorded key was revoked through another alias since: no step
+ * may touch the host. Reading and removing the record stay possible, and
+ * trust-key checks the key the host presents now. */
+static json_object *revoked_since(struct setup_ctx *ctx, enum setup_kind kind) {
+    if (kind == K_STATUS || kind == K_REMOVE || kind == K_TRUST_KEY || !ctx->remote.accepted_host_key[0]) return NULL;
+    return revocation_key_error(ctx->command, ctx->remote.accepted_host_key);
+}
 static json_object *dispatch(struct setup_ctx *ctx, const struct setup_options *o) {
     const char *const *v = o->values;
+    json_object *revoked = revoked_since(ctx, o->spec->kind);
+    if (revoked) return revoked;
     switch (o->spec->kind) {
     case K_SETUP: return guided(ctx, v[OPT_APPROVE]);
     case K_STATUS: return f_success(ctx->command, json_object_new_object());

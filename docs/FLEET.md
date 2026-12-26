@@ -511,8 +511,15 @@ digest is refused by `fleet bootstrap` and `enroll review`; a revoked project by
 `enroll review` and every `--project` operation. `enroll apply` marks a reviewed
 host whose candidate, alias, accepted key, package or project was revoked after
 review as `revoked` before any connection; rows already `enrolled` stay as they
-are. A host that still presents a revoked alias's accepted key is refused by
-review even under a new alias.
+are. A host that still presents a revoked alias's accepted key is refused under any
+new name, by review, `remote add` and guided setup alike, before anything is
+trusted or installed; a setup already under way stops at its next step. While any
+alias is revoked, `remote add` and setup also refuse a host whose key they cannot
+see (`host_key_unknown`). Other aliases of the same host that were already enrolled
+keep working: `fleet revoke transport` names them in
+`superseded.same_key_aliases`, so revoke each one that should stop. It adds a
+`superseded.warning` when the alias had no recorded key, because Hydra then cannot
+recognise that host under another name.
 
 Revocation alone cancels no task, uninstalls no package, deletes no remote state
 and rewrites no `known_hosts`; those actions keep their own explicit commands.
@@ -542,6 +549,9 @@ Use an ordinary SSH `Host` alias for ports, identities, jump hosts, and connecti
 settings. Hydra enforces batch authentication and strict host-key verification;
 verify the host key through your trusted process first. Aliases are private JSON
 records under `$HYDRA_HOME/fleet/remotes/`. `remote add` replaces that alias's record.
+It makes one strict connection (at most 5 seconds) to record the host key as
+`accepted_host_key`, which [revocation](#revoke-decisions) needs; a host that does not
+answer is added without one.
 Optional `--hydra /absolute/bin/hydra` selects an existing installation and `--home
 /absolute/state-directory` isolates remote Hydra state. `--ssh-config
 /absolute/file` binds the alias to one OpenSSH client configuration (`ssh -F`), as
