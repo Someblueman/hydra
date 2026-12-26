@@ -269,14 +269,41 @@ status line, in any of the three themes (`t` changes it) and at any profile.
 runtime, through `kt_write_row`; piped, it carries attributes and no colour.
 [style.h](style.h) is the specification.
 
+## Depth, lines and formatted text
+
+[effects.h](effects.h) and [markdown.h](markdown.h) are what makes a screen
+more than text in boxes. Like the core they allocate nothing and need no
+runtime. [`examples/gallery.c`](../../examples/gallery.c) shows all of it, with
+the motion and the text box below; `build/kettle-gallery --print` writes its
+three pages without the runtime.
+
+* **`KT_BLEND(from, to, percent)`** is a colour between two theme tokens, mixed
+  when the frame is presented, so it follows the theme. Where the colours are
+  the terminal's own it is the nearer of the two. `kt_gradient` runs from one
+  token to another along the text in an area.
+* **`kt_shadow`** darkens what lies below and right of a panel, and the
+  `KT_SHADE` attribute makes a whole area recede behind a dialog.
+* **`kt_path`** draws a line through points:
+  corners where it turns, and a tee or a crossing where it meets another line.
+  Draw the edges of a graph one at a time, in any order.
+* **`kt_card_view`** draws a graph's node: a raised panel with an edge in its
+  state's tone, a title, a second line, and a glow along the edge while it
+  works.
+* **`kt_markdown`** draws an agent's answer: headings, lists, quotes, fenced
+  code and emphasis, wrapped to the width. It reads the text where it is, so
+  text that is still arriving can be drawn on every frame. With a NULL canvas
+  it only counts rows, for scrolling. A link keeps its address in sight.
+* **`kt_code_line`** colours one line of source by language: comments, strings,
+  numbers and keywords.
+
 ## Components
 
 [components.h](components.h) is the set of pieces most screens are made of: a
 footer of key hints and a help screen, a list, a table, a scrolling text view,
-a text field, a confirmation, a form, a stack of dialogs, tabs, a spinner, a
+a text field, a text box, a confirmation, a form, a stack of dialogs, tabs, a spinner, a
 progress bar, notifications and a command palette.
-[`examples/components.c`](../../examples/components.c) uses every one of them
-in one small application. They all have the same shape:
+[`examples/components.c`](../../examples/components.c) uses most of them
+in one small application, and the gallery the text box and the shared motion. They all have the same shape:
 
 ```c
 struct model { struct kt_list list; /* ... */ };
@@ -383,6 +410,15 @@ m->name.placeholder = "fix-login-redirect";
 m->name.validate = needs_name;                       /* false with a reason in error */
 ```
 
+**Text box.** Several lines that wrap to the width, in the caller's buffer.
+Enter submits; ctrl+j or alt+enter starts a new line, and a paste keeps its
+lines. `kt_textarea_height` says how many rows it wants, so it can grow:
+
+```c
+kt_textarea_init(&m->reply, m->text, sizeof(m->text));
+if (kt_textarea_update(&m->reply, msg, cmds) == KT_TEXTAREA_SUBMITTED) send(m, m->text);
+```
+
 **Confirm.** A question in a panel with buttons; y, n, arrows, Enter, Esc and
 the mouse. A destructive one is drawn in the danger colour:
 
@@ -443,6 +479,17 @@ kt_progress_set(&m->progress, 0.4);
 kt_toasts_push(&m->toasts, cmds, KT_TOAST_SUCCESS, "Created fix-login-redirect");
 ```
 
+**Motion.** One clock for everything on the screen that moves, so cards pulse
+and spinners turn together. Its timer exists only while something works and
+the user wants motion; otherwise every phase holds still and the program
+sleeps:
+
+```c
+kt_motion_want(&m->motion, running > 0, cmds);       /* after every update */
+kt_motion_enable(&m->motion, m->settings.motion, cmds);
+card.phase = kt_motion_phase(&m->motion, 1600);      /* in view */
+```
+
 **Command palette.** The application's bindings in a dialog, filtered with
 `kt_fuzzy` as one types, best first; the chosen binding's action runs as if its
 keys had been pressed:
@@ -463,17 +510,18 @@ allocating.
 From the repository root:
 
 ```sh
-make example-kettle example-counter example-themes example-components example-workspace
+make example-kettle example-counter example-themes example-components example-gallery example-workspace
 build/kettle-example
 build/kettle-counter
 build/kettle-themes
 build/kettle-components
+build/kettle-gallery
 build/kettle-workspace
 build/kettle-workspace --shell
 ```
 
 `kettle-example` prints one static frame with the portable core alone.
-`kettle-counter`, `kettle-themes`, `kettle-components` and `kettle-workspace`
+`kettle-counter`, `kettle-themes`, `kettle-components`, `kettle-gallery` and `kettle-workspace`
 are runtime applications; `kettle-components --print` writes its first screen
 once per built-in theme without the runtime.
 
@@ -519,7 +567,7 @@ checks; Hydra integration is excluded from the standalone test target.
 `make test-kettle` exercises the core, the components (their pure parts, then
 their keys, pastes, mouse and timers under the headless driver), the runtime
 under its headless driver and with real child processes, and the counter,
-themes and components examples' own tests.
+themes, components and gallery examples' own tests.
 `make test-workspace-pty` (which includes `make test-program-pty`) drives a
 runtime fixture, the components example and the workspace example on actual PTYs and reconstructs their
 displayed cells independently of the C parser. `make sanitize-workspace` runs

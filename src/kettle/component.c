@@ -271,3 +271,37 @@ struct kt_rect kt_ui_dialog(struct kt_canvas *canvas, struct kt_rect area, const
     dialog_hints(canvas, area, hints, hint_count, hint_style, border);
     return kt_rect_inset(area, 2, 3, 2, 3);
 }
+
+/* ---- positions in edited text ------------------------------------------- */
+
+size_t kt_ui_before(const char *text, size_t at) {
+    if (!at) return 0;
+    at--;
+    while (at > 0 && ((unsigned char)text[at] & 0xC0U) == 0x80U) at--;
+    return at;
+}
+
+size_t kt_ui_after(const char *text, size_t length, size_t at) {
+    uint32_t cp;
+    return at < length ? at + kt_next_scalar(text + at, length - at, &cp) : length;
+}
+
+int kt_ui_columns(const char *text, size_t from, size_t to) {
+    int width = 0;
+    if (to > from) (void)kt_text_fit(text + from, to - from, 1 << 20, &width);
+    return width;
+}
+
+static bool blank_at(const char *text, size_t at) { return text[at] == ' ' || text[at] == '\n'; }
+
+size_t kt_ui_word_left(const char *text, size_t at) {
+    while (at > 0 && blank_at(text, kt_ui_before(text, at))) at = kt_ui_before(text, at);
+    while (at > 0 && !blank_at(text, kt_ui_before(text, at))) at = kt_ui_before(text, at);
+    return at;
+}
+
+size_t kt_ui_word_right(const char *text, size_t length, size_t at) {
+    while (at < length && blank_at(text, at)) at = kt_ui_after(text, length, at);
+    while (at < length && !blank_at(text, at)) at = kt_ui_after(text, length, at);
+    return at;
+}

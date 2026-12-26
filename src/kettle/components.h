@@ -218,6 +218,54 @@ bool kt_textinput_cursor(const struct kt_textinput *input, int *x, int *y);
 uint32_t kt_textinput_scope(const struct kt_textinput *input);
 struct kt_keymap kt_textinput_keymap(struct kt_textinput *input);
 
+/* ---- text area ---------------------------------------------------------- */
+
+/* Several lines of editable text in the caller's buffer, wrapped at blanks to
+ * the width of the area and scrolled to keep the cursor in view. Enter
+ * submits; ctrl+j and alt+enter start a new line, and a paste keeps its line
+ * breaks (tabs become blanks, other controls are left out). Up and down move
+ * by rows as drawn and keep their column; the keys within a line are those of
+ * the text input, with home, end, ctrl+u and ctrl+k acting on the line. The
+ * area is at least 5 columns wide, the room one wide character needs. */
+enum kt_textarea_action {
+    KT_TEXTAREA_LEFT, KT_TEXTAREA_RIGHT, KT_TEXTAREA_UP, KT_TEXTAREA_DOWN,
+    KT_TEXTAREA_WORD_LEFT, KT_TEXTAREA_WORD_RIGHT, KT_TEXTAREA_HOME, KT_TEXTAREA_END,
+    KT_TEXTAREA_BACKSPACE, KT_TEXTAREA_DELETE, KT_TEXTAREA_DELETE_WORD, KT_TEXTAREA_DELETE_START,
+    KT_TEXTAREA_DELETE_END, KT_TEXTAREA_NEWLINE, KT_TEXTAREA_SUBMIT, KT_TEXTAREA_ACTIONS
+};
+enum kt_textarea_result {
+    KT_TEXTAREA_IGNORED, KT_TEXTAREA_HANDLED,
+    KT_TEXTAREA_CHANGED,      /* the text changed                               */
+    KT_TEXTAREA_SUBMITTED     /* Enter                                          */
+};
+struct kt_textarea {
+    char *buffer;
+    size_t capacity;              /* bytes in buffer, terminator included       */
+    size_t length, cursor;        /* bytes; the cursor is on a scalar boundary  */
+    int top;                      /* the first row shown                        */
+    int goal;                     /* the column up and down aim for, or -1      */
+    bool focused;
+    const char *placeholder;
+    struct kt_rect area;
+    struct kt_textinput_style style;      /* text, prompt (the bar), placeholder, cursor, field */
+    struct kt_binding keys[KT_TEXTAREA_ACTIONS];
+    struct kt_keymap_state chord;
+};
+/* capacity is at least 1; the buffer's current text, if terminated within
+ * it, is kept. */
+void kt_textarea_init(struct kt_textarea *area, char *buffer, size_t capacity);
+enum kt_textarea_result kt_textarea_update(struct kt_textarea *area, const struct kt_msg *msg, struct kt_cmds *cmds);
+void kt_textarea_view(const struct kt_textarea *area, struct kt_canvas *canvas, struct kt_rect r);
+void kt_textarea_place(struct kt_textarea *area, struct kt_rect r);
+/* The rows the text takes in an area of this width, for one that grows. */
+int kt_textarea_height(const struct kt_textarea *area, int width);
+void kt_textarea_set(struct kt_textarea *area, const char *text);
+/* Inserts at the cursor as a paste would; false when nothing fitted. */
+bool kt_textarea_insert(struct kt_textarea *area, const char *text, size_t length);
+/* Where the cursor is drawn in the placed area; false when unfocused. */
+bool kt_textarea_cursor(const struct kt_textarea *area, int *x, int *y);
+struct kt_keymap kt_textarea_keymap(struct kt_textarea *area);
+
 /* ---- list --------------------------------------------------------------- */
 
 /* One row of a list, as the application's callback describes it. Strings
@@ -604,6 +652,29 @@ void kt_spinner_show(struct kt_spinner *spinner, bool visible, struct kt_cmds *c
 /* Advances on its own timer; everything else is ignored. */
 enum kt_spinner_result kt_spinner_update(struct kt_spinner *spinner, const struct kt_msg *msg, struct kt_cmds *cmds);
 void kt_spinner_view(const struct kt_spinner *spinner, struct kt_canvas *canvas, struct kt_rect area);
+
+/* ---- motion ------------------------------------------------------------- */
+
+/* One clock for everything that moves: the view reads a phase or a frame
+ * number from it, so any number of moving things cost one timer and stay in
+ * step. kt_motion_want says whether anything on screen is working, and
+ * kt_motion_enable whether the user wants motion at all; the timer exists
+ * exactly while both hold, and without it every reading is 0, a still picture. */
+struct kt_motion {
+    uint64_t tag, timer, elapsed_ms;
+    unsigned interval_ms;            /* default 80                             */
+    bool wanted, enabled;
+};
+/* Enabled, and still. `tag` marks its timer messages. */
+void kt_motion_init(struct kt_motion *motion, uint64_t tag);
+void kt_motion_want(struct kt_motion *motion, bool wanted, struct kt_cmds *cmds);
+void kt_motion_enable(struct kt_motion *motion, bool enabled, struct kt_cmds *cmds);
+/* True when the message was this clock's tick. */
+bool kt_motion_update(struct kt_motion *motion, const struct kt_msg *msg);
+/* Where a cycle of `period_ms` stands, from 0 up to 1. */
+double kt_motion_phase(const struct kt_motion *motion, unsigned period_ms);
+/* The frame to show of `count` that last `frame_ms` each. */
+size_t kt_motion_frame(const struct kt_motion *motion, size_t count, unsigned frame_ms);
 
 /* A determinate progress bar: eighths of a cell with block characters, whole
  * cells of '#' on an ASCII canvas, an optional percentage after it. It has

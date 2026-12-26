@@ -10,17 +10,17 @@ INCLUDES = -Isrc -Isrc/kettle
 # The optional OS adapters pty_posix.c and terminal_posix.c are in no library on
 # purpose: an application compiles the one it uses, as kettle-workspace does
 # with pty_posix.c. Nothing built here calls terminal_posix.c (posix.h).
-CORE = canvas color theme draw layout plot graph present workspace unicode output input keymap tree terminal_screen terminal_csi terminal_sgr terminal_parser
+CORE = canvas color theme draw effects markdown code layout plot graph present workspace unicode output input keymap tree terminal_screen terminal_csi terminal_sgr terminal_parser
 # The optional POSIX runtime (program.h) and its headless test driver (testing.h).
 RUNTIME = program program_frame program_child program_posix testing
 # Components (components.h): built on the runtime's messages and commands.
-COMPONENTS = component fuzzy help textinput list table viewport confirm form modal tabs spinner toast palette
+COMPONENTS = component fuzzy help textinput textarea list table viewport confirm form modal tabs spinner toast palette motion
 SOURCES = $(addprefix src/kettle/,$(addsuffix .c,$(CORE)))
 OBJECTS = $(addprefix build/,$(addsuffix .o,$(CORE)))
 RUNTIME_OBJECTS = $(addprefix build/,$(addsuffix .o,$(RUNTIME)))
 COMPONENT_OBJECTS = $(addprefix build/,$(addsuffix .o,$(COMPONENTS)))
 LIBRARIES = build/libkettle-components.a build/libkettle-program.a build/libkettle.a
-TESTS = test_kettle test_kettle_present test_kettle_style test_kettle_draw test_kettle_workspace test_kettle_unicode test_kettle_terminal test_kettle_input test_kettle_keymap test_kettle_program test_kettle_counter test_kettle_themes test_kettle_components test_kettle_widgets test_kettle_components_example
+TESTS = test_kettle test_kettle_present test_kettle_style test_kettle_draw test_kettle_effects test_kettle_markdown test_kettle_workspace test_kettle_unicode test_kettle_terminal test_kettle_input test_kettle_keymap test_kettle_program test_kettle_counter test_kettle_themes test_kettle_components test_kettle_widgets test_kettle_textarea test_kettle_components_example test_kettle_gallery
 TEST_BINS = $(addprefix build/,$(TESTS))
 HEADERS = $(wildcard src/kettle/*.h src/kettle/*.inc)
 PTY_SUPPORT = tests/kettle/pty_support.c tests/kettle/screen_support.c tests/kettle/fixture_support.c
@@ -41,15 +41,15 @@ build/libkettle-components.a: $(COMPONENT_OBJECTS)
 	$(AR) rcs $@ $(COMPONENT_OBJECTS)
 build/test_%: tests/c/test_%.c build/libkettle.a $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< build/libkettle.a -o $@
-$(addprefix build/test_kettle_,program components widgets): build/%: tests/c/%.c $(LIBRARIES) $(HEADERS)
+$(addprefix build/test_kettle_,program components widgets textarea effects): build/%: tests/c/%.c $(LIBRARIES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
 build/test_kettle_components_example: examples/components_test.c examples/components.c $(LIBRARIES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-build/test_kettle_counter build/test_kettle_themes: build/test_kettle_%: examples/%_test.c examples/%.c $(LIBRARIES) $(HEADERS)
+$(addprefix build/test_kettle_,counter themes gallery): build/test_kettle_%: examples/%_test.c examples/%.c $(LIBRARIES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
 build/kettle-example: examples/kettle.c build/libkettle.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< build/libkettle.a -o $@
-$(addprefix build/kettle-,counter themes components): build/kettle-%: examples/%.c $(LIBRARIES)
+$(addprefix build/kettle-,counter themes components gallery): build/kettle-%: examples/%.c $(LIBRARIES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
 build/kettle-workspace: examples/workspace.c examples/workspace_view.c examples/workspace_input.c examples/workspace_demo.h src/kettle/pty_posix.c $(LIBRARIES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) examples/workspace.c examples/workspace_view.c examples/workspace_input.c src/kettle/pty_posix.c $(LIBRARIES) -o $@
@@ -57,7 +57,7 @@ build/test-workspace-child: tests/c/test_workspace_child.c | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $< -o $@
 build/kettle-program-fixture: tests/kettle/program_fixture.c $(LIBRARIES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(INCLUDES) $< $(LIBRARIES) -o $@
-examples: build/kettle-example build/kettle-counter build/kettle-themes build/kettle-components build/kettle-workspace
+examples: build/kettle-example build/kettle-counter build/kettle-themes build/kettle-components build/kettle-gallery build/kettle-workspace
 test: $(TEST_BINS)
 	@set -e; for test in $(TEST_BINS); do "$$test"; done
 # The PTY observers' shared support is compiled once for both.

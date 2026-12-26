@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
   names the files. See [parallel steps](docs/workflows.md#parallel-steps).
 - `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
+- The terminal library (`src/kettle`) can draw blended colours and gradients, shadows,
+  lines that join where they meet, graph node cards, Markdown and coloured source, and has
+  a text box of several lines and one shared clock for motion that stops when nothing
+  works. `make example-gallery` shows them. The control centre does not use them yet.
 
 ### Changed
 - **The control centre has a new look.** Its dark and light themes are 24-bit palettes
