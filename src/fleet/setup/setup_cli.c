@@ -14,7 +14,7 @@
     "remote trust-key NAME [--fingerprint SHA256:...]; " \
     "remote preflight NAME; remote provision NAME [--approve PLAN_SHA256] [--binary FILE]; " \
     "remote agents NAME [--record EXECUTABLE=/abs/path]; remote install-agent NAME --agent A [--approve PLAN_SHA256]; " \
-    "remote sign-in NAME --agent A; remote project NAME [--from DIR] [--to /abs/path] [--approve PLAN_SHA256] (every command accepts --timeout N and --json)"
+    "remote sign-in NAME --agent A; remote project NAME [--from DIR] [--to /abs/path] [--approve PLAN_SHA256] | remote project NAME --skip (every command accepts --timeout N and --json)"
 
 /* Value options; the index is the bit in spec.flags and the slot in values[]. */
 enum { OPT_SSH_CONFIG, OPT_BINARY, OPT_FINGERPRINT, OPT_APPROVE, OPT_RECORD, OPT_AGENT, OPT_PROJECT, OPT_FROM, OPT_TO, OPT_COUNT };
@@ -43,7 +43,7 @@ struct setup_options {
     const char *positional[2], *values[OPT_COUNT];
     int count;
     unsigned seconds;
-    bool json;
+    bool json, skip;
 };
 
 bool setup_command(const char *word) {
@@ -80,6 +80,7 @@ static bool parse_timeout(const char *text, unsigned *seconds) {
 static int parse_flag(struct setup_options *o, int argc, char **argv, int i) {
     const char *value = i + 1 < argc ? argv[i + 1] : NULL; int index;
     if (!strcmp(argv[i], "--json")) { o->json = true; return 1; }
+    if (o->spec->kind == K_PROJECT && !strcmp(argv[i], "--skip")) { o->skip = true; return 1; }
     if (!value || value[0] == '-') return 0;
     if (!strcmp(argv[i], "--timeout")) return parse_timeout(value, &o->seconds) ? 2 : 0;
     index = option_index(argv[i], o->spec->flags);
@@ -358,7 +359,7 @@ static json_object *dispatch(struct setup_ctx *ctx, const struct setup_options *
     case K_AGENTS: return setup_step_agents(ctx, v[OPT_RECORD]);
     case K_INSTALL_AGENT: return setup_step_install_agent(ctx, v[OPT_AGENT], v[OPT_APPROVE]);
     case K_SIGN_IN: return setup_step_sign_in(ctx, v[OPT_AGENT]);
-    case K_PROJECT: return setup_step_project(ctx, v[OPT_FROM], v[OPT_TO], v[OPT_APPROVE]);
+    case K_PROJECT: return o->skip ? setup_project_skip(ctx) : setup_step_project(ctx, v[OPT_FROM], v[OPT_TO], v[OPT_APPROVE]);
     }
     return usage_error(ctx->command, "unknown setup command");
 }

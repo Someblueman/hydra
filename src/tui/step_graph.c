@@ -98,13 +98,18 @@ void step_graph_name(char *out, size_t size, const char *name, size_t index, siz
     if (used + 1U < size) (void)snprintf(out + used, size - used, "%s%s", join, name);
 }
 
+/* Whether step i is one that step at needs, or with needed_by one that needs it. */
+static bool linked(const struct step_graph *g, size_t at, size_t i, bool needed_by) {
+    return needed_by ? g->needs[i][at] : g->needs[at][i];
+}
+
 void step_graph_names(const struct step_graph *g, size_t at, bool needed_by, char *out, size_t size) {
     size_t i, total = 0, index = 0;
     out[0] = '\0';
-    for (i = 0; i < g->count; i++) if (needed_by ? g->needs[i][at] : g->needs[at][i]) total++;
+    for (i = 0; i < g->count; i++) total += linked(g, at, i, needed_by);
     for (i = 0; i < g->count; i++) {
         char rest[32];
-        if (!(needed_by ? g->needs[i][at] : g->needs[at][i])) continue;
+        if (!linked(g, at, i, needed_by)) continue;
         /* Room for " and 127 more" is kept behind every name but the last. */
         if (index && index + 1U < total && strlen(out) + strlen(g->id[i]) + 24U > size) {
             (void)snprintf(rest, sizeof(rest), "%zu more", total - index);

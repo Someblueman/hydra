@@ -1088,11 +1088,13 @@ the same fingerprint on the machine), and a plan is approved with `y` (Enter
 never approves; `n` or Esc declines). A running step shows its elapsed time; `c`
 cancels it and `b` or Esc leaves it running. A host SSH cannot reach or log in
 to before anything changed on it shows the `ssh` command to try, and `e` there
-changes its destination or SSH config. When setup finishes, Enter on "NAME is
-ready" opens the host's work in Work (Esc comes back), the host moves to
-Observed at its first observation, and the screen and the host's detail name
-the command that starts a head there, `hydra fleet spawn NAME --project
-/path/on/host -- BRANCH`. Enter continues an unfinished setup, `e` edits one
+changes its destination or SSH config. When setup finishes, "NAME is
+ready" asks what is next: put the repository you are in on the host (you see
+its plan first), start a task in that project with one of the host's own
+agents, or show the host in Work (Esc comes back). `d` there shows the finished
+steps. The host moves to Observed at its first observation; the detail of a
+host without work names the command that starts a head there, `hydra fleet
+spawn NAME --project /path/on/host -- BRANCH`. Enter continues an unfinished setup, `e` edits one
 that has not changed the remote yet and `x` removes its record after showing
 what stays. See [guided remote setup](FLEET.md#guided-remote-setup).
 

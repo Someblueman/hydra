@@ -219,7 +219,12 @@ def onboard() -> int:
     j.see("sign-in-terminal-3", "U10 FIXTURE SIGN-IN: finished", timeout=60)
     j.see("done", "u10 is ready", timeout=180)
     j.check(login_log() == ["start", "start", "done", "start", "done"], f"the retry signed in: {login_log()}")
+    # The first choice puts this repository on the host; the last one opens Work.
     j.keys("\r")
+    j.see("project-plan", "Put this repository on u10", "Path on the host", timeout=60)
+    j.keys("y")
+    j.see("project-done", "with project on it", "Start a task on u10", timeout=120)
+    j.keys("jj\r")
     follow_ready_host(j, "u10")
     return j.quit()
 
@@ -252,7 +257,7 @@ def again() -> int:
     j.see("agents", "Agents on u10-again", timeout=300)
     j.keys("\r")
     j.see("done", "u10-again is ready", timeout=180)
-    j.keys("\r")
+    j.keys("jj\r")
     follow_ready_host(j, "u10-again")
     return j.quit()
 

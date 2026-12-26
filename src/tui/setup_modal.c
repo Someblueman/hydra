@@ -198,7 +198,7 @@ static void plan_text(struct body *b, struct setup_envelope *e) {
 static void modal_texts(const struct app *app, struct native_setup *s) {
     struct setup_modal *m = &s->modal;
     struct body b = {m->body, sizeof(m->body), modal_width(app, s) - 6, 0};
-    b.label = b.width < 66 ? 14 : 18;
+    b.label = b.width < 66 ? 17 : 18; /* past the longest label */
     m->body[0] = '\0';
     if (s->screen == SETUP_SCREEN_FORM) {
         if (s->editing[0]) snprintf(m->title, sizeof(m->title), "Edit the setup of %.120s", s->editing);

@@ -192,8 +192,16 @@ def hosts(s: Session) -> None:
     s.keys("\r")
     s.driver.wait_for("FAKE SIGN-IN: open", timeout=10)
     s.state("hosts-done", "ovh is ready", keys="\r", timeout=15)
-    # Enter follows the ready host into Work; Esc comes back to Hosts.
-    s.keys("\r")
+    s.state("hosts-done-steps", "ovh is ready", "Trust the host key", keys="d")
+    s.keys("d")
+    s.state("hosts-project-form", "Repository on this machine", "Path on the host", keys="\r",
+            note="outside a repository, or for another project, the screen asks which one")
+    s.state("hosts-project-plan", "Put this repository on ovh", keys="/tmp\r")
+    s.state("hosts-project-done", "with widget on it", "Start a task on ovh", keys="y")
+    s.state("hosts-task-form", "New task on ovh", "claude", keys="\r")
+    s.escape()
+    # The last choice follows the ready host into Work; Esc comes back to Hosts.
+    s.keys("jj\r")
     s.driver.wait_for("Heads \u00b7 host ovh", timeout=15)
     s.state("hosts-after", "+ Add a host", "set up", keys="\x1b")
 

@@ -38,7 +38,7 @@ _hydra_completion() {
             agents) COMPREPLY=($(compgen -W "--record --timeout --json" -- "${cur}")); return 0 ;;
             install-agent) COMPREPLY=($(compgen -W "--agent --approve --timeout --json" -- "${cur}")); return 0 ;;
             sign-in) COMPREPLY=($(compgen -W "--agent --timeout --json" -- "${cur}")); return 0 ;;
-            project) COMPREPLY=($(compgen -W "--from --to --approve --timeout --json" -- "${cur}")); return 0 ;;
+            project) COMPREPLY=($(compgen -W "--from --to --approve --skip --timeout --json" -- "${cur}")); return 0 ;;
         esac
     fi
     if [[ ${COMP_WORDS[1]:-} == fleet && ${COMP_WORDS[2]:-} == task && ${COMP_WORDS[3]:-} == submit && ${prev} == --placement ]]; then

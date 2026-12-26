@@ -211,6 +211,7 @@ static unsigned decode_escape(const char *text, size_t *i, size_t end) {
     return cp >= 0xd800 && cp < 0xe000 ? '?' : cp;
 }
 
+/* lines: a line break or tab stays one instead of becoming ?. */
 struct sj_out { char *text; size_t size, used; bool truncated, lines; };
 
 static void put_byte(struct sj_out *o, unsigned char byte) {
@@ -241,7 +242,7 @@ static void decode_string(const struct sj_doc *doc, const struct sj_token *t, st
     }
 }
 
-static bool text_of(const struct sj_doc *doc, int token, char *out, size_t size, bool lines) {
+static bool token_text(const struct sj_doc *doc, int token, char *out, size_t size, bool lines) {
     struct sj_out o = {out, size, 0, false, lines};
     const struct sj_token *t;
     enum sj_type type = sj_type_of(doc, token);
@@ -255,9 +256,8 @@ static bool text_of(const struct sj_doc *doc, int token, char *out, size_t size,
     return !o.truncated;
 }
 
-bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size) { return text_of(doc, token, out, size, false); }
-
-bool sj_lines(const struct sj_doc *doc, int token, char *out, size_t size) { return text_of(doc, token, out, size, true); }
+bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size) { return token_text(doc, token, out, size, false); }
+bool sj_lines(const struct sj_doc *doc, int token, char *out, size_t size) { return token_text(doc, token, out, size, true); }
 
 char *sj_text_dup(const struct sj_doc *doc, int token) {
     enum sj_type type = sj_type_of(doc, token);

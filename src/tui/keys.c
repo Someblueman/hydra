@@ -129,6 +129,7 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_SETUP_CONTINUE, KEY_SCOPE_HOSTS_SETUP, "setup.continue", "continue", G_SETUP, 9),
     ROW(KEY_SETUP_CANCEL, KEY_SCOPE_HOSTS_SETUP, "setup.cancel", "cancel step", G_SETUP, 8),
     ROW(KEY_SETUP_BACKGROUND, KEY_SCOPE_HOSTS_SETUP, "setup.background", "background", G_SETUP, 8),
+    ROW(KEY_SETUP_DETAILS, KEY_SCOPE_HOSTS_SETUP, "setup.details", "details", G_SETUP, 7),
 #define O KEY_SCOPE_ONBOARDING
 #define OP KEY_SCOPE_ONBOARDING_PAGE
     ROW(KEY_ONB_UP, O, "onboarding.up", "select", G_ONBOARDING, 9),
@@ -308,7 +309,7 @@ static const char default_keys[] =
     "hosts.retry = r\nhosts.onboarding = O\nhosts.filter = /\nhosts.pane = tab\nhosts.pane-previous = shift+tab\n"
     "hosts.page-previous = [\nhosts.page-next = ]\n"
     "setup.up = up, k\nsetup.down = down, j\nsetup.page-up = pgup\nsetup.page-down = pgdn\nsetup.continue = enter\n"
-    "setup.cancel = c\nsetup.background = b\n"
+    "setup.cancel = c\nsetup.background = b\nsetup.details = d\n"
     "heads.up = up, k\nheads.down = down, j\nheads.open = enter\nheads.talk = a\n"
     "heads.collapse = left, h\nheads.expand = right, l\n"
     "workspace.up = up, k\nworkspace.down = down, j\nheads.page-up = pgup\nheads.page-down = pgdn, space\n"

@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is already set up. The host clones the branch itself when it can read it, else the
   history goes over SSH. No credential is copied, no existing path is written, and the
   repository's `.hydra` commands still need your trust there.
+- **A host that finished setup offers what to do next.** In the control centre, "NAME is
+  ready" lets you put the repository you are in on the host (you approve the plan first),
+  start a task there with one of the agents the host has, or show its work. Before, it
+  gave a command with blanks to retype in a terminal. The finished steps fold to one line
+  (`d` shows them). `hydra remote project NAME --skip` records that a host stays without
+  the waiting project.
 - **Hydra tells you when an agent is waiting for you.** It works for Claude Code, Codex,
   OpenCode, Antigravity (`agy`), GitHub Copilot, Gemini CLI, and custom agents that send
   OSC 7501 status reports. A head whose agent stopped

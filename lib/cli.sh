@@ -58,7 +58,7 @@ Commands:
                            provision NAME [--approve SHA256] [--binary FILE],
                            agents NAME [--record EXE=/path], install-agent NAME --agent A
                            [--approve SHA256], sign-in NAME --agent A,
-                           project NAME [--from DIR] [--to PATH] [--approve SHA256]
+                           project NAME [--from DIR] [--to PATH] [--approve SHA256] | --skip
                            (all accept --json)
   admission         Inspect or configure host-wide execution reservations and FIFO admission
                     Usage: hydra admission --help
