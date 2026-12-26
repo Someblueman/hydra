@@ -158,10 +158,16 @@ static void record_model_observation(json_object *record, const struct agent_str
     if (stream->observed_model[0]) f_string_add(record, "observed_model", stream->observed_model);
     if (stream->observed_effort[0]) f_string_add(record, "observed_reasoning_effort", stream->observed_effort);
 }
+/* The arguments of an unattended run include the options that let the agent
+ * work; added holds those. */
 static bool add_permissions(json_object *args, const struct run_request *request, json_object **added) {
     bool failed = false;
+    if (!args) return false;
     if (request->unattended) *added = agent_permissions(request->profile, args, &failed);
     return !failed;
+}
+static void record_permissions(json_object *record, json_object *added) {
+    if (added) json_object_object_add(record, "permission_options", json_object_get(added));
 }
 /* Borrow profile, argv storage, prompt, stream and cap. Cap buffers remain caller-owned. */
 static bool invoke_agent(json_object *profile, json_object *args, const char *prompt,
@@ -212,7 +218,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     values = json_object_new_object(); f_string_add(values, "prompt", prompt); f_string_add(values, "task_file", path);
     f_string_add(values, "session_id", stream.session);
     f_string_add(values, "input_dir", getenv("HYDRA_WORKFLOW_INPUTS_DIR")); f_string_add(values, "output_dir", getenv("HYDRA_WORKFLOW_OUTPUTS_DIR"));
-    args = agent_arguments(profile, *request.resume_run ? "resume_argv" : "argv", values); if (!args || !add_permissions(args, &request, &added)) { unlink(path); goto invalid; }
+    args = agent_arguments(profile, *request.resume_run ? "resume_argv" : "argv", values); if (!add_permissions(args, &request, &added)) { unlink(path); goto invalid; }
     /* Run exactly the probed executable, including a recorded off-PATH location. */
     json_object_array_put_idx(args, 0, json_object_new_string(f_string(probe, "executable_path")));
     record = json_object_new_object(); json_object_object_add(record, "schema_version", json_object_new_int(1));
@@ -222,7 +228,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     json_object_object_add(record, "probe", json_object_get(probe));
     json_object_object_add(record, "started_at", json_object_new_int64((int64_t)time(NULL)));
     if (*stream.session) f_string_add(record, "session_id", stream.session);
-    if (added) json_object_object_add(record, "permission_options", json_object_get(added));
+    record_permissions(record, added);
     record_model_configuration(record, profile, args);
     if (task_write_json(request.directory, "agent.json", record, false)) { unlink(path); goto invalid; }
     live_fd = live_stream_open(request.directory);
