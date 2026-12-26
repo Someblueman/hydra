@@ -70,6 +70,29 @@ _kill_preflight() {
 # Usage: _kill_teardown <branch> <session>
 # Returns: 0 on success, 1 if worktree deletion failed
 _kill_teardown() {
+    # Held to the end, so that the head is not started again or removed twice
+    # meanwhile. The project's state lock is not: removing a large worktree
+    # takes seconds, and other heads report to that state.
+    _td_lock=""
+    if lifecycle_load_head "$1" >/dev/null 2>&1; then
+        _td_lock="resume_${LIFECYCLE_PROJECT_ID}_${LIFECYCLE_HEAD_ID}"
+        acquire_lock "$_td_lock" "remove head" || {
+            echo "  Another command is starting or removing '$1'; it was left as it is" >&2
+            return 1
+        }
+    fi
+    if _kill_teardown_held "$1" "$2"; then _td_status=0; else _td_status=1; fi
+    [ -z "$_td_lock" ] || release_lock "$_td_lock"
+    return "$_td_status"
+}
+
+# True when this command runs inside a session.
+# Usage: _kill_inside <session>
+_kill_inside() {
+    [ -n "${TMUX_PANE:-}" ] && [ "$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null)" = "$1" ]
+}
+
+_kill_teardown_held() {
     _td_branch="$1"
     _td_session="$2"
 
@@ -91,6 +114,11 @@ _kill_teardown() {
         echo "  Headless execution has no tmux session; completing durable teardown..."
     elif tmux_session_exists "$_td_session"; then
         echo "  Killing tmux session '$_td_session'..."
+        if _kill_inside "$_td_session"; then
+            # This terminal closes now; the rest is done without it.
+            trap '' HUP
+            exec >/dev/null 2>&1 </dev/null
+        fi
         if ! tmux kill-session -t "$(tmux_exact_target "$_td_session")" 2>/dev/null; then
             echo "  Failed to kill tmux session '$_td_session'" >&2
             _unlock_head_state
@@ -100,6 +128,7 @@ _kill_teardown() {
     else
         echo "  Session '$_td_session' not found, completing durable teardown..."
     fi
+    _unlock_head_state
 
     _td_path="$(_state_read_field "$_td_branch" worktree || true)"
     if [ -n "$_td_path" ] && [ -d "$_td_path" ]; then
@@ -108,13 +137,11 @@ _kill_teardown() {
         # session (a question may have been open meanwhile).
         if ! check_worktree_removable "$_td_norm" "${kill_protect_untracked:-false}" recheck; then
             echo "  The files changed while the head was being removed; worktree and state of '$_td_branch' kept" >&2
-            _unlock_head_state
             return 1
         fi
         echo "  Removing worktree at '$_td_norm'..."
         if ! delete_worktree "$_td_norm" force; then
             echo "  Failed to remove worktree for '$_td_branch'" >&2
-            _unlock_head_state
             return 1
         fi
     fi
@@ -123,17 +150,10 @@ _kill_teardown() {
 
     if ! parallel_release_head_records "$_td_branch"; then
         echo "  Parallel claims or resources remain recorded for recovery" >&2
-        _unlock_head_state
         return 1
     fi
 
-    if ! lifecycle_finish_teardown "$_td_branch" "$_td_session"; then
-        _unlock_head_state
-        return 1
-    fi
-
-    _unlock_head_state
-    return 0
+    lifecycle_finish_teardown "$_td_branch" "$_td_session"
 }
 
 # Kill a single Hydra head (session, worktree, and durable state)

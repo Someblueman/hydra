@@ -183,7 +183,7 @@ cmd_broadcast() {
                 fi
             fi
             echo "  Sending to $branch ($session) via $_target..."
-            if tmux send-keys -t "$(tmux_exact_target "$_target")" "$command_text" Enter; then
+            if tmux_type_line "$(tmux_exact_target "$_target")" "$command_text"; then
                 count=$((count + 1))
             else
                 echo "  Failed to send to $branch ($session) via $_target" >&2

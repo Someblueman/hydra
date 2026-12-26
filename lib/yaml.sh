@@ -128,9 +128,7 @@ yaml_dir() {
 # Type one line into the active pane of a window or pane.
 # Usage: yaml_type <target> <line>
 yaml_type() {
-    # tmux takes a trailing ";" for its own command separator.
-    case "$2" in *';') set -- "$1" "${2%;}\\;" ;; esac
-    tmux send-keys -t "$1" "$2" Enter 2>/dev/null || true
+    tmux_type_line "$1" "$2" 2>/dev/null || true
 }
 
 # Apply YAML config: create windows/panes and send startup commands

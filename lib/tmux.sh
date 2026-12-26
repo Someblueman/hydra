@@ -202,6 +202,14 @@ tmux_clear_snapshot() {
 # Only call with trusted, validated input - never with user input.
 # Commands are executed with the user's shell privileges.
 #
+# Type one line and press Enter. The text goes in as it is, also where it is the
+# name of a key; tmux takes a trailing ";" for its own command separator.
+# Usage: tmux_type_line <exact-target> <text>
+tmux_type_line() {
+    case "$2" in *';') set -- "$1" "${2%;}\\;" ;; esac
+    tmux send-keys -t "$1" -l -- "$2" && tmux send-keys -t "$1" Enter
+}
+
 # Send keys to the primary pane (session:0.0), never "whatever is active".
 # Usage: send_keys_to_session <session_name> <keys>
 # Returns: 0 on success, 1 on failure
@@ -219,7 +227,7 @@ send_keys_to_session() {
         return 1
     fi
 
-    tmux send-keys -t "$(tmux_exact_target "${session}:0.0")" "$keys" Enter || return 1
+    tmux_type_line "$(tmux_exact_target "${session}:0.0")" "$keys" || return 1
 }
 
 # Resolve a shell pane for broadcast. Prefer a non-agent pane.

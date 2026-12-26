@@ -161,21 +161,25 @@ lock_take() {
     lock_dir="$HYDRA_HOME/locks"
     hydra_private_mkdir "$lock_dir" 2>/dev/null || true
     lock_path="$lock_dir/$candidate.lock"
-    if ! (umask 077; hydra_exclusive_mkdir "$lock_path") 2>/dev/null; then
-        return 1
-    fi
 
     # The directory is the lock. Metadata is diagnostic and enables safe local
     # recovery; a partially written owner record still remains a held lock.
+    # No signal ends the subshell between the two: a lock without an owner is
+    # never broken, so an interrupt there would block the project for good.
     lock_load_host_name
     _lock_host="$_LOCK_HOST_NAME"
-    if ! (
+    _lock_taken=0
+    (
+        trap '' HUP INT TERM
         umask 077
+        hydra_exclusive_mkdir "$lock_path" 2>/dev/null || exit 2
         printf '%s\n' "$_lock_owner" > "$lock_path/pid" &&
         printf '%s\n' "$_lock_host" > "$lock_path/host" &&
         printf '%s\n' "$(date +%s)" > "$lock_path/created_at" &&
         printf '%s\n' "$operation" > "$lock_path/operation"
-    ); then
+    ) || _lock_taken=$?
+    [ "$_lock_taken" -ne 2 ] || return 1
+    if [ "$_lock_taken" -ne 0 ]; then
         rm -f "$lock_path/pid" "$lock_path/host" "$lock_path/created_at" "$lock_path/operation" "$lock_path/.claim"
         rmdir "$lock_path" 2>/dev/null || true
         return 1

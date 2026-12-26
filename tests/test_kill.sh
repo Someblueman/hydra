@@ -312,4 +312,51 @@ assert_equal a_b "$(sed -n '1p' "$(head_dir a_b)/session")" "a stopped head's na
 "$HYDRA_BIN" kill a/b >/dev/null 2>&1
 if tmux has-session -t '=a_b' 2>/dev/null; then assert_success 0 "killing a stopped head closes no other head's terminal"; else assert_success 1 "killing a stopped head closes no other head's terminal"; fi
 
+tmux kill-server
+
+# From inside the head's own terminal, which closes half way.
+"$HYDRA_BIN" spawn inside --no-agent >/dev/null
+inside_path="$("$HYDRA_BIN" path inside)"
+tmux send-keys -t '=inside:' -l "PATH='$PATH' '$HYDRA_BIN' kill inside"
+tmux send-keys -t '=inside:' Enter
+wait_for 'the head to stop' grep -qx stopped "$(head_dir inside)/desired-state"
+assert_success $? "a kill typed in the head's own terminal is carried through"
+if [ -d "$inside_path" ]; then assert_success 1 "and removes the worktree"; else assert_success 0 "and removes the worktree"; fi
+
+# Removing a large worktree takes long; other heads can report meanwhile.
+"$HYDRA_BIN" spawn large --headless --no-agent >/dev/null
+"$HYDRA_BIN" spawn working --headless --no-agent >/dev/null
+mkdir "$test_root/bin"
+real_git="$(command -v git)"
+cat > "$test_root/bin/git" <<EOF
+#!/bin/sh
+case "\$*" in "worktree remove"*)
+    : > "$test_root/removing"
+    tries=0
+    while [ ! -f "$test_root/reported" ] && [ "\$tries" -lt 300 ]; do tries=\$((tries + 1)); sleep 0.1; done ;;
+esac
+exec "$real_git" "\$@"
+EOF
+chmod +x "$test_root/bin/git"
+PATH="$test_root/bin:$PATH" "$HYDRA_BIN" kill large >/dev/null 2>&1 &
+large=$!
+wait_for 'the removal to start' test -f "$test_root/removing"
+"$HYDRA_BIN" outcome working 'done' >/dev/null 2>&1
+assert_success $? "another head declares its outcome while a worktree is being removed"
+"$HYDRA_BIN" kill large > "$test_root/twice" 2>&1
+assert_failure $? "a head is not removed twice at once"
+grep -q 'Another command is starting or removing' "$test_root/twice"
+assert_success $? "and the second command says so"
+: > "$test_root/reported"
+wait "$large"
+assert_success $? "the removal succeeds"
+
+# A repository in a directory with letters and signs outside ASCII.
+odd="$test_root/José (1)"
+mkdir "$odd"
+test_git_repo "$odd"
+git -C "$odd" commit -q --allow-empty -m init
+(cd "$odd" && "$HYDRA_BIN" init --no-agent --trust && "$HYDRA_BIN" spawn far --headless --no-agent && "$HYDRA_BIN" kill far) >/dev/null 2>&1
+assert_success $? "a head of a repository in an unusually named directory can be removed"
+
 test_summary

@@ -151,8 +151,8 @@ parallel_changed_files() {
     _pcf_worktree="$1"
     _pcf_base="$2"
     [ -d "$_pcf_worktree" ] || return 1
-    _pcf_changed="$(git -C "$_pcf_worktree" diff --name-only "$_pcf_base" --)" || return 1
-    _pcf_untracked="$(git -C "$_pcf_worktree" ls-files --others --exclude-standard)" || return 1
+    _pcf_changed="$(git -C "$_pcf_worktree" -c core.quotePath=false diff --name-only "$_pcf_base" --)" || return 1
+    _pcf_untracked="$(git -C "$_pcf_worktree" -c core.quotePath=false ls-files --others --exclude-standard)" || return 1
     printf '%s\n%s\n' "$_pcf_changed" "$_pcf_untracked" | sed '/^$/d' | LC_ALL=C sort -u
 }
 
@@ -325,8 +325,8 @@ parallel_collision_rows() {
     }
     {
         parallel_commit_conflicts "$_pcol_left_worktree" "$_pcol_merge_base" "$_pcol_left_commit" "$_pcol_right_commit" "$_pcol_tmp/merged"
-        git -C "$_pcol_left_worktree" diff --name-only --diff-filter=U --
-        git -C "$_pcol_right_worktree" diff --name-only --diff-filter=U --
+        git -C "$_pcol_left_worktree" -c core.quotePath=false diff --name-only --diff-filter=U --
+        git -C "$_pcol_right_worktree" -c core.quotePath=false diff --name-only --diff-filter=U --
     } | LC_ALL=C sort -u | while IFS= read -r _pcol_path; do
         [ -n "$_pcol_path" ] || continue
         printf 'observed-conflict\t%s\n' "$_pcol_path"

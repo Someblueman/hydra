@@ -126,6 +126,17 @@ EOF
     printf '%s' "$_stale"
 }
 
+# Locks that name no owner, which no command removes: their holder was killed
+# while it took them. One made in the last minute can still be written.
+# Usage: list_ownerless_locks
+# Output: one path per line
+list_ownerless_locks() {
+    [ -n "${HYDRA_HOME:-}" ] && [ -d "$HYDRA_HOME/locks" ] || return 0
+    find "$HYDRA_HOME/locks" -name '*.lock' -type d -mmin +1 2>/dev/null | while IFS= read -r _lol_lock; do
+        [ -s "$_lol_lock/pid" ] || printf '%s\n' "$_lol_lock"
+    done
+}
+
 # A head found without its terminal has ended. Record that its instance was
 # torn down, as teardown does, so its session ends then and is summarised.
 _clean_dead_head_ended() {
@@ -133,6 +144,7 @@ _clean_dead_head_ended() {
     lifecycle_load_head "$1" 2>/dev/null || return 0
     event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.torn-down hydra local \
         '{"reconciled":true}' >/dev/null 2>&1 || return 0
+    lifecycle_release_admission "$LIFECYCLE_INSTANCE_DIR" || true
     lifecycle_summarise_sessions "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID"
 }
 

@@ -267,6 +267,13 @@ cmd_doctor() {
     else
         print_success "No stale locks"
     fi
+    ownerless_locks="$(list_ownerless_locks)"
+    if [ -n "$ownerless_locks" ]; then
+        print_warning "Locks without an owner: $(printf '%s\n' "$ownerless_locks" | wc -l | tr -d ' '). Commands that need them fail."
+        printf '%s\n' "$ownerless_locks" | sed 's/^/         - /'
+        echo "         Next: when no hydra command is running, remove these directories with rm -r"
+        consistency_issues=$((consistency_issues + 1))
+    fi
 
     # Summary and auto-fix
     echo ""

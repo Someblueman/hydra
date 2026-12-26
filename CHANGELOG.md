@@ -48,6 +48,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hydra pr` pushes new local commits, tells a closed draft from an open one, and keeps the
   states of two projects apart. Cancelled checks count as failed, and text that GitHub
   hides in link definitions does not reach the agent.
+- A spawn whose setup command failed can be tried again: Hydra removes the branch it made, so
+  the next try has the fixed setup.
+- `hydra kill` works when typed in the head's own terminal, in repositories below a directory
+  such as `José` or `app (1)`, and does not keep other heads from reporting while it deletes.
+- A head on an older branch shows only its own changes, not what others added to main since.
+- Heads that lost their terminal, and spawns whose setup failed, give their place in the host's
+  limit back.
+- An interrupted command no longer leaves a lock that blocks the project, and `hydra doctor`
+  names such a lock if there is one.
+- `hydra broadcast` presses Enter after a line that ends in `;`, and types a word such as
+  `Space` instead of pressing that key.
+- `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
+  names outside ASCII, and two first commands in a new repository no longer give it two identities.
 
 ### Added
 - **Plans can run on your other computers.** Write `"host": "any"` in a plan, or in the plan

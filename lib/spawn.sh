@@ -27,9 +27,19 @@ spawn_rollback_session() {
     fi
     if [ -n "$_worktree_path" ]; then
         # Force: this is abort of a spawn we just created.
-        delete_worktree "$_worktree_path" "force" 2>/dev/null || true
+        ! delete_worktree "$_worktree_path" "force" 2>/dev/null || spawn_drop_branch
     fi
     return 0
+}
+
+# After a failed spawn, removes the branch it made. Without that a second try
+# would start from the commit of the first one, and a fix made meanwhile, say to
+# the setup command, would never be used. A branch that was there before, or
+# that has moved on, stays.
+spawn_drop_branch() {
+    [ -n "${spawn_new_branch:-}" ] || return 0
+    git update-ref -d "refs/heads/$branch" "$spawn_new_branch" 2>/dev/null || true
+    spawn_new_branch=""
 }
 
 # Confirm an allowlisted AI command exists on PATH
@@ -255,10 +265,18 @@ spawn_admitted() {
         release_lock "$project_worktree_lock"
         return 1
     fi
+    spawn_had_branch=0
+    ! git show-ref --verify --quiet "refs/heads/$branch" || spawn_had_branch=1
     if ! create_worktree "$branch" "$worktree_path" "$base_ref"; then
         release_lock "$project_worktree_lock"
         return 1
     fi
+    spawn_tip="$(git -C "$worktree_path" rev-parse HEAD)"
+    spawn_new_branch=""
+    [ "$spawn_had_branch" -eq 1 ] || spawn_new_branch="$spawn_tip"
+    # A branch that existed can be behind the checkout: its own changes are
+    # those since it left this line, not what others added here since.
+    base_ref="$(git merge-base "$base_ref" "$spawn_tip" 2>/dev/null || printf '%s\n' "$base_ref")"
 
     # Run environment setup commands (blocking, before session creation)
     # Read by admission_head after this callback returns.
@@ -267,8 +285,11 @@ spawn_admitted() {
     if ! run_setup_commands "$worktree_path" "$repo_root"; then
         echo "Error: Environment setup failed" >&2
         if [ -z "${HYDRA_SETUP_CONTINUE:-}" ]; then
-            # Clean up worktree and abort
-            delete_worktree "$worktree_path" force || true
+            # Clean up worktree and abort. The setup has ended and no agent
+            # started, so the place in the host's limit is free again.
+            # shellcheck disable=SC2034
+            HEAD_ADMISSION_EFFECTS=0
+            ! delete_worktree "$worktree_path" force || spawn_drop_branch
             release_lock "$project_worktree_lock"
             return 1
         fi
@@ -295,6 +316,8 @@ spawn_admitted() {
         "$head_id" "$instance_id" "$worktree_path" "$task" "$base_ref" "$provider_session_id" \
         "$scopes" "$completion_policy" "$terminal_mode")" || {
         echo "Error: Failed to commit durable head state" >&2
+        # shellcheck disable=SC2034
+        HEAD_ADMISSION_EFFECTS=0
         spawn_rollback_session "$session" "$branch" "$worktree_path"
         release_lock "$project_worktree_lock"
         return 1
