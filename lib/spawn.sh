@@ -39,7 +39,7 @@ ensure_ai_on_path() {
     _ai="$1"
     if ! profile_executable_path "$_ai" >/dev/null 2>&1; then
         echo "Error: AI command '$_ai' is not installed or not on PATH" >&2
-        echo "Next: pass --no-agent to spawn a shell-only head, install '$_ai', or set HYDRA_AI_COMMAND" >&2
+        echo "Next: pass --no-agent to spawn a shell-only head, install '$_ai', or choose another with --profile" >&2
         echo "See README Quick Start for the five-minute no-agent tour." >&2
         return 1
     fi
@@ -209,7 +209,7 @@ spawn_single() {
         # so a login shell's PATH cannot substitute a different binary.
         launch_executable="$(profile_executable_path "$ai_tool" 2>/dev/null)" || {
             echo "Error: AI command '$ai_tool' is not installed or not on PATH" >&2
-            echo "Next: pass --no-agent to spawn a shell-only head, install '$ai_tool', or set HYDRA_AI_COMMAND" >&2
+            echo "Next: pass --no-agent to spawn a shell-only head, install '$ai_tool', or choose another with --profile" >&2
             return 1
         }
         _load_lib agent_hooks

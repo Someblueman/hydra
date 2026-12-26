@@ -53,7 +53,7 @@ json_object *plan_check_cli(int argc, char **argv) {
 }
 
 static bool policy_shape(json_object *policy) {
-    const char *const keys[] = {"schema_version", "envelope", "review", "rounds", "protected", "push", NULL};
+    const char *const keys[] = {"schema_version", "envelope", "agent", "review", "rounds", "protected", "push", NULL};
     return policy && task_keys(policy, keys) && f_number_is(policy, "schema_version", 1) &&
         json_object_is_type(f_field(f_field(policy, "envelope"), "tools"), json_type_array);
 }
@@ -74,15 +74,24 @@ static json_object *policy_print(json_object *policy) {
     return NULL;
 }
 
-/* policy-for <policy.json> <profile|->: the policy a planning head plans
- * under, which also authorizes that head's own agent profile. */
-json_object *plan_policy_for_cli(int argc, char **argv) {
-    json_object *policy = argc == 3 ? plan_read(argv[1]) : NULL, *tools, *result;
+static void policy_allow(json_object *policy, const char *profile) {
+    json_object *tools = f_field(f_field(policy, "envelope"), "tools");
     char tool[80];
-    if (!policy_shape(policy)) { json_object_put(policy); return plan_failure("workflow plan policy", "invalid_policy", "the plan policy is not a schema 1 policy with an envelope", "reset it with hydra plan policy --reset"); }
-    tools = f_field(f_field(policy, "envelope"), "tools");
-    if (strcmp(argv[2], "-") && plan_id(argv[2]) && snprintf(tool, sizeof(tool), "profile:%s", argv[2]) < (int)sizeof(tool) && !plan_has(tools, tool))
+    if (snprintf(tool, sizeof(tool), "profile:%s", profile) < (int)sizeof(tool) && !plan_has(tools, tool))
         json_object_array_add(tools, json_object_new_string(tool));
+}
+/* policy-for <policy.json> <profile|-> [<profile|->]: the policy a planning
+ * head plans under, which also authorizes that head's own agent profile and
+ * the user's default for steps. The latter does the steps that name no agent,
+ * unless it reviews: a reviewer never writes. */
+json_object *plan_policy_for_cli(int argc, char **argv) {
+    json_object *policy = argc == 3 || argc == 4 ? plan_read(argv[1]) : NULL, *result;
+    const char *steps = argc == 4 && plan_id(argv[3]) ? argv[3] : NULL;
+    if (!policy_shape(policy)) { json_object_put(policy); return plan_failure("workflow plan policy", "invalid_policy", "the plan policy is not a schema 1 policy with an envelope", "reset it with hydra plan policy --reset"); }
+    if (plan_id(argv[2])) policy_allow(policy, argv[2]);
+    if (steps && (!f_string(policy, "review") || strcmp(f_string(policy, "review"), steps))) {
+        policy_allow(policy, steps); json_object_object_del(policy, "agent"); f_string_add(policy, "agent", steps);
+    }
     result = policy_print(policy);
     json_object_put(policy);
     return result;

@@ -360,13 +360,31 @@ and receipt described in [Contracts](CONTRACTS.md).
 | `copilot`, `aider`, `gemini` | Launch-only integrations | Matching executable, no declared delivery contract |
 
 Use `hydra agent list`, `hydra agent contract NAME`, and `hydra agent probe NAME` to
-inspect availability. Resolution is explicit CLI profile, host-local project default,
+inspect availability. Resolution is explicit CLI profile, project default, default for every project,
 one detected built-in executable, or `none`; multiple detected agents require an
 explicit choice. Import custom declarations with `hydra agent import NAME adapter.json`.
 Imports cannot replace reserved built-in names. Headless `exec --resume-run RUN_ID`
 requires the exact successful recorded session, head, instance, worktree, and profile;
 it never selects the provider's latest session. Interactive Codex restore is the
 separate cwd-scoped `resume --last` convenience.
+
+### Default agents
+
+```sh
+hydra agent default                     # what is set
+hydra agent default claude              # new heads, in every project on this computer
+hydra agent default --steps codex       # the agent steps of plans
+hydra agent default codex --project     # only this project; it goes before the other
+hydra agent default off --project       # back to the default for every project
+```
+
+An agent chosen for one task, with `--profile` or under New task, does not change these.
+`hydra init --profile <name>` sets this project's default for new heads. Without a default
+for steps, the agent that wrote a plan also does its steps. A step can always name another
+one with `profile`, when the [plan policy](workflows.md#objective-planning) allows it; the
+default for steps is always allowed. If it is also the policy's reviewer it is not used,
+since a reviewer never writes the work. Defaults belong to this computer, and only you can
+change them, not an agent in a head.
 
 ### Agents outside PATH
 
@@ -707,7 +725,6 @@ unless it carries Claude Code's footer.
 |----------|-------------|
 | `HYDRA_NO_SWITCH` | Set to `1` to never attach on spawn, even with `--attach` (demos, automation) |
 | `HYDRA_HOME` | Runtime dir (default `~/.hydra`) |
-| `HYDRA_AI_COMMAND` | Default agent override; project profiles are preferred |
 | `HYDRA_PR_REFRESH_SECONDS` | How often the control centre reads [pull requests](#pull-requests) from GitHub (default 60, `0` for never) |
 | `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start agents without what makes them report [when they need you](#when-an-agent-needs-you) |
 | `HYDRA_ROOT` | Force library discovery when running from source |

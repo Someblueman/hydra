@@ -54,7 +54,7 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
                        author, 0 to 5 (default 1, or the plan policy's). A round
                        is a fix, then the run steps before the review and the
                        review again; it counts towards the plan's time and steps.
-              profile  the agent profile, when the policy allows more than one
+              profile  the agent profile, to use another than the default
 done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
             on the commit that agent step left. Every agent step needs one after
@@ -417,6 +417,7 @@ cmd_plan_policy() {
             [ "$#" -le 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1
             printf 'Plan policy for this project (%s):\n' "$_cpp_file"
             workflow_plan_tool policy-text "$_cpp_file" || return 1
+            printf '  Steps that name no agent: %s (hydra agent default --steps)\n' "$(profile_default default-step-profile || echo 'the agent that wrote the plan')"
             printf 'Every plan is checked against it when it is proposed and when you approve it.\n'
             printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --push <branch>|off | --reset.\n'
             ;;

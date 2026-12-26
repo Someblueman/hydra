@@ -9,7 +9,7 @@ validate_ai_command() {
     
     if [ -z "$command" ]; then
         echo "Error: AI command cannot be empty" >&2
-        echo "Next: pass --no-agent for a shell-only head, or set HYDRA_AI_COMMAND" >&2
+        echo "Next: pass --no-agent for a shell-only head, or name an agent with --profile" >&2
         return 1
     fi
     

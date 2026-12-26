@@ -85,6 +85,21 @@ profile_executable_path() {
     esac
 }
 
+# Usage: profile_default_file <default-profile|default-step-profile>
+# Where this computer keeps the default for every project.
+profile_default_file() {
+    printf '%s/agents/%s\n' "$HYDRA_HOME" "$1"
+}
+
+# Usage: profile_default <default-profile|default-step-profile>
+# The agent new heads, or the steps of plans, use when none is named: the
+# project's own default, then the one for every project. Fails without either.
+profile_default() {
+    _pd_value="$(project_host_value "$1" 2>/dev/null || true)"
+    [ -n "$_pd_value" ] || _pd_value="$(sed -n '1p' "$(profile_default_file "$1")" 2>/dev/null || true)"
+    [ -n "$_pd_value" ] && printf '%s\n' "$_pd_value"
+}
+
 profile_resolve() {
     _pr_requested="${1:-}"
     if [ -n "$_pr_requested" ]; then
@@ -105,7 +120,7 @@ profile_resolve() {
         return 0
     fi
 
-    _pr_configured="$(project_host_value default-profile 2>/dev/null || true)"
+    _pr_configured="$(profile_default default-profile || true)"
     if [ -n "$_pr_configured" ]; then
         profile_resolve "$_pr_configured"
         return $?
@@ -124,7 +139,7 @@ profile_resolve() {
         1) printf '%s\n' "$_pr_found" ;;
         *)
             echo "Error: multiple agent profiles are available; selection must be explicit" >&2
-            echo "Next: pass --profile <name>, run hydra init --profile <name>, or use --no-agent" >&2
+            echo "Next: pass --profile <name>, set one with hydra agent default <name>, or use --no-agent" >&2
             return 1
             ;;
     esac
