@@ -179,10 +179,24 @@ static bool repository_name(const char *path, char *name, size_t size) {
     slash = strchr(name, '/');
     return slash && !strchr(slash + 1, '/') && plan_push_branch(name, false);
 }
+/* The host behind a name of the user's SSH configuration, as SSH reads it
+ * without connecting, and GitHub's for its address on port 443. */
+static void ssh_host(char *host, size_t size) {
+    char *argv[] = {(char *)"ssh", (char *)"-G", host, NULL}, *found;
+    struct f_capture cap = {0};
+    if (host[0] != '-' && !f_run(argv, NULL, 0, 5, &cap) && !cap.status && !cap.timeout && cap.out && (found = strstr(cap.out, "\nhostname "))) {
+        found += strlen("\nhostname "); found[strcspn(found, "\r\n")] = '\0';
+        if (*found && strlen(found) < size && !found[strspn(found, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")]) (void)f_copy(host, size, found);
+    }
+    f_capture_free(&cap);
+    if (is(host, "ssh.github.com")) (void)f_copy(host, size, "github.com");
+}
 bool plan_push_repository(const char *url, char *host, size_t host_size, char *name, size_t name_size) {
     const char *scheme = strstr(url, "://"), *start = scheme ? scheme + 3 : url, *path = start + strcspn(start, scheme ? "/" : ":");
     if (!*path || *start == '/' || *start == '.') return false;
-    return host_name(start, (size_t)(path - start), host, host_size) && repository_name(path + 1, name, name_size);
+    if (!host_name(start, (size_t)(path - start), host, host_size) || !repository_name(path + 1, name, name_size)) return false;
+    if (!scheme || !strncmp(url, "ssh", 3) || !strncmp(url, "git+ssh", 7)) ssh_host(host, host_size);
+    return true;
 }
 bool plan_push_bind(json_object *plan, const char *source, json_object *compiled, json_object *errors) {
     json_object *steps = f_field(plan, "steps"), *remote;
@@ -326,12 +340,25 @@ json_object *plan_checks_verdict(const char *commit, json_object *suites, json_o
     json_object_object_add(out, "failing", t.failing);
     return out;
 }
-static json_object *answer(const char *directory, const char *name) {
+static json_object *answer_page(const char *directory, const char *name) {
     char path[F_PATH];
     json_object *value = f_path(path, sizeof(path), directory, name) ? NULL : f_read_json(path, CHECKS_LIMIT);
     if (json_object_is_type(value, json_type_object) && json_object_is_type(f_field(value, "rows"), json_type_array)) return value;
     json_object_put(value);
     return NULL;
+}
+/* GitHub's answer; the pages after the first are in NAME-2, NAME-3 and so on. */
+static json_object *answer(const char *directory, const char *name) {
+    json_object *value = answer_page(directory, name), *more = value;
+    char page[32];
+    for (int number = 2; more; number++) {
+        (void)snprintf(page, sizeof(page), "%.16s-%d", name, number);
+        more = answer_page(directory, page);
+        for (size_t i = 0; more && i < json_object_array_length(f_field(more, "rows")); i++)
+            json_object_array_add(f_field(value, "rows"), json_object_get(json_object_array_get_idx(f_field(more, "rows"), i)));
+        json_object_put(more);
+    }
+    return value;
 }
 json_object *plan_checks_verdict_cli(int argc, char **argv) {
     json_object *suites, *runs, *statuses, *out;

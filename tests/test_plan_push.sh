@@ -23,10 +23,12 @@ printf '%s\n' "\$*" >> "$root/gh/log"
 case "\$*" in *check-runs*) if [ -f "$root/gh/hang" ]; then rm "$root/gh/hang"; exec sleep 60; fi ;; esac
 case "\$*" in
     *check-suites*) cat "$root/gh/suites" ;;
+    *check-runs*page=2*) cat "$root/gh/runs-2" ;;
     *check-runs*) cat "$root/gh/runs" ;;
     */status*) cat "$root/gh/statuses" ;;
     *"-X POST"*pulls*) printf '7\thttps://git.example/acme/api/pull/7\n' ;;
     *pulls*) cat "$root/gh/pulls" ;;
+    *unknown.example*) echo 'unknown host' >&2; exit 1 ;;
     *default_branch*) echo main ;;
     *) exit 1 ;;
 esac
@@ -82,12 +84,29 @@ assert_success $? 'the result shows the push, the pull request and the checks'
 # What the policy asks of a plan comes before the push.
 hydra plan policy --protect api.txt >/dev/null
 pushing guarded hydra/guarded
+# A Git configuration file named in the environment does not stop the gate.
+: > "$root/gitconfig"
+GIT_CONFIG_GLOBAL="$root/gitconfig"
+export GIT_CONFIG_GLOBAL
 start_plan asks < "$root/plan.in"
+unset GIT_CONFIG_GLOBAL
 remote rev-parse -q --verify hydra/guarded >/dev/null
 assert_failure $? 'nothing is pushed before the user accepts a protected change'
 hydra plan decide approve >/dev/null; ended
 assert_equal "$(git rev-parse guarded)" "$(remote rev-parse hydra/guarded)" 'and after that it is'
 hydra plan policy --unprotect api.txt >/dev/null
+
+# More checks than fit on one page.
+many=""
+number=0
+while [ "$number" -lt 100 ]; do many="$many$green, "; number=$((number + 1)); done
+runs 101 "${many%, }"
+printf '{"total": 101, "rows": [%s]}\n' "$green" > "$root/gh/runs-2"
+pushing many hydra/many
+start_plan < "$root/plan.in"
+assert_equal succeeded "$(cat "$run_dir/state")" 'the second page of checks is read'
+hydra plan review "$run" | grep -q 'checks: 101 passed'
+assert_success $? 'and counted'
 
 # Red checks ask the user.
 runs 2 "$green, {\"name\": \"lint\", \"status\": \"completed\", \"conclusion\": \"failure\"}"
@@ -124,6 +143,21 @@ start_plan asks < "$root/slow.in"
 message ci-verdict | grep -q '^1 of 2 checks on commit .* did not finish in time'
 assert_success $? 'checks that did not finish are not green'
 hydra plan decide approve >/dev/null; ended
+
+# A pull request that cannot be opened stops the plan before the push. The
+# host is what the user's SSH configuration makes of the name in the address.
+cat > "$root/bin/ssh-alias" <<EOF
+#!/bin/sh
+if [ "\$1" = -G ]; then printf 'user git\nhostname unknown.example\nport 22\n'; exit 0; fi
+exec "$root/bin/ssh-git" "\$@"
+EOF
+mv "$root/bin/ssh" "$root/bin/ssh-git"; mv "$root/bin/ssh-alias" "$root/bin/ssh"; chmod +x "$root/bin/ssh"
+pushing alias hydra/alias ', "pull_request": true'
+start_plan < "$root/plan.in"
+assert_equal failed "$(cat "$run_dir/state")" 'without a host that gh knows no pull request is possible'
+remote rev-parse -q --verify hydra/alias >/dev/null
+assert_failure $? 'and nothing is pushed'
+mv "$root/bin/ssh-git" "$root/bin/ssh"
 
 # Someone else's commits on the branch are never overwritten.
 pushing clash hydra/good

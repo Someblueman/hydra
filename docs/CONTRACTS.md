@@ -763,7 +763,8 @@ values as scalars, `last-slot`, `missed-total`, `firings/<token>/` (`slot`,
 `finished` or `failed`, `owner-pid`, `exit-code`, `run-id` or `task-id`,
 `stdout`, `stderr`, `completed-at`) and `events.jsonl`. Kinds are
 `workflow`, `pool-add` and `pool-run`. The dedup token of a firing is
-`<schedule>-<slot>` with `slot = now - now mod interval_seconds` (UTC), or an
+`<schedule>-<slot>` with `slot = now - now mod interval_seconds`, where `now` is
+UTC, plus the local offset from UTC when the interval is two hours or more, or an
 explicit `--token`; the firing directory is created under the schedule lock
 before submission, so a token submits at most once. Missed slots are the
 slots strictly between `last-slot` and the current slot; `skip` fires only

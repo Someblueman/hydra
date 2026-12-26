@@ -124,13 +124,18 @@ static void recover_step(struct wdr_run *run, size_t step) {
     (void)wdr_attempt_result(run, step, code[0] ? code : "unknown");
 }
 
+static bool worker_alive(struct wdr_run *run, size_t step) {
+    char path[F_PATH];
+    return !wdr_step_path(path, run, step, "worker-start") && wdr_same_process(run, run->steps[step].scratch, path);
+}
+
 /* workflow_recover_running_steps: a running step whose worker is gone is read
  * again, then waits for its remote task or gets the result it recorded. */
 void wdr_recover(struct wdr_run *run) {
     size_t i;
     scan(run, "running", NULL);
     for (i = 0; i < run->count; i++)
-        if (run->steps[i].scratch[0] && !wdr_pid_alive(run, run->steps[i].scratch)) recover_step(run, i);
+        if (run->steps[i].scratch[0] && !worker_alive(run, i)) recover_step(run, i);
 }
 
 /* workflow_retry_ready: a retrying step whose recorded time has come is ready. */
@@ -206,6 +211,25 @@ static bool rejected(const struct wdr_run *run) {
         if (same(run->steps[i].kind, "approval-wait") && same(run->steps[i].state, "failed")) return true;
     return false;
 }
+/* A step cancelled because one before it had an unknown result waits again
+ * once that result is known and good: the worker of an interrupted run can
+ * still have finished it. Only at the start of a drive. */
+void wdr_reopen(struct wdr_run *run) {
+    bool changed = !wdr_cancel_requested(run);
+    wdr_read_states(run);
+    if (rejected(run)) return;
+    while (changed) {
+        changed = false;
+        for (size_t i = 0; i < run->count; i++) {
+            if (!same(run->steps[i].state, "cancelled") || dependency_verdict(run, &run->steps[i]) < 0) continue;
+            if (wdr_step_scalar(run, i, "state", "queued")) return;
+            f_copy(run->steps[i].state, sizeof(run->steps[i].state), "queued");
+            (void)wdr_event(run, run->steps[i].id, "step.reopened", "dependency_succeeded");
+            changed = true;
+        }
+    }
+}
+
 /* A rejected question ends a plan's run: nothing else starts and no other
  * question stays open. A step that is running finishes first. */
 void wdr_end_rejected(struct wdr_run *run) {
@@ -237,8 +261,10 @@ void wdr_refresh(struct wdr_run *run) {
 static int start_worker(struct wdr_run *run, size_t step, const char *attempt) {
     char *argv[] = {(char *)f_hydra, (char *)"workflow", (char *)"--driver-hook", (char *)"step-worker",
         (char *)run->dir, run->steps[step].id, (char *)attempt, NULL};
-    char pid[32]; pid_t worker = wdr_spawn(run, argv);
+    char pid[32], started[WDR_START]; pid_t worker = wdr_spawn(run, argv);
     if (worker < 0) return 1;
+    wdr_process_start(worker, started);
+    (void)wdr_step_scalar(run, step, "worker-start", started);
     snprintf(pid, sizeof(pid), "%ld", (long)worker);
     return wdr_step_scalar(run, step, "worker-pid", pid) ? 1 : 0;
 }
@@ -353,12 +379,13 @@ static void step_dirs(const struct wdr_run *run, struct names *names) {
 }
 
 static int cancel_running(struct wdr_run *run, const char *id, const char *sd, int residual) {
-    char path[F_PATH], worker[64], command[64], line[256]; long pid;
+    char path[F_PATH], start[F_PATH], worker[64], command[64], line[256]; long pid;
     if (!wdr_join(path, sd, "worker-pid")) (void)wdr_first_line(path, worker, sizeof(worker));
     if (!wdr_join(path, sd, "command-pid")) (void)wdr_first_line(path, command, sizeof(command));
-    if (wdr_pid_alive(run, command) && wdr_number(command, &pid)) wdr_signal_tree((pid_t)pid, SIGTERM);
+    if (wdr_join(start, sd, "command-start")) return 1;
+    if (wdr_same_process(run, command, start) && wdr_number(command, &pid)) wdr_signal_tree((pid_t)pid, SIGTERM);
     wdr_reap(run);
-    if (!wdr_pid_alive(run, worker)) return 0;
+    if (wdr_join(start, sd, "worker-start") || !wdr_same_process(run, worker, start)) return 0;
     snprintf(line, sizeof(line), "%s\t%s\t%s\n", id, worker, command);
     /* A line that cannot be written whole is cut off again: the file lists
      * whole lines or fewer, and the caller is told it is short. */
@@ -454,6 +481,25 @@ bool wdr_disk_available(struct wdr_run *run) {
     return false;
 }
 
+/* Seconds spent making the plan's heads. The plan's limit is the sum of its
+ * steps' limits and a spawn step has none, yet a project's setup command can
+ * run there for minutes. Counted up to half an hour for each head, so that a
+ * setup that hangs still ends. */
+#define SPAWN_ALLOWANCE 1800
+static long spawn_seconds(const struct wdr_run *run) {
+    long total = 0;
+    for (size_t i = 0; i < run->count; i++) {
+        char text[64]; long start, end;
+        if (!same(run->steps[i].kind, "spawn")) continue;
+        wdr_step_line(run, i, "started-at", text, sizeof(text));
+        if (!wdr_number(text, &start)) continue;
+        wdr_step_line(run, i, "attempt-1/completed-at", text, sizeof(text));
+        if (!wdr_number(text, &end)) end = now();
+        if (end > start) total += end - start < SPAWN_ALLOWANCE ? end - start : SPAWN_ALLOWANCE;
+    }
+    return total;
+}
+
 /* workflow_plan_expired */
 bool wdr_plan_expired(const struct wdr_run *run) {
     char deadline[64], text[64]; long value, waited;
@@ -461,5 +507,5 @@ bool wdr_plan_expired(const struct wdr_run *run) {
     wdr_run_line(run, WDR_WAITED, text, sizeof(text));
     if (!wdr_number(text, &waited)) waited = 0;
     wdr_run_line(run, "plan-deadline", deadline, sizeof(deadline));
-    return !wdr_number(deadline, &value) || now() - waited >= value;
+    return !wdr_number(deadline, &value) || (now() - waited >= value && now() - waited - spawn_seconds(run) >= value);
 }

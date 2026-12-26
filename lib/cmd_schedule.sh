@@ -54,8 +54,8 @@ cmd_schedule_status_json() {
     done
     _cssj_last="$(pool_read "$_cssj_dir/last-slot")"
     _cssj_interval="$(pool_read "$_cssj_dir/interval-seconds")"
-    _cssj_now="$(date +%s)"
-    _cssj_next=$((_cssj_now - _cssj_now % _cssj_interval + _cssj_interval))
+    schedule_slot "$(date +%s)" "$_cssj_interval"
+    _cssj_next=$((SCHEDULE_SLOT + _cssj_interval))
     _cssj_workflow="$(pool_read "$_cssj_dir/workflow")" _cssj_pool="$(pool_read "$_cssj_dir/pool")"
     printf '{"schedule":"%s","state":"%s","created_at":%s,"manifest_digest":"%s","every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"execution_owner":"%s","missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s,"last_slot":%s,"next_slot":%s,"missed_total":%s,"firings":[%s],"timer":%s}' \
         "$(json_escape "$(pool_read "$_cssj_dir/schedule-id")")" "$(pool_read "$_cssj_dir/state")" "$(pool_read "$_cssj_dir/created-at")" \

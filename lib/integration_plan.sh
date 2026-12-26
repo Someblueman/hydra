@@ -21,6 +21,10 @@ integration_plan_tracked_clean() {
     git -C "$1" diff --quiet HEAD -- 2>/dev/null && git -C "$1" diff --cached --quiet -- 2>/dev/null
 }
 
+# True while a merge in a checkout is neither committed nor aborted.
+# Usage: integration_plan_merging <worktree>
+integration_plan_merging() { git -C "$1" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; }
+
 # Usage: integration_plan_preflight <branch> <commit> <target> <into>
 integration_plan_preflight() {
     _ipp_current="$(git -C "$3" branch --show-current 2>/dev/null || true)"
@@ -30,6 +34,10 @@ integration_plan_preflight() {
     fi
     if ! integration_plan_tracked_clean "$3"; then
         cli_error land dirty_target "your checkout at $3 has uncommitted changes to tracked files; nothing was changed" 'commit or stash them, then land again'
+        return 1
+    fi
+    if integration_plan_merging "$3"; then
+        cli_error land unfinished_merge "a merge in your checkout at $3 is not finished; nothing was changed" 'commit it or run git merge --abort, then land again'
         return 1
     fi
     _ipp_tip="$(git -C "$3" rev-parse --verify --quiet "refs/heads/$1^{commit}" 2>/dev/null || true)"
@@ -105,15 +113,35 @@ integration_plan_merge() {
         state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" success || true
         return 0
     fi
+    _ipm_conflicts="$(git -C "$3" -c core.quotePath=false diff --name-only --diff-filter=U 2>/dev/null || true)"
     git -C "$3" merge --abort >/dev/null 2>&1 || true
-    if [ "$(git -C "$3" rev-parse HEAD)" != "$_ipm_pre" ] || ! integration_plan_tracked_clean "$3"; then
+    # An abort needs the index; where only that is blocked, forget the merge.
+    ! integration_plan_merging "$3" || ! integration_plan_tracked_clean "$3" || git -C "$3" merge --quit >/dev/null 2>&1 || true
+    if [ "$(git -C "$3" rev-parse HEAD)" != "$_ipm_pre" ] || ! integration_plan_tracked_clean "$3" || integration_plan_merging "$3"; then
         state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovery-required || true
         cli_error land merge_failed "the merge failed and the checkout could not be restored automatically; archive: $INTEGRATION_ARCHIVE_DIR" 'inspect git status in your checkout'
         return 1
     fi
     state_v2_write_scalar "$INTEGRATION_ARCHIVE_DIR/result" recovered || true
+    if [ -z "$_ipm_conflicts" ]; then
+        cli_error land merge_failed "git could not merge $1; your checkout is unchanged. It said: $(sed -n '1,5p' "$INTEGRATION_ARCHIVE_DIR/merge.stderr" | tr '\n' ' ')" \
+            "correct what git names and land again; the full output is in $INTEGRATION_ARCHIVE_DIR"
+        return 1
+    fi
     cli_error land conflict "merging $1 conflicts with $(git -C "$3" branch --show-current); the merge was aborted and your checkout is unchanged" \
         "${5:-resolve it yourself with git merge $2, or ask the agent to rebase the work and run the plan again}"
+    return 1
+}
+
+# True when a checkout's branch contains a commit already.
+# Usage: integration_plan_has <target> <commit>
+integration_plan_has() { git -C "$1" merge-base --is-ancestor "$2" HEAD 2>/dev/null; }
+
+# Usage: integration_land_lock <lock> <operation>
+integration_land_lock() {
+    acquire_lock "$1" "$2" && return 0
+    _ill_pid="$(sed -n '1p' "$HYDRA_HOME/locks/$1.lock/pid" 2>/dev/null || true)"
+    cli_error land busy "another landing or integration holds $1${_ill_pid:+ (process $_ill_pid)}; nothing was changed" 'land again once it has finished'
     return 1
 }
 
@@ -147,21 +175,30 @@ integration_land_verified() {
     [ -d "$_ilv_target" ] || _ilv_target="$(get_repo_root)" || return 1
     [ -n "$_ilv_into" ] || _ilv_into="$(git -C "$_ilv_target" branch --show-current 2>/dev/null || true)"
     [ -n "$_ilv_into" ] || { cli_error land detached_target "your checkout at $_ilv_target is not on a branch" 'switch to the branch to land into'; return 1; }
-    _ilv_locks="integration_${PARALLEL_HEAD_ID} integration_target_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "integration_${PARALLEL_HEAD_ID}" 'land source operation' "$PARALLEL_HEAD_ID" || return 1
-    acquire_lock "integration_target_${LIFECYCLE_PROJECT_ID}" 'land target operation' "$PARALLEL_HEAD_ID" || { release_lock "integration_${PARALLEL_HEAD_ID}"; return 1; }
-    # shellcheck disable=SC2086 # Lock names are fixed words.
-    if ! integration_plan_preflight "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into"; then integration_release_locks $_ilv_locks; return 1; fi
+    integration_plan_preflight "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" || return 1
+    if integration_plan_has "$_ilv_target" "$_ilv_commit"; then
+        integration_land_present "$_ilv_dry" "$_ilv_keep"
+        return
+    fi
     if [ "$_ilv_dry" -eq 1 ]; then
-        _ilv_status=0
-        integration_merge_dry_run "$_ilv_target" HEAD "$_ilv_commit" || _ilv_status=$?
-        # shellcheck disable=SC2086
+        integration_merge_dry_run "$_ilv_target" HEAD "$_ilv_commit"
+        return
+    fi
+    # The question can stay open for long, so no lock is held until it is
+    # answered, and what was checked before it is checked again after.
+    integration_plan_confirm "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" || return 1
+    _ilv_locks="integration_${PARALLEL_HEAD_ID} integration_target_${LIFECYCLE_PROJECT_ID}"
+    integration_land_lock "integration_${PARALLEL_HEAD_ID}" 'land source operation' || return 1
+    integration_land_lock "integration_target_${LIFECYCLE_PROJECT_ID}" 'land target operation' || { release_lock "integration_${PARALLEL_HEAD_ID}"; return 1; }
+    if integration_plan_has "$_ilv_target" "$_ilv_commit"; then
+        # Another landing finished it while the question was open.
+        # shellcheck disable=SC2086 # Lock names are fixed words.
         integration_release_locks $_ilv_locks
-        return "$_ilv_status"
+        integration_land_present 0 "$_ilv_keep"
+        return
     fi
     # shellcheck disable=SC2086
-    if ! integration_plan_confirm "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" ||
-        ! integration_plan_preflight "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" ||
+    if ! integration_plan_preflight "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "$_ilv_into" ||
         ! integration_plan_merge "$_ilv_branch" "$_ilv_commit" "$_ilv_target" "Land $_ilv_branch (Hydra plan $_ilv_plan, run $(basename "$_ilv_run"))" \
             "${_ilv_epic:+resolve it there with git merge $_ilv_commit and commit}"; then
         integration_release_locks $_ilv_locks
@@ -173,8 +210,26 @@ integration_land_verified() {
     # shellcheck disable=SC2086
     integration_release_locks $_ilv_locks
     printf 'Landed %s into %s: merge commit %.12s of verified commit %.12s. Nothing was pushed.\n' "$_ilv_branch" "$_ilv_into" "$_ilv_merge" "$_ilv_commit"
-    integration_plan_retire "$_ilv_branch" "$_ilv_keep"
+    integration_land_retire "$_ilv_keep"
+}
+
+# Usage: integration_land_retire <keep>
+# Removes the heads of the run being landed (_ilv_run and _ilv_branch).
+integration_land_retire() {
+    integration_plan_retire "$_ilv_branch" "$1"
     for _ilv_merged in $(integration_plan_merged_heads "$_ilv_run"); do
-        if parallel_head_load "$_ilv_merged" >/dev/null 2>&1; then integration_plan_retire "$_ilv_merged" "$_ilv_keep"; fi
+        if parallel_head_load "$_ilv_merged" >/dev/null 2>&1; then integration_plan_retire "$_ilv_merged" "$1"; fi
     done
+}
+
+# Usage: integration_land_present <dry-run> <keep>
+# The target has the verified commit already: nothing is merged, and a record
+# of where it landed before stays.
+integration_land_present() {
+    printf '%s is already merged: %s contains its verified commit %.12s. Nothing was changed there.\n' "$_ilv_branch" "$_ilv_into" "$_ilv_commit"
+    [ "$1" -eq 0 ] || return 0
+    if [ "$(cut -f1 "$_ilv_run/landed" 2>/dev/null)" != "$_ilv_commit" ]; then
+        state_v2_write_scalar "$_ilv_run/landed" "$(printf '%s\t%s\t%s' "$_ilv_commit" "$_ilv_into" "$(git -C "$_ilv_target" rev-parse HEAD)")" || true
+    fi
+    integration_land_retire "$2"
 }

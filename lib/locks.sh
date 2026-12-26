@@ -302,6 +302,37 @@ process_alive() {
     case "$(ps -o stat= -p "$1" 2>/dev/null)" in *Z*) return 1 ;; esac
 }
 
+# When a process started, which tells it from a later one with its number.
+# Sets PROCESS_START to "<pid> <start>", or to nothing when the system does not
+# say; the native driver writes the same (wdr_process_start).
+# Usage: process_start <pid>
+process_start() {
+    PROCESS_START="" _pst_text=""
+    if { IFS= read -r _pst_text < "/proc/$1/stat"; } 2>/dev/null; then
+        # The command name in parentheses can hold any character.
+        _pst_text="${_pst_text##*) }"
+        _pst_field=1
+        while [ "$_pst_field" -lt 20 ]; do _pst_text="${_pst_text#* }"; _pst_field=$((_pst_field + 1)); done
+        _pst_text="${_pst_text%% *}"
+    else
+        _pst_text="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//')" || _pst_text=""
+    fi
+    [ -z "$_pst_text" ] || PROCESS_START="$1 $_pst_text"
+}
+
+# True while the process a record names runs. After a restart of the computer
+# the number can belong to another program. A record without a start, or about
+# another process, does not tell: then a running process counts.
+# Usage: process_same <pid> <start-file>
+process_same() {
+    process_alive "$1" || return 1
+    _psa_recorded=""
+    { IFS= read -r _psa_recorded < "$2"; } 2>/dev/null || :
+    case "$_psa_recorded" in "$1 "*) ;; *) return 0 ;; esac
+    process_start "$1"
+    [ -z "$PROCESS_START" ] || [ "$PROCESS_START" = "$_psa_recorded" ]
+}
+
 # Return success only for a lock owned by a dead process on this host.
 # Usage: lock_dir_is_stale <lock-directory>
 lock_dir_is_stale() {

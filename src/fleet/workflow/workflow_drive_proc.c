@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_drive.h"
+#include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/workflow/workflow_schedule.h"
 #include <errno.h>
@@ -199,6 +200,50 @@ bool wdr_pid_alive(struct wdr_run *run, const char *pid_text) {
         if ((long)run->children[i].pid == value) return !run->children[i].exited;
     if (kill((pid_t)value, 0)) return false;
     return !wdr_zombie((pid_t)value);
+}
+
+/* Field 22 of /proc/<pid>/stat, the start in clock ticks since boot; the
+ * command name before it is in parentheses and can hold any character. */
+static bool start_ticks(pid_t pid, char *out, size_t size) {
+    char path[64], text[1024], *field, *rest = NULL; int fd; ssize_t n;
+    (void)snprintf(path, sizeof(path), "/proc/%ld/stat", (long)pid);
+    if ((fd = open(path, O_RDONLY)) < 0) return false;
+    n = read(fd, text, sizeof(text) - 1); close(fd);
+    if (n <= 0) return false;
+    text[n] = '\0';
+    if (!(field = strrchr(text, ')'))) return false;
+    field = strtok_r(field + 1, " ", &rest);
+    for (int i = 0; field && i < 19; i++) field = strtok_r(NULL, " ", &rest);
+    return field && !f_copy(out, size, field);
+}
+
+void wdr_process_start(pid_t pid, char out[WDR_START]) {
+    char number[32], text[96], *start = text; size_t length;
+    char *argv[] = {(char *)"env", (char *)"LC_ALL=C", (char *)"TZ=UTC0", (char *)"ps", (char *)"-o", (char *)"lstart=",
+        (char *)"-p", number, NULL};
+    out[0] = '\0';
+    (void)snprintf(number, sizeof(number), "%ld", (long)pid);
+    if (!start_ticks(pid, text, sizeof(text)) && wdr_capture(argv, text, sizeof(text))) return;
+    start += strspn(start, " ");
+    for (length = strcspn(start, "\n"); length && start[length - 1] == ' ';) length--;
+    start[length] = '\0';
+    if (length) (void)snprintf(out, WDR_START, "%s %s", number, start);
+}
+
+static bool own_child(const struct wdr_run *run, long pid) {
+    for (size_t i = run->child_count; i-- > 0;) if ((long)run->children[i].pid == pid) return true;
+    return false;
+}
+
+bool wdr_same_process(struct wdr_run *run, const char *pid_text, const char *start_file) {
+    char recorded[WDR_START], current[WDR_START]; long pid; size_t length = strlen(pid_text);
+    if (!wdr_pid_alive(run, pid_text)) return false;
+    if (!wdr_number(pid_text, &pid) || own_child(run, pid)) return true;
+    if (wdr_first_line(start_file, recorded, sizeof(recorded))) return true;
+    /* A record about another process says nothing about this one. */
+    if (strncmp(recorded, pid_text, length) || recorded[length] != ' ') return true;
+    wdr_process_start((pid_t)pid, current);
+    return !current[0] || !strcmp(current, recorded);
 }
 
 struct process { long pid, parent; };

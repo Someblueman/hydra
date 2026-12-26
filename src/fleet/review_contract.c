@@ -33,20 +33,29 @@ char *review_scalar(const char *directory, const char *name)
     return strdup(bytes);
 }
 
+static const char *const redirects[] = {"GIT_DIR",
+                                        "GIT_WORK_TREE",
+                                        "GIT_COMMON_DIR",
+                                        "GIT_INDEX_FILE",
+                                        "GIT_OBJECT_DIRECTORY",
+                                        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                                        "GIT_SHALLOW_FILE",
+                                        "GIT_GRAFT_FILE",
+                                        "GIT_CONFIG",
+                                        "GIT_CONFIG_SYSTEM",
+                                        "GIT_CONFIG_GLOBAL",
+                                        "GIT_EXEC_PATH"};
+
+void review_git_plain(void)
+{
+    size_t i;
+    for (i = 0; i < sizeof(redirects) / sizeof(redirects[0]); i++)
+        (void)unsetenv(redirects[i]);
+    (void)review_git_hermetic();
+}
+
 bool review_git_hermetic(void)
 {
-    static const char *const redirects[] = {"GIT_DIR",
-                                            "GIT_WORK_TREE",
-                                            "GIT_COMMON_DIR",
-                                            "GIT_INDEX_FILE",
-                                            "GIT_OBJECT_DIRECTORY",
-                                            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-                                            "GIT_SHALLOW_FILE",
-                                            "GIT_GRAFT_FILE",
-                                            "GIT_CONFIG",
-                                            "GIT_CONFIG_SYSTEM",
-                                            "GIT_CONFIG_GLOBAL",
-                                            "GIT_EXEC_PATH"};
     static const char *const pathspecs[] = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"};
     size_t i;
     f_git_isolate_config();

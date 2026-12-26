@@ -80,6 +80,12 @@ int wdr_capture(char *const argv[], char *out, size_t size);
 int wdr_fork_next(struct wdr_run *run, char *out, size_t size);
 void wdr_reap(struct wdr_run *run);
 bool wdr_pid_alive(struct wdr_run *run, const char *pid_text);
+/* "<pid> <when it started>", which tells a process from a later one with its
+ * number; empty when the system does not say (process_start in lib/locks.sh). */
+#define WDR_START 128
+void wdr_process_start(pid_t pid, char out[WDR_START]);
+/* wdr_pid_alive, and the process is the one start_file was written about. */
+bool wdr_same_process(struct wdr_run *run, const char *pid_text, const char *start_file);
 void wdr_signal_tree(pid_t pid, int signal_number);
 bool wdr_zombie(pid_t pid);
 void wdr_sleep(struct wdr_run *run);
@@ -95,6 +101,7 @@ long wdr_find(const struct wdr_run *run, const char *id);
 /* workflow_drive_steps.c: transitions of steps, as the shell records them. */
 int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code);
 void wdr_recover(struct wdr_run *run);
+void wdr_reopen(struct wdr_run *run);
 void wdr_retry_ready(struct wdr_run *run);
 void wdr_end_rejected(struct wdr_run *run);
 void wdr_refresh(struct wdr_run *run);

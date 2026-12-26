@@ -1089,11 +1089,14 @@ record; removal reminds you to remove the timer entry yourself.
 
 Every entry runs `hydra schedule run-now <name>` from the repository with
 `HYDRA_HOME` set. A firing's dedup token is its slot, `floor(now / interval)`
-in UTC seconds, recorded as `firings/<name>-<slot>` under the schedule lock
+in seconds, recorded as `firings/<name>-<slot>` under the schedule lock
 before anything is submitted. A double cron fire, a timer firing plus a manual
 `run-now`, or two competing firings of the same slot therefore submit exactly
 once; the rest report `deduplicated`. `run-now --token <token>` names an
 explicit token for integrations that already have one.
+Timers fire on the local clock, so for a cadence of two hours or more `now` is
+the local clock counted in seconds. A daily schedule is then one slot for each
+local day, also when daylight saving time begins or ends.
 
 Missed runs are detected from the last fired slot. The default `--missed
 skip` fires only the current slot and counts the skipped slots

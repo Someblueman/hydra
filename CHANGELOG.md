@@ -28,6 +28,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With more than 32 runs the control centre shows the unfinished and newest ones, and says
   how many it leaves out.
 - Starting several heads at once no longer fails now and then on a busy computer.
+- `hydra land` says what happened: a result that is merged already is not "landed" again, a
+  merge that Git refused is not called a conflict, and a second landing names the process it
+  waits for. `--dry-run` works with Git older than 2.38.
+- An expert plan whose steps run in listed order can be landed; Hydra took the wrong step for
+  the last one.
+- Answering two open questions of a plan one after the other no longer stops it.
+- A step that never ran no longer counts as success after `hydra workflow resume`. If the
+  interrupted step before it did finish, it runs now.
+- After a restart of the computer `hydra workflow cancel` could stop an unrelated program that
+  got the run's process number, and `resume` refused for ever.
+- The time a project's setup takes no longer counts against a plan's time limit (up to half an
+  hour for each head), and `hydra plan status` says when a plan ran out of time.
+- Every timer of a schedule of two hours or more counts, also when the clocks change.
+- A rejected commit no longer passes a plan's required review because a later round approved
+  other work.
+- Plans push also through an SSH alias or `ssh.github.com`, read more than a hundred checks of
+  a commit, and protect paths also when `GIT_CONFIG_GLOBAL` is set.
+- `hydra pr` pushes new local commits, tells a closed draft from an open one, and keeps the
+  states of two projects apart. Cancelled checks count as failed, and text that GitHub
+  hides in link definitions does not reach the agent.
 
 ### Added
 - **Plans can run on your other computers.** Write `"host": "any"` in a plan, or in the plan
