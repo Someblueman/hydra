@@ -7,7 +7,7 @@ FRAME 1 140x40
     run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new     Result · run run_2cdf8bbe1a4e · attempt-1 · read-only                     
  Failed 1                                                                                                                                  
   ✗ Check failed: kill-dry-run                                   FULL LOG  2,663 bytes                                                     
-    run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    /tmp/hydra-i4-capture.wnPkR4/output.log                                   
+    run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    /tmp/hydra-i4-capture.hNQ6HP/output.log                                   
  Ready for review 3                                                                                                                        
  ▌✓ Result ready: kill-dry-run                                   [PASS] check number 0 of the fixture suite                                
  ▌  run run_2cdf8bbe1a4e · step implement · attempt 1 · new      [PASS] check number 1 of the fixture suite                                

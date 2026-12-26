@@ -154,6 +154,8 @@ class Lint:
                     if s.glyph(x2, y) in TOP_RIGHT and all(
                         s.glyph(i, y) in BORDER_HORIZONTAL or s.glyph(i, y) not in (TOP_LEFT | TOP_RIGHT) for i in range(x + 1, x2)
                     ):
+                        if any(s.glyph(i, y) in "┴┼" for i in range(x + 1, x2)):
+                            break  # a line comes in from above: a step graph's fork, no panel
                         for y2 in range(y + 2, s.rows):
                             if s.glyph(x, y2) in BOTTOM_LEFT and s.glyph(x2, y2) in BOTTOM_RIGHT:
                                 found.append((x, y, x2, y2))
