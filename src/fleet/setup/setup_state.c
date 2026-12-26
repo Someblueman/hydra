@@ -19,7 +19,7 @@ static const char *const statuses[] = {
     "pending", "in_progress", "done", "skipped", "approval_required", "blocked", "outcome_unknown", "failed", NULL
 };
 static const char *const base_steps[] = {
-    "host_key", "preflight", "provision", "agents", "verify", "alias", NULL
+    "host_key", "preflight", "provision", "agents", "verify", "alias", "project", NULL
 };
 
 bool setup_status_valid(const char *status) {

@@ -356,9 +356,27 @@ static const char *ready_agent(const struct setup_envelope *e) {
     return NULL;
 }
 
+/* What to do on the host now, with the checkout setup put there when it did. */
+static void done_next(struct pen *p, const char *name, const struct setup_envelope *e) {
+    const char *agent = ready_agent(e);
+    char text[600];
+    pen_text(p, 0, KT_STRONG, "Next");
+    snprintf(text, sizeof(text), "Enter shows %.120s in Work, where its heads appear beside local ones. Start one from a "
+             "terminal%s:", name, e->project_path[0] ? "" : " in a Git checkout on the host");
+    pen_text(p, 2, KT_BASE, text);
+    snprintf(text, sizeof(text), "hydra fleet spawn %.120s --project %.300s -- BRANCH%s%.60s", name,
+             e->project_path[0] ? e->project_path : "/path/on/host",
+             agent ? " --profile " : " --no-agent", agent ? agent : "");
+    pen_text(p, 2, KT_STRONG, text);
+    if (!e->project_path[0]) {
+        snprintf(text, sizeof(text), "To put a repository on the host first, run this inside it: hydra remote project %.120s", name);
+        pen_text(p, 2, KT_BASE, text);
+    }
+}
+
 static void render_done(struct app *app, struct native_setup *s) {
     const struct setup_envelope *e = s->current;
-    const char *destination = e->destination[0] ? e->destination : s->destination, *agent = ready_agent(e);
+    const char *destination = e->destination[0] ? e->destination : s->destination;
     struct pen p;
     char text[600];
     size_t i;
@@ -369,13 +387,7 @@ static void render_done(struct app *app, struct native_setup *s) {
     else snprintf(text, sizeof(text), "Hydra can run work on %.120s now.", s->name);
     pen_text(&p, 0, KT_BASE, text);
     pen_text(&p, 0, KT_BASE, "");
-    pen_text(&p, 0, KT_STRONG, "Next");
-    snprintf(text, sizeof(text), "Enter shows %.120s in Work, where its heads appear beside local ones. Start one from a "
-             "terminal in a Git checkout on the host:", s->name);
-    pen_text(&p, 2, KT_BASE, text);
-    snprintf(text, sizeof(text), "hydra fleet spawn %.120s --project /path/on/host -- BRANCH%s%.60s", s->name,
-             agent ? " --profile " : " --no-agent", agent ? agent : "");
-    pen_text(&p, 2, KT_STRONG, text);
+    done_next(&p, s->name, e);
     pen_text(&p, 0, KT_BASE, "");
     for (i = 0; i < e->step_count; i++) step_row(app, &p, &e->steps[i], false, false);
     snprintf(text, sizeof(text), "Enter shows %.120s in Work   Esc stays in Hosts", s->name);

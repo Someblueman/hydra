@@ -209,6 +209,7 @@ int setup_envelope_parse(struct setup_envelope *e, const char *text, size_t leng
     data = sj_find(&d, 0, "data");
     read_text(&d, data, "name", e->name, sizeof(e->name));
     read_text(&d, data, "destination", e->destination, sizeof(e->destination));
+    (void)sj_path_text(&d, data, "project.path", e->project_path, sizeof(e->project_path));
     e->complete = sj_true(&d, sj_find(&d, data, "complete"));
     parse_steps(e, &d, data);
     parse_next(e, &d, data);
@@ -284,6 +285,10 @@ static const struct { const char *code; struct setup_explanation text; } explana
     {"tty_required", {"This step needs your terminal", "The provider asks questions or opens a browser link, so Hydra hands this terminal to it and returns when it finishes.", "Enter hands over the terminal"}},
     {"cancelled", {"The step was interrupted", "Setup stopped before this step finished. Continuing resumes from the recorded state.", "Enter continues"}},
     {"version_mismatch", {"The remote runs a different Hydra version", "Remote setup needs the same Hydra version on both machines. Continuing provisions a matching runtime alongside any other installs.", "Enter continues"}},
+    {"project_invalid", {"This repository cannot go to the host", "It must be a Git checkout on this machine, on a branch, with a commit. A shallow checkout needs git fetch --unshallow first, unless the host can clone it itself.", "Enter tries again"}},
+    {"project_exists", {"The host already has something at that path", "Hydra never overwrites it. In a terminal, hydra remote project with this host's name and --to /another/path uses a different one.", "Enter checks again"}},
+    {"project_too_large", {"This repository is too large to send", "Its history is over 256 MiB and the host cannot read this commit from origin itself. Push the branch and give the host its own Git access, then continue.", "Enter tries again"}},
+    {"project_failed", {"The project was not put on the host", "Nothing was left at the path. Fix the cause shown here; continuing shows a fresh plan.", "Enter shows a fresh plan"}},
     {"invalid_input", {"Hydra rejected the setup request", "A name, destination or option was not accepted.", NULL}},
     {"no_result", {"Hydra returned no readable result", "The setup command ended without a result Hydra could read, so its outcome is unknown. Checking status is read-only.", "Enter checks status"}},
     {"plan_too_long", {"This plan is too long to approve here", "The dialog cannot show all of it, so nothing ran. In a terminal, hydra remote setup with this host's name shows the whole plan and asks there.", NULL}},
@@ -305,6 +310,7 @@ void setup_step_label(const char *id, char *out, size_t size) {
     static const char *const names[][2] = {
         {"host_key", "Trust the host key"}, {"preflight", "Check requirements"}, {"provision", "Install Hydra"},
         {"agents", "Find agents"}, {"verify", "Verify the connection"}, {"alias", "Add the host to Hydra"},
+        {"project", "Put the project on the host"},
     };
     const char *agent = strchr(id, ':');
     size_t i;
@@ -321,6 +327,7 @@ void setup_running_label(const char *id, char *out, size_t size) {
         {"", "Checking setup status"}, {"setup", "Checking setup status"}, {"host_key", "Checking the host key"},
         {"preflight", "Checking requirements"}, {"provision", "Installing Hydra"}, {"agents", "Looking for agents"},
         {"verify", "Verifying the connection"}, {"alias", "Adding the host to Hydra"},
+        {"project", "Putting the project on the host"},
         {"remove_plan", "Checking the setup record"}, {"remove", "Removing the setup record"},
     };
     const char *agent = strchr(id, ':');
@@ -410,7 +417,7 @@ void setup_listed_summary(const struct setup_listed *l, char *out, size_t size) 
 /* ---- Next command validation ---- */
 
 static bool setup_word(const char *word) {
-    static const char *const words[] = {"setup", "trust-key", "preflight", "provision", "agents", "install-agent", "sign-in"};
+    static const char *const words[] = {"setup", "trust-key", "preflight", "provision", "agents", "install-agent", "sign-in", "project"};
     size_t i;
     for (i = 0; i < sizeof(words) / sizeof(words[0]); i++) if (!strcmp(word, words[i])) return true;
     return false;
@@ -419,6 +426,13 @@ static bool setup_word(const char *word) {
 static bool alias_text(const char *value) {
     return value[0] && isalnum((unsigned char)value[0]) && strlen(value) < 128 &&
         strspn(value, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") == strlen(value);
+}
+
+/* The value of a plan row on screen. */
+static bool plan_shows(const struct setup_envelope *e, const char *key, const char *value) {
+    size_t i;
+    for (i = 0; i < e->plan_count; i++) if (!strcmp(e->plan[i].key, key)) return !strcmp(e->plan[i].value, value);
+    return false;
 }
 
 /* Consumes the option at argv[*i]; false for anything the TUI would not run. */
@@ -430,6 +444,9 @@ static bool option_valid(const struct setup_envelope *e, size_t *i) {
     if (!strcmp(flag, "--agent")) return alias_text(value) && strlen(value) < 64;
     if (!strcmp(flag, "--approve")) return e->plan_sha256[0] && !strcmp(value, e->plan_sha256) && strlen(value) == 64;
     if (!strcmp(flag, "--fingerprint")) return e->fingerprint[0] && !strcmp(value, e->fingerprint) && !strncmp(value, "SHA256:", 7);
+    /* The project step names the repository and path its plan shows. */
+    if (!strcmp(flag, "--from")) return !strcmp(e->argv[2], "project") && plan_shows(e, "repository", value);
+    if (!strcmp(flag, "--to")) return !strcmp(e->argv[2], "project") && plan_shows(e, "path", value);
     /* Only the helper this control centre asked the CLI to provision with. */
     if (!strcmp(flag, "--binary")) return getenv("HYDRA_REMOTE_SETUP_BINARY") && !strcmp(value, getenv("HYDRA_REMOTE_SETUP_BINARY"));
     return false;
