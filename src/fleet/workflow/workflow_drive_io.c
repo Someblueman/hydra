@@ -57,26 +57,16 @@ int wdr_private_touch(const char *path) {
     return close(fd);
 }
 
-/* One line written to an adjacent temporary file, made private, synced and
- * renamed over the destination, whose directory is then synced. A line that could not be written whole,
- * synced and closed is never published: the temporary file is removed and
- * the destination keeps its previous value. */
+/* One line, written whole or not at all (f_write). */
 int wdr_scalar(const char *path, const char *value) {
-    char dir[F_PATH], tmp[F_PATH]; char *slash; int fd; bool written;
+    char dir[F_PATH], *slash, *line; size_t length = strlen(value); int status;
     if (strpbrk(value, "\n\r")) { fputs("Error: scalar state values cannot contain newlines\n", stderr); return -1; }
-    if (f_copy(dir, sizeof(dir), path)) return -1;
-    slash = strrchr(dir, '/');
-    if (!slash) return -1;
+    if (f_copy(dir, sizeof(dir), path) || !(slash = strrchr(dir, '/'))) return -1;
     *slash = '\0';
-    if (f_mkdirs(dir) || wdr_join(tmp, dir, ".hydra-tmp.XXXXXX")) return -1;
-    fd = mkstemp(tmp);
-    if (fd < 0) return -1;
-    written = !f_write_all(fd, value, strlen(value)) && !f_write_all(fd, "\n", 1);
-    (void)fchmod(fd, 0600);
-    if (written && fsync(fd)) written = false;
-    if (close(fd)) written = false;
-    if (!written || rename(tmp, path)) { unlink(tmp); return -1; }
-    return f_sync_dir(dir);
+    if (f_mkdirs(dir) || !(line = malloc(length + 1))) return -1;
+    memcpy(line, value, length); line[length] = '\n';
+    status = f_write(path, line, length + 1, true);
+    free(line); return status;
 }
 
 int wdr_scalar_long(const char *path, long value) {

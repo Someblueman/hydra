@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "fleet/setup/assets.h"
 #include "fleet/setup/setup.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
@@ -41,25 +42,6 @@ bool setup_name_valid(const char *name) {
     return f_name(name) && strlen(name) < 128 && strcmp(name, "status") != 0 && strcmp(name, "list") != 0 && strcmp(name, "remove") != 0;
 }
 
-/* Opens $HYDRA_HOME/fleet/setup, creating private directories as needed. */
-static int setup_directory(char path[F_PATH]) {
-    char home[F_PATH], fleet[F_PATH]; struct stat st;
-    int home_fd = -1, fleet_fd = -1, dir_fd = -1, status = -1;
-    if (f_mkdirs(f_home) || !realpath(f_home, home)) return -1;
-    home_fd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-    if (home_fd < 0 || fstat(home_fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022)) goto done;
-    fleet_fd = task_owned_directory(home_fd, "fleet", true);
-    if (fleet_fd < 0) goto done;
-    dir_fd = task_owned_directory(fleet_fd, "setup", true);
-    if (dir_fd < 0 || fstat(dir_fd, &st) || (st.st_mode & 0077)) goto done;
-    if (f_path(fleet, sizeof(fleet), home, "fleet") || f_path(path, F_PATH, fleet, "setup")) goto done;
-    status = 0;
-done:
-    if (dir_fd >= 0) close(dir_fd);
-    if (fleet_fd >= 0) close(fleet_fd);
-    if (home_fd >= 0) close(home_fd);
-    return status;
-}
 static bool private_file(int fd) {
     struct stat st;
     return !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 0077);
@@ -84,20 +66,15 @@ static int setup_lock(struct setup_ctx *ctx, const char *dir) {
 }
 int setup_private_read(const char *path, size_t limit, char **text) {
     struct stat st; int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-    size_t size = 0; ssize_t n = 1;
+    size_t size; int status;
     *text = NULL;
     if (fd < 0) return errno == ENOENT ? 1 : -1;
     if (!private_file(fd) || fstat(fd, &st) || st.st_size < 0 || (size_t)st.st_size > limit ||
         !(*text = malloc(limit + 1))) { close(fd); return -1; }
-    while (n > 0 && size <= limit) {
-        n = read(fd, *text + size, limit + 1 - size);
-        if (n > 0) size += (size_t)n;
-        else if (n < 0 && errno == EINTR) n = 1;
-    }
+    status = f_read_fd(fd, *text, limit, &size) || memchr(*text, '\0', size) ? -1 : 0;
     close(fd);
-    if (n < 0 || size > limit || memchr(*text, '\0', size)) { free(*text); *text = NULL; return -1; }
-    (*text)[size] = '\0';
-    return 0;
+    if (status) { free(*text); *text = NULL; }
+    return status;
 }
 static bool optional_absolute(const char *value) {
     return value && (!value[0] || value[0] == '/');
@@ -235,7 +212,7 @@ static json_object *state_open(struct setup_ctx *ctx, const char *name, const ch
     ctx->readonly = (flags & SETUP_READONLY) != 0; ctx->seconds = 10;
     if ((error = arguments_error(ctx, name, dest, ssh_config))) return error;
     f_copy(ctx->remote.name, sizeof(ctx->remote.name), name); ctx->name = ctx->remote.name;
-    if (setup_directory(dir) || snprintf(file, sizeof(file), "%s.json", name) >= (int)sizeof(file) ||
+    if (setup_private_dir("setup", dir) || snprintf(file, sizeof(file), "%s.json", name) >= (int)sizeof(file) ||
         f_path(ctx->path, sizeof(ctx->path), dir, file))
         return open_error(ctx, "state_unavailable", "cannot use the private setup directory",
                           "$HYDRA_HOME and $HYDRA_HOME/fleet must be yours and not group/world writable; fleet/setup must be 0700");

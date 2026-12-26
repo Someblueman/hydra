@@ -117,18 +117,11 @@ struct boot_input {
     size_t binarysize, textsize;
 };
 static void boot_free(struct boot_input *boot) { free(boot->text); free(boot->input); }
-/* Decodes the package's fleet binary through a private temporary file so its
- * digest is computed by the same tool the remote uses. */
 static char *decode_binary(const char *hex, size_t *size, char hash[65]) {
-    char temp[] = "/tmp/hydra-fleet-binary.XXXXXX", *bytes = NULL; FILE *fp = NULL; int fd = mkstemp(temp);
-    if (fd < 0) return NULL;
-    close(fd); unlink(temp);
-    *size = strlen(hex) / 2;
-    if (f_hex_write(temp, hex, 0700) || f_hash(temp, hash) || !(bytes = malloc(*size + 1)) || !(fp = fopen(temp, "rb")) || fread(bytes, 1, *size, fp) != *size) {
-        free(bytes); bytes = NULL;
-    }
-    if (fp) fclose(fp);
-    unlink(temp);
+    size_t digits = strlen(hex); char *bytes = digits > F_LIMIT || digits % 2 ? NULL : malloc(digits / 2 + 1);
+    *size = digits / 2;
+    if (!bytes || f_hex_decode(hex, *size, bytes)) { free(bytes); return NULL; }
+    f_sha256_text(bytes, *size, hash);
     return bytes;
 }
 /* Shell guard: refuses before any package binary runs on a different

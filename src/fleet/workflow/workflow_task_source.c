@@ -17,6 +17,11 @@ static bool same_receipt(json_object *left, json_object *right) {
     }
     return true;
 }
+bool wt_observation_verified(json_object *observation, json_object *receipt) {
+    const char *id = f_string(observation, "task_id");
+    return id && !strncmp(id, "task_", 5) && task_hex(id + 5, 64) && task_hex(f_string(observation, "spec_sha256"), 64) &&
+        same_receipt(observation, receipt) && task_runtime_valid(f_field(observation, "runtime"));
+}
 json_object *wt_source_binding(const char *run, json_object *bindings, json_object *binding) {
     const char *producer = f_string(binding, "source_step"); char directory[F_PATH], attempt[F_PATH];
     json_object *envelope = NULL, *receipt = NULL, *collection = NULL, *verified = NULL, *stored = NULL, *out = NULL;

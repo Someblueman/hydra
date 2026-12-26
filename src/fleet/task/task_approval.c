@@ -18,8 +18,7 @@ int task_workspace(const char *directory, json_object *state) {
     struct stat st; size_t i;
     if (!stored || !identity || f_path(workspace, sizeof(workspace), directory, "workspace") ||
         lstat(workspace, &st) || !S_ISDIR(st.st_mode) || !realpath(workspace, canonical) || strcmp(canonical, stored) ||
-        f_path(path, sizeof(path), workspace, ".git/hydra/project-id") || !(project = f_read(path, 128))) return -1;
-    project[strcspn(project, "\r\n")] = '\0';
+        !(project = f_read_line(workspace, ".git/hydra/project-id", 128))) return -1;
     bool matches = !strcmp(project, identity); free(project);
     if (!matches || chdir(workspace) || f_path(path, sizeof(path), directory, "inputs") || lstat(path, &st) || !S_ISDIR(st.st_mode)) return -1;
     for (i = 0; clear[i]; i++) unsetenv(clear[i]);

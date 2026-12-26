@@ -22,15 +22,6 @@
 #include <time.h>
 #include <unistd.h>
 
-static bool supported(json_object *handshake, const char *action) {
-    json_object *caps = f_field(f_field(handshake, "data"), "capabilities"); size_t i;
-    if (!json_object_is_type(caps, json_type_array)) return false;
-    for (i = 0; i < json_object_array_length(caps); i++) {
-        json_object *cap = json_object_array_get_idx(caps, i);
-        if (json_object_is_type(cap, json_type_string) && !strcmp(json_object_get_string(cap), action)) return true;
-    }
-    return false;
-}
 static json_object *attach_remote(const struct f_remote *remote, json_object *response, const char *project, const char *branch, const char *instance, unsigned seconds) {
     const char *session_id = f_string(f_field(response, "data"), "session_id");
     char *quoted_project = NULL, *quoted_hydra = NULL, *quoted_home = NULL, *quoted_branch = NULL, *quoted_instance = NULL, command[F_PATH * 5 + 128];
@@ -222,7 +213,7 @@ json_object *f_cli(int argc, char **argv) {
     if (!observation) {
         result = f_observe(&remote, "handshake", options.seconds);
         if (!json_object_get_boolean(f_field(result, "ok"))) return result;
-        if (!supported(result, action)) { json_object_put(result); return f_error("fleet", "capability_unavailable", "remote does not advertise this operation"); }
+        if (!f_advertises(result, action)) { json_object_put(result); return f_error("fleet", "capability_unavailable", "remote does not advertise this operation"); }
         json_object_put(result);
     }
     request = json_object_new_object(); args = json_object_new_array();
@@ -242,7 +233,7 @@ json_object *f_cli(int argc, char **argv) {
         result = f_request_observed(&remote, request, options.seconds, seconds, &handshake);
         handshake = f_handshake_judged(&remote, handshake);
         if (!json_object_get_boolean(f_field(handshake, "ok"))) { json_object_put(result); json_object_put(request); return handshake; }
-        if (!supported(handshake, action)) {
+        if (!f_advertises(handshake, action)) {
             json_object_put(handshake); json_object_put(result); json_object_put(request);
             return f_error("fleet", "capability_unavailable", "remote does not advertise this operation");
         }

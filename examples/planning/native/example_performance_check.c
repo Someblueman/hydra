@@ -293,11 +293,11 @@ int ex_performance_check(void) {
     json_object *obligations = ex_strings(ids, 5), *needs = ex_strings(requirements, 5),
                 *argv = ex_strings(arguments, 2);
     int status = 2;
-    if (!ex_observe(observations, "performance-outcome", raw, false))
+    if (!ex_observe(observations, "performance-outcome", raw))
         status =
             ex_evidence("assessment", "performance-check", "performance-check-recipe",
                         "independent-performance-checker-v4", argv, needs, obligations,
-                        observations, valid ? 0 : 1, valid, false, limits,
+                        observations, valid ? 0 : 1, valid, limits,
                         "Independent source, protocol, raw sample and paired analysis checks.");
     json_object_put(raw);
     json_object_put(observations);

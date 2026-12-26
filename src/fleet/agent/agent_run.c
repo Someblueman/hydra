@@ -40,17 +40,10 @@ static char *prompt_read(const char *path) {
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK); struct stat st; char *text = NULL;
     if (fd < 0) return NULL;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > AGENT_PROMPT_LIMIT) goto done;
-    text = calloc(AGENT_PROMPT_LIMIT + 2, 1);
+    text = malloc(AGENT_PROMPT_LIMIT + 1);
     if (text) {
-        size_t count = 0; bool failed = false;
-        while (count <= AGENT_PROMPT_LIMIT) {
-            ssize_t size = read(fd, text + count, AGENT_PROMPT_LIMIT + 1 - count);
-            if (size < 0 && errno == EINTR) continue;
-            if (size < 0) failed = true;
-            if (size <= 0) break;
-            count += (size_t)size;
-        }
-        if (failed || count != (size_t)st.st_size || count > AGENT_PROMPT_LIMIT || memchr(text, '\0', count)) { free(text); text = NULL; }
+        size_t count;
+        if (f_read_fd(fd, text, AGENT_PROMPT_LIMIT, &count) || count != (size_t)st.st_size || memchr(text, '\0', count)) { free(text); text = NULL; }
         else {
             json_object *string = json_object_new_string(text), *checked = f_parse_value(json_object_to_json_string_ext(string, JSON_C_TO_STRING_PLAIN));
             if (!checked) { free(text); text = NULL; }

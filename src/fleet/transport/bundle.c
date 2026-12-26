@@ -62,16 +62,13 @@ json_object *f_bundle_export(const char *project, json_object *selected, const c
     json_object_object_add(bundle, "files", files);
     if (run) {
         struct f_capture cap = {0}; char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL};
-        char identity[F_PATH], *id = NULL, state[F_PATH], *value = NULL;
+        char *id, *value;
         if (!f_name(run) || strncmp(run, "run_", 4) || f_run(argv, NULL, 0, 5, &cap) || cap.status) { f_capture_free(&cap); goto done; }
         cap.out[strcspn(cap.out, "\r\n")] = '\0';
-        if (!f_path(identity, sizeof(identity), cap.out, "hydra/project-id")) id = f_read(identity, 128);
-        f_capture_free(&cap); if (!id) goto done; id[strcspn(id, "\r\n")] = '\0';
+        id = f_read_line(cap.out, "hydra/project-id", 128); f_capture_free(&cap);
         if (!f_name(id) || snprintf(root, sizeof(root), "%s/projects/%s/workflows/runs/%s", f_state_root(), id, run) >= (int)sizeof(root)) { free(id); goto done; }
         free(id);
-        if (!f_path(state, sizeof(state), root, "state")) value = f_read(state, 64);
-        if (!value) goto done;
-        value[strcspn(value, "\r\n")] = '\0';
+        if (!(value = f_read_line(root, "state", 64))) goto done;
         if (strcmp(value, "succeeded") && strcmp(value, "failed") && strcmp(value, "cancelled")) { free(value); goto done; }
         free(value); if (history_files(files, root, "")) goto done;
     } else {

@@ -59,7 +59,7 @@ done:
 /* Walk every input component through directory descriptors; never follow links. */
 int task_file_copy(const char *source, const char *relative, const char *destination) {
     char path[1024], *part, *next; int dir = -1, fd = -1, status = -1; struct stat st;
-    char *bytes = NULL; size_t length = 0;
+    char *bytes = NULL; size_t length;
     if (!task_path(relative) || f_copy(path, sizeof(path), relative)) return -1;
     dir = open(source, O_RDONLY | O_DIRECTORY | O_NOFOLLOW); if (dir < 0) return -1;
     for (part = path; (next = strchr(part, '/')); part = next + 1) {
@@ -69,14 +69,7 @@ int task_file_copy(const char *source, const char *relative, const char *destina
     fd = openat(dir, part, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > TASK_FILE_LIMIT) goto done;
     bytes = malloc(TASK_FILE_LIMIT + 1); if (!bytes) goto done;
-    while (length <= TASK_FILE_LIMIT) {
-        ssize_t n = read(fd, bytes + length, TASK_FILE_LIMIT + 1 - length);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) goto done;
-        if (!n) break;
-        length += (size_t)n;
-    }
-    if (length > TASK_FILE_LIMIT) goto done;
+    if (f_read_fd(fd, bytes, TASK_FILE_LIMIT, &length)) goto done;
     status = f_write(destination, bytes, length, false);
 done:
     if (dir >= 0) close(dir);

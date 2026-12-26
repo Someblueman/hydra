@@ -41,19 +41,12 @@ json_object *plan_artifact(json_object *compiled, const char *run, const char *s
     json_object_put(receipt); return file;
 }
 json_object *plan_delivery(const char *run) {
-    char path[F_PATH], digest[65]; json_object *compiled = NULL, *plan, *data, *delivery = NULL, *checks, *errors = json_object_new_array();
+    char path[F_PATH], digest[65]; json_object *compiled = NULL, *plan, *delivery = NULL, *checks;
     size_t i; int status = -1;
     if (retention_expired(run)) goto done;
-    if (f_path(path, sizeof(path), run, "compiled.json") || !(compiled = plan_read(path))) goto done;
-    plan = f_field(compiled, "plan"); data = f_field(compiled, "data");
-    if (plan_validate(plan, f_field(compiled, "policy"), errors)) goto done;
-    if (!valid_data(compiled) || wd_verify(data, run) || plan_digest(compiled, digest)) goto done;
-    {
-        char *accepted;
-        if (f_path(path, sizeof(path), run, "plan-accepted") || !(accepted = f_read(path, 66))) goto done;
-        accepted[strcspn(accepted, "\r\n")] = '\0';
-        bool matches = !strcmp(accepted, digest); free(accepted); if (!matches) goto done;
-    }
+    if (!(compiled = plan_run_definition(run))) goto done;
+    plan = f_field(compiled, "plan");
+    if (!valid_data(compiled) || wd_verify(f_field(compiled, "data"), run) || plan_digest(compiled, digest)) goto done;
     delivery = json_object_new_object(); json_object_object_add(delivery, "schema_version", json_object_new_int(1));
     f_string_add(delivery, "plan_sha256", digest); f_string_add(delivery, "verdict", "pass");
     json_object_object_add(delivery, "deliverables", json_object_new_object()); json_object_object_add(delivery, "checks", json_object_new_object());
@@ -79,7 +72,7 @@ json_object *plan_delivery(const char *run) {
     }
     status = 0;
 done:
-    json_object_put(compiled); json_object_put(errors);
+    json_object_put(compiled);
     if (status) { json_object_put(delivery); return NULL; }
     return delivery;
 }

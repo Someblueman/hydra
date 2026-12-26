@@ -33,9 +33,7 @@ json_object *plan_observed(const char *run) {
     char path[F_PATH], digest[65], source[512], *id = NULL; json_object *compiled, *steps, *rows, *entry, *plans, *out = NULL;
     size_t recorded = 0; long repeated = 0;
     if (f_path(path, sizeof(path), run, "compiled.json") || !(compiled = pi_read_compiled(path, digest))) return NULL;
-    if (!f_path(path, sizeof(path), run, "run-id")) id = f_read(path, 128);
-    if (id) id[strcspn(id, "\r\n")] = '\0';
-    if (!id || !plan_id(id)) goto done;
+    if (!plan_id(id = f_read_line(run, "run-id", 128))) goto done;
     steps = f_field(f_field(compiled, "plan"), "steps"); rows = json_object_new_object();
     for (size_t i = 0; i < json_object_array_length(steps); i++) {
         const char *step = f_string(json_object_array_get_idx(steps, i), "id"); long attempts = 0;

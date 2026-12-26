@@ -24,7 +24,7 @@ struct wa_run {
     char           *workflow, *planning, *created;
     bool            succeeded, live;
 };
-struct wa_entry { char id[96]; time_t changed; bool live; };
+struct wa_entry { char id[96]; int64_t changed; bool live; };
 struct wa {
     json_object    *items;
     const char     *project;
@@ -849,6 +849,16 @@ later_change(const void *left, const void *right)
     if (a->changed != b->changed) return a->changed < b->changed ? 1 : -1;
     return strcmp(a->id, b->id);
 }
+/* In nanoseconds: many runs can change within one second. */
+static int64_t
+changed_at(const struct stat *st)
+{
+#ifdef __APPLE__
+    return (int64_t) st->st_mtimespec.tv_sec * 1000000000 + st->st_mtimespec.tv_nsec;
+#else
+    return (int64_t) st->st_mtim.tv_sec * 1000000000 + st->st_mtim.tv_nsec;
+#endif
+}
 static struct wa_entry *
 attention_entries(const char *runs, DIR *dir, size_t *count)
 {
@@ -866,7 +876,7 @@ attention_entries(const char *runs, DIR *dir, size_t *count)
         state = scalar_at(p, "state");
         entries[*count].live = state_live(state);
         free(state);
-        entries[(*count)++].changed = st.st_mtime;
+        entries[(*count)++].changed = changed_at(&st);
     }
     if (*count) qsort(entries, *count, sizeof(*entries), later_change);
     return entries;

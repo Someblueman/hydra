@@ -8,6 +8,12 @@ struct wt_transfer { int64_t calls, requests, responses; bool complete; };
 json_object *wt_metric_record(const char *directory, const char *name, size_t limit);
 /* A decimal state value of at most maximum. */
 bool wt_scalar_number(const char *directory, const char *name, uint64_t maximum, uint64_t *value);
+/* The directory of step id, or of its attempt's remote records, walked
+ * without links through directories of this user alone. */
+bool wt_step_path(const char *run, const char *id, char step[F_PATH]);
+bool wt_attempt_remote(const char *step, unsigned number, char path[F_PATH]);
+/* A remote observation, well formed and of the task the receipt names. */
+bool wt_observation_verified(json_object *observation, json_object *receipt);
 bool wt_nonnegative(json_object *object, const char *key, int64_t *out);
 bool wt_transfer_read(const char *directory, struct wt_transfer *transfer);
 int wt_metrics_tsv(const char *run);

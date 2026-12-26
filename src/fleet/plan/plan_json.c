@@ -107,6 +107,10 @@ int plan_write_canonical(json_object *compiled, const char *output, char digest[
     }
     json_object_put(canonical); return status;
 }
+int plan_write_record(const char *directory, const char *name, json_object *value, char digest[65]) {
+    char path[F_PATH];
+    return f_path(path, sizeof(path), directory, name) ? -1 : plan_write_canonical(value, path, digest);
+}
 json_object *plan_failure(const char *command, const char *code, const char *message, const char *recovery) {
     json_object *result = f_error(command, code, message);
     f_string_add(f_field(result, "error"), "recovery", recovery);

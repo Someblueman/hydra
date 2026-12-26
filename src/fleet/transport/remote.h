@@ -70,6 +70,8 @@ json_object *f_request_observed(const struct f_remote *remote, json_object *requ
  * which this takes over: the answer itself, or version_mismatch for a
  * receiver that is not compatible, with the alias as "host". */
 json_object *f_handshake_judged(const struct f_remote *remote, json_object *handshake);
+/* handshake: the whole envelope, as f_observe returns it. */
+bool f_advertises(json_object *handshake, const char *capability);
 /* f_request_observed for a caller that needs only yes or no from the
  * handshake: the request's answer (caller-owned) when the receiver is
  * compatible and advertises capability, NULL otherwise. */
@@ -84,6 +86,8 @@ json_object *f_observe(const struct f_remote *remote, const char *action, unsign
  * "handshake". */
 json_object *f_observe_pair(const struct f_remote *remote, const char *first, const char *action, unsigned seconds, json_object **first_result);
 json_object *f_aggregate(const char *action, unsigned seconds, unsigned jobs);
+/* One task of a receiver's observation: every field present, typed and bounded. */
+bool f_observation_task_valid(json_object *task);
 /* Bounded remote observation aggregation with host-local stale-cache projection. */
 json_object *f_observation_aggregate(unsigned seconds, unsigned jobs);
 /* f_observation_aggregate, with each host's listing fetched in the same SSH

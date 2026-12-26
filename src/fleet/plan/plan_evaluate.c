@@ -6,9 +6,6 @@
  * graph takes under supplied or recorded step ranges) and host placement
  * (declared hosts only). Every estimate-derived figure is a range or null;
  * hard budgets are copied from the envelope and never adjusted. */
-static json_object *step_range(json_object *estimates, const char *id, const char *metric) {
-    return f_field(f_field(f_field(estimates, "steps"), id), metric);
-}
 struct graph {
     size_t count, ordered, order[PLAN_STEPS];
     bool reach[PLAN_STEPS][PLAN_STEPS], required[PLAN_STEPS], check[PLAN_STEPS];
@@ -46,38 +43,6 @@ static void analyse(json_object *plan, struct graph *g) {
     mark_targets(steps, f_field(plan, "checks"), g, true);
     mark_targets(steps, f_field(plan, "deliverables"), g, false);
     levels(steps, g);
-}
-/* Longest estimated path into step i over its dependencies' totals. */
-static void longest_before(json_object *steps, size_t i, int64_t longest[][2], int64_t out[2]) {
-    json_object *needs = f_field(json_object_array_get_idx(steps, i), "needs");
-    out[0] = out[1] = 0;
-    for (size_t j = 0; j < json_object_array_length(needs); j++) {
-        int d = plan_index(steps, f_text(json_object_array_get_idx(needs, j)));
-        for (size_t k = 0; d >= 0 && k < 2; k++) if (longest[d][k] > out[k]) out[k] = longest[d][k];
-    }
-}
-/* Accumulates step i's longest path; false when its estimate is unknown. */
-static bool visit(json_object *steps, json_object *estimates, const struct graph *g, size_t i, int64_t longest[][2], int64_t best[2]) {
-    json_object *duration = step_range(estimates, f_string(json_object_array_get_idx(steps, i), "id"), "milliseconds");
-    if (!duration) return false;
-    longest_before(steps, i, longest, longest[i]);
-    for (size_t k = 0; k < 2; k++) {
-        longest[i][k] += json_object_get_int64(json_object_array_get_idx(duration, k));
-        if (g->check[i] && longest[i][k] > best[k]) best[k] = longest[i][k];
-    }
-    return true;
-}
-/* Longest estimated path ending at a check step, over required nodes only. */
-static json_object *verified_path(json_object *steps, json_object *estimates, const struct graph *g) {
-    int64_t longest[PLAN_STEPS][2] = {{0}}, best[2] = {0, 0}; bool any = false;
-    if (!estimates) return NULL;
-    for (size_t at = 0; at < g->ordered; at++) {
-        size_t i = g->order[at];
-        if (!g->level[i] || !g->required[i]) continue;
-        if (!visit(steps, estimates, g, i, longest, best)) return NULL;
-        any = any || g->check[i];
-    }
-    return any ? pi_range(best[0], best[1]) : NULL;
 }
 static const char *step_head(json_object *step) {
     json_object *args = f_field(step, "args");
@@ -154,7 +119,7 @@ static json_object *scheduling(json_object *compiled, json_object *estimates, co
     json_object_object_add(out, "critical_path_milliseconds", json_object_get(f_field(metrics, "critical_path_milliseconds")));
     json_object_object_add(out, "total_work_milliseconds", json_object_get(f_field(metrics, "total_work_milliseconds")));
     json_object_object_add(out, "cost_microunits", json_object_get(f_field(metrics, "cost_microunits")));
-    json_object_object_add(out, "time_to_verified_result_milliseconds", verified_path(steps, estimates, g));
+    json_object_object_add(out, "time_to_verified_result_milliseconds", pi_longest_path(steps, estimates, g->order, g->ordered, g->required, g->check));
     json_object_object_add(out, "cost_to_verified_result_microunits", estimates ? pi_sum(steps, estimates, "cost_microunits", g->required) : NULL);
     json_object_object_add(out, "estimate_budget_conflict", json_object_get(f_field(metrics, "estimate_budget_conflict")));
     json_object_object_add(out, "estimates", json_object_get(estimates));
