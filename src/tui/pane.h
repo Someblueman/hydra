@@ -12,4 +12,6 @@ void pane_strip(struct app *app, const struct pane *p, const char *const names[]
 void pane_note(struct app *app, const struct pane *p, const char *note);
 /* The shared text helpers write into the pane's content from here on. */
 void pane_content(struct app *app, const struct pane *p);
+/* Sets a list that stands beside its detail on the sunken surface. */
+void pane_sink(struct app *app, const struct pane *p);
 #endif

@@ -304,17 +304,21 @@ class Lint:
         s = self.s
         if s.theme not in ("dark", "light"):
             return
-        muted = s.tones["muted"]["fg"]
+        secondary = {s.tones["muted"]["fg"], themes.colour(s.theme, "faint")}
+        shaded = themes.shaded_backgrounds(s.theme)
         low: dict[tuple[str, str], tuple[int, str]] = {}
         for y, row in enumerate(s.cells):
             for x, cell in enumerate(row):
                 if not cell[0].strip() or not cell[4]:
                     continue
                 fg, bg, _ = s.colours(x, y)
-                if not fg or not bg:
+                # Behind a dialog the page recedes on purpose.
+                if not fg or not bg or bg in shaded:
                     continue
                 graphic = cell[0] in BORDER_VERTICAL or cell[0] in BORDER_HORIZONTAL or cell[0] in "+-|" or "\u2500" <= cell[0] <= "\u257f"
-                threshold = CONTRAST_MUTED if fg == muted or graphic else CONTRAST_NORMAL
+                if graphic and fg == themes.colour(s.theme, "border"):
+                    continue  # a rule or an unfocused frame: decoration, no state rests on it
+                threshold = CONTRAST_MUTED if fg in secondary or graphic else CONTRAST_NORMAL
                 ratio = contrast(fg, bg)
                 if ratio < threshold and (fg, bg) not in low:
                     low[(fg, bg)] = (y, f"#{fg} on #{bg} has contrast {ratio:.2f} (< {threshold}) at {s.text[y].strip()[:32]!r}")
@@ -358,7 +362,7 @@ def load_known(path: Path) -> list[tuple[str, str, str, str]]:
 def lint_directory(output: Path) -> dict:
     manifest = json.loads((output / "manifest.json").read_text())
     known = load_known(HERE / "lint-known.tsv")
-    palette_drift = themes.check_source(HERE.parent.parent / "src/tui/render.c")
+    palette_drift = themes.check_source(HERE.parent.parent / "src/kettle/theme.c")
     findings: list[dict] = []
     for entry in sorted(manifest["captures"], key=lambda e: e["id"]):
         data = json.loads((output / "captures" / f"{entry['id']}.json").read_text())

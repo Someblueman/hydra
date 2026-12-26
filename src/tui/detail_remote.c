@@ -49,7 +49,7 @@ void remote_detail(struct app *app, const struct head *head) {
 
 void remote_technical(struct app *app, const struct head *head) {
     char text[2048];
-    style(app, TONE_BORDER); linef(app, "IDENTITY"); style(app, TONE_BASE);
+    style(app, TONE_STRONG); linef(app, "IDENTITY"); style(app, TONE_BASE);
     remote_row(app, "Host", head->remote_host, KT_BASE);
     remote_row(app, "Branch", head->remote_branch, KT_BASE);
     remote_row(app, "Project", head->remote_project, KT_BASE);

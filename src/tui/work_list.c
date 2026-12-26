@@ -22,10 +22,10 @@ static const char *glyph(const struct app *app, int which, struct kt_style *tone
 const char *work_state_glyph(const struct app *app, const char *state, struct kt_style *tone) {
     if (!strcmp(state, "running")) return glyph(app, G_RUNNING, tone, KT_SUCCESS);
     if (!strcmp(state, "succeeded")) return glyph(app, G_DONE, tone, KT_SUCCESS);
-    if (!strcmp(state, "failed")) return glyph(app, G_FAILED, tone, DANGER);
+    if (!strcmp(state, "failed")) return glyph(app, G_FAILED, tone, KT_DANGER);
     if (!strcmp(state, "waiting-approval")) return glyph(app, G_WAITING, tone, KT_WARNING);
     if (!strcmp(state, "recovery-required") || !strcmp(state, "stale")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
-    return glyph(app, G_STOPPED, tone, FAINT);
+    return glyph(app, G_STOPPED, tone, KT_FAINT);
 }
 
 static const char *remote_glyph(const struct app *app, const struct head *h, struct kt_style *tone) {
@@ -34,7 +34,7 @@ static const char *remote_glyph(const struct app *app, const struct head *h, str
     if (!strcmp(status, "stale")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
     if (!strcmp(status, "unknown")) return glyph(app, G_UNKNOWN, tone, KT_MUTED);
     if (head_asks(h) || head_turn_over(h)) return glyph(app, G_WAITING, tone, head_asks(h) ? KT_WARNING : KT_MUTED);
-    return glyph(app, !strcmp(status, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(status, "running") ? KT_SUCCESS : FAINT);
+    return glyph(app, !strcmp(status, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(status, "running") ? KT_SUCCESS : KT_FAINT);
 }
 
 /* A head waits on the user when its agent asks something, or an approval or a
@@ -48,7 +48,7 @@ const char *work_head_glyph(const struct app *app, const struct head *h, struct 
     if (head_remote(h)) return remote_glyph(app, h, tone);
     if (head_headless(h)) {
         const struct workflow_node *step = head_step(app, h);
-        return step ? work_state_glyph(app, step->state, tone) : glyph(app, G_STOPPED, tone, FAINT);
+        return step ? work_state_glyph(app, step->state, tone) : glyph(app, G_STOPPED, tone, KT_FAINT);
     }
     status = display_status(h);
     if (!strcmp(status, "STALE")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
@@ -56,9 +56,9 @@ const char *work_head_glyph(const struct app *app, const struct head *h, struct 
     if (head_waiting(app, h)) return glyph(app, G_WAITING, tone, KT_WARNING);
     if (head_turn_over(h)) return glyph(app, G_WAITING, tone, KT_MUTED);
     if (!strcmp(status, "LIVE")) return glyph(app, G_RUNNING, tone, KT_SUCCESS);
-    if (!strcmp(h->observed, "failed")) return glyph(app, G_FAILED, tone, DANGER);
+    if (!strcmp(h->observed, "failed")) return glyph(app, G_FAILED, tone, KT_DANGER);
     if (h->declared[0] && !strcmp(h->declared, "done")) return glyph(app, G_DONE, tone, KT_SUCCESS);
-    return glyph(app, G_STOPPED, tone, FAINT);
+    return glyph(app, G_STOPPED, tone, KT_FAINT);
 }
 
 static const char *task_glyph(const struct app *app, const struct task_observation *t, struct kt_style *tone) {
@@ -67,8 +67,8 @@ static const char *task_glyph(const struct app *app, const struct task_observati
     if (!strcmp(status, "stale")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
     if (!strcmp(status, "needs approval")) return glyph(app, G_WAITING, tone, KT_WARNING);
     if (!strcmp(status, "unknown")) return glyph(app, G_UNKNOWN, tone, KT_MUTED);
-    if (!strcmp(t->state, "failed")) return glyph(app, G_FAILED, tone, DANGER);
-    return glyph(app, !strcmp(t->state, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(t->state, "running") ? KT_SUCCESS : FAINT);
+    if (!strcmp(t->state, "failed")) return glyph(app, G_FAILED, tone, KT_DANGER);
+    return glyph(app, !strcmp(t->state, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(t->state, "running") ? KT_SUCCESS : KT_FAINT);
 }
 
 static const char *work_loading_glyph(const struct app *app) { return app->ascii ? glyphs[G_LOADING].ascii : glyphs[G_LOADING].utf8; }
@@ -101,7 +101,7 @@ static void row_columns(const struct app *app, int width, bool remote, struct ro
     k->name = right;
 }
 
-struct row_text { char name[TEXT + 64], count[32]; const char *glyph, *agent, *where, *status; struct kt_style tone; bool muted; };
+struct row_text { char name[TEXT + 64], count[32]; const char *expander, *glyph, *agent, *where, *status; struct kt_style tone; bool muted; };
 
 static void head_row(const struct app *app, const struct outline_row *row, struct row_text *t) {
     const struct head *h = &app->model.heads[row->head];
@@ -116,18 +116,16 @@ static void head_row(const struct app *app, const struct outline_row *row, struc
 
 static void run_row(const struct app *app, const struct outline_row *row, struct row_text *t) {
     const struct workflow_run *r = &app->workflows->runs[row->run];
-    const char *expander = app->ascii ? (row->open ? "v" : ">") : (row->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8");
-    struct kt_style tone;
-    const char *state = work_state_glyph(app, r->state, &tone);
-    snprintf(t->name, sizeof(t->name), "%s %s %s %s", expander, state, !strcmp(r->kind, "plan") ? "plan run" : "run", r->name);
-    t->glyph = NULL; t->tone = tone;
+    t->expander = app->ascii ? (row->open ? "v" : ">") : (row->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8");
+    t->glyph = work_state_glyph(app, r->state, &t->tone);
+    snprintf(t->name, sizeof(t->name), "%s %s", !strcmp(r->kind, "plan") ? "plan run" : "run", r->name);
     run_steps_text(app, row->run, t->count, sizeof(t->count));
     t->agent = t->count; t->where = ""; t->status = r->state;
 }
 
 static void retired_row(const struct app *app, const struct outline_row *row, struct row_text *t) {
     const struct workflow_head *r = &app->workflows->heads[row->record];
-    t->glyph = glyph(app, G_STOPPED, &t->tone, FAINT);
+    t->glyph = glyph(app, G_STOPPED, &t->tone, KT_FAINT);
     snprintf(t->name, sizeof(t->name), "%s %s", r->role, r->branch);
     /* Where the agent would be, why the head is gone ("retired"). */
     t->status = run_head_absence(app, r); t->agent = t->status; t->where = ""; t->muted = true;
@@ -156,26 +154,23 @@ static bool row_marked(const struct app *app, const struct outline_row *row) {
 
 /* The right-hand columns of a row: agent (or step count), WHERE, status. */
 static void row_cells(struct app *app, struct kt_rect r, int y, const struct outline_row *row, const struct row_text *t,
-                      const struct row_columns *k, bool lit) {
+                      const struct row_columns *k) {
     struct kt_canvas *c = &app->frame;
-    struct kt_style fill = KT_SELECTED;
-    if (k->agent >= 0) kt_text_aligned(c, (struct kt_rect){r.x + k->agent, y, r.width - k->agent, 1}, t->agent, KT_ALIGN_LEFT, lit ? fill : KT_MUTED);
+    if (k->agent >= 0) kt_text_aligned(c, (struct kt_rect){r.x + k->agent, y, r.width - k->agent, 1}, t->agent, KT_ALIGN_LEFT, KT_MUTED);
     if (k->where >= 0 && row->kind != OUTLINE_RUN)
-        kt_text_aligned(c, (struct kt_rect){r.x + k->where, y, 11, 1}, t->where, KT_ALIGN_LEFT, lit ? fill : KT_MUTED);
-    if (k->status >= 0) kt_text_aligned(c, (struct kt_rect){r.x + k->status, y, r.width - k->status, 1}, t->status, KT_ALIGN_RIGHT,
-                                        lit ? fill : t->tone);
+        kt_text_aligned(c, (struct kt_rect){r.x + k->where, y, 11, 1}, t->where, KT_ALIGN_LEFT, KT_MUTED);
+    if (k->status >= 0) kt_text_aligned(c, (struct kt_rect){r.x + k->status, y, r.width - k->status, 1}, t->status, KT_ALIGN_RIGHT, t->tone);
 }
 
-/* The mark of a marked head and the state glyph; the column after them. */
-static int row_marks(struct app *app, int x, int y, const struct outline_row *row, const struct row_text *t, bool lit) {
+/* The mark of a marked head or the expander of a run, and the state glyph; the column after them. */
+static int row_marks(struct app *app, int x, int y, const struct outline_row *row, const struct row_text *t) {
     struct kt_canvas *c = &app->frame;
-    if (row_marked(app, row)) { kt_text(c, (struct kt_rect){x, y, 2, 1}, "* ", lit ? KT_SELECTED : KT_BASE); x += 2; }
-    if (t->glyph) { kt_text(c, (struct kt_rect){x, y, 1, 1}, t->glyph, lit ? KT_SELECTED : t->tone); x += 2; }
+    if (row_marked(app, row)) { kt_text(c, (struct kt_rect){x, y, 2, 1}, "* ", KT_BASE); x += 2; }
+    if (t->expander) { kt_text(c, (struct kt_rect){x, y, 1, 1}, t->expander, KT_MUTED); x += 2; }
+    if (t->glyph) { kt_text(c, (struct kt_rect){x, y, 1, 1}, t->glyph, t->tone); x += 2; }
     return x;
 }
 
-/* The selected row is filled and barred while the list has focus (lit);
- * without focus only a faint bar marks it. */
 static void draw_row(struct app *app, struct kt_rect r, int y, const struct outline_row *row, bool selected, bool focused,
                      const struct row_columns *k) {
     struct kt_canvas *c = &app->frame;
@@ -184,14 +179,13 @@ static void draw_row(struct app *app, struct kt_rect r, int y, const struct outl
     struct kt_style base;
     int x = r.x + 1 + row->depth * 2, room;
     row_text(app, row, &t);
-    base = lit ? KT_SELECTED : t.muted || row->kind == OUTLINE_RETIRED ? KT_MUTED : KT_BASE;
-    if (lit) kt_fill(c, (struct kt_rect){r.x, y, r.width, 1}, KT_SELECTED);
-    if (selected) kt_text(c, (struct kt_rect){r.x, y, 1, 1}, app->ascii ? ">" : "\xe2\x96\x8c", lit ? KT_SELECTED : FAINT);
-    x = row_marks(app, x, y, row, &t, lit);
+    base = t.muted || row->kind == OUTLINE_RETIRED ? KT_MUTED : KT_BASE;
+    x = row_marks(app, x, y, row, &t);
     room = k->name - (x - r.x);
     kt_text_aligned(c, (struct kt_rect){x, y, room > 1 ? room - 1 : room, 1}, t.name, KT_ALIGN_LEFT,
-                    lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, KT_BOLD) : base);
-    row_cells(app, r, y, row, &t, k, lit);
+                    lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SURFACE, KT_BOLD) : base);
+    row_cells(app, r, y, row, &t, k);
+    if (selected) selection_mark(app, (struct kt_rect){r.x, y, r.width, 1}, focused);
 }
 
 static void record_row(struct app *app, struct kt_rect r, int y, const struct outline_row *row) {

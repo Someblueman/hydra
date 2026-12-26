@@ -66,6 +66,11 @@ void kt_fill(struct kt_canvas *canvas, struct kt_rect area, struct kt_style styl
 /* Changes the look of what is already drawn, text untouched: the colours
  * replace the cells' (KT_KEEP leaves one), the attributes are added. */
 void kt_restyle(struct kt_canvas *canvas, struct kt_rect area, struct kt_style style);
+/* Sets what was drawn in `area` on another surface: cells whose background is
+ * `from` get `to`, and everything with a background of its own (a selection,
+ * a pill) keeps it. Panes and dialogs draw on KT_COLOR_SURFACE and are then
+ * raised or sunk as a whole. */
+void kt_ground(struct kt_canvas *canvas, struct kt_rect area, kt_color from, kt_color to);
 
 /* Display columns of UTF-8 text as kt_text lays it out on a Unicode canvas. */
 int kt_text_width(const char *text);

@@ -15,7 +15,6 @@ static char target[300], evidence[4096];
 #define UNICODE_LINE "Unicode check: caf\xc3\xa9, na\xc3\xafve, \xe7\x95\x8c\xe9\x9d\xa2 (CJK), emoji " \
     "\xf0\x9f\x9a\x80\xe2\x9c\x85, arrows \xe2\x86\x92 \xe2\x86\x90, box \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x90" \
     "\xe2\x94\x94\xe2\x94\x80\xe2\x94\x98, combining \xc3\xa9."
-#define WARNING_FG 0xe5e510U
 #define SUCCESS_FG 0x0dbc79U
 #define RED_FG 0xcd3131U
 
@@ -85,7 +84,7 @@ static void wide_intact(void) {
 /* Rows only a 140x40 conversation has room for. */
 static void codex_full(void) {
     wide_intact();
-    CHECK(fg_of("-w\xc3\xb6rld") == WARNING_FG, "removed diff line toned");
+    CHECK(fg_of("-w\xc3\xb6rld") == RED_FG, "removed diff line toned");
     CHECK(fg_of("+world") == SUCCESS_FG, "added diff line toned");
     if (find_row(UNICODE_LINE, NULL) < 0) fail_with("Unicode line not verbatim");
 }

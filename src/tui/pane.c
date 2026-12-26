@@ -7,7 +7,7 @@ void pane_heading(struct app *app, const struct pane *p, int indent, int y, cons
     int x = p->x + indent, width = p->width - indent, taken = kt_text_width(name) + 1;
     snprintf(text, sizeof(text), "%zu", count);
     kt_text(&app->frame, (struct kt_rect){x, y, width, 1}, name, KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, KT_BOLD));
-    kt_text(&app->frame, (struct kt_rect){x + taken, y, width - taken, 1}, text, FAINT);
+    kt_text(&app->frame, (struct kt_rect){x + taken, y, width - taken, 1}, text, KT_FAINT);
 }
 
 void pane_strip(struct app *app, const struct pane *p, const char *const names[], size_t count, size_t active) {
@@ -34,4 +34,8 @@ void pane_note(struct app *app, const struct pane *p, const char *note) {
 void pane_content(struct app *app, const struct pane *p) {
     app->content_x = p->x; app->content_width = p->width;
     app->line = p->body; app->limit = p->bottom;
+}
+
+void pane_sink(struct app *app, const struct pane *p) {
+    kt_ground(&app->frame, (struct kt_rect){0, p->y, p->x + p->width + 1, p->bottom - p->y}, KT_COLOR_SURFACE, KT_COLOR_SUNKEN);
 }

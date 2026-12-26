@@ -953,12 +953,12 @@ static void modals(void) {
     CHECK(kt_modals_update(&m, &timer, NULL) == KT_MODALS_IGNORED);
     CHECK(kt_modals_update(&m, &y, NULL) == KT_MODALS_RESULT && m.id == 7 && m.result == KT_CONFIRM_ACCEPTED);
     CHECK(kt_modals_update(&m, &esc, NULL) == KT_MODALS_RESULT && m.result == KT_CONFIRM_CANCELLED);
-    /* The backdrop: the base drawn first keeps its text, faint. */
+    /* The backdrop: the base drawn first keeps its text and colours, shaded. */
     blank(60, 20, true);
     kt_text(&canvas, (struct kt_rect){0, 0, 60, 1}, "base text", KT_STRONG);
     kt_modals_view(&m, &canvas, m.area);
-    CHECK(!strcmp(row(0), "base text") && cell(0, 0)->foreground == KT_COLOR_FAINT);
-    CHECK(cell(0, 0)->background == KT_COLOR_SURFACE && cell(0, 0)->attributes == KT_BOLD);
+    CHECK(!strcmp(row(0), "base text") && cell(0, 0)->foreground == KT_COLOR_TEXT);
+    CHECK(cell(0, 0)->background == KT_COLOR_SURFACE && cell(0, 0)->attributes == (KT_BOLD | KT_SHADE));
     CHECK(cell(r.x + 3, r.y + 2)->foreground == KT_COLOR_TEXT);
     kt_modals_pop(&m);
     CHECK(!kt_modals_top(&m));

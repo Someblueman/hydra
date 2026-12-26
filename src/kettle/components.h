@@ -692,9 +692,9 @@ struct kt_keymap kt_palette_keymap(struct kt_palette *palette);
 /* ---- modal stack -------------------------------------------------------- */
 
 /* Dialogs over the application's view. The view draws the base and then the
- * stack: the base is restyled with `backdrop` (faint text by default, which
- * every colour profile can show, dim where there is no colour), and each
- * modal is drawn centred over it, the top one last. Input (keys, mouse,
+ * stack: the base is restyled with `backdrop` (KT_SHADE by default: it keeps
+ * its colours and recedes, dim where the colours are the terminal's own), and
+ * each modal is drawn centred over it on the raised surface, the top one last. Input (keys, mouse,
  * pastes) goes to the top modal only; Esc that it leaves unhandled closes
  * it. Other messages are offered to the top modal and, when it ignores them,
  * reported as ignored so the application's own handling runs. A modal's

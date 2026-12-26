@@ -129,7 +129,7 @@ render, labelled identical or differing by cell comparison; copy
   text drawn over a panel's side border (the forks of a step graph are no panel).
 - `focus`: no selected tone, `▌` or `>` marker, visible cursor or action prompt.
 - `palette` and `status-tone`: a colour outside the theme's declared palette (the
-  tones in `src/tui/render.c`, mirrored in `themes.py` and checked against the C
+  tokens of `src/kettle/theme.c`, mirrored in `themes.py` and checked against the C
   source on every run, reported as `palette-mirror`), any colour escape in
   no-colour mode, a negative status word (`failed`, `blocked`, `stale`...) in the
   success tone or a positive one (`succeeded`, `running`...) in the warning tone.
@@ -137,8 +137,9 @@ render, labelled identical or differing by cell comparison; copy
   32 to 64 digit hex digest in a heading, or more than three outside screens in
   the `detail` and `diagnostic` groups (set per state in `flows.py`).
 - `hint-repeat`: the same keyboard hint on two rows of one screen.
-- `contrast`: WCAG contrast below 4.5 (3.0 for the muted tone and box-drawing
-  glyphs) in the dark and light themes; no-colour mode is not judged.
+- `contrast`: WCAG contrast below 4.5 (3.0 for the muted and faint tones and
+  box-drawing glyphs) in the dark and light themes. Rules in the border tone and the
+  page shaded behind a dialog are not judged, nor is no-colour mode.
 
 `scripts/visual_review/lint-known.tsv` lists the findings that need a design
 decision by the owners of `src/tui`. Its columns are tab-separated: rule, capture

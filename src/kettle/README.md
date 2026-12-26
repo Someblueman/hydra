@@ -228,7 +228,8 @@ kt_text(canvas, area, "updated 4s ago", KT_INK(KT_COLOR_MUTED, 0));   /* over wh
   wants to do more (a marker beside the selected row) can ask
   `kt_frame_profile`.
 * **The stock styles** (`KT_BASE`, `KT_MUTED`, `KT_STRONG`, `KT_TITLE`,
-  `KT_BORDER`, `KT_SELECTED`, `KT_WARNING`, `KT_SUCCESS`, `KT_FOCUS`) are
+  `KT_FAINT`, `KT_BORDER`, `KT_SELECTED`, `KT_WARNING`, `KT_DANGER`,
+  `KT_SUCCESS`, `KT_FOCUS`) are
   ordinary styles made of tokens, used by the widgets here and free for
   applications. Each names both colours, so drawing one replaces whatever was
   there. The frame is cleared to `KT_BASE` before `view` runs.
@@ -249,7 +250,9 @@ What to draw with:
   never through a wide character or a cluster of joined scalars.
   `kt_text_width` measures. `kt_spans` draws a line made of differently styled
   runs and cuts it the same way. `kt_restyle` changes the look of what is
-  already drawn.
+  already drawn, and `kt_ground` sets it on another surface: a pane draws on
+  `KT_COLOR_SURFACE` and is then sunk or raised as a whole, while a selection
+  or a pill inside it keeps its own background.
 * [layout.h](layout.h) is arithmetic over `struct kt_rect`, so a view says how
   its space divides instead of computing columns: `kt_rect_cut` takes rows or
   columns off an edge and returns both parts, `kt_rect_inset` and
@@ -408,8 +411,9 @@ m->form.body = "Starts a branch, its worktree and an agent.";  /* wrapped above 
 `body` is optional: a paragraph that says what the form is for or what
 submitting does, wrapped to the inside width and counted by `kt_form_height`.
 
-**Modal stack.** Dialogs over the view: the base is drawn and restyled faint,
-so it reads as a backdrop at every colour profile, and input goes to the top
+**Modal stack.** Dialogs over the view: the base is drawn and restyled with
+`KT_SHADE`, so it keeps its colours but recedes behind the dialog, which stands
+on the raised surface (without known colours the base is dim), and input goes to the top
 dialog only. Esc that the dialog leaves alone closes it; outcomes come back
 with the dialog's id:
 

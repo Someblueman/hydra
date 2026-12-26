@@ -55,7 +55,7 @@ static void first_screen(void) {
     CHECK(kt_test_sleep(test) == -1);
     /* The selection is the theme's, painted at 24 bits. */
     bytes = kt_test_output(test, NULL);
-    CHECK(has(bytes, "48;2;43;53;80m"));
+    CHECK(has(bytes, "48;2;29;54;68m"));
     kt_test_free(test);
 }
 
@@ -160,7 +160,7 @@ static void dialogs(void) {
     CHECK(has(kt_test_screen(test), "Commands") && has(kt_test_screen(test), "theme"));
     kt_test_type(test, "\r");
     CHECK(model.modals.count == 0 && model.theme == 1 && has(kt_test_row(test, 28), "light theme"));
-    CHECK(has(kt_test_output(test, NULL), "48;2;251;251;252m"));
+    CHECK(has(kt_test_output(test, NULL), "48;2;255;255;255m"));
     kt_test_type(test, "q");
     CHECK(!kt_test_running(test) && kt_test_status(test) == 0);
     kt_test_free(test);

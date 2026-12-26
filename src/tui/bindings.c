@@ -230,7 +230,7 @@ uint32_t key_applying(const struct app *app, struct kt_binding rows[KEY_ACTIONS]
 
 static struct kt_help_style hint_style(void) {
     struct kt_help_style s;
-    s.key = KT_STRONG; s.label = KT_MUTED; s.separator = KT_BORDER; s.heading = KT_TITLE;
+    s.key = KT_STRONG; s.label = KT_MUTED; s.separator = KT_FAINT; s.heading = KT_TITLE;
     return s;
 }
 

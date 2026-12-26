@@ -17,47 +17,12 @@ bool parse_theme(const char *name, int *theme) {
     return false;
 }
 
-/* The three themes, as palette entries so a 256-colour terminal shows exactly
- * these. Terminal keeps the user's own colours and background: muted is dim
- * and the selection is bold reverse video. Without colour (NO_COLOR) every
- * theme falls back to those same attributes. A 16-colour terminal gets the
- * nearest of its own colours, or the one named here where nearest would be a
- * grey that loses the meaning. */
-static const struct kt_theme themes[3] = {
-    {"terminal", {
-        [KT_TOKEN_MUTED] = {KT_DEFAULT, 0, 0, KT_DIM, 0},
-        [KT_TOKEN_SELECTION] = {KT_DEFAULT, 0, 0, KT_REVERSE, 0},
-        [KT_TOKEN_ON_SELECTION] = {KT_DEFAULT, 0, 0, KT_BOLD, 0},
-        [KT_TOKEN_BORDER] = {KT_INDEX(6), 0, 0, 0, 0},
-        [KT_TOKEN_ACCENT] = {KT_INDEX(6), 0, 0, 0, 0},
-        [KT_TOKEN_ON_ACCENT] = {KT_INDEX(0), 0, 0, 0, 0},
-        [KT_TOKEN_SUCCESS] = {KT_INDEX(2), 0, 0, 0, 0},
-        [KT_TOKEN_WARNING] = {KT_INDEX(3), 0, 0, 0, 0}}},
-    {"dark", {
-        [KT_TOKEN_TEXT] = {KT_INDEX(252), 0, 0, 0, 0},
-        [KT_TOKEN_MUTED] = {KT_INDEX(245), 0, 0, 0, KT_DIM},
-        [KT_TOKEN_SURFACE] = {KT_INDEX(234), 0, 0, 0, 0},
-        [KT_TOKEN_SELECTION] = {KT_INDEX(117), 0, KT_INDEX(14), 0, KT_REVERSE},
-        [KT_TOKEN_ON_SELECTION] = {KT_INDEX(16), 0, 0, 0, KT_BOLD},
-        [KT_TOKEN_BORDER] = {KT_INDEX(66), 0, KT_INDEX(6), 0, 0},
-        [KT_TOKEN_ACCENT] = {KT_INDEX(117), 0, KT_INDEX(14), 0, 0},
-        [KT_TOKEN_ON_ACCENT] = {KT_INDEX(16), 0, KT_INDEX(0), 0, 0},
-        [KT_TOKEN_SUCCESS] = {KT_INDEX(114), 0, KT_INDEX(10), 0, 0},
-        [KT_TOKEN_WARNING] = {KT_INDEX(214), 0, 0, 0, 0}}},
-    {"light", {
-        [KT_TOKEN_TEXT] = {KT_INDEX(16), 0, 0, 0, 0},
-        [KT_TOKEN_MUTED] = {KT_INDEX(245), 0, 0, 0, KT_DIM},
-        [KT_TOKEN_SURFACE] = {KT_INDEX(255), 0, 0, 0, 0},
-        [KT_TOKEN_SELECTION] = {KT_INDEX(24), 0, KT_INDEX(4), 0, KT_REVERSE},
-        [KT_TOKEN_ON_SELECTION] = {KT_INDEX(231), 0, 0, KT_BOLD, 0},
-        [KT_TOKEN_BORDER] = {KT_INDEX(67), 0, KT_INDEX(4), 0, 0},
-        [KT_TOKEN_ACCENT] = {KT_INDEX(24), 0, KT_INDEX(4), 0, 0},
-        [KT_TOKEN_ON_ACCENT] = {KT_INDEX(231), 0, KT_INDEX(15), 0, 0},
-        [KT_TOKEN_SUCCESS] = {KT_INDEX(28), 0, 0, 0, 0},
-        [KT_TOKEN_WARNING] = {KT_INDEX(130), 0, KT_INDEX(3), 0, 0}}}
-};
-
-const struct kt_theme *tui_theme(int theme) { return &themes[theme >= 0 && theme < 3 ? theme : 0]; }
+/* kettle's own themes. Terminal keeps the user's colours and background;
+ * without colour (NO_COLOR) every theme falls back to attributes. */
+const struct kt_theme *tui_theme(int theme) {
+    static const struct kt_theme *const themes[] = {&kt_theme_terminal, &kt_theme_dark, &kt_theme_light};
+    return themes[theme >= 0 && theme < 3 ? theme : 0];
+}
 
 /* The style of a tone; anything else is the base text. */
 struct kt_style tone_style(int tone) {
@@ -66,6 +31,7 @@ struct kt_style tone_style(int tone) {
     case TONE_TITLE: return KT_TITLE;
     case TONE_SELECTED: return KT_SELECTED;
     case TONE_WARNING: return KT_WARNING;
+    case TONE_DANGER: return KT_DANGER;
     case TONE_STRONG: return KT_STRONG;
     case TONE_SUCCESS: return KT_SUCCESS;
     case TONE_MUTED: return KT_MUTED;
@@ -105,6 +71,19 @@ void text_set(char *buffer, size_t size, const char *format, ...) {
     va_start(args, format);
     text_format(buffer, size, format, args);
     va_end(args);
+}
+
+/* Marks an already drawn row as the selection: the fill and the bar at its
+ * left edge while its list has the focus, a faint bar without it. The row
+ * keeps its own colours on the quiet fill; where the fill is one of sixteen
+ * colours or reverse video, everything takes the ink made for it. */
+void selection_mark(struct app *app, struct kt_rect row, bool focused) {
+    const char *bar = app->ascii ? ">" : "\xe2\x96\x8c";
+    int y;
+    if (focused) kt_restyle(&app->frame, row, KT_STYLE(app->rich ? KT_KEEP : KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, 0));
+    for (y = 0; y < row.height; y++)
+        kt_text(&app->frame, (struct kt_rect){row.x, row.y + y, 1, 1}, bar,
+                !focused ? KT_FAINT : KT_STYLE(app->rich ? KT_COLOR_ACCENT : KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, 0));
 }
 
 void record_hit(struct app *app, struct kt_rect rect, size_t item) {
@@ -182,6 +161,10 @@ void pane_rule_styled(struct kt_canvas *c, struct kt_rect r, const char *title, 
 /* Deterministic rendering prints the frame as text; the loop presents its own. */
 void frame_end(struct app *app, unsigned frame, bool headless) {
     int y;
+    /* The top bar, and the status line and footer, sit below the page. */
+    kt_ground(&app->frame, (struct kt_rect){0, 0, app->frame.width, 1}, KT_COLOR_SURFACE, KT_COLOR_SUNKEN);
+    if (app->frame.height >= 12)
+        kt_ground(&app->frame, (struct kt_rect){0, app->frame.height - 2, app->frame.width, 2}, KT_COLOR_SURFACE, KT_COLOR_SUNKEN);
     overlays(app);
     if (!headless) return;
     printf("FRAME %u %dx%d\n", frame, app->cols, app->rows);
@@ -332,7 +315,7 @@ size_t transcript_line_view(struct app *app, const char *text, size_t length, st
 
 void section(struct app *app, const char *label) {
     if (app->line < app->limit) linef(app, "");
-    style(app, TONE_BORDER); linef(app, "%s", label); style(app, TONE_BASE);
+    style(app, TONE_STRONG); linef(app, "%s", label); style(app, TONE_BASE);
 }
 
 void pair(struct app *app, const char *left_label, const char *left, struct kt_style left_tone,
@@ -398,11 +381,12 @@ static void tab_draw(struct app *app, struct kt_canvas *c, int x, int view, bool
     if (current) {
         snprintf(label, sizeof(label), " %d %s ", number, tab_label(view));
         /* Without colour the pill is reverse video, as a selection is. */
-        kt_text(c, (struct kt_rect){x, 0, core + 2, 1}, label, app->no_color ?
+        kt_text(c, (struct kt_rect){x, 0, core + 2, 1}, label, app->no_color || app->rich ?
                 KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, KT_BOLD) : KT_STYLE(KT_COLOR_ON_ACCENT, KT_COLOR_ACCENT, KT_BOLD));
+        if (app->rich) kt_restyle(c, (struct kt_rect){x, 0, 3, 1}, KT_INK(KT_COLOR_ACCENT, 0));
     } else {
         snprintf(label, sizeof(label), "%d", number);
-        kt_text(c, (struct kt_rect){x + 1, 0, 1, 1}, label, KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0));
+        kt_text(c, (struct kt_rect){x + 1, 0, 1, 1}, label, KT_FAINT);
         kt_text(c, (struct kt_rect){x + 3, 0, core - 2, 1}, tab_label(view), KT_MUTED);
     }
     if (extra) kt_text(c, (struct kt_rect){x + core + 2, 0, extra - 1, 1}, badge, tone);
@@ -564,14 +548,19 @@ void chrome_status(struct app *app, struct kt_canvas *c, const char *status, str
 /* Overlays over the finished view: the help and the output viewer, each a
  * dialog panel over the view dimmed behind it, then the toasts. Dialogs that
  * wait for an answer (forms.c) are drawn after these, on top. */
-static struct kt_rect overlay_panel(struct app *app, const char *title, int width, int height, const char *hints) {
+static struct kt_rect overlay_bounds(const struct app *app) {
+    int width = app->cols >= 100 ? 96 : app->cols - 2, height = app->rows - 2;
+    if (width > app->frame.width - 2) width = app->frame.width - 2;
+    if (height > app->frame.height - 2) height = app->frame.height - 2;
+    return (struct kt_rect){(app->frame.width - width) / 2, (app->frame.height - height) / 2, width, height};
+}
+
+static struct kt_rect overlay_panel(struct app *app, const char *title, const char *hints) {
     struct kt_modals backdrop;
-    struct kt_rect whole = {0, 0, app->frame.width, app->frame.height}, panel;
+    struct kt_rect whole = {0, 0, app->frame.width, app->frame.height}, panel = overlay_bounds(app);
+    int width = panel.width, height = panel.height;
     kt_modals_init(&backdrop);
     kt_restyle(&app->frame, whole, backdrop.backdrop);
-    if (width > whole.width - 2) width = whole.width - 2;
-    if (height > whole.height - 2) height = whole.height - 2;
-    panel = (struct kt_rect){(whole.width - width) / 2, (whole.height - height) / 2, width, height};
     kt_fill(&app->frame, panel, KT_BASE);
     kt_panel_styled(&app->frame, panel, title, KT_FOCUS, KT_STRONG);
     if (hints && width > 8) {
@@ -591,7 +580,7 @@ static void overlay_help(struct app *app) {
     struct kt_canvas view;
     struct kt_rect inside;
     int rows, total, top, said;
-    inside = overlay_panel(app, "Keyboard", app->cols >= 100 ? 96 : app->cols - 2, app->rows - 2,
+    inside = overlay_panel(app, "Keyboard",
                            app->ascii ? " up/down scroll | ? or esc close " : " \xe2\x86\x91/\xe2\x86\x93 scroll \xe2\x80\xa2 ? or esc close ");
     if (inside.width < 4 || inside.height < 3) return;
     kt_text(&app->frame, (struct kt_rect){inside.x, inside.y, inside.width, 1}, "KEYBOARD HELP", KT_STRONG);
@@ -611,7 +600,7 @@ static void render_result(struct app *app);
 
 /* The output viewer: a command's captured output, wrapped and scrolled. */
 static void overlay_result(struct app *app) {
-    struct kt_rect inside = overlay_panel(app, app->result_title, app->cols >= 100 ? 96 : app->cols - 2, app->rows - 2,
+    struct kt_rect inside = overlay_panel(app, app->result_title,
         app->ascii ? " up/down scroll | esc close " : " \xe2\x86\x91/\xe2\x86\x93 scroll \xe2\x80\xa2 esc close ");
     int x = app->content_x, width = app->content_width, line = app->line, limit = app->limit;
     if (inside.width < 4 || inside.height < 1) return;
@@ -625,6 +614,7 @@ static void overlays(struct app *app) {
     if (!app->frame.cells) return;
     if (app->help) overlay_help(app);
     else if (app->result_open) overlay_result(app);
+    if (app->help || app->result_open) kt_ground(&app->frame, overlay_bounds(app), KT_COLOR_SURFACE, KT_COLOR_RAISED);
     if (app->toasts_ready && app->toasts.count) {
         struct kt_rect area = {0, 0, app->frame.width - 1, app->frame.height - 3};
         kt_toasts_place(&app->toasts, area);

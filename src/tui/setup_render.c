@@ -34,7 +34,7 @@ static void footer(struct app *app, struct pen *p, const char *prompt, struct kt
 static struct kt_style step_tone(const char *status) {
     if (!strcmp(status, "done") || !strcmp(status, "running")) return KT_SUCCESS;
     if (!strcmp(status, "pending") || !strcmp(status, "skipped")) return KT_MUTED;
-    return KT_WARNING;
+    return !strcmp(status, "failed") ? KT_DANGER : KT_WARNING;
 }
 
 /* A running step turns with the elapsed seconds. */
@@ -47,7 +47,7 @@ static const char *spinner(const struct app *app, const struct native_setup *s) 
 }
 
 static void bar(struct app *app, bool selected, bool lit) {
-    if (selected) column(app, 0, 1, lit ? KT_SELECTED : KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0), app->ascii ? ">" : "\xe2\x96\x8c");
+    if (selected) column(app, 0, 1, lit ? KT_SELECTED : KT_FAINT, app->ascii ? ">" : "\xe2\x96\x8c");
 }
 
 static void step_row(struct app *app, struct pen *p, const struct setup_step *step, bool selected, bool running) {
@@ -154,7 +154,7 @@ static void render_key_changed(struct app *app, struct native_setup *s) {
     struct pen p;
     char command[800];
     setup_explain("host_key_changed", &x);
-    title(app, KT_WARNING, "The host key changed: Hydra will not connect");
+    title(app, KT_DANGER, "The host key changed: Hydra will not connect");
     pen_begin(&p, app, app->setup->scroll, 2);
     pen_text(&p, 0, KT_BASE, x.body);
     pen_text(&p, 0, KT_BASE, "");

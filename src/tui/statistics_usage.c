@@ -115,7 +115,7 @@ static void step_row(struct kt_canvas *c, struct kt_rect r, int row, const struc
     if (hs_duration(m, s, &duration)) (void)snprintf(seconds, sizeof(seconds), "%llu", (unsigned long long)duration);
     if (s->attempts_known) (void)snprintf(attempts, sizeof(attempts), "%u", s->attempts);
     statistics_step_agent(s, compact, agent, sizeof(agent));
-    canvas_text(c, r.x, row, r.width, hs_state(s->state) == HS_FAILED ? KT_WARNING : KT_BASE,
+    canvas_text(c, r.x, row, r.width, hs_state(s->state) == HS_FAILED ? KT_DANGER : KT_BASE,
         compact ? "%-16.16s %-10.10s %3s %5s  %s" : "%-20.20s %-15.15s %5s %8s  %s", s->id, s->state, attempts, seconds, agent);
 }
 
@@ -158,7 +158,7 @@ void stats_run_evidence(struct app *app, struct kt_canvas *c, struct kt_rect r, 
     canvas_text(c, inner.x, r.y + 2, inner.width, KT_MUTED, "%s", run->id);
     run_totals(c, inner, r.y + 3, v->model, run_index);
     if (r.height < 7) return;
-    canvas_text(c, inner.x, r.y + 4, inner.width, KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0),
+    canvas_text(c, inner.x, r.y + 4, inner.width, KT_FAINT,
                    inner.width < 100 ? "STEP             STATE      TRY  SECS  AGENT TOKENS IN/CACHED/OUT"
                                      : "STEP                 STATE           TRIES  SECONDS  AGENT / TOKENS");
     run_steps(v, c, (struct kt_rect){inner.x, r.y + 5, inner.width, r.height - 5}, run_index);

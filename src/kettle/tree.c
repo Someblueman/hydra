@@ -67,7 +67,7 @@ size_t kt_tree_scroll(const struct kt_tree *t, size_t scroll, int height) {
 void kt_tree_draw(struct kt_tree *t, struct kt_canvas *c, size_t *scroll, bool focused) {
     size_t i, ordinal = 0;
     int row = 0;
-    if (!t->count) { kt_text(c, (struct kt_rect){0,0,c->width,1}, "No entries", KT_BORDER); return; }
+    if (!t->count) { kt_text(c, (struct kt_rect){0,0,c->width,1}, "No entries", KT_MUTED); return; }
     t->selected = shown_selection(t);
     *scroll = kt_tree_scroll(t, *scroll, c->height);
     for (i = 0; i < t->count && row < c->height; i++) {

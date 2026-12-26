@@ -221,7 +221,7 @@ static void run_steps(struct app *app, struct kt_rect r, const struct run_view *
     int name = name_width(&v->graph, r.width / 3);
     for (i = top; i < v->graph.count && i < top + rows; i++) {
         int y = r.y + (int)(i - top);
-        if (i == selected) kt_text(&app->frame, (struct kt_rect){r.x, y, 1, 1}, app->ascii ? ">" : "\xe2\x96\x8c", focused ? KT_FOCUS : FAINT);
+        if (i == selected) kt_text(&app->frame, (struct kt_rect){r.x, y, 1, 1}, app->ascii ? ">" : "\xe2\x96\x8c", focused ? KT_FOCUS : KT_FAINT);
         kt_text_aligned(&app->frame, (struct kt_rect){r.x + 3, y, name, 1}, v->graph.id[i], KT_ALIGN_LEFT, i == selected ? KT_STRONG : KT_BASE);
         step_line(app, (struct kt_rect){r.x, y, r.width, 1}, v, i, name, t);
     }

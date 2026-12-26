@@ -144,18 +144,29 @@ static void review_approval(struct kt_session *s, const char *digest) {
     kt_until_gone(s, "Execute plan", 3);
     CHECK(hf_count(s->raw, "\033[2J") == 1, "a confirmation opens, resizes and closes without erasing the display");
 }
+/* Sends a paging key and waits for the page to move; false when it did not,
+ * because the text ends there. Two keys sent on a clock can reach a slow
+ * control centre as one move, and the page between them never shows. */
+static bool paged(struct kt_session *s, const char *key) {
+    char *before = strdup(kt_text(s));
+    double end = kt_now() + 2;
+    bool moved = false;
+    CHECK(before, "screen copy");
+    kt_send(s, key);
+    while (!moved && kt_now() < end) {
+        kt_pump(s, .05);
+        moved = strcmp(before, kt_text(s)) != 0;
+    }
+    free(before);
+    return moved;
+}
 /* Pages the Run page's evidence from its start until both texts show, and
- * starts again when a slow redraw was paged past. */
+ * starts again when it was read anew meanwhile. */
 static bool evidence_shows(struct kt_session *s, const char *a, const char *b) {
     double end = kt_now() + 30;
     while (!(kt_contains(s, a) && kt_contains(s, b)) && kt_now() < end) {
-        int i;
-        kt_repeat(s, "\033[5~", 60);
-        kt_pump(s, .3);
-        for (i = 0; i < 80 && !(kt_contains(s, a) && kt_contains(s, b)); i++) {
-            kt_send(s, "\033[6~");
-            kt_pump(s, .1);
-        }
+        while (kt_now() < end && paged(s, "\033[5~")) {}
+        while (!(kt_contains(s, a) && kt_contains(s, b)) && kt_now() < end && paged(s, "\033[6~")) {}
     }
     if (!(kt_contains(s, a) && kt_contains(s, b))) fprintf(stderr, "Evidence lacks %s or %s:\n%s\n", a, b, kt_text(s));
     return kt_contains(s, a) && kt_contains(s, b);
