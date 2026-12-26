@@ -34,6 +34,12 @@ if ! t3_ssh_available; then
 fi
 mkdir -p "$HYDRA_HOME" "$fixture/r"
 t3_ssh_start
+# Holds a call open on the host while the file "slow" exists.
+cat > "$fixture/ssh/host-a-force" <<EOF
+#!/bin/sh
+if [ -e '$fixture/slow' ]; then : > '$fixture/slow-started'; sleep 1; fi
+exec /bin/sh -c "\${SSH_ORIGINAL_COMMAND:?}"
+EOF
 log="$fixture/ssh/host-a.log"
 hydra() { "$root/bin/hydra" "$@"; }
 add() { _name=$1; shift; hydra remote add "$_name" host-a --hydra "$root/bin/hydra" --home "$fixture/r" --ssh-config "$ssh_config" "$@" >/dev/null; }
@@ -68,6 +74,24 @@ reached || fail 'the second call did not reach the host'
 known_peer || fail 'a call on the shared connection does not name the host key'
 expect_logins 0 hydra fleet doctor shared --json > "$fixture/out"
 [ "$(masters | wc -l)" -eq 1 ] || fail 'the alias does not have exactly one connection'
+
+# The key belongs to the connection that carried the call, also when another
+# call replaces that connection, and its record, in the meantime.
+key_file=$(find "$HYDRA_HOME/fleet/sockets" -name '*.key')
+cp "$key_file" "$fixture/key"
+touch "$fixture/slow"
+list shared &
+call=$!
+polls=0
+until [ -e "$fixture/slow-started" ]; do
+    [ "$polls" -lt 50 ] || fail 'the slow call did not start'
+    polls=$((polls + 1)); sleep 0.1
+done
+printf 'SHA256:replaced' > "$key_file"
+wait "$call" || fail 'the slow call failed'
+cp "$fixture/key" "$key_file"
+rm "$fixture/slow"
+known_peer || fail 'a call reports the key of the connection that replaced its own'
 
 # Opting out logs in for every call and leaves nothing behind.
 add separate --no-multiplex

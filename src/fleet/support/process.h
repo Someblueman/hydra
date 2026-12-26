@@ -5,8 +5,10 @@
 /* in_bytes is the child stdin file offset observed after wait, not the bytes
  * staged by the parent; input_complete is true only when the child consumed
  * the complete request. measurement_complete also requires complete output
- * capture; these are transport process stdio counts, never SSH wire bytes. */
-struct f_capture { char *out, *err; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; };
+ * capture; these are transport process stdio counts, never SSH wire bytes.
+ * shared_peer is set by the SSH transport for a call that found a shared
+ * connection: the host key that connection checked, else "". */
+struct f_capture { char *out, *err; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; char shared_peer[256]; };
 /* Borrowed log descriptors and stop context; remaining budgets span invocations. */
 struct f_control {
     bool (*stop)(void *context);

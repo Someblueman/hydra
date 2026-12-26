@@ -220,13 +220,14 @@ static const char *log_line(const char *text, const char *marker) {
  * command can write anything, and then its own log names no key: what follows
  * is the remote command's text, and the key is the one the master checked.
  * Only whole lines count, because a host chooses its version string. */
-static char *captured_peer(const struct f_remote *remote, const char *text) {
+static char *captured_peer(const struct f_capture *cap) {
+    const char *text = cap->err;
     const char *key = log_line(text, "debug1: Server host key: ");
     const char *master = log_line(text, "debug2: mux_client_request_session: master session id");
     if (!master) master = log_line(text, "debug1: mux_client_request_session: master session id");
-    return master && (!key || master < key) ? f_shared_peer(remote) : f_peer_from_log(text);
+    return master && (!key || master < key) ? cap->shared_peer[0] ? strdup(cap->shared_peer) : NULL : f_peer_from_log(text);
 }
-static void response_peer(json_object *result, const struct f_remote *remote, const char *stderr_text) {
+static void response_peer(json_object *result, const struct f_remote *remote, const struct f_capture *cap) {
     json_object *data = f_field(result, "data"); char *log = NULL, *peer = NULL;
     if (!json_object_is_type(data, json_type_object)) return;
     /* Remote JSON cannot supply transport identity. Only a local SSH diagnostic
@@ -235,7 +236,7 @@ static void response_peer(json_object *result, const struct f_remote *remote, co
     if (remote->require_existing_master && remote->peer_fingerprint[0]) peer = strdup(remote->peer_fingerprint);
     else {
         if (remote->ssh_log[0]) log = f_read(remote->ssh_log, 131072);
-        peer = remote->ssh_log[0] ? f_peer_from_log(log) : captured_peer(remote, stderr_text);
+        peer = remote->ssh_log[0] ? f_peer_from_log(log) : captured_peer(cap);
     }
     if (peer) f_string_add(data, "peer_fingerprint", peer);
     free(peer); free(log);
@@ -260,7 +261,7 @@ static json_object *session_answer(const struct f_remote *remote, const struct f
         json_object_put(result);
         result = f_error("fleet", cap->status ? f_transport_code(cap) : "invalid_response", cap->err[0] ? cap->err : "missing or invalid fleet response");
     } else if (json_object_get_boolean(f_field(result, "ok"))) {
-        response_peer(result, remote, cap->err);
+        response_peer(result, remote, cap);
     }
     return result;
 }
@@ -504,6 +505,7 @@ static int ssh_captured(const struct f_remote *remote, const char *command, cons
     struct f_control control = {.log_fd = {-1, -1}, .detaches = shared.mode == F_SHARED_OPEN};
     if (!ssh_argv(remote, &shared, command, connect_seconds, false, true, argv, timeout, socket))
         status = f_run_controlled(argv, input, size, seconds, cap, &control);
+    (void)f_copy(cap->shared_peer, sizeof(cap->shared_peer), shared.peer);
     f_shared_end(remote, &shared, cap);
     return status;
 }

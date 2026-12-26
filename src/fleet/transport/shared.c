@@ -72,13 +72,19 @@ static int take_lock(const char *path) {
     if (!flock(fd, LOCK_EX | LOCK_NB)) return fd;
     close(fd); return -1;
 }
+static void read_peer(struct f_shared *shared) {
+    char key[F_PATH], *peer = beside(key, shared->path, ".key") ? NULL : f_read(key, sizeof(shared->peer) - 1);
+    if (peer) (void)f_copy(shared->peer, sizeof(shared->peer), peer);
+    free(peer);
+}
 void f_shared_begin(const struct f_remote *remote, bool may_open, struct f_shared *shared) {
-    shared->mode = F_SHARED_NONE; shared->lock = -1; shared->path[0] = '\0';
+    shared->mode = F_SHARED_NONE; shared->lock = -1; shared->path[0] = shared->peer[0] = '\0';
     if (!remote->share || shared_path(remote, shared->path)) return;
     /* Another call holds the lock while it opens the master: use the master
      * if it is there already, else log in without waiting for it. */
     if (may_open) shared->lock = take_lock(shared->path);
     if (shared->lock < 0 || current(shared->path)) {
+        read_peer(shared);
         if (listening(shared->path)) shared->mode = F_SHARED_USE;
     }
     if (shared->lock >= 0 && shared->mode == F_SHARED_NONE) {
@@ -102,8 +108,4 @@ void f_shared_end(const struct f_remote *remote, struct f_shared *shared, const 
 void f_shared_close(const struct f_remote *remote) {
     char path[F_PATH];
     if (!shared_path(remote, path)) stop_master(path);
-}
-char *f_shared_peer(const struct f_remote *remote) {
-    char path[F_PATH], key[F_PATH];
-    return !remote->share || shared_path(remote, path) || beside(key, path, ".key") ? NULL : f_read(key, 255);
 }
