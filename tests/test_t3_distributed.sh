@@ -27,6 +27,10 @@ cleanup() {
             (cd "$workspace" && env PATH="$receiver_path" HYDRA_HOME="$cleanup_home" "$root/bin/hydra" kill --all --force) >/dev/null 2>&1 || :
         done
     done
+    # The aliases' shared SSH connections outlive the last call on them.
+    if [ "$transport" = ssh ]; then
+        for host in a b; do "$root/bin/hydra" remote remove "host-$host" >/dev/null 2>&1 || :; done
+    fi
     for sshd_pid in ${sshd_pids:-}; do kill "$sshd_pid" 2>/dev/null || :; done
     test_tmux_fixture_cleanup "$fixture" || return 1
     if [ "${passed:-0}" = 1 ] && [ "${HYDRA_TEST_KEEP_FIXTURE:-0}" != 1 ]; then

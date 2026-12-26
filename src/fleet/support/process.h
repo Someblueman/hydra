@@ -16,6 +16,9 @@ struct f_control {
     int log_fd[2];
     size_t remaining[2];
     bool truncated, log_error, stop_unknown;
+    /* The child leaves a daemon behind that keeps its standard error open
+     * (an OpenSSH master): its own exit ends the output, without a grace. */
+    bool detaches;
 };
 extern volatile sig_atomic_t f_stopped;
 /* argv/input/control are borrowed. Run initializes caller-owned cap; release its

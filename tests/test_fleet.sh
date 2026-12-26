@@ -90,10 +90,11 @@ export HYDRA_TEST_SSH_ARGV
 grep -q '"heads":\[\]' "$fixture/result"
 # The handshake and the listing share one SSH session per host.
 [ "$(wc -l < "$fixture/ssh-argv")" -eq 1 ] || { echo "fleet list started $(wc -l < "$fixture/ssh-argv") SSH sessions for one host"; exit 1; }
-# Without --multiplex Hydra neither starts nor reuses a ControlMaster from the
-# user's SSH config; with it Hydra uses only its own control path.
-grep -q -- '-o ControlMaster=no -o ControlPath=none good ' "$fixture/ssh-argv"
-if grep -q -- 'ControlMaster=auto' "$fixture/ssh-argv"; then echo 'user SSH master allowed'; exit 1; fi
+# An alias shares one connection by default, or logs in for each call where the
+# socket path is too long for SSH. Either way Hydra names the control path, so
+# it neither starts nor reuses a ControlMaster from the user's SSH config.
+grep -Eq -- '-o ControlMaster=(auto -o ControlPersist=60 -o ControlPath=/.*/fleet/sockets/[0-9a-f]{24}|no -o ControlPath=none) good ' "$fixture/ssh-argv"
+grep -q -- '-o ServerAliveInterval=10 -o ServerAliveCountMax=3 ' "$fixture/ssh-argv"
 # An operation that only reads on the host shares the handshake's session;
 # one that changes the host is sent in a second session, after the handshake
 # has been judged.
@@ -116,13 +117,13 @@ grep -q '"ok":false' "$fixture/sessions-out"
 [ "$(sessions "$root/bin/hydra" fleet tui-visual-data)" -eq 1 ] || { echo 'the control centre data is not one SSH session per host'; exit 1; }
 awk -F '\t' '$1=="T" && $2=="good" && $3=="responded" && $4==0 && $6=="reachable" {found=1} END {exit !found}' "$fixture/sessions-out"
 [ "$(sessions "$root/bin/hydra" fleet tui-data)" -eq 1 ] || { echo 'the legacy remote data is not one SSH session per host'; exit 1; }
-"$root/bin/hydra" remote add muxed good --hydra "$root/bin/hydra" --multiplex
+"$root/bin/hydra" remote add separate good --hydra "$root/bin/hydra" --no-multiplex
 : > "$fixture/ssh-argv"
-"$root/bin/hydra" fleet list muxed --json > "$fixture/muxed-result"
-grep -q '"heads":\[\]' "$fixture/muxed-result"
-grep -q -- "-o ControlMaster=auto -o ControlPersist=60 -o ControlPath=/.*/fleet/sockets/%C good " "$fixture/ssh-argv"
-if grep -q -- 'ControlPath=none' "$fixture/ssh-argv"; then echo 'multiplexed alias lost its control path'; exit 1; fi
-"$root/bin/hydra" remote remove muxed >/dev/null
+"$root/bin/hydra" fleet list separate --json > "$fixture/separate-result"
+grep -q '"heads":\[\]' "$fixture/separate-result"
+grep -q -- '-o ControlMaster=no -o ControlPath=none good ' "$fixture/ssh-argv"
+if grep -q -- 'ControlMaster=auto' "$fixture/ssh-argv"; then echo 'an alias with separate connections shared one'; exit 1; fi
+"$root/bin/hydra" remote remove separate >/dev/null
 unset HYDRA_TEST_SSH_ARGV
 rm -f "$fixture/ssh-argv"
 "$root/bin/hydra" fleet overview --json > "$fixture/overview"

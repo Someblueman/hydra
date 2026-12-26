@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Fleet commands reach a host faster: the calls for one alias share one SSH connection
+  instead of logging in each time. The connection closes after 60 seconds without use, is
+  replaced when it stops answering, and is closed when the alias is revoked, removed or
+  replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
+
+### Fixed
+- An alias added with `--multiplex` no longer waits an extra second on its first call, no
+  longer keeps timing out after the network drops, and names the host key on every call.
+
 ## [5.1.0] - 2026-12-25
 
 Hydra 5.1.0 is a fix release, and upgrading is recommended: in 5.0.1 a revoked host
