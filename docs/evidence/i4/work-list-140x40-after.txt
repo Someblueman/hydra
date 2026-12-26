@@ -2,12 +2,12 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  add-kill ──────────────────────── latest output · enter to talk  Details  Plan ────────────────────────  
- ▌● add-kill           codex      ● running · codex                                                No plan on screen for this head.        
-    ▸ ✓ plan run kill… 4/4                                                                                                                 
-  ▲ notes-cleanup      claude     No terminal output yet.                                          L land kill-dry-run-worker…  r result   
-                                                                                                   review  s run status                    
-                                                                                                                                           
-                                                                                                   Runs it launched                        
+ ▌● add-kill                      ● running · codex                                                No plan on screen for this head.        
+ ▌  codex · running                                                                                                                        
+    ▸ ✓ plan run kill-dry-r… 4/4  No terminal output yet.                                          L land kill-dry-run-worker…  r result   
+        succeeded                                                                                  review  s run status                    
+  ▲ notes-cleanup                                                                                                                          
+    claude · terminal gone                                                                         Runs it launched                        
                                                                                                    Plan    plan 60c5133478a6 approved      
                                                                                                            2026-09-26 10:21 UTC · run      
                                                                                                            run_aaaaaaaaaaaaaaaaaaaa ·      

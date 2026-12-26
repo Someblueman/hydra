@@ -265,12 +265,13 @@ def again() -> int:
 def reconnect() -> int:
     # `hydra tui --fleet` opens the unified control centre filtered to remote
     # work: the Heads list is titled "Heads · remote work" and a remote head's
-    # row is named host/branch, with the host in its WHERE column.
+    # row is named host/branch, with the host in its WHERE column or, where
+    # rows have two lines, in the second.
     j = Journey("reconnect", ["--fleet"])
     j.see("fleet-entry", "1 Work", "3 Hosts", timeout=60)
     j.keys("1")
     screen = j.see("remote-work", "Heads \u00b7 remote work", "u10/u10-task", timeout=90)
-    j.check(re.search(r"u10/u10-task\s+u10\b", screen) is not None,
+    j.check(re.search(r"u10/u10-task(?:\s+|[^\n]*\n[^\n]*\bon )u10\b", screen) is not None,
             "the u10-task row names u10 as where it runs")
     j.keys("3")
     screen = j.see("hosts", "Observed", "List response:", timeout=60)

@@ -16,6 +16,11 @@ static void check(bool ok, const char *name) {
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 static struct step_graph graph;
 static struct step_graph_layout layout;
+/* 0: a line a step; else the width of a step's card. */
+static int cards;
+static bool placed(int width) {
+    return cards ? step_graph_place_cards(&graph, width, 200, cards, &layout) : step_graph_place(&graph, width, &layout);
+}
 
 /* The rows as text without trailing blanks. */
 /* One canvas row as text without trailing blanks, at out + used; the new length. */
@@ -39,8 +44,8 @@ static void draw(const struct step_graph_item *items, size_t count, int width, b
     int y;
     out[0] = '\0';
     if (!step_graph_build(&graph, items, count)) { snprintf(out, size, "no graph"); return; }
-    if (!step_graph_place(&graph, width, &layout)) { snprintf(out, size, "no room"); return; }
-    for (i = 0; i < graph.count; i++) looks[i] = (struct step_graph_look){"o", KT_BASE, KT_BASE};
+    if (!placed(width)) { snprintf(out, size, "no room"); return; }
+    for (i = 0; i < graph.count; i++) looks[i] = (struct step_graph_look){"o", KT_BASE, KT_BASE, "agent", false, 0};
     if (!kt_init(&c, cells, COUNT(cells), width, layout.height, unicode)) return;
     kt_clear(&c, KT_BASE);
     step_graph_draw(&c, 0, 0, &graph, &layout, looks, selected);
@@ -73,6 +78,12 @@ static void drawing_cases(void) {
     drawn("steps one after another read as a sentence", chain, COUNT(chain), 60, false, SIZE_MAX, " o implement > o check > o publish\n");
     drawn("a long sentence wraps", chain, COUNT(chain), 30, false, SIZE_MAX, " o implement > o check\n  > o publish\n");
     drawn("steps without needs stand side by side without lines", apart, COUNT(apart), 43, false, SIZE_MAX, " o one  o two\n");
+    cards = 14;
+    drawn("cards stand over the middle of what joins them", fork, COUNT(fork), 50, false, 1,
+          "| o flag         | o list         | o docs\n|   agent        |   agent        |   agent\n       +----------------+----------------+\n"
+          "                        |\n                 | o join\n                 |   agent\n                        |\n                        |\n"
+          "                 | o check\n                 |   agent\n");
+    cards = 0;
     drawn("box lines on a UTF-8 terminal", fork, COUNT(fork), 43, true, SIZE_MAX,
           " o flag   o list   o docs\n \xe2\x94\x94\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\xbc"
           "\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x98\n          o join\n          \xe2\x94\x82\n          o check\n");
@@ -102,7 +113,8 @@ static size_t step_at(int x, int y) {
     size_t i;
     for (i = 0; i < layout.slot_count; i++) {
         const struct step_graph_slot *s = &layout.slots[i];
-        if (!s->via && s->y == y && x >= s->x + 1 && x < s->x + 1 + s->width) return s->step;
+        int left = s->x + (cards ? -s->lead : 1), right = s->x + (cards ? 0 : 1) + s->width;
+        if (!s->via && y >= s->y && y < s->y + (cards ? 2 : 1) && x >= left && x < right) return s->step;
     }
     return SIZE_MAX;
 }
@@ -124,6 +136,12 @@ static void follow(const struct kt_canvas *c, int x, int y, unsigned from, bool 
     if ((way & EAST) && from != EAST) follow(c, x + 1, y, WEST, seen, reached);
 }
 
+/* Where the lines of a step start: under its mark, or the middle of its card. */
+static void follow_from(const struct kt_canvas *c, const struct step_graph_slot *s, bool *seen, bool *reached) {
+    if (cards) follow(c, s->x, s->y + 2, NORTH, seen, reached);
+    else follow(c, s->x + 1, s->y + 1, NORTH, seen, reached);
+}
+
 static bool lines_say(const struct step_graph_item *items, size_t count, int width, size_t *refused) {
     static struct kt_cell cells[200 * 200];
     static bool seen[200 * 200 * 16];
@@ -131,9 +149,9 @@ static bool lines_say(const struct step_graph_item *items, size_t count, int wid
     struct kt_canvas c;
     size_t i, k;
     if (!step_graph_build(&graph, items, count)) return false;
-    if (!step_graph_place(&graph, width, &layout)) { ++*refused; return true; }
+    if (!placed(width)) { ++*refused; return true; }
     if (layout.chain) return true;
-    for (i = 0; i < graph.count; i++) looks[i] = (struct step_graph_look){"o", KT_BASE, KT_BASE};
+    for (i = 0; i < graph.count; i++) looks[i] = (struct step_graph_look){"o", KT_BASE, KT_BASE, "agent", false, 0};
     if (!kt_init(&c, cells, COUNT(cells), width, layout.height, true)) return false;
     kt_clear(&c, KT_BASE);
     step_graph_draw(&c, 0, 0, &graph, &layout, looks, SIZE_MAX);
@@ -142,7 +160,7 @@ static bool lines_say(const struct step_graph_item *items, size_t count, int wid
         bool reached[STEP_GRAPH_STEPS] = {false};
         if (s->via) continue;
         memset(seen, 0, sizeof(seen));
-        follow(&c, s->x + 1, s->y + 1, NORTH, seen, reached);
+        follow_from(&c, s, seen, reached);
         for (k = 0; k < graph.count; k++) if (reached[k] != graph.needs[k][s->step]) return false;
     }
     return true;
@@ -181,6 +199,10 @@ static void line_cases(void) {
     check(lines_say(crossed, COUNT(crossed), 80, &refused) && !refused, "lines that cross do not join");
     many_graphs(120, 0, "the lines of every drawing lead to exactly the steps that need each step");
     many_graphs(43, 0, "and so they do in a narrow side pane");
+    cards = 16;
+    many_graphs(180, 60, "and between cards");
+    many_graphs(64, 1500, "and between cards cut to a narrower pane");
+    cards = 0;
 }
 
 static void model_cases(void) {

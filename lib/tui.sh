@@ -63,12 +63,12 @@ cmd_tui() {
         '')
             tui_native_run
             ;;
-        --task|--view|--theme|--ascii|--no-color|--location)
+        --task|--view|--theme|--ascii|--no-color|--no-motion|--location)
             tui_native_run "$@"
             ;;
         *)
             echo "Error: unknown TUI option '$1'" >&2
-            echo "Usage: hydra tui [--capabilities [--json]|--task BRANCH|--view NAME|--location all|local|remote|HOST|--theme NAME|--ascii|--no-color|--print-keys|--headless-fixture FILE ...]" >&2
+            echo "Usage: hydra tui [--capabilities [--json]|--task BRANCH|--view NAME|--location all|local|remote|HOST|--theme NAME|--ascii|--no-color|--no-motion|--print-keys|--headless-fixture FILE ...]" >&2
             return 2
             ;;
     esac

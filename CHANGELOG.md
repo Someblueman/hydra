@@ -88,7 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The terminal library (`src/kettle`) can draw blended colours and gradients, shadows,
   lines that join where they meet, graph node cards, Markdown and coloured source, and has
   a text box of several lines and one shared clock for motion that stops when nothing
-  works. `make example-gallery` shows them. The control centre does not use them yet.
+  works. `make example-gallery` shows them.
 
 ### Changed
 - **The control centre has a new look.** Its dark and light themes are 24-bit palettes
@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it and keeps its colours. The selected row is a quiet tint with a bright bar, and its
   status keeps its own colour. Failures are red; before, they looked like warnings. The
   `terminal` theme, 16 colours and `NO_COLOR` still work.
+- **A selected run takes the centre of Work.** From 120 columns its page has the wide pane
+  and the conversation of its step stands beside it, so one Tab from the list reaches the
+  run. Steps are cards with their agent where there is room. The list says under each name
+  what the agent does and how far a run is. Marks move while a step works;
+  `hydra tui --no-motion` or `HYDRA_TUI_MOTION=off` keeps the screen still.
 - **The Plan and Run pages of the control centre show the whole graph.** Steps that can
   run at the same time share a row, and lines run down to what depends on them, small
   enough to fit the side pane; before, about one step fitted. The Plan page keeps each

@@ -2,12 +2,12 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  notes-cleanup ─────────────────── latest output · enter to talk  Details ──────────────────────────────  
-  ● add-kill           codex      ▲ terminal gone · claude · 2 files changed                       The terminal is gone; the agent was     
-    ▸ ✓ plan run kill… 4/4                                                                         last seen working. The worktree's       
- ▌▲ notes-cleanup      claude     No terminal output yet.                                          files are kept: a restarts the          
-                                                                                                   terminal. Check them before removing    
-                                                                                                   it.                                     
-                                                                                                   Agent       claude                      
+  ● add-kill                      ▲ terminal gone · claude · 2 files changed                       The terminal is gone; the agent was     
+    codex · running                                                                                last seen working. The worktree's       
+    ▸ ✓ plan run kill-dry-r… 4/4  No terminal output yet.                                          files are kept: a restarts the          
+        succeeded                                                                                  terminal. Check them before removing    
+ ▌▲ notes-cleanup                                                                                  it.                                     
+ ▌  claude · terminal gone                                                                         Agent       claude                      
                                                                                                    Session     terminal gone               
                                                                                                    Reported    nothing yet; declared when  
                                                                                                                done: done or blocked       

@@ -166,11 +166,11 @@ int main(void) {
         if (i == 0)
             S("printf unsubmitted > unsent-control-proof");
         /* Leave input, select the run's row (the runs follow the head) and
-         * give its Run page focus (Shift-Tab from the list). */
+         * give its Run page focus (Tab from the list). */
         S("\035");
         U("run workspace-c", 15);
         kt_repeat(&s, "j", 1 + run_index(H("workflow", "tui-data"), run_id));
-        S("\033[Z");
+        S("\t");
         U(run_id, 15);
         CHECK(page_until(&s, "Message: Review operator evidence", 15), "the request is in the evidence");
         kt_format(text, sizeof(text), "waiting-%s", action);
@@ -200,7 +200,7 @@ int main(void) {
             S("y");
         }
         if (i == 0) {
-            U("OBSERVED / running", 10);
+            U("OBSERVED EVIDENCE / run running", 10);
             hf_sizes_saved(&s, evidence, "running", "running resize");
             CHECK(hf_state_is(run_dir, "running"), "close UI while run active");
             kt_close(&s, "q", 0, 0);
@@ -222,7 +222,7 @@ int main(void) {
             /* R acts on the run list's recorded state, which can refresh after the
              * evidence text above; wait until the header (drawn from that list)
              * shows the terminal state before asking for a control. */
-            kt_format(text, sizeof(text), " / %s / ", terminal);
+            kt_format(text, sizeof(text), "run %s / ", terminal);
             U(text, 15);
             S("R");
             U("Terminal run: no resume or cancel", 10);

@@ -189,11 +189,11 @@ static void run_rows(struct kt_session *s) {
     kt_pump(s, .3);
     SOON(s, !hf_listed(s, "worker plan-sm"), "h collapses it again");
 }
-/* Tab twice: the Run page has focus; its evidence says what the recorded
+/* Tab: the Run page has focus; its evidence says what the recorded
  * artifacts are worth, and PgDn pages to the verdict, which follows the
  * artifact. */
 static void run_verdict(struct kt_session *s, const char *artifact) {
-    kt_send(s, "\t\t");
+    kt_send(s, "\t");
     kt_until(s, "VERIFIED ARTIFACTS", 15);
     CHECK(evidence_shows(s, "VERIFIED: result retrieval", "the sealed artifacts"), "the verdict is reachable");
     kt_save_sized(s, evidence, "verified");

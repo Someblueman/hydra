@@ -991,6 +991,16 @@ one pane whose pages begin with Conversation; below 70 columns (or 12 rows) one
 pane fills the screen and Tab changes it. A `WHERE` column names the machine
 from 95 columns. The list's rule names a location filter while one is set.
 
+A selected run takes the wide pane in the centre: its page changes places with
+the conversation, which shows the step's head beside it. Tab goes through the
+panes from left to right as they stand. From 120 columns, when every row has
+room for two lines, the second line of a row says which agent it is and what it
+is doing, and for a run which step works and how far the run is.
+
+While an agent step runs its marks move. The screen is redrawn for that only
+while something works; `--no-motion` or `HYDRA_TUI_MOTION=off` keeps it still,
+and it is still without colours and in the `terminal` theme.
+
 Heads a workflow run created sit inside their run, and a run launched from a
 planning conversation sits inside that planning head; runs start collapsed and
 the top bar counts their heads separately. The conversation shows the selected
@@ -1020,7 +1030,9 @@ conversation shows that step's live output. See
 
 The Plan and Run pages start with the whole graph of the plan or run. Steps on
 one row can run at the same time, and lines run down to the steps that depend on
-them; steps one after another read as a sentence (`implement → check`). A step
+them. Where the pane has room the Run page draws each step as a card with its
+agent; otherwise a step is one line, and steps one after another read as a
+sentence (`implement → check`). A step
 that only makes the branch another step works on is folded into that step. The
 Plan page then says for each step which agent or command runs it, on which
 branch, what it needs and its full instructions, and names the branch that will

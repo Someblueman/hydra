@@ -2,18 +2,18 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                               3 local · 3 remote · 1 of 3 hosts disconnected · 1 running  
                                                                                                                                            
  Heads ─────────────────────────────────── 6  archive/feature-index ─────────────────────────────  Details ──────────────────────────────  
-  ◐ feature-live       local       codex      ▲ stale · on archive · desired running               This is the host's last observation,    
-  ▲ feature-stale      local       claude                                                          not its current state. Its agent may    
-  ? feature-unavailab… local       shell      observation stale, 300s old                          still be working; nothing here          
-  ● builder/feature-b… builder     -                                                               completes or stops it. r retries the    
- ▌▲ archive/feature-i… archive     -          Remote target is stale or lacks an exact             host.                                   
-  ◐ task_build         builder     codex      interactive identity; refresh first                  Where        archive                    
-                                                                                                   Project      /srv/archive               
-                                                                                                   Status       stale · desired running    
-                                                                                                   Observation  stale, 300s old            
-                                                                                                   Connection   reachable · stale · 300s   
-                                                                                                                old                        
-                                                                                                   Confirmed    2026-10-17T09:55:00Z       
+  ◐ feature-live                              ▲ stale · on archive · desired running               This is the host's last observation,    
+    codex · needs you                                                                              not its current state. Its agent may    
+  ▲ feature-stale                             observation stale, 300s old                          still be working; nothing here          
+    claude · terminal gone                                                                         completes or stops it. r retries the    
+  ? feature-unavailable                       Remote target is stale or lacks an exact             host.                                   
+    shell · unknown                           interactive identity; refresh first                  Where        archive                    
+  ● builder/feature-build                                                                          Project      /srv/archive               
+    on builder · running                                                                           Status       stale · desired running    
+ ▌▲ archive/feature-index                                                                          Observation  stale, 300s old            
+ ▌  on archive · stale                                                                             Connection   reachable · stale · 300s   
+  ◐ task_build                                                                                                  old                        
+    codex on builder · needs approval                                                              Confirmed    2026-10-17T09:55:00Z       
                                                                                                    Agent        not observed               
                                                                                                    Liveness     unobserved: a remote head  
                                                                                                                 reports desired state,     

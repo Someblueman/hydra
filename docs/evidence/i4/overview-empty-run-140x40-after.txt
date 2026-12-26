@@ -2,12 +2,12 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                                       this machine · 3 heads · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  add-kill ──────────────────────── latest output · enter to talk  Details ──────────────────────────────  
- ▌● add-kill           codex      ● running · codex                                                Agent       codex                       
-  ○ kill-dry-run-work… none                                                                        Session     running (the live           
-  ▲ notes-cleanup      claude     No terminal output yet.                                                      terminal)                   
-                                                                                                   Reported    nothing yet; declared when  
-                                                                                                               done: done or blocked       
-                                                                                                   Where       this machine                
+ ▌● add-kill                      ● running · codex                                                Agent       codex                       
+ ▌  codex · running                                                                                Session     running (the live           
+  ○ kill-dry-run-worker           No terminal output yet.                                                      terminal)                   
+    none · headless                                                                                Reported    nothing yet; declared when  
+  ▲ notes-cleanup                                                                                              done: done or blocked       
+    claude · terminal gone                                                                         Where       this machine                
                                                                                                                                            
                                                                                                    CHANGES                                 
                                                                                                    Changed     0 files in the worktree,    

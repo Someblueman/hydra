@@ -16,7 +16,7 @@ static int parse_size(const char *value, int *cols, int *rows) {
 }
 
 static void usage(FILE *out) {
-    fputs("usage: hydra-tui [--theme terminal|dark|light] [--no-color] [--ascii] [--fleet]\n"
+    fputs("usage: hydra-tui [--theme terminal|dark|light] [--no-color] [--no-motion] [--ascii] [--fleet]\n"
           "  [--view work|inbox|hosts|stats, or detail|overview: Work on its Details or Run page]\n"
           "  [--location all|local|remote|HOST]\n"
           "  [--version|--protocol-version|--print-keys|--diagnostics|--hydra PATH|--task BRANCH]\n"
@@ -157,6 +157,7 @@ static void initialize_app(struct app *app) {
     app->hydra = getenv("HYDRA_BIN_CMD") == NULL ? "hydra" : getenv("HYDRA_BIN_CMD");
     app->cols = 80; app->rows = 24;
     app->no_color = getenv("NO_COLOR") != NULL;
+    app->still = getenv("HYDRA_TUI_MOTION") != NULL && !strcmp(getenv("HYDRA_TUI_MOTION"), "off");
     app->ascii = strcasecmp(nl_langinfo(CODESET), "UTF-8") != 0;
     /* Dark by default: the terminal's own sixteen colours cannot show the
      * surfaces the screens are drawn with. --theme and HYDRA_TUI_THEME choose
@@ -200,6 +201,7 @@ static int print_keys_option(struct app *app) {
  * head snapshot read from the state store and exits. */
 static bool flag_option(struct app *app, const char *option, bool *print_keys, bool *print_data) {
     if (strcmp(option, "--no-color") == 0) app->no_color = true;
+    else if (strcmp(option, "--no-motion") == 0) app->still = true;
     else if (strcmp(option, "--ascii") == 0) app->ascii = true;
     else if (strcmp(option, "--print-keys") == 0) *print_keys = true;
     else if (strcmp(option, "--data") == 0) *print_data = true;

@@ -46,13 +46,16 @@ size_t step_graph_result(const struct step_graph *g, const struct step_graph_wor
 
 /* A place on a level: a step, or a line that passes the level on its way
  * from a step to one further down. */
-struct step_graph_slot { size_t step, level, group; int x, y, width; bool via; };
+/* x is the column its lines use: the mark, or the middle of a card, which
+ * reaches lead columns to the left of it. */
+struct step_graph_slot { size_t step, level, group; int x, y, width, lead; bool via; };
 /* Lines between two levels that share a row: every slot of the group leads
  * to the same slots below. track is -1 for one straight line down. */
 struct step_graph_group { size_t level; int track, left, right; };
 struct step_graph_port { size_t group, slot; int x; };
 struct step_graph_layout {
     bool chain;                                 /* one after another: drawn as a sentence */
+    bool cards;
     int height;
     size_t slot_count, group_count, port_count, first[STEP_GRAPH_STEPS + 1];
     int row[STEP_GRAPH_STEPS + 1];              /* the row of each level */
@@ -65,8 +68,14 @@ struct step_graph_layout {
  * would have to share a column and show a need that is not there. */
 bool step_graph_place(const struct step_graph *g, int width, struct step_graph_layout *l);
 
-/* The state mark of a step and the style of the mark and the name. */
-struct step_graph_look { const char *mark; struct kt_style mark_style, style; };
+/* The same graph with a card of card_width columns (less where a row needs
+ * it) and KT_CARD_HEIGHT rows for each step. False also when the cards would
+ * be too narrow to read or take more than height rows. */
+bool step_graph_place_cards(const struct step_graph *g, int width, int height, int card_width, struct step_graph_layout *l);
+
+/* The state mark of a step, the style of the mark and the name, and what a
+ * card says under the name (NULL for nothing). */
+struct step_graph_look { const char *mark; struct kt_style mark_style, style; const char *detail; bool active; double phase; };
 /* Draws at (x, y), which may lie above the canvas when scrolled. selected
  * (SIZE_MAX for none) is bracketed, and all it depends on and all that waits
  * for it is lit. looks are in reading order. */

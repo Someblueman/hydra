@@ -156,13 +156,23 @@ void work_page_step(struct app *app, int direction) {
     work_set_page(app, page + first);
 }
 
+/* A selected run takes the wide pane in the centre: its page and the
+ * conversation of the step it is on change places. */
+static bool run_centred(const struct app *app) {
+    const struct native_workspace *w = app->workspace;
+    return w && !w->merged && !w->compact && !w->agents.first && app->run_row && work_page_shown(app, true) == WORK_RUN;
+}
+
 /* ---- focus --------------------------------------------------------------- */
 
-/* The panes Tab goes through in order: the list, the conversation (or the
- * shared pane), the side pane, and a second agent when two are shown. */
-static size_t pane_order(const struct native_workspace *w, int *panes) {
+/* The panes Tab goes through as they stand from left to right: the list, the
+ * conversation (or the shared pane), a second agent when two are shown and
+ * the side pane, or for a run its page and then the conversation. */
+static size_t pane_order(const struct app *app, int *panes) {
+    const struct native_workspace *w = app->workspace;
     size_t count = 0;
     panes[count++] = WORK_PANE_LIST;
+    if (run_centred(app)) { panes[count++] = WORK_PANE_SIDE; panes[count++] = WORK_PANE_CONVERSATION; return count; }
     if (w->agents.first) { panes[count++] = w->agents.first; panes[count++] = w->agents.first + 1; }
     else panes[count++] = WORK_PANE_CONVERSATION;
     if (!w->merged && !w->compact) panes[count++] = WORK_PANE_SIDE;
@@ -174,7 +184,7 @@ void work_pane_step(struct app *app, int direction) {
     int panes[4];
     size_t count, i, at = 0;
     if (!w) return;
-    count = pane_order(w, panes);
+    count = pane_order(app, panes);
     for (i = 0; i < count; i++) if (panes[i] == w->layout.focus) at = i;
     w->layout.focus = panes[(at + (direction < 0 ? count - 1 : 1)) % count];
     native_workspace_sync_terminal(app);
@@ -318,10 +328,13 @@ static void arrange_shared(struct kt_workspace *l, struct kt_rect area) {
 void work_arrange(struct app *app, struct kt_rect area) {
     struct native_workspace *w = app->workspace;
     struct kt_workspace *l = &w->layout;
-    int root = l->root;
+    int root = l->root, beside = app->cols >= 160 ? 52 : 39;
+    bool centred = run_centred(app);
+    l->panes[2].first = centred ? WORK_PANE_SIDE : WORK_PANE_CONVERSATION;
+    l->panes[2].second = centred ? WORK_PANE_CONVERSATION : WORK_PANE_SIDE;
     l->panes[1].min_width = w->compact ? 8 : list_width(app);
-    l->panes[3].min_width = 24;
-    l->panes[4].min_width = app->cols >= 160 ? 52 : 39;
+    l->panes[3].min_width = centred ? beside : 24;
+    l->panes[4].min_width = centred ? 24 : beside;
     if (!w->dragged) { l->panes[0].ratio = 1; l->panes[2].ratio = 999; }
     if (w->compact || w->zoom) {
         l->root = l->focus;

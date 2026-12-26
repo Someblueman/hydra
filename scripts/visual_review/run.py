@@ -71,6 +71,7 @@ class Capture:
             COLORTERM="truecolor",
             LANG="C.UTF-8",
             LC_ALL="C.UTF-8",
+            HYDRA_TUI_MOTION="off",  # a capture is the same every time
             PATH=str(self.prefix / "bin") + os.pathsep + str(ROOT / "tests/fixtures/tui/fake-bin") + os.pathsep + env.get("PATH", ""),
         )
         env.update(variant_env(theme))
