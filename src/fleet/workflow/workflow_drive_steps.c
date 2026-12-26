@@ -195,10 +195,27 @@ static bool record_ready(struct wdr_run *run, size_t step) {
     return true;
 }
 
-static bool record_cancelled(struct wdr_run *run, size_t step) {
+static bool record_cancelled(struct wdr_run *run, size_t step, const char *reason) {
     if (wdr_step_scalar(run, step, "state", "cancelled")) return false;
-    (void)wdr_event(run, run->steps[step].id, "step.cancelled", "dependency_failed");
+    (void)wdr_event(run, run->steps[step].id, "step.cancelled", reason);
     return true;
+}
+
+static bool rejected(const struct wdr_run *run) {
+    for (size_t i = 0; i < run->count; i++)
+        if (same(run->steps[i].kind, "approval-wait") && same(run->steps[i].state, "failed")) return true;
+    return false;
+}
+/* A rejected question ends a plan's run: nothing else starts and no other
+ * question stays open. A step that is running finishes first. */
+void wdr_end_rejected(struct wdr_run *run) {
+    if (!wdr_run_has(run, "compiled.json")) return;
+    wdr_read_states(run);
+    if (!rejected(run)) return;
+    for (size_t i = 0; i < run->count; i++) {
+        const char *state = run->steps[i].state;
+        if (same(state, "queued") || same(state, "ready") || same(state, "retrying") || same(state, "waiting-approval")) (void)record_cancelled(run, i, "question_rejected");
+    }
 }
 
 /* workflow_refresh_states: the decisions are read back from disk until none is
@@ -211,7 +228,7 @@ void wdr_refresh(struct wdr_run *run) {
     if (!decisions) return;
     while (recorded && (count = queued_decisions(run, decisions)) > 0) {
         for (i = 0; i < count; i++)
-            if (!(decisions[i] >= 0 ? record_ready(run, (size_t)decisions[i]) : record_cancelled(run, (size_t)(-decisions[i] - 1))))
+            if (!(decisions[i] >= 0 ? record_ready(run, (size_t)decisions[i]) : record_cancelled(run, (size_t)(-decisions[i] - 1), "dependency_failed")))
                 recorded = false;
     }
     free(decisions);

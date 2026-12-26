@@ -186,6 +186,7 @@ static void advance(struct wdr_run *run) {
         (void)wdr_cancel_steps(run);
     } else {
         wdr_retry_ready(run);
+        wdr_end_rejected(run);
         wdr_refresh(run);
     }
 }

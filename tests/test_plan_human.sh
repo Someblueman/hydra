@@ -190,6 +190,23 @@ assert_success $? 'the user answers while the run is working'
 ended
 assert_equal succeeded "$(cat "$run_dir/state")" 'the working run takes up the answer'
 
+# Rejecting one of two open questions ends the run.
+start_plan running <<'EOF'
+{"plan": "simple-1", "objective": "Two questions", "worker": "two",
+ "steps": [
+  {"id": "api", "agent": "write api.txt two"},
+  {"id": "check", "run": ["make", "check"]},
+  {"id": "look", "human": "Is the API right?", "needs": ["check"]},
+  {"id": "name", "human": "Is the name right?", "needs": ["check"]}],
+ "done_when": [{"criterion": "make check passes", "check": "check"}]}
+EOF
+WAIT_FOR_TIMEOUT=60 wait_for 'both questions' test -f "$run_dir/steps/name/request-id"
+hydra plan decide reject --step look >/dev/null
+ended
+assert_equal 'failed cancelled' "$(cat "$run_dir/state") $(cat "$run_dir/steps/name/state")" 'rejecting one of two questions ends the run'
+hydra plan decide approve --step name >/dev/null 2>&1
+assert_failure $? 'and the other can no longer be answered'
+
 # What a short plan refuses.
 refused() {
     printf '{"plan": "simple-1", "objective": "Bad", "steps": [{"id": "a", "agent": "write api.txt x"}, %s, {"id": "check", "run": ["make", "check"]}], "done_when": [{"criterion": "c", "check": "%s"}]}\n' "$1" "$2" > "$worktree/plan.json"
