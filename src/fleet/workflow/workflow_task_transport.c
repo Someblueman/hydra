@@ -86,7 +86,10 @@ json_object *wt_request(json_object *destination, json_object *request, unsigned
             !f_copy(remote.hydra, sizeof(remote.hydra), f_string(destination, "hydra")) &&
             !f_copy(remote.ssh_config, sizeof(remote.ssh_config), f_string(destination, "ssh_config")) &&
             !f_copy(remote.principal, sizeof(remote.principal), f_string(destination, "principal"))) {
+            struct f_remote loaded;
             remote.multiplex = json_object_get_boolean(f_field(destination, "multiplex"));
+            /* How the alias connects is not part of the recorded destination. */
+            remote.share = !f_remote_load(alias, &loaded) && loaded.share;
             response = f_request_measured(&remote, request, seconds, &request_bytes, &response_bytes, &request_complete);
         }
     }

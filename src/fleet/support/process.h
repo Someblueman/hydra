@@ -5,9 +5,11 @@
 /* in_bytes is the child stdin file offset observed after wait, not the bytes
  * staged by the parent; input_complete is true only when the child consumed
  * the complete request. measurement_complete also requires complete output
- * capture; log (else NULL) is what OpenSSH itself logged for a captured
- * session, which err repeats before the child's own stderr; these are transport process stdio counts, never SSH wire bytes. */
-struct f_capture { char *out, *err, *log; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; };
+ * capture; these are transport process stdio counts, never SSH wire bytes.
+ * log (else NULL) is what OpenSSH itself logged for a captured session, which
+ * err repeats before the child's own stderr. shared_peer is the host key that
+ * the shared connection offered to the session checked, else "". */
+struct f_capture { char *out, *err, *log; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; char shared_peer[256]; };
 /* Borrowed log descriptors and stop context; remaining budgets span invocations. */
 struct f_control {
     bool (*stop)(void *context);
@@ -17,6 +19,9 @@ struct f_control {
     int log_fd[2];
     size_t remaining[2];
     bool truncated, log_error, stop_unknown;
+    /* The child leaves a daemon behind that keeps its standard error open
+     * (an OpenSSH master): its own exit ends the output, without a grace. */
+    bool detaches;
 };
 extern volatile sig_atomic_t f_stopped;
 /* argv/input/control are borrowed. Run initializes caller-owned cap; release its
