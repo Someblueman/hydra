@@ -28,19 +28,20 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
               agent  the worker agent's complete instructions. When it finishes,
                      Hydra commits what it changed on the worker branch.
               run    a command as a list of strings, run in the worker's checkout.
-              merge  a list of agent steps that have a branch: Hydra merges
-                     their work into the worker branch in that order. A
-                     conflict stops the run.
-              human  a question for the user, as one line. The run stops there
-                     until the user approves or rejects what the steps before it
-                     left on the branch; a rejection ends the run. Waiting does
-                     not use up the plan's time. Only the user can answer.
-              review what another agent looks at. It reviews the last commit
-                     before it, in a checkout of its own, and cannot change the
-                     work. Name it with profile: not the profile that wrote the
-                     work. The run goes on when it approves. When it rejects, the
-                     author fixes the work and it is reviewed again (see
-                     rounds); after that the user is asked.
+              merge  a list of agent steps that have a branch: Hydra merges them
+                     into the worker branch in order. A conflict stops the run.
+              human  a question for the user, as one line. The run waits until
+                     the user approves or rejects what is on the branch then; a
+                     rejection ends it. Waiting does not use up the plan's time.
+              review what another agent looks at in the last commit before it.
+                     Name it with profile: not the one that wrote the work. When
+                     it rejects, the author fixes the work and it is reviewed
+                     again (see rounds); after that the user is asked.
+              push   a branch on origin that the plan policy allows. Hydra
+                     pushes the finished work there, once; "pull_request": true
+                     also opens a draft pull request.
+              checks the id of the push step: waits for GitHub's checks of that
+                     commit and asks the user unless all are green.
             Optional per step:
               branch   a new branch of its own. Agent steps on different branches
                        run at the same time, and each has to be merged before the
@@ -48,7 +49,7 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
               needs    ids of earlier steps it waits for (default: the step
                        before; with branch, the step before on that branch)
               timeout  seconds (default 1800 for agent, 900 for review, 600 for
-                       run, 300 for merge; human has none)
+                       run, 300 for merge and push, 1800 for checks)
               rounds   for review: how often rejected work goes back to its
                        author, 0 to 5 (default 1, or the plan policy's). A round
                        is a fix, then the run steps before the review and the
@@ -57,8 +58,7 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
 done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
             on the commit that agent step left. Every agent step needs one after
-            it. A run step's own file changes are not committed, so a check fails
-            when an earlier run step changed tracked files.
+            it. A check fails when an earlier run step changed tracked files.
 id, worker  Optional plan name and worker branch (default: from the objective;
             the worker branch is <id>-work and must not exist yet).
 context     Optional repository files the plan relies on (paths).
@@ -77,7 +77,7 @@ cmd_plan_usage() {
         '       hydra plan status [<run-id>]' \
         '       hydra plan decide approve|reject [<run-id>] [--step <step>]' \
         '       hydra plan review [<run-id>] [--json]' \
-        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --reset]' \
+        '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --push <branch>|off | --reset]' \
         '       hydra plan schema' \
         '       hydra plan propose <plan.json> [--branch <head>] [--asset NAME=FILE]...' \
         'With no <head>, the plan is the current head'"'"'s, or the only head'"'"'s with a proposal.' \
@@ -414,7 +414,7 @@ cmd_plan_policy() {
             printf 'Plan policy for this project (%s):\n' "$_cpp_file"
             workflow_plan_tool policy-text "$_cpp_file" || return 1
             printf 'Every plan is checked against it when it is proposed and when you approve it.\n'
-            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --reset.\n'
+            printf 'Change it with hydra plan policy --allow-tool <tool> | --remove-tool <tool> | --steps <n> | --minutes <n> | --heads <n> | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --push <branch>|off | --reset.\n'
             ;;
         --json) [ "$#" -eq 1 ] || cli_invalid plan "unexpected argument '$2'" || return 1; cat "$_cpp_file" ;;
         --allow-tool|--remove-tool)
@@ -448,6 +448,13 @@ cmd_plan_policy() {
             [ "$#" -eq 2 ] || { cli_error plan invalid_arguments '--review needs one agent profile, or off' 'run hydra plan --help'; return 1; }
             workflow_plan_agent_guard plan 'change the plan policy' || return 1
             _cpp_new="$(workflow_plan_tool policy-review "$_cpp_file" "$2")" || return 1
+            state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
+            workflow_plan_tool policy-text "$_cpp_file"
+            ;;
+        --push)
+            [ "$#" -eq 2 ] || { cli_error plan invalid_arguments '--push needs a branch, a pattern such as hydra/*, or off' 'run hydra plan --help'; return 1; }
+            workflow_plan_agent_guard plan 'change the plan policy' || return 1
+            _cpp_new="$(workflow_plan_tool policy-push "$_cpp_file" "$2")" || return 1
             state_v2_write_scalar "$_cpp_file" "$_cpp_new" || return 1
             workflow_plan_tool policy-text "$_cpp_file"
             ;;

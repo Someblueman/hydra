@@ -2,6 +2,7 @@
 #include "fleet/agent/agent.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/review_contract.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
@@ -253,6 +254,10 @@ static json_object *step_row(const struct rr *r, json_object *step)
         step_answer(row, r, step);
     if (plan_review_step(step))
         json_object_object_add(row, "review", plan_review_read(r->run, id));
+    if (plan_checks_step(step))
+        json_object_object_add(row, "github_checks", plan_review_read(r->run, id));
+    if (plan_push_step(step))
+        json_object_object_add(row, "pushed", plan_push_read(r->run, id));
     return row;
 }
 

@@ -4,6 +4,7 @@
 #include "fleet/support/process.h"
 #include "fleet/plan/plan.h"
 #include "fleet/plan/plan_review.h"
+#include "fleet/plan/plan_push.h"
 #include "fleet/task/task.h"
 #include "fleet/workflow/workflow_data.h"
 #include "fleet/agent/agent.h"
@@ -32,9 +33,10 @@ static void task_graph_args(FILE *graph, json_object *step) {
     fputc('\n', graph);
 }
 static void yaml_arg(FILE *yaml, const char *key, json_object *value) {
-    /* The published syntax has no merge steps: the run's hooks name this one,
-     * and Hydra does the merge instead of this command. */
-    bool merge = !strcmp(key, "merge");
+    /* The published syntax has no merge, push or checks steps: the run's hooks
+     * name this one, and Hydra does the work instead of this command. */
+    bool merge = !strcmp(key, "merge"), push = !strcmp(key, "push");
+    if (push || !strcmp(key, "checks")) { fprintf(yaml, "      argv: [%s]\n", push ? PLAN_PUSH_COMMAND : PLAN_CHECKS_COMMAND); return; }
     fprintf(yaml, "      %s: ", merge ? "argv" : key);
     if (merge || !strcmp(key, "argv")) { fputs(merge ? "[" PLAN_MERGE_COMMAND "," : "[", yaml); list(yaml, value); fputc(']', yaml); }
     else if (json_object_is_type(value, json_type_int)) fprintf(yaml, "%d", json_object_get_int(value));
@@ -42,13 +44,13 @@ static void yaml_arg(FILE *yaml, const char *key, json_object *value) {
     fputc('\n', yaml);
 }
 static void step_arg(FILE *yaml, json_object *step, const char *key, json_object *value) {
-    bool review = !strcmp(key, "review"), asked = review || !strcmp(key, "question") || !strcmp(key, "protect");
+    bool review = !strcmp(key, "review"), asked = review || !strcmp(key, "question") || !strcmp(key, "protect") || !strcmp(key, "checks");
     /* The published syntax cannot hold any question: the run reads it from the
      * compiled plan, and the request is named by its step. */
     if (plan_human(step) && asked) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
     /* The run's hooks name what a review looks at, and the compiled plan which
      * step a fix or a repeated step follows. */
-    else if (!review && strcmp(key, "fixes") && strcmp(key, "repeats")) yaml_arg(yaml, key, value);
+    else if (!review && strcmp(key, "fixes") && strcmp(key, "repeats") && strcmp(key, "pull_request")) yaml_arg(yaml, key, value);
 }
 /* Lower only already checked values. This projection uses the published YAML
  * syntax; its graph is also checked by the existing workflow data validator. */
@@ -151,6 +153,7 @@ static bool complete_binding(json_object *plan, const char *source, const char *
         json_object_object_add(compiled, "tasks", tasks);
         if (plan_reuse_environment(compiled, scratch, errors)) return false;
     }
+    if (!plan_push_bind(plan, source, compiled, errors)) return false;
     after = source_binding(source); stable = after && json_object_equal(binding, after); json_object_put(after);
     if (!stable) { plan_error(errors, "source", "source_changed", "source changed while resolving inputs"); return false; }
     if (strlen(json_object_to_json_string_ext(compiled, JSON_C_TO_STRING_PLAIN)) > PLAN_LIMIT) {
