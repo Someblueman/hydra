@@ -182,7 +182,7 @@ static size_t land_worker(const struct app *app, size_t run) {
     for (i = 0; i < m->head_count; i++) {
         const struct workflow_head *h = &m->heads[i];
         const struct head *listed;
-        if (h->run != run || (strcmp(h->role, "worker") && strcmp(h->role, "run"))) continue;
+        if (h->run != run || (strcmp(h->role, run_result_class(m, run)) && strcmp(h->role, "run"))) continue;
         listed = head_for_branch(app, h->branch);
         if (listed && !head_remote(listed)) return i;
     }

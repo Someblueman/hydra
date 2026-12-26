@@ -53,6 +53,12 @@ void plan_obligation_error(json_object *errors, const char *path, const char *co
                            const char *message, const char *obligation,
                            const char *counterexample);
 bool plan_id(const char *text);
+/* Whether Hydra leaves a step's work as a commit: an agent or a merge step. */
+bool plan_commits(json_object *step);
+/* The one head whose commits the plan's deliverables are, borrowed, or NULL. */
+const char *plan_result_head(json_object *plan);
+/* The first word of a merge step's projected argv, which no command has. */
+#define PLAN_MERGE_COMMAND "hydra-plan-merge"
 bool plan_list(json_object *value, size_t minimum, size_t maximum);
 bool plan_text(json_object *value);
 /* Plan text is written by an agent and read by the person who approves it, so
@@ -172,6 +178,7 @@ int plan_command_report(const char *run, const char *step, const char *attempt);
 json_object *plan_check_cli(int argc, char **argv);
 json_object *plan_policy_for_cli(int argc, char **argv);
 json_object *plan_policy_tool_cli(int argc, char **argv);
+json_object *plan_policy_limit_cli(int argc, char **argv);
 json_object *plan_policy_text_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_detach_cli(int argc, char **argv);

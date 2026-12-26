@@ -258,6 +258,14 @@ static json_object *hooks_command(char **argv, bool *printed) {
     return NULL;
 }
 
+static json_object *result_head_command(char **argv, bool *printed) {
+    json_object *compiled = plan_read(argv[1]);
+    const char *head = plan_result_head(f_field(compiled, "plan"));
+    if (compiled) { puts(head ? head : "-"); *printed = true; }
+    json_object_put(compiled);
+    return NULL;
+}
+
 /* The commit a run's agent steps left on a worker head, as recorded. */
 static json_object *head_commit_command(char **argv, bool *printed) {
     char path[F_PATH], commit[65];
@@ -396,7 +404,7 @@ static json_object *compile_dispatch(int argc, char **argv, bool *matched) {
 typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
-        {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli},
+        {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli},
         {"policy-text", plan_policy_text_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };
@@ -447,6 +455,7 @@ json_object *plan_cli(int argc, char **argv) {
         {"heads", 2, heads_command},
         {"roles", 2, roles_command},
         {"hooks", 2, hooks_command},
+        {"result-head", 2, result_head_command},
         {"head-commit", 3, head_commit_command},
         {"command-report", 4, command_report_command},
         {"guard", 2, guard_command},
