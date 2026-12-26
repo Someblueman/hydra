@@ -198,6 +198,18 @@ tmux send-keys -t "=$session:0.0" -l draft
 wait_for "the draft" shows draft
 assert_equal terminal_only "$(refusal_of hello asks)" "a draft in the prompt is not touched"
 touch "$FAKE_CLAUDE/deaf"
+redraw '\n  second line' 'second line'
+assert_equal terminal_only "$(refusal_of hello asks)" "nor one whose first line is empty"
+id="$(field id)"
+hook UserPromptSubmit
+hook Stop '"background_tasks":[]'
+hook UserPromptSubmit
+hook Stop '"background_tasks":[]'
+assert_equal wait_ended "$(refusal_of hello asks --wait "$id")" "a reply to one turn reaches no later one"
+second="$(field id)"
+hook UserPromptSubmit
+hook Stop '"background_tasks":[]'
+assert_test "turns that end in the same second have different IDs" "$second" != "$(field id)"
 redraw '\033[7mT\033[0;2mry "fix it"\033[0m' 'Try'
 # The text must arrive with its $ and ` as they are.
 # shellcheck disable=SC2016

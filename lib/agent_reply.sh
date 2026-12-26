@@ -360,8 +360,8 @@ agent_reply_answers() {
 
 # True when Claude Code's prompt is on screen and empty: the last line that
 # starts with its mark stands under a rule and holds nothing, or only the dimmed
-# suggestion Claude Code shows in an empty prompt. A draft, a menu or another
-# program is none of these.
+# suggestion Claude Code shows in an empty prompt, and so do the lines below it
+# up to the next rule. A draft, a menu or another program is none of these.
 # Usage: _agent_prompt_empty <pane>
 _agent_prompt_empty() {
     tmux -u capture-pane -e -p -t "$1" 2>/dev/null | LC_ALL=C awk '
@@ -375,7 +375,9 @@ _agent_prompt_empty() {
                 if (index(above, "\342\224\200") == 1)
                     empty = plain(rest) ~ /^ *$/ || rest ~ /^(\033\[0?m)?\033\[(0;)?2m/ ||
                         rest ~ /^(\033\[0?m)?\033\[(0;)?7m([^\033]|[\300-\377][\200-\277]+)(\033\[0?m)?\033\[(0;)?2m/
-            }
+                inside = 1
+            } else if (index(bare, "\342\224\200") == 1) inside = 0
+            else if (inside && bare ~ /[^ ]/) empty = 0
             above = bare
         }
         END { exit !empty }'

@@ -248,7 +248,8 @@ cannot be combined.
   there is none. `kind` is `permission`, `question` or `turn`; `detail` is one line
   of at most 160 bytes, or `-`. Readers take the first permission or question, else
   the turn unless an outcome was declared, and nothing when the terminal is gone or
-  `agent-exit` exists. `list --json`, `status --json` and `lifecycle --json` give it
+  `agent-exit` exists. `since` differs between any two waits of an instance (it moves
+  one second on when they begin together; `last-wait` holds the latest). `list --json`, `status --json` and `lifecycle --json` give it
   as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null,"id":<wait ID>,"reply":...}`.
   `id` is `<instance-id>:<since>:<key>` and names this wait alone. `reply` says how
   `hydra reply` can answer it: `decision` (allow or deny), `answers` (one for each
