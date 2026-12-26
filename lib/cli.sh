@@ -159,6 +159,16 @@ Commands:
                       -t, --timeout <N>        Wait timeout in seconds
                       -j, --json               JSON output for status
   send <branch> <msg> Queue a message to another session's inbox
+  reply <branch>    Show what a waiting agent asks, or answer it without its terminal
+                    Options:
+                      --allow                  Allow what it asks permission for
+                      --deny [-- <why>]        Refuse it; the reason goes to the agent
+                      --answer <answer>        Answer a question: an option's number or
+                                               your own words; repeat it for each question
+                      -- <text>, --stdin       Write to an agent that finished its turn
+                      --wait <id>              Answer only this wait
+                      --kind <kind>            Only a permission, question or turn
+                      -j, --json               Output in JSON format
   recv              Read and clear messages for current session
                     Options:
                       --peek                   Don't remove messages
@@ -290,7 +300,7 @@ usage_command() {
 # Commands with their own richer help (workflow, admission, claim, ...) keep it.
 usage_command_handles() {
     case "$1" in
-        spawn|init|agent|remote|fleet|capabilities|path|lifecycle|outcome|wait|adapter|resume|notify|exec|diff|review|provenance|integrate|list|switch|kill|group|send|recv|pr|tail|broadcast|wait-idle|regenerate|state|events|status|doctor|cleanup|dashboard|tui|cycle-layout|completion)
+        spawn|init|agent|remote|fleet|capabilities|path|lifecycle|outcome|wait|adapter|resume|notify|exec|diff|review|provenance|integrate|list|switch|kill|group|send|reply|recv|pr|tail|broadcast|wait-idle|regenerate|state|events|status|doctor|cleanup|dashboard|tui|cycle-layout|completion)
             return 0 ;;
     esac
     return 1
@@ -317,7 +327,7 @@ main() {
     esac
     HYDRA_JSON_REQUESTED=0
     case "${1:-}" in
-        remote|fleet|init|capabilities|workflow|lifecycle|wait|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|du|snapshot|list|status|group|recv|pool|schedule)
+        remote|fleet|init|capabilities|workflow|lifecycle|wait|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|du|snapshot|list|status|group|reply|recv|pool|schedule)
             for _main_arg in "$@"; do
                 case "$_main_arg" in
                     --) break ;;
@@ -371,6 +381,7 @@ main() {
         kill) shift; cmd_kill "$@" ;;
         group) shift; cmd_group "$@" ;;
         send) shift; cmd_send "$@" ;;
+        reply) shift; cmd_reply "$@" ;;
         recv) shift; cmd_recv "$@" ;;
         pr) shift; cmd_pr "$@" ;;
         template) shift; cmd_template "$@" ;;

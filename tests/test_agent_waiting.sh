@@ -55,11 +55,20 @@ started_with() {
     rm -f "$FAKE_CLAUDE_ARGS"
 }
 command_of() { sed -n "s/.*\"$1\":\\[{\"hooks\":\\[{\"type\":\"command\",\"command\":\"\\([^\"]*\\)\".*/\\1/p" "$settings" | sed 's/\\\\/\\/g'; }
-# Usage: hook <event> [more JSON members]
-hook() {
+# Usage: hook_now <event> [more JSON members]
+hook_now() {
     _hook_command="$(command_of "$1")"
     printf '{"session_id":"s","cwd":"/","hook_event_name":"%s"%s}' "$1" "${2:+,$2}" | (cd / && sh -c "$_hook_command")
 }
+# A permission hook stays until its request is answered (test_agent_reply.sh),
+# so it runs beside the test.
+hook() {
+    [ "$1" = PermissionRequest ] || { hook_now "$@"; return $?; }
+    _hook_events="$(events_of lifecycle.waiting)"
+    hook_now "$@" >/dev/null &
+    wait_for "the hook to record its request" hook_recorded
+}
+hook_recorded() { [ "$(events_of lifecycle.waiting)" != "$_hook_events" ]; }
 waits() { sed -n 's/.*"waiting": \(.*\), "complete": .*/\1/p' <<EOF
 $("$HYDRA_BIN" list --json --no-pr-status | tr '{' '\n' | grep -A1 "\"branch\": \"$1\"" | tr '\n' '{')
 EOF
@@ -150,7 +159,7 @@ assert_contains "$(cat "$instance_dir/waiting")" "late/Write/" "a large tool inp
 assert_contains "$(waits asks)" '"detail":"Write: /tmp/big"' "and is not part of the detail"
 
 # Notifications: opt-in, per head, without the command.
-ids="$(command_of Stop | sed -n 's/.*claude-hook \([a-z0-9_ ]*\) .*/\1/p')"
+ids="$(command_of Stop | sed -n 's/.*claude-hook \([a-z0-9_ ]*\) request .*/\1/p')"
 "$HYDRA_BIN" notify enable lifecycle.waiting --sink terminal --interval 60 >/dev/null
 assert_success $? "waiting is an event that can notify"
 direct() {
@@ -162,7 +171,7 @@ assert_equal "" "$(direct "$read_input")" "one head notifies once per interval"
 
 "$HYDRA_BIN" spawn second >/dev/null 2>&1
 started_with
-ids="$(command_of Stop | sed -n 's/.*claude-hook \([a-z0-9_ ]*\) .*/\1/p')"
+ids="$(command_of Stop | sed -n 's/.*claude-hook \([a-z0-9_ ]*\) request .*/\1/p')"
 assert_equal "[notify] second: has a question for you" "$(direct "$question}")" "another head is not held back by the first"
 assert_equal "question permission" "$(kind_of second) $(kind_of asks)" "each head has its own wait"
 
@@ -177,7 +186,7 @@ assert_not_contains "$settings" "$old_settings" "the resumed instance has its ow
 assert_equal null "$(waits second)" "a resumed head waits for nothing yet"
 assert_contains "$(cat "$(dirname "$settings")/resume-recipe")" "--settings" "the recorded recipe is the one that ran"
 new_settings="$settings" settings="$old_settings"
-hook PermissionRequest "$bash_input"
+hook_now PermissionRequest "$bash_input"
 assert_success $? "a late hook of the earlier instance does not disturb its agent"
 assert_equal null "$(waits second)" "and does not change the current instance"
 settings="$new_settings"

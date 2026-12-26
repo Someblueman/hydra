@@ -101,6 +101,7 @@ complete -c hydra -f -n '__fish_use_subcommand' -a 'version' -d 'Show version in
 complete -c hydra -f -n '__fish_use_subcommand' -a 'help' -d 'Show help message'
 complete -c hydra -f -n '__fish_use_subcommand' -a 'group' -d 'Show or set session groups'
 complete -c hydra -f -n '__fish_use_subcommand' -a 'send' -d 'Queue a message to a session inbox'
+complete -c hydra -f -n '__fish_use_subcommand' -a 'reply' -d 'Show or answer what a waiting agent asks'
 complete -c hydra -f -n '__fish_use_subcommand' -a 'recv' -d 'Read messages for the current session'
 complete -c hydra -f -n '__fish_use_subcommand' -a 'tail' -d 'View output from a session'
 complete -c hydra -f -n '__fish_use_subcommand' -a 'broadcast' -d 'Send a command to sessions'

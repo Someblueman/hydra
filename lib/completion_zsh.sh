@@ -270,6 +270,7 @@ _hydra_commands() {
         'help:Show help message'
         'group:Show or set session groups'
         'send:Queue a message to a session inbox'
+        'reply:Show or answer what a waiting agent asks'
         'recv:Read messages for the current session'
         'tail:View output from a session'
         'broadcast:Send a command to sessions'
