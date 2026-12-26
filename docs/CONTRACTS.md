@@ -238,7 +238,8 @@ cannot be combined.
   and a head that teardown has marked `stopped` records nothing more.
 - `lifecycle.waiting` records that an interactive head's agent stopped at a
   permission prompt or a question: payload
-  `{"kind":"permission"|"question","tool":<name>|null}`, actor `adapter`/`claude`.
+  `{"kind":"permission"|"question","tool":<name>|null}`, actor `adapter` and the
+  profile's name; only Claude Code names the tool.
   `lifecycle.turn-ended` (payload `{}`) records that it finished its turn with no
   background task left; stopping an agent by hand records none. Both are
   notification events, rate limited per head. They hold no question, command or
@@ -267,6 +268,19 @@ cannot be combined.
   of its own for the agent.
   A wait begins with `PermissionRequest`, or a `Notification` about a question; it
   ends when the same tool call finishes, the agent's turn ends, or a prompt is sent.
+- `hydra adapter agent-output <profile> <project-id> <head-id> <instance-id>` and
+  `hydra adapter agent-status` with the same arguments (both internal) write the same
+  record for the other agents, with keys `status/<id>` (`status/turn` for a finished
+  turn), so their waits have the reply `terminal`. `agent-output` reads the
+  pane's output from `tmux pipe-pane -O`, set by the launcher before the agent starts,
+  or before the agent is typed, for `codex`, `copilot`, `agy`, `gemini` and custom
+  profiles. It takes OSC 7501 reports (`state`, `kind`, `id` and `msg`), and Gemini CLI's
+  fixed titles. `agent-status` takes lines `state<TAB>kind<TAB>id<TAB>detail` from
+  `instances/<instance>/opencode-plugin.js`. States are `blocked`, `working`, `done`,
+  `idle` (stopped by the user; a turn without an event) and `clear`. `error` counts as
+  `done`, and `kind=auth` as a question. When the input ends, the record is removed; a
+  line for an instance that is not current, or whose agent has exited, ends the reader.
+  Neither sends anything to the agent.
 - With `request` the hook also records what the agent asks, and for a permission or a
   question it stays until that is answered. Claude Code shows its own prompt meanwhile
   and takes the answer that comes first. The record is

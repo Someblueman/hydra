@@ -60,83 +60,149 @@ static void text_of(const struct sj_doc *d, int object, const char *key, char *o
     token_text(d, object < 0 ? -1 : sj_path(d, object, key), out, size);
 }
 
-/* "runs sh compose.sh in plan-smoke" */
-static void command_text(const struct sj_doc *d, int argv, const char *head, char *out, size_t size) {
-    char command[768];
-    joined(d, argv, " ", command, sizeof(command));
-    snprintf(out, size, "runs %s%s%s", command, head[0] ? " in " : "", head);
-}
-
-/* An agent step: "codex in plan-smoke: <its instructions>". */
-static void agent_text(const struct sj_doc *d, int args, const char *head, char *out, size_t size) {
-    char profile[64], prompt[768], input[128];
-    text_of(d, args, "profile", profile, sizeof(profile));
-    text_of(d, args, "prompt", prompt, sizeof(prompt));
+/* An agent step's instructions, or where they come from. */
+static void agent_text(const struct sj_doc *d, int args, struct plan_draft_step *s) {
+    char input[128];
+    text_of(d, args, "profile", s->agent, sizeof(s->agent));
+    text_of(d, args, "prompt", s->what, sizeof(s->what));
     text_of(d, args, "prompt_input", input, sizeof(input));
-    snprintf(out, size, "%s%s%s%s%s", profile[0] ? profile : "an agent", head[0] ? " in " : "", head,
-             prompt[0] ? ": " : input[0] ? ", instructions from " : "", prompt[0] ? prompt : input);
+    if (!s->what[0] && input[0]) snprintf(s->what, sizeof(s->what), "instructions from %s", input);
 }
 
 /* A workflow-schema step: what its kind and args say it does. */
 static void schema_step(const struct sj_doc *d, int step, struct plan_draft_step *s) {
     int args = sj_find(d, step, "args"), argv = args >= 0 ? sj_find(d, args, "argv") : -1;
-    char head[128], branch[128];
-    text_of(d, args, "head", head, sizeof(head));
-    text_of(d, args, "branch", branch, sizeof(branch));
-    if (!strcmp(s->kind, "spawn")) snprintf(s->what, sizeof(s->what), "starts a head on branch %s", branch[0] ? branch : "(unnamed)");
-    else if (argv >= 0) command_text(d, argv, head, s->what, sizeof(s->what));
-    else if (args >= 0 && sj_find(d, args, "profile") >= 0) agent_text(d, args, head, s->what, sizeof(s->what));
-    else s->what[0] = '\0';
+    text_of(d, args, !strcmp(s->kind, "spawn") ? "branch" : "head", s->head, sizeof(s->head));
+    s->check = !strcmp(s->role, "verify");
+    joined(d, sj_find(d, step, "needs"), ",", s->needs, sizeof(s->needs));
+    if (!strcmp(s->kind, "spawn")) snprintf(s->what, sizeof(s->what), "starts a head on branch %s", s->head[0] ? s->head : "(unnamed)");
+    else if (argv >= 0) { s->command = true; joined(d, argv, " ", s->what, sizeof(s->what)); }
+    else if (args >= 0 && sj_find(d, args, "merge") >= 0) {
+        snprintf(s->agent, sizeof(s->agent), "merge");
+        snprintf(s->what, sizeof(s->what), "merges ");
+        joined(d, sj_find(d, args, "merge"), ", ", s->what + 7, sizeof(s->what) - 7U);
+    } else if (args >= 0 && sj_find(d, args, "profile") >= 0) agent_text(d, args, s);
 }
 
-/* A simple-form step: "agent" is the worker's instructions, "run" a command. */
-static void simple_step(const struct sj_doc *d, int step, struct plan_draft_step *s) {
-    int agent = sj_find(d, step, "agent"), run = sj_find(d, step, "run");
-    if (run >= 0 && agent < 0) {
-        snprintf(s->kind, sizeof(s->kind), "run");
-        command_text(d, run, "", s->what, sizeof(s->what));
+/* Adds a need, once. */
+static void add_need(struct plan_draft_step *s, const char *id) {
+    size_t length = strlen(id), used = strlen(s->needs);
+    const char *at = s->needs;
+    while (length && at) {
+        if (!strncmp(at, id, length) && (!at[length] || at[length] == ',')) return;
+        at = strchr(at, ',');
+        if (at) at++;
+    }
+    if (length && used + length + 2U < sizeof(s->needs)) snprintf(s->needs + used, sizeof(s->needs) - used, "%s%s", used ? "," : "", id);
+}
+
+/* What a simple step waits for when it does not say: the step before it, or
+ * on a branch of its own the last step there. */
+static void implied_need(const struct plan_draft *out, struct plan_draft_step *s, bool own) {
+    size_t i = out->step_count;
+    if (!own && i) { add_need(s, out->steps[i - 1U].id); return; }
+    while (i-- > 0) if (!strcmp(out->steps[i].head, s->head)) { add_need(s, out->steps[i].id); return; }
+}
+
+/* The steps a simple merge step takes in, which it always waits for. */
+static void simple_merge(const struct sj_doc *d, int merge, struct plan_draft_step *s) {
+    int i, token;
+    char id[65];
+    snprintf(s->agent, sizeof(s->agent), "merge");
+    snprintf(s->what, sizeof(s->what), "merges ");
+    joined(d, merge, ", ", s->what + 7, sizeof(s->what) - 7U);
+    for (i = 0; (token = sj_item(d, merge, i)) >= 0; i++) { token_text(d, token, id, sizeof(id)); add_need(s, id); }
+}
+
+/* A simple-form step: "agent" is the worker's instructions, "run" a command
+ * and "merge" the steps whose branches come together. It works on the
+ * plan's worker branch unless it names one. */
+static void simple_step(const struct sj_doc *d, int step, const struct plan_draft *out, struct plan_draft_step *s) {
+    int agent = sj_find(d, step, "agent"), run = sj_find(d, step, "run"), merge = sj_find(d, step, "merge"), needs = sj_find(d, step, "needs");
+    bool own = sj_find(d, step, "branch") >= 0;
+    if (own) text_of(d, step, "branch", s->head, sizeof(s->head));
+    else snprintf(s->head, sizeof(s->head), "%s", out->worker);
+    if (needs >= 0) joined(d, needs, ",", s->needs, sizeof(s->needs));
+    else implied_need(out, s, own);
+    s->command = agent < 0 && merge < 0;
+    snprintf(s->kind, sizeof(s->kind), "%s", agent >= 0 ? "agent" : merge >= 0 ? "merge" : "run");
+    if (agent < 0) {
+        if (merge >= 0) simple_merge(d, merge, s);
+        else joined(d, run, " ", s->what, sizeof(s->what));
         return;
     }
-    snprintf(s->kind, sizeof(s->kind), "agent");
+    text_of(d, step, "profile", s->agent, sizeof(s->agent));
+    if (!s->agent[0]) snprintf(s->agent, sizeof(s->agent), "agent");
     token_text(d, agent, s->what, sizeof(s->what));
 }
 
-static void read_step(const struct sj_doc *d, int step, struct plan_draft_step *s) {
+static void read_step(const struct sj_doc *d, int step, struct plan_draft *out) {
+    struct plan_draft_step *s = &out->steps[out->step_count];
     memset(s, 0, sizeof(*s));
     text_of(d, step, "id", s->id, sizeof(s->id));
     text_of(d, step, "kind", s->kind, sizeof(s->kind));
     text_of(d, step, "role", s->role, sizeof(s->role));
     if (s->kind[0]) schema_step(d, step, s);
-    else simple_step(d, step, s);
+    else simple_step(d, step, out, s);
+}
+
+/* The simple form's worker branch: named, or "<id>-work"; empty when Hydra
+ * will take the id from the objective. */
+static void read_worker(const struct sj_doc *d, struct plan_draft *out) {
+    char id[96];
+    text_of(d, 0, "worker", out->worker, sizeof(out->worker));
+    text_of(d, 0, "id", id, sizeof(id));
+    if (!out->worker[0] && id[0]) snprintf(out->worker, sizeof(out->worker), "%s-work", id);
+}
+
+/* The simple form marks its checks in done_when, and makes one branch a
+ * name its steps work on. */
+static void read_simple(const struct sj_doc *d, struct plan_draft *out) {
+    int done = sj_find(d, 0, "done_when"), item, i;
+    size_t k, j;
+    char id[65];
+    for (i = 0; done >= 0 && (item = sj_item(d, done, i)) >= 0; i++) {
+        text_of(d, item, "check", id, sizeof(id));
+        for (k = 0; k < out->step_count; k++) if (!strcmp(out->steps[k].id, id)) out->steps[k].check = true;
+    }
+    for (k = 0; k < out->step_count; k++) {
+        for (j = 0; j < k && strcmp(out->steps[j].head, out->steps[k].head); j++) continue;
+        if (j == k) out->heads++;
+    }
 }
 
 /* The declared envelope: tools, repository writes and the time limit. */
 static void read_envelope(const struct sj_doc *d, int root, struct plan_draft *out) {
     int envelope = sj_find(d, root, "envelope");
-    char seconds[32];
+    char seconds[32], parallelism[32];
     if (envelope < 0) return;
     joined(d, sj_find(d, envelope, "tools"), ", ", out->tools, sizeof(out->tools));
     joined(d, sj_find(d, envelope, "writes"), ", ", out->writes, sizeof(out->writes));
     text_of(d, envelope, "timeout_seconds", seconds, sizeof(seconds));
     if (seconds[0]) out->minutes = (unsigned)((strtoul(seconds, NULL, 10) + 59UL) / 60UL);
+    text_of(d, envelope, "parallelism", parallelism, sizeof(parallelism));
+    out->parallelism = (unsigned)strtoul(parallelism, NULL, 10);
 }
 
 bool plan_draft_parse(const char *text, size_t length, struct plan_draft *out) {
     struct sj_token *tokens = calloc(DRAFT_TOKENS, sizeof(*tokens));
     struct sj_doc d;
     int steps, step, i;
-    bool ok = false;
+    bool ok = false, simple;
     memset(out, 0, sizeof(*out));
     if (!tokens || !text || sj_parse(&d, text, length, tokens, DRAFT_TOKENS) || sj_type_of(&d, 0) != SJ_OBJECT) goto done;
     steps = sj_find(&d, 0, "steps");
     if (sj_type_of(&d, steps) != SJ_ARRAY) goto done;
+    simple = sj_find(&d, 0, "plan") >= 0;
+    if (simple) read_worker(&d, out);
     for (i = 0; (step = sj_item(&d, steps, i)) >= 0; i++) {
         out->steps_total++;
         if (out->step_count == PLAN_DRAFT_STEPS) continue;
-        read_step(&d, step, &out->steps[out->step_count]);
+        read_step(&d, step, out);
         if (!strcmp(out->steps[out->step_count].kind, "spawn")) out->heads++;
         out->step_count++;
     }
+    if (simple) read_simple(&d, out);
     read_envelope(&d, 0, out);
     ok = true;
 done:

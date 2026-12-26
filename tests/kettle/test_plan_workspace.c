@@ -74,11 +74,17 @@ int main(void) {
      * draft not validated yet reads as a plan: what each step does, not the
      * JSON it was published as. */
     U(STATE("DRAFT", 1), 3);
-    U("runs sh compose.sh in plan-smoke", 3);
-    CHECK(kt_contains(&s, "starts a head on branch plan-smoke") && kt_contains(&s, "at most 3") &&
+    U("sh compose.sh", 3);
+    CHECK(kt_contains(&s, "one after another") && kt_contains(&s, "plan-smoke, tested by") && kt_contains(&s, "at most 3 min") &&
           !kt_contains(&s, "schema_version"), "a draft reads as its steps, not its JSON");
     kt_send(&s, "V");
     U(STATE("READY", 1) " \xc2\xb7 awaiting you", 30);
+    /* The compiled preview is one key away, below the same plan. */
+    CHECK(!kt_contains(&s, "Technical (compiled preview)"), "the plan reads without the compiled preview");
+    kt_send(&s, "zd");
+    kt_send(&s, "\033[6~\033[6~");
+    U("Acceptance digest: ", 3);
+    kt_send(&s, "\033[5~\033[5~\033[5~dz");
     zoom_and_pages(&s);
     changed = json_object_from_file(draft);
     CHECK(changed, "draft JSON");

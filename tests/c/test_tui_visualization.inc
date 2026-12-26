@@ -10,7 +10,7 @@ static void test_visualization(const char *tui, const char *hydra, const char *f
     result(open_session(&session, tui, hydra, fake_bin, 140, 40) == 0, "open visualization terminal");
     unsetenv("HYDRA_TEST_OVERVIEW");
     (void)wait_for_model(&session);
-    result(wait_for_markers(&session, "run visualization-proof   running", "STEP", 6000),
+    result(wait_for_markers(&session, "run visualization-proof   running", "of 4 done", 6000),
            "the overview view name opens the active run's Run page");
     mouse_input(&session, "\033[<0;10;5M");
     result(wait_for_marker(&session, "feature-stale   terminal gone", 1000), "a click selects the head row");
@@ -18,11 +18,12 @@ static void test_visualization(const char *tui, const char *hydra, const char *f
     result(wait_for_marker(&session, "Session     terminal gone", 1000) && wait_for_marker(&session, "feature-stale   terminal gone", 300),
            "a click in the side pane focuses it and cannot retarget the list");
     mouse_input(&session, "\033[<0;10;7M");
-    result(wait_for_marker(&session, "STEP", 1000), "a click on a run row shows its Run page");
-    write_input(session.master, "\t\tj", 3);
-    result(wait_for_marker(&session, "Kind    exec, attempt 1", 1000), "j on the Run page selects a step and shows its evidence");
+    result(wait_for_marker(&session, "of 4 done", 1000), "a click on a run row shows its Run page");
+    result(wait_for_marker(&session, "Kind       exec, attempt 2", 1000), "the Run page opens on the step that failed");
+    write_input(session.master, "\t\tk", 3);
+    result(wait_for_marker(&session, "Kind       exec, attempt 1", 1000), "k on the Run page selects a step and shows its evidence");
     write_input(session.master, "j", 1);
-    result(wait_for_marker(&session, "Kind    exec, attempt 2", 1000), "the next step's attempts are its own");
+    result(wait_for_marker(&session, "Kind       exec, attempt 2", 1000), "the next step's attempts are its own");
     write_input(session.master, "\033j", 2);
     result(wait_for_marker(&session, "run second-run", 1000), "another recorded run is a row of the list");
     write_input(session.master, "k", 1);
@@ -30,35 +31,37 @@ static void test_visualization(const char *tui, const char *hydra, const char *f
     memset(&size, 0, sizeof(size)); size.ws_col = 40; size.ws_row = 10;
     result(ioctl(session.master, TIOCSWINSZ, &size) == 0, "resize the Run page to a narrow terminal");
     write_input(session.master, "\t", 1);
-    result(wait_for_marker(&session, "STEP", 1000), "one pane at a time: Tab shows the run's steps at 40x10");
+    result(wait_for_marker(&session, "of 4 done", 1000), "one pane at a time: Tab shows the run's steps at 40x10");
     size.ws_col = 140; size.ws_row = 40;
     (void)ioctl(session.master, TIOCSWINSZ, &size);
-    write_input(session.master, "\tllll\r", 7);
-    result(wait_for_marker(&session, "Kind    exec", 1000) && still_running(&session), "panning and Enter keep the selected step after resize");
+    result(wait_for_marker(&session, "Kind       exec, attempt 2", 1000), "the selected step is kept after resize");
+    write_input(session.master, "\t\r", 2);
+    result(wait_for_marker(&session, "Step tests runs on no head of its own", 1000) && still_running(&session),
+           "Enter on a step without a head says there is no conversation to open");
     write_input(session.master, "q", 1);
     result(wait_for_exit(&session) == 0, "visualization exits normally");
     result(terminal_restored(&session), "visualization preserves exact terminal settings");
     close_session(&session);
 }
 
-/* At 80x24 the selected step's summary is taller than the rows the Run
+/* At 80x20 the selected step's summary is taller than the rows the Run
  * page leaves under its steps: the evidence rule says so, and PgDn on the
  * focused page brings the rest into view, its Next row whole; PgUp goes
  * back to the top. */
 static void test_visualization_short(const char *tui, const char *hydra, const char *fake_bin) {
     struct session session;
     setenv("HYDRA_TEST_OVERVIEW", "1", 1);
-    result(open_session(&session, tui, hydra, fake_bin, 80, 24) == 0, "open short visualization terminal");
+    result(open_session(&session, tui, hydra, fake_bin, 80, 20) == 0, "open short visualization terminal");
     unsetenv("HYDRA_TEST_OVERVIEW");
     (void)wait_for_model(&session);
-    result(wait_for_markers(&session, "STEP", "pgdn more", 6000), "a step summary taller than the Run page says PgDn shows more");
+    result(wait_for_markers(&session, "of 4 done", "pgdn more", 6000), "a step summary taller than the Run page says PgDn shows more");
     write_input(session.master, "\t", 1);
     (void)wait_for_marker(&session, "step", 1000);
-    write_input(session.master, "\033[6~", 4);
-    result(wait_for_marker(&session, "conversation", 1000) && !session_visible(&session, "pgdn more"),
-           "PgDn on the Run page shows the rest of the step summary, its Next row whole");
-    write_input(session.master, "\033[5~", 4);
-    result(wait_for_marker(&session, "Head    none", 1000), "PgUp goes back to the top of the summary");
+    write_input(session.master, "\033[6~\033[6~\033[6~\033[6~", 16);
+    result(wait_for_marker(&session, "Needed by  review", 1000) && !session_visible(&session, "pgdn more"),
+           "PgDn on the Run page shows the rest of the step summary");
+    write_input(session.master, "\033[5~\033[5~\033[5~\033[5~", 16);
+    result(wait_for_marker(&session, "Next       Running step build", 1000), "PgUp goes back to the top of the summary");
     write_input(session.master, "q", 1);
     result(wait_for_exit(&session) == 0, "short visualization exits normally");
     close_session(&session);
@@ -126,7 +129,7 @@ static void test_visualization_refresh(const char *tui, const char *hydra, const
     setenv("HYDRA_TEST_OVERVIEW", "1", 1);
     result(open_session(&session, tui, hydra, fake_bin, 140, 40) == 0, "open refresh visualization terminal");
     unsetenv("HYDRA_TEST_TUI_HANG_FILE"); unsetenv("HYDRA_TEST_OVERVIEW");
-    (void)wait_for_marker(&session, "STEP", 1000);
+    (void)wait_for_marker(&session, "of 4 done", 1000);
     /* While the marker exists the CLI does not answer the snapshot's question,
      * and the refresh runs out of its time (ten seconds). */
     fd = open(marker, O_WRONLY | O_CREAT | O_EXCL, 0600);

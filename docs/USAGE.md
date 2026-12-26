@@ -511,8 +511,8 @@ hydra completion fish > ~/.config/fish/completions/hydra.fish
 ## When an agent needs you
 
 A terminal looks the same whether its agent works or has stopped at a question.
-Claude Code (2.1.0 or newer) says which through its hooks, so for a head that runs
-it Hydra shows:
+Most agents can say which, so for a head that runs one of
+[these](#which-agents-report-it) Hydra shows:
 
 - **needs you**: it asks for permission or has a question. The head is under
   Decisions in Inbox with the question or the tool, and `needs you` in Work and
@@ -520,7 +520,7 @@ it Hydra shows:
 - **your turn**: it finished its turn, or you stopped it, and it does nothing until
   you write to it. The head is under Agents in Inbox until it reports an outcome.
 
-You can answer without opening the agent's terminal. In Inbox, select the agent and
+You can answer Claude Code without opening its terminal. In Inbox, select the agent and
 read what it asks beside the list; then:
 
 - `Y` allows what it asks permission for, once, and `N` refuses it. A refusal can
@@ -546,6 +546,7 @@ so. In a script, pass the wait ID that `hydra reply feature-x` prints with
 
 Some waits can only be answered in the terminal, where `o` in Inbox takes you:
 
+- every agent other than Claude Code;
 - a permission that a subagent asks for, because Claude Code shows that
   prompt only once Hydra stops waiting for an answer;
 - a request too long to show (128 KiB);
@@ -571,20 +572,47 @@ hydra notify test desktop
 
 The notification names the branch and what it needs, never the command or question.
 
+### Which agents report it
+
+Hydra only uses what an agent says itself. It never guesses from the text on the
+screen, so an agent that says nothing shows as `running` while it waits.
+
+| Agent | How it reports | What the head shows |
+|---|---|---|
+| Claude Code 2.1.0 or newer | hooks | the question, or the tool and its command |
+| OpenCode | a plugin | the question, or the tool and its command |
+| Antigravity (`agy`) 1.4.0 or newer | status reports in its output | the question or the command; also sign-in and trusting a folder |
+| Codex | status reports in its output | that it needs you, without the question; also trusting a folder |
+| GitHub Copilot | status reports in its output | that it needs you, without the question |
+| Gemini CLI | its window title | that it needs you, without the question; a question reads as a permission |
+| A custom profile | status reports, if its agent sends them | what the agent sends |
+| Cursor, aider | nothing reliable | always `running` |
+
+Tested with Claude Code 2.1.358, OpenCode 1.19.6, agy 1.6.4, Codex 0.180.0, Copilot
+1.0.129 and Gemini CLI 0.74.1. An older version that does not report yet shows as
+`running`. Cursor has no event for its approval prompt, and aider's notification
+command cannot tell a question from a finished turn or say that you answered.
+
 How it works: `hydra spawn` and `hydra resume` start Claude Code with
-`--settings <file>`, a file of the instance that only adds hooks. They run beside
-your own hooks, and your settings are neither read nor changed. Set
-`HYDRA_NO_AGENT_HOOKS=1` to start it without them.
+`--settings <file>`, a file of the instance that only adds hooks, and OpenCode with
+one more plugin in `OPENCODE_CONFIG_CONTENT`. They run beside your own hooks and
+plugins, and your settings are neither read nor changed. For the other agents tmux
+hands Hydra a copy of the pane's output (`tmux pipe-pane`); Hydra reads the status
+reports (OSC 7501) or titles in it and keeps nothing else. `agy` is started with
+`AGY_CLI_OSC7501=on`. Set `HYDRA_NO_AGENT_HOOKS=1` to turn all of this off.
 
 Limits:
 
-- A tool you approved stays `needs you` until it finishes, because Claude Code
-  reports nothing when you answer.
-- The question whether to trust a folder, asked before Claude Code starts working,
-  is not reported.
-- Other agents, custom profiles, remote heads, and heads started before this
-  version show as `running` while they wait.
-- If your own settings contain `disableAllHooks`, these hooks are off as well.
+- A tool you approved in Claude Code stays `needs you` until it finishes, because
+  Claude Code reports nothing when you answer. The other agents report it at once.
+- Whether to trust a folder, asked before the agent starts working, is reported by
+  Codex and `agy` only.
+- Heads started before this version show as `running` while they wait.
+- If your own Claude Code settings contain `disableAllHooks`, these hooks are off as
+  well. If you set `OPENCODE_CONFIG_CONTENT` or `AGY_CLI_OSC7501` yourself, Hydra
+  leaves it as it is. Gemini CLI says nothing with its window title turned off.
+- A tmux pane has one pipe: your own `tmux pipe-pane` on the agent's pane ends these
+  reports.
 
 ## Layouts
 
@@ -602,7 +630,7 @@ Limits:
 | `HYDRA_NO_SWITCH` | Set to `1` to never attach on spawn, even with `--attach` (demos, automation) |
 | `HYDRA_HOME` | Runtime dir (default `~/.hydra`) |
 | `HYDRA_AI_COMMAND` | Default agent override; project profiles are preferred |
-| `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start Claude Code without the hooks that report [when it needs you](#when-an-agent-needs-you) |
+| `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start agents without what makes them report [when they need you](#when-an-agent-needs-you) |
 | `HYDRA_ROOT` | Force library discovery when running from source |
 | `HYDRA_DASHBOARD_PANES_PER_SESSION` | `1`, `N`, or `all` |
 | `HYDRA_SKIP_AI` | Non-interactive shell-only default; `spawn --no-agent` is explicit |
@@ -929,12 +957,22 @@ conversation shows that step's live output. See
 | `Space`, `A`, `G` | list | Mark one head, mark all shown, group the marked heads |
 | `/`, `L`, `r` | list | Filter as you type; location filter (all, local, remote, each host); observe the remote host again |
 | `Y` / `N` / `R` / `X` | Work | On a run or remote task row: approve or reject its waiting request, resume, cancel (each confirmed) |
-| `d` | Work | Technical details (identities, sources) on the Details page |
+| `d` | Work | Technical details (identities, sources) on the Details page; on the Plan page, the compiled preview below the plan |
 | `z`, `S` | Work | Zoom the focused pane (`z` restores); two agents side by side |
 | `E` / `F` / `L` | Plan page | Approve and run exactly this revision; request changes with your feedback; land the finished worker (confirmed) |
 | `r` / `s`, `P` / `V` | Plan page | Result review, run status; review the agent's published proposal, validate a revision |
-| `j` / `k`, `h` / `l`, `J` / `K` | Run page | Select a step (its evidence shows below), pan the graph |
-| `Enter`, PgUp/PgDn | Run page | Recentre on the selected step; page through its evidence |
+| `j` / `k` | Run page | Select a step: the graph lights up what it depends on and what waits for it, and its evidence shows below |
+| `Enter`, PgUp/PgDn | Run page | Open the conversation of the step's head; page through its evidence |
+
+The Plan and Run pages start with the whole graph of the plan or run. Steps on
+one row can run at the same time, and lines run down to the steps that depend on
+them; steps one after another read as a sentence (`implement → check`). A step
+that only makes the branch another step works on is folded into that step. The
+Plan page then says for each step which agent or command runs it, on which
+branch, what it needs and its full instructions, and names the branch that will
+hold the result. The Run page shows when each step ran and what a waiting step
+waits for; it follows the run until you select a step. In a pane too narrow for
+the graph, `z` zooms it.
 
 `ctrl+\ A`, `ctrl+\ B` and `ctrl+\ C` show the Details, Plan and Run pages from
 anywhere, typing included; a notice says when the selection has no such page,
@@ -1078,7 +1116,7 @@ scopes...) open inside Hydra.
 | Key | Was | Now |
 |-----|-----|-----|
 | `Tab` / `Shift-Tab` | next / previous tab | next / previous pane (screens are `1`-`4`) |
-| `Left` / `Right` | previous / next tab | collapse / expand a run; pan the run graph (in Stats they still change screens) |
+| `Left` / `Right` | previous / next tab | collapse / expand a run (in Stats they still change screens) |
 | `Enter` on a head | open Details | talk to its agent (also `a`) |
 | `1`-`9` | jump to tab 1-9 | `1`-`4` screens; `5`-`9` do nothing |
 | `[` / `]` | previous / next run (Workflows, monitor); workflow filter (Statistics) | previous / next page of a pane; runs are selected in the list; the Stats workflow filter is `w` |

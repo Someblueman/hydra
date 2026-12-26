@@ -128,7 +128,7 @@ bool work_perform(struct app *app, enum key_action action) {
     if (app->view != 7 || !native_workspace_init(app)) return false;
     if (pane_perform(app, action) || list_perform(app, action)) return true;
     if (action >= KEY_PLAN_PROPOSAL && action <= KEY_PLAN_STATUS) plan_key(app, action);
-    else if (action >= KEY_FLOW_UP && action <= KEY_FLOW_FOLLOW) workflow_key(app, action);
+    else if (action >= KEY_FLOW_UP && action <= KEY_FLOW_OPEN) workflow_key(app, action);
     else if (action >= KEY_RUN_APPROVE && action <= KEY_RUN_CANCEL) run_control(app, action);
     else return false;
     return true;
@@ -205,7 +205,7 @@ static bool select_row(struct app *app, int x, int y) {
         size_t item = app->hit_items[i];
         if (y + 1 != app->hit_rows[i] || x + 1 < app->hit_left[i] || x + 1 > app->hit_right[i]) continue;
         if (item > MAX_HEADS + WF_RUNS) { app->task_row = true; app->run_row = false; app->task_selected = item - MAX_HEADS - 1U - WF_RUNS; }
-        else if (item > MAX_HEADS) { app->run_row = true; app->task_row = false; app->workflow_run = item - MAX_HEADS - 1U; }
+        else if (item > MAX_HEADS) { app->run_row = true; app->task_row = false; run_show(app, item - MAX_HEADS - 1U); }
         else { app->run_row = false; app->task_row = false; app->selected = item; }
         work_selection_changed(app);
         return true;

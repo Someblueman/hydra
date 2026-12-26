@@ -1,5 +1,6 @@
 #!/bin/sh
-# What an interactive agent says it is waiting for, from its own hooks.
+# What Claude Code says it is waiting for, from its own hooks. The other agents
+# are in lib/agent_status.sh and write the same record.
 #
 # A head's terminal looks the same whether its agent works or has stopped at a
 # question, so Hydra asks the agent CLI to say so. Claude Code is started with a
@@ -162,10 +163,10 @@ _agent_hook_parse() {
 # `prefix` are the arguments.
 # Usage: _agent_waiting_update <dir> <expression> <key> <prefix> [line]
 _agent_waiting_update() {
-    _awu_file="$1/waiting"
+    _awu_file="$1/waiting" _awu_tab="$(printf '\t')"
     _awu_tmp="$(mktemp_adjacent "$_awu_file")" || return 1
     if { [ ! -f "$_awu_file" ] || awk -F '\t' -v key="$3" -v prefix="$4" "!($2)" "$_awu_file"; } > "$_awu_tmp" &&
-        { [ -z "${5:-}" ] || { printf '%s\n' "$5" >> "$_awu_tmp" && printf '%s\n' "${5%%"$_aha_tab"*}" > "$1/last-wait"; }; }; then
+        { [ -z "${5:-}" ] || { printf '%s\n' "$5" >> "$_awu_tmp" && printf '%s\n' "${5%%"$_awu_tab"*}" > "$1/last-wait"; }; }; then
         if [ -s "$_awu_tmp" ]; then atomic_replace "$_awu_file" "$_awu_tmp"; return $?; fi
         rm -f "$_awu_tmp" "$_awu_file"
         return 0

@@ -267,7 +267,6 @@ int main(int argc, char **argv) {
             explicit_view = true;
             app.view = parse_view(view, &page);
             if (app.view < 0) return 2;
-            app.graph_follow = page == WORK_RUN;
         } else if (strcmp(argv[index], "--diagnostics") == 0) diagnostic_option(&app, explicit_view, &page);
         else if (strcmp(argv[index], "--theme") == 0 && index + 1 < argc) theme = argv[++index];
         else if (strcmp(argv[index], "--store") == 0) {

@@ -156,7 +156,7 @@ static void statistics(void) {
     /* g opens the run's Run page in Work from what is known and asks for a
      * fresh read. */
     S("0g");
-    U("STEP", 6);
+    U(" done \xc2\xb7", 6);
     keys_answered(&s, "graph");
     kt_close(&s, "q", 0, 0);
     puts("PASS statistics: the view opens at once, ctrl+r and g never wait, refreshes run one at a time");

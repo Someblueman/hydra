@@ -205,7 +205,6 @@ src/tui/plan_model.c	native_plan_destroy	19
 src/tui/plan_projection.c	native_plan_accept	56
 src/tui/plan_projection.c	native_plan_tick	19
 src/tui/plan_render.c	native_workspace_evidence_text	27
-src/tui/plan_render.c	native_workspace_graph	21
 src/tui/plan_render.c	native_workspace_text	51
 src/tui/remote.c	retain_host	19
 src/tui/remote.c	retarget_after_accept	21

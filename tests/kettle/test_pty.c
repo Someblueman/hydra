@@ -221,7 +221,7 @@ static void hydra_startup_selection(void) {
      * chosen; Enter only expands the run, and the first head is selected
      * once the heads arrive. */
     const char *keys[] = {"k", "j", "\r"};
-    const char *waits[] = {"STEP", "STEP", "Session     running"};
+    const char *waits[] = {"of 4 done", "1 of 1 done", "Session     running"};
     const char *selected[] = {"\xe2\x96\x8c\xe2\x96\xb8 \xe2\x97\x8f run visualizati", "\xe2\x96\x8c\xe2\x96\xb8 \xe2\x9c\x93 run second-run",
         "\xe2\x96\x8c\xe2\x97\x90 feature-live"};
     size_t i;

@@ -282,6 +282,54 @@ static bool plan_keys_say_why(struct fixture *f) {
     return ok;
 }
 
+/* The head a run recorded for its result is the one to review and land, even
+ * where the first of several workers comes before it. */
+static bool recorded_result_leads(struct fixture *f) {
+    static const char *const heads[][2] = {{"part-a", "worker"}, {"part-b", "worker"}, {"feature-one", "result"}};
+    struct app *app = f->app;
+    char branch[TEXT] = "";
+    size_t i;
+    app->workflows = calloc(1U, sizeof(*app->workflows));
+    if (!app->workflows) return false;
+    app->workflows->run_count = 1U;
+    for (i = 0; i < sizeof(heads) / sizeof(heads[0]); i++) {
+        struct workflow_head *h = &app->workflows->heads[app->workflows->head_count++];
+        copy_text(h->branch, sizeof(h->branch), heads[i][0]);
+        copy_text(h->role, sizeof(h->role), heads[i][1]);
+    }
+    if (!run_result_branch(app, 0, branch, sizeof(branch)) || strcmp(branch, "feature-one")) return false;
+    app->workflows->head_count = 2U;
+    return !run_result_branch(app, 0, branch, sizeof(branch));
+}
+
+/* Enter on a step of the Run page focuses its head's conversation: beside the
+ * page on a wide screen, in the shared pane on a narrow one, and in place of
+ * two other agents shown side by side. */
+static bool step_opens_conversation(struct fixture *f) {
+    static const int widths[] = {140, 80, 140};
+    struct app *app = f->app;
+    bool ok = true;
+    size_t i;
+    one_head(app);
+    app->workflows = calloc(1U, sizeof(*app->workflows));
+    if (!app->workflows || !native_workspace_init(app)) return false;
+    app->workflows->run_count = app->workflows->node_count = 1U;
+    copy_text(app->workflows->nodes[0].id, sizeof(app->workflows->nodes[0].id), "build");
+    copy_text(app->workflows->nodes[0].head, sizeof(app->workflows->nodes[0].head), "feature-one");
+    for (i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) {
+        app->cols = widths[i]; app->rows = 40;
+        work_frame_mode(app);
+        app->run_row = true;
+        work_focus_page(app, WORK_RUN);
+        ok = ok && work_focused_page(app) == WORK_RUN;
+        if (i == 2U) app->workspace->agents.first = kt_workspace_split(&app->workspace->layout, WORK_PANE_CONVERSATION, KT_COLUMNS, 500);
+        run_step_open(app);
+        ok = ok && !app->run_row && conversation_focused(app) && !app->workspace->agents.first &&
+            work_focused_page(app) == WORK_CONVERSATION;
+    }
+    return ok;
+}
+
 /* The Plan page offers E and F in words. With the list focused they are not
  * bound, and the footer does not offer them, but the key is not dropped
  * without a word: the notice says the key works in the Plan pane. A key the
@@ -419,6 +467,8 @@ int main(void) {
         {dialogs_default_to_cancel, "a question defaults to Cancel and Esc closes a form without submitting"},
         {plan_keys_say_why, "a plan key that cannot open its published plan says why instead of doing nothing"},
         {plan_key_on_list_says_where, "a plan key pressed with the list focused says which pane takes it"},
+        {recorded_result_leads, "the head a run recorded for its result is the one to land"},
+        {step_opens_conversation, "Enter on a run's step focuses its head's conversation at every width"},
         {text_fits_columns, "names are cut and wrapped by columns, never inside a character"},
         {refresh_reads_remote, "ctrl+r reads the remote hosts again too"},
         {marks_survive_quit, "marks queued behind a running command all reach the seen store"},

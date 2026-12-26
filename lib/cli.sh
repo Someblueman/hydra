@@ -244,8 +244,8 @@ Environment:
   HYDRA_HOME        Directory for runtime files (default: ~/.hydra)
   HYDRA_AI_COMMAND  Default AI tool (default: claude)
   HYDRA_SKIP_AI     Non-interactive shell-only default
-  HYDRA_NO_AGENT_HOOKS  Set to 1 to start Claude Code without the hooks that
-                      report when it waits for you
+  HYDRA_NO_AGENT_HOOKS  Set to 1 to start agents without what makes them
+                      report when they wait for you
   HYDRA_ROOT        Override hydra installation path (for library discovery)
   HYDRA_DASHBOARD_PANES_PER_SESSION  Panes per session for dashboard (1, N, or all)
   HYDRA_ADMISSION_QUEUE_SECONDS  Admission wait deadline (default: 60); also

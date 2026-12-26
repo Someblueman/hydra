@@ -120,7 +120,7 @@ static void execution_cases(void) {
  * limits) and the simple form (agent instructions, a command to run). */
 static void draft_cases(void) {
     static const char schema[] = "{\"schema_version\":1,\"objective\":\"x\",\"envelope\":{\"tools\":[\"sh\",\"profile:codex\"],"
-        "\"writes\":[],\"timeout_seconds\":181},\"steps\":[{\"id\":\"spawn\",\"role\":\"work\",\"kind\":\"spawn\",\"needs\":[],"
+        "\"writes\":[],\"parallelism\":2,\"timeout_seconds\":181},\"steps\":[{\"id\":\"spawn\",\"role\":\"work\",\"kind\":\"spawn\",\"needs\":[],"
         "\"args\":{\"branch\":\"plan-smoke\"}},{\"id\":\"compose\",\"role\":\"compose\",\"kind\":\"exec\",\"needs\":[\"spawn\"],"
         "\"args\":{\"head\":\"plan-smoke\",\"argv\":[\"sh\",\"compose.sh\"],\"timeout\":30}},{\"id\":\"write\",\"role\":\"work\","
         "\"kind\":\"exec\",\"args\":{\"head\":\"plan-smoke\",\"profile\":\"codex\",\"prompt\":\"Write the report.\",\"result_file\":\"r\"}}]}";
@@ -130,12 +130,35 @@ static void draft_cases(void) {
     if (!d) { check(false, "draft account memory"); return; }
     check(plan_draft_parse(schema, sizeof(schema) - 1U, d) && d->step_count == 3U && d->heads == 1U && d->minutes == 4U &&
           !strcmp(d->tools, "sh, profile:codex") && !d->writes[0], "a schema draft names its steps, heads, tools and time limit");
-    check(!strcmp(d->steps[0].what, "starts a head on branch plan-smoke") && !strcmp(d->steps[1].what, "runs sh compose.sh in plan-smoke") &&
-          !strcmp(d->steps[2].what, "codex in plan-smoke: Write the report."), "each schema step says what it does, the worker's instructions too");
+    check(!strcmp(d->steps[0].what, "starts a head on branch plan-smoke") && !strcmp(d->steps[1].what, "sh compose.sh") &&
+          d->steps[1].command && !strcmp(d->steps[2].what, "Write the report."), "each schema step says what it does, the worker's instructions too");
+    check(d->parallelism == 2U && !strcmp(d->steps[1].needs, "spawn") && !d->steps[0].needs[0] && !strcmp(d->steps[1].head, "plan-smoke") &&
+          !strcmp(d->steps[2].agent, "codex"), "a schema draft names each step's needs, branch and agent, and how many run at once");
     check(plan_draft_parse(simple, sizeof(simple) - 1U, d) && d->step_count == 2U && !strcmp(d->steps[0].kind, "agent") &&
-          !strcmp(d->steps[0].what, "Create greeting.txt.") && !strcmp(d->steps[1].what, "runs make check"),
+          !strcmp(d->steps[0].what, "Create greeting.txt.") && !strcmp(d->steps[1].what, "make check"),
           "a simple draft gives the agent's instructions and the command it runs");
     check(!plan_draft_parse("{\"broken\":", 10U, d) && !plan_draft_parse("[]", 2U, d), "a draft that is not a plan object is not summarised");
+    free(d);
+}
+
+/* Steps of the simple form follow each other unless they say otherwise: on a
+ * branch of its own a step waits only for the last one there, and a merge
+ * for every step it takes in. */
+static void parallel_draft_cases(void) {
+    static const char text[] = "{\"plan\":\"simple-1\",\"id\":\"dry-run\",\"steps\":["
+        "{\"id\":\"flag\",\"agent\":\"Add the flag.\",\"branch\":\"b-flag\"},"
+        "{\"id\":\"docs\",\"agent\":\"Describe it.\",\"branch\":\"b-docs\",\"profile\":\"codex\"},"
+        "{\"id\":\"spell\",\"run\":[\"make\",\"spell\"],\"branch\":\"b-docs\"},"
+        "{\"id\":\"join\",\"merge\":[\"flag\",\"spell\"]},{\"id\":\"check\",\"run\":[\"make\",\"check\"]}],"
+        "\"done_when\":[{\"criterion\":\"passes\",\"check\":\"check\"}]}";
+    struct plan_draft *d = calloc(1, sizeof(*d));
+    if (!d) { check(false, "parallel draft memory"); return; }
+    check(plan_draft_parse(text, sizeof(text) - 1U, d) && d->step_count == 5U && d->heads == 3U, "a simple draft counts the branches its steps name and the worker's");
+    check(!d->steps[0].needs[0] && !d->steps[1].needs[0] && !strcmp(d->steps[2].needs, "docs"), "a step on its own branch waits only for the step before it there");
+    check(!strcmp(d->steps[3].needs, "spell,flag") && !strcmp(d->steps[3].agent, "merge") && !strcmp(d->steps[3].what, "merges flag, spell"),
+          "a merge step waits for every step it takes in");
+    check(!strcmp(d->steps[3].head, "dry-run-work") && !strcmp(d->steps[4].head, "dry-run-work") && d->steps[4].check && !d->steps[2].check,
+          "steps without a branch work on the plan's worker branch, and done_when names the check");
     free(d);
 }
 
@@ -151,9 +174,9 @@ static void long_draft_cases(void) {
         fill, fill, fill, fill);
     check(plan_draft_parse(text, strlen(text), d) && d->step_count == 3U, "a draft with long texts is read");
     check(!strncmp(d->steps[0].what, "xxxx", 4U) && strstr(d->steps[0].what, " more bytes]"), "long instructions are shown with how much is missing");
-    check(!strncmp(d->steps[1].what, "runs sh -c xxxx", 15U) && strstr(d->steps[1].what, " more bytes]") && strstr(d->steps[1].what, "and 1 more"),
+    check(!strncmp(d->steps[1].what, "sh -c xxxx", 10U) && strstr(d->steps[1].what, " more bytes]") && strstr(d->steps[1].what, "and 1 more"),
           "a long argument is shown cut and the ones after it are counted");
-    check(!strncmp(d->steps[2].what, "codex: xxxx", 11U) && strstr(d->steps[2].what, " more bytes]"), "a long prompt is shown with how much is missing");
+    check(!strncmp(d->steps[2].what, "xxxx", 4U) && strstr(d->steps[2].what, " more bytes]"), "a long prompt is shown with how much is missing");
     check(!strncmp(d->writes, "a:xxxx", 6U) && strstr(d->writes, " more bytes]") && strstr(d->writes, "and 1 more"), "a long write path is never dropped");
     free(d);
 }
@@ -164,6 +187,7 @@ int main(void) {
     summary_cases();
     execution_cases();
     draft_cases();
+    parallel_draft_cases();
     long_draft_cases();
     return failures ? 1 : 0;
 }
