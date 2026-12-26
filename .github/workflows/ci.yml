@@ -193,6 +193,8 @@ jobs:
       run: |
         mkdir -p "$TMUX_TMPDIR"
         if [ "$RUNNER_OS" = macOS ]; then make test-install; fi
+        # What an agent waits for is read with the system's awk, tmux and sh.
+        if [ "$RUNNER_OS" = macOS ]; then make test-one T=agent_status; fi
         make test-native-install
 
     - name: Inspect release dependencies

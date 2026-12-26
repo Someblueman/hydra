@@ -13,13 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is already set up. The host clones the branch itself when it can read it, else the
   history goes over SSH. No credential is copied, no existing path is written, and the
   repository's `.hydra` commands still need your trust there.
-- **Hydra tells you when Claude Code is waiting for you.** A head whose agent stopped
+- **Hydra tells you when an agent is waiting for you.** It works for Claude Code, Codex,
+  OpenCode, Antigravity (`agy`), GitHub Copilot, Gemini CLI, and custom agents that send
+  OSC 7501 status reports. A head whose agent stopped
   at a permission prompt or a question is `needs you` in `hydra list`, in Work and
   under Decisions in Inbox, with the question; one that finished its turn is
   `your turn`. `hydra notify enable lifecycle.waiting` (or `lifecycle.turn-ended`)
-  adds a notification. Heads started or resumed from this version on report it,
-  with Claude Code 2.1.0 or newer. Claude Code is started with an extra settings
-  file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
+  adds a notification. Heads started or resumed from this version on report it.
+  Claude Code is started with an extra settings file that only adds hooks beside
+  yours, OpenCode with an extra plugin, and the output of the others is read for their
+  status reports; `HYDRA_NO_AGENT_HOOKS=1` turns that off. Cursor and aider do not say
+  when they wait, so their heads stay `running`.
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
 - **Waiting agents on other hosts.** Work, Inbox and `hydra fleet list` also show when

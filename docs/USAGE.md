@@ -511,8 +511,8 @@ hydra completion fish > ~/.config/fish/completions/hydra.fish
 ## When an agent needs you
 
 A terminal looks the same whether its agent works or has stopped at a question.
-Claude Code (2.1.0 or newer) says which through its hooks, so for a head that runs
-it Hydra shows:
+Most agents can say which, so for a head that runs one of
+[these](#which-agents-report-it) Hydra shows:
 
 - **needs you**: it asks for permission or has a question. The head is under
   Decisions in Inbox with the question or the tool, and `needs you` in Work and
@@ -535,20 +535,48 @@ hydra notify test desktop
 
 The notification names the branch and what it needs, never the command or question.
 
+### Which agents report it
+
+Hydra only uses what an agent says itself. It never guesses from the text on the
+screen, so an agent that says nothing shows as `running` while it waits.
+
+| Agent | How it reports | What the head shows |
+|---|---|---|
+| Claude Code 2.1.0 or newer | hooks | the question, or the tool and its command |
+| OpenCode | a plugin | the question, or the tool and its command |
+| Antigravity (`agy`) 1.4.0 or newer | status reports in its output | the question or the command; also sign-in and trusting a folder |
+| Codex | status reports in its output | that it needs you, without the question; also trusting a folder |
+| GitHub Copilot | status reports in its output | that it needs you, without the question |
+| Gemini CLI | its window title | that it needs you, without the question; a question reads as a permission |
+| A custom profile | status reports, if its agent sends them | what the agent sends |
+| Cursor, aider | nothing reliable | always `running` |
+
+Tested with Claude Code 2.1.358, OpenCode 1.19.6, agy 1.6.4, Codex 0.180.0, Copilot
+1.0.129 and Gemini CLI 0.74.1. An older version that does not report yet shows as
+`running`. Cursor has no event for its approval prompt, and aider's notification
+command cannot tell a question from a finished turn or say that you answered.
+
 How it works: `hydra spawn` and `hydra resume` start Claude Code with
-`--settings <file>`, a file of the instance that only adds hooks. They run beside
-your own hooks, and your settings are neither read nor changed. Set
-`HYDRA_NO_AGENT_HOOKS=1` to start it without them.
+`--settings <file>`, a file of the instance that only adds hooks, and OpenCode with
+one more plugin in `OPENCODE_CONFIG_CONTENT`. They run beside your own hooks and
+plugins, and your settings are neither read nor changed. For the other agents tmux
+hands Hydra a copy of the pane's output (`tmux pipe-pane`); Hydra reads the status
+reports (OSC 7501) or titles in it and keeps nothing else. `agy` is started with
+`AGY_CLI_OSC7501=on`. Set `HYDRA_NO_AGENT_HOOKS=1` to turn all of this off.
 
 Limits:
 
-- A tool you approved stays `needs you` until it finishes, because Claude Code
-  reports nothing when you answer.
-- The question whether to trust a folder, asked before Claude Code starts working,
-  is not reported.
-- Other agents, custom profiles, remote heads, and heads started before this
-  version show as `running` while they wait.
-- If your own settings contain `disableAllHooks`, these hooks are off as well.
+- A tool you approved in Claude Code stays `needs you` until it finishes, because
+  Claude Code reports nothing when you answer. The other agents report it at once.
+- Whether to trust a folder, asked before the agent starts working, is reported by
+  Codex and `agy` only.
+- Remote heads, and heads started before this version, show as `running` while they
+  wait.
+- If your own Claude Code settings contain `disableAllHooks`, these hooks are off as
+  well. If you set `OPENCODE_CONFIG_CONTENT` or `AGY_CLI_OSC7501` yourself, Hydra
+  leaves it as it is. Gemini CLI says nothing with its window title turned off.
+- A tmux pane has one pipe: your own `tmux pipe-pane` on the agent's pane ends these
+  reports.
 
 ## Layouts
 
@@ -566,7 +594,7 @@ Limits:
 | `HYDRA_NO_SWITCH` | Set to `1` to never attach on spawn, even with `--attach` (demos, automation) |
 | `HYDRA_HOME` | Runtime dir (default `~/.hydra`) |
 | `HYDRA_AI_COMMAND` | Default agent override; project profiles are preferred |
-| `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start Claude Code without the hooks that report [when it needs you](#when-an-agent-needs-you) |
+| `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start agents without what makes them report [when they need you](#when-an-agent-needs-you) |
 | `HYDRA_ROOT` | Force library discovery when running from source |
 | `HYDRA_DASHBOARD_PANES_PER_SESSION` | `1`, `N`, or `all` |
 | `HYDRA_SKIP_AI` | Non-interactive shell-only default; `spawn --no-agent` is explicit |

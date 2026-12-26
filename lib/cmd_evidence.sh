@@ -133,6 +133,7 @@ cmd_adapter() {
         activity) shift; _cmd_adapter_activity "$@"; return $? ;;
         watch) shift; _cmd_adapter_watch "$@"; return $? ;;
         claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@"; return $? ;;
+        agent-output|agent-status) _load_lib agent_status; agent_status_ingest "$@"; return $? ;;
     esac
     [ "${1:-}" = ingest ] || { echo "Usage: hydra adapter <ingest|activity> <branch> | hydra adapter watch" >&2; return 1; }
     _ca_branch="${2:-}"
@@ -387,7 +388,14 @@ _cmd_resume_instance() {
         # session environment and the generated launcher; nothing is typed.
         _cr_repo_root="$(sed -n '1p' "$(state_v2_project_dir "$LIFECYCLE_PROJECT_ID")/repo-root" 2>/dev/null || true)"
         [ -n "$_cr_repo_root" ] || _cr_repo_root="$(get_repo_root 2>/dev/null || printf '%s' "$_cr_worktree")"
-        if ! create_head_session "$_cr_session" "$LIFECYCLE_INSTANCE_DIR/launcher" "$_cr_recipe" \
+        _cr_launch="$_cr_recipe"
+        if [ -n "$_cr_recipe" ]; then
+            # Agents that report through a plugin have no resume recipe.
+            _load_lib agent_status
+            _cr_launch="$(agent_status_launcher_line "$_cr_profile" "$_cr_terminal_mode" "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID"
+                agent_status_command "$_cr_profile" "$_cr_terminal_mode" "$_cr_recipe" "$LIFECYCLE_HEAD_DIR" "$LIFECYCLE_INSTANCE_ID")"
+        fi
+        if ! create_head_session "$_cr_session" "$LIFECYCLE_INSTANCE_DIR/launcher" "$_cr_launch" \
             "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" "$_cr_branch" \
             "$_cr_worktree" "$LIFECYCLE_HEAD_DIR" "$_cr_profile" "$_cr_repo_root"; then
             _cmd_resume_abort "$_cr_branch" "$_cr_session"
