@@ -17,21 +17,14 @@ struct metrics { struct metric receiver, manual, transfer; unsigned attempts; };
 
 /* A missing, changing, over-limit or linked record cannot establish a zero. */
 static char *read_record(const char *directory, const char *name, size_t limit) {
-    char path[F_PATH]; struct stat st; char *bytes = NULL; size_t used = 0; int fd;
+    char path[F_PATH]; struct stat st; char *bytes = NULL; size_t used; int fd;
     if (f_path(path, sizeof(path), directory, name)) return NULL;
     fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return NULL;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0022) ||
         st.st_size < 0 || (uint64_t)st.st_size > limit || !(bytes = malloc(limit + 1))) goto bad;
-    while (used <= limit) {
-        ssize_t n = read(fd, bytes + used, limit + 1 - used);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) goto bad;
-        if (!n) break;
-        used += (size_t)n;
-    }
-    if (used > limit || memchr(bytes, '\0', used)) goto bad;
-    bytes[used] = '\0'; close(fd); return bytes;
+    if (f_read_fd(fd, bytes, limit, &used) || memchr(bytes, '\0', used)) goto bad;
+    close(fd); return bytes;
 bad:
     free(bytes); close(fd); return NULL;
 }
@@ -64,47 +57,45 @@ static void add(struct metric *metric, int64_t value) {
     if (value < 0 || metric->sum > INT64_MAX - value) { metric->incomplete = true; return; }
     metric->sum += value; metric->known++;
 }
-static bool same_string(json_object *a, json_object *b, const char *field) {
-    const char *left = f_string(a, field), *right = f_string(b, field);
-    return left && right && !strcmp(left, right);
-}
 static void receiver_metric(const char *remote, struct metric *metric) {
     json_object *observation = wt_metric_record(remote, "observation.json", 131072);
     json_object *receipt = wt_metric_record(remote, "receipt.json", 131072);
-    json_object *runtime = f_field(observation, "runtime");
-    const char *id = f_string(observation, "task_id"), *state = f_string(runtime, "state");
-    bool valid = id && !strncmp(id, "task_", 5) && task_hex(id + 5, 64) &&
-        task_hex(f_string(observation, "spec_sha256"), 64) && same_string(observation, receipt, "task_id") &&
-        same_string(observation, receipt, "spec_sha256") && same_string(observation, receipt, "submission_key") &&
-        task_runtime_valid(runtime);
-    if (valid) add(metric, !strcmp(state, "outcome_unknown"));
+    if (wt_observation_verified(observation, receipt)) add(metric, !strcmp(f_string(f_field(observation, "runtime"), "state"), "outcome_unknown"));
     json_object_put(receipt); json_object_put(observation);
 }
-static void attempt_metrics(const char *step, unsigned number, struct metrics *metrics) {
-    char path[F_PATH], name[40]; struct wt_transfer transfer = {0}; int parent, attempt, remote;
-    metrics->receiver.eligible++; metrics->transfer.eligible++;
+bool wt_step_path(const char *run, const char *id, char step[F_PATH]) {
+    char steps[F_PATH]; int root, child;
+    if (!wd_name(id) || f_path(steps, sizeof(steps), run, "steps") || f_path(step, F_PATH, steps, id)) return false;
+    root = open(steps, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (root < 0) return false;
+    child = task_owned_directory(root, id, false); close(root);
+    if (child >= 0) close(child);
+    return child >= 0;
+}
+bool wt_attempt_remote(const char *step, unsigned number, char path[F_PATH]) {
+    char name[40]; int parent, attempt, remote;
     parent = open(step, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-    if (parent < 0) return;
+    if (parent < 0) return false;
     snprintf(name, sizeof(name), "attempt-%u", number);
     attempt = task_owned_directory(parent, name, false); close(parent);
-    if (attempt < 0) return;
+    if (attempt < 0) return false;
     remote = task_owned_directory(attempt, "remote", false); close(attempt);
-    if (remote < 0) return;
+    if (remote < 0) return false;
     close(remote);
-    if (snprintf(path, sizeof(path), "%s/%s/remote", step, name) >= (int)sizeof(path)) return;
+    return !f_format(path, F_PATH, "%s/%s/remote", step, name);
+}
+static void attempt_metrics(const char *step, unsigned number, struct metrics *metrics) {
+    char path[F_PATH]; struct wt_transfer transfer = {0};
+    metrics->receiver.eligible++; metrics->transfer.eligible++;
+    if (!wt_attempt_remote(step, number, path)) return;
     receiver_metric(path, &metrics->receiver);
     if (wt_transfer_read(path, &transfer) && transfer.complete && transfer.requests <= INT64_MAX - transfer.responses)
         add(&metrics->transfer, transfer.requests + transfer.responses);
 }
 static bool step_metrics(const char *run, const char *id, struct metrics *metrics) {
-    char steps[F_PATH], step[F_PATH]; uint64_t count; int root, child;
-    if (!wd_name(id) || f_path(steps, sizeof(steps), run, "steps") || f_path(step, sizeof(step), steps, id)) return false;
-    root = open(steps, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-    if (root < 0) return false;
-    child = task_owned_directory(root, id, false); close(root);
-    if (child < 0) return false;
-    close(child);
-    if (!wt_scalar_number(step, "attempts", METRIC_ATTEMPTS, &count) || count > METRIC_ATTEMPTS - metrics->attempts) return false;
+    char step[F_PATH]; uint64_t count;
+    if (!wt_step_path(run, id, step) || !wt_scalar_number(step, "attempts", METRIC_ATTEMPTS, &count) ||
+        count > METRIC_ATTEMPTS - metrics->attempts) return false;
     metrics->attempts += (unsigned)count;
     for (unsigned attempt = 1; attempt <= count; attempt++) attempt_metrics(step, attempt, metrics);
     return true;

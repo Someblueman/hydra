@@ -46,17 +46,17 @@ static json_object *members(json_object *manifest, bool skips) {
 }
 static int evidence(const char *output, const char *identity, const char *command,
                     const char *requirement, const char *obligation, const char *case_id,
-                    json_object *raw, bool passed, bool slash, const char *limit,
+                    json_object *raw, bool passed, const char *limit,
                     const char *description, bool stage1) {
     const char *args[] = {"./plan-example", command, "stage1"};
     json_object *argv = ex_strings(args, stage1 ? 3 : 2), *req = ex_strings(&requirement, 1);
     json_object *obl = ex_strings(&obligation, 1), *limits = ex_strings(&limit, 1),
                 *obs = json_object_new_array();
     f_string_add(raw, "actual", passed ? "pass" : "fail");
-    int status = ex_observe(obs, case_id, raw, slash)
+    int status = ex_observe(obs, case_id, raw)
                      ? 2
                      : ex_evidence(output, "check", "check-recipe", identity, argv, req, obl, obs,
-                                   passed ? 0 : 1, true, slash, limits, description);
+                                   passed ? 0 : 1, true, limits, description);
     json_object_put(argv);
     json_object_put(req);
     json_object_put(obl);
@@ -81,7 +81,7 @@ int ex_manifest_check(void) {
     json_object_object_add(raw, "actual_members", json_object_get(f_field(report, "members")));
     status = evidence(
         "check.json", "manifest-map-check-v1", "manifest-check", "membership", "membership-check",
-        "membership-case", raw, ex_equal(report, expected), false,
+        "membership-case", raw, ex_equal(report, expected),
         "Finite manifest fixture; checker establishes exact membership and arithmetic only.",
         "Reconstructed every expected enabled square and skipped member from the bound manifest.",
         false);
@@ -111,7 +111,7 @@ int ex_pattern_check(void) {
     f_string_add(raw, "actual_sha256", actual_hash);
     int status = evidence(
         "check", "pattern-check-v2", "pattern-check", "assembly", "assembly-check", "assembly-case",
-        raw, passed, false, "Fixed deterministic two-line task; no semantic generalization.",
+        raw, passed, "Fixed deterministic two-line task; no semantic generalization.",
         "Compared all assembled bytes against independently fixed expected bytes.", false);
     free(bytes);
     json_object_put(raw);
@@ -140,7 +140,7 @@ int ex_staged_produce(void) {
         json_object_array_add(rows, row);
         json_object_array_add(selected, json_object_get(f_field(item, "id")));
     }
-    ex_digest(rows, false, hash);
+    (void)plan_digest(rows, hash);
     result = json_object_new_object();
     json_object_object_add(result, "schema_version", json_object_new_int(3));
     f_string_add(result, "status", "pass");
@@ -189,7 +189,7 @@ int ex_staged_check(bool first) {
     if (first) {
         if (ex_path(path, "HYDRA_WORKFLOW_INPUTS_DIR", "manifest") || f_hash(path, source))
             goto done;
-        ex_digest(rows, false, result);
+        (void)plan_digest(rows, result);
         json_object *version = f_field(subject, "schema_version"), *limitations;
         passed = json_object_is_type(subject, json_type_object) &&
                  json_object_object_length(subject) == 8 &&
@@ -220,7 +220,7 @@ int ex_staged_check(bool first) {
     status =
         evidence("check.json", first ? "staged-stage1-check-v1" : "staged-check-v1", "staged-check",
                  first ? "stage1" : "stage2", first ? "stage1-check" : "stage2-check",
-                 first ? "stage1-finding" : "stage2-membership", raw, passed, first,
+                 first ? "stage1-finding" : "stage2-membership", raw, passed,
                  "Finite staged fixture.",
                  first ? "Validated stage-1 finding source binding and selected membership."
                        : "Verified exact frozen stage-1 membership and arithmetic.",
@@ -244,10 +244,10 @@ int ex_feature_evidence(void) {
                 *limits = f_parse_value("[\"fixture-only\"]");
     int status = 2;
     for (size_t i = 0; i < 3; i++)
-        if (ex_observe(obs, f_text(json_object_array_get_idx(obl, i)), raw, false))
+        if (ex_observe(obs, f_text(json_object_array_get_idx(obl, i)), raw))
             goto done;
     status = ex_evidence("verification.json", "slug-check", "slug-check-recipe", "feature-slug-v3",
-                         argv, req, obl, obs, 0, true, false, limits,
+                         argv, req, obl, obs, 0, true, limits,
                          "sealed archive independently built and tested");
 done:
     json_object_put(raw);

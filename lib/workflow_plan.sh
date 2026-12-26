@@ -148,7 +148,7 @@ cmd_workflow_plan() (
 workflow_plan_initialize() {
     [ -n "${_workflow_plan_stage:-}" ] || return 0
     cp "$_workflow_plan_stage/compiled.json" "$1/compiled.json" || return 1
-    workflow_atomic_scalar "$1/plan-accepted" "$_workflow_plan_accepted" || return 1
+    state_v2_write_scalar "$1/plan-accepted" "$_workflow_plan_accepted" || return 1
     # The launch owner's planning association travels with the run it creates.
     for _wpi_name in planning-head planning-instance planning-branch; do
         [ ! -f "${_workflow_plan_launch:-}/$_wpi_name" ] || cp "$_workflow_plan_launch/$_wpi_name" "$1/$_wpi_name" || return 1
@@ -164,8 +164,8 @@ workflow_plan_initialize() {
     _wpi_timeout="$(workflow_plan_tool timeout "$1/compiled.json")" || return 1
     # Repair rounds are an advanced schema 2 feature; a run that has none
     # never enters them (see workflow_plan_repair).
-    workflow_atomic_scalar "$1/plan-repair-budget" "$(workflow_plan_tool repair-budget "$1/compiled.json")" || return 1
-    workflow_atomic_scalar "$1/plan-deadline" "$(($(date +%s) + _wpi_timeout))" || return 1
+    state_v2_write_scalar "$1/plan-repair-budget" "$(workflow_plan_tool repair-budget "$1/compiled.json")" || return 1
+    state_v2_write_scalar "$1/plan-deadline" "$(($(date +%s) + _wpi_timeout))" || return 1
     if [ -n "${_workflow_plan_expansion:-}" ]; then
         _load_lib workflow_plan_expansion
         workflow_plan_expansion_link "$1" || return 1
@@ -227,7 +227,7 @@ workflow_plan_worktree() {
 # Usage: workflow_plan_record_commit <worktree> <file>
 workflow_plan_record_commit() {
     _wprc_commit="$(git -C "$1" rev-parse --verify HEAD 2>/dev/null)" || return 1
-    workflow_atomic_scalar "$2" "$_wprc_commit"
+    state_v2_write_scalar "$2" "$_wprc_commit"
 }
 
 # Usage: workflow_plan_secret_path <path>
@@ -310,8 +310,8 @@ workflow_plan_finish() {
     # Optional telemetry must not change delivery. Invalidate old timing first,
     # and publish the binding last so a partial write remains unknown.
     rm -f "$1/verification-plan-sha256" "$1/verified-at" || return 0
-    if ! { workflow_atomic_scalar "$1/verified-at" "$(date +%s)" &&
-        workflow_atomic_scalar "$1/verification-plan-sha256" "$(sed -n '1p' "$1/plan-accepted")"; }; then
+    if ! { state_v2_write_scalar "$1/verified-at" "$(date +%s)" &&
+        state_v2_write_scalar "$1/verification-plan-sha256" "$(sed -n '1p' "$1/plan-accepted")"; }; then
         rm -f "$1/verification-plan-sha256" "$1/verified-at" || true
     fi
     return 0
@@ -327,7 +327,7 @@ workflow_plan_repair() {
         printf '0\n'; return 0
     fi
     workflow_plan_tool "${2:-repair}" "$1" || {
-        workflow_atomic_scalar "$1/state" recovery-required
+        state_v2_write_scalar "$1/state" recovery-required
         rm -rf "$1/.drive.lock"
         return 1
     }

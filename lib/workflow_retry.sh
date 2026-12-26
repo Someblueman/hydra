@@ -14,7 +14,7 @@ workflow_attempt_result() {
         126|127) _war_class=configuration ;;
         *) [ "$_war_code" -le 128 ] || _war_class=interrupted ;;
     esac
-    workflow_atomic_scalar "$_war_ad/failure-class" "$_war_class" || return 1
+    state_v2_write_scalar "$_war_ad/failure-class" "$_war_class" || return 1
     _war_classes="$(awk -F '\t' -v id="$_war_id" '$1=="retry_policy" && $2==id {print $3; exit}' "$_war_dir/graph.tsv")"
     [ -n "$_war_classes" ] || _war_classes=failure,timeout,interrupted,configuration
     _war_allowed=0
@@ -34,7 +34,7 @@ workflow_attempt_result() {
         if [ ! -f "$_war_ad/retry-at" ]; then
             _war_finished="$(sed -n '1p' "$_war_ad/completed-at" 2>/dev/null || true)"
             _war_finished="${_war_finished:-$(date +%s)}"
-            workflow_atomic_scalar "$_war_ad/retry-at" "$((_war_finished + _war_delay))" || return 1
+            state_v2_write_scalar "$_war_ad/retry-at" "$((_war_finished + _war_delay))" || return 1
         fi
         _war_state=retrying
     elif [ "$_war_class" = interrupted ]; then
@@ -43,8 +43,8 @@ workflow_attempt_result() {
         _war_state=failed
     fi
     case "$_war_state" in succeeded|failed)
-        workflow_atomic_scalar "$_war_sd/authoritative-attempt" "$_war_attempt" || return 1 ;;
+        state_v2_write_scalar "$_war_sd/authoritative-attempt" "$_war_attempt" || return 1 ;;
     esac
-    workflow_atomic_scalar "$_war_sd/state" "$_war_state" || return 1
+    state_v2_write_scalar "$_war_sd/state" "$_war_state" || return 1
     workflow_event "$_war_dir" "$_war_id" "step.$_war_state" "attempt=$_war_attempt class=$_war_class"
 }

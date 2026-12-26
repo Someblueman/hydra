@@ -25,9 +25,9 @@ workflow_plan_launch_planning() {
         echo 'Launch refused: this proposal was returned for changes.'
         return 1
     fi
-    workflow_atomic_scalar "$1/planning-head" "$2" &&
-        workflow_atomic_scalar "$1/planning-instance" "$3" &&
-        workflow_atomic_scalar "$1/planning-branch" "$(sed -n '1p' "$_wplp_head_dir/branch")"
+    state_v2_write_scalar "$1/planning-head" "$2" &&
+        state_v2_write_scalar "$1/planning-instance" "$3" &&
+        state_v2_write_scalar "$1/planning-branch" "$(sed -n '1p' "$_wplp_head_dir/branch")"
 }
 
 # Usage: workflow_plan_launch_failure <launch-dir>
@@ -96,21 +96,13 @@ workflow_plan_launch_owner() (
         hydra_exclusive_mkdir "$_workflow_plan_launch" || exit 1
     fi
     exec > "$_workflow_plan_launch/owner.log" 2>&1
-    workflow_atomic_scalar "$_workflow_plan_launch/state" starting || exit 1
-    if ! workflow_plan_agent_guard 'workflow plan' 'launch a plan'; then
+    state_v2_write_scalar "$_workflow_plan_launch/state" starting || exit 1
+    if ! workflow_plan_agent_guard 'workflow plan' 'launch a plan' ||
+        { [ "$#" -eq 3 ] && ! workflow_plan_launch_planning "$_workflow_plan_launch" "$2" "$3"; } ||
+        { ! cat > "$_workflow_plan_launch/compiled.json" &&
+            echo 'Launch refused: the compiled plan could not be read.'; }; then
         workflow_plan_launch_failure "$_workflow_plan_launch"
-        workflow_atomic_scalar "$_workflow_plan_launch/state" failed
-        exit 1
-    fi
-    if [ "$#" -eq 3 ] && ! workflow_plan_launch_planning "$_workflow_plan_launch" "$2" "$3"; then
-        workflow_plan_launch_failure "$_workflow_plan_launch"
-        workflow_atomic_scalar "$_workflow_plan_launch/state" failed
-        exit 1
-    fi
-    if ! cat > "$_workflow_plan_launch/compiled.json"; then
-        echo 'Launch refused: the compiled plan could not be read.'
-        workflow_plan_launch_failure "$_workflow_plan_launch"
-        workflow_atomic_scalar "$_workflow_plan_launch/state" failed
+        state_v2_write_scalar "$_workflow_plan_launch/state" failed
         exit 1
     fi
     # The run keeps its own records private; its heads, agents and commands
@@ -123,8 +115,8 @@ workflow_plan_launch_owner() (
         _wpl_result=$?
     fi
     [ "$_wpl_result" -eq 0 ] || workflow_plan_launch_failure "$_workflow_plan_launch"
-    workflow_atomic_scalar "$_workflow_plan_launch/exit-code" "$_wpl_result"
-    workflow_atomic_scalar "$_workflow_plan_launch/state" finished
+    state_v2_write_scalar "$_workflow_plan_launch/exit-code" "$_wpl_result"
+    state_v2_write_scalar "$_workflow_plan_launch/state" finished
     exit "$_wpl_result"
 )
 

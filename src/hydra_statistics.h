@@ -105,10 +105,7 @@ struct hs_cohort {
     char key[80], reason[80];
     size_t runs, steps, step_states[HS_STATES], duration_known, unmeasured;
     uint64_t duration_sum;
-    size_t agent_steps, usage_known[HS_USAGE_COUNTS];
-    uint64_t usage[HS_USAGE_COUNTS];
-    size_t remote_steps, remote_telemetry, remote_known[HS_REMOTE_COUNTS];
-    uint64_t remote[HS_REMOTE_COUNTS];
+    struct hs_summary totals;    /* its usage and remote measurements only */
 };
 const char *hs_cohort_kind_name(enum hs_cohort_kind kind);
 size_t hs_cohorts(const struct hs_model *m, const struct hs_filter *filter, enum hs_cohort_kind kind,
@@ -156,7 +153,6 @@ bool hs_id(const char *s);
 /* Seconds since the epoch of a time such as 2026-11-14T08:00:00Z; 0 when it
  * is not one. */
 uint64_t hs_iso_time(const char *s);
-void hs_json_string(FILE *out, const char *value);
 const char *hs_coverage(size_t eligible, size_t known); /* unavailable, unknown, partial or known */
 void hs_write_cohorts_json(FILE *out, const struct hs_model *m, const struct hs_filter *filter);
 void hs_write_telemetry_json(FILE *out, const struct hs_summary *summary);

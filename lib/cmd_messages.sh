@@ -86,77 +86,23 @@ cmd_recv() {
         return 1
     fi
 
+    recv_opts=""
+    [ "$peek" -eq 0 ] || recv_opts="--peek"
     if [ -n "$json_output" ]; then
-        msg_dir="$(get_message_dir "$branch")"
-        queue_dir="$msg_dir/queue"
-
+        recv_opts="$recv_opts --json"
         printf '{"schema_version":1,"ok":true,"command":"recv","data":{"branch":"%s","messages":[' "$(json_escape "$branch")"
+    fi
 
-        first=1
-        if [ -d "$queue_dir" ]; then
-            for msg_file in "$queue_dir"/*; do
-                [ -f "$msg_file" ] || continue
-                msg_lock="$(get_message_lock "$branch")"
-                acquire_lock "$msg_lock" "message receive json" || return 1
-                [ -f "$msg_file" ] || { release_lock "$msg_lock"; continue; }
-
-                filename="$(basename "$msg_file")"
-                timestamp="${filename%%_*}"
-                sender="${filename#*_}"
-                sender="${sender%_*}"
-                message="$(cat "$msg_file")"
-                meta_file="$msg_dir/metadata/$filename"
-                msg_type="$(sed -n 's/^type=//p' "$meta_file" 2>/dev/null || true)"
-                delivery="$(sed -n 's/^delivery=//p' "$meta_file" 2>/dev/null || true)"
-                target_instance="$(sed -n 's/^target_instance=//p' "$meta_file" 2>/dev/null || true)"
-                msg_type="${msg_type:-note}"
-                delivery="${delivery:-inbox}"
-                current_instance="$(message_current_instance "$branch")"
-                if [ -n "$target_instance" ] && [ "$target_instance" != "$current_instance" ]; then
-                    if [ "$peek" -eq 1 ]; then release_lock "$msg_lock"; continue; fi
-                    _message_write_receipt_locked "$msg_dir" "$filename" stale "$target_instance" || { release_lock "$msg_lock"; return 1; }
-                    mv "$msg_file" "$msg_dir/archive/$filename" 2>/dev/null || rm -f "$msg_file"
-                    release_lock "$msg_lock"
-                    continue
-                fi
-
-                if [ "$first" -eq 1 ]; then
-                    first=0
-                else
-                    printf ','
-                fi
-
-                printf '{"message_id":"%s","from": "%s", "timestamp": %s, "type":"%s","delivery":"%s","target_instance":%s,"message": "%s"}' \
-                    "$(json_escape "$filename")" \
-                    "$(json_escape "$sender")" \
-                    "$timestamp" \
-                    "$(json_escape "$msg_type")" \
-                    "$(json_escape "$delivery")" \
-                    "$(json_string_or_null "$target_instance")" \
-                    "$(json_escape "$message")"
-
-                # Remove if not peeking
-                if [ "$peek" -eq 0 ]; then
-                    rm -f "$msg_file"
-                    if [ -f "$meta_file" ]; then
-                        _message_write_receipt_locked "$msg_dir" "$filename" delivered "$current_instance" || { release_lock "$msg_lock"; return 1; }
-                    fi
-                fi
-                release_lock "$msg_lock"
-            done
-        fi
-
+    _cr_status=0
+    # shellcheck disable=SC2086 # the options are separate words
+    recv_messages "$branch" $recv_opts || _cr_status=$?
+    case "$_cr_status" in
+        0|2) ;;
+        *) echo "Error: the messages of '$branch' could not all be received" >&2; return 1 ;;
+    esac
+    if [ -n "$json_output" ]; then
         printf ']}}\n'
-    else
-        recv_opts=""
-        [ "$peek" -eq 1 ] && recv_opts="--peek"
-
-        _cr_status=0
-        recv_messages "$branch" $recv_opts || _cr_status=$?
-        case "$_cr_status" in
-            0) ;; # Messages printed by recv_messages
-            2) echo "No messages" ;;
-            *) echo "Error: the messages of '$branch' could not all be received" >&2; return 1 ;;
-        esac
+    elif [ "$_cr_status" -eq 2 ]; then
+        echo "No messages"
     fi
 }

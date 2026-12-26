@@ -158,7 +158,7 @@ static void test_visualization_hosts(const char *tui, const char *hydra, const c
            !session_visible(&session, "feature-build"), "empty host does not borrow another host's head and says how to start one");
     write_input(session.master, "\033", 1);
     result(wait_for_marker(&session, "List response: responded", 2000), "Esc returns to Hosts from the host's work");
-    write_input(session.master, "H", 1);
+    write_input(session.master, "3", 1);
     result(wait_for_marker(&session, "Observed 3", 2000), "Hosts lists the observed hosts again");
     mouse_input(&session, "\033[<0;10;7M");
     result(wait_for_marker(&session, "List response: failed", 1000), "mouse selects failed host and its response details");

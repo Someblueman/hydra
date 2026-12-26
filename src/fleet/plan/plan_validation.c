@@ -4,16 +4,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+bool plan_accepted(const char *run, const char *digest) {
+    char *accepted = f_read_line(run, "plan-accepted", 128);
+    bool same = accepted && !strcmp(accepted, digest);
+    free(accepted); return same;
+}
 json_object *plan_run_definition(const char *run) {
-    char path[F_PATH], digest[65], *accepted = NULL; json_object *compiled = NULL, *errors = json_object_new_array();
+    char path[F_PATH], digest[65]; json_object *compiled = NULL, *errors = json_object_new_array();
     if (f_path(path, sizeof(path), run, "compiled.json") || !(compiled = plan_read(path)) ||
         plan_validate(f_field(compiled, "plan"), f_field(compiled, "policy"), errors) || plan_digest(compiled, digest) ||
-        f_path(path, sizeof(path), run, "plan-accepted") || !(accepted = f_read(path, 66))) goto bad;
-    accepted[strcspn(accepted, "\r\n")] = '\0';
-    if (strcmp(accepted, digest)) goto bad;
-    free(accepted); json_object_put(errors); return compiled;
-bad:
-    free(accepted); json_object_put(errors); json_object_put(compiled); return NULL;
+        !plan_accepted(run, digest)) { json_object_put(compiled); compiled = NULL; }
+    json_object_put(errors); return compiled;
 }
 int plan_validation_write(const char *run, const char *step, const char *directory, const char *name) {
     json_object *compiled = plan_run_definition(run), *context = NULL; int status = -1;

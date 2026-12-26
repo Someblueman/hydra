@@ -37,12 +37,6 @@ static char *canonical_text(json_object *value) {
     char *text = strdup(json_object_to_json_string_ext(canonical, JSON_C_TO_STRING_PLAIN));
     json_object_put(canonical); return text;
 }
-/* plan_read refuses a file over PLAN_LIMIT, so a longer one is not written. */
-static int write_canonical(const char *directory, const char *name, json_object *value) {
-    char path[F_PATH], *text = canonical_text(value); int status = -1;
-    if (text && strlen(text) <= PLAN_LIMIT && !f_path(path, sizeof(path), directory, name)) status = f_write(path, text, strlen(text), false);
-    free(text); return status;
-}
 static json_object *alternative_record(const struct alternative *a) {
     json_object *out = json_object_new_object(); char input[80];
     snprintf(input, sizeof(input), "inputs/%s.json", a->digest);
@@ -121,18 +115,18 @@ static json_object *load_estimates(const char *path, const struct alternative *a
     return NULL;
 }
 static json_object *write_inputs(const char *directory, const struct alternative *alternatives, size_t count, json_object *estimates) {
-    char inputs[F_PATH], name[80];
+    char inputs[F_PATH], name[80], digest[65];
     if (f_path(inputs, sizeof(inputs), directory, "inputs")) return refuse("record_write_failed", "could not address the analysis inputs directory");
     for (size_t i = 0; i < count; i++) {
         snprintf(name, sizeof(name), "%s.json", alternatives[i].digest);
-        if (write_canonical(inputs, name, alternatives[i].compiled)) return refuse("record_write_failed", "could not write the analysis inputs into a new private directory");
+        if (plan_write_record(inputs, name, alternatives[i].compiled, digest)) return refuse("record_write_failed", "could not write the analysis inputs into a new private directory");
     }
-    if (estimates && write_canonical(inputs, "estimates.json", estimates)) return refuse("record_write_failed", "could not write the estimates input");
+    if (estimates && plan_write_record(inputs, "estimates.json", estimates, digest)) return refuse("record_write_failed", "could not write the estimates input");
     return NULL;
 }
 static json_object *record_command(int argc, char **argv) {
     struct alternative alternatives[DECISION_ALTERNATIVES] = {{0}}; size_t count = 0;
-    json_object *estimates = NULL, *data = NULL, *result; char estimates_id[65], id[17], *end; long recorded_at;
+    json_object *estimates = NULL, *data = NULL, *result; char estimates_id[65], digest[65], id[17], *end; long recorded_at;
     if (argc < 6 || (argc - 6) % 2 || (size_t)(argc - 4) / 2 > DECISION_ALTERNATIVES) return refuse("invalid_arguments", "expected a directory, time, estimates file or -, a selected artifact with its reason and up to eight rejected artifacts with reasons");
     errno = 0; recorded_at = strtol(argv[2], &end, 10);
     if (errno || *end || recorded_at < 0) return refuse("invalid_arguments", "recorded time must be a nonnegative integer");
@@ -140,7 +134,7 @@ static json_object *record_command(int argc, char **argv) {
     if (!result) result = load_estimates(argv[3], alternatives, count, &estimates, estimates_id);
     if (!result && !(data = record_data(alternatives, count, recorded_at, estimates, estimates_id))) result = refuse("analysis_failed", "the deterministic comparison could not be computed");
     if (!result) result = write_inputs(argv[1], alternatives, count, estimates);
-    if (!result && (write_canonical(argv[1], "decision.json", data) || !(result = decision_id(argv[1], id)))) result = refuse("record_write_failed", "could not write the decision record; it must fit 256 KiB");
+    if (!result && (plan_write_record(argv[1], "decision.json", data, digest) || !(result = decision_id(argv[1], id)))) result = refuse("record_write_failed", "could not write the decision record; it must fit 256 KiB");
     if (!f_field(result, "error")) {
         f_string_add(result, "selected_sha256", alternatives[0].digest);
         json_object_object_add(result, "rejected", json_object_new_int64((int64_t)count - 1));

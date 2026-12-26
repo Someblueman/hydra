@@ -70,7 +70,7 @@ lint:
 # Run CLI shell tests with their native structured-data fixture helpers.
 # Every shell case runs through scripts/run-shell-test.sh, which exports these
 # binaries from BUILD_DIR (never ./build) and gives the case private temp/tmux dirs.
-SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
+SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/fixture-lock $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
 test: $(SHELL_TEST_PREREQS)
 	@echo "Running tests..."
 	+@$(call run_parallel,$(TEST_JOBS),shell-tests)
@@ -207,8 +207,8 @@ $(CORE_STATS_OBJECTS): $(BUILD_DIR)/%.o: src/%.c src/hydra_statistics.h | $(BUIL
 $(BUILD_DIR)/hydra-core: src/hydra_core.c src/libhydra.h src/hydra_statistics.h $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a
 	$(CC) $(CORE_CFLAGS) src/hydra_core.c $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
 
-$(BUILD_DIR)/test-statistics-export: tests/c/test_statistics_export.c src/hydra_statistics.h $(STATS_EXPORT_OBJECTS) | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) tests/c/test_statistics_export.c $(STATS_EXPORT_OBJECTS) -o $@
+$(BUILD_DIR)/test-statistics-export: tests/c/test_statistics_export.c src/hydra_statistics.h $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a | $(BUILD_DIR)
+	$(CC) $(CORE_CFLAGS) tests/c/test_statistics_export.c $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
 
 .PHONY: test-statistics-export
 test-statistics-export: build-core $(BUILD_DIR)/test-statistics-export

@@ -173,14 +173,8 @@ static void argv_cases(struct onb_model *m) {
     r.sha256[0] = '\0';
     check(!onb_review_argv(&a, "/d/q.json", "cand_6275696c64", &r, "/d/i.json") && !onb_review_argv(&a, "q.json", "cand_x", &r, "/d/i.json"),
           "a package without its digest or a relative export is refused");
-    check(onb_apply_argv(&a, "/d/intent-1.json", digest) && words(&a, "hydra fleet enroll apply --input /d/intent-1.json --confirm 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json") &&
-          onb_apply_argv_valid(&a, "/d/intent-1.json", digest), "apply argv is exactly the intent and its digest");
-    copy_text(a.words[7], ONB_ARG_TEXT, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdee");
-    check(!onb_apply_argv_valid(&a, "/d/intent-1.json", digest), "a changed digest never validates");
-    (void)onb_apply_argv(&a, "/d/intent-1.json", digest); copy_text(a.words[5], ONB_ARG_TEXT, "/d/intent-2.json");
-    check(!onb_apply_argv_valid(&a, "/d/intent-1.json", digest), "a changed intent path never validates");
-    (void)onb_apply_argv(&a, "/d/intent-1.json", digest); (void)onb_argv_add(&a, "--force");
-    check(!onb_apply_argv_valid(&a, "/d/intent-1.json", digest) && !onb_apply_argv(&a, "/d/i.json", "abc"), "extra words or a short digest never validate");
+    check(onb_apply_argv(&a, "/d/intent-1.json", digest) && words(&a, "hydra fleet enroll apply --input /d/intent-1.json --confirm 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json"), "apply argv is exactly the intent and its digest");
+    check(!onb_apply_argv(&a, "/d/i.json", "abc"), "a short digest is refused");
     check(onb_status_argv(&a, "/d/intent-1.json") && words(&a, "hydra fleet enroll status --input /d/intent-1.json --json"), "status argv is read-only");
 }
 
@@ -347,17 +341,17 @@ static void field_cases(struct app *app) {
     char paste[101], frame[65536];
     struct onb_field *f = &s->select_fields[0];
     memset(paste, 'p', 100); paste[100] = '\0';
-    s->open = true; s->screen = ONB_SCREEN_SELECT; s->focus = 0; f->text[0] = '\0'; f->cursor = 0;
+    s->open = true; s->screen = ONB_SCREEN_SELECT; s->focus = 0; kt_textinput_set(&f->input, "");
     input_paste(app, paste, 100, false);
-    check(!strcmp(f->text, paste) && f->cursor == 100, "a paste longer than one event fills the field whole");
-    f->text[0] = '\0'; f->cursor = 0;
+    check(!strcmp(f->text, paste) && f->input.cursor == 100, "a paste longer than one event fills the field whole");
+    kt_textinput_set(&f->input, "");
     press(app, "a\xc3\xa9" "b\033[D\033[D");
-    check(f->cursor == 1, "Left steps over a whole character");
+    check(f->input.cursor == 1, "Left steps over a whole character");
     press(app, "\033[C\177");
-    check(!strcmp(f->text, "ab") && f->cursor == 1, "Backspace removes a whole character");
-    f->text[0] = '\0'; f->cursor = 0;
+    check(!strcmp(f->text, "ab") && f->input.cursor == 1, "Backspace removes a whole character");
+    kt_textinput_set(&f->input, "");
     s->directory_known = false; s->screen = ONB_SCREEN_REVIEW; s->focus = 0;
-    copy_text(s->review_fields[ONB_REVIEW_PROJECT].text, sizeof(s->review_fields[0].text), "/srv/project");
+    kt_textinput_set(&s->review_fields[ONB_REVIEW_PROJECT].input, "/srv/project");
     press(app, "\r\r\r\r\r");
     check(s->screen == ONB_SCREEN_REVIEW && !s->job.active && strstr(s->problem, "directory"), "a review without the onboarding directory runs nothing");
     s->directory_known = true;

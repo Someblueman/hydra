@@ -14,10 +14,6 @@
 #include <time.h>
 #include <unistd.h>
 
-static json_object *read_json(const char *directory, const char *name, size_t limit) {
-    char path[F_PATH];
-    return f_path(path, sizeof(path), directory, name) ? NULL : f_read_json(path, limit);
-}
 static json_object *read_dispatch(const char *directory) {
     char path[F_PATH], hash[65], *expected = NULL; json_object *record = NULL;
     if (f_path(path, sizeof(path), directory, "dispatch-sha256") || !(expected = f_read(path, 64)) ||
@@ -233,7 +229,7 @@ json_object *wt_execute(const char *run, const char *step, const char *attempt) 
     if (!execution.record || !dispatch_valid(execution.record, binding, source) ||
         dispatch_key(run, step, attempt, expected) || strcmp(expected, f_string(execution.record, "submission_key")) ||
         f_path(execution.remote, sizeof(execution.remote), attempt, "remote")) goto done;
-    receipt = read_json(execution.remote, "receipt.json", 16384);
+    receipt = task_read_record(execution.remote, "receipt.json");
     if (receipt && (!receipt_matches(receipt, execution.record, NULL) ||
         f_copy(execution.id, sizeof(execution.id), f_string(receipt, "task_id")))) goto done;
     response = drive(&execution);

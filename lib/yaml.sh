@@ -229,7 +229,6 @@ apply_yaml_config() {
             else
                 split_flag="-h"
                 [ "$pane_split" = "v" ] && split_flag="-v"
-                tmux select-window -t "$current_window_id" 2>/dev/null || true
                 tmux split-window $split_flag -t "$current_window_id" -c "$run_dir" 2>/dev/null || true
             fi
             [ -z "$prefix" ] || yaml_type "$current_window_id" "$prefix"
@@ -238,7 +237,6 @@ apply_yaml_config() {
             tmux select-layout -t "$current_window_id" tiled 2>/dev/null || true
             if [ -n "$window_layout" ]; then
                 tmux select-layout -t "$current_window_id" "$window_layout" 2>/dev/null || true
-                tmux set-window-option -t "$current_window_id" "@hydra_layout" "$window_layout" 2>/dev/null || true
             fi
             ;;
           START)

@@ -1,12 +1,6 @@
 #include "internal.h"
 #include "wake.h"
-#include <limits.h>
 #include <poll.h>
-#ifdef __APPLE__
-#include <libproc.h>
-#elif defined(__linux__)
-#include <dirent.h>
-#endif
 /* Bounded read-only subprocess capture. The caller owns the stream and process;
  * step never waits for a child, so terminal I/O can continue during observations. */
 #define CAPTURE_STOP_GRACE_MS 750L
@@ -18,37 +12,6 @@
 #define CAPTURE_EOF_GIVEN_UP_MS (CAPTURE_STOP_GRACE_MS + CAPTURE_EOF_GRACE_MS)
 #define CAPTURE_REAP_GIVEN_UP_MS (CAPTURE_EOF_GIVEN_UP_MS + CAPTURE_REAP_GRACE_MS)
 static void capture_wake(const struct native_capture *p);
-
-/* Captures own a private session, including helpers with separate process
- * groups. Keep its leader unreaped until actual pipe EOF to reserve the ID.
- * Enumerate only during escalation; ordinary refresh does no process scan. */
-static void kill_capture_session(pid_t session) {
-#ifdef __APPLE__
-    int size = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
-    pid_t *pids;
-    if (size <= 0 || size > INT_MAX - 4096) return;
-    size += 4096;
-    pids = malloc((size_t)size);
-    if (!pids) return;
-    int used = proc_listpids(PROC_ALL_PIDS, 0, pids, size);
-    for (size_t i = 0; used > 0 && i < (size_t)used / sizeof(*pids); i++) {
-        if (pids[i] > 0 && getsid(pids[i]) == session) (void)kill(pids[i], SIGKILL);
-    }
-    free(pids);
-#elif defined(__linux__)
-    DIR *directory = opendir("/proc");
-    struct dirent *entry;
-    if (!directory) return;
-    while ((entry = readdir(directory)) != NULL) {
-        char *end; long pid;
-        if (entry->d_name[0] < '1' || entry->d_name[0] > '9') continue;
-        errno = 0; pid = strtol(entry->d_name, &end, 10);
-        if (!errno && !*end && pid <= INT_MAX && getsid((pid_t)pid) == session)
-            (void)kill((pid_t)pid, SIGKILL);
-    }
-    closedir(directory);
-#endif
-}
 
 /* SIGTERM first, then SIGKILL for the whole session once the grace has passed.
  * Nothing in the session survives that, so output still open
@@ -66,7 +29,8 @@ static void stop_capture(struct native_capture *p) {
     }
     waited=elapsed_ms(&p->stop_started);
     if (waited<CAPTURE_STOP_GRACE_MS) return;
-    kill_capture_session(p->pid);
+    /* The leader is unreaped: see reap_capture. */
+    kt_session_kill(p->pid);
     (void)kill(-p->pid,SIGKILL); (void)kill(p->pid,SIGKILL);
     if (!p->eof && waited>=CAPTURE_EOF_GIVEN_UP_MS) { close(p->fd); p->fd=-1; p->eof=true; }
 }
@@ -111,17 +75,15 @@ void native_captures_destroy(struct native_capture *const captures[], size_t cou
     for (i=0;i<count;i++) native_capture_destroy(captures[i]);
 }
 
-bool native_capture_start(struct native_capture *p, char *const argv[], long budget_ms) {
+bool capture_spawn(char *const argv[], pid_t *pid, int *fd, FILE **output) {
     int pipes[2];
-    memset(p,0,sizeof(*p)); p->fd=-1; p->budget_ms=budget_ms;
-    p->output=tmpfile();
-    if (!p->output) return false;
-    if (fcntl(fileno(p->output),F_SETFD,FD_CLOEXEC)<0 || pipe(pipes)<0) goto fail;
-    p->fd=pipes[0];
-    if (fcntl(p->fd,F_SETFD,FD_CLOEXEC)<0 || fcntl(pipes[1],F_SETFD,FD_CLOEXEC)<0 ||
-        fcntl(p->fd,F_SETFL,O_NONBLOCK)<0) { close(pipes[1]); goto fail; }
-    p->pid=fork();
-    if (p->pid==0) {
+    *pid=0; *fd=-1;
+    if (!(*output=tmpfile())) return false;
+    if (fcntl(fileno(*output),F_SETFD,FD_CLOEXEC)<0 || pipe(pipes)<0) goto fail;
+    if (fcntl(pipes[0],F_SETFD,FD_CLOEXEC)<0 || fcntl(pipes[1],F_SETFD,FD_CLOEXEC)<0 ||
+        fcntl(pipes[0],F_SETFL,O_NONBLOCK)<0) goto fail_pipes;
+    *pid=fork();
+    if (*pid==0) {
         int null_fd;
         if (setsid()<0 || (null_fd=open("/dev/null",O_RDWR))<0) _exit(126);
         if (dup2(pipes[1],STDOUT_FILENO)<0 || dup2(null_fd,STDIN_FILENO)<0 ||
@@ -130,29 +92,41 @@ bool native_capture_start(struct native_capture *p, char *const argv[], long bud
         child_signals();
         execvp(argv[0],argv); _exit(127);
     }
-    close(pipes[1]);
-    if (p->pid<0) { p->pid=0; goto fail; }
+    if (*pid<0) { *pid=0; goto fail_pipes; }
+    close(pipes[1]); *fd=pipes[0];
+    return true;
+fail_pipes:
+    close(pipes[0]); close(pipes[1]);
+fail:
+    fclose(*output); *output=NULL; return false;
+}
+
+enum capture_input capture_drain(int fd, FILE *output, size_t *bytes, size_t limit, bool *failed) {
+    for (size_t chunks=0; chunks<32; chunks++) {
+        char chunk[8192];
+        ssize_t n=read(fd,chunk,sizeof(chunk));
+        if (!n) return CAPTURE_ENDED;
+        if (n<0) return errno==EAGAIN || errno==EINTR ? CAPTURE_OPEN : CAPTURE_BROKEN;
+        /* Drain discarded output while a cancelled producer unwinds. */
+        if (*failed) continue;
+        if ((size_t)n>limit-*bytes || fwrite(chunk,1,(size_t)n,output)!=(size_t)n) *failed=true;
+        else *bytes+=(size_t)n;
+    }
+    return CAPTURE_OPEN;
+}
+
+bool native_capture_start(struct native_capture *p, char *const argv[], long budget_ms) {
+    memset(p,0,sizeof(*p)); p->budget_ms=budget_ms;
+    if (!capture_spawn(argv,&p->pid,&p->fd,&p->output)) return false;
     (void)clock_gettime(CLOCK_MONOTONIC,&p->started);
     capture_wake(p);
     return true;
-fail:
-    native_capture_destroy(p); return false;
 }
 
 static void drain_capture(struct native_capture *p) {
-    for (size_t chunks=0; chunks<32; chunks++) {
-        char bytes[8192];
-        ssize_t n=read(p->fd,bytes,sizeof(bytes));
-        if (n<=0) {
-            if (!n) p->eof=true;
-            else if (errno!=EAGAIN && errno!=EINTR) p->failed=true;
-            return;
-        }
-        /* Drain discarded output while a cancelled producer unwinds. */
-        if (p->failed) continue;
-        if ((size_t)n>MAX_DATA_BYTES-p->bytes || fwrite(bytes,1,(size_t)n,p->output)!=(size_t)n) p->failed=true;
-        else p->bytes+=(size_t)n;
-    }
+    enum capture_input input=capture_drain(p->fd,p->output,&p->bytes,MAX_DATA_BYTES,&p->failed);
+    if (input==CAPTURE_ENDED) p->eof=true;
+    if (input==CAPTURE_BROKEN) p->failed=true;
 }
 
 /* What would make stepping this capture again worthwhile: more output or its

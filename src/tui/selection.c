@@ -36,38 +36,6 @@ void retarget_selection(struct app *app) {
         if (task_visible(app, &app->model.tasks[index])) { app->task_row = true; app->task_selected = index; return; }
     }
 }
-static bool move_workspace_selection(struct app *app, int direction) {
-    switch (app->view) {
-        case 8: statistics_move(app, direction); return true;
-        case 7: outline_move(app, direction); work_selection_changed(app); return true;
-        case 6: hosts_move(app, direction); return true;
-        default: return false;
-    }
-}
-
-void move_selection(struct app *app, int direction) {
-    size_t index;
-    if (move_workspace_selection(app, direction)) return;
-    retarget_selection(app);
-    if (selected_head(app) == NULL) return;
-    if (direction > 0) {
-        for (index = app->selected + 1U; index < app->model.head_count; index++) {
-            if (head_visible(app, &app->model.heads[index])) {
-                app->selected = index;
-                return;
-            }
-        }
-        return;
-    }
-    index = app->selected;
-    while (index > 0U) {
-        index--;
-        if (head_visible(app, &app->model.heads[index])) {
-            app->selected = index;
-            return;
-        }
-    }
-}
 size_t marked_index(const struct app *app, const char *branch) {
     size_t index;
     for (index = 0U; index < app->marked_count; index++) {

@@ -1,5 +1,6 @@
 #include "internal.h"
 #include "setup_flow.h"
+#include "setup_labels.h"
 /* The setup flow's modals over Hosts: the add-host form, the host key (a
  * form whose one field accepts only yes) and a plan to approve (a keyed
  * confirmation: y approves, n or Esc declines, Enter answers nothing). Every
@@ -16,21 +17,6 @@ bool native_setup_modal_open(const struct app *app) {
 
 /* Plan members in display order with their labels (provision: binary.*,
  * platform, prefix, changes; installer: command, effect, source, docs). */
-static const char *const plan_labels[][2] = {
-    {"fingerprint", "Fingerprint"}, {"key_type", "Key type"}, {"host", "Host"}, {"hostname", "Host"}, {"port", "Port"},
-    {"host_key_alias", "Host key alias"}, {"known_hosts", "Will be added to"}, {"platform", "Platform"},
-    {"platform.os", "Operating system"}, {"platform.arch", "CPU"}, {"version", "Hydra version"},
-    {"hydra_version", "Hydra version"}, {"binary.trust", "Trust"}, {"binary.source", "Binary source"},
-    {"binary.name", "Binary"}, {"binary.sha256", "Binary SHA-256"}, {"binary_sha256", "Binary SHA-256"},
-    {"package_sha256", "Package SHA-256"}, {"prefix", "Install location"}, {"changes", "Changes"}, {"agent", "Agent"},
-    {"executable", "Executable"}, {"command", "Command"}, {"effect", "Runs"}, {"url", "Installer URL"},
-    {"source", "Recipe"}, {"docs_url", "Provider docs"}, {"verified_on", "Recipe checked"}, {"recipe_source", "Recipe"},
-    {"requires", "Requires"}, {"expected_dirs", "Installs into"}, {"peer_fingerprint", "Host key"},
-    {"hashed", "Hashed entry"}, {"change", "Change"}, {"notes", "Notes"}, {"effects", "Effects"},
-    {"record", "Setup record"}, {"remote", "On the remote"}, {"remote_left", "Left on remote"},
-    {"local_left", "Left here"},
-};
-
 static bool plan_skipped(const char *key) { return !strcmp(key, "name") || !strcmp(key, "destination"); }
 
 /* Plain-language values for trust and origin members; others are shown as is. */

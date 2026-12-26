@@ -126,30 +126,6 @@ EOF
     printf '%s' "$_stale"
 }
 
-# Remove lock directories with dead same-host owner evidence.
-# Usage: clean_stale_locks
-# Returns: Number removed on stdout
-clean_stale_locks() {
-    if [ -z "${HYDRA_HOME:-}" ] || [ ! -d "$HYDRA_HOME/locks" ]; then
-        printf '%s' "0"
-        return 0
-    fi
-    _cleaned=0
-    # Collect paths first; removal rechecks owner evidence to avoid a race.
-    _stale_list="$(find "$HYDRA_HOME/locks" -name "*.lock" -type d 2>/dev/null || true)"
-    if [ -n "$_stale_list" ]; then
-        while IFS= read -r _lock_dir; do
-            [ -n "$_lock_dir" ] || continue
-            if remove_stale_lock_dir "$_lock_dir" 2>/dev/null; then
-                _cleaned=$((_cleaned + 1))
-            fi
-        done <<EOF
-$_stale_list
-EOF
-    fi
-    printf '%s' "$_cleaned"
-}
-
 # A head found without its terminal has ended. Record that its instance was
 # torn down, as teardown does, so its session ends then and is summarised.
 _clean_dead_head_ended() {

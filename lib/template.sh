@@ -98,12 +98,7 @@ create_template() {
 
     # Check for overwrite (only in interactive mode)
     if [ -f "$_dest" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
-        printf "Template '%s' already exists. Overwrite? [y/N] " "$_name"
-        read -r response || response=""
-        case "$response" in
-            [yY][eE][sS]|[yY]) ;;
-            *) echo "Aborted" >&2; return 1 ;;
-        esac
+        confirm "Template '$_name' already exists. Overwrite?" || { echo "Aborted" >&2; return 1; }
     fi
     (umask 077; [ -e "$_dest" ] || : > "$_dest") || return 1
 
@@ -150,12 +145,7 @@ delete_template() {
     }
 
     if [ "$_force" != "--force" ] && [ "$_force" != "-f" ] && [ -z "${HYDRA_NONINTERACTIVE:-}" ]; then
-        printf "Delete template '%s'? [y/N] " "$_name"
-        read -r response || response=""
-        case "$response" in
-            [yY][eE][sS]|[yY]) ;;
-            *) echo "Aborted" >&2; return 1 ;;
-        esac
+        confirm "Delete template '$_name'?" || { echo "Aborted" >&2; return 1; }
     fi
 
     rm "$_path"

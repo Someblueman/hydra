@@ -56,13 +56,13 @@ integration_verified_resume() {
         fi
         _ivrs_child="$(sed -n '1p' "$_ivrs_dir/active-child" 2>/dev/null || true)"
         if process_alive "$_ivrs_child"; then
-            operations_signal_tree "$_ivrs_child" TERM
+            hydra_core_signal_tree "$_ivrs_child" TERM
             _ivrs_wait=0
             while process_alive "$_ivrs_child" && [ "$_ivrs_wait" -lt 50 ]; do
                 sleep 0.1
                 _ivrs_wait=$((_ivrs_wait + 1))
             done
-            process_alive "$_ivrs_child" && operations_signal_tree "$_ivrs_child" KILL
+            process_alive "$_ivrs_child" && hydra_core_signal_tree "$_ivrs_child" KILL
             _ivrs_wait=0
             while process_alive "$_ivrs_child" && [ "$_ivrs_wait" -lt 50 ]; do
                 sleep 0.1

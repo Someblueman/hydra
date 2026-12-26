@@ -24,9 +24,9 @@ Inputs beside this README:
   inside the archived visible contracts; a case that would need a contract
   clarification was not admitted.
 - [oracle.py](oracle.py): an independent oracle that computes each expected
-  artifact from the case inputs and the contract text, checks it against the
-  declared acceptance before use, and compares artifacts with strict JSON types
-  and a 64 KiB bound.
+  artifact from the case inputs and the contract text, and compares artifacts
+  with strict JSON types and a 64 KiB bound. A case whose declared acceptance
+  differs from the oracle counts as a false rejection and fails the run.
 - [archive-manifest.json](archive-manifest.json): the archived commit and the
   SHA-256 of the archived held-out case file.
 

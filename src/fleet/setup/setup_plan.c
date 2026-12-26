@@ -2,6 +2,7 @@
 #include "fleet/plan/plan.h"
 #include "fleet/support/json.h"
 #include "fleet/support/sha256.h"
+#include "setup_labels.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -113,14 +114,6 @@ void setup_print_safe(const char *text) {
  * The same canonical plan the hash binds, as labelled rows: nested members
  * flattened (binary.sha256), lists joined, and the members that only
  * identify the plan (schema, kind, name, destination) left out. */
-static const char *const plan_labels[][2] = {
-    {"fingerprint", "Fingerprint"}, {"key_type", "Key type"}, {"host", "Host"}, {"known_hosts", "Will be added to"},
-    {"hashed", "Hashed entry"}, {"change", "Change"}, {"platform", "Platform"}, {"hydra_version", "Hydra version"},
-    {"binary.trust", "Trust"}, {"binary.source", "Binary source"}, {"binary.name", "Binary"}, {"binary.sha256", "Binary SHA-256"},
-    {"package_sha256", "Package SHA-256"}, {"prefix", "Install location"}, {"changes", "Changes"}, {"agent", "Agent"},
-    {"executable", "Executable"}, {"command", "Command"}, {"effect", "Runs"}, {"source", "Recipe"}, {"docs_url", "Provider docs"},
-    {"verified_on", "Recipe checked"}, {"requires", "Requires"}, {"expected_dirs", "Installs into"}, {"peer_fingerprint", "Host key"},
-};
 static const char *const plan_values[][3] = {
     {"binary.trust", "pinned", "pinned: its digest is recorded in this Hydra release"},
     {"binary.trust", "unpinned", "unpinned: not a Hydra release binary; approve only if you trust where it came from"},

@@ -1,12 +1,12 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_task.h"
 #include "fleet/workflow/workflow_data.h"
+#include "fleet/workflow/workflow_usage.h"
 #include "fleet/agent/agent.h"
 #include "fleet/placement/placement.h"
 #include "fleet/support/files.h"
 #include "fleet/task/task.h"
 #include <fcntl.h>
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -21,13 +21,6 @@
 #define COHORT_FIELD 79U
 #define COHORT_ATTEMPTS 4096U
 
-static void text(const char *value) {
-    size_t i;
-    if (!value || !*value) { fputs("\t-", stdout); return; }
-    putchar('\t');
-    for (i = 0; value[i] && i < COHORT_FIELD; i++)
-        putchar((unsigned char)value[i] < 32U || value[i] == 127 || value[i] == '\t' ? '?' : value[i]);
-}
 static void number(bool known, int64_t value) {
     if (known && value >= 0) printf("\t%lld", (long long)value); else fputs("\t-", stdout);
 }
@@ -46,16 +39,6 @@ static void reasons(json_object *telemetry, char out[COHORT_FIELD + 1]) {
         used += (size_t)n;
     }
 }
-static bool same(json_object *a, json_object *b, const char *key) {
-    const char *left = f_string(a, key), *right = f_string(b, key);
-    return left && right && !strcmp(left, right);
-}
-static bool verified(json_object *observation, json_object *receipt) {
-    const char *id = f_string(observation, "task_id");
-    return id && !strncmp(id, "task_", 5) && task_hex(id + 5, 64) && task_hex(f_string(observation, "spec_sha256"), 64) &&
-        same(observation, receipt, "task_id") && same(observation, receipt, "spec_sha256") &&
-        same(observation, receipt, "submission_key") && task_runtime_valid(f_field(observation, "runtime"));
-}
 static void placement(json_object *observation, bool valid, const char *host, char mode[8], int64_t *generation, bool *generation_known) {
     json_object *record = valid ? placement_record_read(f_string(observation, "task_id")) : NULL;
     const char *recorded = f_string(record, "mode");
@@ -66,26 +49,6 @@ static void placement(json_object *observation, bool valid, const char *host, ch
     if (!*generation_known && record && recorded && host && !strcmp(recorded, host)) { *generation = 1; *generation_known = true; }
     json_object_put(record);
 }
-static bool hex_decode(const char *hex, size_t bytes, char *out) {
-    size_t i;
-    for (i = 0; i < bytes; i++) {
-        unsigned value = 0, j;
-        for (j = 0; j < 2; j++) {
-            char c = hex[i * 2 + j];
-            value <<= 4;
-            if (c >= '0' && c <= '9') value |= (unsigned)(c - '0');
-            else if (c >= 'a' && c <= 'f') value |= (unsigned)(c - 'a' + 10);
-            else return false;
-        }
-        out[i] = (char)value;
-    }
-    out[bytes] = '\0'; return true;
-}
-static void count(json_object *usage, const char *key) {
-    int64_t value = 0;
-    bool known = wt_nonnegative(usage, key, &value);
-    number(known, value);
-}
 /* The remote exec receipt (agent.json) collected with the result. */
 static void usage_row(const char *remote, const char *step) {
     json_object *envelope = wt_metric_record(remote, "result.json", TASK_PACKAGE_LIMIT + 1024), *files = f_field(f_field(envelope, "result"), "evidence");
@@ -95,17 +58,15 @@ static void usage_row(const char *remote, const char *step) {
         if (!path || strncmp(path, "exec/", 5) || strlen(path) < 11 || strcmp(path + strlen(path) - 11, "/agent.json") ||
             !hex || !wt_nonnegative(file, "bytes", &bytes) || bytes > (int64_t)TASK_FILE_LIMIT || strlen(hex) != (size_t)bytes * 2 ||
             !(decoded = malloc((size_t)bytes + 1))) continue;
-        if (hex_decode(hex, (size_t)bytes, decoded)) agent = f_parse(decoded);
+        if (!f_hex_decode(hex, (size_t)bytes, decoded)) agent = f_parse(decoded);
         free(decoded); decoded = NULL;
     }
     if (agent) {
-        json_object *cost = f_field(f_field(agent, "usage"), "cost_usd"); double usd;
         usage = f_field(agent, "usage");
-        fputs("usage", stdout); text(step); text(f_string(agent, "profile")); text(f_string(f_field(agent, "probe"), "executable_version"));
-        text(agent_receipt_setting(agent, "model")); text(agent_receipt_setting(agent, "reasoning_effort"));
-        count(usage, "input_tokens"); count(usage, "cached_input_tokens"); count(usage, "output_tokens");
-        usd = cost ? json_object_get_double(cost) : -1.0;
-        if (cost && isfinite(usd) && usd >= 0 && usd < 1e9) printf("\t%lld", (long long)llround(usd * 1e6)); else fputs("\t-", stdout);
+        fputs("usage", stdout); wu_text(step); wu_text(f_string(agent, "profile")); wu_text(f_string(f_field(agent, "probe"), "executable_version"));
+        wu_text(agent_receipt_setting(agent, "model")); wu_text(agent_receipt_setting(agent, "reasoning_effort"));
+        wu_count(usage, "input_tokens"); wu_count(usage, "cached_input_tokens"); wu_count(usage, "output_tokens");
+        wu_cost(usage);
         putchar('\n');
     }
     json_object_put(agent); json_object_put(envelope);
@@ -114,14 +75,14 @@ static void remote_row(const char *remote, const char *step, json_object *destin
     json_object *observation = wt_metric_record(remote, "observation.json", 131072), *receipt = wt_metric_record(remote, "receipt.json", 131072);
     json_object *runtime = f_field(observation, "runtime"), *telemetry = f_field(runtime, "telemetry");
     const char *kind = f_string(destination, "kind"), *alias = f_string(destination, "alias");
-    bool valid = verified(observation, receipt), generation_known, wall_known, cpu_known, rss_known; int64_t generation = 0, wall = 0, user = 0, sys = 0, rss = 0; char mode[8], why[COHORT_FIELD + 1];
+    bool valid = wt_observation_verified(observation, receipt), generation_known, wall_known, cpu_known, rss_known; int64_t generation = 0, wall = 0, user = 0, sys = 0, rss = 0; char mode[8], why[COHORT_FIELD + 1];
     struct wt_transfer transfer = {0};
     const char *host = kind && !strcmp(kind, "local") ? "local" : alias;
     if (telemetry && !f_number_is(telemetry, "schema_version", 1)) telemetry = NULL;
     if (!valid) telemetry = NULL;
     placement(observation, valid, host, mode, &generation, &generation_known);
-    fputs("remote", stdout); text(step); text(host); text(kind); text(mode); number(generation_known, generation);
-    text(valid ? f_string(runtime, "state") : NULL);
+    fputs("remote", stdout); wu_text(step); wu_text(host); wu_text(kind); wu_text(mode); number(generation_known, generation);
+    wu_text(valid ? f_string(runtime, "state") : NULL);
     wall_known = wt_nonnegative(telemetry, "wall_seconds", &wall);
     cpu_known = wt_nonnegative(telemetry, "cpu_user_microseconds", &user) && wt_nonnegative(telemetry, "cpu_system_microseconds", &sys) && user <= INT64_MAX - sys;
     rss_known = wt_nonnegative(telemetry, "peak_rss_bytes", &rss);
@@ -130,26 +91,15 @@ static void remote_row(const char *remote, const char *step, json_object *destin
         number(true, transfer.calls); number(true, transfer.requests + transfer.responses);
     } else { fputs("\t-\t-", stdout); }
     if (valid) reasons(telemetry, why); else snprintf(why, sizeof(why), "receipt_unverified");
-    text(why);
+    wu_text(why);
     putchar('\n');
     if (valid) usage_row(remote, step);
     json_object_put(receipt); json_object_put(observation);
 }
 static void step_row(const char *run, const char *id, json_object *binding) {
-    char steps[F_PATH], step[F_PATH], name[40], remote[F_PATH]; uint64_t attempts; int root, child, attempt, directory;
-    if (!wd_name(id) || f_path(steps, sizeof(steps), run, "steps") || f_path(step, sizeof(step), steps, id)) return;
-    root = open(steps, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-    if (root < 0) return;
-    child = task_owned_directory(root, id, false); close(root);
-    if (child < 0) return;
-    if (!wt_scalar_number(step, "attempts", COHORT_ATTEMPTS, &attempts) || !attempts) { close(child); return; }
-    snprintf(name, sizeof(name), "attempt-%u", (unsigned)attempts);
-    attempt = task_owned_directory(child, name, false); close(child);
-    if (attempt < 0) return;
-    directory = task_owned_directory(attempt, "remote", false); close(attempt);
-    if (directory < 0) return;
-    close(directory);
-    if (snprintf(remote, sizeof(remote), "%s/%s/remote", step, name) >= (int)sizeof(remote)) return;
+    char step[F_PATH], remote[F_PATH]; uint64_t attempts;
+    if (!wt_step_path(run, id, step) || !wt_scalar_number(step, "attempts", COHORT_ATTEMPTS, &attempts) || !attempts ||
+        !wt_attempt_remote(step, (unsigned)attempts, remote)) return;
     remote_row(remote, id, f_field(binding, "destination"));
 }
 int wt_remote_tsv(const char *run) {

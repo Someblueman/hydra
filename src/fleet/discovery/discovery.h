@@ -43,7 +43,6 @@ json_object *hd_resolve(const char *target, const char *config, unsigned seconds
 json_object *hd_probe(json_object *candidate, const char *config, const struct hd_options *options);
 int hd_config(char path[F_PATH], const char *source);
 bool hd_text(const char *text, size_t limit);
-bool hd_keys(json_object *object, const char *const *keys);
 void hd_id(char id[520], const char *target);
 /* Live sources. Selectors are KIND[:LOCATOR]: ssh-config[:FILE],
  * ansible-inventory:FILE, dns-sd[:DOMAIN]. Acquire returns one report per

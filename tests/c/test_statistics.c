@@ -282,12 +282,12 @@ static void remote_rows(struct hs_model *m) {
     memcpy(f.location, "gamma", 6); hs_summarize(m, &f, &s); assert(s.runs == 0 && s.steps == 0);
     memset(&f, 0, sizeof(f));
     n = hs_cohorts(m, &f, HS_BY_LOCATION, c, HS_COHORTS);
-    assert(n == 2 && !strcmp(c[0].key, "local") && c[0].runs == 1 && c[0].steps == 3 && c[0].unmeasured == 3 && c[0].remote_steps == 0);
-    assert(!strcmp(c[1].key, "remote") && c[1].runs == 2 && c[1].steps == 4 && c[1].unmeasured == 3 && c[1].remote_known[HS_WALL_SECONDS] == 2);
-    assert(c[0].agent_steps == 1 && c[0].usage[HS_TOKENS_IN] == 3850000 && c[1].agent_steps == 1 && c[1].usage[HS_TOKENS_IN] == 120000);
+    assert(n == 2 && !strcmp(c[0].key, "local") && c[0].runs == 1 && c[0].steps == 3 && c[0].unmeasured == 3 && c[0].totals.remote_steps == 0);
+    assert(!strcmp(c[1].key, "remote") && c[1].runs == 2 && c[1].steps == 4 && c[1].unmeasured == 3 && c[1].totals.remote_known[HS_WALL_SECONDS] == 2);
+    assert(c[0].totals.agent_steps == 1 && c[0].totals.usage[HS_TOKENS_IN] == 3850000 && c[1].totals.agent_steps == 1 && c[1].totals.usage[HS_TOKENS_IN] == 120000);
     n = hs_cohorts(m, &f, HS_BY_HOST, c, HS_COHORTS);
-    assert(n == 2 && !strcmp(c[0].key, "alpha") && c[0].runs == 1 && c[0].steps == 2 && c[0].remote[HS_WALL_SECONDS] == 227 && c[0].unmeasured == 1);
-    assert(!strcmp(c[1].key, "beta") && c[1].runs == 2 && c[1].steps == 2 && !c[1].remote_known[HS_WALL_SECONDS] && c[1].unmeasured == 2 && strstr(c[1].reason, "no telemetry block"));
+    assert(n == 2 && !strcmp(c[0].key, "alpha") && c[0].runs == 1 && c[0].steps == 2 && c[0].totals.remote[HS_WALL_SECONDS] == 227 && c[0].unmeasured == 1);
+    assert(!strcmp(c[1].key, "beta") && c[1].runs == 2 && c[1].steps == 2 && !c[1].totals.remote_known[HS_WALL_SECONDS] && c[1].unmeasured == 2 && strstr(c[1].reason, "no telemetry block"));
     n = hs_cohorts(m, &f, HS_BY_PLACEMENT, c, HS_COHORTS);
     assert(n == 2 && !strcmp(c[0].key, "auto") && c[0].steps == 2 && !strcmp(c[1].key, "pinned") && c[1].steps == 2);
     n = hs_cohorts(m, &f, HS_BY_GENERATION, c, HS_COHORTS);

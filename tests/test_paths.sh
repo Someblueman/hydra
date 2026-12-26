@@ -20,27 +20,24 @@ test_get_repo_root() {
     assert_success $? "get_repo_root should return valid git root"
 }
 
-test_normalize_path() {
-    echo "Testing normalize_path..."
+test_worktree_physical_path() {
+    echo "Testing worktree_physical_path..."
 
-    normalize_path "" 2>/dev/null
-    assert_failure $? "normalize_path should fail with empty path"
+    paths_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-paths.XXXXXX")" || exit 1
+    mkdir "$paths_dir/real"
+    ln -s real "$paths_dir/link"
+    result="$(worktree_physical_path "$paths_dir/link")"
+    assert_equal "$(cd "$paths_dir/real" && pwd -P)" "$result" "worktree_physical_path should resolve a link to a directory"
+    rm -rf "$paths_dir"
 
-    result="$(normalize_path "/tmp")"
-    assert_success $? "normalize_path should succeed with existing path"
-
-    if [ "$result" = "/tmp" ] || [ "$result" = "/private/tmp" ]; then status=0; else status=1; fi
-    assert_success "$status" "normalize_path should normalize existing path"
-
-    result="$(normalize_path "/non/existent/path")"
-    assert_success $? "normalize_path should succeed with non-existent path"
-    assert_equal "/non/existent/path" "$result" "normalize_path should return unchanged non-existent path"
+    result="$(worktree_physical_path "/non/existent/path")"
+    assert_equal "/non/existent/path" "$result" "worktree_physical_path should return unchanged non-existent path"
 }
 
 echo "Running paths.sh unit tests..."
 echo "================================"
 
 test_get_repo_root
-test_normalize_path
+test_worktree_physical_path
 
 test_summary

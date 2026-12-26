@@ -165,25 +165,25 @@ cmd_workflow() {
             workflow_parse "$_cw_file" runtime > "$_cw_tmp/graph.tsv" || { rm -rf "$_cw_tmp"; return 1; }
             workflow_data_initialize "$_cw_file" "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
             _cw_hash="$(git hash-object "$_cw_tmp/resolved.yml")" _cw_created="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            workflow_atomic_scalar "$_cw_tmp/run-id" "$_cw_run"
-            workflow_atomic_scalar "$_cw_tmp/schema-version" 1
-            workflow_atomic_scalar "$_cw_tmp/recovery-count" 0
-            workflow_atomic_scalar "$_cw_tmp/project-id" "$_cw_project"
-            workflow_atomic_scalar "$_cw_tmp/definition-path" "$_cw_file"
-            workflow_atomic_scalar "$_cw_tmp/definition-hash" "$_cw_hash"
-            workflow_atomic_scalar "$_cw_tmp/base-commit" "$_cw_base"
-            workflow_atomic_scalar "$_cw_tmp/owner" "${USER:-unknown}"
-            workflow_atomic_scalar "$_cw_tmp/created-at" "$_cw_created"
+            state_v2_write_scalar "$_cw_tmp/run-id" "$_cw_run"
+            state_v2_write_scalar "$_cw_tmp/schema-version" 1
+            state_v2_write_scalar "$_cw_tmp/recovery-count" 0
+            state_v2_write_scalar "$_cw_tmp/project-id" "$_cw_project"
+            state_v2_write_scalar "$_cw_tmp/definition-path" "$_cw_file"
+            state_v2_write_scalar "$_cw_tmp/definition-hash" "$_cw_hash"
+            state_v2_write_scalar "$_cw_tmp/base-commit" "$_cw_base"
+            state_v2_write_scalar "$_cw_tmp/owner" "${USER:-unknown}"
+            state_v2_write_scalar "$_cw_tmp/created-at" "$_cw_created"
             IFS="$(printf '\t')" read -r _cw_header _cw_workflow _cw_parallelism _cw_disk _cw_heads < "$_cw_tmp/graph.tsv"
-            workflow_atomic_scalar "$_cw_tmp/workflow-id" "$_cw_workflow"
-            workflow_atomic_scalar "$_cw_tmp/parallelism" "$_cw_parallelism"
-            workflow_atomic_scalar "$_cw_tmp/disk-mb" "$_cw_disk"
-            workflow_atomic_scalar "$_cw_tmp/max-heads" "$_cw_heads"
+            state_v2_write_scalar "$_cw_tmp/workflow-id" "$_cw_workflow"
+            state_v2_write_scalar "$_cw_tmp/parallelism" "$_cw_parallelism"
+            state_v2_write_scalar "$_cw_tmp/disk-mb" "$_cw_disk"
+            state_v2_write_scalar "$_cw_tmp/max-heads" "$_cw_heads"
             while IFS="$(printf '\t')" read -r _cw_tag _cw_id _cw_rest; do
                 [ "$_cw_tag" = step ] || continue
                 hydra_private_mkdir "$_cw_tmp/steps/$_cw_id"
-                workflow_atomic_scalar "$_cw_tmp/steps/$_cw_id/state" queued
-                workflow_atomic_scalar "$_cw_tmp/steps/$_cw_id/attempts" 0
+                state_v2_write_scalar "$_cw_tmp/steps/$_cw_id/state" queued
+                state_v2_write_scalar "$_cw_tmp/steps/$_cw_id/attempts" 0
             done < "$_cw_tmp/graph.tsv"
             {
                 printf 'run_id\t%s\n' "$_cw_run"
@@ -197,11 +197,11 @@ cmd_workflow() {
             } > "$_cw_tmp/manifest.tsv"
             workflow_plan_initialize "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
             workflow_task_initialize "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
-            workflow_atomic_scalar "$_cw_tmp/state" queued
+            state_v2_write_scalar "$_cw_tmp/state" queued
             mv "$_cw_tmp" "$_cw_dir" || { rm -rf "$_cw_tmp"; return 1; }
             workflow_event "$_cw_dir" "" run.created
             if [ -n "${_workflow_plan_launch:-}" ]; then
-                workflow_atomic_scalar "$_workflow_plan_launch/run-id" "$_cw_run" || return 1
+                state_v2_write_scalar "$_workflow_plan_launch/run-id" "$_cw_run" || return 1
             fi
             printf '%s\n' "$_cw_run"
             workflow_drive "$_cw_dir" tail
@@ -257,7 +257,7 @@ cmd_workflow() {
                 ! workflow_task_needs_owner "$_cw_dir"; then
                 workflow_native_driver > /dev/null || return 1
             fi
-            workflow_atomic_scalar "$_cw_dir/cancel-requested" "$(date +%s)"; workflow_event "$_cw_dir" "" run.cancel_requested
+            state_v2_write_scalar "$_cw_dir/cancel-requested" "$(date +%s)"; workflow_event "$_cw_dir" "" run.cancel_requested
             if [ "$_cw_state" = running ] && workflow_run_owner_active "$_cw_dir"; then
                 kill -TERM "$_cw_owner" 2>/dev/null || true
             else
@@ -301,7 +301,7 @@ cmd_workflow() {
             # A run left by the removed shell driver resumes under hydra-fleet;
             # without one it stays as it is.
             if ! workflow_task_needs_owner "$_cw_dir"; then workflow_native_driver > /dev/null || return 1; fi
-            workflow_bindings_match "$_cw_dir" || { workflow_atomic_scalar "$_cw_dir/state" recovery-required; cli_error workflow binding_mismatch "recorded workflow bindings do not match this checkout" "restore the recorded project and base commit"; return 1; }
+            workflow_bindings_match "$_cw_dir" || { state_v2_write_scalar "$_cw_dir/state" recovery-required; cli_error workflow binding_mismatch "recorded workflow bindings do not match this checkout" "restore the recorded project and base commit"; return 1; }
             if [ "${HYDRA_WORKFLOW_LOCKED_RUN:-}" != "$_cw_dir" ]; then
                 workflow_event "$_cw_dir" "" run.resume_requested source=local-cli
             fi

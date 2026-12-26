@@ -382,19 +382,14 @@ json_object *f_handshake_judged(const struct f_remote *remote, json_object *hand
     }
     f_string_add(handshake, "host", remote->name); return handshake;
 }
-static bool advertises(json_object *handshake, const char *capability) {
-    json_object *caps = f_field(f_field(handshake, "data"), "capabilities"); size_t i;
-    for (i = 0; json_object_is_type(caps, json_type_array) && i < json_object_array_length(caps); i++) {
-        json_object *cap = json_object_array_get_idx(caps, i);
-        if (json_object_is_type(cap, json_type_string) && !strcmp(json_object_get_string(cap), capability)) return true;
-    }
-    return false;
+bool f_advertises(json_object *handshake, const char *capability) {
+    return f_json_listed(f_field(f_field(handshake, "data"), "capabilities"), capability);
 }
 json_object *f_request_if_capable(const struct f_remote *remote, const char *capability, json_object *request,
                                   unsigned connect_seconds, unsigned seconds) {
     json_object *handshake = NULL, *answer = f_request_observed(remote, request, connect_seconds, seconds, &handshake);
     handshake = f_handshake_judged(remote, handshake);
-    if (!json_object_get_boolean(f_field(handshake, "ok")) || !advertises(handshake, capability)) { json_object_put(answer); answer = NULL; }
+    if (!json_object_get_boolean(f_field(handshake, "ok")) || !f_advertises(handshake, capability)) { json_object_put(answer); answer = NULL; }
     json_object_put(handshake); return answer;
 }
 /* The rest of f_observe's judgment, for a receiver whose handshake (borrowed)
@@ -402,7 +397,7 @@ json_object *f_request_if_capable(const struct f_remote *remote, const char *cap
  * the handshake does not advertise the action, whatever the receiver
  * answered to it. */
 static json_object *observation_judged(const struct f_remote *remote, const char *action, json_object *handshake, json_object *res) {
-    if (!advertises(handshake, action)) { json_object_put(res); res = f_error("fleet", "capability_unavailable", "remote lacks required capability"); }
+    if (!f_advertises(handshake, action)) { json_object_put(res); res = f_error("fleet", "capability_unavailable", "remote lacks required capability"); }
     if (!strcmp(action, "list") && json_object_get_boolean(f_field(res, "ok")) && !json_object_is_type(f_field(f_field(res, "data"), "heads"), json_type_array)) {
         json_object_put(res); res = f_error("fleet", "invalid_response", "snapshot heads must be an array");
     }

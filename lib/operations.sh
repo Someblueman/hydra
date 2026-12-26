@@ -67,15 +67,6 @@ EOF
     [ -s "$_osh_file" ] || { echo "Error: selection contains no available worktrees" >&2; return 1; }
 }
 
-operations_signal_tree() (
-    _ost_pid="$1"
-    _ost_signal="$2"
-    for _ost_child in $(ps -eo pid=,ppid= 2>/dev/null | awk -v parent="$_ost_pid" '$2 == parent { print $1 }'); do
-        operations_signal_tree "$_ost_child" "$_ost_signal"
-    done
-    kill "-$_ost_signal" "$_ost_pid" 2>/dev/null || true
-)
-
 # True while PID is an unreaped child of OWNER, so it cannot have been reused.
 operations_owns_pid() {
     _oop_parent="$(ps -o ppid= -p "$2" 2>/dev/null | tr -d ' ')"
@@ -174,21 +165,21 @@ operations_exec_worker() {
                     if [ -n "${_ce_profile:-}" ]; then
                         kill -TERM "$_oew_pid" 2>/dev/null || true
                     else
-                        operations_signal_tree "$_oew_pid" TERM
+                        hydra_core_signal_tree "$_oew_pid" TERM
                     fi
                 fi
                 sleep 1
                 [ -f "$_oew_exited" ] || ! operations_owns_pid "$_oew_owner" "$_oew_pid" ||
-                    operations_signal_tree "$_oew_pid" KILL
+                    hydra_core_signal_tree "$_oew_pid" KILL
                 # A reparented descendant may keep the pipes open after the
                 # direct command exits. Bound capture without claiming that
                 # an unowned descendant has been terminated.
                 if [ ! -f "$_oew_stdout_done" ] || [ ! -f "$_oew_stderr_done" ]; then
                     : > "$_oew_incomplete"
                     [ -f "$_oew_stdout_done" ] || ! operations_owns_pid "$_oew_owner" "$_oew_stdout_pid" ||
-                        operations_signal_tree "$_oew_stdout_pid" KILL
+                        hydra_core_signal_tree "$_oew_stdout_pid" KILL
                     [ -f "$_oew_stderr_done" ] || ! operations_owns_pid "$_oew_owner" "$_oew_stderr_pid" ||
-                        operations_signal_tree "$_oew_stderr_pid" KILL
+                        hydra_core_signal_tree "$_oew_stderr_pid" KILL
                 fi
             fi
         ) >/dev/null 2>&1 &
@@ -244,8 +235,6 @@ operations_git_counts() {
 
 provenance_capture_instance() {
     _pci_branch="$1"
-    _pci_mode="$2"
-    _pci_recipe="$3"
     lifecycle_load_head "$_pci_branch" || return 1
     _pci_profile="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/profile" 2>/dev/null || true)"
     _pci_executable="$(profile_executable_path "${_pci_profile:-none}" 2>/dev/null || true)"
@@ -257,13 +246,11 @@ provenance_capture_instance() {
         _pci_version=user-declared
     fi
     _pci_lock="state_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "$_pci_lock" "record instance provenance" "$LIFECYCLE_HEAD_ID" || return 1
-    if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/provenance-mode" "$_pci_mode" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-profile" "${_pci_profile:-none}" || \
+    acquire_lock "$_pci_lock" "record instance provenance" || return 1
+    if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-profile" "${_pci_profile:-none}" || \
        ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/profile-executable" "${_pci_executable:-none}" || \
        ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/profile-version" "${_pci_version:-unavailable}" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/hydra-version" "$HYDRA_VERSION" || \
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/resolved-recipe" "$_pci_recipe"; then
+       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/hydra-version" "$HYDRA_VERSION"; then
         release_lock "$_pci_lock"
         return 1
     fi
@@ -277,7 +264,7 @@ provenance_capture_head() {
     _pch_task="$LIFECYCLE_HEAD_DIR/task"
     _pch_trust="$(project_config_hash 2>/dev/null || echo unavailable)"
     _pch_lock="state_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "$_pch_lock" "record head provenance" "$LIFECYCLE_HEAD_ID" || return 1
+    acquire_lock "$_pch_lock" "record head provenance" || return 1
     hydra_private_mkdir "$_pch_dir" || { release_lock "$_pch_lock"; return 1; }
     chmod 700 "$_pch_dir" 2>/dev/null || true
     if ! state_v2_write_scalar "$_pch_dir/hydra-version" "$HYDRA_VERSION" || \

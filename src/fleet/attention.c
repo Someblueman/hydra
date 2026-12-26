@@ -11,7 +11,6 @@
 #include <time.h>
 
 #define ATTENTION_LIMIT 512U
-static bool semantic_failed;
 
 static const char *or_empty(const char *value) { return value ? value : ""; }
 static void nullable(json_object *o, const char *key, const char *value) {
@@ -22,11 +21,7 @@ static void copy_value(json_object *dst, const char *key, json_object *value) {
     json_object_object_add(dst, key, value ? json_object_get(value) : json_object_new_null());
 }
 static void copy_semantic(json_object *dst, const char *key, json_object *value) {
-    json_object *copy;
-    if (!value) { json_object_object_add(dst, key, json_object_new_null()); return; }
-    copy = plan_canonical(value);
-    if (!copy) { semantic_failed = true; copy = json_object_new_null(); }
-    json_object_object_add(dst, key, copy);
+    json_object_object_add(dst, key, value ? plan_canonical(value) : NULL);
 }
 static bool valid_name(const char *value, const char *prefix) {
     return value && f_name(value) && (!prefix || !strncmp(value, prefix, strlen(prefix)));
@@ -104,14 +99,12 @@ static json_object *make_item(const char *kind, const char *host, json_object *t
                               json_object *host_data) {
     json_object *item = json_object_new_object(), *revision = json_object_new_object(), *route = json_object_new_object();
     const char *route_kind = !strcmp(kind, "result") ? "task-result" : "task-observe";
-    semantic_failed = false;
     f_string_add(item, "kind", kind); f_string_add(item, "source", "fleet overview");
     f_string_add(item, "reason", reason); f_string_add(item, "next_action", next);
     add_identity(item, host, task, step, attempt, request); add_observation_fields(item, host_data, task);
     json_object_object_add(item, "accepted", json_object_new_boolean(false));
     f_string_add(revision, "kind", kind); add_identity(revision, host, task, step, attempt, request);
     add_semantics(revision, task, request);
-    if (semantic_failed) { f_string_add(item, "kind", "unknown"); f_string_add(item, "reason", "semantic_projection_unavailable"); f_string_add(item, "next_action", "inspect the recorded task observation"); }
     f_string_add(item, "revision", json_object_to_json_string_ext(revision, JSON_C_TO_STRING_PLAIN)); json_object_put(revision);
     f_string_add(route, "kind", route_kind); add_identity(route, host, task, step, attempt, request);
     json_object_object_add(route, "navigable", json_object_new_boolean(valid_name(host, NULL) && valid_task_id(f_string(task, "task_id"))));

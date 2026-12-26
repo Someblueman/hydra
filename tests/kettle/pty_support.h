@@ -42,11 +42,10 @@ void kt_screen_feed(struct kt_screen *s, const unsigned char *bytes, size_t n);
 __attribute__((noreturn))
 #endif
 void kt_fail(const char *file, int line, const char *message);
-#define CHECK(condition, message)                                                                  \
-    do {                                                                                           \
-        if (!(condition))                                                                          \
-            kt_fail(__FILE__, __LINE__, (message));                                                \
-    } while (0)
+static inline void kt_check(bool passed, const char *file, int line, const char *message) {
+    if (!passed) kt_fail(file, line, message);
+}
+#define CHECK(condition, message) kt_check((condition), __FILE__, __LINE__, (message))
 /* CHECK for something the program is still drawing or writing: keep reading its
  * output until the condition holds. Use CHECK to assert that nothing happened. */
 #define SOON(session, condition, message)                                                          \

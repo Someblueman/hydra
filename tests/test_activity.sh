@@ -11,7 +11,7 @@ hydra="$root/bin/hydra"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-for library in output locks identity state_v2 events lifecycle activity; do
+for library in output locks tmux identity state_v2 events lifecycle activity; do
     # shellcheck source=/dev/null
     . "$root/lib/$library.sh"
 done

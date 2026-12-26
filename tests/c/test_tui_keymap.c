@@ -241,33 +241,14 @@ static bool removed_names_reported(void) {
     ok = ok && keys_file_problem("head.output = p\nstatistics.cohorts = X\n", problem, sizeof(problem), &applied) && applied &&
         strstr(problem, "line 1: head.output was removed and nothing replaces it") && !strstr(problem, "more removed");
     if (!ok) fprintf(stderr, "removed name without a successor: %s\n", problem);
+    ok = ok && keys_file_problem("view.attention = I\nstatistics.cohorts = X\n", problem, sizeof(problem), &applied) && applied &&
+        strstr(problem, "line 1: view.attention was removed; use view.2");
+    if (!ok) fprintf(stderr, "old screen letter: %s\n", problem);
     /* A name that never existed is still an unknown action, and a current
      * name that begins like a removed one is not taken for it. */
     ok = ok && keys_file_problem("statistics.pages = s\nstatistics.page-next = X\n", problem, sizeof(problem), &applied) &&
         strstr(problem, "line 1: unknown action 'statistics.pages'") && !strstr(problem, "was removed");
     if (!ok) fprintf(stderr, "unknown name: %s\n", problem);
-    return ok;
-}
-
-/* The screen letters of earlier releases (W, I, H, D) stay for one release:
- * live on every screen, never in a footer, listed in help as old keys. */
-static bool old_screen_keys(void) {
-    static const enum key_action old[] = {KEY_VIEW_WORKSPACE, KEY_VIEW_ATTENTION, KEY_VIEW_HOSTS, KEY_VIEW_STATS};
-    static const enum key_chain_id screens[] = {KEY_CHAIN_WORK_LIST, KEY_CHAIN_INBOX, KEY_CHAIN_HOSTS, KEY_CHAIN_STATISTICS};
-    struct app *app = app_new(false);
-    const struct native_keys *k = native_keys(app);
-    char text[1024];
-    size_t i, c;
-    bool ok = true;
-    for (i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
-        const struct kt_binding *b = &k->bindings[old[i]];
-        ok = ok && b->priority < 0 && strstr(b->label, "(old key)") != NULL;
-        for (c = 0; c < sizeof(screens) / sizeof(screens[0]); c++) ok = ok && (b->scope & key_chains[screens[c]]);
-    }
-    set_chain(app, 7, false, false);
-    ok = ok && footer_text(app, 140, text, sizeof(text)) && !strstr(text, "old key");
-    if (!ok) fprintf(stderr, "old screen keys: %s\n", text);
-    free(app);
     return ok;
 }
 
@@ -312,8 +293,7 @@ int main(void) {
     result(old_keys_file_loads(), "a keys file with the first version's names still loads");
     result(removed_names_reported(), "a keys file that names a removed action is told the action that replaced it; its other lines apply");
     result(fleet_drops_local(), "the fleet entry keeps the one keymap but its own statistics");
-    result(old_screen_keys(), "the old screen letters work on every screen, stay out of the footer and are help's old keys");
     result(onboarding_keys(), "the Onboarding page's screens have their own chains and footers; its forms keep every letter");
-    printf("Passed: %d checks, Failed: %d\n", 12 - failures, failures);
+    printf("Passed: %d checks, Failed: %d\n", 11 - failures, failures);
     return failures ? 1 : 0;
 }

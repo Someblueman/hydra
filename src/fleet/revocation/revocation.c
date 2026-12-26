@@ -3,6 +3,7 @@
 #include "fleet/enrollment/enrollment.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/task/task.h"
 #include "fleet/transport/remote.h"
 #include <dirent.h>
 #include <errno.h>
@@ -42,7 +43,7 @@ bool revocation_normalize(const char *scope, const char *id, char out[REVOCATION
     return !f_copy(out, REVOCATION_ID, id);
 }
 static int record_path(const char *scope, const char *id, char path[F_PATH], char directory[F_PATH]) {
-    json_object *label = json_object_new_string(id); char digest[65], name[96]; int status = enrollment_hash(label, digest);
+    json_object *label = json_object_new_string(id); char digest[65], name[96]; int status = task_json_hash(label, digest);
     json_object_put(label);
     if (status || f_path(directory, F_PATH, f_home, "fleet/revocations") || snprintf(name, sizeof(name), "%s/%s.json", scope, digest) >= (int)sizeof(name)) return -1;
     return f_path(path, F_PATH, directory, name);

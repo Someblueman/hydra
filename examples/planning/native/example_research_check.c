@@ -116,7 +116,7 @@ int ex_research_check(void) {
             size_t used = strlen(evidence);
             (void)snprintf(evidence + used, sizeof(evidence) - used, "%s%s", failed ? ", " : "", cases[i]); failed++;
         }
-        if (ex_observe(observations, cases[i], raws[i], true)) observe_failed = true;
+        if (ex_observe(observations, cases[i], raws[i])) observe_failed = true;
         json_object_put(raws[i]);
     }
     if (!failed) {
@@ -128,7 +128,7 @@ int ex_research_check(void) {
     json_object *argv = ex_strings(argv_text, 2), *requirements = ex_strings(obligations, 6);
     json_object *limits = ex_strings(limitation, 1);
     int result = observe_failed ? 2 : ex_evidence("assessment", "assessment", "assessment-recipe", "research-checker-v5",
-        argv, requirements, requirements, observations, failed, valid, true, limits, evidence);
+        argv, requirements, requirements, observations, failed, valid, limits, evidence);
     json_object_put(argv); json_object_put(requirements); json_object_put(limits); json_object_put(observations);
     json_object_put(computed[0]); json_object_put(computed[1]); json_object_put(report); json_object_put(empty);
     if (loaded) research_free(&data);

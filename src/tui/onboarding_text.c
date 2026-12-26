@@ -327,17 +327,6 @@ bool onb_apply_argv(struct onb_argv *a, const char *intent_path, const char *dig
         onb_argv_add(a, "--input") && onb_argv_add(a, intent_path) && onb_argv_add(a, "--confirm") && onb_argv_add(a, digest) && onb_argv_add(a, "--json");
 }
 
-bool onb_apply_argv_valid(const struct onb_argv *a, const char *intent_path, const char *digest) {
-    const char *const fixed[] = {"hydra", "fleet", "enroll", "apply", "--input", NULL, "--confirm", NULL, "--json"};
-    size_t i;
-    if (a->count != 9 || !onb_hex_digest(digest) || !intent_path || intent_path[0] != '/') return false;
-    for (i = 0; i < 9; i++) {
-        const char *expected = i == 5 ? intent_path : i == 7 ? digest : fixed[i];
-        if (strcmp(a->words[i], expected)) return false;
-    }
-    return true;
-}
-
 static bool under(const char *path, const char *directory) {
     size_t n = strlen(directory);
     return n && path[0] == '/' && !strncmp(path, directory, n) && path[n] == '/' && !strstr(path, "/../") && !strchr(path + n + 1, '/');

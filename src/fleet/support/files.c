@@ -28,16 +28,20 @@ static int nibble(char value) {
     if (value >= 'a' && value <= 'f') return value - 'a' + 10;
     return -1;
 }
+int f_hex_decode(const char *hex, size_t size, char *bytes) {
+    size_t i;
+    for (i = 0; i < size; i++) {
+        int high = nibble(hex[i*2]), low = nibble(hex[i*2+1]);
+        if (high < 0 || low < 0) return -1;
+        bytes[i] = (char)(high * 16 + low);
+    }
+    bytes[size] = '\0'; return 0;
+}
 int f_hex_write(const char *path, const char *hex, unsigned mode) {
-    size_t length; char *bytes; size_t i; int status;
+    size_t length; char *bytes; int status;
     if (!hex || (length = strlen(hex)) > F_LIMIT || length % 2) return -1;
     bytes = malloc(length / 2 + 1); if (!bytes) return -1;
-    for (i = 0; i < length; i += 2) {
-        int high = nibble(hex[i]), low = nibble(hex[i+1]);
-        if (high < 0 || low < 0) { free(bytes); return -1; }
-        bytes[i/2] = (char)(high * 16 + low);
-    }
-    status = f_write(path, bytes, length / 2, false); free(bytes);
+    status = f_hex_decode(hex, length / 2, bytes) ? -1 : f_write(path, bytes, length / 2, false); free(bytes);
     if (!status && chmod(path, (mode_t)mode)) status = -1;
     return status;
 }
@@ -97,6 +101,17 @@ char *f_read(const char *path, size_t limit) {
     else data[size] = '\0';
     if (path) fclose(fp);
     return data;
+}
+int f_read_fd(int fd, char *buffer, size_t limit, size_t *length) {
+    size_t used = 0;
+    while (used <= limit) {
+        ssize_t n = read(fd, buffer + used, limit + 1 - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) return -1;
+        if (!n) { buffer[used] = '\0'; *length = used; return 0; }
+        used += (size_t)n;
+    }
+    return -1;
 }
 char *f_read_line(const char *directory, const char *name, size_t limit) {
     char path[F_PATH], *text;

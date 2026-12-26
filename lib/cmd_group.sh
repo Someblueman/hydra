@@ -109,42 +109,24 @@ cmd_group_wait() {
         # Re-read mappings in case sessions were killed
         mappings="$(state_list_heads_for_group "$group_name")"
 
-        # Cache tmux sessions once per poll iteration (perf: avoid N
-        # subprocess calls). Headless heads have no terminal to probe.
-        _cached_tmux_sessions=""
-        if state_has_interactive_heads 2>/dev/null && command -v tmux >/dev/null 2>&1; then
-            _cached_tmux_sessions="$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)"
-        fi
-        _session_exists_cached() {
-            echo "$_cached_tmux_sessions" | grep -qx "$1" 2>/dev/null
-        }
+        # One tmux query per poll. Headless heads have no terminal to probe.
+        if state_has_interactive_heads 2>/dev/null; then tmux_load_snapshot; fi
 
-        if [ -n "$mappings" ]; then
-            # Use a temp file to avoid subshell variable scope issues
-            tmp_active="${HYDRA_HOME}/tmp_wait_$$"
-            (umask 077; : > "$tmp_active")
-
-            printf '%s\n' "$mappings" | while IFS=' ' read -r branch session _rest; do
-                if [ "$(get_terminal_mode_for_branch "$branch" 2>/dev/null || echo interactive)" = headless ] || [ "$session" = - ]; then
-                    _group_head_dir="$(_state_head_dir "$branch" 2>/dev/null || true)"
-                    _group_instance="$(sed -n '1p' "$_group_head_dir/current-instance" 2>/dev/null || true)"
-                    _group_observed="$(sed -n '1p' "$_group_head_dir/instances/$_group_instance/observed-status" 2>/dev/null || true)"
-                    case "$_group_observed" in
-                        idle|exited|failed|unavailable) continue ;;
-                        *) echo "$branch" >> "$tmp_active"; continue ;;
-                    esac
-                fi
-                if _session_exists_cached "$session"; then
-                    echo "$branch" >> "$tmp_active"
-                fi
-            done
-
-            if [ -f "$tmp_active" ] && [ -s "$tmp_active" ]; then
-                active="$(wc -l < "$tmp_active" | tr -d ' ')"
-                pending="$(tr '\n' ',' < "$tmp_active" | sed 's/,$//')"
+        while IFS=' ' read -r branch session _rest; do
+            [ -n "$branch" ] || continue
+            if [ "$(get_terminal_mode_for_branch "$branch" 2>/dev/null || echo interactive)" = headless ] || [ "$session" = - ]; then
+                _group_head_dir="$(_state_head_dir "$branch" 2>/dev/null || true)"
+                _group_instance="$(sed -n '1p' "$_group_head_dir/current-instance" 2>/dev/null || true)"
+                _group_observed="$(sed -n '1p' "$_group_head_dir/instances/$_group_instance/observed-status" 2>/dev/null || true)"
+                case "$_group_observed" in idle|exited|failed|unavailable) continue ;; esac
+            elif ! tmux_snapshot_has_session "$session"; then
+                continue
             fi
-            rm -f "$tmp_active" 2>/dev/null
-        fi
+            active=$((active + 1))
+            pending="${pending:+$pending,}$branch"
+        done <<EOF
+$mappings
+EOF
 
         if [ "$active" -eq 0 ]; then
             echo ""

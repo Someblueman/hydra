@@ -2,6 +2,7 @@
 #include "fleet/enrollment/enrollment.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/task/task.h"
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -13,7 +14,7 @@
 static int cache_path(const char *kind, const char *locator, char path[F_PATH]) {
     char directory[F_PATH], label[F_PATH + 80], digest[65], name[72]; json_object *value; int status;
     if (snprintf(label, sizeof(label), "%s:%s", kind, locator) >= (int)sizeof(label)) return -1;
-    value = json_object_new_string(label); status = enrollment_hash(value, digest); json_object_put(value);
+    value = json_object_new_string(label); status = task_json_hash(value, digest); json_object_put(value);
     if (status || hd_private_directory(directory, "sources") || snprintf(name, sizeof(name), "%s.json", digest) >= (int)sizeof(name)) return -1;
     return f_path(path, F_PATH, directory, name);
 }

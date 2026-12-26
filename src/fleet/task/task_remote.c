@@ -26,82 +26,11 @@ struct remote_options {
     unsigned log_offset, log_limit, seconds, generation, separations;
     unsigned event_cursor, event_count;
 };
-static bool observation_text(json_object *object, const char *key, size_t limit, bool nullable_value) {
-    json_object *value = f_field(object, key); const char *text = f_text(value);
-    const unsigned char *p;
-    if (nullable_value && json_object_is_type(value, json_type_null)) return true;
-    if (!text || strlen(text) >= limit) return false;
-    for (p = (const unsigned char *)text; *p; p++) if (*p < 32 || *p == 127) return false;
-    return true;
-}
-
-static bool observation_time(json_object *object, const char *key) {
-    json_object *value = f_field(object, key);
-    return json_object_is_type(value, json_type_null) ||
-        (json_object_is_type(value, json_type_int) && json_object_get_int64(value) >= 0);
-}
-
-static bool bounded_string_array(json_object *array, size_t limit) {
-    size_t i;
-    if (!json_object_is_type(array, json_type_array) || json_object_array_length(array) > limit) return false;
-    for (i = 0; i < json_object_array_length(array); i++) {
-        const unsigned char *p; const char *value = f_text(json_object_array_get_idx(array, i));
-        if (!value || strlen(value) >= 1024) return false;
-        for (p = (const unsigned char *)value; *p; p++) if (*p < 32 || *p == 127) return false;
-    }
-    return true;
-}
-
-static bool pending_requests_valid(json_object *pending) {
-    size_t i;
-    if (!json_object_is_type(pending, json_type_array) || json_object_array_length(pending) > 32U) return false;
-    for (i = 0; i < json_object_array_length(pending); i++) {
-        json_object *request = json_object_array_get_idx(pending, i);
-        if (!json_object_is_type(request, json_type_object) || !observation_text(request, "request_id", 128, false) ||
-            !observation_text(request, "step_id", 128, false) || !observation_text(request, "state", 64, false) ||
-            !observation_text(request, "message", 1024, true) || !observation_text(request, "expires_at", 128, true)) return false;
-    }
-    return true;
-}
-
 bool task_observation_response_valid(json_object *data, const char *id) {
-    json_object *task, *owner, *waiting, *times, *steps, *pending, *contract; const char *reason; size_t i;
-    if (!f_number_is(data, "snapshot_schema_version", 1) ||
-        !observation_time(data, "receiver_observed_at") ||
-        !(task = f_field(data, "task")) || !json_object_is_type(task, json_type_object) ||
-        !observation_text(task, "task_id", 128, false) || strcmp(f_string(task, "task_id"), id) ||
-        !observation_text(task, "run_id", 128, true) || !observation_text(task, "step_id", 128, true) ||
-        !observation_text(task, "attempt_id", 128, true) || !observation_text(task, "assigned_host", 256, true) ||
-        !observation_text(task, "workspace", F_PATH, true) || !observation_text(task, "agent_profile", 128, false) ||
-        !observation_text(task, "execution_state", 64, false) ||
-        !(owner = f_field(task, "execution_owner")) || !json_object_is_type(owner, json_type_object) ||
-        !observation_text(owner, "kind", 64, false) || !observation_text(owner, "state", 64, false) ||
-        !observation_text(owner, "recorded_state", 64, true) || !observation_text(owner, "failure", 1024, true) ||
-        !(waiting = f_field(task, "waiting")) || !json_object_is_type(waiting, json_type_object) ||
-        !observation_text(waiting, "reason", 32, false) || !observation_text(waiting, "detail", 1024, false) ||
-        !observation_text(waiting, "next_action", 1024, false) || !(reason = f_string(waiting, "reason")) ||
-        (strcmp(reason, "admission") && strcmp(reason, "dependency") && strcmp(reason, "authentication") &&
-         strcmp(reason, "approval") && strcmp(reason, "reconciliation") && strcmp(reason, "none")) ||
-        !(times = f_field(task, "observation_timestamps")) || !json_object_is_type(times, json_type_object) ||
-        !observation_time(times, "accepted_at") || !observation_time(times, "started_at") ||
-        !observation_time(times, "resumed_at") || !observation_time(times, "finished_at") ||
-        !observation_time(times, "receiver_observed_at") ||
-        !json_object_is_type(f_field(task, "effective_configuration"), json_type_object) ||
-        strlen(json_object_to_json_string_ext(f_field(task, "effective_configuration"), JSON_C_TO_STRING_PLAIN)) >= 131072 ||
-        !(contract = f_field(task, "contract")) || !json_object_is_type(contract, json_type_object) ||
-        !observation_text(contract, "availability", 32, false) || !observation_text(contract, "reason", 1024, false) ||
-        !bounded_string_array(f_field(contract, "missing_evidence"), 32U) ||
-        !(steps = f_field(task, "steps")) || !json_object_is_type(steps, json_type_array) ||
-        json_object_array_length(steps) > 512U || !(pending = f_field(task, "pending_requests")) ||
-        !pending_requests_valid(pending)) return false;
-    for (i = 0; i < json_object_array_length(steps); i++) {
-        json_object *step = json_object_array_get_idx(steps, i);
-        if (!json_object_is_type(step, json_type_object) || !observation_text(step, "step_id", 128, false) ||
-            !observation_text(step, "attempt_id", 128, true) || !observation_text(step, "state", 64, false) ||
-            !observation_text(step, "agent_profile", 128, false) || !observation_text(step, "kind", 64, false) ||
-            !observation_text(step, "waiting_reason", 32, false)) return false;
-    }
-    return true;
+    json_object *observed = f_field(data, "receiver_observed_at"), *task = f_field(data, "task");
+    if (!f_number_is(data, "snapshot_schema_version", 1) || (observed && !json_object_is_type(observed, json_type_int)) ||
+        json_object_get_int64(observed) < 0) return false;
+    return f_observation_task_valid(task) && !strcmp(f_string(task, "task_id"), id);
 }
 
 static bool response_binding_valid(json_object *response, const struct remote_options *options, json_object *package) {

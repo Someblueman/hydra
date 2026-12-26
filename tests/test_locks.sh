@@ -342,7 +342,7 @@ test_cleanup_dead_local_lock() {
     printf '99999999\n' > "$foreign_lock/pid"
     printf 'different-host\n' > "$foreign_lock/host"
 
-    cleanup_stale_locks
+    clean_stale_locks >/dev/null
     [ ! -d "$dead_lock" ]
     assert_success $? "dead same-host lock is removed"
     [ -d "$foreign_lock" ]
@@ -361,9 +361,9 @@ test_lock_without_home() {
     try_lock "no_home_lock"
     assert_success $? "try_lock should succeed when HYDRA_HOME not set"
 
-    # cleanup_stale_locks should succeed when HYDRA_HOME not set
-    cleanup_stale_locks
-    assert_success $? "cleanup_stale_locks should succeed when HYDRA_HOME not set"
+    # clean_stale_locks should succeed when HYDRA_HOME not set
+    clean_stale_locks >/dev/null
+    assert_success $? "clean_stale_locks should succeed when HYDRA_HOME not set"
 
     HYDRA_HOME="$saved_home"
     export HYDRA_HOME

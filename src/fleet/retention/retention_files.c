@@ -90,16 +90,13 @@ static int scan_json(struct rt_record *record, const char *relative, const char 
 }
 static int scan_regular(struct rt_inventory *inventory, struct rt_record *record,
                         const char *relative, const char *name, const struct stat *st) {
-    char path[F_PATH];
     if (!S_ISREG(st->st_mode) || st->st_size < 0 || st->st_size > INT64_C(1099511627776) ||
         ++inventory->files > RT_FILES || record->bytes > INT64_C(1099511627776) - st->st_size) return -1;
     record->bytes += st->st_size;
     if (strcmp(name, "owner.lock") && strcmp(name, "coordinator.lock") && strncmp(name, "retention", 9) &&
         st->st_mtime > record->newest) record->newest = st->st_mtime;
     if (!record->task && !strncmp(relative, "steps/", 6) && !strcmp(name, "state")) {
-        if (f_path(path, sizeof(path), record->path, relative)) return -1;
-        char *state = f_read(path, 128);
-        if (state) state[strcspn(state, "\r\n")] = '\0';
+        char *state = f_read_line(record->path, relative, 128);
         if (!state || (strcmp(state, "succeeded") && strcmp(state, "failed") && strcmp(state, "cancelled") && strcmp(state, "skipped"))) {
             record->protected = true; record->reason = "unresolved_step";
         }

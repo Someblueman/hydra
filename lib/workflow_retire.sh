@@ -49,8 +49,8 @@ workflow_retire_sealed() {
 
 # Usage: workflow_retire_record <run-dir> <spawn-step> <state> <detail> <event>
 workflow_retire_record() {
-    workflow_atomic_scalar "$1/retirement/$2/detail" "$4" &&
-        workflow_atomic_scalar "$1/retirement/$2/state" "$3" || return 1
+    state_v2_write_scalar "$1/retirement/$2/detail" "$4" &&
+        state_v2_write_scalar "$1/retirement/$2/state" "$3" || return 1
     workflow_event "$1" "$2" "$5" "$4" || true
 }
 
@@ -95,11 +95,7 @@ workflow_retire_verifiers() (
     [ -f "$_wrv_dir/compiled.json" ] || exit 0
     case "$(sed -n '1p' "$_wrv_dir/state" 2>/dev/null)" in succeeded|failed|cancelled) ;; *) exit 0 ;; esac
     _wrv_roles="$_wrv_dir/plan-roles.tsv"
-    if [ ! -f "$_wrv_roles" ]; then
-        _wrv_roles="$(mktemp)" || exit 0
-        trap 'rm -f "$_wrv_roles"' EXIT
-        workflow_plan_tool roles "$_wrv_dir/compiled.json" > "$_wrv_roles" 2>/dev/null || exit 0
-    fi
+    [ -f "$_wrv_roles" ] || exit 0
     workflow_retire_candidates "$_wrv_dir" "$_wrv_roles" | while IFS="$(printf '\t')" read -r _wrv_step _wrv_branch; do
         [ -n "$_wrv_branch" ] || continue
         case "$_wrv_step" in ''|*[!a-z0-9_-]*|[-_0-9]*) continue ;; esac

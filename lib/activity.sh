@@ -147,8 +147,7 @@ activity_record() {
     fi
     if ! event_emit_activity "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" \
             "{\"state\":\"$_arc_state\",\"since\":$_arc_since,\"source\":\"tmux\",\"confidence\":\"inferred\"}" >/dev/null ||
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/activity-state" "$_arc_state" ||
-       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/activity-since" "$_arc_since"; then
+       ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/activity-state" "$_arc_state"; then
         release_lock "$_arc_lock"
         return 1
     fi

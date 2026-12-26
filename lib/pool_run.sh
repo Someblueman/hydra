@@ -65,7 +65,7 @@ pool_run_execute() {
         state_v2_write_scalar "$_pre_attempt/exit-code" "$_pre_code"
     ) &
     _pre_child=$!
-    pool_write "$_pre_attempt/command-pid" "$_pre_child" || true
+    state_v2_write_scalar "$_pre_attempt/command-pid" "$_pre_child" || true
     _pre_signalled=0
     _pre_renew_every=$((_pre_lease / 2))
     [ "$_pre_renew_every" -ge 1 ] || _pre_renew_every=1
@@ -97,7 +97,7 @@ pool_run_execute() {
     wait "$_pre_child" 2>/dev/null || true
     if [ "$(pool_read "$_pre_td/kind")" = workflow ] && _pre_run="$(pool_task_run_id "$_pre_td" "$_pre_attempt")"; then
         POOL_RUN_ID="$_pre_run"
-        pool_write "$_pre_attempt/run-id" "$_pre_run" || true
+        state_v2_write_scalar "$_pre_attempt/run-id" "$_pre_run" || true
     fi
     [ "$(pool_read "$_pre_attempt/exit-code")" = 0 ] && POOL_RUN_OUTCOME=succeeded
     return 0

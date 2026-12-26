@@ -681,9 +681,9 @@ qualified by Hydra's own tests; the generated text is.
 
 The internal native adapter begins with `HYDRA_TUI<TAB>2`, followed by bounded `H`
 head and `R` recovery rows whose fields contain no tabs or newlines. The fleet
-overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: it retains version-2 `T` host and `F`
-head rows, extends `T` with connection/freshness fields, and adds bounded `O` task
-rows. Version-1 and version-2 fleet fixtures remain readable. Unsupported protocol
+overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: `T` host rows carry connection and
+freshness fields, `F` rows heads and bounded `O` rows tasks. Version-1 fleet fixtures
+remain readable. Unsupported protocol
 versions fail closed. This adapter is not a general automation API.
 
 The control centre has one reader of the local snapshot: `hydra-tui` reads the
@@ -787,7 +787,7 @@ the action that does its job now, as in `line 12: statistics.page was removed;
 use statistics.page-previous and statistics.page-next (and 3 more removed
 actions; --print-keys lists the current ones)`; the file's other lines apply.
 The old screen letters (`view.workspace`, `view.attention`, `view.hosts`,
-`view.stats`) are current names. Native mutations execute
+`view.stats`) are gone too. Native mutations execute
 the public shell CLI with explicit argv and never write Hydra state directly. Native
 attention consumes `hydra tui --attention-data` (internal), which merges `workflow
 attention-data` with `fleet attention-data` (when remote aliases are registered)

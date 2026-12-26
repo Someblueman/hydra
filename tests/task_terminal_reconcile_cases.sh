@@ -28,13 +28,7 @@ grep -q '"code":"submission_conflict"' "$fixture/error"
 if task submit build --input "$fixture/terminal-live-package" --key terminal-new > "$fixture/error"; then exit 1; fi
 grep -q '"code":"capability_unavailable"' "$fixture/error"
 [ "$(find "$fixture/host/fleet/tasks" -name acceptance.json | wc -l | tr -d ' ')" = "$terminal_count" ]
-terminal_attempt=0
-while [ "$terminal_attempt" -lt 150 ]; do
-    task status build --id "$terminal_id" > "$fixture/terminal-status"
-    if grep -q '"result_state":"ready"' "$fixture/terminal-status"; then break; fi
-    sleep 0.1
-    terminal_attempt=$((terminal_attempt + 1))
-done
+await build "$terminal_id" '"result_state":"ready"' "$fixture/terminal-status"
 grep -q '"state":"succeeded"' "$fixture/terminal-status"
 [ "$(cat "$fixture/host/terminal-executions")" = executed ]
 [ "$(wc -l < "$fixture/host/terminal-executions" | tr -d ' ')" = 1 ]

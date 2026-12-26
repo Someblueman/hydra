@@ -1,0 +1,6 @@
+HYDRA_FLEET_TUI	3
+T	builder	responded	1	-	reachable	unknown	-	-
+F	builder	/work/project	feature-build	head_aaaaaaaaaaaaaaaaaaaa	instance_aaaaaaaaaaaaaaaaaaaa	running
+T	empty	responded	0	-	reachable	unknown	-	-
+T	offline	failed	0	offline	unreachable	unknown	-	-
+R	fleet	offline	offline	observed	reconcile
