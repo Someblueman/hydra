@@ -57,7 +57,7 @@ static void in_app_for(struct kt_session *s, double seconds) {
 
 static void prepare(void) {
     char path[4096];
-    double deadline = kt_now() + 10;
+    double deadline;
     hf_file(&f, "README", path, sizeof(path));
     kt_write(path, "removal fixture\n");
     hf_commit_init(&f);
@@ -73,6 +73,7 @@ static void prepare(void) {
     kt_write(draft, "uncommitted draft\n");
     /* A process runs in the active head's terminal. */
     RUN("tmux", "send-keys", "-t", "active", "sleep 7777", "Enter");
+    deadline = kt_now() + 10;
     do {
         hf_run(&f, NULL, -1, (const char *[]){"pgrep", "-f", "sleep 7777", NULL});
         if (!f.output[0]) kt_sleep(.2);
