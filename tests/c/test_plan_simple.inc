@@ -279,6 +279,13 @@ static void round_order_cases(void) {
         "{\"id\":\"check\",\"run\":[\"make\",\"check\"],\"needs\":[\"implement\"]}]"), policy);
     assert(plan_has(f_field(plan_find(f_field(plan, "steps"), "check"), "needs"), "look-verdict") && !plan_find(f_field(plan, "steps"), "check-2"));
     json_object_put(plan);
+    /* Two checks that do not wait for each other stay checks when a round does them again. */
+    plan = lowered_ok(f_parse_value("{\"objective\":\"x\",\"steps\":[{\"id\":\"implement\",\"agent\":\"x\",\"profile\":\"codex\"},"
+        "{\"id\":\"check\",\"run\":[\"make\",\"check\"]},{\"id\":\"lint\",\"run\":[\"make\",\"lint\"],\"needs\":[\"implement\"]},"
+        "{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"needs\":[\"check\",\"lint\"],\"rounds\":2}],"
+        "\"done_when\":[{\"criterion\":\"a\",\"check\":\"check\"},{\"criterion\":\"b\",\"check\":\"lint\"}]}"), policy);
+    assert(!json_object_array_length(f_field(plan_find(f_field(plan, "steps"), "lint"), "writes")) && plan_find(f_field(plan, "steps"), "lint-3"));
+    json_object_put(plan);
     /* A review on a branch of its own: what is merged is the last fix. */
     plan = lowered_ok(with_steps("[{\"id\":\"part\",\"agent\":\"x\",\"profile\":\"codex\",\"branch\":\"side\"},"
         "{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"branch\":\"side\"},{\"id\":\"join\",\"merge\":[\"part\"]},"

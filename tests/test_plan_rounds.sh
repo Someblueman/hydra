@@ -47,6 +47,10 @@ assert_success $? 'the work lands'
 # Rejected once: the author gets the findings, and the checks and review run again.
 wants better better
 reviewed second
+# Two checks that do not wait for each other.
+sed -i.bak -e 's/{"id": "review"/{"id": "lint", "run": ["make", "check"], "needs": ["api"]}, &/' \
+    -e 's/"profile": "second"/&, "needs": ["check", "lint"]/' \
+    -e 's/"check": "check"}/&, {"criterion": "lint passes", "check": "lint"}/' "$root/plan.in"
 start_plan < "$root/plan.in"
 assert_equal succeeded "$(cat "$run_dir/state")" 'work that the author fixes needs no answer from the user'
 assert_equal better "$(git show second:api.txt)" 'the author got the findings'
@@ -60,6 +64,17 @@ grep -q 'An earlier review of this work follows' "$root/prompt" && grep -qx 'wri
 assert_success $? 'and saw the first findings'
 hydra land second >/dev/null 2>&1
 assert_success $? 'the fixed work lands'
+if [ -d "$(attempt lint-2)" ] && ! skipped lint-2; then check=0; else check=1; fi
+assert_success "$check" 'both checks ran again'
+
+# A schema 1 plan may name the input that holds a step's prompt.
+mkdir -p "$root/named/inputs"
+printf 'profile_args\tfix\t-\tinstructions\tsummary\n' > "$root/named/graph.tsv"
+echo 'fix it' > "$root/named/inputs/instructions"
+echo 'it is bad' > "$root/named/inputs/review"
+# shellcheck source=/dev/null
+(. "$REPO/lib/locks.sh" && . "$REPO/lib/workflow_plan.sh" && workflow_plan_fix_start "$root/named" fix "$root/named")
+assert_equal 'fix it||The review:|it is bad||' "$(tr '\n' '|' < "$root/named/fix-prompt")" 'a fix starts from the prompt the plan names'
 
 # The cap: after the last round the user is asked. Two rounds take more time
 # than the policy allows by default.

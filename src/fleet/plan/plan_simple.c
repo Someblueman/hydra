@@ -613,6 +613,18 @@ static void step_recipe_args(struct simple *s, size_t i, json_object *args) {
     else json_object_object_add(args, "argv", json_object_get(f_field(draft, "run")));
     if (f_field(draft, "repeats")) f_string_add(args, "repeats", f_string(draft, "repeats"));
 }
+/* A command that done_when names, or that a review round does again as one, only looks. */
+static bool only_checks(struct simple *s, size_t i) {
+    const char *id = f_string(json_object_array_get_idx(s->steps, i), "id");
+    if (s->check[i]) return true;
+    for (size_t j = i + 1; j < s->count; j++) {
+        const char *repeats = f_string(json_object_array_get_idx(s->steps, j), "repeats");
+        if (!repeats || strcmp(repeats, id)) continue;
+        if (s->check[j]) return true;
+        id = f_string(json_object_array_get_idx(s->steps, j), "id");
+    }
+    return false;
+}
 static json_object *lowered_step(struct simple *s, size_t i, int64_t *seconds) {
     json_object *draft = json_object_array_get_idx(s->steps, i), *step = json_object_new_object(), *args = json_object_new_object();
     const char *branch = s->branches[s->branch[i]];
@@ -622,7 +634,7 @@ static json_object *lowered_step(struct simple *s, size_t i, int64_t *seconds) {
     f_string_add(step, "role", s->check[i] ? "verify" : subject_of_check(s, i) ? "compose" : "work");
     f_string_add(step, "kind", "exec");
     json_object_object_add(step, "needs", lowered_needs(s, i));
-    json_object_object_add(step, "writes", s->check[i] ? json_object_new_array() : branch_writes(branch));
+    json_object_object_add(step, "writes", only_checks(s, i) ? json_object_new_array() : branch_writes(branch));
     f_string_add(args, "head", branch);
     step_recipe_args(s, i, args);
     f_int_add(args, "timeout", timeout); *seconds += timeout;

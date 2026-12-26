@@ -397,7 +397,7 @@ workflow_plan_prepare() {
     _wpp_again="$(workflow_plan_tool again "$1" "$2" "$_wpp_commit")" || return 1
     case "$_wpp_again" in skip*) _ws_skip="${_wpp_again#*	}" ;; esac
     case "$3" in
-        agent) [ "$_wpp_again" != fix ] || workflow_plan_fix_start "$2" "$6" ;;
+        agent) [ "$_wpp_again" != fix ] || workflow_plan_fix_start "$1" "$2" "$6" ;;
         review) [ -n "$_ws_skip" ] || workflow_plan_review_start "$1" "$2" "$4" "$5" "$6" "$_wpp_again" ;;
         *)
             workflow_plan_record_commit "$4" "$6/head-commit" || return 1
@@ -423,14 +423,22 @@ workflow_plan_skip() {
     esac
 }
 
-# Usage: workflow_plan_fix_start <step> <attempt-dir>
+# Usage: workflow_plan_prompt <run-dir> <step> <attempt-dir>
+# The step's prompt from the plan. A plan may name the input that holds it.
+workflow_plan_prompt() {
+    _wppr_input="$(awk -F '\t' -v id="$2" '$1=="profile_args" && $2==id {print $4; exit}' "$1/graph.tsv")" || return 1
+    case "$_wppr_input" in ''|-|*/*) return 1 ;; esac
+    cat "$3/inputs/$_wppr_input"
+}
+
+# Usage: workflow_plan_fix_start <run-dir> <step> <attempt-dir>
 # Sets _ws_prompt to the plan's prompt with what the reviewer found.
 workflow_plan_fix_start() {
-    hydra_private_touch "$2/fix-prompt" || return 1
+    hydra_private_touch "$3/fix-prompt" || return 1
     {
-        cat "$2/inputs/prompt-$1" && printf '\nThe review:\n' && cat "$2/inputs/review" && printf '\n'
-    } > "$2/fix-prompt" || return 1
-    _ws_prompt="$2/fix-prompt"
+        workflow_plan_prompt "$1" "$2" "$3" && printf '\nThe review:\n' && cat "$3/inputs/review" && printf '\n'
+    } > "$3/fix-prompt" || return 1
+    _ws_prompt="$3/fix-prompt"
 }
 
 # Usage: workflow_plan_review_checkout <worktree> <head> <commit>
@@ -452,7 +460,7 @@ workflow_plan_review_start() {
     workflow_plan_review_checkout "$3" "$4" "$_wprs_commit" >/dev/null 2>&1 || return 1
     hydra_private_touch "$5/review-prompt" || return 1
     {
-        cat "$5/inputs/prompt-$2" &&
+        workflow_plan_prompt "$1" "$2" "$5" &&
             printf '\nThe work started from commit %s. The commit to review is %s.\nThe change is: git diff %s %s\n' \
                 "$_wprs_base" "$_wprs_commit" "$_wprs_base" "$_wprs_commit" &&
             if [ "$6" = again ]; then
