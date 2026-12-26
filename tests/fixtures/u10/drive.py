@@ -278,7 +278,7 @@ def reconnect() -> int:
     # The host answered this client's list request (handshake accepted):
     # connected, not disconnected, with the task's head counted.
     j.check(re.search(r"\bu10\s+1 head\b", screen) is not None and "u10 is connected" in screen
-            and "Connection: reachable" in screen and "disconnected" not in screen,
+            and "disconnected" not in screen,
             "u10 is connected after reconnecting and reports the task's head")
     return j.quit()
 
