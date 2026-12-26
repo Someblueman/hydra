@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "pull_requests.h"
 /* Details of one head. A headless head is described by the steps that run
  * on it (agent, model, tokens, live output), never as a terminal that is
  * missing. Technical details are grouped by what they identify. */
@@ -60,6 +61,16 @@ static void detail_workflow(struct app *app, const struct head *head) {
         labelled(app, "Workflow", link, strstr(link, "; waits for ") ? KT_WARNING : KT_BASE);
 }
 
+/* Checks and review of the head's pull request, as last read from GitHub. */
+static void detail_pull(struct app *app, const struct head *head) {
+    const struct pull_request *p = pull_of_branch(app, head->branch);
+    char state[160], text[256];
+    if (!p) return;
+    pull_state_text(app, p, state, sizeof(state));
+    snprintf(text, sizeof(text), "#%s%s%s", p->number, dot(app), state);
+    labelled(app, "PR", text, pull_tone(p));
+}
+
 static void detail_identity(struct app *app, const struct head *head) {
     char agent[TEXT + 96], group[TEXT + 64];
     const char *objective = head_objective(app, head);
@@ -72,6 +83,7 @@ static void detail_identity(struct app *app, const struct head *head) {
     else detail_workflow(app, head);
     detail_group_label(app, head, group, sizeof(group));
     detail_reported(app, head, group);
+    detail_pull(app, head);
 }
 
 /* What waits for the user on a head whose terminal is there: the agent's own

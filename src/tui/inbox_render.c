@@ -35,6 +35,9 @@ const char *inbox_glyph(const struct app *app, const struct inbox_entry *e, stru
     case INBOX_WAIT:
         *tone = head_asks(&app->model.heads[e->index]) ? KT_WARNING : KT_MUTED;
         return glyph(app, "\xe2\x97\x90", "~");
+    case INBOX_PULL:
+        if (e->index % PULL_GROUPS == PULL_CHECKS) { *tone = DANGER; return glyph(app, "\xe2\x9c\x97", "x"); }
+        *tone = KT_WARNING; return glyph(app, "\xe2\x97\x90", "~");
     case INBOX_RECOVERY: *tone = KT_WARNING; return glyph(app, "\xe2\x96\xb2", "!");
     case INBOX_LAND: *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+");
     default: *tone = DANGER; return glyph(app, "\xe2\x9c\x97", "x");
@@ -150,6 +153,7 @@ void inbox_entry_title(struct app *app, const struct inbox_entry *e, char *title
         return;
     case INBOX_HEAD: head_lines(app, &app->model.heads[e->index], title, size, line, line_size); return;
     case INBOX_WAIT: wait_lines(app, &app->model.heads[e->index], title, size, line, line_size); return;
+    case INBOX_PULL: pull_lines(app, e->index, title, size, line, line_size); return;
     case INBOX_LAND: land_lines(app, e, title, size, line, line_size); return;
     case INBOX_RECOVERY:
         recovery_explain(&app->model.recovery[e->index], title, size, detail, sizeof(detail));
@@ -321,6 +325,7 @@ static const char *button_label(const struct inbox_entry *e, enum key_action act
     if (e && e->kind == INBOX_HEAD && action == KEY_INBOX_RESUME) return "Restart terminal";
     if (e && e->kind == INBOX_WAIT && action == KEY_INBOX_APPROVE) return "Allow";
     if (e && e->kind == INBOX_WAIT && action == KEY_INBOX_REJECT) return "Refuse";
+    if (e && e->kind == INBOX_PULL && action == KEY_INBOX_RETURN) return "Send to agent";
     return label;
 }
 
@@ -504,6 +509,8 @@ static void summary_page(struct app *app, const struct inbox_entry *e) {
     else if (e->kind == INBOX_HEAD) head_summary(app, &app->model.heads[e->index]);
     else if (e->kind == INBOX_WAIT) wait_summary(app, &app->model.heads[e->index]);
     else if (e->kind == INBOX_LAND) land_summary(app, e);
+    /* Its keys come first: comments can be longer than the page. */
+    else if (e->kind == INBOX_PULL) { buttons(app); if (app->line < app->limit) app->line++; pull_summary(app, e->index); return; }
     else other_summary(app, e);
     buttons(app);
 }
@@ -583,6 +590,7 @@ static void technical_page(struct app *app, const struct inbox_entry *e) {
         labelled(app, "Draft", in->plans[e->index].draft, KT_MUTED);
         break;
     case INBOX_LAND: land_technical(app, e); break;
+    case INBOX_PULL: technical_heading(app, "PULL REQUEST"); pull_technical(app, e->index); break;
     default: paragraph(app, app->failed[e->index].output, KT_BASE); break;
     }
 }

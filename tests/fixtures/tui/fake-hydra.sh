@@ -97,6 +97,11 @@ case "${1:-}:${2:-}" in
         if [ -n "${HYDRA_TEST_RESUME_ARGV:-}" ]; then printf '%s\n' "$@" > "$HYDRA_TEST_RESUME_ARGV"; fi
         printf 'Terminal restarted for %s\n' "${3:-}"
         ;;
+    pr:feature-live)
+        # What Inbox does with a pull request's feedback: the exact argv.
+        [ -z "${HYDRA_TEST_PR_ARGV:-}" ] || printf '%s\n' "$@" > "$HYDRA_TEST_PR_ARGV"
+        [ "$3" != --feedback ] || printf 'EXACT TEXT FOR THE AGENT\n'
+        ;;
     workflow:attention-data|fleet:attention-data|tui:--attention-data)
         if [ -n "${HYDRA_TEST_ATTENTION_FAIL_FILE:-}" ] && [ -f "$HYDRA_TEST_ATTENTION_FAIL_FILE" ]; then exit 1; fi
         fixture_dir="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
