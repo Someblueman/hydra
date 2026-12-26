@@ -232,21 +232,6 @@ agent_locate_expand_dirs() {
     done
 }
 
-# First line of `PATH --version`, bounded to five seconds and printable ASCII.
-agent_locate_version() {
-    _alv_out="$(mktemp "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
-    "$1" --version < /dev/null > "$_alv_out" 2>/dev/null &
-    _alv_pid=$!
-    (sleep 5; kill "$_alv_pid"; sleep 1; kill -9 "$_alv_pid") > /dev/null 2>&1 &
-    _alv_watch=$!
-    if wait "$_alv_pid" 2>/dev/null; then
-        sed -n '1p' "$_alv_out" | LC_ALL=C tr -cd ' -~' | cut -c1-200
-    fi
-    kill "$_alv_watch" 2>/dev/null || :
-    wait "$_alv_watch" 2>/dev/null || :
-    rm -f "$_alv_out"
-}
-
 # Usage: agent_locate_candidates <executable>
 # Prints source<TAB>path lines: the PATH hit, the record, then search hits.
 agent_locate_candidates() {
@@ -284,7 +269,7 @@ $_alsc_path
         # Only entries that could be recorded are executed, and only for --version.
         if agent_location_check "$_alsc_exe" "$_alsc_path" > /dev/null; then
             _alsc_recordable=true
-            _alsc_version="$(agent_locate_version "$_alsc_path")"
+            _alsc_version="$(agent_executable_version "$_alsc_path")"
         fi
         [ -z "$_alsc_candidates" ] || _alsc_candidates="$_alsc_candidates,"
         _alsc_candidates="$_alsc_candidates{\"path\":\"$(json_escape "$_alsc_path")\",\"source\":\"$_alsc_source\",\"version\":$(json_string_or_null "$_alsc_version"),\"recordable\":$_alsc_recordable}"

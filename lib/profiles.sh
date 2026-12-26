@@ -144,11 +144,27 @@ profile_shell_quote() {
     printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
-# Usage: profile_launch_command <profile> [task_file] [provider_id] [executable]
+# First line of `PATH --version`, bounded to five seconds and printable ASCII.
+agent_executable_version() {
+    _aev_out="$(mktemp "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
+    "$1" --version < /dev/null > "$_aev_out" 2>/dev/null &
+    _aev_pid=$!
+    (sleep 5; kill "$_aev_pid"; sleep 1; kill -9 "$_aev_pid") > /dev/null 2>&1 &
+    _aev_watch=$!
+    if wait "$_aev_pid" 2>/dev/null; then
+        sed -n '1p' "$_aev_out" | LC_ALL=C tr -cd ' -~' | cut -c1-200
+    fi
+    kill "$_aev_watch" 2>/dev/null || :
+    wait "$_aev_watch" 2>/dev/null || :
+    rm -f "$_aev_out"
+}
+
+# Usage: profile_launch_command <profile> [task_file] [provider_id] [executable] [settings_file]
 # An explicit executable (normally the absolute path from
 # profile_executable_path) replaces the profile's declared command name so the
 # recipe runs exactly what `hydra agent list` reported, whatever PATH the
-# launching shell ends up with.
+# launching shell ends up with. The settings file is one agent_hooks_write makes
+# for Claude Code.
 profile_launch_command() {
     _plc_name="$1"
     _plc_task_file="${2:-}"
@@ -160,6 +176,7 @@ profile_launch_command() {
     if [ "$_plc_name" = claude ] && [ -n "$_plc_provider_id" ]; then
         _plc_command="$_plc_command --session-id $(profile_shell_quote "$_plc_provider_id")"
     fi
+    [ -z "${5:-}" ] || _plc_command="$_plc_command --settings $(profile_shell_quote "$5")"
     if [ -n "$_plc_task_file" ]; then
         [ "$(profile_field "$_plc_name" prompt_mode)" = task-file ] || {
             echo "Error: profile '$_plc_name' does not support safe task injection" >&2
@@ -178,7 +195,7 @@ profile_launch_command() {
     printf '%s\n' "$_plc_command"
 }
 
-# Usage: profile_resume_command <profile> [provider_id] [executable]
+# Usage: profile_resume_command <profile> [provider_id] [executable] [settings_file]
 profile_resume_command() {
     _prc_name="$1"
     _prc_provider_id="${2:-}"
@@ -187,8 +204,9 @@ profile_resume_command() {
     case "$(profile_field "$_prc_name" resume_mode)" in
         session-id)
             [ -n "$_prc_provider_id" ] || return 1
-            printf '%s --resume %s\n' "$(profile_shell_quote "$_prc_executable")" \
-                "$(profile_shell_quote "$_prc_provider_id")"
+            printf '%s --resume %s%s\n' "$(profile_shell_quote "$_prc_executable")" \
+                "$(profile_shell_quote "$_prc_provider_id")" \
+                "${4:+ --settings $(profile_shell_quote "$4")}"
             ;;
         cwd-last) printf '%s resume --last\n' "$(profile_shell_quote "$_prc_executable")" ;;
         *) return 1 ;;

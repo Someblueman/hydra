@@ -7,7 +7,7 @@ notify_config_file() {
 
 notify_validate_event() {
     case "$1" in
-        lifecycle.started|lifecycle.declared|lifecycle.observed|lifecycle.resumed|lifecycle.teardown-requested|lifecycle.torn-down|lifecycle.spawn-failed) return 0 ;;
+        lifecycle.started|lifecycle.declared|lifecycle.observed|lifecycle.resumed|lifecycle.teardown-requested|lifecycle.torn-down|lifecycle.spawn-failed|lifecycle.waiting|lifecycle.turn-ended) return 0 ;;
     esac
     return 1
 }
@@ -69,6 +69,7 @@ APPLESCRIPT
     esac
 }
 
+# Usage: notify_event <event> <project> <head> [payload]
 notify_event() {
     _nev_event="$1"
     _nev_project="$2"
@@ -77,13 +78,26 @@ notify_event() {
     _nev_file="$(notify_config_file 2>/dev/null || true)"
     [ -f "$_nev_file" ] || return 0
     _nev_head_dir="$(state_v2_head_dir "$_nev_project" "$_nev_head" 2>/dev/null || true)"
+    # Two agents that stop at the same time are two things to answer, so these
+    # events are rate limited per head; the message never holds the question.
+    _nev_scope="" _nev_text="$_nev_event"
+    case "$_nev_event" in
+        lifecycle.waiting)
+            _nev_scope="|$_nev_head"
+            case "${4:-}" in
+                *'"kind":"question"'*) _nev_text="has a question for you" ;;
+                *) _nev_text="needs your permission" ;;
+            esac
+            ;;
+        lifecycle.turn-ended) _nev_scope="|$_nev_head" _nev_text="finished its turn" ;;
+    esac
     _nev_branch="$(sed -n '1p' "$_nev_head_dir/branch" 2>/dev/null || true)"
     while IFS=' ' read -r _nev_config_event _nev_sink _nev_interval _nev_extra; do
         [ "$_nev_config_event" = "$_nev_event" ] || continue
         [ -z "$_nev_extra" ] || continue
         _nev_stamp_dir="$HYDRA_STATE_V2_ROOT/projects/$_nev_project/notifications"
         hydra_private_mkdir "$_nev_stamp_dir" || continue
-        _nev_key="$(printf '%s|%s' "$_nev_event" "$_nev_sink" | cksum | cut -d' ' -f1)"
+        _nev_key="$(printf '%s|%s%s' "$_nev_event" "$_nev_sink" "$_nev_scope" | cksum | cut -d' ' -f1)"
         _nev_stamp="$_nev_stamp_dir/$_nev_key"
         _nev_now="$(date +%s)"
         _nev_lock="notify_${_nev_project}_${_nev_key}"
@@ -93,7 +107,7 @@ notify_event() {
         [ $((_nev_now - _nev_last)) -ge "$_nev_interval" ] || { release_lock "$_nev_lock"; continue; }
         state_v2_write_scalar "$_nev_stamp" "$_nev_now" || { release_lock "$_nev_lock"; continue; }
         release_lock "$_nev_lock"
-        notify_deliver "$_nev_sink" "${_nev_branch:-$_nev_head}: $_nev_event" || true
+        notify_deliver "$_nev_sink" "${_nev_branch:-$_nev_head}: $_nev_text" || true
     done < "$_nev_file"
 }
 

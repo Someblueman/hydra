@@ -107,6 +107,42 @@ printf 'HYDRA_TUI\t2\n' > "$test_root/nothing.tsv"
 contains "Nothing needs you" "$test_root/inbox-empty.out" "an empty Inbox says nothing needs the user"
 contains "stopped terminals" "$test_root/inbox-empty.out" "an empty Inbox says what would appear there"
 contains "nothing waiting" "$test_root/inbox-empty.out" "the status line says nothing is waiting"
+# Agents that wait: what one asks is a decision, a finished turn is the user's
+# turn, and s puts either away. The row's last field says so.
+waiting_rows() {
+    printf 'HYDRA_TUI\t2\n'
+    awk -F '\t' -v OFS='\t' -v wait="$1" '$1 == "H" && $2 == "feature-live" { NF = 30; $9 = ""; $21 = $22 = 0; print $0, "interactive", "-", wait }' "$fixture"
+}
+waiting_since="$(($(date +%s) - 600))"
+waiting_rows "permission $waiting_since Bash: make install" > "$test_root/waiting.tsv"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 --view inbox > "$test_root/waiting.out"
+contains "Decisions 1" "$test_root/waiting.out" "an agent that asks for permission is a decision"
+contains "Needs permission: feature-live" "$test_root/waiting.out" "the item names the head"
+contains "10m ago" "$test_root/waiting.out" "the item says how long the agent has waited"
+contains "Tool        Bash: make install" "$test_root/waiting.out" "the Summary shows what it wants to do"
+contains "o Open in Work" "$test_root/waiting.out" "the item opens the head"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 --view inbox --keys s > "$test_root/waiting-seen.out"
+contains " 0 · 1 seen" "$test_root/waiting-seen.out" "s puts the wait away"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 > "$test_root/waiting-work.out"
+contains "needs you · codex" "$test_root/waiting-work.out" "Work says that the head needs the user"
+contains "The agent needs your permission." "$test_root/waiting-work.out" "Details say what for"
+waiting_rows "question $waiting_since Which colour?" > "$test_root/waiting.tsv"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 80x24 --view inbox > "$test_root/waiting.out"
+contains "Has a question: feature-live" "$test_root/waiting.out" "a question is named as one"
+contains "Which colour?" "$test_root/waiting.out" "the list shows the question"
+waiting_rows "turn $waiting_since -" > "$test_root/waiting.tsv"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 --view inbox > "$test_root/waiting.out"
+contains "Agents 1" "$test_root/waiting.out" "a finished turn is not a decision"
+contains "Your turn: feature-live" "$test_root/waiting.out" "it is the user's turn"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 > "$test_root/waiting-work.out"
+contains "your turn · codex" "$test_root/waiting-work.out" "Work says whose turn it is"
+waiting_rows "permission $waiting_since Bash: ls" | awk -F '\t' -v OFS='\t' '$1 == "H" { $8 = "stopped" } { print }' > "$test_root/waiting.tsv"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 --view inbox > "$test_root/waiting.out"
+contains "Terminal stopped: feature-live" "$test_root/waiting.out" "a stopped terminal is reported as that"
+assert_equal 0 "$(grep -c 'Needs permission' "$test_root/waiting.out")" "and waits for nobody"
+waiting_rows "someday $waiting_since x" > "$test_root/waiting.tsv"
+"$tui" --headless-fixture "$test_root/waiting.tsv" --size 80x24 > "$test_root/waiting.out" 2>&1
+contains "invalid agent wait" "$test_root/waiting.out" "a wait of an unknown kind is refused"
 # A plan run that succeeded with its worker head still listed is ready to land (L).
 "$tui" --headless-fixture "$repo_root/tests/fixtures/tui/native-runs.tsv" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-runs.tsv" \
     --attention-fixture "$repo_root/tests/fixtures/tui/inbox-v1.tsv" --size 140x40 --view inbox --keys jj > "$test_root/inbox-land.out"

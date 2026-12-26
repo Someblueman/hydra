@@ -105,10 +105,11 @@ branch is kept. An unavailable worktree has unknown change indicators.
   own files and directories there, never follows symbolic links, and only reports
   entries owned by someone else. Your worktrees keep following your umask.
 - `hydra list` prints one aligned row per head: `BRANCH`, `AGENT`, `SESSION`
-  (`running`, `terminal gone`, `stopped`, or `unknown`), `REPORTED` (the declared
-  outcome or `-`), and `AGE`. The current head is marked with `*`. Add `--verbose`
-  for the session name and the full `[declared]`/`[observed]`/`[live]` fields;
-  `hydra list --json` is unchanged.
+  (`needs you`, `your turn`, `running`, `terminal gone`, `stopped`, or `unknown`),
+  `REPORTED` (the declared outcome or `-`), and `AGE`. The current head is marked
+  with `*`. Add `--verbose` for the session name and the full
+  `[declared]`/`[observed]`/`[live]` fields. See
+  [When an agent needs you](#when-an-agent-needs-you) for the first two.
 
 ```sh
 # Create a new head (tmux + worktree); opens agent input inside Hydra
@@ -504,6 +505,48 @@ mkdir -p ~/.config/fish/completions
 hydra completion fish > ~/.config/fish/completions/hydra.fish
 ```
 
+## When an agent needs you
+
+A terminal looks the same whether its agent works or has stopped at a question.
+Claude Code (2.1.0 or newer) says which through its hooks, so for a head that runs
+it Hydra shows:
+
+- **needs you**: it asks for permission or has a question. The head is under
+  Decisions in Inbox with the question or the tool, and `needs you` in Work and
+  `hydra list`.
+- **your turn**: it finished its turn, or you stopped it, and it does nothing until
+  you write to it. The head is under Agents in Inbox until it reports an outcome.
+
+`o` in Inbox opens the head in Work, where you answer in its terminal; `s` puts the
+item away until the agent's next wait. `hydra lifecycle <branch>` prints the
+question, and `hydra list --json` has it as `waiting`.
+
+To be told outside Hydra, turn on a notification (off by default, for this
+repository, at most one a minute for each head):
+
+```sh
+hydra notify enable lifecycle.waiting        # an agent needs you
+hydra notify enable lifecycle.turn-ended     # an agent finished its turn
+hydra notify test desktop
+```
+
+The notification names the branch and what it needs, never the command or question.
+
+How it works: `hydra spawn` and `hydra resume` start Claude Code with
+`--settings <file>`, a file of the instance that only adds hooks. They run beside
+your own hooks, and your settings are neither read nor changed. Set
+`HYDRA_NO_AGENT_HOOKS=1` to start it without them.
+
+Limits:
+
+- A tool you approved stays `needs you` until it finishes, because Claude Code
+  reports nothing when you answer.
+- The question whether to trust a folder, asked before Claude Code starts working,
+  is not reported.
+- Other agents, custom profiles, remote heads, and heads started before this
+  version show as `running` while they wait.
+- If your own settings contain `disableAllHooks`, these hooks are off as well.
+
 ## Layouts
 
 - `default`: Single full-screen pane
@@ -520,6 +563,7 @@ hydra completion fish > ~/.config/fish/completions/hydra.fish
 | `HYDRA_NO_SWITCH` | Set to `1` to never attach on spawn, even with `--attach` (demos, automation) |
 | `HYDRA_HOME` | Runtime dir (default `~/.hydra`) |
 | `HYDRA_AI_COMMAND` | Default agent override; project profiles are preferred |
+| `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start Claude Code without the hooks that report [when it needs you](#when-an-agent-needs-you) |
 | `HYDRA_ROOT` | Force library discovery when running from source |
 | `HYDRA_DASHBOARD_PANES_PER_SESSION` | `1`, `N`, or `all` |
 | `HYDRA_SKIP_AI` | Non-interactive shell-only default; `spawn --no-agent` is explicit |
@@ -789,8 +833,8 @@ idle refreshes do not flicker.
 one of its pages: `detail` (Details) and `overview` (Run). The other names of
 earlier releases were removed and are refused with the name to use: `heads` and
 `workspace` are `work`, `coordination` is `detail`, `workflows` is `overview`,
-`attention` and `recovery` are `inbox`, `statistics` is `stats`. Session states use plain words (`running`, `terminal gone`, `stopped`,
-`unknown`); internal tokens stay behind `d` (technical details).
+`attention` and `recovery` are `inbox`, `statistics` is `stats`. Session states use plain words (`needs you`, `your turn`, `running`, `terminal gone`,
+`stopped`, `unknown`); internal tokens stay behind `d` (technical details).
 
 One interaction model applies everywhere Hydra has the keys:
 
@@ -875,10 +919,10 @@ The palette (`:`) still hands interactive commands such as `switch` and
 
 ### Inbox
 
-Inbox (`2`) lists what needs you, in sections: Decisions (approval requests and
-gates, remote task decisions naming their host, plans ready to approve),
+Inbox (`2`) lists what needs you, in sections: Decisions (agents that ask for
+permission or have a question, approval requests and gates, remote task decisions naming their host, plans ready to approve),
 Failed, Ready for review (results, plan workers ready to land), Agents (stopped
-terminals, unknown states), Repairs (leftover locks and worktrees, removals that
+terminals, unknown states, agents that finished their turn), Repairs (leftover locks and worktrees, removals that
 did not finish, hosts that did not answer), Your actions (what only you can
 fix, such as building `hydra-fleet`, and actions that failed in this session)
 and Seen. Beside the list (in its place below 120 columns) the
@@ -894,7 +938,7 @@ Nothing is approved, rejected or removed without a confirmation that names it.
 | `F` | Send a failed plan back to its planning agent with your feedback |
 | `L` | Land a finished plan worker (`hydra land`, confirmed) |
 | `r` | The exact read-only review of the result or failure, on the Review page |
-| `s` | Mark seen for this client (again: new); never approves or resolves |
+| `s` | Mark seen for this client (again: new); never approves or resolves. An agent's wait is put away until its next one |
 | `o` | Show the head or run in Work (Esc comes back) |
 | `c`, `x` | Run a repair's recorded check (output opens here); remove a leftover worktree, keeping its branch |
 

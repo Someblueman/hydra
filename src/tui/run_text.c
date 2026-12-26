@@ -173,7 +173,7 @@ void head_agent_text(const struct app *app, const struct head *h, char *out, siz
 const char *head_list_status(const struct app *app, const struct head *h) {
     const struct workflow_node *step;
     if (head_remote(h)) return remote_head_status(app, h);
-    if (!head_headless(h)) return status_label(h);
+    if (!head_headless(h)) return head_turn_over(h) ? "your turn" : status_label(h);
     step = head_step(app, h);
     if (!step) return "headless";
     return step_state_word(step->state);

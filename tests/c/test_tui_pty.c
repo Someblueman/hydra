@@ -1238,7 +1238,7 @@ static int selected_tests(const char *only, char **argv) {
         {"mouse", {test_mouse}},
         {"visualization", {test_visualization, test_visualization_short, test_visualization_hosts}},
         {"details", {test_details_agent_exited}},
-        {"attention", {test_attention, test_inbox_decisions}},
+        {"attention", {test_attention, test_inbox_decisions, test_inbox_waiting}},
         {"interaction", {test_small_list, test_interaction}},
         {"stack", {test_small_stack}},
         {"themes", {test_themes}},
@@ -1305,6 +1305,7 @@ static void screen_tests(char **argv) {
     test_attention_failure(argv[1], argv[2], argv[3]);
     test_inbox_decisions(argv[1], argv[2], argv[3]);
     test_inbox_restart(argv[1], argv[2], argv[3]);
+    test_inbox_waiting(argv[1], argv[2], argv[3]);
     test_inbox_land(argv[1], argv[2], argv[3]);
     test_help_scroll(argv[1], argv[2], argv[3]);
 }

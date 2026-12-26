@@ -78,7 +78,11 @@ spawn_dry_run() {
             _sdr_provider="$(profile_new_provider_id "$_sdr_profile" "$_sdr_instance")"
         # Report the same absolute executable the real launch will run.
         _sdr_executable="$(profile_executable_path "$_sdr_profile" 2>/dev/null || true)"
-        _sdr_launch="$(profile_launch_command "$_sdr_profile" "$_sdr_task_arg" "$_sdr_provider" "$_sdr_executable")" || return 1
+        _load_lib agent_hooks
+        agent_hooks_probe "$_sdr_profile" "$_sdr_terminal_mode" "$_sdr_executable"
+        _sdr_settings=""
+        [ -z "$AGENT_HOOKS_VERSION" ] || _sdr_settings="$(agent_hooks_settings_file "$_sdr_head_dir" "$_sdr_instance")"
+        _sdr_launch="$(profile_launch_command "$_sdr_profile" "$_sdr_task_arg" "$_sdr_provider" "$_sdr_executable" "$_sdr_settings")" || return 1
     else
         _sdr_launch="(plain shell; no agent)"
     fi
@@ -188,7 +192,7 @@ spawn_single() {
     fi
     planned_head_dir="$(state_v2_head_dir "$project_id" "$head_id")" || return 1
     planned_task_file="$planned_head_dir/task"
-    launch_command=""
+    launch_command="" launch_settings=""
     if [ "$ai_tool" != none ]; then
         planned_task_arg=""
         [ -z "$task" ] || planned_task_arg="$planned_task_file"
@@ -199,7 +203,10 @@ spawn_single() {
             echo "Next: pass --no-agent to spawn a shell-only head, install '$ai_tool', or set HYDRA_AI_COMMAND" >&2
             return 1
         }
-        launch_command="$(profile_launch_command "$ai_tool" "$planned_task_arg" "$provider_session_id" "$launch_executable")" || return 1
+        _load_lib agent_hooks
+        agent_hooks_probe "$ai_tool" "$terminal_mode" "$launch_executable"
+        [ -z "$AGENT_HOOKS_VERSION" ] || launch_settings="$(agent_hooks_settings_file "$planned_head_dir" "$instance_id")"
+        launch_command="$(profile_launch_command "$ai_tool" "$planned_task_arg" "$provider_session_id" "$launch_executable" "$launch_settings")" || return 1
     fi
 
     existing_session="$(get_session_for_branch "$branch" 2>/dev/null || true)"
@@ -340,6 +347,7 @@ spawn_start_session() {
     # typed: the session environment plus a launcher that exports it, prints a
     # short banner, runs the agent, and then execs the interactive shell.
     echo "Creating tmux session '$session'..." >&2
+    [ -z "$launch_settings" ] || agent_hooks_write "$project_id" "$head_id" "$head_dir" "$instance_id" || return 1
     launcher="$head_dir/instances/$instance_id/launcher"
     if ! create_head_session "$session" "$launcher" "$launcher_agent" "$project_id" "$head_id" \
         "$instance_id" "$branch" "$worktree_path" "$head_dir" "$ai_tool" "$repo_root"; then

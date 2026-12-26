@@ -81,7 +81,7 @@ awk -F '\t' '$1 == "H"' "$rows" | tr '\t' '\037' > "$store/heads.rows"
 index=0
 while IFS="$unit" read -r _kind branch session profile group pr status _liveness declared observed confidence instance \
         events signals messages claims scopes queue resources changed gates approved desired _source head \
-        _adapter _adapter_confidence _adapter_source notifications _notification_source mode agent_exit; do
+        _adapter _adapter_confidence _adapter_source notifications _notification_source mode agent_exit waiting; do
     index=$((index + 1))
     valid_id "$head" head || head="$(printf 'head_ffffffffffff%04x' "$index")"
     valid_id "$instance" instance || instance="instance_${head#head_}"
@@ -116,6 +116,12 @@ while IFS="$unit" read -r _kind branch session profile group pr status _liveness
     put "$instance_dir/observed-status" "$observed"
     put "$instance_dir/observed-confidence" "$confidence"
     case "$agent_exit" in ''|*[!0-9]*) ;; *) put "$instance_dir/agent-exit" "$agent_exit 1788786000" ;; esac
+    # "<kind> <epoch> <detail>" in the row is a tab separated record.
+    case "$waiting" in
+        *' '*' '*)
+            detail="${waiting#* }"
+            printf '%s\t%s\tfixture\t%s\n' "${detail%% *}" "${waiting%% *}" "${detail#* }" > "$instance_dir/waiting" ;;
+    esac
 
     events="$(number "$events")"; signals="$(number "$signals")"
     [ "$signals" -le "$events" ] || signals="$events"
