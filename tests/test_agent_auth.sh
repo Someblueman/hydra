@@ -51,6 +51,7 @@ chmod +x "$fixture/bin/ssh"
 export PATH="$fixture/bin:$PATH"
 hydra() { "$root/bin/hydra" "$@"; }
 hydra remote add test test --hydra "$root/bin/hydra" >/dev/null
+: > "$fixture/sessions"
 preview() { hydra fleet auth preview test --agent "$1" --source "$fixture/local/$1.json" ${2:+--provider} ${2:+"$2"} > "$fixture/preview"; }
 approval() { sed -n 's/.*"approval_sha256":"\([a-f0-9]*\)".*/\1/p' "$fixture/preview"; }
 reject() { if "$@" > "$fixture/error" 2>&1; then echo "Expected rejection: $*" >&2; exit 1; fi; }

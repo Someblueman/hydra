@@ -1170,7 +1170,11 @@ id>.json` (0600 inside 0700 directories, never replaced; a repeat fails with
 `cand_` ID, a source is `KIND:LOCATOR`, a transport is the alias name, a package its
 64-hex digest, a project its absolute path. `superseded` retains the alias record
 (with `target`, `principal`, `project`, `accepted_host_key`), the candidate target,
-the source's cached snapshot summary, or the aliases mapped to a project.
+the source's cached snapshot summary, or the aliases mapped to a project. For an alias
+it also has `same_key_aliases` (other unrevoked aliases with the same key) and, when no
+key was recorded, `warning`. `remote add` returns `data.accepted_host_key` when it saw
+the key; while any alias is revoked, enrolling a host whose key cannot be seen fails with
+`host_key_unknown`.
 `fleet-revoke-list` returns `data.{revocation_schema_version 1, count,
 revocations[]}`. Blocked operations fail with code `revoked` and `data` holding the
 record's `{scope, id, reason, revoked_at, revoked_by}`; `fleet list` reports a

@@ -70,6 +70,22 @@ static void detail_identity(struct app *app, const struct head *head) {
     detail_reported(app, head, group);
 }
 
+/* What waits for the user on a head whose terminal is there: the agent's own
+ * question first, then approval gates. */
+static void detail_decision(struct app *app, const struct head *head) {
+    char text[256];
+    if (head_asks(head)) {
+        snprintf(text, sizeof(text), "The agent %s. Answer it in its terminal%s%.150s",
+                 !strcmp(head->waiting, "question") ? "has a question for you" : "needs your permission",
+                 head->waiting_detail[0] ? ": " : "", head->waiting_detail);
+        paragraph(app, text, KT_WARNING);
+    } else if (head->head_id[0] && head->gates > head->approved) {
+        unsigned pending = head->gates - head->approved;
+        snprintf(text, sizeof(text), "%u approval request%s waiting for your decision; Inbox (2) approves it.", pending, pending == 1 ? " is" : "s are");
+        paragraph(app, text, KT_WARNING);
+    }
+}
+
 /* Why the head needs the user, and the key that acts on it, right under the
  * name. Two rows at most, so the account and every action fit 80x24;
  * nothing is inferred from a missing terminal beyond what was observed. */
@@ -90,16 +106,7 @@ static void detail_attention(struct app *app, const struct head *head) {
         paragraph(app, "The agent reported that it exited and its terminal is closed. Files in the worktree are kept: a restarts the terminal there.", KT_BASE);
     else if (!strcmp(display_status(head), "STOPPED") && !strcmp(head->observed, "failed"))
         paragraph(app, "The agent reported a failure and its terminal is closed. Files in the worktree are kept: a restarts the terminal there.", KT_WARNING);
-    else if (head_asks(head)) {
-        snprintf(text, sizeof(text), "The agent %s. Answer it in its terminal%s%.150s",
-                 !strcmp(head->waiting, "question") ? "has a question for you" : "needs your permission",
-                 head->waiting_detail[0] ? ": " : "", head->waiting_detail);
-        paragraph(app, text, KT_WARNING);
-    } else if (head->head_id[0] && head->gates > head->approved) {
-        unsigned pending = head->gates - head->approved;
-        snprintf(text, sizeof(text), "%u approval request%s waiting for your decision; Inbox (2) approves it.", pending, pending == 1 ? " is" : "s are");
-        paragraph(app, text, KT_WARNING);
-    }
+    else detail_decision(app, head);
 }
 
 static void detail_step_exec(struct app *app, const struct workflow_node *step) {

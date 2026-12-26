@@ -113,8 +113,23 @@ static json_object *alias_options(struct f_remote *remote, int argc, char **argv
     }
     return NULL;
 }
+#define ADD_PROBE_SECONDS 5U
+/* Records the key of the host an alias is about to name, seen over a
+ * connection of its own, and refuses a revoked host. A host that does not
+ * answer is still added, without a key, while no alias is revoked. */
+static json_object *alias_host_key(struct f_remote *remote) {
+    struct f_remote probe = *remote; struct f_capture cap = {0}; json_object *error; char *peer = NULL; bool verified;
+    probe.multiplex = false;
+    if (!f_ssh(&probe, "exit 0", NULL, 0, ADD_PROBE_SECONDS, false, &cap)) peer = f_peer_from_log(cap.log);
+    verified = peer && strcmp(f_transport_code(&cap), "host_key_failed");
+    f_capture_free(&cap);
+    error = revocation_key_error("remote", peer);
+    if (!error && verified) f_copy(remote->accepted_host_key, sizeof(remote->accepted_host_key), peer);
+    free(peer);
+    return error;
+}
 json_object *f_remote_cli(int argc, char **argv) {
-    struct f_remote remote; char path[F_PATH]; json_object *error;
+    struct f_remote remote; char path[F_PATH]; json_object *error, *data;
     memset(&remote, 0, sizeof(remote));
     /* A revoked alias name cannot be reused by add or by a new guided setup. */
     if (argc >= 2 && (!strcmp(argv[0], "add") || setup_command(argv[0])) && f_name(argv[1]) && revocation_blocked("transport", argv[1]))
@@ -134,9 +149,11 @@ json_object *f_remote_cli(int argc, char **argv) {
         f_copy(remote.name, sizeof(remote.name), argv[1]) || f_copy(remote.target, sizeof(remote.target), argv[2]))
         return f_error("remote", "invalid_input", "remote add NAME [USER@]SSH_ALIAS [--hydra /path] [--home /path] [--ssh-config /path] [--multiplex]");
     f_copy(remote.hydra, sizeof(remote.hydra), "hydra");
-    if ((error = alias_options(&remote, argc, argv))) return error;
+    if ((error = alias_options(&remote, argc, argv)) || (error = alias_host_key(&remote))) return error;
     if (f_remote_save(&remote)) return f_error("remote", "io_failed", "cannot store alias");
-    return f_success("remote-add", json_object_new_object());
+    data = json_object_new_object();
+    if (remote.accepted_host_key[0]) f_string_add(data, "accepted_host_key", remote.accepted_host_key);
+    return f_success("remote-add", data);
 }
 const char *f_transport_code(const struct f_capture *cap) {
     if (f_stopped) return "cancelled";
@@ -186,12 +203,24 @@ void f_fingerprint_after(const char *text, const char *marker, char out[256]) {
     if (end == start + 7 || end - start >= 256) return;
     memcpy(out, start, (size_t)(end - start)); out[end - start] = '\0';
 }
+/* The first host key line OpenSSH itself logged. Only a whole debug line
+ * counts: the peer chooses its version string and banner, and either could
+ * quote the marker. A host certificate is logged by the key it certifies. */
 char *f_peer_from_log(const char *text) {
-    char peer[256];
-    f_fingerprint_after(text, "Server host key: ", peer);
-    return peer[0] ? strdup(peer) : NULL;
+    static const char *const markers[] = {"debug1: Server host key: ", "debug1: Server host certificate: "};
+    const char *line = text; char peer[256]; size_t i;
+    while (line && *line) {
+        for (i = 0; i < sizeof(markers) / sizeof(markers[0]); i++) {
+            if (strncmp(line, markers[i], strlen(markers[i]))) continue;
+            f_fingerprint_after(line, markers[i], peer);
+            return peer[0] ? strdup(peer) : NULL;
+        }
+        line = strchr(line, '\n');
+        if (line) line++;
+    }
+    return NULL;
 }
-static void response_peer(json_object *result, const struct f_remote *remote, const char *stderr_text) {
+static void response_peer(json_object *result, const struct f_remote *remote, const char *session_log) {
     json_object *data = f_field(result, "data"); char *log = NULL, *peer = NULL;
     if (!json_object_is_type(data, json_type_object)) return;
     /* Remote JSON cannot supply transport identity. Only a local SSH diagnostic
@@ -200,7 +229,7 @@ static void response_peer(json_object *result, const struct f_remote *remote, co
     if (remote->require_existing_master && remote->peer_fingerprint[0]) peer = strdup(remote->peer_fingerprint);
     else {
         if (remote->ssh_log[0]) log = f_read(remote->ssh_log, 131072);
-        peer = f_peer_from_log(remote->ssh_log[0] ? log : stderr_text);
+        peer = f_peer_from_log(remote->ssh_log[0] ? log : session_log);
     }
     if (peer) f_string_add(data, "peer_fingerprint", peer);
     free(peer); free(log);
@@ -225,7 +254,7 @@ static json_object *session_answer(const struct f_remote *remote, const struct f
         json_object_put(result);
         result = f_error("fleet", cap->status ? f_transport_code(cap) : "invalid_response", cap->err[0] ? cap->err : "missing or invalid fleet response");
     } else if (json_object_get_boolean(f_field(result, "ok"))) {
-        response_peer(result, remote, cap->err);
+        response_peer(result, remote, cap->log);
     }
     return result;
 }
@@ -450,19 +479,46 @@ static int ssh_argv(const struct f_remote *remote, const char *command, unsigned
     argv[n++] = (char *)remote->target; argv[n++] = (char *)command; argv[n] = NULL;
     return 0;
 }
+/* err becomes what OpenSSH logged followed by the child's own stderr. */
+static int join_log(struct f_capture *cap) {
+    size_t length = strlen(cap->log); char *joined = malloc(length + cap->err_bytes + 1);
+    if (!joined) return -1;
+    memcpy(joined, cap->log, length); memcpy(joined + length, cap->err, cap->err_bytes + 1);
+    free(cap->err); cap->err = joined; cap->err_bytes += length;
+    return 0;
+}
+/* Runs a captured session with a log file of its own. On standard error a
+ * ProxyJump client's log, with the jump host's key, comes before this one's,
+ * and the remote command can write anything; neither reaches this file. */
+static int run_logged(const struct f_remote *remote, const char *command, const char *input, size_t size,
+                      unsigned connect_seconds, unsigned seconds, struct f_capture *cap) {
+    char path[] = "/tmp/hydra-ssh-log.XXXXXX", timeout[64], socket[F_PATH]; char *argv[48];
+    struct f_remote logged = *remote; int fd = mkstemp(path), status = -1;
+    if (fd < 0) return -1;
+    close(fd);
+    if (!f_copy(logged.ssh_log, sizeof(logged.ssh_log), path) &&
+        !ssh_argv(&logged, command, connect_seconds, false, true, argv, timeout, socket) && !f_run(argv, input, size, seconds, cap)) {
+        cap->log = f_read(path, F_LIMIT);
+        status = cap->log ? join_log(cap) : 0;
+    }
+    unlink(path);
+    return status;
+}
 /* A captured session whose connection and whole run have separate bounds. */
 static int ssh_captured(const struct f_remote *remote, const char *command, const char *input, size_t size,
                         unsigned connect_seconds, unsigned seconds, struct f_capture *cap) {
     char timeout[64], socket[F_PATH]; char *argv[48];
+    if (!remote->ssh_log[0]) return run_logged(remote, command, input, size, connect_seconds, seconds, cap);
     if (ssh_argv(remote, command, connect_seconds, false, true, argv, timeout, socket)) return -1;
     return f_run(argv, input, size, seconds, cap);
 }
 int f_ssh(const struct f_remote *remote, const char *command, const char *input,
           size_t size, unsigned seconds, bool tty, struct f_capture *cap) {
     char timeout[64], socket[F_PATH]; char *argv[48];
-    if (ssh_argv(remote, command, seconds, tty, true, argv, timeout, socket)) return -1;
-    if (tty) { execvp("ssh", argv); return -1; }
-    return f_run(argv, input, size, seconds, cap);
+    if (!tty) return ssh_captured(remote, command, input, size, seconds, seconds, cap);
+    if (ssh_argv(remote, command, seconds, true, true, argv, timeout, socket)) return -1;
+    execvp("ssh", argv);
+    return -1;
 }
 static void interactive_child(char *const argv[]) {
     const int signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGPIPE};

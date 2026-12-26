@@ -35,10 +35,10 @@ const char *f_transport_code(const struct f_capture *cap);
  * "Permission denied (publickey).", "Connection timed out ..."), with control
  * characters replaced by '?'. Empty when there is none. */
 void f_ssh_reason(const char *err, char *out, size_t size);
-/* First "Server host key: ... SHA256:..." fingerprint in an ssh -v log;
- * caller-owned, NULL when absent. */
 /* The first SHA256: fingerprint after marker in ssh output, or "". */
 void f_fingerprint_after(const char *text, const char *marker, char out[256]);
+/* Fingerprint of the host key (or the key of the host certificate) that an
+ * ssh -v log says the peer presented; caller-owned, NULL when absent. */
 char *f_peer_from_log(const char *text);
 char *f_peer_fingerprint(struct f_remote *remote, unsigned seconds);
 void f_peer_close(struct f_remote *remote);

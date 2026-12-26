@@ -595,35 +595,47 @@ static void agent_exit(const char *directory, char *out, size_t size) {
     (void)snprintf(out, size, "%.*s", (int)status, line);
 }
 
+/* Takes a line of the waiting record apart: since, kind, key and detail. */
+static bool waiting_fields(char *line, char *field[4]) {
+    size_t i;
+    for (i = 0, field[0] = line; i < 3U && (field[i + 1U] = strchr(field[i], '\t')) != NULL; i++) *field[i + 1U]++ = '\0';
+    if (i < 3U || strlen(field[0]) > 10U || field[0][0] == '0' || !all_digits(field[0], strlen(field[0]))) return false;
+    return !strcmp(field[1], "turn") || !strcmp(field[1], "permission") || !strcmp(field[1], "question");
+}
+
+/* The first question or permission among the lines, else a finished turn
+ * unless an outcome was declared; `out` keeps its "-" when nothing waits. */
+static void first_wait(FILE *file, bool declared, char *out, size_t size) {
+    char *line = NULL;
+    size_t capacity = 0;
+    ssize_t length;
+    while ((length = getline(&line, &capacity, file)) >= 0) {
+        char *field[4];
+        bool turn;
+        if (length && line[length - 1] == '\n') line[length - 1] = '\0';
+        if (!waiting_fields(line, field)) continue;
+        turn = !strcmp(field[1], "turn");
+        if (turn && (declared || out[0] != '-')) continue;
+        (void)snprintf(out, size, "%s %s %s", field[1], field[0], field[3]);
+        if (!turn) break;
+    }
+    free(line);
+}
+
 /* What the current instance's agent waits for, from its `waiting` record
  * (lib/agent_hooks.sh writes it; lifecycle_load_waiting reads it the same
  * way): the first question or permission, else a finished turn unless an
  * outcome was declared, as "<kind> <epoch> <detail>". "-" for nothing, and
  * once the agent has exited. */
 static void agent_waiting(const char *directory, const struct store_head *h, char *out, size_t size) {
-    char path[STORE_PATH], *line = NULL;
-    size_t capacity = 0;
-    ssize_t length;
+    char path[STORE_PATH];
     FILE *file;
     copy_text(out, size, "-");
     path_join(path, sizeof(path), directory, "/agent-exit");
     if (is_file(path)) return;
     path_join(path, sizeof(path), directory, "/waiting");
     if (!is_file(path) || !(file = fopen(path, "rb"))) return;
-    while ((length = getline(&line, &capacity, file)) >= 0) {
-        char *field[4];
-        size_t i;
-        bool turn;
-        if (length && line[length - 1] == '\n') line[length - 1] = '\0';
-        for (i = 0, field[0] = line; i < 3U && (field[i + 1U] = strchr(field[i], '\t')) != NULL; i++) *field[i + 1U]++ = '\0';
-        if (i < 3U || strlen(field[0]) > 10U || field[0][0] == '0' || !all_digits(field[0], strlen(field[0]))) continue;
-        turn = !strcmp(field[1], "turn");
-        if (!turn && strcmp(field[1], "permission") != 0 && strcmp(field[1], "question") != 0) continue;
-        if (turn && (h->declared[0] || out[0] != '-')) continue;
-        (void)snprintf(out, size, "%s %s %s", field[1], field[0], field[3]);
-        if (!turn) break;
-    }
-    free(line);
+    first_wait(file, h->declared[0] != '\0', out, size);
     (void)fclose(file);
     make_safe(out);
 }
