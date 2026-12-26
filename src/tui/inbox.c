@@ -123,6 +123,39 @@ static void add_attention(struct native_inbox *in, const struct app *app, enum i
         if (attention_section(&app->attention->items[i]) == section) add(in, INBOX_ATTENTION, section, i);
 }
 
+static void wait_key(const struct head *h, char *out, size_t size) {
+    snprintf(out, size, "%s %s %s", h->instance, h->waiting_since, h->waiting);
+}
+
+/* Where a wait was put away, or SIZE_MAX. */
+static size_t wait_put_away(const struct native_inbox *in, const struct head *h) {
+    char key[sizeof(in->put_away[0])];
+    size_t i;
+    wait_key(h, key, sizeof(key));
+    for (i = 0; i < INBOX_PUT_AWAY; i++) if (!strcmp(in->put_away[i], key)) return i;
+    return SIZE_MAX;
+}
+
+static void toggle_wait(struct native_inbox *in, const struct head *h) {
+    size_t at = wait_put_away(in, h);
+    if (at != SIZE_MAX) { in->put_away[at][0] = '\0'; return; }
+    wait_key(h, in->put_away[in->put_away_next], sizeof(in->put_away[0]));
+    in->put_away_next = (in->put_away_next + 1U) % INBOX_PUT_AWAY;
+}
+
+/* The agents that wait for the user, by section: what they ask is a decision,
+ * a finished turn is only the user's turn, and either may be put away. */
+static void add_waits(struct native_inbox *in, const struct app *app, enum inbox_section section) {
+    size_t i;
+    for (i = 0; !app->fleet && i < app->model.head_count; i++) {
+        const struct head *h = &app->model.heads[i];
+        enum inbox_section own;
+        if (head_remote(h) || (!head_asks(h) && !head_turn_over(h))) continue;
+        own = wait_put_away(in, h) != SIZE_MAX ? INBOX_SEEN : head_asks(h) ? INBOX_DECISIONS : INBOX_AGENTS;
+        if (own == section) add(in, INBOX_WAIT, section, i);
+    }
+}
+
 /* A head that needs the user because of its terminal: stopped, or a state
  * Hydra cannot read. Heads of a run report through the run. */
 static bool agent_listed(const struct app *app, const struct head *h) {
@@ -170,6 +203,7 @@ static void add_repairs(struct native_inbox *in, struct app *app, enum inbox_sec
 
 static void add_sources(struct native_inbox *in, struct app *app) {
     size_t i, worker;
+    add_waits(in, app, INBOX_DECISIONS);
     add_attention(in, app, INBOX_DECISIONS);
     for (i = 0; i < in->plan_count; i++) add(in, INBOX_PLAN, INBOX_DECISIONS, i);
     for (i = 0; i < in->gate_count; i++) add(in, INBOX_GATE, INBOX_DECISIONS, i);
@@ -179,11 +213,13 @@ static void add_sources(struct native_inbox *in, struct app *app) {
     add_attention(in, app, INBOX_RESULTS);
     for (i = 0; i < app->model.head_count; i++)
         if (agent_listed(app, &app->model.heads[i])) add(in, INBOX_HEAD, INBOX_AGENTS, i);
+    add_waits(in, app, INBOX_AGENTS);
     add_repairs(in, app, INBOX_REPAIRS);
     add_attention(in, app, INBOX_REPAIRS);
     add_repairs(in, app, INBOX_ACTIONS);
     for (i = app->failed_count; i-- > 0;) if (!app->failed[i].dismissed) add(in, INBOX_FAILED_ACTION, INBOX_ACTIONS, i);
     add_attention(in, app, INBOX_SEEN);
+    add_waits(in, app, INBOX_SEEN);
     for (i = app->failed_count; i-- > 0;) if (app->failed[i].dismissed) add(in, INBOX_FAILED_ACTION, INBOX_SEEN, i);
 }
 
@@ -216,6 +252,7 @@ static void entry_key(const struct app *app, const struct native_inbox *in, size
     case INBOX_GATE: text_set(out, size, "g:%.120s/%s", in->gates[e->index].branch, in->gates[e->index].name); break;
     case INBOX_PLAN: text_set(out, size, "p:%.200s", in->plans[e->index].branch); break;
     case INBOX_HEAD: text_set(out, size, "h:%.200s", app->model.heads[e->index].branch); break;
+    case INBOX_WAIT: text_set(out, size, "w:%.200s", app->model.heads[e->index].branch); break;
     case INBOX_RECOVERY: text_set(out, size, "r:%.60s:%.200s", app->model.recovery[e->index].kind, app->model.recovery[e->index].label); break;
     case INBOX_LAND: text_set(out, size, "l:%.200s", app->workflows->heads[e->index].branch); break;
     default: text_set(out, size, "f:%lld:%.200s", (long long)app->failed[e->index].at, app->failed[e->index].title); break;
@@ -368,7 +405,7 @@ static const struct head *planning_head(struct app *app, const char *run) {
 
 static const struct head *entry_head(struct app *app, const struct inbox_entry *e) {
     const char *branch = NULL;
-    if (e->kind == INBOX_HEAD) return &app->model.heads[e->index];
+    if (e->kind == INBOX_HEAD || e->kind == INBOX_WAIT) return &app->model.heads[e->index];
     if (e->kind == INBOX_GATE) branch = app->inbox->gates[e->index].branch;
     else if (e->kind == INBOX_PLAN) branch = app->inbox->plans[e->index].branch;
     else if (e->kind == INBOX_RECOVERY) branch = app->model.recovery[e->index].label;
@@ -415,6 +452,7 @@ static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key
     case INBOX_RECOVERY:
         if (action == KEY_INBOX_REMOVE) return !strcmp(r->kind, "orphan-worktree") && !app->fleet;
         return action == KEY_INBOX_CHECK && r->action[0] && !user_finding(r);
+    case INBOX_WAIT: return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN;
     case INBOX_LAND: return action == KEY_INBOX_LAND || action == KEY_INBOX_GOTO;
     default: return action == KEY_INBOX_SEEN;
     }
@@ -499,7 +537,8 @@ static void seen_entry(struct app *app) {
     if (e->kind == INBOX_ATTENTION) {
         attention_toggle_seen(app, e->index);
         if (app->attention->feedback[0]) toast(app, KT_TOAST_SUCCESS, app->attention->feedback);
-    } else if (e->kind == INBOX_FAILED_ACTION) app->failed[e->index].dismissed = !app->failed[e->index].dismissed;
+    } else if (e->kind == INBOX_WAIT) toggle_wait(app->inbox, &app->model.heads[e->index]);
+    else if (e->kind == INBOX_FAILED_ACTION) app->failed[e->index].dismissed = !app->failed[e->index].dismissed;
     inbox_build(app);
 }
 
@@ -666,13 +705,17 @@ static void return_entry(struct app *app, const struct inbox_entry *e) {
 static void goto_entry(struct app *app, struct native_inbox *in, const struct inbox_entry *e) {
     const struct head *h = e->kind == INBOX_ATTENTION ? NULL : entry_head(app, e);
     size_t run = e->kind == INBOX_ATTENTION ? run_index(app, app->attention->items[e->index].run) : SIZE_MAX;
+    int page = WORK_RUN;
     if (!h && run == SIZE_MAX) { copy_text(app->notice, sizeof(app->notice), "It is not listed in Work"); return; }
     app->task_row = false;
     if (h) { app->run_row = false; app->selected = (size_t)(h - app->model.heads); }
     else { app->run_row = true; app->workflow_run = run; run_set_expanded(app, run, true); }
     /* The page that answers the item: the Run page for a run, the Plan page
-     * for a plan, the Details page for a head. */
-    work_open(app, h ? (e->kind == INBOX_PLAN || e->kind == INBOX_LAND ? WORK_PLAN : WORK_DETAILS) : WORK_RUN);
+     * for a plan, the terminal for an agent that waits, the Details page for
+     * another head. */
+    if (e->kind == INBOX_WAIT) page = WORK_CONVERSATION;
+    else if (h) page = e->kind == INBOX_PLAN || e->kind == INBOX_LAND ? WORK_PLAN : WORK_DETAILS;
+    work_open(app, page);
     in->jumped = true;
 }
 

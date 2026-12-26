@@ -230,6 +230,31 @@ workflow_plan_record_commit() {
     state_v2_write_scalar "$2" "$_wprc_commit"
 }
 
+# Usage: workflow_plan_record_tree <worktree> <attempt-dir>
+# Before a command starts on a plan's head, records how the worktree differs
+# from its commit: head-changes lists the changed tracked files and
+# head-untracked counts the untracked ones. Neither exists without a difference.
+workflow_plan_record_tree() (
+    umask 077
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+    # A build inside a submodule is not a change to the commit.
+    git -C "$1" diff --name-only --no-renames --no-ext-diff --ignore-submodules=untracked HEAD -- > "$2/head-changes" || exit 1
+    [ -s "$2/head-changes" ] || rm -f "$2/head-changes"
+    git -C "$1" ls-files --others --exclude-standard > "$2/.untracked" || exit 1
+    _wprt_count="$(wc -l < "$2/.untracked" | tr -d ' ')"
+    rm -f "$2/.untracked"
+    [ "$_wprt_count" -eq 0 ] || state_v2_write_scalar "$2/head-untracked" "$_wprt_count"
+)
+
+# Usage: workflow_plan_check_refused <attempt-dir>
+# Says why a command check did not run: it would have tested uncommitted
+# changes and vouched for a commit without them.
+workflow_plan_check_refused() {
+    echo "Hydra did not run this check: an earlier command changed tracked files that are not in the commit it checks:"
+    sed -n '1,20s/^/  /p' "$1/head-changes"
+    echo "Let an agent step make those changes, so that Hydra commits them, or restore the files before the check."
+}
+
 # Usage: workflow_plan_secret_path <path>
 # Names of new files that look like secrets (environment files, private keys,
 # key stores, credential files). Narrow on purpose: a match is left out of

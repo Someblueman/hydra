@@ -23,6 +23,9 @@ struct head {
     /* The status the current instance's agent exited with, as the head
      * launcher recorded it; empty while none is recorded. */
     char agent_exit[8];
+    /* What the agent waits for: permission, question or turn (its turn is
+     * over), since when (epoch seconds) and the question; empty for nothing. */
+    char waiting[16], waiting_since[16], waiting_detail[TEXT];
     /* Remote heads: the host observation's freshness and age, and whether
      * the row was retained from an earlier observation of a host that no
      * longer answers (never fresh, never an authority for actions). */

@@ -172,7 +172,8 @@ git_branch_exists() {
 }
 
 # Create a new git worktree
-# Usage: create_worktree <branch> <path>
+# Usage: create_worktree <branch> <path> [<start-commit>]
+# A new branch starts at <start-commit>, by default the current HEAD.
 # Returns: 0 on success, 1 on failure
 create_worktree() {
     branch="$1"
@@ -202,7 +203,7 @@ create_worktree() {
         git worktree add -- "$path" "$branch" >&2 || return 1
     else
         # Branch doesn't exist, create new branch
-        git worktree add -b "$branch" -- "$path" >&2 || return 1
+        git worktree add -b "$branch" -- "$path" "${3:-HEAD}" >&2 || return 1
     fi
 
     return 0

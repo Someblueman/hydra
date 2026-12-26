@@ -219,9 +219,12 @@ integration_verified_run_gates() {
         hydra_private_touch "$_ivg_dir/stdout" "$_ivg_dir/stderr" || return 1
         state_v2_write_scalar "$_ivg_dir/command" "$_ivg_gate"
         state_v2_write_scalar "$_ivg_dir/started-at" "$(date +%s)"
-        (cd "$_ivg_worktree" && sh -c "$_ivg_gate") >"$_ivg_dir/stdout" 2>"$_ivg_dir/stderr" &
+        # The gate's process records its own ID before the gate starts, so that a
+        # resume can stop the gate even when this process dies right here.
+        # shellcheck disable=SC2016 # Expanded by the inner shell.
+        sh -c '(umask 077; printf "%s\n" "$$" > "$1.$$") && mv -f "$1.$$" "$1" && cd "$2" && exec sh -c "$3"' \
+            gate "$_ivg_report/active-child" "$_ivg_worktree" "$_ivg_gate" >"$_ivg_dir/stdout" 2>"$_ivg_dir/stderr" &
         _ivg_child=$!
-        state_v2_write_scalar "$_ivg_report/active-child" "$_ivg_child"
         if wait "$_ivg_child"; then _ivg_status=0; else _ivg_status=$?; fi
         rm -f "$_ivg_report/active-child"
         state_v2_write_scalar "$_ivg_dir/exit-status" "$_ivg_status"

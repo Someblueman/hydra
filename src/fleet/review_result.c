@@ -621,6 +621,8 @@ static void bind_verified(const struct rr *r, json_object *out, const char *bran
     int bound = plan_head_commit(r->run, r->plan, branch, commit);
     if (bound == -2)
         json_object_object_add(out, "checks_on_commit", json_object_new_boolean(false));
+    if (bound == -3)
+        json_object_object_add(out, "unchecked_commit", json_object_new_boolean(true));
     if (bound || snprintf(range, size, "%s..%s", base, commit) >= (int)size)
         return;
     f_string_add(out, "verified_commit", commit);

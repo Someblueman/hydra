@@ -34,6 +34,8 @@ struct store_head {
     char desired[STORE_TEXT], head_id[STORE_TEXT], mode[16];
     /* The status the current instance's agent-exit record holds, or "-". */
     char agent_exit[8];
+    /* What the agent waits for, "<kind> <epoch> <detail>", or "-". */
+    char waiting[STORE_TEXT];
     char adapter[STORE_TEXT], adapter_confidence[STORE_TEXT];
     char head_dir[STORE_PATH], source[STORE_PATH], adapter_source[STORE_PATH];
     /* The head's worktree when it is a directory, otherwise empty. */

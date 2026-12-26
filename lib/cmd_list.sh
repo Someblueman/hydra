@@ -32,12 +32,17 @@ list_row_details() {
 
 # Plain-language session state for the default list table.
 # Usage: list_state_word <active|dead>; reads the current lifecycle snapshot.
-# Sets LIST_STATE to running, idle, terminal gone, stopped, or unknown.
+# Sets LIST_STATE to running, needs you, your turn, idle, terminal gone,
+# stopped, or unknown.
 list_state_word() {
     if [ "$1" = dead ]; then
         LIST_STATE="terminal gone"
         return 0
     fi
+    case "$LIFECYCLE_WAITING_KIND" in
+        permission|question) LIST_STATE="needs you"; return 0 ;;
+        turn) LIST_STATE="your turn"; return 0 ;;
+    esac
     case "$LIFECYCLE_SNAPSHOT_LIVENESS" in
         live) LIST_STATE=running; return 0 ;;
         stopped) LIST_STATE=stopped; return 0 ;;
@@ -231,7 +236,7 @@ cmd_list() {
                 fi
             fi
 
-            printf '{"branch": "%s", "session": "%s", "terminal_mode": "%s", "ai": %s, "group": %s, "status": "%s", "duration_seconds": %s, "duration_human": "%s", "timestamp": %s, "current": %s, "deps": %s, "pr": %s, "pr_status": %s, "instance_id": %s, "declared_outcome": %s, "observed_status": "%s", "observed_confidence": "%s", "liveness": "%s", "complete": %s, "git": %s}\n' \
+            printf '{"branch": "%s", "session": "%s", "terminal_mode": "%s", "ai": %s, "group": %s, "status": "%s", "duration_seconds": %s, "duration_human": "%s", "timestamp": %s, "current": %s, "deps": %s, "pr": %s, "pr_status": %s, "instance_id": %s, "declared_outcome": %s, "observed_status": "%s", "observed_confidence": "%s", "liveness": "%s", "waiting": %s, "complete": %s, "git": %s}\n' \
                 "$(json_escape "$branch")" \
                 "$(json_escape "$session")" \
                 "$(json_escape "$_row_mode")" \
@@ -250,6 +255,7 @@ cmd_list() {
                 "$(json_escape "$LIFECYCLE_SNAPSHOT_OBSERVED")" \
                 "$(json_escape "$LIFECYCLE_SNAPSHOT_CONFIDENCE")" \
                 "$(json_escape "$LIFECYCLE_SNAPSHOT_LIVENESS")" \
+                "$LIFECYCLE_WAITING_JSON" \
                 "$LIFECYCLE_SNAPSHOT_COMPLETE" \
                 "$LIST_GIT_JSON" >> "$tmpjson"
         elif [ -n "$verbose" ]; then
@@ -272,7 +278,7 @@ cmd_list() {
                 status_line="${status_line:+$status_line }[$pr_display]"
             fi
 
-            status_line="$status_line [declared: ${LIFECYCLE_SNAPSHOT_OUTCOME:-none}] [observed: $LIFECYCLE_SNAPSHOT_OBSERVED/$LIFECYCLE_SNAPSHOT_CONFIDENCE] [live: $LIFECYCLE_SNAPSHOT_LIVENESS]"
+            status_line="$status_line [declared: ${LIFECYCLE_SNAPSHOT_OUTCOME:-none}] [observed: $LIFECYCLE_SNAPSHOT_OBSERVED/$LIFECYCLE_SNAPSHOT_CONFIDENCE] [live: $LIFECYCLE_SNAPSHOT_LIVENESS]${LIFECYCLE_WAITING_KIND:+ [waiting: $LIFECYCLE_WAITING_KIND]}"
             if [ -n "$show_git" ] && [ -n "$LIFECYCLE_SNAPSHOT_INSTANCE" ]; then
                 if [ "$LIST_GIT_JSON" != null ]; then
                     status_line="$status_line [git: +$OPERATIONS_AHEAD/-$OPERATIONS_BEHIND dirty=$OPERATIONS_DIRTY]"

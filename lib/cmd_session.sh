@@ -331,7 +331,7 @@ cmd_status() {
                 fi
 
                 lifecycle_snapshot "$branch"
-                printf '{"branch": "%s", "session": "%s", "terminal_mode": "%s", "ai": %s, "status": "%s", "duration_seconds": %s, "instance_id": %s, "declared_outcome": %s, "observed_status": "%s", "observed_confidence": "%s", "liveness": "%s", "complete": %s}\n' \
+                printf '{"branch": "%s", "session": "%s", "terminal_mode": "%s", "ai": %s, "status": "%s", "duration_seconds": %s, "instance_id": %s, "declared_outcome": %s, "observed_status": "%s", "observed_confidence": "%s", "liveness": "%s", "waiting": %s, "complete": %s}\n' \
                     "$(json_escape "$branch")" \
                     "$(json_escape "$session")" \
                     "$(json_escape "$_status_mode")" \
@@ -343,6 +343,7 @@ cmd_status() {
                     "$(json_escape "$LIFECYCLE_SNAPSHOT_OBSERVED")" \
                     "$(json_escape "$LIFECYCLE_SNAPSHOT_CONFIDENCE")" \
                     "$(json_escape "$LIFECYCLE_SNAPSHOT_LIVENESS")" \
+                    "$LIFECYCLE_WAITING_JSON" \
                     "$LIFECYCLE_SNAPSHOT_COMPLETE" >> "$tmpjson"
             done <<EOF
 $(state_list_heads)
@@ -417,7 +418,7 @@ EOF
             fi
 
             lifecycle_snapshot "$branch"
-            lifecycle_info="[declared: ${LIFECYCLE_SNAPSHOT_OUTCOME:-none}] [observed: $LIFECYCLE_SNAPSHOT_OBSERVED/$LIFECYCLE_SNAPSHOT_CONFIDENCE] [live: $LIFECYCLE_SNAPSHOT_LIVENESS]"
+            lifecycle_info="[declared: ${LIFECYCLE_SNAPSHOT_OUTCOME:-none}] [observed: $LIFECYCLE_SNAPSHOT_OBSERVED/$LIFECYCLE_SNAPSHOT_CONFIDENCE] [live: $LIFECYCLE_SNAPSHOT_LIVENESS]${LIFECYCLE_WAITING_KIND:+ [waiting: $LIFECYCLE_WAITING_KIND]}"
             _status_mode=interactive
             if _state_load_terminal_mode "$branch"; then _status_mode="$STATE_TERMINAL_MODE"; fi
             if [ "$_status_mode" = headless ] || tmux_snapshot_has_session "$session"; then
