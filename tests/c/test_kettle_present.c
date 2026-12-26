@@ -86,7 +86,7 @@ static void repaint_on_paint_change(void) {
     kt_text(&canvas, (struct kt_rect){0, 0, 4, 1}, "ab", KT_BASE);
     kt_text(&canvas, (struct kt_rect){2, 0, 2, 1}, "cd", KT_STRONG);
     assert(kt_present(&presenter, &canvas, out, &paint));
-    assert(!strcmp(written(out, 0), "\033[1;1H\033[0;38;5;253;48;5;234mab\033[1mcd\033[0m"));
+    assert(!strcmp(written(out, 0), "\033[1;1H\033[0;38;5;254;48;5;234mab\033[1mcd\033[0m"));
     mark = ftell(out);
     paint.theme = &kt_theme_light;
     assert(kt_present(&presenter, &canvas, out, &paint));
@@ -113,7 +113,7 @@ static void rows(void) {
     kt_text(&canvas, (struct kt_rect){0, 0, 6, 1}, "ok", KT_SUCCESS);
     kt_text(&canvas, (struct kt_rect){3, 0, 3, 1}, "no", KT_SELECTED);
     assert(kt_write_row(&canvas, 0, out, &paint));
-    assert(!strcmp(written(out, 0), "\033[32mok\033[0m \033[7mno\033[0m "));
+    assert(!strcmp(written(out, 0), "\033[32mok\033[0m \033[1;7mno\033[0m "));
     fclose(out);
 }
 

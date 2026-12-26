@@ -99,7 +99,11 @@ static void draw_pane(struct app *app, int pane) {
     struct kt_rect r = w->layout.panes[pane].bounds;
     bool focused = w->layout.focus == pane;
     if (r.width < 4 || r.height < 2) return;
-    if (pane == WORK_PANE_LIST) work_list_draw(app, r, focused);
+    if (pane == WORK_PANE_LIST) {
+        work_list_draw(app, r, focused);
+        if (r.width < app->frame.width - 2)
+            kt_ground(&app->frame, (struct kt_rect){0, r.y, r.x + r.width, r.height}, KT_COLOR_SURFACE, KT_COLOR_SUNKEN);
+    }
     else if (pane == WORK_PANE_CONVERSATION) draw_main(app, r, focused);
     else if (pane == WORK_PANE_SIDE) draw_side(app, r, focused);
     else if (w->agents.first && pane >= w->agents.first && pane <= w->agents.first + 1)

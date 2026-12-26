@@ -36,7 +36,12 @@ enum kt_color_kind { KT_KIND_DEFAULT, KT_KIND_RGB, KT_KIND_INDEX, KT_KIND_TOKEN,
 
 /* ---- styles ------------------------------------------------------------- */
 
-enum kt_attributes { KT_BOLD = 1, KT_DIM = 2, KT_ITALIC = 4, KT_UNDERLINE = 8, KT_REVERSE = 16 };
+enum kt_attributes { KT_BOLD = 1, KT_DIM = 2, KT_ITALIC = 4, KT_UNDERLINE = 8, KT_REVERSE = 16,
+    /* Not a terminal attribute: the cell recedes behind something in front of
+     * it. When it is painted its background darkens and its text moves towards
+     * that background, whatever colours it has, so it stays readable but no
+     * longer competes. Where the colours are the terminal's own it is dim. */
+    KT_SHADE = 32 };
 
 /* A value: build one where it is used, pass it to any drawing function. The
  * zero style is the terminal's default colours with no attributes. */
@@ -111,6 +116,8 @@ extern const struct kt_theme kt_theme_dark, kt_theme_light, kt_theme_terminal;
 #define KT_SELECTED KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, 0)
 #define KT_WARNING KT_STYLE(KT_COLOR_WARNING, KT_COLOR_SURFACE, 0)
 #define KT_STRONG KT_STYLE(KT_COLOR_TEXT, KT_COLOR_SURFACE, KT_BOLD)
+#define KT_FAINT KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0)
+#define KT_DANGER KT_STYLE(KT_COLOR_DANGER, KT_COLOR_SURFACE, 0)
 #define KT_SUCCESS KT_STYLE(KT_COLOR_SUCCESS, KT_COLOR_SURFACE, 0)
 #define KT_MUTED KT_STYLE(KT_COLOR_MUTED, KT_COLOR_SURFACE, 0)
 #define KT_FOCUS KT_STYLE(KT_COLOR_ACCENT, KT_COLOR_SURFACE, KT_BOLD)

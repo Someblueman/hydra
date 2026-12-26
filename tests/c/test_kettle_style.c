@@ -247,8 +247,8 @@ static void resolution(void) {
     out = shown(KT_STYLE(KT_RGB(255, 0, 0), KT_INDEX(1), KT_UNDERLINE), &sample, KT_PROFILE_NONE);
     CHECK(kt_style_equal(out, KT_STYLE(KT_DEFAULT, KT_DEFAULT, KT_UNDERLINE)));
     /* No paint, no theme and an undetected profile are all safe. */
-    CHECK(kt_style_equal(kt_style_resolve(KT_SELECTED, NULL), KT_STYLE(KT_DEFAULT, KT_DEFAULT, KT_REVERSE)));
-    CHECK(kt_style_equal(shown(KT_SELECTED, NULL, KT_PROFILE_16), KT_STYLE(KT_DEFAULT, KT_DEFAULT, KT_REVERSE)));
+    CHECK(kt_style_equal(kt_style_resolve(KT_SELECTED, NULL), KT_STYLE(KT_DEFAULT, KT_DEFAULT, KT_BOLD | KT_REVERSE)));
+    CHECK(kt_style_equal(shown(KT_SELECTED, NULL, KT_PROFILE_16), KT_STYLE(KT_DEFAULT, KT_DEFAULT, KT_BOLD | KT_REVERSE)));
     CHECK(kt_style_equal(shown(base, &sample, KT_PROFILE_AUTO), KT_STYLE(KT_DEFAULT, KT_DEFAULT, 0)));
     /* Attribute bits that are not attributes never reach the terminal. */
     CHECK(shown(KT_STYLE(KT_DEFAULT, KT_DEFAULT, 0xff00U | KT_BOLD), &sample, KT_PROFILE_256).attrs == KT_BOLD);
@@ -281,6 +281,36 @@ static void builtin_themes(void) {
         CHECK(s.fg == KT_DEFAULT || (KT_COLOR_KIND(s.fg) == KT_KIND_INDEX && KT_COLOR_VALUE(s.fg) < 16));
     }
     CHECK(shown(KT_BASE, &kt_theme_terminal, KT_PROFILE_TRUECOLOR).bg == KT_DEFAULT);
+}
+
+/* A shaded cell keeps its hue but recedes: darker ground, quieter text that
+ * still differs from it, never bold; without known colours it is dim. */
+static void shade(void) {
+    static const struct kt_theme *const themes[] = {&kt_theme_dark, &kt_theme_light};
+    struct kt_style s;
+    size_t t;
+    for (t = 0; t < 2; t++) {
+        s = shown(KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, KT_BOLD | KT_SHADE), themes[t], KT_PROFILE_TRUECOLOR);
+        CHECK(s.fg != s.bg && !(s.attrs & KT_BOLD) && !(s.attrs & KT_SHADE));
+        CHECK(!kt_style_equal(s, shown(KT_SELECTED, themes[t], KT_PROFILE_TRUECOLOR)));
+        s = shown(KT_STYLE(KT_COLOR_TEXT, KT_COLOR_SURFACE, KT_SHADE), themes[t], KT_PROFILE_256);
+        CHECK(KT_COLOR_KIND(s.fg) == KT_KIND_INDEX && s.fg != s.bg);
+        s = shown(KT_STYLE(KT_COLOR_TEXT, KT_COLOR_SURFACE, KT_SHADE), themes[t], KT_PROFILE_NONE);
+        CHECK(s.fg == KT_DEFAULT && s.bg == KT_DEFAULT && s.attrs == KT_DIM);
+    }
+    CHECK(kt_style_equal(shown(KT_STYLE(KT_HEX(0xffffff), KT_HEX(0x646464), KT_SHADE), &kt_theme_dark, KT_PROFILE_TRUECOLOR),
+                         KT_STYLE(KT_HEX(0xa7a7a7), KT_HEX(0x505050), 0)));
+    s = shown(KT_STYLE(KT_COLOR_TEXT, KT_COLOR_SURFACE, KT_BOLD | KT_SHADE), &kt_theme_terminal, KT_PROFILE_TRUECOLOR);
+    CHECK(s.fg == KT_DEFAULT && s.bg == KT_DEFAULT && s.attrs == KT_DIM);
+}
+
+/* Every token below KT_TOKEN_USER has a colour of its own in the 24-bit themes. */
+static void complete_themes(void) {
+    size_t t;
+    for (t = 0; t <= KT_TOKEN_INFO; t++) {
+        CHECK(kt_theme_dark.tokens[t].color != KT_DEFAULT);
+        CHECK(kt_theme_light.tokens[t].color != KT_DEFAULT);
+    }
 }
 
 /* ---- KT_KEEP ------------------------------------------------------------ */
@@ -420,6 +450,8 @@ int main(void) {
     profiles();
     resolution();
     builtin_themes();
+    shade();
+    complete_themes();
     keep();
     sequences();
     puts("style: palette, nearest-colour conversion, profile detection, theme resolution and fallbacks, "

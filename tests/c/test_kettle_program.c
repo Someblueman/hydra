@@ -350,8 +350,8 @@ static void test_repaint_overwrites(void) {
 /* A theme change paints every cell again in the new colours although no
  * cell's text or style changed: one synchronized update, no erase. */
 static void test_theme_change(void) {
-    const char dark[] = "\033[1;1H\033[0;38;2;217;220;227;48;2;22;24;29mupdates 1";
-    const char light[] = "\033[1;1H\033[0;38;2;31;36;48;48;2;251;251;252mupdates 1";
+    const char dark[] = "\033[1;1H\033[0;38;2;220;227;234;48;2;18;24;31mupdates 1";
+    const char light[] = "\033[1;1H\033[0;38;2;28;38;48;48;2;255;255;255mupdates 1";
     const char blank_rows[] = "\033[3;1H                    \033[4;1H                    ";
     struct kt_msg nothing = {KT_MSG_USER + 9, 0, {{0}}};
     struct recorder r;
@@ -406,7 +406,7 @@ static void test_profiles(void) {
     kt_test_free(t);
     options.profile = KT_PROFILE_256;
     t = start(&r, &options);
-    CHECK(has(kt_test_output(t, NULL), "\033[1;1H\033[0;38;5;253;48;5;234mupdates 1"));
+    CHECK(has(kt_test_output(t, NULL), "\033[1;1H\033[0;38;5;254;48;5;234mupdates 1"));
     kt_test_free(t);
     options.profile = KT_PROFILE_16;
     t = start(&r, &options);

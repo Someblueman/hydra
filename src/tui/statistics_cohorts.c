@@ -120,7 +120,7 @@ static void cohort_cell(void *context, size_t row, int column, char *out, size_t
     case COHORT_OK: count_cell(k->step_states[HS_SUCCEEDED], out, size); break;
     case COHORT_FAIL:
         count_cell(k->step_states[HS_FAILED], out, size);
-        if (k->step_states[HS_FAILED]) *color = KT_COLOR_WARNING;
+        if (k->step_states[HS_FAILED]) *color = KT_COLOR_DANGER;
         break;
     case COHORT_UNMEASURED:
         if (k->unmeasured) (void)snprintf(out, size, "%zu %s", k->unmeasured, short_reason(k));

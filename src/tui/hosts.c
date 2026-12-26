@@ -164,8 +164,7 @@ static size_t kind_count(const struct host_row *rows, size_t count, enum host_ro
     return n;
 }
 
-/* The selected row is filled and barred while the list has the focus;
- * without it only a faint bar marks it. A name takes its column, and less
+/* A name takes its column, and less
  * when the note beside it needs the room. */
 static void draw_row(struct app *app, const struct pane *p, int y, const struct row_text *t, bool selected, int name_width) {
     struct kt_canvas *c = &app->frame;
@@ -175,13 +174,12 @@ static void draw_row(struct app *app, const struct pane *p, int y, const struct 
     if (room < 8) room = 8;
     if (name > room) name = room;
     note_x = p->x + 3 + name + 1;
-    if (lit) kt_fill(c, (struct kt_rect){p->x, y, p->width, 1}, KT_SELECTED);
-    if (selected) kt_text(c, (struct kt_rect){p->x, y, 1, 1}, glyph(app, "\xe2\x96\x8c", ">"), lit ? KT_SELECTED : FAINT);
-    kt_text(c, (struct kt_rect){p->x + 1, y, 1, 1}, t->glyph, lit ? KT_SELECTED : t->tone);
+    kt_text(c, (struct kt_rect){p->x + 1, y, 1, 1}, t->glyph, t->tone);
     kt_text_aligned(c, (struct kt_rect){p->x + 3, y, name, 1}, t->name, KT_ALIGN_LEFT,
-                    lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SELECTION, KT_BOLD) : KT_BASE);
+                    lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SURFACE, KT_BOLD) : KT_BASE);
     if (note_x < p->x + p->width)
-        kt_text_aligned(c, (struct kt_rect){note_x, y, p->x + p->width - note_x, 1}, t->note, KT_ALIGN_RIGHT, lit ? KT_SELECTED : KT_MUTED);
+        kt_text_aligned(c, (struct kt_rect){note_x, y, p->x + p->width - note_x, 1}, t->note, KT_ALIGN_RIGHT, KT_MUTED);
+    if (selected) selection_mark(app, (struct kt_rect){p->x, y, p->width, 1}, p->focused);
 }
 
 /* Names take what the longest needs, up to half the row. */
@@ -496,6 +494,7 @@ void hosts_render(struct app *app) {
     hosts_follow_setup(app);
     hosts_layout(app, &l, rows, count);
     if (l.list_shown) draw_list(app, &l.list, rows, count);
+    if (l.list_shown && l.detail_shown) pane_sink(app, &l.list);
     if (l.detail_shown) draw_detail(app, &l.detail, rows, count);
 }
 

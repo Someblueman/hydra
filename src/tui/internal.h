@@ -42,8 +42,6 @@
 #include "terminal.h"
 #include "transcript.h"
 extern char **environ;
-#define DANGER KT_STYLE(KT_COLOR_DANGER, KT_COLOR_SURFACE, 0)
-#define FAINT KT_STYLE(KT_COLOR_FAINT, KT_COLOR_SURFACE, 0)
 #define HYDRA_TUI_VERSION "5.1.0"
 #define HYDRA_TUI_PROTOCOL 2
 #define NATIVE_PLAN_LIMIT (256U*1024U)
@@ -62,7 +60,7 @@ struct native_capture {
     size_t bytes;
     bool eof, reaped, failed, timed_out, stopping;
 };
-enum tone { TONE_BASE, TONE_BORDER, TONE_TITLE, TONE_SELECTED, TONE_WARNING, TONE_STRONG, TONE_SUCCESS, TONE_MUTED, TONE_FOCUS };
+enum tone { TONE_BASE, TONE_BORDER, TONE_TITLE, TONE_SELECTED, TONE_WARNING, TONE_DANGER, TONE_STRONG, TONE_SUCCESS, TONE_MUTED, TONE_FOCUS };
 struct statistics_view {
     struct hs_model *model;
     struct hs_filter filter;
@@ -679,6 +677,7 @@ void remote_technical(struct app *app, const struct head *head);
 void task_detail(struct app *app, const struct task_observation *task);
 bool parse_theme(const char *name, int *theme);
 void style(struct app *app, enum tone tone);
+void selection_mark(struct app *app, struct kt_rect row, bool focused);
 /* The theme behind --theme and the t key (0 terminal, 1 dark, 2 light), and
  * the style a tone draws in. */
 const struct kt_theme *tui_theme(int theme);

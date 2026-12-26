@@ -93,6 +93,15 @@ void kt_fill(struct kt_canvas *c, struct kt_rect r, struct kt_style style) {
     }
 }
 
+void kt_ground(struct kt_canvas *c, struct kt_rect r, kt_color from, kt_color to) {
+    int x, y;
+    r = visible(c, r);
+    for (y = r.y; y < r.y + r.height; y++) for (x = r.x; x < r.x + r.width; x++) {
+        struct kt_cell *cell = &c->cells[(size_t)y * (size_t)c->stride + (size_t)x];
+        if (cell->background == from) cell->background = to;
+    }
+}
+
 void kt_restyle(struct kt_canvas *c, struct kt_rect r, struct kt_style style) {
     int x, y;
     r = visible(c, r);

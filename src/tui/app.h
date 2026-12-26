@@ -87,6 +87,7 @@ struct app {
     size_t hit_items[MAX_HEADS], hit_count;
     int rows, cols, line, limit;
     bool no_color, preview, help, running, fleet, diagnostics;
+    bool rich;    /* the theme has its own colours and the terminal shows at least 256 */
     bool ascii, snapshot_stale;
     /* The interactive loop; NULL for deterministic rendering and in tests
      * that call the handlers directly. cmds is valid while the loop runs. */

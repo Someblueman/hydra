@@ -233,7 +233,7 @@ static const char *review_text(const struct pull_request *p) {
 
 struct kt_style pull_tone(const struct pull_request *p) {
     if (strcmp(p->state, "open")) return KT_MUTED;
-    return p->failed || !strcmp(p->review, "changes_requested") ? KT_WARNING : KT_BASE;
+    return p->failed ? KT_DANGER : !strcmp(p->review, "changes_requested") ? KT_WARNING : KT_BASE;
 }
 
 void pull_state_text(const struct app *app, const struct pull_request *p, char *out, size_t size) {

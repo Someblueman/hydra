@@ -212,7 +212,7 @@ static bool diff_entry(struct transcript *t, const char *text, size_t at, struct
     if (t->diff && starts(text, "```")) { t->diff = false; *tone = KT_MUTED; return true; }
     if (diff_header(text) || (t->diff && (starts(text, "index ") || starts(text, "new file mode") ||
         starts(text, "deleted file mode")))) { t->diff = true; t->diff_indent = at; *tone = KT_STRONG; return true; }
-    if (starts(text, "@@ ") && strstr(text + 3, "@@")) { t->diff = true; t->diff_indent = at; *tone = KT_BORDER; return true; }
+    if (starts(text, "@@ ") && strstr(text + 3, "@@")) { t->diff = true; t->diff_indent = at; *tone = KT_FOCUS; return true; }
     return false;
 }
 
@@ -227,7 +227,7 @@ static struct kt_style diff_tone(struct transcript *t, struct kt_style tone) {
     if (at < t->diff_indent && at < t->count) { t->diff = false; return tone; }
     line_text(t, t->diff_indent, text, sizeof(text));
     if (text[0] == '+') return KT_SUCCESS;
-    if (text[0] == '-') return KT_WARNING;
+    if (text[0] == '-') return KT_DANGER;
     if (text[0] != ' ' && text[0] != '\\') t->diff = false;
     return tone;
 }

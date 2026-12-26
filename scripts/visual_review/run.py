@@ -68,6 +68,7 @@ class Capture:
             HYDRA_HOME=str(base / "hydra-home"),
             TMPDIR=str(base),
             TERM="xterm-256color",
+            COLORTERM="truecolor",
             LANG="C.UTF-8",
             LC_ALL="C.UTF-8",
             PATH=str(self.prefix / "bin") + os.pathsep + str(ROOT / "tests/fixtures/tui/fake-bin") + os.pathsep + env.get("PATH", ""),

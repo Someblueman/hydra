@@ -6,7 +6,7 @@
 
 void kt_modals_init(struct kt_modals *m) {
     memset(m, 0, sizeof(*m));
-    m->backdrop = KT_STYLE(KT_COLOR_FAINT, KT_KEEP, 0);
+    m->backdrop = KT_STYLE(KT_KEEP, KT_KEEP, KT_SHADE);
 }
 
 static int modal_height(const struct kt_modal *modal, int width) {
@@ -83,7 +83,9 @@ void kt_modals_view(const struct kt_modals *m, struct kt_canvas *canvas, struct 
     kt_restyle(canvas, area, m->backdrop);
     for (i = 0; i < m->count; i++) {
         const struct kt_modal *modal = &m->stack[i];
-        modal->view(modal->component, canvas, kt_modals_rect(m, i, area));
+        struct kt_rect r = kt_modals_rect(m, i, area);
+        modal->view(modal->component, canvas, r);
+        kt_ground(canvas, r, KT_COLOR_SURFACE, KT_COLOR_RAISED);
     }
 }
 

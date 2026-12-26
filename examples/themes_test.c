@@ -38,9 +38,9 @@ int main(void) {
      * three backgrounds; the selected row keeps its own colours for text
      * drawn over it. */
     bytes = kt_test_output(test, NULL);
-    assert(has(bytes, "\033[1;1H\033[0;38;2;217;220;227;48;2;22;24;29m "));
-    assert(has(bytes, "48;2;31;35;43m"));
-    assert(has(bytes, "48;2;43;53;80m"));
+    assert(has(bytes, "\033[1;1H\033[0;38;2;220;227;234;48;2;18;24;31m "));
+    assert(has(bytes, "48;2;27;36;46m"));
+    assert(has(bytes, "48;2;29;54;68m"));
 
     /* Moving the selection repaints two rows, not the screen. */
     kt_test_type(test, "j");
@@ -54,7 +54,7 @@ int main(void) {
     kt_test_type(test, "t");
     bytes = kt_test_output(test, NULL);
     assert(!strcmp(kt_test_row(test, 0), " themes  light"));
-    assert(has(bytes, "\033[1;1H\033[0;38;2;31;36;48;48;2;251;251;252m ") && has(bytes, "\033[9;1H") && !has(bytes, "\033[2J"));
+    assert(has(bytes, "\033[1;1H\033[0;38;2;28;38;48;48;2;255;255;255m ") && has(bytes, "\033[9;1H") && !has(bytes, "\033[2J"));
     kt_test_type(test, "t");
     assert(!strcmp(kt_test_row(test, 0), " themes  terminal"));
     /* The terminal's own colours: default background, reverse video selection. */
