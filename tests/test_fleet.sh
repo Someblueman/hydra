@@ -349,6 +349,8 @@ guard_refused() {
 }
 guard_refused invalid_input fleet-guard --allow
 guard_refused invalid_input fleet-guard -- hello
+guard_refused invalid_input fleet-guard --wait '' --allow
+guard_refused invalid_input fleet-guard --wait "$guard_wait" --wait '' --allow
 guard_refused invalid_input fleet-guard --wait "$guard_wait" --stdin
 guard_refused invalid_input --allow
 guard_refused stale_instance fleet-guard --wait "instance_old:1700000200:s/k2" --allow

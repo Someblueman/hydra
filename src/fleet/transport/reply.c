@@ -11,6 +11,10 @@ static size_t reply_option(const char *arg, struct f_reply *reply, bool *wait) {
     if (!strcmp(arg, "--wait")) *wait = true;
     return 2;
 }
+static bool named(json_object *value) {
+    const char *text = f_text(value);
+    return text && text[0];
+}
 struct f_reply f_reply_read(json_object *args) {
     size_t i, length, count = json_object_is_type(args, json_type_array) ? json_object_array_length(args) : 0;
     struct f_reply reply = {false, false}; bool wait = false;
@@ -21,6 +25,8 @@ struct f_reply f_reply_read(json_object *args) {
         if (arg && !strcmp(arg, "--")) { reply.answers = true; break; }
         length = reply_option(arg, &reply, &wait);
         if (!length || i + length > count) return reply;
+        /* An empty --wait, as from an unset variable, would name whatever waits by then. */
+        if (length == 2 && strcmp(arg, "--answer") && !named(json_object_array_get_idx(args, i + 1))) return reply;
     }
     reply.valid = wait || !reply.answers;
     return reply;

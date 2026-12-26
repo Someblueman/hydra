@@ -87,6 +87,8 @@ cmd_reply() {
         case "$_cr_arg" in
             --wait|--kind|--answer)
                 [ "$_cr_left" -gt 0 ] || { cli_invalid reply "$_cr_arg requires a value"; return 1; }
+                # An empty --wait, as from an unset variable, would answer whatever waits now.
+                case "$_cr_arg:$1" in --wait:|--kind:) cli_invalid reply "$_cr_arg requires a value"; return 1 ;; esac
                 case "$_cr_arg" in
                     --wait) _cr_wait="$1" ;;
                     --kind) _cr_kind="$1" ;;
