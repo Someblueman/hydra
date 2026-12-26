@@ -173,14 +173,14 @@ int main(void) {
     U("implement", 5);
     both(&s, "overview-run-running");
     /* Enter on the running step goes to the conversation of its head. */
-    S("\033[Z\r");
+    S("\t\r");
     U("runs-demo-worker \xe2\x94\x80", 5);
     U("Reading the kill command before adding a dry run", 10);
     S("\033k");
     U("0 of 2 done \xc2\xb7 1 working", 10);
 
     CHECK(!unlink(hold), "release the fixture agent");
-    S(RUN_ZOOMED);
+    S("\tz"); /* a selected run has its page beside the list */
     U("Worker branch runs-demo-worker holds the result", 90);
     U("(retired)", 30);
     both(&s, "overview-run-succeeded");

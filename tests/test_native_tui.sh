@@ -258,8 +258,8 @@ contains 'waits for approval (waiting-approval on' "$test_root/objective.out" "D
 awk 'BEGIN {FS = OFS = "\t"}
 $1 == "H" && !changed++ {for (i = 0; i < 120; i++) { $2 = $2 "x"; $4 = $4 "y" }}
 {print}' "$fixture" > "$test_root/columns.tsv"
-"$tui" --ascii --headless-fixture "$test_root/columns.tsv" --size 140x24 > "$test_root/columns.out"
-# A long name ends in an ellipsis inside its column; the agent column starts
+"$tui" --ascii --headless-fixture "$test_root/columns.tsv" --size 140x12 > "$test_root/columns.out"
+# On a short list a row is one line. A long name ends in an ellipsis; the agent column starts
 # at the same place on every row (read inside the list's 34 columns).
 awk '
 /^ [ >][*!?~x+-] feature-/ { row = substr($0, 1, 34); agent = index(row, "codex") + index(row, "claude") + index(row, "shell")
@@ -268,6 +268,9 @@ awk '
 END { if (rows != 3) exit 1 }
 ' "$test_root/columns.out"
 assert_success $? "list rows share a fixed agent column"
+"$tui" --ascii --headless-fixture "$fixture" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-v1.tsv" --size 140x40 > "$test_root/tall.out"
+contains "codex / needs you" "$test_root/tall.out" "with room to spare a row says under its name what the agent does"
+contains "build is working  =" "$test_root/tall.out" "and a run which step works and how far it is"
 contains "Heads ---" "$test_root/columns.out" "head list is titled by a named rule (ASCII)"
 "$tui" --headless-fixture "$fixture" --size 100x24 > "$test_root/unicode.out"
 contains "$(printf 'Heads \342\224\200')" "$test_root/unicode.out" "default output titles panes with a Unicode rule"
@@ -723,7 +726,7 @@ contains 'task_build' "$test_root/unified.txt" 'a remote task is listed beside l
 contains '~ task_build' "$test_root/unified.txt" 'a waiting task is marked as waiting on the user'
 "$tui" --headless-fixture "$fixture" --remote-fixture "$remote_fixture" --ascii --size 60x40 --view work > "$test_root/unified-words.txt"
 contains 'needs approval' "$test_root/unified-words.txt" 'a waiting task says what it needs'
-contains '! archive/feature...' "$test_root/unified.txt" 'a stale host keeps its head listed, marked'
+contains '! archive/feature' "$test_root/unified.txt" 'a stale host keeps its head listed, marked'
 contains '3 remote / 1 of 3 hosts disconnected' "$test_root/unified.txt" 'the header counts remote work and disconnected hosts'
 contains '3 local' "$test_root/unified.txt" 'the header keeps the local counts'
 "$tui" --headless-fixture "$fixture" --remote-fixture "$remote_fixture" --ascii --size 80x24 --view work > "$test_root/unified-narrow.txt"
@@ -828,7 +831,8 @@ not_contains "Full diff       :" "$test_root/runs-planner.out" "the full diff ro
 contains "+ succeeded / 2 of 2 done / 1m17s / plan run kill-dry-run" "$test_root/runs-overview.out" "the Run page leads with the run's state, its progress and its name"
 contains "plan run kill-dry-run / succeeded / 2 heads" "$test_root/runs-overview.out" "the status line names the selected run"
 contains "Conversation  Details  Run" "$test_root/runs-overview.out" "the run's pages are named in the strip"
-contains "+ implement >[+ verify]" "$test_root/runs-overview.out" "the graph shows the steps in order, without the ones that only make a branch"
+contains "| + implement" "$test_root/runs-overview.out" "each step is a card with its state"
+contains "| + verify" "$test_root/runs-overview.out" "the graph shows the steps in order, without the ones that only make a branch"
 grep -Eq '^.* [+] implement =+ +1m06s' "$test_root/runs-overview.out"
 assert_success $? "each step shows its state, when it ran and for how long"
 contains "Branch     kill-dry-run-check" "$test_root/runs-overview.out" "the selected step names the branch it ran on"
@@ -842,8 +846,9 @@ contains "kill-dry-run-check (pending)" "$test_root/runs-overview-live.out" "a h
 # opens on the step that failed, and what waits says for what.
 "$tui" --ascii --headless-fixture "$runs_heads" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-runs-parallel.tsv" --size 100x40 \
     --view overview > "$test_root/runs-parallel.out"
-contains "+ flag   + list  [x docs]" "$test_root/runs-parallel.out" "steps that ran together share a row, the failed one selected"
-contains "+--------+--------+" "$test_root/runs-parallel.out" "their lines join"
+contains "| + flag           | + list           | x docs" "$test_root/runs-parallel.out" "steps that ran together share a row"
+contains ">x docs" "$test_root/runs-parallel.out" "the failed one is selected"
+contains "+------------------+------------------+" "$test_root/runs-parallel.out" "their lines join"
 contains "join  waits for docs" "$test_root/runs-parallel.out" "a step that has not started names what it waits for"
 contains "Step docs failed on kill-docs" "$test_root/runs-parallel.out" "the failed step is explained first"
 contains "Needed by  join" "$test_root/runs-parallel.out" "the selected step names what needs it"

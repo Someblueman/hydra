@@ -2,18 +2,18 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                               3 local · 3 remote · 1 of 3 hosts disconnected · 1 running  
                                                                                                                                            
  Heads ─────────────────────────────────── 6  task_build ───────── remote task · no terminal here  Details ──────────────────────────────  
-  ◐ feature-live       local       codex      task task_build on builder                           task task_build on builder              
-  ▲ feature-stale      local       claude     needs approval · owner recorded                      This is the receiver's last             
-  ? feature-unavailab… local       shell      waiting approval · next decide                       observation, not its current state;     
-  ● builder/feature-b… builder     -                                                               controls stay disabled until a fresh    
-  ▲ archive/feature-i… archive     -          A remote task has no terminal here; its controls     one arrives. r retries the host.        
- ▌◐ task_build         builder     codex      are Y approve, N reject, R resume and X cancel,      Where        builder                    
-                                              each confirmed against a fresh observation.          Workspace    /work/project              
-                                                                                                   State        needs approval · owner     
-                                                                                                                recorded                   
-                                                                                                   Observation  fresh · receiver observed  
-                                                                                                                2026-10-17T10:00:00Z ·     
-                                                                                                                confirmed 2026-10-17T10:0  
+  ◐ feature-live                              task task_build on builder                           task task_build on builder              
+    codex · needs you                         needs approval · owner recorded                      This is the receiver's last             
+  ▲ feature-stale                             waiting approval · next decide                       observation, not its current state;     
+    claude · terminal gone                                                                         controls stay disabled until a fresh    
+  ? feature-unavailable                       A remote task has no terminal here; its controls     one arrives. r retries the host.        
+    shell · unknown                           are Y approve, N reject, R resume and X cancel,      Where        builder                    
+  ● builder/feature-build                     each confirmed against a fresh observation.          Workspace    /work/project              
+    on builder · running                                                                           State        needs approval · owner     
+  ▲ archive/feature-index                                                                                       recorded                   
+    on archive · stale                                                                             Observation  fresh · receiver observed  
+ ▌◐ task_build                                                                                                  2026-10-17T10:00:00Z ·     
+ ▌  codex on builder · needs approval                                                                           confirmed 2026-10-17T10:0  
                                                                                                                 0:00Z                      
                                                                                                    Connection   reachable · fresh · 3s     
                                                                                                                 old                        

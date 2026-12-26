@@ -94,6 +94,13 @@ static void draw_side(struct app *app, struct kt_rect r, bool focused) {
     work_page_draw(app, page, pane_body(r), focused);
 }
 
+/* The pane beside the wide one stands a shade above the page. */
+static void raise_beside(struct app *app, struct kt_rect r) {
+    struct native_workspace *w = app->workspace;
+    if (w->merged || w->compact || w->zoom) return;
+    kt_ground(&app->frame, (struct kt_rect){r.x - 1, r.y, app->frame.width - r.x + 1, r.height}, KT_COLOR_SURFACE, KT_COLOR_RAISED);
+}
+
 static void draw_pane(struct app *app, int pane) {
     struct native_workspace *w = app->workspace;
     struct kt_rect r = w->layout.panes[pane].bounds;
@@ -108,6 +115,7 @@ static void draw_pane(struct app *app, int pane) {
     else if (pane == WORK_PANE_SIDE) draw_side(app, r, focused);
     else if (w->agents.first && pane >= w->agents.first && pane <= w->agents.first + 1)
         work_agent_draw(app, r, native_workspace_terminal(app, pane), focused);
+    if (pane == w->layout.panes[2].second) raise_beside(app, r);
 }
 
 /* Nothing in the project yet: what a head is and the three ways forward. */

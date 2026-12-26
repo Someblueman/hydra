@@ -662,6 +662,10 @@ void input_character(struct app *app, char key);
 void input_named(struct app *app, uint32_t key);
 /* A frame that shows an age or elapsed time says so, to be redrawn as it advances. */
 void clock_mark(void);
+/* While drawing: something on this frame is working, so the frame is drawn
+ * again for as long as one is. False when nothing is to move: a headless
+ * frame, --no-motion, or no colours. */
+bool motion_mark(const struct app *app);
 enum modal_event { MODAL_STOPPED, MODAL_INPUT, MODAL_WOKE };
 bool modal_push(struct app *app, const struct modal *modal);
 void modal_pop(struct app *app);

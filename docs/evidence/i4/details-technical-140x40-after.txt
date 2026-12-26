@@ -2,16 +2,16 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  kill-dry-run-worker ───────────────── latest output · read-only  Details  Run ─────────────────────────  
-  ● add-kill           codex      ✓ worker · codex · step implement · succeeded · headless, no t…  IDENTITY                                
-    ▾ ✓ plan run kill… 4/4                                                                         Head        head_bbbbbbbbbbbbbbbb       
- ▌    ✓ worker kill-d… codex      Reading the step output...                                                   instance_bbbbbbbbbbbbbbbb   
-      ○ verifier kill… retired                                                                     Session     - (headless)   profile:     
-  ▲ notes-cleanup      claude                                                                                  none                        
-                                                                                                   Group       -   PR: -                   
-                                                                                                                                           
-                                                                                                   LIFECYCLE                               
-                                                                                                   Outcome     declared: none   desired:   
-                                                                                                               headless                    
+  ● add-kill                      ✓ worker · codex · step implement · succeeded · headless, no t…  IDENTITY                                
+    codex · running                                                                                Head        head_bbbbbbbbbbbbbbbb       
+    ▾ ✓ plan run kill-dry-r… 4/4  Reading the step output...                                                   instance_bbbbbbbbbbbbbbbb   
+        succeeded                                                                                  Session     - (headless)   profile:     
+ ▌    ✓ worker kill-dry-run-wor…                                                                               none                        
+ ▌      codex · done                                                                               Group       -   PR: -                   
+      ○ verifier kill-dry-run-c…                                                                                                           
+        retired                                                                                    LIFECYCLE                               
+  ▲ notes-cleanup                                                                                  Outcome     declared: none   desired:   
+    claude · terminal gone                                                                                     headless                    
                                                                                                    Observed    idle (reported)             
                                                                                                                liveness: unavailable       
                                                                                                                display: UNAVAILABLE        

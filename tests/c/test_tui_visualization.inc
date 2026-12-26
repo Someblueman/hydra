@@ -12,15 +12,15 @@ static void test_visualization(const char *tui, const char *hydra, const char *f
     (void)wait_for_model(&session);
     result(wait_for_markers(&session, "run visualization-proof   running", "of 4 done", 6000),
            "the overview view name opens the active run's Run page");
-    mouse_input(&session, "\033[<0;10;5M");
+    mouse_input(&session, "\033[<0;10;6M");
     result(wait_for_marker(&session, "feature-stale   terminal gone", 1000), "a click selects the head row");
     mouse_input(&session, "\033[<0;110;12M");
     result(wait_for_marker(&session, "Session     terminal gone", 1000) && wait_for_marker(&session, "feature-stale   terminal gone", 300),
            "a click in the side pane focuses it and cannot retarget the list");
-    mouse_input(&session, "\033[<0;10;7M");
+    mouse_input(&session, "\033[<0;10;10M");
     result(wait_for_marker(&session, "of 4 done", 1000), "a click on a run row shows its Run page");
     result(wait_for_marker(&session, "Kind       exec, attempt 2", 1000), "the Run page opens on the step that failed");
-    write_input(session.master, "\t\tk", 3);
+    write_input(session.master, "\tk", 2);
     result(wait_for_marker(&session, "Kind       exec, attempt 1", 1000), "k on the Run page selects a step and shows its evidence");
     write_input(session.master, "j", 1);
     result(wait_for_marker(&session, "Kind       exec, attempt 2", 1000), "the next step's attempts are its own");
@@ -35,7 +35,7 @@ static void test_visualization(const char *tui, const char *hydra, const char *f
     size.ws_col = 140; size.ws_row = 40;
     (void)ioctl(session.master, TIOCSWINSZ, &size);
     result(wait_for_marker(&session, "Kind       exec, attempt 2", 1000), "the selected step is kept after resize");
-    write_input(session.master, "\t\r", 2);
+    write_input(session.master, "\r", 1);
     result(wait_for_marker(&session, "Step tests runs on no head of its own", 1000) && still_running(&session),
            "Enter on a step without a head says there is no conversation to open");
     write_input(session.master, "q", 1);

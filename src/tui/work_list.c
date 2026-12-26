@@ -7,6 +7,8 @@
  * conversation, so no meaning rests on the glyph or its colour alone. */
 
 
+#define MOTION_FRAME_MS 120U
+
 struct glyph { const char *utf8, *ascii; };
 static const struct glyph glyphs[] = {
     {"\xe2\x97\x8f", "*"}, {"\xe2\x97\x90", "~"}, {"\xe2\x96\xb2", "!"}, {"\xe2\x9c\x97", "x"},
@@ -18,9 +20,18 @@ static const char *glyph(const struct app *app, int which, struct kt_style *tone
     return app->ascii ? glyphs[which].ascii : glyphs[which].utf8;
 }
 
+/* Something at work: it turns while the control centre may move. */
+static const char *working_glyph(const struct app *app, struct kt_style *tone) {
+    static const char *const turns[] = {"\xe2\xa0\x8b", "\xe2\xa0\x99", "\xe2\xa0\xb9", "\xe2\xa0\xb8", "\xe2\xa0\xbc",
+                                        "\xe2\xa0\xb4", "\xe2\xa0\xa6", "\xe2\xa0\xa7", "\xe2\xa0\x87", "\xe2\xa0\x8f"};
+    if (app->ascii || !motion_mark(app) || !app->motion.timer) return glyph(app, G_RUNNING, tone, KT_SUCCESS);
+    *tone = KT_FOCUS;
+    return turns[kt_motion_frame(&app->motion, sizeof(turns) / sizeof(turns[0]), MOTION_FRAME_MS)];
+}
+
 /* A workflow or step state as a glyph and its tone. */
 const char *work_state_glyph(const struct app *app, const char *state, struct kt_style *tone) {
-    if (!strcmp(state, "running")) return glyph(app, G_RUNNING, tone, KT_SUCCESS);
+    if (!strcmp(state, "running")) return working_glyph(app, tone);
     if (!strcmp(state, "succeeded")) return glyph(app, G_DONE, tone, KT_SUCCESS);
     if (!strcmp(state, "failed")) return glyph(app, G_FAILED, tone, KT_DANGER);
     if (!strcmp(state, "waiting-approval")) return glyph(app, G_WAITING, tone, KT_WARNING);
@@ -74,7 +85,7 @@ static const char *task_glyph(const struct app *app, const struct task_observati
 static const char *work_loading_glyph(const struct app *app) { return app->ascii ? glyphs[G_LOADING].ascii : glyphs[G_LOADING].utf8; }
 
 /* "3/4": steps done of the run's steps. */
-static void run_steps_text(const struct app *app, size_t run, char *out, size_t size) {
+static void run_steps_text(const struct app *app, size_t run, char *out, size_t size, int *steps_done, int *steps) {
     const struct workflow_model *m = app->workflows;
     size_t i, done = 0, total = 0;
     for (i = 0; i < m->node_count; i++) {
@@ -83,6 +94,19 @@ static void run_steps_text(const struct app *app, size_t run, char *out, size_t 
         if (!strcmp(m->nodes[i].state, "succeeded")) done++;
     }
     snprintf(out, size, "%zu/%zu", done, total);
+    *steps_done = (int)done; *steps = (int)total;
+}
+
+/* "list is working", or "list and docs are working": the steps under way. */
+static void run_working_text(const struct app *app, size_t run, char *out, size_t size) {
+    const struct workflow_model *m = app->workflows;
+    size_t i, count = 0;
+    const char *first = "";
+    for (i = 0; i < m->node_count; i++)
+        if (m->nodes[i].run == run && !strcmp(m->nodes[i].state, "running") && !count++) first = m->nodes[i].id;
+    if (count > 1) text_set(out, size, "%zu steps are working", count);
+    else if (count) text_set(out, size, "%s is working", first);
+    else text_set(out, size, "%s", m->runs[run].state);
 }
 
 /* ---- one row -------------------------------------------------------------- */
@@ -101,7 +125,7 @@ static void row_columns(const struct app *app, int width, bool remote, struct ro
     k->name = right;
 }
 
-struct row_text { char name[TEXT + 64], count[32]; const char *expander, *glyph, *agent, *where, *status; struct kt_style tone; bool muted; };
+struct row_text { char name[TEXT + 64], count[32], doing[TEXT * 2]; int done, steps; const char *expander, *glyph, *agent, *where, *status; struct kt_style tone; bool muted; };
 
 static void head_row(const struct app *app, const struct outline_row *row, struct row_text *t) {
     const struct head *h = &app->model.heads[row->head];
@@ -119,7 +143,8 @@ static void run_row(const struct app *app, const struct outline_row *row, struct
     t->expander = app->ascii ? (row->open ? "v" : ">") : (row->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8");
     t->glyph = work_state_glyph(app, r->state, &t->tone);
     snprintf(t->name, sizeof(t->name), "%s %s", !strcmp(r->kind, "plan") ? "plan run" : "run", r->name);
-    run_steps_text(app, row->run, t->count, sizeof(t->count));
+    run_steps_text(app, row->run, t->count, sizeof(t->count), &t->done, &t->steps);
+    run_working_text(app, row->run, t->doing, sizeof(t->doing));
     t->agent = t->count; t->where = ""; t->status = r->state;
 }
 
@@ -148,6 +173,18 @@ static void row_text(const struct app *app, const struct outline_row *row, struc
     else head_row(app, row, t);
 }
 
+/* The second line of a row: the agent, the machine when it is another one,
+ * and what it is doing. */
+static void row_doing(const struct app *app, const struct outline_row *row, struct row_text *t) {
+    char who[TEXT];
+    bool known = strcmp(t->agent, "-") != 0;
+    bool away = row->kind == OUTLINE_TASK || (row->kind == OUTLINE_HEAD && head_remote(&app->model.heads[row->head]));
+    if (row->kind == OUTLINE_RUN) return;
+    if (row->kind == OUTLINE_RETIRED) { text_set(t->doing, sizeof(t->doing), "%s", t->status); return; }
+    text_set(who, sizeof(who), "%s%s%s", known ? t->agent : "", known && away ? " " : "", away ? "on " : "");
+    text_set(t->doing, sizeof(t->doing), "%s%s%s%s", who, away ? t->where : "", known || away ? dot(app) : "", t->status);
+}
+
 static bool row_marked(const struct app *app, const struct outline_row *row) {
     return row->kind == OUTLINE_HEAD && marked_index(app, app->model.heads[row->head].branch) < app->marked_count;
 }
@@ -171,6 +208,40 @@ static int row_marks(struct app *app, int x, int y, const struct outline_row *ro
     return x;
 }
 
+/* The steps done of a run that is under way, as a line. */
+static void row_progress(struct app *app, struct kt_rect r, const struct row_text *t) {
+    int x, done = t->steps ? r.width * t->done / t->steps : 0;
+    for (x = 0; x < r.width; x++)
+        kt_put(&app->frame, r.x + x, r.y, app->ascii ? (x < done ? '=' : '-') : 0x2501, x < done ? KT_FOCUS : KT_BORDER);
+}
+
+/* A row of two lines: the name with a run's step count, then what it does.
+ * A run under way has its progress beside that. */
+static void draw_tall_row(struct app *app, struct kt_rect r, const struct outline_row *row, bool selected, bool focused) {
+    struct kt_canvas *c = &app->frame;
+    struct row_text t;
+    bool lit = focused && selected;
+    int x, end = r.x + r.width - 1, bar;
+    row_text(app, row, &t);
+    row_doing(app, row, &t);
+    x = row_marks(app, r.x + 1 + row->depth * 2, r.y, row, &t);
+    if (t.count[0]) {
+        end -= kt_text_width(t.count) + 1;
+        kt_text(c, (struct kt_rect){end + 1, r.y, kt_text_width(t.count), 1}, t.count, KT_MUTED);
+    }
+    kt_text_aligned(c, (struct kt_rect){x, r.y, end - x, 1}, t.name, KT_ALIGN_LEFT,
+                    lit ? KT_STYLE(KT_COLOR_ON_SELECTION, KT_COLOR_SURFACE, KT_BOLD) : t.muted || row->kind == OUTLINE_RETIRED ? KT_MUTED : KT_BASE);
+    end = r.x + r.width - 1;
+    /* The bar takes what the words leave, or gives way to them. */
+    bar = t.steps && t.done < t.steps && !strcmp(t.status, "running") ? end - x - kt_text_width(t.doing) - 2 : 0;
+    if (bar > 12) bar = 12;
+    if (bar < 4) bar = 0;
+    kt_text_aligned(c, (struct kt_rect){x, r.y + 1, end - x - (bar ? bar + 1 : 0), 1}, t.doing, KT_ALIGN_LEFT,
+                    !strcmp(t.status, "needs you") ? KT_WARNING : KT_MUTED);
+    if (bar) row_progress(app, (struct kt_rect){end - bar, r.y + 1, bar, 1}, &t);
+    if (selected) selection_mark(app, r, focused);
+}
+
 static void draw_row(struct app *app, struct kt_rect r, int y, const struct outline_row *row, bool selected, bool focused,
                      const struct row_columns *k) {
     struct kt_canvas *c = &app->frame;
@@ -188,12 +259,12 @@ static void draw_row(struct app *app, struct kt_rect r, int y, const struct outl
     if (selected) selection_mark(app, (struct kt_rect){r.x, y, r.width, 1}, focused);
 }
 
-static void record_row(struct app *app, struct kt_rect r, int y, const struct outline_row *row) {
+static void record_row(struct app *app, struct kt_rect r, const struct outline_row *row) {
     size_t item;
     if (row->kind == OUTLINE_RETIRED) return;
     item = row->kind == OUTLINE_RUN ? MAX_HEADS + 1U + row->run :
         row->kind == OUTLINE_TASK ? MAX_HEADS + 1U + WF_RUNS + row->record : row->head;
-    record_hit(app, (struct kt_rect){r.x, y, r.width, 1}, item);
+    record_hit(app, r, item);
 }
 
 /* ---- the pane ------------------------------------------------------------- */
@@ -254,13 +325,25 @@ static void list_scroll(struct native_workspace *w, size_t position, size_t n, s
     if (w->list_top >= n) w->list_top = 0;
 }
 
+/* Two lines a row on a wide screen where every row has room for them. */
+static int row_height(const struct app *app, size_t rows, size_t visible) {
+    return !app->workspace->compact && app->cols >= 120 && 2U * rows < visible ? 2 : 1;
+}
+
+/* The runs are read apart from the heads; until they arrive, say so. */
+static void runs_loading(struct app *app, struct kt_rect r, int y) {
+    if (app->workflows || !native_observations_loading(app, OBSERVE_WORKFLOWS) || y >= r.y + r.height - 2) return;
+    canvas_text(&app->frame, r.x + 1, y, r.width - 1, KT_MUTED, "%s Reading runs%s", work_loading_glyph(app),
+        app->ascii ? "..." : "\xe2\x80\xa6");
+}
+
 void work_list_draw(struct app *app, struct kt_rect r, bool focused) {
     static struct outline_row rows[OUTLINE_ROWS];
     struct native_workspace *w = app->workspace;
     struct row_columns k;
     char title[192], count[48];
     size_t n, position, i, visible;
-    int y;
+    int y, tall;
     list_title(app, title, sizeof(title));
     if (w->compact) text_set(count, sizeof(count), "1/2 tab");
     else text_set(count, sizeof(count), "%zu", visible_heads(app));
@@ -271,13 +354,14 @@ void work_list_draw(struct app *app, struct kt_rect r, bool focused) {
     visible = r.height > 3 ? (size_t)(r.height - 3) : 1U;
     list_scroll(w, position, n, visible);
     row_columns(app, r.width, app->cols >= 95 && remote_listed(app), &k);
-    for (i = w->list_top, y = r.y + 1; i < n && y < r.y + r.height - 2; i++, y++) {
-        record_row(app, r, y, &rows[i]);
-        draw_row(app, r, y, &rows[i], i == position, focused, &k);
+    tall = row_height(app, n, visible);
+    for (i = w->list_top, y = r.y + 1; i < n && y < r.y + r.height - 2; i++, y += tall) {
+        struct kt_rect at = {r.x, y, r.width, tall};
+        record_row(app, at, &rows[i]);
+        if (tall > 1) draw_tall_row(app, at, &rows[i], i == position, focused);
+        else draw_row(app, r, y, &rows[i], i == position, focused, &k);
     }
-    /* The runs are read apart from the heads; until they arrive, say so. */
-    if (!app->workflows && native_observations_loading(app, OBSERVE_WORKFLOWS) && y < r.y + r.height - 2)
-        canvas_text(&app->frame, r.x + 1, y, r.width - 1, KT_MUTED, "%s Reading runs%s", work_loading_glyph(app), app->ascii ? "..." : "\xe2\x80\xa6");
+    runs_loading(app, r, y);
     if (r.height >= 4) list_footer(app, r, r.y + r.height - 1);
 }
 

@@ -1,4 +1,5 @@
 #include "step_graph.h"
+#include "kettle/effects.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -147,6 +148,12 @@ size_t step_graph_result(const struct step_graph *g, const struct step_graph_wor
 #define GAP_WIDE 3
 #define GAP_NARROW 2
 #define NAME_LEAST 3
+#define CARD_LEAST 12
+
+/* The rows a step takes. */
+static int step_rows(const struct step_graph_layout *l) { return l->cards ? KT_CARD_HEIGHT : 1; }
+/* From a slot's left edge to the column its lines use. */
+static int slot_lead(const struct step_graph_layout *l, const struct step_graph_slot *s) { return l->cards && !s->via ? s->width / 2 : 0; }
 
 /* Whether a line leads from slot a down to slot b on the next level. */
 static bool leads(const struct step_graph *g, const struct step_graph_slot *a, const struct step_graph_slot *b) {
@@ -185,10 +192,11 @@ static double linked_mean(const struct step_graph *g, const struct step_graph_la
     level = above ? s->level - 1U : s->level + 1U;
     for (i = l->first[level]; i < l->first[level + 1U]; i++) {
         if (!(above ? leads(g, &l->slots[i], s) : leads(g, s, &l->slots[i]))) continue;
-        sum += by_x ? (double)l->slots[i].x : (double)(i - l->first[level]);
+        sum += by_x ? (double)(l->slots[i].x + slot_lead(l, &l->slots[i])) : (double)(i - l->first[level]);
         count++;
     }
-    return count ? sum / (double)count : own;
+    if (!count) return own;
+    return sum / (double)count - (by_x ? (double)slot_lead(l, s) : 0);
 }
 
 /* Puts the slots of a level in the order of what they are linked to, so
@@ -396,11 +404,12 @@ static int assign_tracks(struct step_graph_layout *l, size_t from, size_t ports)
 
 static bool place_lines(const struct step_graph *g, struct step_graph_layout *l) {
     size_t level, i;
-    int y = 0, rows;
+    int y = 0, rows, tall = step_rows(l);
     for (level = 0; level < g->levels; level++) {
         size_t groups = l->group_count, ports = l->port_count;
         for (i = l->first[level]; i < l->first[level + 1U]; i++) l->slots[i].y = y;
-        l->row[level] = y++;
+        l->row[level] = y;
+        y += tall;
         if (level + 1U == g->levels) break;
         group_level(g, l, level);
         for (i = l->first[level + 1U]; i < l->first[level + 2U]; i++)
@@ -408,7 +417,7 @@ static bool place_lines(const struct step_graph *g, struct step_graph_layout *l)
         group_spans(l, level, groups, ports);
         rows = assign_tracks(l, groups, ports);
         if (!rows) return false;
-        y += rows;
+        y += rows + tall - 1;
     }
     l->height = y;
     return true;
@@ -426,6 +435,34 @@ static void place_chain(const struct step_graph *g, struct step_graph_layout *l,
         x = s->x + s->width;
     }
     l->chain = true; l->height = y + 1;
+}
+
+/* From here on a card is where its lines are, not where its edge is. */
+static void anchor_cards(struct step_graph_layout *l) {
+    size_t i;
+    for (i = 0; i < l->slot_count; i++) {
+        struct step_graph_slot *s = &l->slots[i];
+        s->lead = slot_lead(l, s);
+        s->x += s->lead; s->width -= s->lead;
+    }
+}
+
+static bool place_cards(const struct step_graph *g, int width, int card_width, struct step_graph_layout *l, bool below) {
+    size_t level, i;
+    memset(l, 0, sizeof(*l));
+    l->cards = true;
+    if (!g->count || width < CARD_LEAST || !make_slots(g, l)) return false;
+    for (i = 0; i < l->slot_count; i++) if (!l->slots[i].via) l->slots[i].width = card_width;
+    for (level = 0; level < g->levels; level++) if (!fit_level(l, level, width)) return false;
+    for (i = 0; i < l->slot_count; i++) if (!l->slots[i].via && l->slots[i].width < CARD_LEAST) return false;
+    place_slots(g, l, width, below);
+    anchor_cards(l);
+    return place_lines(g, l);
+}
+
+bool step_graph_place_cards(const struct step_graph *g, int width, int height, int card_width, struct step_graph_layout *l) {
+    return (place_cards(g, width, card_width, l, true) && l->height <= height) ||
+        (place_cards(g, width, card_width, l, false) && l->height <= height);
 }
 
 /* A column on each side is kept for the brackets round the selected step. */
@@ -529,12 +566,12 @@ static void level_row(const struct step_graph *g, const struct step_graph_layout
 
 static void draw_lines(struct kt_canvas *c, int x, int y, const struct step_graph *g, const struct step_graph_layout *l,
                        size_t level, size_t selected) {
-    int row, rows = l->row[level + 1U] - l->row[level] - 1, at;
+    int row, tall = step_rows(l), rows = l->row[level + 1U] - l->row[level] - tall, at;
     struct line_row r;
     for (row = 0; row < rows; row++) {
         level_row(g, l, level, row, selected, &r);
         for (at = 0; at < ROW_COLUMNS; at++)
-            if (r.cells[at] & 15U) kt_put(c, x + at, y + l->row[level] + 1 + row, line_glyph(r.cells[at], c->unicode), r.cells[at] & LIT ? KT_FOCUS : KT_FAINT);
+            if (r.cells[at] & 15U) kt_put(c, x + at, y + l->row[level] + tall + row, line_glyph(r.cells[at], c->unicode), r.cells[at] & LIT ? KT_FOCUS : KT_FAINT);
     }
 }
 
@@ -556,13 +593,27 @@ static void draw_step(struct kt_canvas *c, int x, int y, const struct step_graph
     kt_put(c, x + s->width, y, ']', KT_FOCUS);
 }
 
+static void draw_card(struct kt_canvas *c, int x, int y, const struct step_graph *g, const struct step_graph_slot *s,
+                      const struct step_graph_look *look, size_t selected) {
+    struct kt_card card = {.glyph = look->mark, .title = g->id[s->step], .detail = look->detail,
+                           .tone = look->mark_style.fg, .selected = s->step == selected,
+                           .active = look->active, .phase = look->phase};
+    kt_card_view(&card, c, (struct kt_rect){x - s->lead, y, s->width + s->lead, KT_CARD_HEIGHT});
+}
+
+/* A line passing a level goes straight through its rows. */
+static void draw_passing(struct kt_canvas *c, int x, int y, int rows, bool lit) {
+    while (rows-- > 0) kt_put(c, x, y++, line_glyph(UP | DOWN, c->unicode), lit ? KT_FOCUS : KT_FAINT);
+}
+
 void step_graph_draw(struct kt_canvas *c, int x, int y, const struct step_graph *g, const struct step_graph_layout *l,
                      const struct step_graph_look *looks, size_t selected) {
     size_t i;
-    x++;
+    if (!l->cards) x++;
     for (i = 0; i < l->slot_count; i++) {
         const struct step_graph_slot *s = &l->slots[i];
-        if (s->via) kt_put(c, x + s->x, y + s->y, line_glyph(UP | DOWN, c->unicode), slot_lit(g, s, NULL, selected) ? KT_FOCUS : KT_FAINT);
+        if (s->via) draw_passing(c, x + s->x, y + s->y, step_rows(l), slot_lit(g, s, NULL, selected));
+        else if (l->cards) draw_card(c, x + s->x, y + s->y, g, s, &looks[s->step], selected);
         else draw_step(c, x + s->x, y + s->y, g, s, &looks[s->step], selected);
     }
     if (l->chain) { draw_arrows(c, x, y, g, l, selected); return; }

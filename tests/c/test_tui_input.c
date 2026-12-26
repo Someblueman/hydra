@@ -330,6 +330,48 @@ static bool step_opens_conversation(struct fixture *f) {
     return ok;
 }
 
+/* Frames drawn in a second without input. */
+static size_t frames_in_a_second(struct fixture *f) {
+    size_t before = kt_test_frames(f->test);
+    kt_test_advance(f->test, 1000);
+    return kt_test_frames(f->test) - before;
+}
+
+/* A working step moves; the frame rests again when the step ends, and with
+ * --no-motion it never moves. */
+static bool motion_follows_work(struct fixture *f) {
+    struct kt_options options;
+    struct app *app = f->app;
+    bool ok;
+    kt_test_free(f->test);
+    app->no_color = false; app->theme = 1; app->cols = 140; app->rows = 40;
+    tui_options(app, &options);
+    options.profile = KT_PROFILE_TRUECOLOR;
+    app->program = NULL;
+    f->test = kt_test_new(&tui_app, app, 140, 40, &options);
+    if (!f->test) return false;
+    app->program = kt_test_program(f->test);
+    one_head(app);
+    app->workflows = calloc(1U, sizeof(*app->workflows));
+    if (!app->workflows) return false;
+    app->workflows->run_count = app->workflows->node_count = 1U;
+    app->run_row = true;
+    copy_text(app->workflows->nodes[0].id, sizeof(app->workflows->nodes[0].id), "build");
+    copy_text(app->workflows->nodes[0].state, sizeof(app->workflows->nodes[0].state), "running");
+    app->workflows->nodes[0].started = -1;
+    type(f, "\t");
+    ok = app->motion.timer && frames_in_a_second(f) >= 6U;
+    app->still = true;
+    (void)frames_in_a_second(f);
+    ok = ok && !app->motion.timer && frames_in_a_second(f) <= 1U;
+    app->still = false;
+    type(f, "\t");
+    ok = ok && app->motion.timer;
+    copy_text(app->workflows->nodes[0].state, sizeof(app->workflows->nodes[0].state), "succeeded");
+    (void)frames_in_a_second(f);
+    return ok && !app->motion.timer && frames_in_a_second(f) <= 1U;
+}
+
 /* The Plan page offers E and F in words. With the list focused they are not
  * bound, and the footer does not offer them, but the key is not dropped
  * without a word: the notice says the key works in the Plan pane. A key the
@@ -469,6 +511,7 @@ int main(void) {
         {plan_key_on_list_says_where, "a plan key pressed with the list focused says which pane takes it"},
         {recorded_result_leads, "the head a run recorded for its result is the one to land"},
         {step_opens_conversation, "Enter on a run's step focuses its head's conversation at every width"},
+        {motion_follows_work, "a working step moves, and the screen rests when it ends or motion is off"},
         {text_fits_columns, "names are cut and wrapped by columns, never inside a character"},
         {refresh_reads_remote, "ctrl+r reads the remote hosts again too"},
         {marks_survive_quit, "marks queued behind a running command all reach the seen store"},

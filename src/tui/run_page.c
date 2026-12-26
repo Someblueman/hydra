@@ -143,6 +143,14 @@ static int step_row(const struct step_graph_layout *l, size_t at) {
     return 0;
 }
 
+/* Cards stand in the middle of the pane, lines of text at its left edge. */
+static int graph_left(const struct step_graph_layout *l, int width) {
+    size_t i;
+    int right = 0;
+    for (i = 0; l->cards && i < l->slot_count; i++) if (l->slots[i].x + l->slots[i].width > right) right = l->slots[i].x + l->slots[i].width;
+    return right ? (width - right) / 2 : 0;
+}
+
 /* The whole graph; one that is taller than r keeps the selected step in it. */
 static void run_graph(struct app *app, struct kt_rect r, const struct run_view *v, size_t selected) {
     struct kt_canvas c;
@@ -157,7 +165,7 @@ static void run_graph(struct app *app, struct kt_rect r, const struct run_view *
         if (top > v->layout.height - r.height) top = v->layout.height - r.height;
         if (top < 0) top = 0;
     }
-    step_graph_draw(&c, 0, -top, &v->graph, &v->layout, v->looks, selected);
+    step_graph_draw(&c, graph_left(&v->layout, r.width), -top, &v->graph, &v->layout, v->looks, selected);
 }
 
 /* ---- the steps ---------------------------------------------------------------- */
@@ -340,18 +348,36 @@ static void run_rows(int room, const struct run_view *v, int *graph, int *steps)
     if (*steps < least) *steps = least < left ? least : left;
 }
 
+/* Cards where the pane has room for them beside the rows below the graph,
+ * else one line a step. */
+#define CARD_WIDEST 26
+static bool place_graph(struct run_view *v, int width, int room) {
+    int card = 0, below = (int)v->graph.count + 10;
+    size_t i;
+    for (i = 0; i < v->graph.count; i++) {
+        int name = kt_text_width(v->graph.id[i]) + 6, detail = kt_text_width(v->looks[i].detail) + 6;
+        if (name > card) card = name;
+        if (detail > card) card = detail;
+    }
+    if (width >= 50 && step_graph_place_cards(&v->graph, width, room - below, card < 16 ? 16 : card > CARD_WIDEST ? CARD_WIDEST : card, &v->layout)) return true;
+    return step_graph_place(&v->graph, width, &v->layout);
+}
+
 static void run_view_draw(struct app *app, struct kt_rect r, struct run_view *v, bool focused) {
     size_t selected = view_selected(app, v), i;
     struct run_times times = view_times(app, v);
     int graph, steps, y;
-    v->placed = step_graph_place(&v->graph, r.width - 1, &v->layout);
     for (i = 0; i < v->graph.count; i++) {
         struct step_graph_look *look = &v->looks[i];
         look->mark = work_state_glyph(app, view_node(app, v, i)->state, &look->mark_style);
         look->style = view_node(app, v, i)->attempts ? KT_BASE : KT_MUTED;
+        look->active = state_is(view_node(app, v, i), "running") && app->motion.timer;
+        look->phase = kt_motion_phase(&app->motion, 1440);
+        look->detail = view_node(app, v, i)->profile[0] ? view_node(app, v, i)->profile : view_node(app, v, i)->kind;
     }
     y = r.y + run_lead(app, r, v, times) + 1;
     if (app->workflow_stale) kt_text(&app->frame, (struct kt_rect){r.x, y - 1, r.width - 1, 1}, "last good snapshot (stale)", KT_WARNING);
+    v->placed = place_graph(v, r.width - 1, r.y + r.height - y);
     run_rows(r.y + r.height - y, v, &graph, &steps);
     if (graph) { run_graph(app, (struct kt_rect){r.x, y, r.width - 1, graph}, v, selected); y += graph + 1; }
     run_steps(app, (struct kt_rect){r.x, y, r.width - 1, steps}, v, selected, focused, times);

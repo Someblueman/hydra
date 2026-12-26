@@ -2,16 +2,16 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  kill-dry-run-worker ───────────────── latest output · read-only  Details  Run ─────────────────────────  
-  ● add-kill           codex      ✓ worker · codex · step implement · succeeded · headless, no t…  ✓ succeeded · 2 of 2 done · 1m17s       
-    ▾ ✓ plan run kill… 4/4                                                                           plan run kill-dry-run                 
- ▌    ✓ worker kill-d… codex      Reading the step output...                                                                               
-      ○ verifier kill… retired                                                                     [✓ implement]→ ✓ verify                 
-  ▲ notes-cleanup      claude                                                                                                              
-                                                                                                   ▌✓ implement ━━━━━━━━━━━━━      1m06s   
-                                                                                                    ✓ verify                 ━━       3s   
-                                                                                                                                           
-                                                                                                   implement · succeeded ────── evidence   
-                                                                                                   Next       Worker branch kill-dry-run   
+  ● add-kill                      ✓ worker · codex · step implement · succeeded · headless, no t…  ✓ succeeded · 2 of 2 done · 1m17s       
+    codex · running                                                                                  plan run kill-dry-run                 
+    ▾ ✓ plan run kill-dry-r… 4/4  Reading the step output...                                                                               
+        succeeded                                                                                  [✓ implement]→ ✓ verify                 
+ ▌    ✓ worker kill-dry-run-wor…                                                                                                           
+ ▌      codex · done                                                                               ▌✓ implement ━━━━━━━━━━━━━      1m06s   
+      ○ verifier kill-dry-run-c…                                                                    ✓ verify                 ━━       3s   
+        retired                                                                                                                            
+  ▲ notes-cleanup                                                                                  implement · succeeded ────── evidence   
+    claude · terminal gone                                                                         Next       Worker branch kill-dry-run   
                                                                                                               -worker holds the result:    
                                                                                                               review (: diff) · land       
                                                                                                               (hydra land kill-dry-run-w   

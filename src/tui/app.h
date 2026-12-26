@@ -99,6 +99,9 @@ struct app {
      * an action's outcome without taking input. */
     struct kt_modals dialogs;
     struct kt_toasts toasts;
+    /* What moves while work goes on (motion_mark); still: --no-motion. */
+    struct kt_motion motion;
+    bool still, motion_asked;
     bool dialogs_ready, toasts_ready;
     /* In-app actions that failed this session (actions.c), oldest first. */
     struct failed_action { char title[TEXT]; char output[4096]; time_t at; bool dismissed; } failed[FAILED_ACTIONS];

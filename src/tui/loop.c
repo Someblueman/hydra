@@ -12,8 +12,10 @@
  * actions) stay synchronous by running the loop themselves through
  * modal_wait; view draws them over the frame. */
 
-enum { TIMER_REFRESH = 1, TIMER_CLOCK };
+enum { TIMER_REFRESH = 1, TIMER_CLOCK, TIMER_MOTION };
 #define MSG_CLOCK (KT_MSG_USER + 1U)
+#define MSG_MOTION (KT_MSG_USER + 2U)
+#define MOTION_MS 120U
 #define MODAL_FRAME_MS 16U
 
 /* ---- background work ---------------------------------------------------- */
@@ -56,6 +58,24 @@ void loop_service(struct app *app, bool request) {
 static bool clock_seen;
 void clock_mark(void) { clock_seen = true; }
 
+static bool motion_seen;
+bool motion_mark(const struct app *app) {
+    if (!app->program || app->still || !app->rich) return false;
+    motion_seen = true;
+    return true;
+}
+
+/* A step of the motion: only the drawing depends on it, so nothing is polled.
+ * It ends with the first frame that shows nothing at work. */
+static bool motion_step(struct app *app, const struct kt_msg *msg, struct kt_cmds *cmds) {
+    if (msg->type == MSG_MOTION) {
+        app->motion_asked = false;
+        kt_motion_want(&app->motion, motion_seen, cmds);
+        return true;
+    }
+    return kt_motion_update(&app->motion, msg);
+}
+
 static bool on_timer(struct app *app, const struct kt_msg *msg, struct kt_cmds *cmds) {
     if (msg->tag == WAKE_TAG) wake_timer_fired(msg->u.timer.id);
     if (msg->tag == TOAST_TAG && app->toasts_ready) (void)kt_toasts_update(&app->toasts, msg, cmds);
@@ -83,6 +103,7 @@ static bool loop_update(void *model, const struct kt_msg *msg, struct kt_cmds *c
     struct app *app = model;
     bool request = false;
     app->cmds = cmds;
+    if (motion_step(app, msg, cmds)) return true;
     switch (msg->type) {
     case KT_MSG_RESIZE: app->cols = msg->u.resize.columns; app->rows = msg->u.resize.rows; break;
     case KT_MSG_KEY: case KT_MSG_MOUSE: input_event(app, &msg->u.event); break;
@@ -102,32 +123,46 @@ static void loop_init(void *model, struct kt_cmds *cmds) {
     struct app *app = model;
     app->cmds = cmds;
     app->started = app->running = true;
+    kt_motion_init(&app->motion, TIMER_MOTION);
+    app->motion.interval_ms = MOTION_MS;
     app->frame_theme = app->theme;
     (void)kt_cmd_timer(cmds, TIMER_REFRESH, (uint64_t)HYDRA_TUI_REFRESH_SECONDS * 1000U,
                        (uint64_t)HYDRA_TUI_REFRESH_SECONDS * 1000U);
     loop_service(app, true);
 }
 
+/* Tells the loop what the frame just drawn needs: a clock for the ages it
+ * shows, and motion started or stopped. */
+static void frame_wants(struct app *app) {
+    struct kt_msg message;
+    if (!app->program) return;
+    memset(&message, 0, sizeof(message));
+    if (app->clock_drawn && !app->clock_armed) {
+        message.type = MSG_CLOCK;
+        app->clock_armed = kt_program_post(app->program, &message);
+    }
+    if (motion_seen != app->motion.wanted && !app->motion_asked) {
+        message.type = MSG_MOTION;
+        app->motion_asked = kt_program_post(app->program, &message);
+    }
+}
+
 /* Drawing also records where things are (rows for the mouse, pane sizes for
  * attach clients), which is why the model is written to here. */
 static void loop_view(const void *model, struct kt_frame *frame) {
     struct app *app = (struct app *)model;
-    struct kt_msg clock;
     size_t i;
     app->target = kt_frame_canvas(frame);
     app->rich = app->theme > 0 && kt_frame_profile(frame) >= KT_PROFILE_256;
     app->cols = app->target->width; app->rows = app->target->height;
     memset(&app->frame, 0, sizeof(app->frame));
-    clock_seen = false;
+    clock_seen = motion_seen = false;
     render(app, 0U, false);
     app->clock_drawn = clock_seen;
     for (i = 0; app->frame.cells && i < app->modal_count; i++)
         if (app->modals[i].draw) app->modals[i].draw(app, app->modals[i].context);
     app->target = NULL;
-    if (!app->clock_drawn || app->clock_armed || !app->program) return;
-    memset(&clock, 0, sizeof(clock));
-    clock.type = MSG_CLOCK;
-    app->clock_armed = kt_program_post(app->program, &clock);
+    frame_wants(app);
 }
 
 const struct kt_app tui_app = {loop_init, loop_update, loop_view};

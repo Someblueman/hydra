@@ -19,7 +19,7 @@ THEMES = {
     "terminal": {"border": 6, "accent": 6, "on_accent": 0, "success": 2, "warning": 3, "danger": 1, "info": 4},
     "dark": {"text": 0xDCE3EA, "muted": 0x93A1AF, "faint": 0x7E8E9D, "surface": 0x12181F, "raised": 0x1B242E,
              "sunken": 0x0C1116, "selection": 0x1D3644, "on_selection": 0xF2F7FA, "border": 0x33414E,
-             "accent": 0x5CC8E8, "on_accent": 0x06141A, "success": 0x7BD88F, "warning": 0xF2B84B, "danger": 0xF4726B,
+             "accent": 0x5CC8E8, "on_accent": 0x06141A, "success": 0x7BD88F, "warning": 0xF2B84B, "danger": 0xF5776F,
              "info": 0xB79CF0},
     "light": {"text": 0x1C2630, "muted": 0x566472, "faint": 0x606E7C, "surface": 0xFFFFFF, "raised": 0xF1F4F6,
               "sunken": 0xE9EDF0, "selection": 0xD8ECF4, "on_selection": 0x0B1A22, "border": 0xC2CCD4,

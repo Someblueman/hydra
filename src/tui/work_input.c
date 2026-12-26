@@ -203,7 +203,7 @@ static bool select_row(struct app *app, int x, int y) {
     size_t i;
     for (i = 0; i < app->hit_count; i++) {
         size_t item = app->hit_items[i];
-        if (y + 1 != app->hit_rows[i] || x + 1 < app->hit_left[i] || x + 1 > app->hit_right[i]) continue;
+        if (y + 1 < app->hit_rows[i] || y + 1 > app->hit_bottom[i] || x + 1 < app->hit_left[i] || x + 1 > app->hit_right[i]) continue;
         if (item > MAX_HEADS + WF_RUNS) { app->task_row = true; app->run_row = false; app->task_selected = item - MAX_HEADS - 1U - WF_RUNS; }
         else if (item > MAX_HEADS) { app->run_row = true; app->task_row = false; run_show(app, item - MAX_HEADS - 1U); }
         else { app->run_row = false; app->task_row = false; app->selected = item; }

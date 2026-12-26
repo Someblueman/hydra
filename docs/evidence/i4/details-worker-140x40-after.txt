@@ -2,16 +2,16 @@ FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  kill-dry-run-worker ───────────────── latest output · read-only  Details  Run ─────────────────────────  
-  ● add-kill           codex      ✓ worker · codex · step implement · succeeded · headless, no t…  Agent       codex · step implement ·    
-    ▾ ✓ plan run kill… 4/4                                                                                     succeeded                   
- ▌    ✓ worker kill-d… codex      Reading the step output...                                       Terminal    headless (no terminal)      
-      ○ verifier kill… retired                                                                     Run         plan run kill-dry-run ·     
-  ▲ notes-cleanup      claude                                                                                  succeeded                   
-                                                                                                   Role        worker (holds the run's     
-                                                                                                               result)                     
-                                                                                                   Reported    nothing yet; declared when  
-                                                                                                               done: done or blocked       
-                                                                                                   Where       this machine                
+  ● add-kill                      ✓ worker · codex · step implement · succeeded · headless, no t…  Agent       codex · step implement ·    
+    codex · running                                                                                            succeeded                   
+    ▾ ✓ plan run kill-dry-r… 4/4  Reading the step output...                                       Terminal    headless (no terminal)      
+        succeeded                                                                                  Run         plan run kill-dry-run ·     
+ ▌    ✓ worker kill-dry-run-wor…                                                                               succeeded                   
+ ▌      codex · done                                                                               Role        worker (holds the run's     
+      ○ verifier kill-dry-run-c…                                                                               result)                     
+        retired                                                                                    Reported    nothing yet; declared when  
+  ▲ notes-cleanup                                                                                              done: done or blocked       
+    claude · terminal gone                                                                         Where       this machine                
                                                                                                                                            
                                                                                                    AGENT STEP  implement / compose, attem  
                                                                                                    State       succeeded                   

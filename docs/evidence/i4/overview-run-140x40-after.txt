@@ -1,33 +1,33 @@
 FRAME 1 140x40
  ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
- Heads ─────────────────────── 3  kill-dry-run-worker ───────────────── latest output · read-only  Details  Run ─────────────────────────  
-  ● add-kill           codex      ✓ worker · codex · step implement · succeeded · headless, no t…  ✓ succeeded · 2 of 2 done · 1m17s       
- ▌  ▸ ✓ plan run kill… 4/4                                                                           plan run kill-dry-run                 
-  ▲ notes-cleanup      claude     Reading the step output...                                                                               
-                                                                                                    ✓ implement →[✓ verify]                
+ Heads ─────────────────────── 3  Details  Run ──────────────────────────────────────────────────  kill-dry-run-worker ──────────────────  
+  ● add-kill                      ✓ succeeded · 2 of 2 done · 1m17s · plan run kill-dry-run        ✓ worker · codex · step implement · s…  
+    codex · running                                                                                                                        
+ ▌  ▸ ✓ plan run kill-dry-r… 4/4                         ▌ ✓ implement                             Reading the step output...              
+ ▌      succeeded                                        ▌   codex                                                                         
+  ▲ notes-cleanup                                                │                                                                         
+    claude · terminal gone                                       │                                                                         
+                                                         ▌ ✓ verify                                                                        
+                                                         ▌   exec                                                                          
                                                                                                                                            
-                                                                                                    ✓ implement ━━━━━━━━━━━━━      1m06s   
-                                                                                                   ▌✓ verify                 ━━       3s   
+                                   ✓ implement ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━          1m06s                                           
+                                  ▌✓ verify                                         ━━━       3s                                           
                                                                                                                                            
-                                                                                                   verify · succeeded ───────── evidence   
-                                                                                                   Next       Worker branch kill-dry-run   
-                                                                                                              -worker holds the result:    
-                                                                                                              review (: diff) · land       
-                                                                                                              (hydra land kill-dry-run-w   
-                                                                                                              orker) · dismiss (x          
-                                                                                                              removes the worker head,     
-                                                                                                              keeps the branch)            
+                                  verify · succeeded ────────────────────────────────── evidence                                           
+                                  Next       Worker branch kill-dry-run-worker holds the result:                                           
+                                             review (: diff) · land (hydra land                                                            
+                                             kill-dry-run-worker) · dismiss (x removes the                                                 
+                                             worker head, keeps the branch)                                                                
                                                                                                                                            
-                                                                                                   Branch     kill-dry-run-check           
-                                                                                                   Kind       exec, attempt 1              
-                                                                                                   Needs      implement                    
-                                                                                                   Needed by  nothing                      
+                                  Branch     kill-dry-run-check                                                                            
+                                  Kind       exec, attempt 1                                                                               
+                                  Needs      implement                                                                                     
+                                  Needed by  nothing                                                                                       
                                                                                                                                            
-                                                                                                   Heads      kill-dry-run-worker          
-                                                                                                              (worker)                     
-                                                                                                              kill-dry-run-check           
-                                                                                                              (retired)                    
+                                  Heads      kill-dry-run-worker (worker)                                                                  
+                                             kill-dry-run-check (retired)                                                                  
+                                                                                                                                           
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

@@ -20,7 +20,7 @@ const struct kt_theme kt_theme_dark = {"dark", {
     [KT_TOKEN_ON_ACCENT] = {KT_HEX(0x06141A), 0, KT_INDEX(0), 0, 0},
     [KT_TOKEN_SUCCESS] = {KT_HEX(0x7BD88F), 0, KT_INDEX(10), 0, 0},
     [KT_TOKEN_WARNING] = {KT_HEX(0xF2B84B), 0, KT_INDEX(11), 0, 0},
-    [KT_TOKEN_DANGER] = {KT_HEX(0xF4726B), 0, KT_INDEX(9), 0, 0},
+    [KT_TOKEN_DANGER] = {KT_HEX(0xF5776F), 0, KT_INDEX(9), 0, 0},
     [KT_TOKEN_INFO] = {KT_HEX(0xB79CF0), 0, KT_INDEX(14), 0, 0}
 }};
 
