@@ -442,7 +442,7 @@ static void test_inbox_pull(const char *tui, const char *hydra, const char *fake
         "ITEM\toutside\tO\tnew\tstranger (not a member)\tsrc/a.c:3\thttps://github.com/o/r/7#O\tFirst line\\nsecond \\\\n line\n"
         "GROUP\tchecks\t11-1\t1\t1\nGROUP\toutside\t22-2\t1\t1\nEND\t1788786009\n";
     struct session session;
-    char heads[4096], path[PATH_MAX + 256], argv_path[64], nothing[] = "/tmp/hydra-inbox-pull.XXXXXX";
+    char heads[4096], path[PATH_MAX + 256], argv_path[64], changed[sizeof(record)], nothing[] = "/tmp/hydra-inbox-pull.XXXXXX";
     const char *built;
     int fd = mkstemp(nothing);
     if (!result(fd >= 0, "create the attention answer of the pull request terminal")) return;
@@ -473,9 +473,14 @@ static void test_inbox_pull(const char *tui, const char *hydra, const char *fake
     unlink(argv_path);
     write_input(session.master, "F", 1U);
     result(wait_for_marker(&session, "Send outside comments", 2000) && access(argv_path, F_OK) != 0, "F asks before it sends what outsiders wrote");
+    snprintf(changed, sizeof(changed), "%s", record);
+    memcpy(strstr(changed, "22-2"), "33-3", 4U);
+    memcpy(strstr(changed, "PR\t7"), "PR\t8", 4U); /* what the list shows beside the dialog */
+    result(write_attention_fixture(path, changed) && wait_for_marker(&session, "PR 8", 8000),
+           "another comment arrives while the question is open");
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, "pr\nfeature-live\n--send\n--group\noutside\n--revision\n22-2\n", 3000),
-           "and sends exactly the comments on screen");
+           "and sends only the comments it asked about, so hydra refuses the change");
     unlink(argv_path);
     write_input(session.master, "j", 1U);
     result(wait_for_marker(&session, "CI / unit", 2000), "the failed check names itself");

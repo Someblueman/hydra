@@ -327,12 +327,23 @@ void pull_technical(struct app *app, size_t entry) {
 
 /* ---- actions ---------------------------------------------------------------- */
 
-/* hydra pr <branch> <action> on exactly the items on screen; hydra refuses
- * when they changed meanwhile. The output is the caller's to show. */
-static bool act(struct app *app, size_t entry, const char *action, char *output, size_t size) {
-    struct pull_request p = *pull_of_entry(app, entry);
-    char *argv[] = {(char *)app->hydra, (char *)"pr", p.branch, (char *)action, (char *)"--group",
-                    (char *)group_names[entry % PULL_GROUPS], (char *)"--revision", p.groups[entry % PULL_GROUPS].revision, NULL};
+/* An item as it was on screen. The records are read again while a dialog is
+ * open, so an entry can stand for other comments, or another head, after it. */
+struct shown_item { char branch[TEXT], revision[40]; const char *group; };
+
+static struct shown_item shown(const struct app *app, size_t entry) {
+    const struct pull_request *p = pull_of_entry(app, entry);
+    struct shown_item item = {.group = group_names[entry % PULL_GROUPS]};
+    copy_text(item.branch, sizeof(item.branch), p->branch);
+    copy_text(item.revision, sizeof(item.revision), p->groups[entry % PULL_GROUPS].revision);
+    return item;
+}
+
+/* hydra pr <branch> <action> on exactly that item; hydra refuses when it
+ * changed meanwhile. The output is the caller's to show. */
+static bool act(struct app *app, struct shown_item item, const char *action, char *output, size_t size) {
+    char *argv[] = {(char *)app->hydra, (char *)"pr", item.branch, (char *)action, (char *)"--group",
+                    (char *)item.group, (char *)"--revision", item.revision, NULL};
     bool ok = run_captured(app, argv, output, size, 60000L) == 0;
     pulls_refresh(app);
     return ok;
@@ -344,25 +355,24 @@ void pull_review(struct app *app, size_t entry) {
     bool ok;
     snprintf(title, sizeof(title), "What the agent of %.200s would get", pull_of_entry(app, entry)->branch);
     output[0] = '\0';
-    ok = act(app, entry, "--feedback", output, sizeof(output));
+    ok = act(app, shown(app, entry), "--feedback", output, sizeof(output));
     show_result(app, ok ? title : "Feedback unavailable", output[0] ? output : "The command produced no output.");
 }
 
 void pull_send(struct app *app, size_t entry) {
-    char body[640], output[4096] = "", branch[TEXT];
-    const struct pull_request *p = pull_of_entry(app, entry);
-    copy_text(branch, sizeof(branch), p->branch);
+    char body[640], output[4096] = "";
+    const struct shown_item item = shown(app, entry);
     if (entry % PULL_GROUPS == PULL_OUTSIDE) {
         snprintf(body, sizeof(body), "Send comments from outside the repository to %.120s?\n\nAnyone may have written them, "
                  "and the agent reads them as text it should act on. Hydra tells it that they are quotes, which does not "
-                 "make them harmless. Send them only if you have read them; r shows them.", branch);
+                 "make them harmless. Send them only if you have read them; r shows them.", item.branch);
         if (!dialog_confirm(app, "Send outside comments", body, "Send", true)) {
             copy_text(app->notice, sizeof(app->notice), "Nothing was sent.");
             return;
         }
     }
-    if (act(app, entry, "--send", output, sizeof(output))) {
-        snprintf(body, sizeof(body), "Sent to the agent of %.120s", branch);
+    if (act(app, item, "--send", output, sizeof(output))) {
+        snprintf(body, sizeof(body), "Sent to the agent of %.120s", item.branch);
         toast(app, KT_TOAST_SUCCESS, body);
         return;
     }
@@ -373,6 +383,6 @@ void pull_send(struct app *app, size_t entry) {
 void pull_toggle_seen(struct app *app, size_t entry) {
     char output[2048] = "";
     bool seen = !pull_of_entry(app, entry)->groups[entry % PULL_GROUPS].fresh;
-    if (!act(app, entry, seen ? "--unseen" : "--seen", output, sizeof(output)))
+    if (!act(app, shown(app, entry), seen ? "--unseen" : "--seen", output, sizeof(output)))
         toast(app, KT_TOAST_ERROR, "Not marked: the pull request changed meanwhile; look again.");
 }
