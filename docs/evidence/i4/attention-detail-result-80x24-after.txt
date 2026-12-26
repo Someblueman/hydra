@@ -3,19 +3,19 @@ FRAME 1 80x24
                                                                                
  Summary  Review  References  Technical  ──────────────────────────────────────
  ✓ Result ready: kill-dry-run                                                  
- run run_2cdf8bbe1a4e · step implement · attempt 1 · new                       
+ run run_2cdf8bbe1a4e · step implement · new                                   
                                                                                
- What is waiting                                                               
  Step implement (attempt 1) finished and sealed its output; its result, checks 
  and changes are ready to review.                                              
                                                                                
- Run         run_2cdf8bbe1a4e                                                  
- Host        this machine                                                      
- Status      New: not marked seen yet.                                         
- Next        r reviews what was produced, how it was checked and the changes on
-             the worker branch; s marks the item seen once you have.           
+ r  Review the evidence                                                        
+ s  Mark it seen, without deciding                                             
                                                                                
- r Review    s Seen                                                            
+ The review shows what was produced, how it was checked and the changes on the 
+ worker branch.                                                                
+                                                                               
+ Status      New: not marked seen yet.                                         
+                                                                               
                                                                                
                                                                                
                                                                                

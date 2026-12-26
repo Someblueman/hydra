@@ -119,8 +119,9 @@ waiting_rows "permission $waiting_since Bash: make install" > "$test_root/waitin
 contains "Decisions 1" "$test_root/waiting.out" "an agent that asks for permission is a decision"
 contains "Needs permission: feature-live" "$test_root/waiting.out" "the item names the head"
 contains "10m ago" "$test_root/waiting.out" "the item says how long the agent has waited"
-contains "Tool        Bash: make install" "$test_root/waiting.out" "the Summary shows what it wants to do"
-contains "o Open in Work" "$test_root/waiting.out" "the item opens the head"
+contains "codex wants to run a command" "$test_root/waiting.out" "the Summary shows what it wants to do"
+contains "$ make install" "$test_root/waiting.out" "and the command itself"
+contains "o  Open the conversation" "$test_root/waiting.out" "the item opens the head"
 "$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 --view inbox --keys s > "$test_root/waiting-seen.out"
 contains " 0 · 1 seen" "$test_root/waiting-seen.out" "s puts the wait away"
 "$tui" --headless-fixture "$test_root/waiting.tsv" --size 140x40 > "$test_root/waiting-work.out"
@@ -147,8 +148,8 @@ contains "invalid agent wait" "$test_root/waiting.out" "a wait of an unknown kin
 "$tui" --headless-fixture "$repo_root/tests/fixtures/tui/native-runs.tsv" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-runs.tsv" \
     --attention-fixture "$repo_root/tests/fixtures/tui/inbox-v1.tsv" --size 140x40 --view inbox --keys jj > "$test_root/inbox-land.out"
 contains "Ready to land: kill-dry-run-worker" "$test_root/inbox-land.out" "a finished plan run's worker is ready to land"
-contains "L lands it: hydra land merges the commit" "$test_root/inbox-land.out" "the land item says what landing does"
-contains "L Land" "$test_root/inbox-land.out" "the land item offers L"
+contains "Landing merges the commit" "$test_root/inbox-land.out" "the land item says what landing does"
+contains "L  Land it in your branch" "$test_root/inbox-land.out" "the land item offers L"
 contains "L land" "$test_root/inbox-land.out" "the footer names L for the land item"
 # Registered hosts without the fleet helper: only the user can fix that, so
 # the finding is under Your actions, not Repairs.
@@ -169,7 +170,7 @@ printf 'HYDRA_ATTENTION\t3\nITEM\tfleet overview\tapproval\tapproval_pending\t/w
 contains "Approve implement: build-plan" "$test_root/remote-approval.out" "a remote approval is listed as a decision"
 contains "on builder" "$test_root/remote-approval.out" "the remote decision names its host"
 contains "Host        builder" "$test_root/remote-approval.out" "the remote decision's Summary names its host"
-contains "rejects it on its host" "$test_root/remote-approval.out" "the remote decision says where it is decided"
+contains "decides it on its host" "$test_root/remote-approval.out" "the remote decision says where it is decided"
 # The recovery findings are Inbox's Repairs; --view inbox opens Inbox.
 "$tui" --headless-fixture "$fixture" --size 54x30 --view inbox > "$test_root/recovery.out"
 contains " 2 Inbox " "$test_root/recovery.out" "the inbox view name opens Inbox"
@@ -191,7 +192,7 @@ awk 'BEGIN {FS = OFS = "\t"} $1 == "H" {$21 = 0; $22 = 0} $1 != "H" || $2 == "fe
 contains "Summary  Review  References  Technical" "$test_root/stopped-technical.out" "diagnostics open the Technical page"
 "$tui" --headless-fixture "$test_root/stopped-only.tsv" --size 140x28 --view inbox > "$test_root/stopped.out"
 contains "and files are kept; nothing was removed" "$test_root/stopped.out" "a stopped terminal's Summary says what is kept"
-contains "R Restart terminal" "$test_root/stopped.out" "a stopped terminal offers R to restart it"
+contains "R  Restart its terminal and agent" "$test_root/stopped.out" "a stopped terminal offers R to restart it"
 sed 's/	dead	stopped	/	running	live	/' "$test_root/stopped-only.tsv" > "$test_root/repairs-only.tsv"
 "$tui" --headless-fixture "$test_root/repairs-only.tsv" --size 140x28 --view inbox > "$test_root/repairs.out"
 contains "Terminal stopped: feature-stale" "$test_root/repairs.out" "a dead-session finding of a live head stays a repair"
@@ -221,8 +222,8 @@ contains "Check failed: cache-plan" "$test_root/inbox.out" "a failed check names
 contains "requirement R2" "$test_root/inbox.out" "a failed check names the requirement it decides"
 contains "Result ready: docs sweep" "$test_root/inbox.out" "a sealed result is ready for review"
 contains "Needs inspection: T-4" "$test_root/inbox.out" "an item Hydra cannot classify is a repair to inspect"
-contains "Request     req_7f3a2c" "$test_root/inbox.out" "the Summary names the exact request"
-contains "Y Approve    N Reject    r Review    s Seen" "$test_root/inbox.out" "the Summary lists the keys that act on the item"
+contains "Y  Approve" "$test_root/inbox.out" "the Summary lists the answers"
+contains "r  Review the evidence" "$test_root/inbox.out" "and the other things to do with the item"
 contains "Summary  Review  References  Technical" "$test_root/inbox.out" "the detail names its pages"
 contains " 2 Inbox 11" "$test_root/inbox.out" "the Inbox tab carries the count of waiting items"
 contains "11 items need you" "$test_root/inbox.out" "the status line counts the waiting items"
@@ -752,7 +753,7 @@ remote_waiting() {
 }
 remote_waiting builder "permission $waiting_since Bash: make install" inbox
 contains 'Needs permission: builder/feature-build' "$test_root/remote-waiting.txt" 'a remote agent that asks is a decision in Inbox'
-contains 'Tool        Bash: make install' "$test_root/remote-waiting.txt" 'Inbox shows what a remote agent wants to do'
+contains '$ make install' "$test_root/remote-waiting.txt" 'Inbox shows what a remote agent wants to do'
 remote_waiting builder "permission $waiting_since Bash: make install" work
 contains 'needs you' "$test_root/remote-waiting.txt" 'Work says that a remote head needs the user'
 contains 'The agent needs your permission.' "$test_root/remote-waiting.txt" 'Details say what a remote agent waits for'
@@ -771,7 +772,7 @@ contains 'nothing here completes or stops it' "$test_root/stale-detail.txt" 'a s
 contains 'offline' "$test_root/unified-hosts.txt" 'a host that did not answer is listed'
 contains 'disconnected' "$test_root/unified-hosts.txt" 'a host that did not answer is disconnected'
 contains 'never observed' "$test_root/unified-hosts.txt" 'a never-observed host says so instead of claiming an age'
-contains 'r retries' "$test_root/unified-hosts.txt" 'hosts offer an explicit retry'
+contains 'Ask it again now' "$test_root/unified-hosts.txt" 'hosts offer an explicit retry'
 contains 'r observe again' "$test_root/unified-hosts.txt" 'the footer offers observing the hosts again'
 contains 'Observed 3' "$test_root/unified-hosts.txt" 'observed hosts are listed in their own section'
 contains '* This machine' "$test_root/unified-hosts.txt" 'This machine leads the list'

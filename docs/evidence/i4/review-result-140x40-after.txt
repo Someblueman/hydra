@@ -4,13 +4,13 @@ FRAME 1 140x40
  Needs you ───────────────────────────────────── 8 · 0 seen ──   Summary  Review  References  Technical  ──────────────────────────────────
  Decisions 1                                                     EXACT REVIEW / evidence                                                   
   ◐ Approve merge-gate: notes-cleanup                            kill-dry-run · implement                                                  
-    run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new     Result · run run_2cdf8bbe1a4e · attempt-1 · read-only                     
+    run run_9ab1c3d5e7f9 · step merge-gate · new                 Result · run run_2cdf8bbe1a4e · attempt-1 · read-only                     
  Failed 1                                                                                                                                  
   ✗ Check failed: kill-dry-run                                   RESULT  kill-dry-run  -  verdict PASS  -  run succeeded                   
     run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    Objective: add hydra kill --dry-run so a removal can be previewed without 
  Ready for review 3                                                  removing anything                                                     
  ▌✓ Result ready: kill-dry-run                                                                                                             
- ▌  run run_2cdf8bbe1a4e · step implement · attempt 1 · new      WHAT WAS PRODUCED                                                         
+ ▌  run run_2cdf8bbe1a4e · step implement · new                  WHAT WAS PRODUCED                                                         
   ✓ Result ready: feature-build                                    answer - the implementation summary (step implement, available)         
     run run_71a2b3c4d5e6 · step verify · attempt 2 · on buil…        412 bytes                                                             
   ✓ Result ready: feature/very-long-task-name-for-the-wrappi…        | Added --dry-run to hydra kill. It lists the heads, worktrees and    
@@ -20,7 +20,7 @@ FRAME 1 140x40
     worktree and files kept · R restarts it                                                                                                
  Repairs 2                                                       WHAT WAS CHECKED                                                          
   ▲ (stale) Approval expired: docs-refresh                         PASS    req-dry-run-flag - kill accepts --dry-run and lists what it     
-    run run_55aa66bb77cc · step release-gate · attempt 1               would remove (check: dry-run-lists)                                 
+    run run_55aa66bb77cc · step release-gate                           would remove (check: dry-run-lists)                                 
   ▲ Needs inspection: index-rebuild                                PASS    req-no-removal - a dry run removes nothing (check:              
     run run_aa11bb22cc33 · on archive                                  nothing-removed)                                                    
                                                                                                                                            

@@ -1,4 +1,5 @@
 #include "component_internal.h"
+#include <stdio.h>
 #include <string.h>
 
 /* A filterable dialog of the application's bindings. A binding is named by
@@ -31,15 +32,27 @@ static const struct kt_binding *binding_at(const struct kt_palette *p, size_t po
     return NULL;
 }
 
-static int score(const char *query, const struct kt_binding *b) {
-    int label = kt_fuzzy(query, b->label, NULL, 0), name = b->name ? kt_fuzzy(query, b->name, NULL, 0) : -1;
-    /* The label is what people read; a match by name alone ranks lower. */
+/* What a row says: the application's words for the binding, else its label. */
+static bool command_of(const struct kt_palette *p, const struct kt_binding *b, struct kt_command *c) {
+    memset(c, 0, sizeof(*c));
+    if (p->describe) return p->describe(p->context, b, c);
+    snprintf(c->title, sizeof(c->title), "%s", b->label);
+    return true;
+}
+
+static int score(const char *query, const char *title, const struct kt_binding *b) {
+    int label = kt_fuzzy(query, title, NULL, 0), name = b->name ? kt_fuzzy(query, b->name, NULL, 0) : -1;
+    /* The title is what people read; a match by name alone ranks lower. */
     if (name >= 0) name /= 2;
     return label > name ? label : name;
 }
 
 static void add(struct kt_palette *p, size_t position, const struct kt_binding *b, const char *query) {
-    int value = score(query, b);
+    struct kt_command command;
+    int value;
+    if (!command_of(p, b, &command)) return;
+    p->listed++;
+    value = score(query, command.title, b);
     if (value < 0 || p->match_count == KT_PALETTE_MAX) return;
     p->matches[p->match_count].index = position;
     p->matches[p->match_count++].score = value;
@@ -48,7 +61,7 @@ static void add(struct kt_palette *p, size_t position, const struct kt_binding *
 static void refilter(struct kt_palette *p) {
     const char *query = kt_textinput_value(&p->query);
     size_t s, i, position = 0;
-    p->match_count = 0;
+    p->match_count = p->listed = 0;
     for (s = 0; s < p->source_count; s++)
         for (i = 0; i < p->sources[s].count; i++) {
             const struct kt_binding *b = &p->sources[s].bindings[i];
@@ -97,9 +110,12 @@ struct kt_keymap kt_palette_keymap(struct kt_palette *p) {
     return (struct kt_keymap){p->keys, KT_PALETTE_ACTIONS};
 }
 
+/* A described command has its detail on a second line. */
+static int row_height(const struct kt_palette *p) { return p->describe ? 2 : 1; }
+
 int kt_palette_height(const struct kt_palette *p, int width) {
     (void)width;
-    return (p->rows > 0 ? p->rows : 1) + 2 + 4;
+    return (p->rows > 0 ? p->rows : 1) * row_height(p) + 2 + 4;
 }
 
 /* The query row and the result rows inside the panel. */
@@ -114,7 +130,7 @@ void kt_palette_place(struct kt_palette *p, struct kt_rect area) {
 /* ---- input -------------------------------------------------------------- */
 
 static int shown(const struct kt_palette *p) {
-    int rows = results_of(p->area).height;
+    int rows = results_of(p->area).height / row_height(p);
     return rows < 1 ? 1 : rows;
 }
 
@@ -138,6 +154,7 @@ static enum kt_palette_result mouse(struct kt_palette *p, const struct kt_msg *m
     int x, y, wheel = kt_ui_wheel(msg);
     if (wheel) return move(p, wheel);
     if (!kt_ui_click(msg, results, &x, &y)) return KT_PALETTE_HANDLED;
+    y /= row_height(p);
     if (p->top + (size_t)y >= p->match_count) return KT_PALETTE_HANDLED;
     p->selected = p->top + (size_t)y;
     return choose(p);
@@ -164,9 +181,12 @@ enum kt_palette_result kt_palette_update(struct kt_palette *p, const struct kt_m
 static void draw_row(const struct kt_palette *p, struct kt_canvas *canvas, struct kt_rect row,
                      const struct kt_binding *b, bool selected) {
     struct kt_style label = p->style.label, keys_ink = p->style.keys, name = p->style.name, match = p->style.match;
-    struct kt_rect text = kt_rect_inset(row, 0, 1, 0, 2);
+    struct kt_rect text = kt_rect_inset((struct kt_rect){row.x, row.y, row.width, 1}, 0, 1, 0, 2);
+    struct kt_command command;
     char keys[48] = "";
     int used;
+    (void)command_of(p, b, &command);
+    if (p->describe) label.attrs |= KT_BOLD;
     if (selected) {
         /* Every text of the selected row in the selection's ink. */
         label = kt_ui_lit(label, p->style.selection); keys_ink = kt_ui_lit(keys_ink, p->style.selection);
@@ -174,28 +194,40 @@ static void draw_row(const struct kt_palette *p, struct kt_canvas *canvas, struc
         label.attrs |= KT_BOLD;
         kt_ui_selection(canvas, row, true, p->style.selection, p->style.bar, p->style.bar);
     }
+    if (command.detail[0] && row.height > 1)
+        (void)kt_text_aligned(canvas, (struct kt_rect){text.x, row.y + 1, text.width, 1}, command.detail, KT_ALIGN_LEFT, name);
     if (b->chord_count) (void)kt_chord_hint(&b->chords[0], keys, sizeof(keys));
     used = kt_text_aligned(canvas, text, keys, KT_ALIGN_RIGHT, keys_ink);
     text.width -= used ? used + 2 : 0;
-    used = kt_ui_marked(canvas, text, b->label, kt_textinput_value(&p->query), label, match);
-    if (b->name) (void)kt_text_aligned(canvas, kt_rect_inset(text, 0, 0, 0, used + 2), b->name, KT_ALIGN_LEFT, name);
+    used = kt_ui_marked(canvas, text, command.title, kt_textinput_value(&p->query), label, match);
+    if (b->name && !p->describe) (void)kt_text_aligned(canvas, kt_rect_inset(text, 0, 0, 0, used + 2), b->name, KT_ALIGN_LEFT, name);
+}
+
+/* "5 of 64" at the end of the query's row, while the query leaves some out. */
+static void draw_count(const struct kt_palette *p, struct kt_canvas *canvas, struct kt_rect row) {
+    char text[48];
+    if (p->match_count == p->listed) snprintf(text, sizeof(text), "%zu", p->listed);
+    else snprintf(text, sizeof(text), "%zu of %zu", p->match_count, p->listed);
+    (void)kt_text_aligned(canvas, row, text, KT_ALIGN_RIGHT, p->style.name);
 }
 
 void kt_palette_view(const struct kt_palette *p, struct kt_canvas *canvas, struct kt_rect area) {
     struct kt_help_source hints;
     struct kt_rect inside, results = results_of(area);
+    int high = row_height(p);
     size_t i;
     hints.bindings = p->keys;
     hints.count = KT_PALETTE_ACTIONS;
     hints.scope = ALL;
     inside = kt_ui_dialog(canvas, area, p->title, p->style.border, p->style.title, &hints, 1, &p->style.hints);
     kt_textinput_view(&p->query, canvas, (struct kt_rect){inside.x, inside.y, inside.width, 1});
+    draw_count(p, canvas, (struct kt_rect){inside.x, inside.y, inside.width, 1});
     if (!p->match_count)
         (void)kt_text_aligned(canvas, kt_rect_inset((struct kt_rect){results.x, results.y, results.width, 1}, 0, 0, 0, 2),
                               "No matching command", KT_ALIGN_LEFT, p->style.empty);
-    for (i = p->top; i < p->match_count && (int)(i - p->top) < results.height; i++) {
+    for (i = p->top; i < p->match_count && ((int)(i - p->top) + 1) * high <= results.height; i++) {
         const struct kt_binding *b = binding_at(p, p->matches[i].index);
-        if (b) draw_row(p, canvas, (struct kt_rect){results.x, results.y + (int)(i - p->top), results.width, 1}, b,
+        if (b) draw_row(p, canvas, (struct kt_rect){results.x, results.y + (int)(i - p->top) * high, results.width, high}, b,
                         i == p->selected);
     }
 }

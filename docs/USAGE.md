@@ -966,7 +966,7 @@ One interaction model applies everywhere Hydra has the keys:
 | `Up` / `Down`, `j` / `k` | Select, or scroll a pane that scrolls; PgUp/PgDn page |
 | `Enter` | Open or activate the selection; it never approves, removes or runs anything |
 | `Esc` | One step back: close the top dialog, clear the filter, give focus back to the list, return to the screen a jump came from; it never quits |
-| `:` | Command palette: every action and CLI command (diff, claims, approvals...), searchable, output shown in place |
+| `:` | Command list: everything the keys here can do, in words and naming what is selected, and the other Hydra commands (claims, approvals...). Type to search, Enter does it |
 | `ctrl+r` | Read everything again now |
 | `?`, `q` | Help for where you are, quit (agents keep running) |
 | `t` | Theme |
@@ -1100,8 +1100,10 @@ terminals, unknown states, agents that finished their turn), Repairs (leftover l
 did not finish, hosts that did not answer), Your actions (what only you can
 fix, such as building `hydra-fleet`, and actions that failed in this session)
 and Seen. Beside the list (in its place below 120 columns) the
-selected item's detail has four pages: Summary (what it is, what each key will
-do), Review, References and Technical (the exact identity, route and source).
+selected item's detail has four pages: Summary (what it is, and what you can do
+about it as a list, each with its key; a click on one does it), Review,
+References and Technical (the exact identity, route and source). The Summary of
+an agent that waits shows the whole command or question it asks about.
 Nothing is approved, rejected or removed without a confirmation that names it.
 
 | Key | Action |
@@ -1130,6 +1132,9 @@ Hosts (`3`) lists the machines Hydra can run agents on beside a detail pane: Thi
 machine (its heads, tmux and Hydra versions and the agents `hydra agent list`
 finds, read when Hosts opens), the observed remote hosts with their connection,
 head count and observation age, the setups not finished yet, and "+ Add a host".
+A host's detail says whether it answers, how old what is shown is, and lists the
+heads and tasks on it with what each waits for. What you can do with the
+selected row is listed under it, each with its key; a click on one does it.
 From 90 columns the list and the detail sit side by side, from 70 the detail is
 below the list, and narrower Tab opens it in the list's place. Enter on a host
 (or on This machine) opens its work in Work, filtered to it; Esc comes back to

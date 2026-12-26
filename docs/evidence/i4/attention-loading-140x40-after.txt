@@ -5,16 +5,16 @@ FRAME 1 140x40
  ◌ Reading what needs you…                                       ▲ Terminal stopped: notes-cleanup                                         
  Agents 1                                                        worktree and files kept · R restarts it                                   
  ▌▲ Terminal stopped: notes-cleanup                                                                                                        
- ▌  worktree and files kept · R restarts it                      What happened                                                             
-                                                                 The terminal session for notes-cleanup is no longer running. Its worktree 
-                                                                 and files are kept; nothing was removed from the repository. R restarts   
-                                                                 its terminal and agent in the same worktree (hydra resume --terminal); o  
-                                                                 opens the head in Work.                                                   
+ ▌  worktree and files kept · R restarts it                      The terminal session for notes-cleanup is no longer running. Its worktree 
+                                                                 and files are kept; nothing was removed from the repository. It restarts  
+                                                                 in the same worktree (hydra resume --terminal).                           
                                                                                                                                            
-                                                                 Head        notes-cleanup                                                 
+                                                                 R  Restart its terminal and agent                                         
+                                                                 c  Run its check                                                          
+                                                                 o  Open it in Work                                                        
+                                                                                                                                           
                                                                  Agent       claude                                                        
                                                                                                                                            
-                                                                 R Restart terminal    c Run check    o Open in Work                       
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

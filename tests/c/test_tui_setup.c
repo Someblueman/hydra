@@ -376,8 +376,8 @@ static void machine_names_case(struct app *app, int cols, int rows) {
 }
 
 /* This machine with eight agent profiles at 80x24: the agents shrink to two
- * rows that still name each one, so the remote explanation and the next
- * action stay above the status line; at 140x40 they keep a row each. */
+ * rows that still name each one, so the choices and the remote explanation
+ * stay above the status line; at 140x40 they keep a row each. */
 static void machine_case(struct app *app, int cols, int rows) {
     static const char *const names[] = {"claude", "codex", "cursor", "agy", "opencode", "copilot", "aider", "gemini"};
     struct hosts_machine *m = &hosts_state(app)->machine;
@@ -392,7 +392,7 @@ static void machine_case(struct app *app, int cols, int rows) {
     snprintf(name, sizeof(name), "This machine at %dx%d names every agent and keeps the whole explanation in view", cols, rows);
     check(strstr(frame, "claude") && strstr(frame, "gemini") && strstr(frame, "codex") && strstr(frame, "not found on PATH") &&
           strstr(frame, "when a task") && strstr(frame, "Nothing changes on") && strstr(frame, "approve it.") &&
-          strstr(frame, "Press Enter or A to add a host") && strstr(frame, "filters by location."), name);
+          strstr(frame, "Show its work") && strstr(frame, "A      Add a host"), name);
     m->agent_count = 0; m->read = m->agents_read = false;
     machine_names_case(app, cols, rows);
 }
@@ -617,7 +617,7 @@ static void agents_cases(struct app *app) {
 }
 
 /* A remote head's Details give its host's confirmation as an age, the way
- * Hosts' "Last confirmed" does, never epoch seconds. */
+ * Hosts' "Confirmed" does, never epoch seconds. */
 static void remote_details_case(struct app *app, const struct host_observation *host) {
     struct head *head = &app->model.heads[0];
     char frame[65536], epoch[32];
@@ -645,7 +645,7 @@ static void observed_cases(struct app *app) {
     snprintf(h->last_confirmed, sizeof(h->last_confirmed), "%lld", (long long)time(NULL) - 30);
     app->model.host_count = 1; app->host_selected = 1;
     hosts_focus_detail(app, false);
-    check(render_capture(app, frame, sizeof(frame)) && (strstr(frame, "Last confirmed: 30s ago") || strstr(frame, "Last confirmed: 31s ago")) &&
+    check(render_capture(app, frame, sizeof(frame)) && strstr(frame, "ovh is connected") && strstr(frame, "Confirmed") && (strstr(frame, "30s ago") || strstr(frame, "31s ago")) &&
           strstr(frame, "No work on this host yet") && strstr(frame, "hydra fleet spawn ovh --project /path/on/host -- BRANCH"),
           "an answering host without work shows its confirmation age and how to start a head there");
     h->heads = 1;

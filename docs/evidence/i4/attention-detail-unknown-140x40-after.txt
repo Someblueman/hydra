@@ -4,23 +4,23 @@ FRAME 1 140x40
  Needs you ───────────────────────────────────── 8 · 0 seen ──   Summary  Review  References  Technical  ──────────────────────────────────
  Decisions 1                                                     ▲ Needs inspection: index-rebuild                                         
   ◐ Approve merge-gate: notes-cleanup                            run run_aa11bb22cc33 · on archive                                         
-    run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new                                                                               
- Failed 1                                                        What is waiting                                                           
-  ✗ Check failed: kill-dry-run                                   This item could not be classified by Hydra (provider_question). Inspect   
-    run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    its records before acting.                                                
- Ready for review 3                                                                                                                        
-  ✓ Result ready: kill-dry-run                                   Run         run_aa11bb22cc33                                              
-    run run_2cdf8bbe1a4e · step implement · attempt 1 · new      Task        task_9e8d7c6b                                                 
-  ✓ Result ready: feature-build                                  Host        archive                                                       
-    run run_71a2b3c4d5e6 · step verify · attempt 2 · on buil…    Status      New: not marked seen yet.                                     
-  ✓ Result ready: feature/very-long-task-name-for-the-wrappi…    Next        r shows the records Hydra could read; inspect them before     
-    run run_0f1e2d3c4b5a · step implement · attempt 3 · new                  acting.                                                       
- Agents 1                                                                                                                                  
-  ▲ Terminal stopped: notes-cleanup                              r Review    s Seen                                                        
+    run run_9ab1c3d5e7f9 · step merge-gate · new                                                                                           
+ Failed 1                                                        This item could not be classified by Hydra (provider_question). Inspect   
+  ✗ Check failed: kill-dry-run                                   its records before acting.                                                
+    run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…                                                                              
+ Ready for review 3                                              r  Review the evidence                                                    
+  ✓ Result ready: kill-dry-run                                   s  Mark it seen, without deciding                                         
+    run run_2cdf8bbe1a4e · step implement · new                                                                                            
+  ✓ Result ready: feature-build                                  The review shows the records Hydra could read; look at them before you    
+    run run_71a2b3c4d5e6 · step verify · attempt 2 · on buil…    act.                                                                      
+  ✓ Result ready: feature/very-long-task-name-for-the-wrappi…                                                                              
+    run run_0f1e2d3c4b5a · step implement · attempt 3 · new      Status      New: not marked seen yet.                                     
+ Agents 1                                                        Host        archive                                                       
+  ▲ Terminal stopped: notes-cleanup                                                                                                        
     worktree and files kept · R restarts it                                                                                                
  Repairs 2                                                                                                                                 
   ▲ (stale) Approval expired: docs-refresh                                                                                                 
-    run run_55aa66bb77cc · step release-gate · attempt 1                                                                                   
+    run run_55aa66bb77cc · step release-gate                                                                                               
  ▌▲ Needs inspection: index-rebuild                                                                                                        
  ▌  run run_aa11bb22cc33 · on archive                                                                                                      
                                                                                                                                            

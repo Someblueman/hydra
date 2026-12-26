@@ -9,14 +9,14 @@ FRAME 1 140x40
   ▲ offline           disconnected ·╭─ Add a host ───────────────────────────────────────────────────╮                                     
   + Add a host      set up a machine│                                                                │                                     
                                     │  Hydra connects with your own SSH setup. It checks the         │                                     
-                                    │  machine and asks before every change; nothing changes on the  │xample a build box with more cores   
-                                    │  remote until you approve it. Next: Hydra reads the machine's  │n a task needs more than this        
-                                    │  SSH host key and shows it for you to confirm.                 │and requirements, installs a         
-                                    │                                                                │ to agents. Nothing changes on the   
+                                    │  machine and asks before every change; nothing changes on the  │                                     
+                                    │  remote until you approve it. Next: Hydra reads the machine's  │                                     
+                                    │  SSH host key and shows it for you to confirm.                 │                                     
+                                    │                                                                │                                     
                                     │  SSH destination                                               │                                     
                                     │  ┃                                                             │                                     
-                                    │  user@host, or a Host from ~/.ssh/config                       │e edits and x removes an unfinished  
-                                    │                                                                │ heads; L filters by location.       
+                                    │  user@host, or a Host from ~/.ssh/config                       │                                     
+                                    │                                                                │                                     
                                     │  Name in Hydra                                                 │                                     
                                     │  ┃                                                             │                                     
                                     │  empty: the host name is used                                  │                                     

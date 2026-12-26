@@ -85,9 +85,9 @@ static void gone_views(struct kt_session *s) {
     plain_words(s, "Details");
     kt_send(s, "2");
     kt_until(s, "Terminal stopped", 5);
-    kt_until(s, "Open in Work", 5);
+    kt_until(s, "Open it in Work", 5);
     CHECK(kt_contains(s, "no longer running") && kt_contains(s, "files are kept") &&
-          kt_contains(s, "R Restart terminal") && kt_contains(s, "c Run check"),
+          kt_contains(s, "R  Restart its terminal") && kt_contains(s, "c  Run its check"),
           "the Inbox item says what stopped, that files are kept, and offers a way back");
     CHECK(!kt_contains(s, "Remove") && !kt_contains(s, "x remove"), "the Inbox item offers no removal");
     plain_words(s, "the Inbox item");

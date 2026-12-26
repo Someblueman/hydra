@@ -274,10 +274,10 @@ def reconnect() -> int:
     j.check(re.search(r"u10/u10-task(?:\s+|[^\n]*\n[^\n]*\bon )u10\b", screen) is not None,
             "the u10-task row names u10 as where it runs")
     j.keys("3")
-    screen = j.see("hosts", "Observed", "List response:", timeout=60)
+    screen = j.see("hosts", "Observed", "Ask it again", timeout=60)
     # The host answered this client's list request (handshake accepted):
     # connected, not disconnected, with the task's head counted.
-    j.check(re.search(r"\bu10\s+1 head\b", screen) is not None and "List response: responded" in screen
+    j.check(re.search(r"\bu10\s+1 head\b", screen) is not None and "u10 is connected" in screen
             and "Connection: reachable" in screen and "disconnected" not in screen,
             "u10 is connected after reconnecting and reports the task's head")
     return j.quit()

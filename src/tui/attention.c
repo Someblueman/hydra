@@ -527,11 +527,11 @@ const char *attention_next_text(const struct app *app, const struct attention_it
     if (attention_is_failure(item)) return app->fleet || remote ? "r reviews the failed requirement and its log, as its host retained them."
         : "r reviews the failed requirement and its log. F sends it back to the agent that planned the run, with your note; R resumes the run once it can continue.";
     if (!strcmp(item->kind, "approval") || !strcmp(item->kind, "permission")) return remote
-        ? "r reviews the request and its evidence. Y approves and N rejects it on its host, after a confirmation, while the host's observation is fresh."
-        : "r reviews the request and its evidence. Y approves and N rejects it, after a confirmation. A plan then goes on by itself; any other run waits until you resume it.";
-    if (!strcmp(item->kind, "result")) return "r reviews what was produced, how it was checked and the changes on the worker branch; s marks the item seen once you have.";
-    if (!strcmp(item->kind, "approval_expired")) return "r reviews the expired request; a new request appears here when the step asks again.";
-    return "r shows the records Hydra could read; inspect them before acting.";
+        ? "Hydra asks once more, then decides it on its host, while the host's observation is fresh."
+        : "Hydra asks once more before it decides. A plan then goes on by itself; any other run waits until you resume it.";
+    if (!strcmp(item->kind, "result")) return "The review shows what was produced, how it was checked and the changes on the worker branch.";
+    if (!strcmp(item->kind, "approval_expired")) return "A new request appears here when the step asks again.";
+    return "The review shows the records Hydra could read; look at them before you act.";
 }
 
 /* ---- what Inbox asks of the snapshot -------------------------------------- */

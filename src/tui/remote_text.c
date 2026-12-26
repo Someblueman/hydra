@@ -13,7 +13,7 @@ static const struct host_observation *head_host(const struct app *app, const str
     return host_for_name(app, h->remote_host);
 }
 
-static bool host_answering(const struct host_observation *host) {
+bool host_answering(const struct host_observation *host) {
     return host && !strcmp(host->state, "responded");
 }
 

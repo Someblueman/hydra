@@ -12,7 +12,7 @@ static void test_attention(const char *tui, const char *hydra, const char *fake_
     result(wait_for_markers(&session, "Decisions 3", "Ready for review 1", 3000),
            "2 opens Inbox, which lists the approval with the gates and the result to review");
     result(wait_for_marker(&session, "Approve S-1: T-1", 1000), "Inbox rows read as sentences");
-    result(wait_for_marker(&session, "attempt 1   new", 1000), "a new item says so");
+    result(wait_for_marker(&session, "step S-1   new", 1000), "a new item says so");
     result(wait_for_markers(&session, "Agents 2", "Repairs 3", 1000), "stopped terminals and repairs are listed after decisions");
     write_input(session.master, "AB", 2U);
     sleep_ms(150);
@@ -20,7 +20,7 @@ static void test_attention(const char *tui, const char *hydra, const char *fake_
     result(wait_for_markers(&session, "Route       workflow-request", "navigable", 1000),
            "letters A and B do not move the selection; [ opens the first item's Technical page");
     write_input(session.master, "]", 1U);
-    result(wait_for_marker(&session, "Y Approve    N Reject    r Review    s Seen", 1000), "] returns to the Summary with the item's keys");
+    result(wait_for_marker(&session, "Review the evidence", 1000), "] returns to the Summary with the item's keys");
     write_input(session.master, "s", 1U);
     result(wait_for_marker(&session, "Marked seen", 1000), "marking seen gives visible feedback");
     result(wait_for_marker(&session, "Seen, but still needs your decision", 1000), "a seen approval still needs a decision");
@@ -143,9 +143,9 @@ static void test_attention_clients(const char *tui, const char *hydra, const cha
     if (!result(open_session(&right, tui, hydra, fake_bin, 100, 30) == 0, "open second attention client")) { close_session(&left); goto cleanup; }
     result(wait_for_raw(&left) && wait_for_raw(&right), "both attention clients enter raw mode"); write_input(left.master, "2", 1U); write_input(right.master, "2", 1U);
     result(wait_for_markers(&left, "Decisions 3", "Ready for review 1", 3000) && wait_for_markers(&right, "Decisions 3", "Ready for review 1", 3000), "both clients list the approval and the result");
-    write_input(left.master, "s", 1U); result(wait_for_markers(&left, "Seen, but still needs your decision", "Decisions 3", 1500), "a seen approval stays listed until decided"); result(wait_for_marker(&right, "step S-1   attempt 1   new", 1500), "second client is unchanged until it refreshes");
+    write_input(left.master, "s", 1U); result(wait_for_markers(&left, "Seen, but still needs your decision", "Decisions 3", 1500), "a seen approval stays listed until decided"); result(wait_for_marker(&right, "step S-1   new", 1500), "second client is unchanged until it refreshes");
     session_drain(&left); write_attention_fixture(path, reordered); attention_refresh(&left); result(wait_for_attention_order(&left), "pure reorder applies with unchanged sections"); write_input(left.master, "[", 1U); result(wait_for_marker(&left, "Task        T-1", 1000), "pure reorder retains selected LEFT identity"); write_input(left.master, "]", 1U);
-    session_drain(&left); write_attention_fixture(path, mutated); attention_refresh(&left); result(wait_for_markers(&left, "Repairs 2", "step S-1   attempt 1   new", 3000), "semantic revision mutation is unseen in applied refresh");
+    session_drain(&left); write_attention_fixture(path, mutated); attention_refresh(&left); result(wait_for_markers(&left, "Repairs 2", "step S-1   new", 3000), "semantic revision mutation is unseen in applied refresh");
     write_attention_fixture(path, "HYDRA_ATTENTION\t1\nITEM\tbroken\n"); session_drain(&left); attention_refresh(&left); result(wait_for_marker(&left, "reading it failed", 3000), "malformed refresh preserves last good snapshot");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nITEM\tworkflow\tapproval\tbad\t/project\tlocal\tT-1\tR-1\tS-1\t1\thead\tinstance\trequest\tbinding\t1111111111111111111111111111111111111111111111111111111111111111\t1111111111111111111111111111111111111111111111111111111111111111\tfresh\tworkflow-request\t1\n", "missing END rejects atomically");
     attention_expect_stale(&left, path, "HYDRA_ATTENTION\t1\nEND\t0\t0\t0\ntrailing\n", "trailing bytes reject atomically");
@@ -193,7 +193,7 @@ static void test_attention_failure(const char *tui, const char *hydra, const cha
     result(wait_for_markers(&session, "Marked seen", "Failed 1", 1500), "s on a failure keeps it listed under Failed");
     result(wait_for_marker(&session, "Seen, but still needs your decision", 1000),
            "the detail says a seen failure still needs a decision");
-    result(wait_for_marker(&session, "r reviews the failed requirement and its log", 1000), "the detail names the next actions");
+    result(wait_for_marker(&session, "The review has the failed requirement and its log", 1000), "the detail says where the evidence is");
     attention_refresh(&session);
     result(wait_for_markers(&session, "Failed 1", "Check failed: plan-x", 3000), "a seen failure is still listed after a refresh");
     write_input(session.master, "[", 1U);
@@ -263,7 +263,7 @@ static void test_inbox_decisions(const char *tui, const char *hydra, const char 
     (void)wait_for_raw(&session);
     (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
-    result(wait_for_markers(&session, "Approve S-1: T-1", "Request     request-1", 3000), "the 2 tab opens Inbox on the approval and its request");
+    result(wait_for_markers(&session, "Approve S-1: T-1", "Y  Approve", 3000), "the 2 tab opens Inbox on the approval and its answers");
     write_input(session.master, "Y", 1U);
     result(wait_for_markers(&session, "Approve request", "Approve S-1?", 1000) && wait_for_markers(&session, "Run R-1", "Request request-1", 1000),
            "Y asks to approve, naming the exact run, step and request");
@@ -387,7 +387,7 @@ static void test_inbox_reply(const char *tui, const char *hydra, const char *fak
     if (!built) goto cleanup;
     (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
-    result(wait_for_markers(&session, "--prefix /opt", "N Refuse", 5000), "Inbox shows the whole request and how to answer it");
+    result(wait_for_markers(&session, "--prefix /opt", "N  Refuse", 5000), "Inbox shows the whole request and how to answer it");
     write_input(session.master, "Y", 1U);
     result(wait_for_marker(&session, "Allow this once", 2000), "Y asks first");
     write_input(session.master, "\r", 1U);
@@ -515,8 +515,8 @@ static void test_inbox_restart(const char *tui, const char *hydra, const char *f
     (void)wait_for_model(&session);
     write_input(session.master, "2", 1U);
     (void)wait_for_marker(&session, "Terminal stopped: feature-stale", 3000);
-    for (i = 0; i < 8 && !wait_for_marker(&session, "R Restart terminal", 300); i++) { session_drain(&session); write_input(session.master, "j", 1U); }
-    result(wait_for_marker(&session, "R Restart terminal", 1000), "a stopped terminal offers R to restart it");
+    for (i = 0; i < 8 && !wait_for_marker(&session, "R  Restart its terminal", 300); i++) { session_drain(&session); write_input(session.master, "j", 1U); }
+    result(wait_for_marker(&session, "R  Restart its terminal", 1000), "a stopped terminal offers R to restart it");
     write_input(session.master, "R", 1U);
     result(wait_for_markers(&session, "Restart terminal", "Restart the terminal of feature-stale?", 1000), "R asks first, naming the head");
     write_input(session.master, "n", 1U);
@@ -535,13 +535,13 @@ cleanup:
 }
 
 /* The Inbox default selection has settled on the decision: its detail
- * offers "Y Approve", read on the screen as drawn. */
+ * offers "Y  Approve", read on the screen as drawn. */
 static bool wait_for_default_decision(struct session *session, long timeout_ms) {
     long long deadline = monotonic_ms() + timeout_ms;
     while (monotonic_ms() < deadline) {
         char bytes[4096];
         ssize_t length = read_marker_output(session, bytes, sizeof(bytes));
-        if (session_visible(session, "Approve S-1: T-1") && session_visible(session, "Y Approve")) return true;
+        if (session_visible(session, "Approve S-1: T-1") && session_visible(session, "Y  Approve")) return true;
         if (length <= 0) sleep_ms(10);
     }
     return false;
@@ -573,17 +573,17 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * once the seen markers have been read (here: found unavailable, so every
      * item is unseen). A frame can show the decision row with the land item
      * still selected. Wait until the decision is the selected row, the state
-     * the default settles in (its detail offers "Y Approve"; the land item's
-     * offers "L Land"), so the "j" below is the first move and chooses the
+     * the default settles in (its detail offers "Y  Approve"; the land item's
+     * offers "L  Land it"), so the "j" below is the first move and chooses the
      * land item for good, not a default the data then takes over. Each step
      * waits for its frame, so a slow one is not taken for a miss and moved
      * past; the check reads the screen. */
     (void)wait_for_default_decision(&session, 12000);
-    for (i = 0; i < 8 && !wait_for_markers(&session, "L Land", "Worker      kill-dry-run-worker", 900); i++) {
+    for (i = 0; i < 8 && !wait_for_marker(&session, "Land it in your branch", 900); i++) {
         session_drain(&session);
         write_input(session.master, "j", 1U);
     }
-    result(session_visible(&session, "L Land") && session_visible(&session, "Worker      kill-dry-run-worker"),
+    result(session_visible(&session, "L  Land it") && session_visible(&session, "Planned by"),
            "the item offers L to land it");
     write_input(session.master, "L", 1U);
     result(wait_for_markers(&session, "Land result", "Land kill-dry-run-worker?", 4000), "L asks first, naming the worker");

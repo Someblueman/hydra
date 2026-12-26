@@ -4,13 +4,13 @@ FRAME 1 140x40
  Needs you ───────────────────────────────────── 8 · 0 seen ──   Summary  Review  References  Technical  ──────────────────────────────────
  Decisions 1                                                     EXACT REVIEW / references                                                 
   ◐ Approve merge-gate: notes-cleanup                            kill-dry-run · implement                                                  
-    run run_9ab1c3d5e7f9 · step merge-gate · attempt 1 · new     Result · run run_2cdf8bbe1a4e · attempt-1 · read-only                     
+    run run_9ab1c3d5e7f9 · step merge-gate · new                 Result · run run_2cdf8bbe1a4e · attempt-1 · read-only                     
  Failed 1                                                                                                                                  
   ✗ Check failed: kill-dry-run                                   REFERENCES  3 recorded                                                    
     run run_2cdf8bbe1a4e · step repo-check · req-dry-run-fla…    > log         recorded preview   /tmp/hydra-fi…erify/attempt-1/output.log 
  Ready for review 3                                                transcript  inaccessible       /tmp/hydra-fi…t/attempt-1/transcript.log 
  ▌✓ Result ready: kill-dry-run                                     pr          supplied, unopened https://github.com/example/hydra/pull/84 
- ▌  run run_2cdf8bbe1a4e · step implement · attempt 1 · new                                                                                
+ ▌  run run_2cdf8bbe1a4e · step implement · new                                                                                            
   ✓ Result ready: feature-build                                  Reference 1/3: log / available                                            
     run run_71a2b3c4d5e6 · step verify · attempt 2 · on buil…    /tmp/hydra-fixture/state/runs/run_2cdf8bbe1a4e/steps/verify/attempt-1/outp
   ✓ Result ready: feature/very-long-task-name-for-the-wrappi…        ut.log                                                                
@@ -20,7 +20,7 @@ FRAME 1 140x40
     worktree and files kept · R restarts it                                                                                                
  Repairs 2                                                                                                                                 
   ▲ (stale) Approval expired: docs-refresh                                                                                                 
-    run run_55aa66bb77cc · step release-gate · attempt 1                                                                                   
+    run run_55aa66bb77cc · step release-gate                                                                                               
   ▲ Needs inspection: index-rebuild                                                                                                        
     run run_aa11bb22cc33 · on archive                                                                                                      
                                                                                                                                            

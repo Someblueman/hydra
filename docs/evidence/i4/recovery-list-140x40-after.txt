@@ -5,16 +5,16 @@ FRAME 1 140x40
  ◌ Reading what needs you…                                       ▲ Terminal stopped: feature-stale                                         
  Decisions 2                                                     worktree and files kept · R restarts it                                   
   ◐ Approval gates: feature-live                                                                                                           
-    1 of 2 approved · : approvals lists them                     What happened                                                             
-  ◐ Approval gates: feature-stale                                The terminal session for feature-stale is no longer running. Its worktree 
-    0 of 1 approved · : approvals lists them                     and files are kept; nothing was removed from the repository. R restarts   
- Agents 2                                                        its terminal and agent in the same worktree (hydra resume --terminal); o  
- ▌▲ Terminal stopped: feature-stale                              opens the head in Work.                                                   
- ▌  worktree and files kept · R restarts it                                                                                                
-  ? State unknown: feature-unavailable                           Head        feature-stale                                                 
-    Hydra cannot read whether its terminal runs · o opens it     Agent       claude                                                        
- Repairs 3                                                                                                                                 
-  ▲ Leftover lock: state_project_0123456789abcdefabcd.lock       R Restart terminal    c Run check    o Open in Work                       
+    1 of 2 approved · : approvals lists them                     The terminal session for feature-stale is no longer running. Its worktree 
+  ◐ Approval gates: feature-stale                                and files are kept; nothing was removed from the repository. It restarts  
+    0 of 1 approved · : approvals lists them                     in the same worktree (hydra resume --terminal).                           
+ Agents 2                                                                                                                                  
+ ▌▲ Terminal stopped: feature-stale                              R  Restart its terminal and agent                                         
+ ▌  worktree and files kept · R restarts it                      c  Run its check                                                          
+  ? State unknown: feature-unavailable                           o  Open it in Work                                                        
+    Hydra cannot read whether its terminal runs · o opens it                                                                               
+ Repairs 3                                                       Agent       claude                                                        
+  ▲ Leftover lock: state_project_0123456789abcdefabcd.lock                                                                                 
     no work affected; c runs its check                                                                                                     
   ▲ Leftover worktree from a removed task: feature-old (/tmp…                                                                              
     x removes it; the branch is kept                                                                                                       

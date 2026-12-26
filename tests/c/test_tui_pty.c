@@ -693,7 +693,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     write_input(session.master, ":", 1U);
     (void)wait_for_marker(&session, "Commands", 1000);
     write_input(session.master, "spawn\n", 6U);
-    (void)wait_for_marker(&session, "New task", 1000);
+    (void)wait_for_marker(&session, "Hydra creates the branch", 1000);
     write_input(session.master, "Feature Native", 14U);
     result(wait_for_marker(&session, "Branch: feature-native", 1000), "a task name with spaces shows its derived branch");
     /* One form: Tab to the agent, the next option (codex), Tab to the objective, Enter starts. */
@@ -719,7 +719,7 @@ static void test_interaction(const char *tui, const char *hydra, const char *fak
     write_input(session.master, ":", 1U);
     (void)wait_for_marker(&session, "Commands", 1000);
     write_input(session.master, "spawn\n", 6U);
-    (void)wait_for_marker(&session, "New task", 1000);
+    (void)wait_for_marker(&session, "Hydra creates the branch", 1000);
     write_input(session.master, "Direct Task\t\tfix the totals\t\033[C", 31U);
     result(wait_for_marker(&session, "Just do it", 1000), "the new task form offers Plan first or Just do it");
     write_input(session.master, "\n", 1U);

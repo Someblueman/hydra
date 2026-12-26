@@ -67,7 +67,7 @@ int main(void) {
     S(":");
     U("type to filter", 5);
     S("diff");
-    U("Show what the selected head changed", 5);
+    U("What worker changed since its branch began", 5);
     S("\r");
     U("compared with ", 10);
     CHECK(kt_contains(&s, "2 files") && kt_contains(&s, "greeting.txt") && kt_contains(&s, "greet.sh") && kt_contains(&s, "+ echo hello"),

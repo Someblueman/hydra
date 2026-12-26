@@ -919,6 +919,37 @@ static void palette(void) {
     }
 }
 
+static bool describe(void *context, const struct kt_binding *b, struct kt_command *c) {
+    if (b->action == *(const uint32_t *)context) return false;
+    snprintf(c->title, sizeof(c->title), "Do %s", b->label);
+    snprintf(c->detail, sizeof(c->detail), "about %s", b->name);
+    return true;
+}
+
+/* Described commands: a title and a second line, and one left out. */
+static void described(void) {
+    static struct kt_palette p;
+    struct kt_help_source source = {app, ACTIONS, 1};
+    struct kt_msg down = key(KT_KEY_DOWN, 0), third = mouse(10, 7, 0);
+    uint32_t first = app[0].action;
+    app_keys();
+    kt_palette_init(&p, "Commands");
+    p.describe = describe; p.context = &first; p.rows = 2;
+    CHECK(kt_palette_set(&p, &source, 1) && p.match_count == ACTIONS - 1 && p.listed == ACTIONS - 1);
+    CHECK(kt_palette_height(&p, 50) == 10);
+    kt_palette_place(&p, (struct kt_rect){0, 0, 50, 10});
+    kt_textinput_set(&p.query, "ew");
+    CHECK(kt_palette_update(&p, &(struct kt_msg){.type = KT_MSG_KEY, .u.event = key(' ', 0).u.event}, NULL) == KT_PALETTE_HANDLED);
+    blank(52, 12, true);
+    kt_palette_view(&p, &canvas, p.area);
+    CHECK(starts(row(4), "\xe2\x94\x82 \xe2\x96\x8c Do new task ") && starts(row(5), "\xe2\x94\x82 \xe2\x96\x8c about new "));
+    CHECK(strstr(row(2), " of "));
+    CHECK(kt_palette_set(&p, &source, 1));
+    CHECK(kt_palette_update(&p, &down, NULL) == KT_PALETTE_HANDLED && kt_palette_update(&p, &down, NULL) == KT_PALETTE_HANDLED);
+    CHECK(p.selected == 2 && p.top == 1);
+    CHECK(kt_palette_update(&p, &third, NULL) == KT_PALETTE_CHOSEN && p.selected == 2);
+}
+
 /* ---- modal stack --------------------------------------------------------- */
 
 /* A modal that takes nothing itself. */
@@ -1018,6 +1049,7 @@ int main(void) {
     tabs();
     progress();
     palette();
+    described();
     modals();
     puts("components: fuzzy match and rank, wrapping, chord hints, short and full help, scroll arithmetic, the "
          "list, table, viewport, confirm, form, tabs, progress bar, palette and modal stack passed");

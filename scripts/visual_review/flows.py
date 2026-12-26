@@ -131,13 +131,13 @@ def work(s: Session) -> None:
     s.escape()
     s.state("inbox", "Needs you", "Approve S-1: T-1", "Terminal stopped: notes-cleanup", keys="2",
             note="decisions first, then results, stopped terminals and repairs")
-    s.state("inbox-detail", "What is waiting", "Y Approve", keys="\r")
+    s.state("inbox-detail", "Review the evidence", "Y  Approve", keys="\r")
     s.state("approve-confirm", "Approve S-1?", "y approve", keys="Y",
             note="approval is a dialog naming the request; nothing is typed")
     s.escape()
     s.escape()
     s.select("Terminal stopped: notes-cleanup")
-    s.state("inbox-terminal-stopped", "is no longer running", "R Restart terminal", keys="\r",
+    s.state("inbox-terminal-stopped", "is no longer running", "R  Restart its terminal", keys="\r",
             note="a stopped terminal: what happened, what is kept, and the actions")
     s.page("[", "DIAGNOSTICS", "dead-session")
     s.state("inbox-technical", "DIAGNOSTICS", "dead-session", group="diagnostic")

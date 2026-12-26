@@ -393,6 +393,7 @@ void inbox_click(struct app *app, size_t row, unsigned button) {
     inbox_build(app);
     if (!in) return;
     if (button == 64U || button == 65U) { move(app, button == 64U ? -1 : 1); return; }
+    if (button == 0U && row >= CHOICE_ROW(0)) { key_perform(app, (enum key_action)(row - CHOICE_ROW(0))); return; }
     if (button == 0U && row < in->row_count && row_selectable(in->rows[row])) { select_row(app, in, row); in->focus_detail = false; }
 }
 

@@ -500,6 +500,22 @@ if (kt_palette_update(&m->palette, msg, cmds) == KT_PALETTE_CHOSEN)
     perform(m, kt_palette_chosen(&m->palette)->action, cmds);
 ```
 
+A `describe` callback gives a binding two rows, a title and a sentence below
+it, in words that name what is selected; returning false leaves the binding out.
+Typing searches the title and the names of the binding:
+
+```c
+static bool describe(void *context, const struct kt_binding *b, struct kt_command *out) {
+    const struct model *m = context;
+    if (b->action != REMOVE) return false;
+    snprintf(out->title, sizeof(out->title), "Remove %s", m->name);
+    snprintf(out->detail, sizeof(out->detail), "Asks first. Its files stay.");
+    return true;
+}
+m->palette.describe = describe;
+m->palette.context = m;
+```
+
 `kt_fuzzy` is a small standalone function: the pattern's characters in order,
 case ignored, scored for adjacency, word starts and a short span, with the
 matched positions for highlighting. `kt_fuzzy_rank` orders matches without

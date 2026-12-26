@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes a note on a line and `S` sends the notes to the agent. `Space` marks a file seen,
   and `L` lands a finished run's result. The technical details that `d` showed are now `i`.
   See [The diff page](docs/USAGE.md#the-diff-page).
+- **Inbox, Hosts and the command list say what you can do.** Inbox shows the whole command or
+  question of an agent that waits, and the answers as a list you can click. A host's page
+  says whether it answers and lists its heads and tasks. `:` describes every command in
+  words and names what it would act on. "This machine" no longer says that Enter adds a
+  host: it opens the machine's work.
 - **A plan can stop and ask you.** A `human` step in a short plan holds a question, such as
   "Is the new schema right before the API is built on it?". The run waits there, Inbox and
   `hydra plan status` show the question and the commit it is about, and
