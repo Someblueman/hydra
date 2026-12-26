@@ -29,6 +29,12 @@ void remote_detail(struct app *app, const struct head *head) {
     struct kt_style tone = remote_head_tone(app, head);
     if (head->retained || !strcmp(status, "disconnected") || !strcmp(status, "stale"))
         paragraph(app, "This is the host's last observation, not its current state. Its agent may still be working; nothing here completes or stops it. r retries the host.", KT_WARNING);
+    if (head_asks(head)) {
+        snprintf(text, sizeof(text), "The agent %s. Answer it in its terminal%s%.150s",
+                 !strcmp(head->waiting, "question") ? "has a question for you" : "needs your permission",
+                 head->waiting_detail[0] ? ": " : "", head->waiting_detail);
+        paragraph(app, text, KT_WARNING);
+    }
     remote_row(app, "Where", head->remote_host, KT_BASE);
     remote_row(app, "Project", head->remote_project, KT_BASE);
     snprintf(text, sizeof(text), "%s%sdesired %s", status, dot(app), head->desired);

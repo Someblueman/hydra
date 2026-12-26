@@ -100,7 +100,7 @@ static void form_prompt(struct kt_session *s, char *joined, size_t capacity) {
  * inside a word ("No e" / "xecution") would not. */
 static bool form_words_whole(struct kt_session *s) {
     static const char *const phrases[] = {"Review with local policy:", "writes only in heads the plan spawns,",
-        "1 worker, 4 heads, 60 minutes, 1 MiB artifacts, 1 GiB free disk, no retries or repairs.",
+        "2 steps at a time, 4 heads, 120 minutes, 1 MiB artifacts, 1 GiB free disk, no retries or repairs.",
         "The plan carries its prompts and assets; nothing is committed to your checkout.", "No execution yet."};
     char joined[4096];
     size_t i;
@@ -252,9 +252,9 @@ static void run_reaches_planner(struct kt_session *s) {
     agent_until(s, needle, 90);
     agent_input(text, sizeof(text));
     CHECK(hf_count(text, "started. Follow it") == 1, "the launch message is typed once");
-    /* The Plan page's graph follows the revision's recorded run, not the preview. */
-    U("plan-fixture / succeeded", 15);
-    CHECK(!kt_contains(s, "awaiting-approval"), "the finished run's graph no longer awaits approval");
+    /* The Plan page follows the revision's recorded run, not the preview. */
+    U(STATE("RUN RECORDED", 3) " \xc2\xb7 succeeded", 15);
+    CHECK(!kt_contains(s, "awaiting-approval"), "the finished run's plan no longer awaits approval");
 }
 
 int main(void) {

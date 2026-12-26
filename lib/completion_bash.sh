@@ -64,7 +64,7 @@ _hydra_completion() {
                 show) COMPREPLY=($(compgen -W "--technical --json" -- "${cur}")); return 0 ;;
                 approve) COMPREPLY=($(compgen -W "--accept --allow-agent-environment" -- "${cur}")); return 0 ;;
                 review) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
-                policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --reset" -- "${cur}")); return 0 ;;
+                policy) COMPREPLY=($(compgen -W "--json --allow-tool --remove-tool --steps --minutes --heads --reset" -- "${cur}")); return 0 ;;
                 propose) COMPREPLY=($(compgen -W "--branch --asset" -- "${cur}")); return 0 ;;
             esac
         fi
@@ -110,7 +110,7 @@ _hydra_completion() {
             return 0
             ;;
         fleet)
-            COMPREPLY=($(compgen -W "handshake discover qualify enroll revoke list overview doctor admission bootstrap package task auth placement init spawn signal cancel workflow attach export import reconcile watch tui --json --jobs --timeout --project --instance --input --output --sha256" -- "${cur}"))
+            COMPREPLY=($(compgen -W "handshake discover qualify enroll revoke list overview doctor admission bootstrap package task auth placement init spawn signal cancel send tail workflow attach export import reconcile watch tui --json --jobs --timeout --project --instance --input --output --sha256" -- "${cur}"))
             return 0
             ;;
         discover|qualify)

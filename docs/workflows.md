@@ -232,8 +232,9 @@ An agent plans the work with you in its head, then publishes a short plan:
 `hydra plan schema` describes every member. An `agent` step gives the worker
 agent its complete instructions; a `run` step is a command; each `done_when`
 criterion names the run step that checks it. Steps run in order unless they
-list `needs`. All of them run on one new worker branch (`worker`, by default
-`<id>-work`, with `id` taken from the objective's first words). After each agent
+list `needs`, on one new worker branch (`worker`, by default
+`<id>-work`, with `id` taken from the objective's first words); see
+[parallel steps](#parallel-steps) for work side by side. After each agent
 step Hydra commits what the agent changed there, and a check passes when its
 command exits 0 on that commit: Hydra writes the check's evidence ("make check
 exited 0 on commit ...") itself. Every agent step needs a check after it, because
@@ -244,6 +245,35 @@ secrets (`.env` files, private keys and key stores, `credentials`, `.netrc`
 and similar; not `*.example` or `*.sample`): they stay untracked in the
 worker's worktree and are listed in the step attempt's `withheld` file, and
 `hydra land` keeps that worker head instead of removing it.
+
+### Parallel steps
+
+Agent steps that change different files can run at the same time, each on a new
+`branch` of its own. A `merge` step then brings them together on the worker branch:
+
+```json
+"steps": [
+  {"id": "api", "branch": "search-api", "agent": "Add the search endpoint in api/."},
+  {"id": "ui", "branch": "search-ui", "agent": "Add the search box in ui/."},
+  {"id": "combine", "merge": ["api", "ui"]},
+  {"id": "check", "run": ["make", "check"]}
+]
+```
+
+Every branch starts from the commit you approved, so a step on one branch cannot
+use another branch's work until it is merged. Steps on the same branch run in order.
+A `run` step can have a `branch` too, but the checks `done_when` names stay on the
+worker branch, after the merge, and every branch an agent worked on has to be merged.
+
+Hydra does the merge itself, with plain Git merges in the listed order; no agent is
+involved. A conflict stops the run: that merge is undone, the branches are kept, and
+`hydra plan review` names the files. `hydra land` takes the checked worker branch, and
+then removes the heads of the merged branches too, keeping their branches.
+
+The plan policy limits how many steps run at once (two by default); change it with
+`hydra plan policy --steps <n>`.
+
+### Publishing, approving and landing
 
 The agent publishes with `hydra plan propose plan.json`. Each publication is a
 new revision, checked at once against the project's plan policy; the agent sees
@@ -260,7 +290,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan status [<run>]` | The run's steps and what to do next. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
-| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--reset` change it. |
+| `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--reset` change it. |
 
 What stays guaranteed:
 
@@ -283,8 +313,8 @@ What stays guaranteed:
   you with your files.
 
 The default plan policy allows tools `sh`, `git`, `make` and the planning
-head's own `profile:<name>`, writes `@spawned:*`, one step at a time, four heads,
-3600 seconds summed over exec timeouts, 1 MiB of artifacts, a `disk_mb` of at
+head's own `profile:<name>`, writes `@spawned:*`, two steps at a time, four heads,
+7200 seconds summed over exec timeouts, 1 MiB of artifacts, a `disk_mb` of at
 least 1024, and no retries or repairs. Hydra writes it once per project;
 `hydra workflow plan proposal <head> --local-policy` prints the policy a head
 plans under.
@@ -344,9 +374,9 @@ version, the model and reasoning effort, tokens and duration. A model the provid
 reports is shown as reported; one read from its configuration is labelled
 "configured default … (not observed)"; otherwise it is unknown. The conversation
 pane shows the running step's live events (or a command's output, or a finished
-step's declared result) in place of a terminal. The run's Run page in Work lists
-every step with its kind and role, state, attempts, duration and head, and what
-comes next.
+step's declared result) in place of a terminal. The run's Run page in Work shows
+the whole graph, when each step ran and for how long, what a waiting step waits
+for, the selected step's branch, agent, attempts and needs, and what comes next.
 
 When the run succeeds, fails or is cancelled, verifier heads are retired with
 `hydra kill --protect-untracked` after their evidence is sealed in the run record;

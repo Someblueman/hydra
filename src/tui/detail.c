@@ -12,8 +12,12 @@ static void detail_group_label(const struct app *app, const struct head *head, c
     if (has_pr) text_append(group, size, "%.40s", head->pr);
 }
 
-static const char *role_text(const char *role) {
-    if (!strcmp(role, "worker")) return "worker (holds the run's result)";
+static const char *role_text(const struct app *app, const struct workflow_head *head) {
+    const char *role = head->role;
+    char result[TEXT];
+    if (!strcmp(role, "worker") || !strcmp(role, "result"))
+        return run_result_branch(app, head->run, result, sizeof(result)) && !strcmp(result, head->branch) ?
+            "worker (holds the run's result)" : "worker (one part of the run's work)";
     if (!strcmp(role, "verifier")) return "verifier (retired when the run finishes)";
     return "created by the run";
 }
@@ -23,7 +27,7 @@ static void detail_run_pair(struct app *app, size_t owner, size_t record) {
     char run[TEXT + 96];
     snprintf(run, sizeof(run), "%s %s%s%s", run_label_kind(r), r->name, dot(app), r->state);
     labelled_pair(app, "Run", run, run_needs_attention(app, owner) ? KT_WARNING : KT_BASE, "Role",
-                record != SIZE_MAX ? role_text(app->workflows->heads[record].role) : "created by the run", KT_BASE);
+                record != SIZE_MAX ? role_text(app, &app->workflows->heads[record]) : "created by the run", KT_BASE);
 }
 
 /* Reported outcome and group; an empty group is left out of a narrow view. */

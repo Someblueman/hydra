@@ -291,6 +291,50 @@ if (cd "$guard_repo" && "$root/bin/hydra" fleet-local attach fleet-guard "$guard
 fi
 grep -Fq 'head instance changed' "$fixture/stale-attach"
 
+# Read a head on another host, leave it a message and see what its agent waits
+# for, all through the request an SSH client makes.
+"$root/bin/hydra" remote add guard good --hydra "$root/bin/hydra" > "$fixture/guard-add" || { cat "$fixture/guard-add"; exit 1; }
+guard_expect() { grep -q "$1" "$2" || { echo "expected $1 in:"; cat "$2"; exit 1; }; }
+guard_fleet() { _action=$1; shift; "$root/bin/hydra" fleet "$_action" guard --project "$guard_repo" "$@"; }
+tmux send-keys -t "=$guard_session:0.0" "printf 'tail-%s \\303\\251 \"q\"\\n' marker" Enter
+attempt=0
+until guard_fleet tail -- fleet-guard 5 > "$fixture/tail" && grep -q "^tail-marker $(printf '\303\251') \"q\"\$" "$fixture/tail"; do
+    [ "$attempt" -lt 50 ] || { cat "$fixture/tail"; echo 'fleet tail did not show the terminal'; exit 1; }
+    attempt=$((attempt + 1)); sleep 0.1
+done
+[ "$(wc -l < "$fixture/tail")" -le 5 ] || { echo 'fleet tail ignored its line count'; exit 1; }
+guard_fleet tail --json --instance "$guard_instance" -- fleet-guard > "$fixture/tail"
+guard_expect '"text":".*tail-marker' "$fixture/tail"
+if guard_fleet tail --instance instance_old -- fleet-guard > "$fixture/tail"; then echo 'fleet tail read a replaced instance'; exit 1; fi
+guard_expect '"code":"stale_instance"' "$fixture/tail"
+if guard_fleet tail -- fleet-guard 0 > "$fixture/tail"; then echo 'fleet tail accepted 0 lines'; exit 1; fi
+guard_expect '"code":"invalid_input"' "$fixture/tail"
+guard_message="please rerun 'make test'
+then \"report\""
+guard_fleet send -- fleet-guard "$guard_message" > "$fixture/send"
+guard_expect '"queued":true' "$fixture/send"
+guard_queued="$(find "$HYDRA_HOME" -path '*queue*' -type f | head -1)"
+[ "$(cat "$guard_queued")" = "$guard_message" ] || { echo 'fleet send changed the message'; exit 1; }
+if guard_fleet send -- fleet-guard > "$fixture/send"; then echo 'fleet send accepted no message'; exit 1; fi
+if guard_fleet send -- no-such-head hello > "$fixture/send"; then echo 'fleet send queued for an unknown head'; exit 1; fi
+guard_waiting() { "$root/bin/hydra" fleet list guard --json > "$fixture/wait"; }
+guard_record="$guard_head_dir/instances/$guard_instance/waiting"
+guard_waiting
+if grep -q '"waiting"' "$fixture/wait"; then echo 'a working agent is reported as waiting'; exit 1; fi
+printf '1700000100\tturn\tk1\t-\n1700000200\tpermission\tk2\tBash: make install\n1700000300\tquestion\tk3\tlater\n' > "$guard_record"
+guard_waiting
+grep -q '"waiting":{"kind":"permission","since":1700000200,"detail":"Bash: make install"}' "$fixture/wait" || { cat "$fixture/wait"; echo 'fleet list does not say what the agent waits for'; exit 1; }
+"$root/bin/hydra" fleet tui-visual-data > "$fixture/wait"
+grep -q "^F	guard	.*	permission 1700000200 Bash: make install\$" "$fixture/wait" || { cat "$fixture/wait"; echo 'the control centre is not told what the agent waits for'; exit 1; }
+printf 'nonsense\n0\tturn\tk\t-\n1700000100\tturn\tk1\t-\n' > "$guard_record"
+guard_waiting
+guard_expect '"waiting":{"kind":"turn","since":1700000100,"detail":null}' "$fixture/wait"
+: > "$guard_head_dir/instances/$guard_instance/agent-exit"
+guard_waiting
+if grep -q '"waiting"' "$fixture/wait"; then echo 'an agent that has exited is reported as waiting'; exit 1; fi
+rm "$guard_head_dir/instances/$guard_instance/agent-exit" "$guard_record"
+printf 'Fleet send, tail and waiting agents passed\n'
+
 guard_server_pid="$(tmux -S "$TMUX_SOCKET" display-message -p '#{pid}')"
 tmux -S "$TMUX_SOCKET" kill-server
 # kill-server returns before the old server exits; a client that connects to

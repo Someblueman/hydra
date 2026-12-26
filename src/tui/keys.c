@@ -180,11 +180,7 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_WS_OPEN, KEY_SCOPE_WORK_CONVERSATION, "workspace.open", "talk", G_WORK, 9),
     ROW(KEY_FLOW_UP, KEY_SCOPE_WORK_RUN, "workflows.up", "step", G_RUNS, 9),
     ROW(KEY_FLOW_DOWN, KEY_SCOPE_WORK_RUN, "workflows.down", "step", G_RUNS, 9),
-    ROW(KEY_FLOW_LEFT, KEY_SCOPE_WORK_RUN, "workflows.pan-left", "pan", G_RUNS, 4),
-    ROW(KEY_FLOW_RIGHT, KEY_SCOPE_WORK_RUN, "workflows.pan-right", "pan", G_RUNS, 4),
-    ROW(KEY_FLOW_PAN_UP, KEY_SCOPE_WORK_RUN, "workflows.pan-up", "pan up/down", G_RUNS, -1),
-    ROW(KEY_FLOW_PAN_DOWN, KEY_SCOPE_WORK_RUN, "workflows.pan-down", "pan up/down", G_RUNS, -1),
-    ROW(KEY_FLOW_FOLLOW, KEY_SCOPE_WORK_RUN, "workflows.follow", "recentre", G_RUNS, 3),
+    ROW(KEY_FLOW_OPEN, KEY_SCOPE_WORK_RUN, "workflows.open", "conversation", G_RUNS, 8),
     ROW(KEY_FLOW_PAGE_UP, KEY_SCOPE_WORK_RUN, "workflows.page-up", "evidence page", G_RUNS, -1),
     ROW(KEY_FLOW_PAGE_DOWN, KEY_SCOPE_WORK_RUN, "workflows.page-down", "evidence page", G_RUNS, -1),
     ROW(KEY_PLAN_PROPOSAL, KEY_SCOPE_WORK_PLAN, "plan.proposal", "review proposal", G_PLAN, 7),
@@ -261,6 +257,8 @@ static const struct { const char *name, *now; } retired_keys[] = {
     {"workspace.monitor", "work.page-previous and work.page-next"},
     {"monitor.previous-run", "heads.up and heads.down"}, {"monitor.next-run", "heads.up and heads.down"},
     {"workflows.previous-run", "heads.up and heads.down"}, {"workflows.next-run", "heads.up and heads.down"},
+    {"workflows.pan-left", NULL}, {"workflows.pan-right", NULL}, {"workflows.pan-up", NULL}, {"workflows.pan-down", NULL},
+    {"workflows.follow", "workflows.open"},
     {"heads.interrupt", "head.remove"}, {"heads.coordination", "work.page-previous and work.page-next"},
     {"head.output", NULL},
     {"remote.approve", "run.approve"}, {"remote.reject", "run.reject"},
@@ -315,8 +313,7 @@ static const char default_keys[] =
     "heads.collapse = left, h\nheads.expand = right, l\n"
     "workspace.up = up, k\nworkspace.down = down, j\nheads.page-up = pgup\nheads.page-down = pgdn, space\n"
     "workspace.open = enter\n"
-    "workflows.up = up, k\nworkflows.down = down, j\nworkflows.pan-left = left, h\nworkflows.pan-right = right, l\n"
-    "workflows.pan-up = K\nworkflows.pan-down = J\nworkflows.follow = enter\n"
+    "workflows.up = up, k\nworkflows.down = down, j\nworkflows.open = enter\n"
     "workflows.page-up = pgup\nworkflows.page-down = pgdn\n"
     "plan.proposal = P\nplan.validate = V\nplan.return = F\nplan.execute = E\nplan.land = L\nplan.review = r\n"
     "plan.status = s\n"

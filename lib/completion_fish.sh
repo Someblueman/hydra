@@ -35,7 +35,7 @@ complete -c hydra -n '__fish_seen_subcommand_from remote; and __fish_seen_subcom
 complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from project' -l to -r -d 'Absolute path on the host'
 complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from setup trust-key preflight provision agents install-agent sign-in project' -l timeout -r -d 'SSH connect timeout, 1-300 seconds'
 complete -c hydra -f -n '__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from setup trust-key preflight provision agents install-agent sign-in project' -l json -d 'Versioned JSON output'
-complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and not __fish_seen_subcommand_from task auth enroll revoke placement' -a 'handshake discover qualify enroll revoke list overview doctor admission bootstrap package task auth placement init spawn signal cancel workflow attach export import reconcile watch tui'
+complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and not __fish_seen_subcommand_from task auth enroll revoke placement' -a 'handshake discover qualify enroll revoke list overview doctor admission bootstrap package task auth placement init spawn signal cancel send tail workflow attach export import reconcile watch tui'
 complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and __fish_seen_subcommand_from task' -a 'prepare inspect announce submit start resume requests decide status observe cancel withdraw logs result inspect-result collect collected help'
 complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and __fish_seen_subcommand_from task; and __fish_seen_subcommand_from submit' -l placement -xa 'auto'
 complete -c hydra -f -n '__fish_seen_subcommand_from fleet; and __fish_seen_subcommand_from task; and __fish_seen_subcommand_from submit' -l separate-from -r
@@ -225,6 +225,9 @@ complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_s
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from approve' -l allow-agent-environment -d 'Approve from an agent session'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l allow-tool -r -d 'Allow a tool'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l remove-tool -r -d 'Remove a tool'
+complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l steps -r -d 'Steps at a time'
+complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l minutes -r -d 'Minutes per plan'
+complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l heads -r -d 'Heads per plan'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from policy' -l reset -d 'Restore the default policy'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from propose' -l branch -r -d 'Head that proposes'
 complete -c hydra -f -n '__fish_seen_subcommand_from plan; and not __fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from propose' -l asset -r -d 'NAME=FILE'

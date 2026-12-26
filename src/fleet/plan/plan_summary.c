@@ -19,6 +19,7 @@ static json_object *step_kind(json_object *step, const char **kind) {
     if (value && !strcmp(value, "spawn")) *kind = "worker";
     else if (f_string(args, "profile")) *kind = "agent";
     else if (f_field(args, "argv")) *kind = "command";
+    else if (f_field(args, "merge")) *kind = "merge";
     else *kind = value ? value : "step";
     return args;
 }
@@ -58,11 +59,27 @@ static void command_text(json_object *row, json_object *args, const char *head, 
     if (!fclose(out)) f_string_add(row, "text", text);
     free(text);
 }
+/* Names the branches in merge order, since the order decides the result. */
+static void merge_text(json_object *row, json_object *args, const char *head, json_object *steps) {
+    json_object *merge = f_field(args, "merge");
+    char *text = NULL; size_t size = 0;
+    FILE *out = open_memstream(&text, &size);
+    if (!out) return;
+    fputs("Hydra merges ", out);
+    for (size_t i = 0; i < json_object_array_length(merge); i++) {
+        json_object *source = plan_find(steps, f_text(json_object_array_get_idx(merge, i)));
+        fprintf(out, "%s%s", i ? ", then " : "", f_string(f_field(source, "args"), "head"));
+    }
+    fprintf(out, " into %s; a conflict stops the run", head);
+    if (!fclose(out)) f_string_add(row, "text", text);
+    free(text);
+}
 static void step_text(json_object *row, const char *kind, json_object *args, json_object *steps) {
     char text[512];
     const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
     int64_t limit = minutes(json_object_get_int64(f_field(args, "timeout")));
     if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
+    if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
@@ -88,6 +105,7 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
         json_object_object_add(row, "commits", json_object_new_boolean(plan_spawns(f_field(plan, "steps"), head)));
     }
     if (f_field(args, "argv")) json_object_object_add(row, "argv", json_object_get(f_field(args, "argv")));
+    if (f_field(args, "merge")) json_object_object_add(row, "merge", json_object_get(f_field(args, "merge")));
     json_object_object_add(row, "checks", step_checks(plan, f_string(step, "id")));
     return row;
 }

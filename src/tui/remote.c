@@ -179,9 +179,20 @@ void model_release(struct app *app) {
     app->local = app->remote = NULL;
 }
 
-/* A failed remote observation keeps the rows as the last observation. */
+static void mark_heads_stale(struct model *m) {
+    size_t i;
+    for (i = 0; m && i < m->head_count; i++)
+        if (m->heads[i].remote_host[0]) copy_text(m->heads[i].freshness, sizeof(m->heads[i].freshness), "stale");
+}
+
+/* A failed remote observation keeps the rows as the last observation, marked
+ * stale: what an agent waited for then is no longer a question to answer. */
 void remote_failed(struct app *app, const char *error) {
-    if (app->remote_known) app->remote_stale = true;
+    if (app->remote_known) {
+        app->remote_stale = true;
+        mark_heads_stale(app->remote);
+        mark_heads_stale(&app->model);
+    }
     copy_text(app->remote_error, sizeof(app->remote_error), error);
 }
 

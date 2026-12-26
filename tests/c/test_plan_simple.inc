@@ -110,3 +110,65 @@ static void command_check_cases(void) {
     expect(plan, policy, NULL);
     json_object_put(plan); json_object_put(policy);
 }
+
+/* Two agents on branches of their own, merged and checked on the worker branch;
+ * extra, when given, goes in at index. */
+static json_object *parallel_draft(const char *extra, size_t index) {
+    static const char *const base[] = {
+        "{\"id\":\"api\",\"branch\":\"s-api\",\"agent\":\"A\"}", "{\"id\":\"ui\",\"branch\":\"s-ui\",\"agent\":\"B\"}",
+        "{\"id\":\"combine\",\"merge\":[\"api\",\"ui\"]}", "{\"id\":\"check\",\"run\":[\"make\",\"check\"]}"};
+    json_object *draft = simple_draft(), *steps = json_object_new_array();
+    for (size_t i = 0; i < 4; i++) {
+        if (extra && i == index) json_object_array_add(steps, f_parse(extra));
+        json_object_array_add(steps, f_parse(base[i]));
+    }
+    json_object_object_add(draft, "worker", json_object_new_string("search"));
+    json_object_object_add(draft, "steps", steps);
+    return draft;
+}
+static json_object *lowered_ok(json_object *draft, json_object *policy) {
+    json_object *errors = json_object_new_array(), *lowered = plan_simple_lower(draft, policy, errors);
+    if (!lowered || plan_validate(lowered, policy, errors)) { fprintf(stderr, "%s\n", json_object_to_json_string(errors)); assert(false); }
+    json_object_put(errors); json_object_put(draft);
+    return lowered;
+}
+static void refuse_parallel(const char *extra, size_t index, json_object *policy, const char *code) {
+    expect_simple(parallel_draft(extra, index), policy, code);
+}
+static void parallel_simple_cases(void) {
+    json_object *policy = simple_policy(), *limits = f_field(policy, "envelope"), *draft, *plan, *merge;
+    json_object_object_add(limits, "parallelism", json_object_new_int(4));
+    json_object_object_add(limits, "timeout_seconds", json_object_new_int(14400));
+    plan = lowered_ok(parallel_draft(NULL, 0), policy);
+    merge = plan_find(f_field(plan, "steps"), "combine");
+    assert(json_object_get_int(f_field(f_field(plan, "envelope"), "parallelism")) == 3 &&
+           json_object_get_int(f_field(f_field(plan, "envelope"), "max_heads")) == 3);
+    assert(!strcmp(plan_result_head(plan), "search") && !strcmp(f_string(f_field(merge, "args"), "head"), "search"));
+    /* The validator holds a hand-written merge step to the same rules. */
+    json_object_object_add(f_field(merge, "args"), "merge", f_parse_value("[\"ui\",\"check\"]"));
+    expect(plan, policy, "invalid_merge");
+    json_object_put(plan);
+    /* The policy's own limit wins, and one branch leaves nothing to run beside it. */
+    json_object_object_add(limits, "parallelism", json_object_new_int(1));
+    plan = lowered_ok(parallel_draft(NULL, 0), policy);
+    assert(json_object_get_int(f_field(f_field(plan, "envelope"), "parallelism")) == 1);
+    json_object_put(plan);
+    json_object_object_add(limits, "parallelism", json_object_new_int(4));
+    /* Accepted: a later step on the worker branch, and a command on another branch. */
+    json_object_put(lowered_ok(parallel_draft("{\"id\":\"polish\",\"agent\":\"C\"}", 3), policy));
+    json_object_put(lowered_ok(parallel_draft("{\"id\":\"try\",\"branch\":\"s-api\",\"run\":[\"make\",\"test\"]}", 1), policy));
+    /* A branch step cannot count on work its branch does not have. */
+    refuse_parallel("{\"id\":\"late\",\"branch\":\"s-api\",\"agent\":\"C\",\"needs\":[\"combine\"]}", 3, policy, "unmerged_dependency");
+    refuse_parallel("{\"id\":\"early\",\"agent\":\"C\"}", 2, policy, "unmerged_dependency");
+    /* Work that no merge brings along would silently not land. */
+    refuse_parallel("{\"id\":\"docs\",\"branch\":\"s-docs\",\"agent\":\"C\"}", 2, policy, "unmerged_step");
+    refuse_parallel("{\"id\":\"late\",\"branch\":\"s-api\",\"agent\":\"C\"}", 3, policy, "unmerged_step");
+    /* Malformed merges and branches. */
+    draft = parallel_draft(NULL, 0); simple_step_set(draft, 2, "merge", "[\"api\",\"api\"]"); expect_simple(draft, policy, "invalid_step");
+    draft = parallel_draft(NULL, 0); simple_step_set(draft, 2, "merge", "[]"); expect_simple(draft, policy, "invalid_step");
+    draft = parallel_draft(NULL, 0); simple_step_set(draft, 2, "merge", "[\"api\",\"nobody\"]"); expect_simple(draft, policy, "invalid_merge");
+    draft = parallel_draft(NULL, 0); simple_step_set(draft, 2, "branch", "\"s-api\""); expect_simple(draft, policy, "invalid_step");
+    draft = parallel_draft(NULL, 0); simple_step_set(draft, 0, "branch", "\"search\""); expect_simple(draft, policy, "invalid_step");
+    draft = parallel_draft(NULL, 0); simple_step_set(draft, 3, "branch", "\"s-api\""); expect_simple(draft, policy, "invalid_verification");
+    json_object_put(policy);
+}

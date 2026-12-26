@@ -192,6 +192,21 @@ void work_focus_page(struct app *app, int page) {
     app->workspace->layout.focus = work_merged(app) ? WORK_PANE_CONVERSATION : WORK_PANE_SIDE;
 }
 
+/* Gives focus to the selected head's conversation. With two agents shown side
+ * by side its open client takes one of the panes; a head without a client has
+ * no pane there, so the conversation becomes one pane again. */
+void work_focus_conversation(struct app *app) {
+    struct native_terminal *t = work_terminal(app);
+    if (!native_workspace_init(app)) return;
+    if (t && app->workspace->agents.first) {
+        app->terminals->selected = (size_t)(t - app->terminals->slots);
+        native_workspace_show_terminal(app, true);
+        return;
+    }
+    if (app->workspace->agents.first) native_workspace_split_agents(app);
+    app->workspace->layout.focus = WORK_PANE_CONVERSATION;
+    if (work_merged(app)) work_set_page(app, WORK_CONVERSATION);
+}
 
 /* The page the focused pane shows, or -1 while the list has focus. */
 int work_focused_page(const struct app *app) {

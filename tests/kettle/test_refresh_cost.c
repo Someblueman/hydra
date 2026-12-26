@@ -208,6 +208,12 @@ struct cost { int refreshes, git, tmux, hydra, captures; };
  * between two later ones. */
 static struct cost watch(struct kt_session *s, double seconds) {
     struct cost c;
+    double end = kt_now() + 10;
+    /* A refresh lists the sessions, then reads worktrees and captures the
+     * selected head. A second after it began, half way to the next one, none
+     * of its commands is still to be logged. */
+    kt_write(calls, "");
+    while (!logged("tmux ", "list-sessions") && kt_now() < end) kt_pump(s, 0.05);
     kt_pump(s, 1.0);
     kt_write(calls, "");
     kt_pump(s, seconds);
@@ -340,12 +346,12 @@ static void workflow_reads(void) {
     CHECK(logged("hydra ", "") == 0, "an ended, unchanged run and unchanged workspace links are not asked of the CLI again");
     /* The run is a row after the two heads; its Run page names its state. */
     S("jj");
-    U("finished \xc2\xb7 run release", 4);
+    U("finished \xc2\xb7 2 of 2 done", 4);
     record_run(project, "failed");
-    U("failed \xc2\xb7 run release", 5);
+    U("failed \xc2\xb7 2 of 2 done", 5);
     /* The CLI calls a run without a live owner stale: only it can tell. */
     record_run(project, "running");
-    U("stale \xc2\xb7 run release", 5);
+    U("stale \xc2\xb7 2 of 2 done", 5);
     kt_pump(&s, 1.0);
     kt_write(calls, "");
     kt_pump(&s, 4.6);

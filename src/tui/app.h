@@ -115,8 +115,9 @@ struct app {
     size_t workflow_run, workflow_node;
     size_t host_selected;
     size_t task_selected;
-    int graph_x, graph_y;
-    bool workflow_stale, graph_follow;
+    /* step_picked: the user chose workflow_node; until then the Run page
+     * follows the run. */
+    bool workflow_stale, step_picked;
     time_t workflow_at;
     char marked[MAX_HEADS][TEXT];
     size_t marked_count;

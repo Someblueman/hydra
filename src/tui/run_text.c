@@ -50,26 +50,27 @@ static const struct workflow_node *run_step_in(const struct workflow_model *m, s
     return NULL;
 }
 
-static const struct workflow_head *run_head_of(const struct app *app, size_t run, const char *role, bool present) {
+static bool run_head_present(const struct app *app, size_t run) {
     const struct workflow_model *m = app->workflows;
     size_t i;
-    for (i = 0; i < m->head_count; i++) {
-        const struct workflow_head *h = &m->heads[i];
-        if (h->run == run && !strcmp(h->role, role) && (head_for_branch(app, h->branch) != NULL) == present) return h;
-    }
-    return NULL;
+    for (i = 0; i < m->head_count; i++) if (m->heads[i].run == run && head_for_branch(app, m->heads[i].branch)) return true;
+    return false;
 }
 
 static void run_result_next(const struct app *app, size_t run, char *out, size_t size) {
-    const struct workflow_head *worker = run_head_of(app, run, "worker", true);
-    if (!worker) worker = run_head_of(app, run, "run", true);
-    if (!worker) {
-        snprintf(out, size, "%s; the heads it created are no longer active.",
-                 !strcmp(app->workflows->runs[run].state, "succeeded") ? "Result delivered" : "Run finished");
+    char branch[TEXT];
+    bool known = run_result_branch(app, run, branch, sizeof(branch)), done = !strcmp(app->workflows->runs[run].state, "succeeded");
+    if (known && head_for_branch(app, branch)) {
+        char land[TEXT + 32] = "";
+        if (done) text_set(land, sizeof(land), "land (hydra land %.120s)%s", branch, dot(app));
+        snprintf(out, size, "Worker branch %.120s holds the %s: review (: diff)%s%sdismiss (x removes the worker head, keeps the branch)",
+                 branch, done ? "result" : "work so far", dot(app), land);
         return;
     }
-    snprintf(out, size, "Worker branch %.120s holds the result: review (: diff)%sland (hydra land %.120s)%sdismiss (x removes the worker head, keeps the branch)",
-             worker->branch, dot(app), worker->branch, dot(app));
+    if (run_head_present(app, run))
+        snprintf(out, size, "%s", !done ? "The heads it created keep the work so far." :
+                 "Its work is on more than one branch, and no check looked at a single one: review each head it created.");
+    else snprintf(out, size, "%s; the heads it created are no longer active.", done ? "Result delivered" : "Run finished");
 }
 
 static void run_retirement_note(const struct app *app, size_t run, char *out, size_t size) {
@@ -100,7 +101,7 @@ static const struct workflow_node *run_failed_step(const struct workflow_model *
     return failed ? failed : run_step_in(m, run, "recovery-required");
 }
 
-static bool run_state_active(const char *state) {
+bool run_active(const char *state) {
     return !strcmp(state, "running") || !strcmp(state, "queued") || !strcmp(state, "waiting-approval");
 }
 
@@ -121,7 +122,7 @@ static void run_finished_next(const struct app *app, size_t run, char *out, size
 void run_next_text(const struct app *app, size_t run, char *out, size_t size) {
     const struct workflow_model *m = app->workflows;
     if (!m || run >= m->run_count) { snprintf(out, size, "No run selected"); return; }
-    if (run_state_active(m->runs[run].state)) run_active_next(app, run, out, size);
+    if (run_active(m->runs[run].state)) run_active_next(app, run, out, size);
     else run_finished_next(app, run, out, size);
     run_retirement_note(app, run, out, size);
 }
@@ -170,9 +171,16 @@ void head_agent_text(const struct app *app, const struct head *h, char *out, siz
     snprintf(out, size, "%s%sstep %s%s%s", step->profile[0] ? step->profile : "command", dot(app), step->id, dot(app), step->state);
 }
 
+/* A wait is news only while the host's report is; "stale" and the like stay. */
+static const char *remote_list_status(const struct app *app, const struct head *h) {
+    const char *status = remote_head_status(app, h);
+    if (strcmp(status, "running")) return status;
+    return head_asks(h) ? "needs you" : head_turn_over(h) ? "your turn" : status;
+}
+
 const char *head_list_status(const struct app *app, const struct head *h) {
     const struct workflow_node *step;
-    if (head_remote(h)) return remote_head_status(app, h);
+    if (head_remote(h)) return remote_list_status(app, h);
     if (!head_headless(h)) return head_turn_over(h) ? "your turn" : status_label(h);
     step = head_step(app, h);
     if (!step) return "headless";

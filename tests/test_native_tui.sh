@@ -735,6 +735,21 @@ contains 'builder/feature-build' "$test_root/location-host.txt" 'a host filter k
 "$tui" --headless-fixture "$fixture" --remote-fixture "$remote_fixture" --ascii --size 100x24 --view detail --location builder > "$test_root/location-host-detail.txt"
 contains 'fresh, 3s old' "$test_root/location-host-detail.txt" 'a fresh remote head shows the observation age'
 if grep -Fq 'feature-live' "$test_root/location-host.txt"; then assert_success 1 'a host filter hides local heads'; else assert_success 0 'a host filter hides local heads'; fi
+# A host says what its agents wait for in the last field of the head's row.
+remote_waiting() {
+    awk -F '\t' -v OFS='\t' -v host="$1" -v wait="$2" '$1 == "F" && $2 == host { print $0, wait; next } { print }' "$remote_fixture" > "$test_root/remote-waiting.tsv"
+    "$tui" --headless-fixture "$fixture" --remote-fixture "$test_root/remote-waiting.tsv" --size 140x40 --view "$3" --location "$1" > "$test_root/remote-waiting.txt"
+}
+remote_waiting builder "permission $waiting_since Bash: make install" inbox
+contains 'Needs permission: builder/feature-build' "$test_root/remote-waiting.txt" 'a remote agent that asks is a decision in Inbox'
+contains 'Tool        Bash: make install' "$test_root/remote-waiting.txt" 'Inbox shows what a remote agent wants to do'
+remote_waiting builder "permission $waiting_since Bash: make install" work
+contains 'needs you' "$test_root/remote-waiting.txt" 'Work says that a remote head needs the user'
+contains 'The agent needs your permission.' "$test_root/remote-waiting.txt" 'Details say what a remote agent waits for'
+remote_waiting builder "turn $waiting_since -" inbox
+contains 'Your turn: builder/feature-build' "$test_root/remote-waiting.txt" 'a finished remote turn is the user'"'"'s turn'
+remote_waiting archive "question $waiting_since Which colour?" inbox
+if grep -Fq 'Has a question' "$test_root/remote-waiting.txt"; then assert_success 1 'a stale host is not asked about'; else assert_success 0 'a stale host is not asked about'; fi
 "$tui" --headless-fixture "$fixture" --remote-fixture "$remote_fixture" --ascii --size 100x24 --view work --location local > "$test_root/location-local.txt"
 contains 'Heads / local work' "$test_root/location-local.txt" 'the local filter is named'
 if grep -Fq 'builder/' "$test_root/location-local.txt"; then assert_success 1 'the local filter hides remote heads'; else assert_success 0 'the local filter hides remote heads'; fi
@@ -810,16 +825,28 @@ contains "Full diff   : diff (everything since the branch base)" "$test_root/run
 not_contains "Full diff       :" "$test_root/runs-planner.out" "the full diff row has no stray colon"
 # --view overview opens Work on the Run page of the run it used to centre on.
 "$tui" --ascii --headless-fixture "$runs_heads" --workflow-fixture "$runs_done" --size 100x40 --view overview > "$test_root/runs-overview.out"
-contains "+ succeeded / plan run kill-dry-run" "$test_root/runs-overview.out" "the Run page leads with the run's state and names it"
+contains "+ succeeded / 2 of 2 done / 1m17s / plan run kill-dry-run" "$test_root/runs-overview.out" "the Run page leads with the run's state, its progress and its name"
 contains "plan run kill-dry-run / succeeded / 2 heads" "$test_root/runs-overview.out" "the status line names the selected run"
 contains "Conversation  Details  Run" "$test_root/runs-overview.out" "the run's pages are named in the strip"
-contains " implement     + succeeded         1m06s" "$test_root/runs-overview.out" "each step shows its state and duration"
-contains "Head    kill-dry-run-worker" "$test_root/runs-overview.out" "the selected step names the head it ran on"
+contains "+ implement >[+ verify]" "$test_root/runs-overview.out" "the graph shows the steps in order, without the ones that only make a branch"
+grep -Eq '^.* [+] implement =+ +1m06s' "$test_root/runs-overview.out"
+assert_success $? "each step shows its state, when it ran and for how long"
+contains "Branch     kill-dry-run-check" "$test_root/runs-overview.out" "the selected step names the branch it ran on"
+contains "Needs      implement" "$test_root/runs-overview.out" "the selected step names what it needs"
 contains "kill-dry-run-check (retired)" "$test_root/runs-overview.out" "the Run page shows the retired verifier head"
 not_contains "QUEUE DEPTH" "$test_root/runs-overview.out" "an empty queue chart is not drawn"
 "$tui" --ascii --headless-fixture "$runs_heads" --workflow-fixture "$runs_live" --size 100x40 --view overview > "$test_root/runs-overview-live.out"
 contains "Running step implement on kill-dry-run-worker (codex)" "$test_root/runs-overview-live.out" "a running run says what is running and where"
 contains "kill-dry-run-check (pending)" "$test_root/runs-overview-live.out" "a head the run has not created yet is pending"
+# A run with steps side by side: the graph keeps every dependency, the page
+# opens on the step that failed, and what waits says for what.
+"$tui" --ascii --headless-fixture "$runs_heads" --workflow-fixture "$repo_root/tests/fixtures/tui/workflow-runs-parallel.tsv" --size 100x40 \
+    --view overview > "$test_root/runs-parallel.out"
+contains "+ flag   + list  [x docs]" "$test_root/runs-parallel.out" "steps that ran together share a row, the failed one selected"
+contains "+--------+--------+" "$test_root/runs-parallel.out" "their lines join"
+contains "join  waits for docs" "$test_root/runs-parallel.out" "a step that has not started names what it waits for"
+contains "Step docs failed on kill-docs" "$test_root/runs-parallel.out" "the failed step is explained first"
+contains "Needed by  join" "$test_root/runs-parallel.out" "the selected step names what needs it"
 "$tui" --ascii --headless-fixture "$runs_heads" --size 140x40 --view overview > "$test_root/runs-overview-empty.out"
 not_contains "Details  Run" "$test_root/runs-overview-empty.out" "without a run there is no Run page"
 contains " Details " "$test_root/runs-overview-empty.out" "without a run the side pane shows the head's details"

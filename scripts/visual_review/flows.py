@@ -101,14 +101,14 @@ def work(s: Session) -> None:
     s.state("work-run-expanded", "worker kill-d", "Running step implement", keys="jl",
             note="a run expanded under its planning head; the side pane shows its Run page (graph, steps, evidence)")
     s.fixture("workflow", FIXTURES / "workflow-runs.tsv")
-    s.state("run-finished", "succeeded · plan run kill-dry-run", "Worker branch", "holds", timeout=20,
+    s.state("run-finished", "succeeded · 2 of 2 done", "Worker branch", "holds", timeout=20,
             note="the same run after it succeeded (fixture switched; the TUI refreshed)")
     s.fixture("workflow", LOCAL / "workflow-runs-failed.tsv")
-    s.state("run-failed", "failed · plan run kill-dry-run", "Step verify failed on", timeout=20)
+    s.state("run-failed", "failed · 1 of 2 done", "Step verify failed on", timeout=20)
     s.fixture("workflow", FIXTURES / "workflow-runs.tsv")
     s.keys("j")
-    s.page("]", "succeeded · plan run kill-dry-run", "kill-dry-run-worker")
-    s.state("run-head", "succeeded · plan run kill-dry-run", "kill-dry-run-worker",
+    s.page("]", "succeeded · 2 of 2 done", "kill-dry-run-worker")
+    s.state("run-head", "succeeded · 2 of 2 done", "kill-dry-run-worker",
             note="a head the run created, on its Run page")
     s.page("]", "AGENT STEP", "headless")
     s.state("worker-details", "AGENT STEP", "headless", group="detail")

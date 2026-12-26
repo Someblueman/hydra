@@ -97,7 +97,7 @@ static bool heads_applies(const struct app *app, enum key_action action) {
     case KEY_HEAD_REMOVE: return app->marked_count > 0 || head_selected(app);
     case KEY_HEAD_MARK: case KEY_HEAD_MARK_ALL: return app->model.head_count > 0;
     case KEY_HEADS_RETRY: return retry_applies(app);
-    case KEY_HEAD_TECHNICAL: return head_selected(app) || selected_task((struct app *)app);
+    case KEY_HEAD_TECHNICAL: return head_selected(app) || selected_task((struct app *)app) || work_focused_page(app) == WORK_PLAN;
     default: return true;
     }
 }

@@ -148,10 +148,10 @@ static void toggle_wait(struct native_inbox *in, const struct head *h) {
  * a finished turn is only the user's turn, and either may be put away. */
 static void add_waits(struct native_inbox *in, const struct app *app, enum inbox_section section) {
     size_t i;
-    for (i = 0; !app->fleet && i < app->model.head_count; i++) {
+    for (i = 0; i < app->model.head_count; i++) {
         const struct head *h = &app->model.heads[i];
         enum inbox_section own;
-        if (head_remote(h) || (!head_asks(h) && !head_turn_over(h))) continue;
+        if (!head_asks(h) && !head_turn_over(h)) continue;
         own = wait_put_away(in, h) != SIZE_MAX ? INBOX_SEEN : head_asks(h) ? INBOX_DECISIONS : INBOX_AGENTS;
         if (own == section) add(in, INBOX_WAIT, section, i);
     }
@@ -189,15 +189,14 @@ static bool recovery_folded(const struct app *app, const struct recovery *r) {
  * listed: hydra land merges it (L). The workflow head index, or SIZE_MAX. */
 static size_t land_worker(const struct app *app, size_t run) {
     const struct workflow_model *m = app->workflows;
+    const struct head *listed;
+    char branch[TEXT];
     size_t i;
     if (app->fleet || strcmp(m->runs[run].state, "succeeded") || strcmp(m->runs[run].kind, "plan")) return SIZE_MAX;
-    for (i = 0; i < m->head_count; i++) {
-        const struct workflow_head *h = &m->heads[i];
-        const struct head *listed;
-        if (h->run != run || (strcmp(h->role, "worker") && strcmp(h->role, "run"))) continue;
-        listed = head_for_branch(app, h->branch);
-        if (listed && !head_remote(listed)) return i;
-    }
+    if (!run_result_branch(app, run, branch, sizeof(branch))) return SIZE_MAX;
+    listed = head_for_branch(app, branch);
+    if (!listed || head_remote(listed)) return SIZE_MAX;
+    for (i = 0; i < m->head_count; i++) if (m->heads[i].run == run && !strcmp(m->heads[i].branch, branch)) return i;
     return SIZE_MAX;
 }
 
@@ -748,7 +747,7 @@ static void goto_entry(struct app *app, struct native_inbox *in, const struct in
     if (!h && run == SIZE_MAX) { copy_text(app->notice, sizeof(app->notice), "It is not listed in Work"); return; }
     app->task_row = false;
     if (h) { app->run_row = false; app->selected = (size_t)(h - app->model.heads); }
-    else { app->run_row = true; app->workflow_run = run; run_set_expanded(app, run, true); }
+    else { app->run_row = true; run_show(app, run); run_set_expanded(app, run, true); }
     /* The page that answers the item: the Run page for a run, the Plan page
      * for a plan, the terminal for an agent that waits, the Details page for
      * another head. */

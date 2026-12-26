@@ -33,6 +33,7 @@ static const char *remote_glyph(const struct app *app, const struct head *h, str
     if (h->retained || !strcmp(status, "disconnected")) return glyph(app, G_RETAINED, tone, KT_MUTED);
     if (!strcmp(status, "stale")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
     if (!strcmp(status, "unknown")) return glyph(app, G_UNKNOWN, tone, KT_MUTED);
+    if (head_asks(h) || head_turn_over(h)) return glyph(app, G_WAITING, tone, head_asks(h) ? KT_WARNING : KT_MUTED);
     return glyph(app, !strcmp(status, "running") ? G_RUNNING : G_STOPPED, tone, !strcmp(status, "running") ? KT_SUCCESS : FAINT);
 }
 

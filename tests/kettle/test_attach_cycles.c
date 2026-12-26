@@ -211,13 +211,13 @@ static void leave_input(int cycle, const char *marker) {
  * content at all. */
 static void close_view(int cycle, const char *marker) {
     kt_send(&s, "\034x");
-    kt_until_gone(&s, TYPING, 3);
+    /* Input was left before, so only this notice says that the key was read. */
+    kt_until(&s, "Conversation closed", 5);
     kt_pump(&s, .3);
     if (kt_contains(&s, "live \xc2\xb7 tab here") || kt_contains(&s, TYPING) ||
         (s.screen.cols < 70 && kt_contains(&s, marker)))
         fail_with("closed view left agent content");
     if (s.screen.cols >= 120) kt_until(&s, "latest output", 3);
-    kt_until(&s, "Conversation closed", 3);
     wait_clients(0);
     owner_alive("closing the view killed the agent");
     no_residue("residual region after closing the view");

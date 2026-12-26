@@ -13,15 +13,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is already set up. The host clones the branch itself when it can read it, else the
   history goes over SSH. No credential is copied, no existing path is written, and the
   repository's `.hydra` commands still need your trust there.
-- **Hydra tells you when Claude Code is waiting for you.** A head whose agent stopped
+- **Hydra tells you when an agent is waiting for you.** It works for Claude Code, Codex,
+  OpenCode, Antigravity (`agy`), GitHub Copilot, Gemini CLI, and custom agents that send
+  OSC 7501 status reports. A head whose agent stopped
   at a permission prompt or a question is `needs you` in `hydra list`, in Work and
   under Decisions in Inbox, with the question; one that finished its turn is
   `your turn`. `hydra notify enable lifecycle.waiting` (or `lifecycle.turn-ended`)
-  adds a notification. Heads started or resumed from this version on report it,
-  with Claude Code 2.1.0 or newer. Claude Code is started with an extra settings
-  file that only adds hooks beside yours; `HYDRA_NO_AGENT_HOOKS=1` turns that off.
+  adds a notification. Heads started or resumed from this version on report it.
+  Claude Code is started with an extra settings file that only adds hooks beside
+  yours, OpenCode with an extra plugin, and the output of the others is read for their
+  status reports; `HYDRA_NO_AGENT_HOOKS=1` turns that off. Cursor and aider do not say
+  when they wait, so their heads stay `running`.
   `list`, `status` and `lifecycle --json` have a new `waiting` member. See
   [When an agent needs you](docs/USAGE.md#when-an-agent-needs-you).
+- **Waiting agents on other hosts.** Work, Inbox and `hydra fleet list` also show when
+  the agent of a remote head needs you. The host needs this version too.
+- `hydra fleet tail` prints the last lines of a remote head's terminal without attaching,
+  and `hydra fleet send` leaves a message in a remote head's inbox.
+- **Agents can work side by side in a short plan.** Agent steps with a `branch` of their
+  own run at the same time, and a `merge` step brings them together on the worker branch,
+  where the checks run. Hydra does the merge with plain Git; a conflict stops the run and
+  names the files. See [parallel steps](docs/workflows.md#parallel-steps).
+- `hydra plan policy --steps`, `--minutes` and `--heads` change a project's plan limits.
 - **Answer a waiting agent without opening its terminal.** Inbox shows what Claude Code
   asks, and `Y` allows it, `N` refuses it with an optional reason and `a` answers its
   questions or writes to an agent that finished its turn. `hydra reply <branch>` does
@@ -30,13 +43,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lifecycle --json` has two new members, `id` and `reply`.
 - **Pull requests are followed from Hydra.** A head whose branch has a pull request on
   GitHub shows its checks and review in Work. Failed checks and new comments are Inbox
-  items, and `F` sends them to the head's agent, checks with the end of their logs.
+  items, and `F` sends them to a head's Claude Code, checks with the end of their logs.
   Comments by people outside the repository and by bots are kept apart and are sent only
   after a question. `hydra pr <branch> --refresh`, `--status`, `--feedback`, `--send` and
   `--seen` do the same from the command line. It needs `gh`, signed in; the control centre
   asks GitHub once a minute while a head has a pull request or a pushed branch
   (`HYDRA_PR_REFRESH_SECONDS`, `0` for never). Hydra never merges a pull request. See
   [Pull requests](docs/USAGE.md#pull-requests).
+
+### Changed
+- **The Plan and Run pages of the control centre show the whole graph.** Steps that can
+  run at the same time share a row, and lines run down to what depends on them, small
+  enough to fit the side pane; before, about one step fitted. The Plan page keeps each
+  step's agent, branch and full instructions after validation, says how many steps run at
+  once and names the branch that will hold the result; `d` shows the compiled preview. The
+  Run page shows when each step ran and what a waiting step waits for, opens on the step
+  that failed, waits for you or runs, and `Enter` opens that step's conversation. The keys
+  that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
+
+### Fixed
+- With several workers in one plan, the control centre named the first worker's branch as
+  the result, also for `L` (land). It now names the branch the check looked at, or says that
+  there is no single one. A failed run no longer suggests landing.
 
 ### Security
 - A revoked host can no longer return under another name. `hydra remote setup` and
@@ -63,6 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of logging in each time. The connection closes after 60 seconds without use, is
   replaced when it stops answering, and is closed when the alias is revoked, removed or
   replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
+- A new project's plan policy allows two steps at a time and 120 minutes per plan, up from
+  one and 60. Projects that already have a policy keep it until you run
+  `hydra plan policy --steps 2 --minutes 120`.
 - A short plan whose last agent step has no check after it is refused. Add a run step after
   it and name that step in `done_when`.
 - An expert plan with `parallelism` above 1 is refused when two steps can run at the same

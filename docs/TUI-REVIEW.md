@@ -126,7 +126,7 @@ render, labelled identical or differing by cell comparison; copy
 - `clip-area`: a word cut at the end of its area, an unbalanced `(`, or footer
   hints cut to a lone letter.
 - `overlap`: panels whose rectangles intersect without one containing the other, or
-  text drawn over a panel's side border.
+  text drawn over a panel's side border (the forks of a step graph are no panel).
 - `focus`: no selected tone, `▌` or `>` marker, visible cursor or action prompt.
 - `palette` and `status-tone`: a colour outside the theme's declared palette (the
   tones in `src/tui/render.c`, mirrored in `themes.py` and checked against the C

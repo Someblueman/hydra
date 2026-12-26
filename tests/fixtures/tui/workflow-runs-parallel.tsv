@@ -1,0 +1,15 @@
+HYDRA_WORKFLOW_TUI	2
+W	run_cccccccccccccccccccc	kill-parallel	failed	plan	add-kill	head_aaaaaaaaaaaaaaaa	2026-09-26T10:21:03Z	1790000080	60c5133478a6
+N	run_cccccccccccccccccccc	spawn-flag	spawn	succeeded	1	-	work	kill-flag	-	1790000000	1790000001
+N	run_cccccccccccccccccccc	spawn-list	spawn	succeeded	1	-	work	kill-list	-	1790000000	1790000001
+N	run_cccccccccccccccccccc	spawn-docs	spawn	succeeded	1	-	work	kill-docs	-	1790000000	1790000001
+N	run_cccccccccccccccccccc	flag	exec	succeeded	1	spawn-flag	work	kill-flag	codex	1790000001	1790000013
+N	run_cccccccccccccccccccc	list	exec	succeeded	1	spawn-list	work	kill-list	codex	1790000001	1790000075
+N	run_cccccccccccccccccccc	docs	exec	failed	1	spawn-docs	work	kill-docs	codex	1790000003	1790000041
+N	run_cccccccccccccccccccc	spawn-join	spawn	queued	0	flag,list,docs	work	kill-join	-	-	-
+N	run_cccccccccccccccccccc	join	exec	queued	0	flag,list,docs,spawn-join	compose	kill-join	codex	-	-
+N	run_cccccccccccccccccccc	check	exec	queued	0	join	verify	kill-join	-	-	-
+R	run_cccccccccccccccccccc	kill-flag	spawn-flag	worker	-	-
+R	run_cccccccccccccccccccc	kill-list	spawn-list	worker	-	-
+R	run_cccccccccccccccccccc	kill-docs	spawn-docs	worker	-	-
+R	run_cccccccccccccccccccc	kill-join	spawn-join	worker	-	-
