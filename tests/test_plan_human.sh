@@ -111,8 +111,8 @@ for command in "plan decide approve $run" "workflow decide $run $(request) appro
     grep -q "refusing to answer a run's question from inside an agent's head" "$root/agent.out"
     assert_success $? 'and it says why'
 done
-test ! -e "$run_dir/approvals/$(request)/decision"
-assert_success $? 'a refused answer records nothing'
+if [ -e "$run_dir/approvals/$(request)/decision" ]; then check=1; else check=0; fi
+assert_success "$check" 'a refused answer records nothing'
 hydra plan decide approve "$run" --step nothing >/dev/null 2>&1
 assert_failure $? 'a step that asks nothing cannot be answered'
 
@@ -183,8 +183,8 @@ WAIT_FOR_TIMEOUT=60 wait_for 'the agent to try' test -s "$root/agent-status"
 assert_equal 1 "$(cat "$root/agent-status")" "an agent of the run cannot answer the run's question"
 grep -q "refusing to answer a run's question from inside a step of a run" "$root/agent-answer"
 assert_success $? 'because it is an agent'
-test ! -e "$root/agent-policy"
-assert_success $? 'nor can it change the plan policy'
+if [ -e "$root/agent-policy" ]; then check=1; else check=0; fi
+assert_success "$check" 'nor can it change the plan policy'
 hydra plan decide approve --step look >/dev/null
 assert_success $? 'the user answers while the run is working'
 ended
