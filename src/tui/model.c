@@ -15,7 +15,22 @@ size_t split_fields(char *line, char **fields, size_t capacity) {
     return count;
 }
 
-static int fleet_record(struct model *model, char **fields, char *error, size_t error_size) {
+/* "-", or "<kind> <epoch> <detail>" as the store reader writes it. */
+static bool waiting_field(struct head *head, const char *text) {
+    size_t kind = strcspn(text, " "), since;
+    const char *rest = text + kind + 1;
+    if (!strcmp(text, "-")) return true;
+    if (!text[kind] || kind >= sizeof(head->waiting)) return false;
+    since = strspn(rest, "0123456789");
+    if (!since || since > 10U || rest[since] != ' ') return false;
+    snprintf(head->waiting, sizeof(head->waiting), "%.*s", (int)kind, text);
+    if (strcmp(head->waiting, "permission") && strcmp(head->waiting, "question") && strcmp(head->waiting, "turn")) return false;
+    snprintf(head->waiting_since, sizeof(head->waiting_since), "%.*s", (int)since, rest);
+    if (strcmp(rest + since + 1U, "-")) copy_text(head->waiting_detail, sizeof(head->waiting_detail), rest + since + 1U);
+    return true;
+}
+
+static int fleet_record(struct model *model, size_t count, char **fields, char *error, size_t error_size) {
     struct head *head;
     if (model->head_count >= MAX_HEADS || strlen(fields[1]) >= 128U || strlen(fields[2]) >= SOURCE_TEXT || strlen(fields[3]) >= TEXT || strlen(fields[4]) >= TEXT || strlen(fields[5]) >= TEXT) {
         copy_text(error, error_size, "fleet row exceeds native bounds"); return -1;
@@ -33,27 +48,15 @@ static int fleet_record(struct model *model, char **fields, char *error, size_t 
     copy_text(head->source, sizeof(head->source), "remote durable state");
     copy_text(head->freshness, sizeof(head->freshness), "unknown");
     copy_text(head->age, sizeof(head->age), "-");
+    if (count > 7U && !waiting_field(head, fields[7])) {
+        copy_text(error, error_size, "fleet row contains an invalid agent wait"); return -1;
+    }
     return 0;
 }
 /* "-" or the exit status of the agent, at most three digits. */
 static bool agent_exit_field(const char *text) {
     size_t length = strspn(text, "0123456789");
     return !strcmp(text, "-") || (length && length <= 3U && !text[length]);
-}
-
-/* "-", or "<kind> <epoch> <detail>" as the store reader writes it. */
-static bool waiting_field(struct head *head, const char *text) {
-    size_t kind = strcspn(text, " "), since;
-    const char *rest = text + kind + 1;
-    if (!strcmp(text, "-")) return true;
-    if (!text[kind] || kind >= sizeof(head->waiting)) return false;
-    since = strspn(rest, "0123456789");
-    if (!since || since > 10U || rest[since] != ' ') return false;
-    snprintf(head->waiting, sizeof(head->waiting), "%.*s", (int)kind, text);
-    if (strcmp(head->waiting, "permission") && strcmp(head->waiting, "question") && strcmp(head->waiting, "turn")) return false;
-    snprintf(head->waiting_since, sizeof(head->waiting_since), "%.*s", (int)since, rest);
-    if (strcmp(rest + since + 1U, "-")) copy_text(head->waiting_detail, sizeof(head->waiting_detail), rest + since + 1U);
-    return true;
 }
 
 /* The optional trailing fields of a local head row: its terminal mode, the
@@ -236,7 +239,7 @@ static int parse_handshake(struct model *model, size_t count, char **fields, str
 static int fleet_record_line(struct model *model, const struct stream_state *state, size_t count, char **fields,
                              char *error, size_t error_size) {
     if (state->fleet_v3 && count == 9U && !strcmp(fields[0], "T")) return host_record_v3(model, fields, error, error_size);
-    if (state->fleet_stream && count == 7U && !strcmp(fields[0], "F")) return fleet_record(model, fields, error, error_size);
+    if (state->fleet_stream && (count == 7U || count == 8U) && !strcmp(fields[0], "F")) return fleet_record(model, count, fields, error, error_size);
     if (state->fleet_v3 && (count == 17U || count == 19U || count == 24U) && !strcmp(fields[0], "O")) return task_record(model, count, fields, error, error_size);
     return 1;
 }

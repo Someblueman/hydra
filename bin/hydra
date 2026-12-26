@@ -111,7 +111,7 @@ _load_libs_for_cmd() {
         version|help|-v|--version|-h|--help)
             ;;
         fleet-local)
-            _load_libs output locks git tmux identity state_v2 lifecycle cmd_fleet_local
+            _load_libs output paths locks git tmux state identity state_v2 lifecycle messages cmd_fleet_local
             ;;
         remote|fleet)
             _load_libs output cmd_fleet

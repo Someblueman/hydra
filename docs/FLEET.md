@@ -769,7 +769,23 @@ hydra fleet cancel ovh --project '/srv/project with spaces' \
   --instance INSTANCE -- feature-a
 hydra fleet attach ovh --project '/srv/project with spaces' \
   --instance INSTANCE -- feature-a
+hydra fleet tail ovh --project '/srv/project with spaces' -- feature-a 40
+hydra fleet send ovh --project '/srv/project with spaces' -- feature-a \
+  'Please rerun the failing test'
 ```
+
+`fleet tail` prints the last lines of a head's terminal (50 by default, at most 2000)
+without attaching; `--json` gives them as `data.text`. `fleet send` does what
+`hydra send` does on the host: it queues a message in the head's inbox, which the agent
+reads with `hydra recv`. It types nothing into the terminal. The answer says that the
+message is queued, not that it was read. If the connection fails while a message is
+being sent the result is `outcome_unknown`, and Hydra does not send it again. Both act
+on the head's current instance; add `--instance` to refuse a head that was restarted
+since you looked. A host with an older Hydra answers `capability_unavailable`.
+
+When the agent of a remote head stops at a permission prompt or a question, or finishes
+its turn, `fleet list` says so as `waiting`, and the control centre shows it in Work and
+Inbox as it does for local heads. A host whose last answer is stale shows none.
 
 Head signal/cancel delivers foreground `INT` (tmux `C-c`) after rechecking the
 observed instance under the existing lifecycle lock. A stale instance is refused.

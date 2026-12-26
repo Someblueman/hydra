@@ -40,6 +40,13 @@ static json_object *host_find(json_object *hosts, const char *name) {
     return NULL;
 }
 
+/* "<kind> <epoch> <detail>" as the local head rows have it, or "-". */
+static void waiting_column(json_object *head) {
+    json_object *waiting = f_field(head, "waiting"); const char *kind = f_string(waiting, "kind"); char since[40];
+    json_token(waiting, "since", since);
+    if (!kind || !since[0] || since[strspn(since, "0123456789")]) { field("-"); return; }
+    field_limit(kind, 32); putchar(' '); field_limit(since, 11); putchar(' '); field_limit(text_value(waiting, "detail"), 256);
+}
 static void head_records(json_object *heads, const char *name) {
     size_t j;
     for (j = 0; json_object_is_type(heads, json_type_array) && j < json_object_array_length(heads); j++) {
@@ -50,6 +57,7 @@ static void head_records(json_object *heads, const char *name) {
         }
         printf("F\t"); field(name);
         for (k = 0; keys[k]; k++) { putchar('\t'); field(f_string(head, keys[k])); }
+        putchar('\t'); waiting_column(head);
         putchar('\n');
     }
 }

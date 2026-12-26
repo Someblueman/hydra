@@ -522,7 +522,7 @@ it Hydra shows:
 
 `o` in Inbox opens the head in Work, where you answer in its terminal; `s` puts the
 item away until the agent's next wait. `hydra lifecycle <branch>` prints the
-question, and `hydra list --json` has it as `waiting`.
+question, and `hydra list --json` has it as `waiting`. Heads on other hosts show it too.
 
 To be told outside Hydra, turn on a notification (off by default, for this
 repository, at most one a minute for each head):

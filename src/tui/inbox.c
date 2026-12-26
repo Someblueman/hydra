@@ -147,10 +147,10 @@ static void toggle_wait(struct native_inbox *in, const struct head *h) {
  * a finished turn is only the user's turn, and either may be put away. */
 static void add_waits(struct native_inbox *in, const struct app *app, enum inbox_section section) {
     size_t i;
-    for (i = 0; !app->fleet && i < app->model.head_count; i++) {
+    for (i = 0; i < app->model.head_count; i++) {
         const struct head *h = &app->model.heads[i];
         enum inbox_section own;
-        if (head_remote(h) || (!head_asks(h) && !head_turn_over(h))) continue;
+        if (!head_asks(h) && !head_turn_over(h)) continue;
         own = wait_put_away(in, h) != SIZE_MAX ? INBOX_SEEN : head_asks(h) ? INBOX_DECISIONS : INBOX_AGENTS;
         if (own == section) add(in, INBOX_WAIT, section, i);
     }

@@ -58,7 +58,7 @@ struct fleet_options {
     const char *name, *project, *instance, *output, *input, *digest, *source, *binary, *run, *platform;
     unsigned seconds, jobs, interval;
     int rest;
-    bool explicit_timeout;
+    bool explicit_timeout, json;
 };
 static json_object *bootstrap_alias(struct f_remote *remote, const struct fleet_options *options) {
     json_object *result;
@@ -84,7 +84,7 @@ static json_object *parse_options(int argc, char **argv, struct fleet_options *o
     int i;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--")) { options->rest = i + 1; break; }
-        if (!strcmp(argv[i], "--json")) continue;
+        if (!strcmp(argv[i], "--json")) { options->json = true; continue; }
         if (argv[i][0] != '-' && !options->name) { options->name = argv[i]; continue; }
         if (i + 1 >= argc) return f_error("fleet", "invalid_input", "missing option value");
         const char **destination = NULL;
@@ -160,7 +160,25 @@ static json_object *revoked_operation(const struct fleet_options *options) {
     if (options->digest && revocation_blocked("package", options->digest)) return revocation_error("fleet", "package", options->digest);
     return NULL;
 }
+/* Text from another host must not drive this terminal: C0, DEL and the C1
+ * controls, which UTF-8 writes as C2 80 to C2 9F, are printed as '?'. */
+static void print_remote_text(const char *text) {
+    const unsigned char *p = (const unsigned char *)text;
+    for (; p && *p; p++) {
+        bool c1 = *p == 0xc2 && p[1] >= 0x80 && p[1] <= 0x9f;
+        putchar(c1 || (*p < 32 && *p != '\n' && *p != '\t') || *p == 127 ? '?' : *p);
+        if (c1) p++;
+    }
+    putchar('\n');
+}
+/* `fleet tail` prints the text itself unless --json asked for the envelope. */
+static json_object *tail_result(const char *action, const struct fleet_options *options, json_object *result) {
+    if (strcmp(action, "tail") || options->json) return result;
+    print_remote_text(f_string(f_field(result, "data"), "text"));
+    json_object_put(result); return NULL;
+}
 json_object *f_cli(int argc, char **argv) {
+    static const char *const observations[] = {"list", "doctor", "admission", "tail", NULL};
     const char *action;
     struct fleet_options options = {.seconds = 5, .jobs = 4, .interval = 5, .rest = argc};
     int i;
@@ -170,7 +188,7 @@ json_object *f_cli(int argc, char **argv) {
     if (domain_cli(argc, argv, &result)) return result;
     if (!strcmp(action, "help") || !strcmp(action, "--help")) {
         json_object *data = json_object_new_object();
-        f_string_add(data, "usage", "fleet discover|qualify --ssh ALIAS ... [--inventory FILE --select NAME ...] [--source ssh-config[:FILE]|ansible-inventory:FILE|dns-sd[:DOMAIN] ... [--select NAME ...] [--diff]] [--ssh-config FILE] [--timeout 1-30]; fleet enroll review --input QUALIFICATION --candidate ID [--candidate ID...] --output INTENT --project /absolute [--package FILE --sha256 HASH --prefix /path]; fleet enroll apply --input INTENT --confirm DIGEST; fleet enroll status --input INTENT; fleet revoke candidate|source|transport|package|project ID --reason TEXT; fleet revoke list [--scope SCOPE]; fleet list|overview|attention|doctor|reconcile|watch [--timeout N --jobs N]; fleet package --source ROOT --binary FILE --output NEW [--platform OS-ARCH]; fleet bootstrap HOST --input PACKAGE --sha256 HASH; fleet init|spawn|signal|cancel|workflow|attach|export|import HOST --project /path -- ARGS; fleet placement explain|replay|withdraw TASK_ID; fleet placement drain|undrain HOST; fleet placement policy");
+        f_string_add(data, "usage", "fleet discover|qualify --ssh ALIAS ... [--inventory FILE --select NAME ...] [--source ssh-config[:FILE]|ansible-inventory:FILE|dns-sd[:DOMAIN] ... [--select NAME ...] [--diff]] [--ssh-config FILE] [--timeout 1-30]; fleet enroll review --input QUALIFICATION --candidate ID [--candidate ID...] --output INTENT --project /absolute [--package FILE --sha256 HASH --prefix /path]; fleet enroll apply --input INTENT --confirm DIGEST; fleet enroll status --input INTENT; fleet revoke candidate|source|transport|package|project ID --reason TEXT; fleet revoke list [--scope SCOPE]; fleet list|overview|attention|doctor|reconcile|watch [--timeout N --jobs N]; fleet package --source ROOT --binary FILE --output NEW [--platform OS-ARCH]; fleet bootstrap HOST --input PACKAGE --sha256 HASH; fleet send HOST --project /path [--instance ID] -- BRANCH MESSAGE; fleet tail HOST --project /path [--instance ID] [--json] -- BRANCH [LINES]; fleet init|spawn|signal|cancel|workflow|attach|export|import HOST --project /path -- ARGS; fleet placement explain|replay|withdraw TASK_ID; fleet placement drain|undrain HOST; fleet placement policy");
         return f_success("fleet-help", data);
     }
     result = parse_options(argc, argv, &options);
@@ -201,11 +219,11 @@ json_object *f_cli(int argc, char **argv) {
     }
     if (!options.name || f_remote_load(options.name, &remote)) return f_error("fleet", "invalid_alias", "register a remote with hydra remote add");
     if (!strcmp(action, "bootstrap")) return bootstrap_alias(&remote, &options);
-    /* list, doctor and admission only read on the receiver, so they travel
+    /* list, doctor, admission and tail only read on the receiver, so they travel
      * in the handshake's SSH session and are judged after it; every other
      * action is sent only to a receiver whose handshake has been judged. */
-    observation = !strcmp(action, "list") || !strcmp(action, "doctor") || !strcmp(action, "admission");
-    seconds = options.explicit_timeout ? options.seconds : ((!strcmp(action, "list") || !strcmp(action, "doctor")) ? 5 : 300);
+    observation = f_listed(observations, action);
+    seconds = options.explicit_timeout ? options.seconds : (observation && strcmp(action, "admission") ? 5 : 300);
     /* The handshake is the receiver's capability list, so no capability gates
      * it: its answer, judged, is the result (offline, remote_failed and
      * version_mismatch stay distinct). */
@@ -242,7 +260,7 @@ json_object *f_cli(int argc, char **argv) {
     json_object_put(request);
     if (!json_object_get_boolean(f_field(result, "ok"))) {
         const char *code = f_string(f_field(result, "error"), "code");
-        if (code && (!strcmp(code, "timeout") || !strcmp(code, "offline") || !strcmp(code, "cancelled")) && strcmp(action, "list") && strcmp(action, "doctor") && strcmp(action, "admission"))
+        if (code && (!strcmp(code, "timeout") || !strcmp(code, "offline") || !strcmp(code, "cancelled")) && !observation)
             f_string_add(f_field(result, "error"), "code", "outcome_unknown");
         return result;
     }
@@ -255,5 +273,5 @@ json_object *f_cli(int argc, char **argv) {
         json_object *failure = attach_remote(&remote, result, options.project, branch, options.instance, options.seconds);
         json_object_put(result); return failure;
     }
-    return result;
+    return tail_result(action, &options, result);
 }

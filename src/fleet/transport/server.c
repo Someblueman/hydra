@@ -3,6 +3,7 @@
 #include "fleet/support/process.h"
 #include "fleet/transport/server.h"
 #include "fleet/transport/bundle.h"
+#include "fleet/transport/waiting.h"
 #include "fleet/fleet.h"
 #include "fleet/task/task.h"
 #include "fleet/auth/agent_auth.h"
@@ -16,7 +17,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", NULL};
+static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", NULL};
 /* Additive handshake member: lower-case uname -s and a normalized uname -m
  * (arm64 -> aarch64, amd64 -> x86_64), matching release asset names. */
 static json_object *host_platform(void) {
@@ -111,7 +112,8 @@ static json_object *snapshot(void) {
         char *capacity[] = {(char *)f_hydra, "admission", "status", "--summary", NULL};
         if (f_field(result, "data")) json_object_object_add(f_field(result, "data"), "admission", f_run_hydra(capacity, 5));
         for (i = 0; json_object_is_type(heads, json_type_array) && i < json_object_array_length(heads); i++) {
-            json_object *head = json_object_array_get_idx(heads, i); const char *project = f_string(head, "project_id"); char *value;
+            json_object *head = json_object_array_get_idx(heads, i), *waiting = f_head_waiting(head); const char *project = f_string(head, "project_id"); char *value;
+            if (waiting) json_object_object_add(head, "waiting", waiting);
             if (!project || !f_name(project) || snprintf(path, sizeof(path), "%s/projects/%s/repo-root", f_state_root(), project) >= (int)sizeof(path)) continue;
             value = f_read(path, F_PATH - 1); if (!value) continue;
             value[strcspn(value, "\r\n")] = '\0'; f_string_add(head, "project_path", value); free(value);
@@ -205,6 +207,21 @@ static json_object *builtin_request(const char *action, json_object *request) {
     if (!strcmp(action, "task")) return task_serve(request);
     return NULL;
 }
+/* Actions on one head, run by lib/cmd_fleet_local.sh. */
+static bool head_action(const char *action) {
+    static const char *const actions[] = {"attach", "signal", "cancel", "send", "tail", NULL};
+    return f_listed(actions, action);
+}
+/* The fleet-local command of a head action after argv[0]; its length, or 0
+ * for invalid input. A message or a look may leave the instance out. */
+static size_t head_arguments(const char *action, json_object *args, size_t count, const char *instance, char **argv, size_t n) {
+    bool any = !instance && (!strcmp(action, "send") || !strcmp(action, "tail"));
+    if ((!any && !f_name(instance)) || count < 1 || count > 2) return 0;
+    argv[n++] = "fleet-local"; argv[n++] = (char *)(!strcmp(action, "attach") ? "session" : action);
+    argv[n++] = (char *)f_text(json_object_array_get_idx(args, 0)); argv[n++] = (char *)(any ? "-" : instance);
+    if (count == 2) argv[n++] = (char *)f_text(json_object_array_get_idx(args, 1));
+    return n;
+}
 json_object *f_serve(json_object *request) {
     const char *action = f_string(request, "action"), *project = f_string(request, "project"), *instance = f_string(request, "instance");
     json_object *operation = NULL;
@@ -227,11 +244,8 @@ json_object *f_serve(json_object *request) {
     if (!strcmp(action, "export")) return f_bundle_export(project, args, f_string(request, "run"));
     if (!strcmp(action, "import")) return f_bundle_import(project, f_field(request, "bundle"));
     argv[n++] = (char *)f_hydra;
-    if (!strcmp(action, "attach") || !strcmp(action, "signal") || !strcmp(action, "cancel")) {
-        if (!instance || !f_name(instance) || count < 1 || count > 2) return f_error("fleet", "invalid_input", "head and observed --instance are required");
-        argv[n++] = (char *)"fleet-local"; argv[n++] = (char *)(!strcmp(action, "attach") ? "session" : action);
-        argv[n++] = (char *)json_object_get_string(json_object_array_get_idx(args, 0)); argv[n++] = (char *)instance;
-        if (count == 2) argv[n++] = (char *)json_object_get_string(json_object_array_get_idx(args, 1));
+    if (head_action(action)) {
+        if (!(n = head_arguments(action, args, count, instance, argv, n))) return f_error("fleet", "invalid_input", "head and observed --instance are required");
     } else {
         bool allowed = !strcmp(action, "doctor") || !strcmp(action, "spawn") || !strcmp(action, "init") || !strcmp(action, "workflow");
         if (!allowed) return f_error("fleet", "capability_unavailable", "unknown operation");

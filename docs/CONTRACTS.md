@@ -249,7 +249,9 @@ cannot be combined.
   of at most 160 bytes, or `-`. Readers take the first permission or question, else
   the turn unless an outcome was declared, and nothing when the terminal is gone or
   `agent-exit` exists. `list --json`, `status --json` and `lifecycle --json` give it
-  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null}`.
+  as `waiting`: `null` or `{"kind":...,"since":<epoch>,"detail":<text>|null}`. A host
+  adds the same object to a waiting head in its fleet `list` answer and leaves the
+  member out otherwise; an older host never sends it.
 - `hydra adapter claude-hook <project-id> <head-id> <instance-id>` (internal) is
   what writes it, from one Claude Code hook's JSON on stdin of any length. An
   instance that is not the head's current one is refused. Interactive heads with
@@ -738,7 +740,8 @@ qualified by Hydra's own tests; the generated text is.
 The internal native adapter begins with `HYDRA_TUI<TAB>2`, followed by bounded `H`
 head and `R` recovery rows whose fields contain no tabs or newlines. The fleet
 overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: `T` host rows carry connection and
-freshness fields, `F` rows heads and bounded `O` rows tasks. Version-1 fleet fixtures
+freshness fields, `F` rows heads and bounded `O` rows tasks. The optional eighth field
+of an `F` row is what the agent waits for: `-` or `<kind> <epoch> <detail>`. Version-1 fleet fixtures
 remain readable. Unsupported protocol
 versions fail closed. This adapter is not a general automation API.
 
