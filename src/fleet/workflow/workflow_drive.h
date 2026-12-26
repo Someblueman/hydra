@@ -12,6 +12,10 @@
  * the rarer parts of a drive stay shell processes ("hooks"). */
 
 #define WDR_VALUE 4096
+/* When a plan run last began to wait for its user, in seconds. */
+#define WDR_WAITING_SINCE "waiting-since"
+/* The seconds it has waited so far; its deadline is that much later. */
+#define WDR_WAITED "plan-waited"
 
 struct wdr_step {
     char *id, *kind, *needs, *retry, *idem;

@@ -11,7 +11,7 @@ workflow_plan_notice_text() {
         run.created)
             printf 'Hydra: run %s started from your approved plan. Follow it with hydra workflow status %s --json; relay progress, approval requests (hydra workflow requests %s), failures and the final result to the user. Do not execute or modify the run yourself.' "$1" "$1" "$1" ;;
         approval.requested)
-            printf 'Hydra: run %s is waiting for an approval decision on step %s. Tell the user; the user decides in Hydra (hydra workflow requests %s).' "$1" "$3" "$1" ;;
+            printf 'Hydra: run %s is waiting for the user'\''s answer on step %s. Tell the user; only the user answers, in Inbox or with hydra plan decide (hydra plan status %s shows the question).' "$1" "$3" "$1" ;;
         step.failed|step.recovery-required|step.recovery_required)
             printf 'Hydra: step %s %s in run %s. Tell the user and show hydra workflow status %s; do not retry or modify the run yourself.' "$3" "$(workflow_plan_notice_state "$2")" "$1" "$1" ;;
         run.succeeded|run.failed|run.cancelled|run.recovery-required|run.recovery_required)

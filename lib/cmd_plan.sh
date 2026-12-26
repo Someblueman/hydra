@@ -31,13 +31,18 @@ steps       1 to 63 steps in order. Each has a unique id (lowercase letters and
               merge  a list of agent steps that have a branch: Hydra merges
                      their work into the worker branch in that order. A
                      conflict stops the run.
+              human  a question for the user, as one line. The run stops there
+                     until the user approves or rejects what the steps before it
+                     left on the branch; a rejection ends the run. Waiting does
+                     not use up the plan's time. Only the user can answer.
             Optional per step:
               branch   a new branch of its own. Agent steps on different branches
                        run at the same time, and each has to be merged before the
                        checks. Use it for work that changes different files.
               needs    ids of earlier steps it waits for (default: the step
                        before; with branch, the step before on that branch)
-              timeout  seconds (default 1800 for agent, 600 for run, 300 for merge)
+              timeout  seconds (default 1800 for agent, 600 for run, 300 for merge;
+                       human has none)
               profile  the agent profile, when the policy allows more than one
 done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
@@ -60,6 +65,7 @@ cmd_plan_usage() {
         'Usage: hydra plan show [<head>] [--technical | --json]' \
         '       hydra plan approve [<head>] [--accept <sha256>] [--allow-agent-environment]' \
         '       hydra plan status [<run-id>]' \
+        '       hydra plan decide approve|reject [<run-id>] [--step <step>]' \
         '       hydra plan review [<run-id>] [--json]' \
         '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --reset]' \
         '       hydra plan schema' \
@@ -294,8 +300,71 @@ cmd_plan_status() {
     case "$(sed -n '1p' "$_cpst_dir/state")" in
         succeeded) printf '\nResult ready: hydra plan review %s\n' "$_cpst_run" ;;
         failed|cancelled|recovery-required) printf '\nThe run did not succeed. hydra plan review %s shows each step and its log.\n' "$_cpst_run" ;;
-        *) printf '\nStill running. Run hydra plan status %s again to follow it.\n' "$_cpst_run" ;;
+        waiting-approval) cmd_plan_questions "$_cpst_dir" ;;
+        *)
+            cmd_plan_questions "$_cpst_dir"
+            printf '\nStill running. Run hydra plan status %s again to follow it.\n' "$_cpst_run" ;;
     esac
+}
+
+# Usage: cmd_plan_open_questions <run-dir>
+# Prints the step of each question that has no answer yet.
+cmd_plan_open_questions() {
+    for _cpoq_step in "$1"/steps/*; do
+        [ "$(sed -n '1p' "$_cpoq_step/state" 2>/dev/null)" = waiting-approval ] || continue
+        [ ! -d "$1/approvals/$(sed -n '1p' "$_cpoq_step/request-id")/decision" ] || continue
+        printf '%s\n' "${_cpoq_step##*/}"
+    done
+}
+
+# Usage: cmd_plan_questions <run-dir>
+# Shows each open question with the commit it is about and how to answer it.
+cmd_plan_questions() {
+    cmd_plan_open_questions "$1" | while IFS= read -r _cpq_step; do
+        _cpq_request="$1/approvals/$(sed -n '1p' "$1/steps/$_cpq_step/request-id")"
+        _cpq_head="$(sed -n '1p' "$_cpq_request/head")"
+        printf '\nStep %s asks you:\n  %s\n' "$_cpq_step" "$(sed -n '1p' "$_cpq_request/message")"
+        printf 'It is about commit %.12s on %s; the plan started from %.12s.\n' "$(sed -n '1p' "$_cpq_request/commit")" "$_cpq_head" "$(sed -n '1p' "$1/base-commit")"
+        printf 'Answer with: hydra plan decide approve|reject %s --step %s\n' "${1##*/}" "$_cpq_step"
+    done
+}
+
+cmd_plan_decide() {
+    _cpdc_action="" _cpdc_run="" _cpdc_step=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --step) [ "$#" -ge 2 ] || { cli_error plan invalid_arguments '--step needs a step' 'run hydra plan --help'; return 1; }; _cpdc_step="$2"; shift ;;
+            -*) cli_error plan invalid_arguments "unknown option '$1'" 'run hydra plan --help'; return 1 ;;
+            approve|reject) [ -z "$_cpdc_action" ] || { cli_error plan invalid_arguments 'give one answer' 'run hydra plan --help'; return 1; }; _cpdc_action="$1" ;;
+            *) [ -z "$_cpdc_run" ] || { cli_error plan invalid_arguments 'name at most one run' 'run hydra plan --help'; return 1; }; _cpdc_run="$1" ;;
+        esac
+        shift
+    done
+    [ -n "$_cpdc_action" ] || { cli_error plan invalid_arguments 'decide needs approve or reject' 'run hydra plan --help'; return 1; }
+    workflow_decision_agent_guard plan || return 1
+    _cpdc_dir="$(cmd_plan_run_dir "$_cpdc_run")" || return 1
+    _cpdc_run="${_cpdc_dir##*/}"
+    _cpdc_open="$(cmd_plan_open_questions "$_cpdc_dir")"
+    [ -z "$_cpdc_step" ] || _cpdc_open="$(printf '%s\n' "$_cpdc_open" | grep -Fx -e "$_cpdc_step" || true)"
+    case "$(printf '%s' "$_cpdc_open" | grep -c .)" in
+        0) cli_error plan no_question "run $_cpdc_run asks nothing${_cpdc_step:+ at step $_cpdc_step}" "see hydra plan status $_cpdc_run"; return 1 ;;
+        1) ;;
+        *) cli_error plan ambiguous_question "several steps ask you something: $(printf '%s' "$_cpdc_open" | tr '\n' ' ')" 'name one with --step'; return 1 ;;
+    esac
+    _cpdc_request="$(sed -n '1p' "$_cpdc_dir/steps/$_cpdc_open/request-id")"
+    _cpdc_commit="$(sed -n '1p' "$_cpdc_dir/approvals/$_cpdc_request/commit")"
+    if ! workflow_approval_decide "$_cpdc_dir" "$_cpdc_request" "$_cpdc_action" ""; then
+        workflow_approval_wake "$_cpdc_dir" || true
+        cli_error plan question_changed "the code changed since step $_cpdc_open asked, or it was answered meanwhile; your answer was not recorded" \
+            "the step asks again about the new commit: hydra plan status $_cpdc_run"
+        return 1
+    fi
+    case "$_cpdc_action" in
+        approve) printf 'Approved step %s on commit %.12s.' "$_cpdc_open" "$_cpdc_commit" ;;
+        reject) printf 'Rejected step %s on commit %.12s.' "$_cpdc_open" "$_cpdc_commit" ;;
+    esac
+    if workflow_approval_wake "$_cpdc_dir"; then printf ' Follow the run with: hydra plan status %s\n' "$_cpdc_run"
+    else printf ' The run could not be continued; resume it with: hydra workflow resume %s\n' "$_cpdc_run"; fi
 }
 
 cmd_plan_review() {
@@ -365,7 +434,7 @@ cmd_plan_policy() {
 cmd_plan() {
     _cp_action="${1:-}"
     case "$_cp_action" in
-        show|approve|status|review|policy) _load_lib workflow_plan_proposal; shift ;;
+        show|approve|status|decide|review|policy) _load_lib workflow_plan_proposal; shift ;;
     esac
     case "$_cp_action" in
         schema)
@@ -376,6 +445,7 @@ cmd_plan() {
         show) cmd_plan_show "$@" ;;
         approve) cmd_plan_approve "$@" ;;
         status) cmd_plan_status "$@" ;;
+        decide) cmd_plan_decide "$@" ;;
         review) cmd_plan_review "$@" ;;
         policy) cmd_plan_policy "$@" ;;
         ''|-h|--help)

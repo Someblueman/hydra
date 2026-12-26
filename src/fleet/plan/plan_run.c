@@ -26,6 +26,8 @@ static bool agent_step(json_object *step) { return kind_is(step, "exec") && f_st
 static bool merge_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "merge"); }
 /* A step whose work Hydra leaves on its head as a commit. */
 bool plan_commits(json_object *step) { return agent_step(step) || merge_step(step); }
+/* A step that stops the run until the user answers its question. */
+bool plan_human(json_object *step) { return kind_is(step, PLAN_HUMAN_KIND); }
 static bool argv_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "argv"); }
 
 /* A head is the plan's own when one of its spawn steps creates it. */

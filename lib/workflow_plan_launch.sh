@@ -105,6 +105,8 @@ workflow_plan_launch_owner() (
         state_v2_write_scalar "$_workflow_plan_launch/state" failed
         exit 1
     fi
+    # The override was for this launch: the run's own agents must not have it.
+    unset HYDRA_PLAN_ALLOW_AGENT
     # The run keeps its own records private; its heads, agents and commands
     # inherit the user's umask like any other workflow run.
     umask "$_wpl_user_umask"

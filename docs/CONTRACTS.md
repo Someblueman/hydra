@@ -929,8 +929,8 @@ reference passes its locator to `open` (macOS) or `xdg-open` without reading it.
 Attention data is `HYDRA_ATTENTION<TAB>3`: each `ITEM` keeps the 19 version-1
 fields and appends a presentation `label` (the workflow name, or `-`; version 2)
 and a presentation `detail` (version 3: for a failed check, the IDs of the
-requirements it decides, comma separated and bounded to 255 bytes, otherwise
-`-`). Neither is part of the identity or revision hashes. Readers accept versions
+requirements it decides, comma separated; for an approval request, the question
+it asks, cut with `...`; both bounded to 255 bytes; otherwise `-`). Neither is part of the identity or revision hashes. Readers accept versions
 1 to 3. A succeeded step whose data manifest declares no outputs, and whose
 receipt names no files, is not a result and produces no item; declared outputs
 that do not match their receipt stay explicit `unknown` items.
@@ -1571,11 +1571,12 @@ plan show`; `--technical` keeps the earlier preview, `--json` the projection).
 The projection, for the TUI and automation, is the envelope's `data` object,
 schema 1, for a valid compiled artifact only: `plan`, `objective`, `sha256` (the
 acceptance digest), `questions`, `context`; `steps[]` in plan order, each with
-`id`, `kind` (`worker`, `agent`, `command`, or the plan kind otherwise),
+`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, or the plan kind otherwise),
 `head`, `needs`, `minutes` (timeout rounded up), `text` (one line), `checks`
 (the requirement IDs it proves) and, for an agent step, `profile`,
 `instructions` (the full inline prompt) or `instructions_input`, and `commits`
-(whether Hydra commits after it), for a command step `argv`; `done_when[]`
+(whether Hydra commits after it), for a command step `argv`,
+for a human step `question`; `done_when[]`
 (`id`, `criterion`, `check`); `checks[]` (`id`, `method`, `step`,
 `definition`); `changes` (`branches` the plan creates, declared `writes`,
 `only_new_branches`); `limits` (`minutes`, `heads`, `parallel_steps`,
@@ -1611,13 +1612,27 @@ true when landing removes merged heads, which are then not listed.
 <stdin-file> <program> [<argument>...]`, which runs it in a session of its own
 with hangups ignored and prints its PID.
 
-`hydra plan approve`, `hydra workflow plan run` and the launch owner refuse with
-`agent_environment` when `HYDRA_HEAD_ID` or `HYDRA_INSTANCE_ID` is set, as it is
-inside an agent's head, unless `HYDRA_PLAN_ALLOW_AGENT=1` (or `approve
+A run of a compiled plan takes up a decision without `hydra workflow resume`.
+`hydra plan decide`, `hydra workflow decide` and Inbox record it and leave
+`approval-wake` in the run directory; a working driver removes the file and applies
+the decision, and when the run has stopped at `waiting-approval` a detached owner
+resumes it. A decision that is refused because the code changed does the same, so
+the step asks again. Other workflows wait for an explicit resume. A request records the
+`commit` of its head, also in `workflow requests --json` and the result review's step
+rows (`question`, `commit`, `decision`, `decided_by`). The seconds a plan's run spent
+at `waiting-approval` add up in `plan-waited` and move its deadline by as much.
+`hydra plan decide` fails with `no_question`, `ambiguous_question` or
+`question_changed`.
+
+`hydra plan approve`, `hydra workflow plan run`, the launch owner, `hydra plan decide`
+and `hydra workflow decide` refuse with `agent_environment` when `HYDRA_HEAD_ID` or
+`HYDRA_INSTANCE_ID` is set, as it is inside an agent's head, or `HYDRA_WORKFLOW_STEP`
+(`<run>/<step>`), as it is for agent steps of a workflow and every exec step of a plan,
+unless `HYDRA_PLAN_ALLOW_AGENT=1` (or `approve
 --allow-agent-environment`). So do the policy edits. This guards against an
 obedient agent approving its own plan; it is not a security boundary, since an
-agent runs as the same user with the same files. The test runner unsets both
-variables for every case.
+agent runs as the same user with the same files. The override is not passed on to the run
+it starts. The test runner unsets the three variables for every case.
 
 The private attachment helper accepts an optional absolute tmux socket after the
 head and instance IDs. Nested native clients carry their observed server selection

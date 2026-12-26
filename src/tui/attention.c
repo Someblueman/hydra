@@ -102,7 +102,8 @@ static bool one_of(const char *value, const char *const choices[], size_t count)
     return false;
 }
 /* Version 1 items have 19 fields; version 2 appends a presentation label and
- * version 3 a presentation detail (the requirements a failed check decides). */
+ * version 3 a presentation detail (the requirements a failed check decides, or
+ * the question a request asks). */
 static bool parse_item(char *line, struct attention_item *item, unsigned version)
 {
     static const char *const freshness[] = {"fresh", "stale", "unknown", "expired"};
@@ -509,6 +510,7 @@ void attention_item_why(const struct attention_item *item, char *out, size_t siz
     else text_append(out, size, "%s (%s).%s", kind_text(item), item->reason,
         attention_eligible(item) ? "" : " Inspect its records before acting.");
     if (attention_is_failure(item) && attention_present(item->detail)) text_append(out, size, " It decides %s.", item->detail);
+    if (attention_is_approval(item) && attention_present(item->detail)) text_append(out, size, " It asks: %s", item->detail);
     if (!strcmp(item->freshness, "stale")) text_append(out, size, " The source could not be re-read; this is its last observation.");
 }
 const char *attention_seen_status(const struct attention_item *item)
@@ -526,7 +528,7 @@ const char *attention_next_text(const struct app *app, const struct attention_it
         : "r reviews the failed requirement and its log. F sends it back to the agent that planned the run, with your note; R resumes the run once it can continue.";
     if (!strcmp(item->kind, "approval") || !strcmp(item->kind, "permission")) return remote
         ? "r reviews the request and its evidence. Y approves and N rejects it on its host, after a confirmation, while the host's observation is fresh."
-        : "r reviews the request and its evidence. Y approves and N rejects it, after a confirmation; a decision alone never resumes a run.";
+        : "r reviews the request and its evidence. Y approves and N rejects it, after a confirmation. A plan then goes on by itself; any other run waits until you resume it.";
     if (!strcmp(item->kind, "result")) return "r reviews what was produced, how it was checked and the changes on the worker branch; s marks the item seen once you have.";
     if (!strcmp(item->kind, "approval_expired")) return "r reviews the expired request; a new request appears here when the step asks again.";
     return "r shows the records Hydra could read; inspect them before acting.";

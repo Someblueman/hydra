@@ -66,7 +66,7 @@ static void notify_step(struct app *app, const struct workflow_node *node, const
     char key[112], text[1024];
     if (!strcmp(node->state,"waiting-approval")) {
         snprintf(key,sizeof(key),"approval.%s",node->id);
-        snprintf(text,sizeof(text),"Hydra: run %s is waiting for an approval decision on step %s. Tell the user; the user decides in Hydra (hydra workflow requests %s).",run,node->id,run);
+        snprintf(text,sizeof(text),"Hydra: run %s is waiting for the user's answer on step %s. Tell the user; only the user answers, in Inbox or with hydra plan decide (hydra plan status %s shows the question).",run,node->id,run);
     } else if (!strcmp(node->state,"failed") || !strcmp(node->state,"recovery-required")) {
         snprintf(key,sizeof(key),"%s.%s",node->state,node->id);
         snprintf(text,sizeof(text),"Hydra: step %s %s in run %s. Tell the user and show hydra workflow status %s; do not retry or modify the run yourself.",

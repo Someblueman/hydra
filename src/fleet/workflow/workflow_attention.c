@@ -411,6 +411,7 @@ request_bind_and_emit(struct wa_request *r, struct wa *w, const char *run, const
                       json_object *sem)
 {
     char resolved_head[F_PATH];
+    json_object *item = NULL;
     int ex;
     if (r->head && !head_resolve(w, r->head, resolved_head, &r->instance)) {
         unknown(w, "approval_binding_unknown", run, step, r->aid, r->head, NULL, r->rid, r->binding, sem);
@@ -427,7 +428,8 @@ request_bind_and_emit(struct wa_request *r, struct wa *w, const char *run, const
     f_string_add(sem, "expires_at", r->expires ? r->expires : ""); f_string_add(sem, "binding", r->binding);
     ex = expiry(r->expires);
     if (ex == 2) unknown(w, "malformed_expiry", run, step, r->aid, r->head, r->instance, r->rid, r->binding, sem);
-    else add(w, ex == 1 ? "approval_expired" : "approval", ex == 1 ? "approval_expired" : "approval_pending", run, step, r->aid, r->head, r->instance, r->rid, r->binding, ex == 1 ? "expired" : "fresh", "inspect workflow request", sem, true);
+    else item = add(w, ex == 1 ? "approval_expired" : "approval", ex == 1 ? "approval_expired" : "approval_pending", run, step, r->aid, r->head, r->instance, r->rid, r->binding, ex == 1 ? "expired" : "fresh", "inspect workflow request", sem, true);
+    if (item && r->message && *r->message) f_string_add(item, "question", r->message);
 }
 static void
 request(struct wa *w, const char *run, const char *rd, const char *step, const char *sd)

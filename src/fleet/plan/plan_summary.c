@@ -17,6 +17,7 @@ static json_object *step_kind(json_object *step, const char **kind) {
     json_object *args = f_field(step, "args");
     const char *value = f_string(step, "kind");
     if (value && !strcmp(value, "spawn")) *kind = "worker";
+    else if (plan_human(step)) *kind = "human";
     else if (f_string(args, "profile")) *kind = "agent";
     else if (f_field(args, "argv")) *kind = "command";
     else if (f_field(args, "merge")) *kind = "merge";
@@ -74,12 +75,18 @@ static void merge_text(json_object *row, json_object *args, const char *head, js
     if (!fclose(out)) f_string_add(row, "text", text);
     free(text);
 }
+static void human_text(json_object *row, const char *head, const char *question) {
+    char text[PLAN_QUESTION_LIMIT + 200];
+    (void)f_format(text, sizeof(text), "Hydra stops here and asks you about %s: %s", head, question);
+    f_string_add(row, "text", text);
+}
 static void step_text(json_object *row, const char *kind, json_object *args, json_object *steps) {
     char text[512];
     const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
     int64_t limit = minutes(json_object_get_int64(f_field(args, "timeout")));
     if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
     if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
+    if (!strcmp(kind, "human")) { human_text(row, head, f_string(args, "question")); return; }
     if (!strcmp(kind, "worker"))
         (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
@@ -104,6 +111,7 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
         else f_string_add(row, "instructions_input", f_string(args, "prompt_input"));
         json_object_object_add(row, "commits", json_object_new_boolean(plan_spawns(f_field(plan, "steps"), head)));
     }
+    if (f_field(args, "question")) f_string_add(row, "question", f_string(args, "question"));
     if (f_field(args, "argv")) json_object_object_add(row, "argv", json_object_get(f_field(args, "argv")));
     if (f_field(args, "merge")) json_object_object_add(row, "merge", json_object_get(f_field(args, "merge")));
     json_object_object_add(row, "checks", step_checks(plan, f_string(step, "id")));
@@ -246,6 +254,11 @@ static void text_done(json_object *summary) {
         else printf("  Check %s (%s, its own report): %s\n", f_string(check, "id"), method, f_string(check, "definition"));
     }
 }
+static bool asks_user(json_object *steps) {
+    for (size_t i = 0; i < json_object_array_length(steps); i++)
+        if (!strcmp(f_string(json_object_array_get_idx(steps, i), "kind"), "human")) return true;
+    return false;
+}
 static void text_changes(json_object *summary) {
     json_object *changes = f_field(summary, "changes"), *limits = f_field(summary, "limits"), *policy = f_field(limits, "policy");
     if (json_object_get_boolean(f_field(changes, "only_new_branches")) && json_object_array_length(f_field(changes, "branches"))) {
@@ -253,10 +266,11 @@ static void text_changes(json_object *summary) {
         join(f_field(changes, "branches"), ", ");
         puts(", which this plan creates. Your checkout and other branches are not touched.");
     } else { printf("\nChanges allowed in: "); join(f_field(changes, "writes"), ", "); putchar('\n'); }
-    printf("Limits: at most %lld minute%s in total; %lld head%s; %lld step%s at a time; no retries\n",
+    printf("Limits: at most %lld minute%s in total; %lld head%s; %lld step%s at a time; no retries%s\n",
            (long long)json_object_get_int64(f_field(limits, "minutes")), json_object_get_int64(f_field(limits, "minutes")) == 1 ? "" : "s",
            (long long)json_object_get_int64(f_field(limits, "heads")), json_object_get_int64(f_field(limits, "heads")) == 1 ? "" : "s",
-           (long long)json_object_get_int64(f_field(limits, "parallel_steps")), json_object_get_int64(f_field(limits, "parallel_steps")) == 1 ? "" : "s");
+           (long long)json_object_get_int64(f_field(limits, "parallel_steps")), json_object_get_int64(f_field(limits, "parallel_steps")) == 1 ? "" : "s",
+           asks_user(f_field(summary, "steps")) ? "; waiting for your answer does not count" : "");
     printf("Tools it uses: "); join(f_field(limits, "tools"), ", ");
     printf("\nPolicy (bound to this approval): tools "); join(f_field(policy, "tools"), ", ");
     printf("; at most %lld minutes and %lld heads per plan\n", (long long)json_object_get_int64(f_field(policy, "minutes")),

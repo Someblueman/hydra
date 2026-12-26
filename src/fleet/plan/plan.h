@@ -12,6 +12,10 @@
 #define PLAN_EVALUATION "hydra-plan-evaluate-1"
 /* Inline agent prompts and proposal assets travel inside the compiled artifact. */
 #define PLAN_PROMPT_LIMIT (32U * 1024U)
+/* A human step's question: one line of text. */
+#define PLAN_QUESTION_LIMIT 1000U
+/* The step kind that stops a run until the user answers. */
+#define PLAN_HUMAN_KIND "approval-wait"
 #define PLAN_ASSET_LIMIT (64U * 1024U)
 #define PLAN_ASSETS 16U
 #define PLAN_INPUT_PREFIX "@input/"
@@ -55,6 +59,8 @@ void plan_obligation_error(json_object *errors, const char *path, const char *co
 bool plan_id(const char *text);
 /* Whether Hydra leaves a step's work as a commit: an agent or a merge step. */
 bool plan_commits(json_object *step);
+bool plan_human(json_object *step);
+bool plan_question(json_object *value);
 /* The one head whose commits the plan's deliverables are, borrowed, or NULL. */
 const char *plan_result_head(json_object *plan);
 /* The first word of a merge step's projected argv, which no command has. */

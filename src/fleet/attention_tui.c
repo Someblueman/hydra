@@ -95,7 +95,8 @@ static const char *item_label(json_object *item)
     return label && bounded(label, ATTENTION_MAX_FIELD) ? label : "-";
 }
 /* Version 3 appends one presentation detail: the requirement IDs a failed
- * check decides, comma separated and bounded, or "-". Like the label it is
+ * check decides, comma separated and bounded, the start of the question a
+ * request asks, or "-". Like the label it is
  * outside the identity and the revision hash. */
 static bool detail_append(char detail[ATTENTION_DETAIL], size_t *used, const char *id)
 {
@@ -105,11 +106,24 @@ static bool detail_append(char detail[ATTENTION_DETAIL], size_t *used, const cha
     *used += (size_t)snprintf(detail + *used, ATTENTION_DETAIL - *used, "%s%s", *used ? ", " : "", id);
     return true;
 }
+/* As much of the question as fits, cut between characters. */
+static bool question_detail(const char *question, char detail[ATTENTION_DETAIL])
+{
+    size_t length = question ? strlen(question) : 0U;
+    if (!length || !bounded(question, F_LIMIT)) return false;
+    if (length >= ATTENTION_DETAIL) {
+        length = ATTENTION_DETAIL - 4U;
+        while (length && ((unsigned char)question[length] & 0xC0U) == 0x80U) length--;
+        (void)snprintf(detail, ATTENTION_DETAIL, "%.*s...", (int)length, question);
+    } else (void)snprintf(detail, ATTENTION_DETAIL, "%s", question);
+    return true;
+}
 static void item_detail(json_object *item, char detail[ATTENTION_DETAIL])
 {
     json_object *requirements = f_field(item, "requirements");
     size_t i, used = 0U, count = json_object_is_type(requirements, json_type_array) ? json_object_array_length(requirements) : 0U;
     detail[0] = '\0';
+    if (question_detail(f_string(item, "question"), detail)) return;
     for (i = 0U; i < count; i++)
         if (!detail_append(detail, &used, json_object_get_string(json_object_array_get_idx(requirements, i)))) break;
     if (!used) (void)snprintf(detail, ATTENTION_DETAIL, "-");

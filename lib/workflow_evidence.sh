@@ -20,6 +20,7 @@ workflow_evidence_requests() (
         [ "$_wer_expires" != 0 ] || _wer_expires='none'
         printf '\nRequest: %s\nStep: %s\nState: %s\nMessage: %s\n' \
             "$_wer_id" "$(basename "$_wer_step")" "$(sed -n '1p' "$_wer_dir/state")" "$(sed -n '1p' "$_wer_dir/message")"
+        [ ! -f "$_wer_dir/commit" ] || printf 'Commit: %s\n' "$(sed -n '1p' "$_wer_dir/commit")"
         printf 'Binding: %s\nExpires (Unix seconds): %s\nEvidence: %s\nDecision: %s\n' \
             "$(sed -n '1p' "$_wer_dir/binding-hash")" "$_wer_expires" "$_wer_dir/binding.tsv" \
             "$(sed -n '1p' "$_wer_dir/decision/action" 2>/dev/null || printf none)"

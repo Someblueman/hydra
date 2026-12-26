@@ -222,6 +222,14 @@ workflow_step_command() {
         approve) set -- gate approve "$_wsc_head" --name "$_wsc_name" --by "$_wsc_by"; [ -z "$_wsc_reason" ] || set -- "$@" --reason "$_wsc_reason" ;;
         kill) set -- kill "$_wsc_head"; [ "$_wsc_force" != true ] || set -- "$@" --force ;;
         exec)
+            # What only the user may do is refused in here (see
+            # workflow_plan_agent_guard). Not set for spawn: a tmux server
+            # started there would pass it on to the user's own sessions.
+            if [ -n "$_wsc_profile" ] || [ -f "$_wsc_dir/compiled.json" ]; then
+                HYDRA_WORKFLOW_STEP="${_wsc_dir##*/}/$_wsc_id"
+                export HYDRA_WORKFLOW_STEP
+                unset HYDRA_PLAN_ALLOW_AGENT
+            fi
             if [ -n "$_wsc_profile" ]; then
                 workflow_profile_command "$_wsc_dir" "$_wsc_id" "$_wsc_head" "$_wsc_profile" "$_wsc_timeout"
                 return $?
@@ -283,7 +291,12 @@ workflow_start_step() {
     _wss_idem="$5"
     shift 5
     if [ "$_wss_kind" = approval-wait ]; then
-        workflow_approval_create "$_wss_dir" "$_wss_id" "$1" "$7" "$6" "${11}"
+        _wss_message="$6"
+        # The workflow syntax cannot hold a plan's question; the plan can.
+        if [ -f "$_wss_dir/compiled.json" ]; then
+            _wss_message="$(workflow_plan_tool question "$_wss_dir/compiled.json" "$_wss_id")" || return 1
+        fi
+        workflow_approval_create "$_wss_dir" "$_wss_id" "$1" "$7" "$_wss_message" "${11}"
         return $?
     fi
     # A worker is started only by the driver, which names its attempt.

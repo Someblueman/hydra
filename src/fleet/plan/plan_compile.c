@@ -53,7 +53,12 @@ int plan_lower(json_object *plan, const char *directory) {
         json_object *step = json_object_array_get_idx(steps, i), *args = f_field(step, "args"), *needs = f_field(step, "needs");
         fprintf(yaml, "  - id: %s\n    kind: %s\n    needs: [", f_string(step, "id"), f_string(step, "kind")); list(yaml, needs);
         fprintf(yaml, "]\n    retry: 0\n    idempotent: false\n    args:\n");
-        json_object_object_foreach(args, key, value) yaml_arg(yaml, key, value);
+        json_object_object_foreach(args, key, value) {
+            /* The published syntax cannot hold any question: the run reads it
+             * from the compiled plan, and the request is named by its step. */
+            if (plan_human(step) && !strcmp(key, "question")) fprintf(yaml, "      name: %s\n", f_string(step, "id"));
+            else yaml_arg(yaml, key, value);
+        }
         fprintf(graph, "step\t%s\t%s\t", f_string(step, "id"), f_string(step, "kind"));
         if (json_object_array_length(needs)) list(graph, needs); else fputc('-', graph);
         fputc('\n', graph);

@@ -273,6 +273,35 @@ then removes the heads of the merged branches too, keeping their branches.
 The plan policy limits how many steps run at once (two by default); change it with
 `hydra plan policy --steps <n>`.
 
+### Questions for you
+
+A `human` step stops the run until you answer its question:
+
+```json
+"steps": [
+  {"id": "schema", "agent": "Add the migration for the orders table."},
+  {"id": "look", "human": "Is the new schema right before the API is built on it?"},
+  {"id": "api", "agent": "Build the orders API on the new table."},
+  {"id": "check", "run": ["make", "check"]}
+]
+```
+
+`hydra plan status` and Inbox show the question and the one commit it is about.
+`hydra plan decide approve` lets the run go on by itself; `reject` ends it as failed, and
+`hydra land` then refuses its work. With `--step` you choose between several questions.
+
+- An answer counts for the exact state you were asked about. If the code changed since,
+  it is refused and the step asks again about the new commit.
+- Only you answer. `hydra plan decide` and `hydra workflow decide` refuse inside an
+  agent's head and inside a step of a run.
+- Waiting does not use up the plan's time limit. Steps on other branches keep running.
+- No step may change the branch while the question about it is open; such a plan is
+  refused. `done_when` cannot name a `human` step, since an answer is not a check.
+
+`hydra land` already asks you before it changes your checkout, so a `human` step is most
+useful in the middle of a plan. In a schema 1 plan the step has the kind `approval-wait`,
+the role `verify` and the arguments `head` and `question`.
+
 ### Publishing, approving and landing
 
 The agent publishes with `hydra plan propose plan.json`. Each publication is a
@@ -288,6 +317,7 @@ You review and decide from your own terminal or the control centre:
 | `hydra plan show [<head>]` | The plan in words: steps, instructions, commands, "changes only branch X", limits in minutes, done-when, scripts' text. `--technical` shows the compiled preview, `--json` the projection in [CONTRACTS](CONTRACTS.md). |
 | `hydra plan approve [<head>]` | Compiles the current revision afresh, shows it, asks once and runs exactly that revision in the background. `--accept <sha256>` for automation. |
 | `hydra plan status [<run>]` | The run's steps and what to do next. |
+| `hydra plan decide approve\|reject [<run>]` | Answers the question a run stopped at. |
 | `hydra plan review [<run>]` | The result: verdict, the worker's commit and diff, each check with its log. |
 | `hydra land <worker>` | After you confirm, merges the verified commit into your checkout's current branch; never pushes; removes the worker head, keeps its branch. |
 | `hydra plan policy` | The project's plan policy in words; `--allow-tool`, `--remove-tool`, `--steps`, `--minutes`, `--heads`, `--reset` change it. |
@@ -306,9 +336,10 @@ What stays guaranteed:
 - No suggested action deletes uncommitted work: landing keeps a worker head
   whose worktree holds anything not on its branch, and the suggested cleanup
   uses `hydra kill --protect-untracked`.
-- Approving, running a plan, landing its result and changing the policy are
-  refused from inside an agent's head (`HYDRA_HEAD_ID` or `HYDRA_INSTANCE_ID`
-  set), unless `HYDRA_PLAN_ALLOW_AGENT=1`. This guards against an obedient agent
+- Approving, running a plan, answering its questions, landing its result and
+  changing the policy are refused from inside an agent's head (`HYDRA_HEAD_ID` or
+  `HYDRA_INSTANCE_ID` set) and from inside a step of a plan's run
+  (`HYDRA_WORKFLOW_STEP` set), unless `HYDRA_PLAN_ALLOW_AGENT=1`. This guards against an obedient agent
   approving its own plan; it is not a security boundary, since the agent runs as
   you with your files.
 

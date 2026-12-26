@@ -104,6 +104,17 @@ static bool worktree_race(json_object *a, json_object *b, json_object *errors) {
     plan_error(errors, "steps.needs", "write_conflict", message);
     return true;
 }
+/* The user answers for the state of one head, so no step may change it while
+ * the question is open, not even one after another. */
+static bool human_race(json_object *a, json_object *b, json_object *errors) {
+    const char *head = f_string(f_field(a, "args"), "head"), *other = f_string(f_field(b, "args"), "head");
+    char message[512];
+    if ((!plan_human(a) && !plan_human(b)) || !head || !other || strcmp(head, other) || (!changes_worktree(a) && !changes_worktree(b))) return false;
+    (void)snprintf(message, sizeof(message), "one of the steps %.64s and %.64s asks the user about %.64s while the other may change it; make one need the other",
+                   f_string(a, "id"), f_string(b, "id"), head);
+    plan_error(errors, "steps.needs", "write_conflict", message);
+    return true;
+}
 /* An inline prompt becomes a generated input during compilation. */
 static void profile_handoff(json_object *plan, json_object *s, json_object *errors) {
     json_object *args = f_field(s, "args"), *decl = plan_output(plan, f_string(s, "id"), f_string(args, "result_file"));
@@ -149,7 +160,7 @@ int plan_graph(json_object *plan, json_object *errors) {
             if (branch && f_string(f_field(s, "args"), "branch") && !strcmp(branch, f_string(f_field(s, "args"), "branch")))
                 plan_error(errors, "steps.args.branch", "duplicate_head", "each head has exactly one spawn recipe");
             if (reach[i][j] || reach[j][i]) continue;
-            if (!parallel || !worktree_race(s, t, errors)) write_conflicts(writes, f_field(t, "writes"), errors);
+            if (!human_race(s, t, errors) && (!parallel || !worktree_race(s, t, errors))) write_conflicts(writes, f_field(t, "writes"), errors);
         }
         if (head && producers != 1) plan_error(errors, "steps.args.head", "unbound_head", "initial plans create every execution head from the bound source");
     }

@@ -15,8 +15,8 @@ FRAME 1 140x40
  Ready for review 1                                              Host        this machine                                                  
   + Result ready: docs sweep                                     Status      New: not marked seen yet.                                     
     run run_docs / step write / attempt 1 / new                  Next        r reviews the request and its evidence. Y approves and N      
- Agents 2                                                                    rejects it, after a confirmation; a decision alone never      
-  ! Terminal stopped: feature-stale                                          resumes a run.                                                
+ Agents 2                                                                    rejects it, after a confirmation. A plan then goes on by      
+  ! Terminal stopped: feature-stale                                          itself; any other run waits until you resume it.              
     worktree and files kept / R restarts it                                                                                                
   ? State unknown: feature-unavailable                           Y Approve    N Reject    r Review    s Seen                               
     Hydra cannot read whether its terminal runs / o opens it                                                                               

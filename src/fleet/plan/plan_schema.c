@@ -96,6 +96,19 @@ static bool merge_recipe(json_object *args) {
     const char *const keys[] = {"head", "merge", "timeout", NULL};
     return task_keys(args, keys) && strings(f_field(args, "merge"), 1, true);
 }
+bool plan_question(json_object *value) {
+    const char *text = f_text(value);
+    if (!json_object_is_type(value, json_type_string) || !text || strlen(text) > PLAN_QUESTION_LIMIT ||
+        strlen(text) != (size_t)json_object_get_string_len(value) || !text[strspn(text, " ")]) return false;
+    for (; *text; text++) if ((unsigned char)*text < 32 || *text == 127) return false;
+    return true;
+}
+/* A human step changes nothing: it asks about the head it names. */
+static bool human_recipe(json_object *args, const char *role, json_object *writes) {
+    const char *const keys[] = {"head", "question", NULL};
+    return task_keys(args, keys) && plan_id(f_string(args, "head")) && plan_question(f_field(args, "question")) &&
+        !strcmp(role, "verify") && !json_object_array_length(writes);
+}
 static bool yaml_argv(json_object *argv) {
     for (size_t i = 0; i < json_object_array_length(argv); i++) if (!yaml_text(f_text(json_object_array_get_idx(argv, i)))) return false;
     return true;
@@ -143,7 +156,7 @@ static bool placed_hosts(json_object *plan, json_object *env) {
         (json_object_array_length(f_field(env, "hosts")) == 1 && plan_has(f_field(env, "hosts"), "local"));
 }
 static bool supported_kind(const char *kind, bool distributed) {
-    return kind && (distributed ? !strcmp(kind, "task") : (!strcmp(kind, "exec") || !strcmp(kind, "spawn")));
+    return kind && (distributed ? !strcmp(kind, "task") : (!strcmp(kind, "exec") || !strcmp(kind, "spawn") || !strcmp(kind, PLAN_HUMAN_KIND)));
 }
 static bool task_recipe(json_object *step) {
     const char *const keys[] = {"task_input", "source_step", NULL};
@@ -164,13 +177,17 @@ static bool recipe(json_object *step, json_object *env, json_object *errors, con
     size_t i;
     if (!step_fields(step)) goto invalid;
     if (!supported_kind(kind, distributed)) {
-        plan_error(errors, path, "unsupported_operation", "schema 1 supports local spawn/exec; schema 2 supports explicitly placed task recipes"); return false;
+        plan_error(errors, path, "unsupported_operation", "schema 1 supports local spawn, exec and approval-wait; schema 2 supports explicitly placed task recipes"); return false;
     }
     if (distributed) {
         if (!task_recipe(step)) goto invalid;
     } else if (!strcmp(kind, "spawn")) {
         if (!spawn_recipe(args, role, writes)) goto invalid;
         if (!plan_has(f_field(env, "effects"), "worktree")) goto unauthorized;
+    } else if (plan_human(step)) {
+        if (!human_recipe(args, role, writes)) {
+            plan_error(errors, path, "invalid_step", "an approval-wait step has the role verify, no writes, and only head and question (one line, at most 1000 bytes)"); return false;
+        }
     } else {
         if (!exec_recipe(args, env, errors, path)) return false;
     }

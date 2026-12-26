@@ -394,6 +394,10 @@ bool wdr_waiting_state(struct wdr_run *run) {
         if (!wdr_number(text, &parallelism) || remote < parallelism) return false;
     }
     state = remote ? "waiting-remote" : "waiting-approval";
+    if (!remote && wdr_run_has(run, "compiled.json")) {
+        snprintf(text, sizeof(text), "%ld", now());
+        (void)wdr_run_scalar(run, WDR_WAITING_SINCE, text);
+    }
     (void)wdr_run_scalar(run, "state", state);
     /* The run waits whether or not the event log could take the event. */
     (void)wdr_event(run, NULL, remote ? "run.waiting_remote" : "run.waiting_approval", "");
@@ -421,8 +425,10 @@ bool wdr_disk_available(struct wdr_run *run) {
 
 /* workflow_plan_expired */
 bool wdr_plan_expired(const struct wdr_run *run) {
-    char deadline[64]; long value;
+    char deadline[64], text[64]; long value, waited;
     if (!wdr_run_has(run, "compiled.json")) return false;
+    wdr_run_line(run, WDR_WAITED, text, sizeof(text));
+    if (!wdr_number(text, &waited)) waited = 0;
     wdr_run_line(run, "plan-deadline", deadline, sizeof(deadline));
-    return !wdr_number(deadline, &value) || now() >= value;
+    return !wdr_number(deadline, &value) || now() - waited >= value;
 }
