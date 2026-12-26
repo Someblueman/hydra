@@ -152,6 +152,11 @@ cmd_agent_default_set() {
             cli_error agent unsupported_profile "'$2' cannot run a plan's steps: they are headless" "use claude, codex, cursor, agy, opencode, pi or an imported profile"
             return 1
         fi
+        # An imported profile may have a name that a plan cannot write.
+        case "$2" in [!a-z]*|*[-_][-_]*|*[-_])
+            cli_error agent unsupported_profile "a plan cannot name '$2'" "import it under a name that starts with a letter and has single - or _ between letters and digits"
+            return 1 ;;
+        esac
     fi
     if [ "$3" -eq 1 ]; then project_write_host_value "$1" "$2"; return; fi
     hydra_private_mkdir "$HYDRA_HOME/agents" && state_v2_write_scalar "$(profile_default_file "$1")" "$2"

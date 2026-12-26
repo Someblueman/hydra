@@ -45,6 +45,15 @@ assert_failure $? 'an agent cannot change the default'
 cd "$root/repo" || exit 1
 hydra agent default --steps aider >/dev/null 2>&1
 assert_failure $? 'an agent without a headless mode cannot do steps'
+cat > "$root/profile.json" <<EOF
+{"schema_version":1,"executable":"$root/bin/opencode","argv":[{"input":"prompt"}],"prompt":"argument","session":"none","adapter":"canonical-jsonl","probe_argv":["--help"],"probe_tokens":["--print"]}
+EOF
+hydra agent import my-agent "$root/profile.json" >/dev/null && hydra agent import my__agent "$root/profile.json" >/dev/null &&
+    hydra agent default --steps my-agent | grep -q '^Plan steps: my-agent '
+assert_success $? 'an imported agent can'
+hydra agent default --steps my__agent > "$root/default.out" 2>&1
+assert_failure $? 'but not under a name that a plan cannot write'
+hydra agent default --steps off >/dev/null
 plan steps > "$worktree/plan.json"
 publish >/dev/null 2>&1
 hydra plan show planner | grep 'The codex agent works' >/dev/null
