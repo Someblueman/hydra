@@ -30,6 +30,18 @@ static bool waiting_field(struct head *head, const char *text) {
     return true;
 }
 
+/* "-", or "<reply> <key>" for the wait of the field before. */
+static bool reply_field(struct head *head, const char *text) {
+    size_t reply = strcspn(text, " ");
+    if (!strcmp(text, "-")) return true;
+    if (!text[reply] || !text[reply + 1U] || reply >= sizeof(head->waiting_reply)) return false;
+    /* A key too long to be named again is answered in the terminal. */
+    if (!strncmp(text, "terminal ", reply + 1U) || strlen(text + reply + 1U) >= sizeof(head->waiting_key)) return true;
+    snprintf(head->waiting_reply, sizeof(head->waiting_reply), "%.*s", (int)reply, text);
+    copy_text(head->waiting_key, sizeof(head->waiting_key), text + reply + 1U);
+    return !strcmp(head->waiting_reply, "decision") || !strcmp(head->waiting_reply, "answers") || !strcmp(head->waiting_reply, "prompt");
+}
+
 static int fleet_record(struct model *model, size_t count, char **fields, char *error, size_t error_size) {
     struct head *head;
     if (model->head_count >= MAX_HEADS || strlen(fields[1]) >= 128U || strlen(fields[2]) >= SOURCE_TEXT || strlen(fields[3]) >= TEXT || strlen(fields[4]) >= TEXT || strlen(fields[5]) >= TEXT) {
@@ -48,7 +60,7 @@ static int fleet_record(struct model *model, size_t count, char **fields, char *
     copy_text(head->source, sizeof(head->source), "remote durable state");
     copy_text(head->freshness, sizeof(head->freshness), "unknown");
     copy_text(head->age, sizeof(head->age), "-");
-    if (count > 7U && !waiting_field(head, fields[7])) {
+    if ((count > 7U && !waiting_field(head, fields[7])) || (count > 8U && !reply_field(head, fields[8]))) {
         copy_text(error, error_size, "fleet row contains an invalid agent wait"); return -1;
     }
     return 0;
@@ -57,18 +69,6 @@ static int fleet_record(struct model *model, size_t count, char **fields, char *
 static bool agent_exit_field(const char *text) {
     size_t length = strspn(text, "0123456789");
     return !strcmp(text, "-") || (length && length <= 3U && !text[length]);
-}
-
-/* "-", or "<reply> <key>" for the wait of the field before. */
-static bool reply_field(struct head *head, const char *text) {
-    size_t reply = strcspn(text, " ");
-    if (!strcmp(text, "-")) return true;
-    if (!text[reply] || !text[reply + 1U] || reply >= sizeof(head->waiting_reply)) return false;
-    /* A key too long to be named again is answered in the terminal. */
-    if (!strncmp(text, "terminal ", reply + 1U) || strlen(text + reply + 1U) >= sizeof(head->waiting_key)) return true;
-    snprintf(head->waiting_reply, sizeof(head->waiting_reply), "%.*s", (int)reply, text);
-    copy_text(head->waiting_key, sizeof(head->waiting_key), text + reply + 1U);
-    return !strcmp(head->waiting_reply, "decision") || !strcmp(head->waiting_reply, "answers") || !strcmp(head->waiting_reply, "prompt");
 }
 
 /* The optional trailing fields of a local head row: its terminal mode, the
@@ -252,7 +252,7 @@ static int parse_handshake(struct model *model, size_t count, char **fields, str
 static int fleet_record_line(struct model *model, const struct stream_state *state, size_t count, char **fields,
                              char *error, size_t error_size) {
     if (state->fleet_v3 && count == 9U && !strcmp(fields[0], "T")) return host_record_v3(model, fields, error, error_size);
-    if (state->fleet_stream && (count == 7U || count == 8U) && !strcmp(fields[0], "F")) return fleet_record(model, count, fields, error, error_size);
+    if (state->fleet_stream && count >= 7U && count <= 9U && !strcmp(fields[0], "F")) return fleet_record(model, count, fields, error, error_size);
     if (state->fleet_v3 && (count == 17U || count == 19U || count == 24U) && !strcmp(fields[0], "O")) return task_record(model, count, fields, error, error_size);
     return 1;
 }

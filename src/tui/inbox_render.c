@@ -436,7 +436,10 @@ static void request_rows(struct app *app, const struct head *h) {
     char text[INBOX_REQUEST_TEXT], *line = text, *end;
     int limit = app->limit;
     inbox_wait_text(h, text, sizeof(text));
-    if (!text[0]) return;
+    if (!text[0]) {
+        if (head_remote(h) && inbox_wait_answerable(h)) paragraph(app, "enter reads all of it from the host", KT_MUTED);
+        return;
+    }
     heading(app, head_turn_over(h) ? "What it said" : "What it asks");
     app->limit = limit - 7 > app->line ? limit - 7 : app->line;
     while (line && app->line < app->limit) {

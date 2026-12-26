@@ -223,6 +223,69 @@ static void test_remote_waiting_stale(const char *tui, const char *hydra, const 
     remote_env_clear();
 }
 
+#define REMOTE_WAIT "instance_aaaaaaaaaaaaaaaaaaaa:1788786009:-/Bash/7"
+#define REMOTE_REPLY "fleet\nreply\nbuilder\n--project\n/work/project\n--timeout\n20\n--\nfeature-build\n--wait\n" REMOTE_WAIT "\n"
+
+static bool write_text(const char *path, const char *text) {
+    FILE *file = fopen(path, "w");
+    if (!file) return false;
+    fputs(text, file);
+    return fclose(file) == 0;
+}
+
+/* An agent on another host is answered from Inbox: the request is read from
+ * its host, and the answer names exactly the wait that was read. */
+static void test_remote_reply(const char *tui, const char *hydra, const char *fake_bin) {
+    struct session session;
+    char fixture[4096], base[96], request[128], id[128], argv_path[128], failure[128];
+    fixture_path(fixture, sizeof(fixture), "remote-v3-waiting.tsv");
+    snprintf(base, sizeof(base), "/tmp/hydra-remote-reply-%ld", (long)getpid());
+    snprintf(request, sizeof(request), "%s", base); snprintf(id, sizeof(id), "%s.id", base);
+    snprintf(argv_path, sizeof(argv_path), "%s.argv", base); snprintf(failure, sizeof(failure), "%s.failure", base);
+    (void)unlink(argv_path);
+    result(write_text(id, REMOTE_WAIT "\n") &&
+           write_text(request, "{\"ok\":true,\"command\":\"reply\",\"data\":{\"id\":\"" REMOTE_WAIT "\",\"kind\":\"permission\","
+                      "\"reply\":\"decision\",\"text\":\"command: make install\\n  --prefix \\/opt\",\"questions\":[]}}\n") &&
+           write_text(failure, "{\"ok\":false,\"command\":\"fleet\",\"error\":{\"code\":\"outcome_unknown\",\"message\":\"connection lost\"}}\n"),
+           "the host has a request");
+    (void)setenv("HYDRA_TEST_REMOTE_FIXTURE", fixture, 1);
+    (void)setenv("HYDRA_TEST_REPLY_ARGV", argv_path, 1);
+    (void)setenv("HYDRA_TEST_REPLY_REQUEST", request, 1);
+    (void)setenv("HYDRA_TEST_REPLY_FAILURE", failure, 1);
+    if (!result(open_session(&session, tui, hydra, fake_bin, 120, 36) == 0, "open the remote reply terminal")) goto cleanup;
+    (void)wait_for_raw(&session);
+    (void)wait_for_model(&session);
+    (void)wait_for_marker(&session, "needs you", 6000);
+    write_input(session.master, "2", 1U);
+    if (!result(wait_for_markers(&session, "Needs permission: builder/feature-build", "enter reads all of it", 6000), "Inbox says how to read a remote request")) session_dump(&session);
+    write_input(session.master, "Y", 1U);
+    if (!result(wait_for_markers(&session, "Allow this once", "--prefix /opt", 4000), "Y shows the whole request of the remote agent")) session_dump(&session);
+    write_input(session.master, "y", 1U);
+    result(inbox_argv(&session, argv_path, REMOTE_REPLY "--allow\n", 4000), "y allows exactly that request on its host");
+    unlink(argv_path);
+    result(wait_for_marker(&session, "Allowed: builder/feature-build", 4000), "and says so");
+    write_input(session.master, "N", 1U);
+    result(wait_for_marker(&session, "What to do instead", 3000), "N offers to say why");
+    write_input(session.master, "use make check\r", 15U);
+    result(inbox_argv(&session, argv_path, REMOTE_REPLY "--deny\n--\nuse make check\n", 4000), "a refusal carries its reason to the host");
+    unlink(argv_path);
+    if (!result(wait_for_markers(&session, "It is not known whether", "connection lost (outcome_unknown)", 4000), "a lost connection is not called undelivered")) session_dump(&session);
+    write_input(session.master, "\033", 1U);
+    result(write_text(id, "another wait\n"), "the agent goes on");
+    sleep_ms(300);
+    write_input(session.master, "Y", 1U);
+    if (!result(wait_for_markers(&session, "Could not read what the agent", "wait_ended", 4000) && !marker_file_exists(argv_path), "a request that is gone cannot be answered")) session_dump(&session);
+    write_input(session.master, "\033", 1U);
+    sleep_ms(300);
+    write_input(session.master, "q", 1U);
+    result(wait_for_exit(&session) == 0 && terminal_restored(&session), "the remote reply terminal restores");
+    close_session(&session);
+cleanup:
+    (void)unlink(request); (void)unlink(id); (void)unlink(argv_path); (void)unlink(failure);
+    (void)unsetenv("HYDRA_TEST_REPLY_ARGV"); (void)unsetenv("HYDRA_TEST_REPLY_REQUEST"); (void)unsetenv("HYDRA_TEST_REPLY_FAILURE");
+    remote_env_clear();
+}
+
 /* Remote decision requests in Inbox: an approval on a host is a Decisions
  * item naming that host; Y on a fresh observation confirms and decides it
  * through the host's receiver with the exact task, request and spec; on a

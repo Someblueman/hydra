@@ -211,7 +211,7 @@ static unsigned decode_escape(const char *text, size_t *i, size_t end) {
     return cp >= 0xd800 && cp < 0xe000 ? '?' : cp;
 }
 
-struct sj_out { char *text; size_t size, used; bool truncated; };
+struct sj_out { char *text; size_t size, used; bool truncated, lines; };
 
 static void put_byte(struct sj_out *o, unsigned char byte) {
     if (o->used + 1 >= o->size) { o->truncated = true; return; }
@@ -219,6 +219,7 @@ static void put_byte(struct sj_out *o, unsigned char byte) {
 }
 
 static void put_codepoint(struct sj_out *o, unsigned cp) {
+    if (o->lines && (cp == '\n' || cp == '\t')) { put_byte(o, (unsigned char)cp); return; }
     if (cp < 0x20 || cp == 0x7f || (cp >= 0x80 && cp < 0xa0)) cp = '?';
     if (cp < 0x80) { put_byte(o, (unsigned char)cp); return; }
     if (o->used + 5 > o->size) { o->truncated = true; return; }
@@ -240,8 +241,8 @@ static void decode_string(const struct sj_doc *doc, const struct sj_token *t, st
     }
 }
 
-bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size) {
-    struct sj_out o = {out, size, 0, false};
+static bool text_of(const struct sj_doc *doc, int token, char *out, size_t size, bool lines) {
+    struct sj_out o = {out, size, 0, false, lines};
     const struct sj_token *t;
     enum sj_type type = sj_type_of(doc, token);
     if (!size) return false;
@@ -253,6 +254,10 @@ bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size) {
     out[o.used] = '\0';
     return !o.truncated;
 }
+
+bool sj_text(const struct sj_doc *doc, int token, char *out, size_t size) { return text_of(doc, token, out, size, false); }
+
+bool sj_lines(const struct sj_doc *doc, int token, char *out, size_t size) { return text_of(doc, token, out, size, true); }
 
 char *sj_text_dup(const struct sj_doc *doc, int token) {
     enum sj_type type = sj_type_of(doc, token);

@@ -787,6 +787,21 @@ When the agent of a remote head stops at a permission prompt or a question, or f
 its turn, `fleet list` says so as `waiting`, and the control centre shows it in Work and
 Inbox as it does for local heads. A host whose last answer is stale shows none.
 
+Inbox answers it as it does for a local head: `Y`, `N` or `a` first reads the whole
+request from the host. `fleet reply` does the same from a script, with the rules and
+options of `hydra reply` on the host. Without an answer it prints what waits, with the wait's ID; an answer must name
+that ID, so that it reaches the question you read or nothing:
+
+```sh
+hydra fleet reply ovh --project /srv/project -- feature-a
+hydra fleet reply ovh --project /srv/project -- feature-a --wait ID --allow
+hydra fleet reply ovh --project /srv/project -- feature-a --wait ID -- 'use the other API'
+```
+
+A refusal keeps the host's code, such as `wait_ended`. When the connection fails while
+an answer is sent the result is `outcome_unknown`; look at what waits before answering
+again. `--stdin` works only on the host itself.
+
 Head signal/cancel delivers foreground `INT` (tmux `C-c`) after rechecking the
 observed instance under the existing lifecycle lock. A stale instance is refused.
 The response means delivered, not task completion. It preserves the head,

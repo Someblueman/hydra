@@ -84,6 +84,10 @@ void inbox_destroy(struct app *app);
 #define INBOX_REQUEST_TEXT 32768
 bool inbox_wait_answerable(const struct head *h);
 void inbox_wait_text(const struct head *h, char *out, size_t size);
+/* The same text and how many questions it asks (questions may be NULL), read
+ * from the head's host for a remote one, whose record is not here. False, with
+ * the reason shown, when the host does not give it. */
+bool inbox_read_request(struct app *app, const struct head *h, char *out, size_t size, size_t *questions);
 bool inbox_reply_applies(const struct head *h, enum key_action action);
 void inbox_reply_perform(struct app *app, const struct head *h, enum key_action action);
 /* A recovery finding's recorded check (c), and removing a leftover worktree

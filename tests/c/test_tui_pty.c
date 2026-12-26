@@ -1245,7 +1245,7 @@ static int special_test_mode(int argc, char **argv) {
 /* The groups HYDRA_TEST_ONLY names; each runs its cases in order. */
 typedef void (*pty_case)(const char *, const char *, const char *);
 static int selected_tests(const char *only, char **argv) {
-    static const struct { const char *name; pty_case cases[5]; } groups[] = {
+    static const struct { const char *name; pty_case cases[6]; } groups[] = {
         {"layout", {test_workspace_layout, test_workspace_enter}},
         {"mouse", {test_mouse}},
         {"visualization", {test_visualization, test_visualization_short, test_visualization_hosts}},
@@ -1257,14 +1257,14 @@ static int selected_tests(const char *only, char **argv) {
         {"signals", {test_child_signals}},
         {"held-output", {test_quit_with_held_output}},
         {"land", {test_inbox_land}},
-        {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected, test_remote_waiting_stale, test_inbox_remote_decision}},
+        {"remote", {test_remote_side_by_side, test_remote_actions, test_remote_stale_and_disconnected, test_remote_waiting_stale, test_remote_reply, test_inbox_remote_decision}},
     };
     size_t i, j;
     bool named = false;
     for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
         if (strcmp(only, groups[i].name)) continue;
         named = true;
-        for (j = 0; j < 5 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
+        for (j = 0; j < 6 && groups[i].cases[j]; j++) groups[i].cases[j](argv[1], argv[2], argv[3]);
     }
     if (!named) { fprintf(stderr, "HYDRA_TEST_ONLY=%s names no group\n", only); return 2; }
     printf("Selected tests: %d passed, %d failed\n", tests - failures, failures);
@@ -1333,6 +1333,7 @@ static void review_and_remote_tests(char **argv) {
     test_remote_actions(argv[1], argv[2], argv[3]);
     test_remote_stale_and_disconnected(argv[1], argv[2], argv[3]);
     test_remote_waiting_stale(argv[1], argv[2], argv[3]);
+    test_remote_reply(argv[1], argv[2], argv[3]);
     test_inbox_remote_decision(argv[1], argv[2], argv[3]);
 }
 
