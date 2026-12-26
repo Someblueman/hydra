@@ -17,6 +17,7 @@ complete -c hydra -f -n '__fish_seen_subcommand_from exec' -l prompt-file -r
 complete -c hydra -f -n '__fish_seen_subcommand_from exec' -l resume-run -r
 complete -c hydra -f -n '__fish_seen_subcommand_from exec' -l result-file -r
 complete -c hydra -f -n '__fish_seen_subcommand_from exec' -l require -r
+complete -c hydra -f -n '__fish_seen_subcommand_from exec' -l unattended
 complete -c hydra -f -n '__fish_seen_subcommand_from exec' -l retain-raw
 
 # Complete commands

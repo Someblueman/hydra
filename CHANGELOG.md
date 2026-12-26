@@ -136,6 +136,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
 
 ### Fixed
+- **Agents in plan steps can do their work.** Steps run headless, where Codex is read-only
+  and Claude Code refuses to write unless your own settings say otherwise. Hydra now starts
+  them with permission to edit and run commands, with each agent's own guard on: Codex's
+  sandbox, Claude Code's auto mode and Cursor's auto-review. `hydra exec --unattended` does
+  the same for an agent you start yourself.
+- **A plan no longer passes when its agent did nothing.** An agent step that changes no file
+  now fails and shows what the agent answered. Before, its checks could pass on the old code
+  and the result said PASS with no commits.
 - Two heads started at the same moment in one project: the second waits for the first
   one's worktree and setup commands, and says so. It used to give up after a quarter of a
   second, without a message.

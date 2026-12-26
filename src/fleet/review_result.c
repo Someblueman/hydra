@@ -186,8 +186,14 @@ static void step_timing(json_object *row, const char *run, const char *id, const
     }
 }
 
-/* Why Hydra itself stopped a step: a merge that failed, or a check it did not
- * run because tracked files had changed. A command's own output is not one. */
+static bool attempt_has(const char *attempt, const char *name)
+{
+    char path[F_PATH];
+    return !f_path(path, sizeof(path), attempt, name) && !access(path, F_OK);
+}
+/* Why Hydra itself stopped a step: a merge that failed, a check it did not
+ * run because tracked files had changed, or an agent step that changed
+ * nothing. A command's own output is not one. */
 static void step_reason(json_object *row, json_object *step, const char *attempt)
 {
     char path[F_PATH];
@@ -196,7 +202,7 @@ static void step_reason(json_object *row, json_object *step, const char *attempt
     if (strcmp(f_string(row, "state") ? f_string(row, "state") : "", "failed"))
         return;
     if (!f_field(f_field(step, "args"), "merge") &&
-        (f_path(path, sizeof(path), attempt, "head-changes") || access(path, F_OK)))
+        !attempt_has(attempt, "head-changes") && !attempt_has(attempt, "no-changes"))
         return;
     if (f_path(path, sizeof(path), attempt, "stderr") || !(text = bounded_text(path, RR_TEXT, &total)))
         return;

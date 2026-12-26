@@ -273,7 +273,7 @@ _hydra_completion() {
 
     if [[ "${COMP_WORDS[@]}" =~ exec ]]; then
         case "${cur}" in
-            -*) COMPREPLY=($(compgen -W "--branch --group --all --jobs --timeout --json --exit-code --profile --prompt-file --resume-run --result-file --require --retain-raw --shell --allow-shell" -- ${cur})); return 0 ;;
+            -*) COMPREPLY=($(compgen -W "--branch --group --all --jobs --timeout --json --exit-code --profile --prompt-file --resume-run --result-file --require --unattended --retain-raw --shell --allow-shell" -- ${cur})); return 0 ;;
         esac
     fi
 
