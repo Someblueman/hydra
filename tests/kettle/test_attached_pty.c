@@ -249,7 +249,7 @@ int main(void) {
     kt_pump(&s, .4);
     SOON(&s, !kt_contains(&s, "Heads \xe2\x94\x80"), "Ctrl-\\ D shows Stats");
     CHECK(!exists(one, "draft-proof"), "page and screen switching preserves unsent draft");
-    S("D\t\t");
+    S("1\t\t");
     U("typing to ", 3);
     S("\r");
     proof(&s, one, "draft-proof", "draft");
@@ -277,7 +277,7 @@ int main(void) {
     SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes beside the Details page");
     S("\034D");
     kt_pump(&s, .4);
-    S("D");
+    S("1");
     kt_pump(&s, .3);
     SOON(&s, hf_count(kt_text(&s), "attached \xc2\xb7") == 2, "two panes after Stats and back");
     for (i = 0; i < 3; i++) {
@@ -343,7 +343,7 @@ int main(void) {
     SOON(&s, !kt_contains(&s, "Heads \xe2\x94\x80"), "zoom hides panes");
     S("\034D");
     kt_pump(&s, .4);
-    S("D");
+    S("1");
     U("z restores the panes", 3);
     S("\034z");
     U("Heads \xe2\x94\x80", 3);
