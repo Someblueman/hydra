@@ -26,7 +26,8 @@ mkdir "$TMUX_TMPDIR" "$test_root/bin" "$repo" "$FAKE_AGENT"
 
 cleanup() {
     tmux kill-server 2>/dev/null || : # This test's private socket only.
-    rm -rf "$test_root"
+    # The readers notice that their pane is gone a moment later.
+    WAIT_FOR_TIMEOUT=10 wait_for "the test directory to go" rm -rf "$test_root"
 }
 trap cleanup EXIT
 test_exit_on_signals
