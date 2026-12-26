@@ -996,8 +996,9 @@ keys.
 ### Work
 
 Work is the list of heads beside the selected head's conversation and a side
-pane with its pages: **Details**, **Plan** (when the head has a plan) and
-**Run** (when a run is selected or the head belongs to one). From 120 columns
+pane with its pages: **Details**, **Plan** (when the head has a plan),
+**Run** (when a run is selected or the head belongs to one) and **Epic** (when
+the head belongs to an [epic](workflows.md#epics)). From 120 columns
 the three sit side by side; narrower, the conversation and the side pane share
 one pane whose pages begin with Conversation; below 70 columns (or 12 rows) one
 pane fills the screen and Tab changes it. A `WHERE` column names the machine
@@ -1008,6 +1009,13 @@ the conversation, which shows the step's head beside it. Tab goes through the
 panes from left to right as they stand. From 120 columns, when every row has
 room for two lines, the second line of a row says which agent it is and what it
 is doing, and for a run which step works and how far the run is.
+
+The Epic page shows how far the epic is and the graph of its parts: which can
+run side by side, which wait for which, and the state of each. Below it stands
+one part with what comes next for it: the one you select, or until then the one
+that needs you. The head that holds the epic's results (`<id>-epic`) shows this
+page in the wide pane, and the head that proposed the epic beside its
+conversation. Hydra asks for the state again every few seconds.
 
 While an agent step runs its marks move. The screen is redrawn for that only
 while something works; `--no-motion` or `HYDRA_TUI_MOTION=off` keeps it still,
@@ -1040,6 +1048,9 @@ conversation shows that step's live output. See
 | `r` / `s`, `P` / `V` | Plan page | Result review, run status; review the agent's published proposal, validate a revision |
 | `j` / `k` | Run page | Select a step: the graph lights up what it depends on and what waits for it, and its evidence shows below |
 | `Enter`, PgUp/PgDn | Run page | Open the conversation of the step's head; page through its evidence |
+| `j` / `k`, `Enter` | Epic page | Select a part; open the conversation that plans it, its plan to approve, or its run |
+| `E` / `v` / `L` | Epic page | Approve the epic and start it (confirmed); read every plan in it; land the finished epic in your branch (confirmed) |
+| `T` / `c` | Epic page | Run the failed part's plan again (confirmed); pause the epic, or go on with it |
 
 The Plan and Run pages start with the whole graph of the plan or run. Steps on
 one row can run at the same time, and lines run down to the steps that depend on
@@ -1106,8 +1117,8 @@ Heads on other hosts have no diff page yet; `a` attaches to them.
 ### Inbox
 
 Inbox (`2`) lists what needs you, in sections: Decisions (agents that ask for
-permission or have a question, comments on a pull request, approval requests and gates, remote task decisions naming their host, plans ready to approve),
-Failed, Ready for review (results, plan workers ready to land), Agents (stopped
+permission or have a question, comments on a pull request, approval requests and gates, remote task decisions naming their host, plans and epics ready to approve),
+Failed (also an epic with a part that could not go on), Ready for review (results, plan workers and epics ready to land), Agents (stopped
 terminals, unknown states, agents that finished their turn), Repairs (leftover locks and worktrees, removals that
 did not finish, hosts that did not answer), Your actions (what only you can
 fix, such as building `hydra-fleet`, and actions that failed in this session)
@@ -1121,11 +1132,11 @@ Nothing is approved, rejected or removed without a confirmation that names it.
 | Key | Action |
 |-----|--------|
 | `Enter` | Open the item's detail; for an agent that waits, all it asks |
-| `Y` / `N` | Approve / reject the request (confirmed); allow or refuse what an agent asks permission for |
+| `Y` / `N` | Approve / reject the request, or approve an epic (confirmed); allow or refuse what an agent asks permission for |
 | `a` | Answer an agent's question, or write to one that finished its turn |
 | `R` | Resume the run, or restart the stopped terminal (`hydra resume --terminal`) |
 | `F` | Send a failed plan back to its planning agent with your feedback, or a pull request's failed checks or comments to the head's agent |
-| `L` | Land a finished plan worker (`hydra land`, confirmed) |
+| `L` | Land a finished plan worker (`hydra land`) or epic (`hydra epic land`), confirmed |
 | `r` | The exact read-only review of the result or failure, on the Review page; for a pull request, the text `F` sends |
 | `s` | Mark seen for this client (again: new); never approves or resolves. An agent's wait is put away until its next one |
 | `o` | Show the head or run in Work (Esc comes back) |

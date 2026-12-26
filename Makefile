@@ -250,6 +250,9 @@ test-c: $(BUILD_DIR)/test-libhydra
 $(BUILD_DIR)/test-tui-input: tests/c/test_tui_input.c tests/c/tui_no_snapshot.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/snapshot.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
+$(BUILD_DIR)/test-tui-epics: tests/c/test_tui_epics.c tests/c/tui_no_snapshot.c src/tui/epics.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o epics.o),$(TUI_OBJECTS))
+	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
+
 $(BUILD_DIR)/test-tui-actions: tests/c/test_tui_actions.c src/tui/actions.c src/tui/action_capture.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/actions.o $(BUILD_DIR)/tui/action_capture.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
 
@@ -268,10 +271,11 @@ $(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui
 $(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
-TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap actions planning step-graph diff transcript setup setup-upgrade onboarding)
+TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions planning step-graph diff transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-input
 	$(BUILD_DIR)/test-tui-keymap
+	$(BUILD_DIR)/test-tui-epics
 	$(BUILD_DIR)/test-tui-actions
 	$(BUILD_DIR)/test-tui-planning
 	$(BUILD_DIR)/test-tui-step-graph

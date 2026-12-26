@@ -1,9 +1,10 @@
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
+#include "epics.h"
 /* The side pane's pages: Details (always), Plan (a head with a plan) and Run
- * (a run, or a head a run created). Details and Plan (plan_page.c) are text
- * that scrolls; Run (run_page.c) keeps its graph and steps in place. Every
+ * (a run, or a head a run created) and Epic (a head of an epic). Details and Plan (plan_page.c) are text
+ * that scrolls; Run (run_page.c) and Epic (epic_page.c) keep their graph in place. Every
  * action a page offers is a key in the footer and goes through
  * plan_actions.c or the run controls. */
 
@@ -58,7 +59,7 @@ bool work_land_worker(const struct app *app, char *out, size_t size) {
     for (i = 0; i < m->run_count; i++)
         if (run_owner_head(app, i) == index && !strcmp(m->runs[i].state, "succeeded") &&
             (run == SIZE_MAX || strcmp(m->runs[i].created, m->runs[run].created) > 0)) run = i;
-    return run != SIZE_MAX && run_result_branch(app, run, out, size) && head_for_branch(app, out);
+    return run != SIZE_MAX && run_result_branch(app, run, out, size) && !epic_holds(app, out) && head_for_branch(app, out);
 }
 
 /* The run the head's plan launched most recently, for review and status. */
@@ -75,6 +76,7 @@ const char *work_plan_run(const struct app *app) {
 
 void work_page_draw(struct app *app, int page, struct kt_rect r, bool focused) {
     if (page == WORK_RUN) work_run_draw(app, r, focused);
+    else if (page == WORK_EPIC) epic_page_draw(app, r, focused);
     else if (page == WORK_PLAN) work_page_lines(app, r, &app->workspace->scroll[WORK_PLAN], work_plan_draw);
     else work_page_lines(app, r, &app->workspace->scroll[WORK_DETAILS], details_draw);
 }

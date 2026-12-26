@@ -168,6 +168,13 @@ static void add_pulls(struct native_inbox *in, const struct app *app, enum inbox
     }
 }
 
+/* An epic to approve, one with a part that needs help, or one to land. */
+static void add_epics(struct native_inbox *in, const struct app *app, enum epic_ask ask, enum inbox_section section) {
+    size_t i;
+    for (i = 0; !app->fleet && app->epics && i < app->epics->count; i++)
+        if (epic_asks(&app->epics->list[i]) == ask) add(in, INBOX_EPIC, section, i);
+}
+
 /* A head that needs the user because of its terminal: stopped, or a state
  * Hydra cannot read. Heads of a run report through the run. */
 static bool agent_listed(const struct app *app, const struct head *h) {
@@ -194,7 +201,7 @@ static size_t land_worker(const struct app *app, size_t run) {
     size_t i;
     if (app->fleet || strcmp(m->runs[run].state, "succeeded") || strcmp(m->runs[run].kind, "plan")) return SIZE_MAX;
     if (!run_result_branch(app, run, branch, sizeof(branch))) return SIZE_MAX;
-    listed = head_for_branch(app, branch);
+    listed = epic_holds(app, branch) ? NULL : head_for_branch(app, branch);
     if (!listed || head_remote(listed)) return SIZE_MAX;
     for (i = 0; i < m->head_count; i++) if (m->heads[i].run == run && !strcmp(m->heads[i].branch, branch)) return i;
     return SIZE_MAX;
@@ -218,11 +225,14 @@ static void add_sources(struct native_inbox *in, struct app *app) {
     add_attention(in, app, INBOX_DECISIONS);
     for (i = 0; i < in->plan_count; i++) add(in, INBOX_PLAN, INBOX_DECISIONS, i);
     for (i = 0; i < in->gate_count; i++) add(in, INBOX_GATE, INBOX_DECISIONS, i);
+    add_epics(in, app, EPIC_ASKS_APPROVAL, INBOX_DECISIONS);
     add_pulls(in, app, INBOX_DECISIONS);
     add_attention(in, app, INBOX_FAILED);
+    add_epics(in, app, EPIC_ASKS_HELP, INBOX_FAILED);
     add_pulls(in, app, INBOX_FAILED);
     for (i = 0; app->workflows && i < app->workflows->run_count; i++)
         if ((worker = land_worker(app, i)) != SIZE_MAX) add(in, INBOX_LAND, INBOX_RESULTS, worker);
+    add_epics(in, app, EPIC_ASKS_LANDING, INBOX_RESULTS);
     add_attention(in, app, INBOX_RESULTS);
     for (i = 0; i < app->model.head_count; i++)
         if (agent_listed(app, &app->model.heads[i])) add(in, INBOX_HEAD, INBOX_AGENTS, i);
@@ -268,6 +278,7 @@ static void entry_key(const struct app *app, const struct native_inbox *in, size
     case INBOX_HEAD: text_set(out, size, "h:%.200s", app->model.heads[e->index].branch); break;
     case INBOX_WAIT: text_set(out, size, "w:%.200s", app->model.heads[e->index].branch); break;
     case INBOX_PULL: text_set(out, size, "q:%zu:%.200s", e->index % PULL_GROUPS, pull_of_entry(app, e->index)->branch); break;
+    case INBOX_EPIC: text_set(out, size, "e:%s:%s", app->epics->list[e->index].id, app->epics->list[e->index].state); break;
     case INBOX_RECOVERY: text_set(out, size, "r:%.60s:%.200s", app->model.recovery[e->index].kind, app->model.recovery[e->index].label); break;
     case INBOX_LAND: text_set(out, size, "l:%.200s", app->workflows->heads[e->index].branch); break;
     default: text_set(out, size, "f:%lld:%.200s", (long long)app->failed[e->index].at, app->failed[e->index].title); break;
@@ -419,10 +430,17 @@ static const struct head *planning_head(struct app *app, const char *run) {
     return head_for_branch(app, app->workflows->runs[i].planning);
 }
 
+/* The head that shows an epic: its own, or before it has one the proposer. */
+static const struct head *epic_head(struct app *app, const struct epic_view *e) {
+    const struct head *h = e->branch[0] ? head_for_branch(app, e->branch) : NULL;
+    return h || !e->owner[0] ? h : head_for_branch(app, e->owner);
+}
+
 static const struct head *entry_head(struct app *app, const struct inbox_entry *e) {
     const char *branch = NULL;
     if (e->kind == INBOX_HEAD || e->kind == INBOX_WAIT) return &app->model.heads[e->index];
     if (e->kind == INBOX_PULL) branch = pull_of_entry(app, e->index)->branch;
+    else if (e->kind == INBOX_EPIC) return epic_head(app, &app->epics->list[e->index]);
     else if (e->kind == INBOX_GATE) branch = app->inbox->gates[e->index].branch;
     else if (e->kind == INBOX_PLAN) branch = app->inbox->plans[e->index].branch;
     else if (e->kind == INBOX_RECOVERY) branch = app->model.recovery[e->index].label;
@@ -463,6 +481,11 @@ static bool pull_applies(const struct inbox_entry *e, enum key_action action) {
     return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN;
 }
 
+static bool epic_applies(const struct epic_view *e, enum key_action action) {
+    return action == KEY_INBOX_GOTO || (action == KEY_INBOX_APPROVE && epic_asks(e) == EPIC_ASKS_APPROVAL) ||
+        (action == KEY_INBOX_LAND && epic_asks(e) == EPIC_ASKS_LANDING);
+}
+
 static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key_action action) {
     const struct recovery *r = entry_recovery(app, e);
     switch (e->kind) {
@@ -477,6 +500,7 @@ static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key
         return action == KEY_INBOX_CHECK && r->action[0] && !user_finding(r);
     case INBOX_WAIT: return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN || inbox_reply_applies(&app->model.heads[e->index], action);
     case INBOX_PULL: return pull_applies(e, action);
+    case INBOX_EPIC: return epic_applies(&app->epics->list[e->index], action);
     case INBOX_LAND: return action == KEY_INBOX_LAND || action == KEY_INBOX_GOTO;
     default: return action == KEY_INBOX_SEEN;
     }
@@ -681,6 +705,7 @@ static void approve_entry(struct app *app, const struct inbox_entry *e, bool app
     char branch[TEXT];
     if (e->kind == INBOX_ATTENTION) { decide(app, &app->attention->items[e->index], approve); return; }
     if (!approve) return;
+    if (e->kind == INBOX_EPIC) { epic_approve(app, &app->epics->list[e->index]); return; }
     if (e->kind == INBOX_GATE) { approve_gate(app, e->index); return; }
     copy_text(branch, sizeof(branch), app->inbox->plans[e->index].branch);
     plan_action_approve_published(app, branch);
@@ -757,6 +782,7 @@ static void goto_entry(struct app *app, struct native_inbox *in, const struct in
      * for a plan, the terminal for an agent that waits, the Details page for
      * another head. */
     if (e->kind == INBOX_WAIT || e->kind == INBOX_PULL) page = WORK_CONVERSATION;
+    else if (e->kind == INBOX_EPIC) page = WORK_EPIC;
     else if (h) page = e->kind == INBOX_PLAN || e->kind == INBOX_LAND ? WORK_PLAN : WORK_DETAILS;
     work_open(app, page);
     in->jumped = true;
@@ -765,6 +791,7 @@ static void goto_entry(struct app *app, struct native_inbox *in, const struct in
 /* L on a result ready to land: hydra land <worker>, confirmed first. */
 static void land_entry(struct app *app, const struct inbox_entry *e) {
     char worker[TEXT];
+    if (e->kind == INBOX_EPIC) { epic_land(app, &app->epics->list[e->index]); return; }
     copy_text(worker, sizeof(worker), app->workflows->heads[e->index].branch);
     plan_action_land(app, worker);
     native_observations_tick(app, true);

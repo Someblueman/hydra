@@ -1,6 +1,7 @@
 #include "internal.h"
 #include "attention.h"
 #include "inbox.h"
+#include "epics.h"
 /* Work: pick a piece of work, see what its agent is doing, talk to it, and
  * review its plan or run without leaving the list. The list is on the left,
  * the selected head's conversation in the centre and a side pane of pages
@@ -87,16 +88,18 @@ bool work_page_available(const struct app *app, int page) {
     case WORK_CONVERSATION: case WORK_DETAILS: return true;
     case WORK_PLAN: return !app->run_row && (work_head_plan(app, h) || unowned_plan(app, h));
     case WORK_RUN: return work_run(app) != SIZE_MAX;
+    case WORK_EPIC: return epic_selected(app) != NULL;
     default: return false;
     }
 }
 
-/* Run for a run, Plan for a head with a plan, else Details; the shared pane
+/* Run for a run, Epic for the heads that lead one, Plan for a head with a plan, else Details; the shared pane
  * of a narrow screen opens on the conversation of a head. */
 static int default_page(const struct app *app, bool side) {
     if (app->run_row && work_page_available(app, WORK_RUN)) return WORK_RUN;
     if (unowned_plan(app, selected_head((struct app *)app))) return WORK_PLAN;
     if (!side) return WORK_CONVERSATION;
+    if (epic_leads(app)) return WORK_EPIC;
     if (work_page_available(app, WORK_PLAN)) return WORK_PLAN;
     if (work_page_available(app, WORK_RUN)) return WORK_RUN;
     return WORK_DETAILS;
@@ -156,11 +159,17 @@ void work_page_step(struct app *app, int direction) {
     work_set_page(app, page + first);
 }
 
-/* A selected run takes the wide pane in the centre: its page and the
- * conversation of the step it is on change places. */
+/* A selected run, or the epic of the head that holds its results, takes the
+ * wide pane in the centre: its page and the conversation change places. */
+static bool page_leads(const struct app *app) {
+    const struct epic_view *e = epic_selected(app);
+    int page = work_page_shown(app, true);
+    if (app->run_row) return page == WORK_RUN;
+    return e && page == WORK_EPIC && !strcmp(selected_head((struct app *)app)->branch, e->branch);
+}
 static bool run_centred(const struct app *app) {
     const struct native_workspace *w = app->workspace;
-    return w && !w->merged && !w->compact && !w->agents.first && app->run_row && work_page_shown(app, true) == WORK_RUN;
+    return w && !w->merged && !w->compact && !w->agents.first && page_leads(app);
 }
 
 /* ---- focus --------------------------------------------------------------- */
@@ -233,6 +242,7 @@ enum key_chain_id work_chain(const struct app *app) {
     case WORK_DETAILS: return KEY_CHAIN_WORK_DETAILS;
     case WORK_PLAN: return KEY_CHAIN_WORK_PLAN;
     case WORK_RUN: return KEY_CHAIN_WORK_RUN;
+    case WORK_EPIC: return KEY_CHAIN_WORK_EPIC;
     default: return KEY_CHAIN_WORK_LIST;
     }
 }

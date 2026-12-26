@@ -143,6 +143,29 @@ static void hint(const struct epic *epic, const struct epic_part *part, const ch
     }
 }
 
+/* epic-page <project> <epic> <document> <worktree> <state> <owner> <branch>:
+ * the epic and its parts for the control centre. */
+static json_object *page_command(int argc, char **argv) {
+    struct epic epic;
+    if (argc != 8 || !load(&epic, argc, argv)) return unreadable();
+    printf("E\t%s\t%s\t%zu\t%zu\t%s\t%s\t", epic.id, argv[5], epic.done, epic.count, or_dash(argv[6]), or_dash(argv[7]));
+    line_text(epic.goal, EPIC_GOAL_LIMIT);
+    putchar('\n');
+    for (size_t i = 0; i < epic.count; i++) {
+        const struct epic_part *part = &epic.part[epic.order[i]];
+        json_object *needs = f_field(json_object_array_get_idx(epic.parts, epic.order[i]), "needs");
+        char missing[EPIC_PARTS * (EPIC_PART_LIMIT + 1)];
+        epic_missing(&epic, epic.order[i], missing, sizeof(missing));
+        printf("P\t%s\t%s\t%s", part->id, epic_state_name(part->state), json_object_array_length(needs) ? "" : "-");
+        for (size_t j = 0; j < json_object_array_length(needs); j++) printf("%s%s", j ? "," : "", f_text(json_object_array_get_idx(needs, j)));
+        printf("\t%s\t%s\t%s\t", or_dash(part->branch), or_dash(part->run), or_dash(part->worker));
+        hint(&epic, part, missing);
+        putchar('\n');
+    }
+    epic_free(&epic);
+    return NULL;
+}
+
 /* epic-status <project> <epic> <document> <worktree> */
 static json_object *status_command(int argc, char **argv) {
     struct epic epic;
@@ -246,7 +269,7 @@ static json_object *new_prompt_command(int argc, char **argv) {
 json_object *epic_cli(int argc, char **argv) {
     static const struct { const char *name; json_object *(*call)(int argc, char **argv); } commands[] = {
         {"epic-read", read_command}, {"epic-plan", plan_command}, {"epic-rows", rows_command}, {"epic-status", status_command},
-        {"epic-json", json_command}, {"epic-goal", goal_command}, {"epic-parts", parts_command}, {"epic-heading", heading_command},
+        {"epic-json", json_command}, {"epic-page", page_command}, {"epic-goal", goal_command}, {"epic-parts", parts_command}, {"epic-heading", heading_command},
         {"epic-prompt", prompt_command}, {"epic-new-prompt", new_prompt_command},
     };
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)

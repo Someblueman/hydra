@@ -23,7 +23,7 @@ void work_rule(struct app *app, struct kt_rect r, const char *title, bool focuse
     rule_note(app, r, title && title[0] ? kt_text_width(title) + 1 : 0, note);
 }
 
-static const char *const page_names[WORK_PAGES] = {"Conversation", "Details", "Plan", "Run"};
+static const char *const page_names[WORK_PAGES] = {"Conversation", "Details", "Plan", "Run", "Epic"};
 
 /* Whether a page has a place in the strip: it applies, and when a focused
  * pane's strip and note do not both fit, only the shown page stays (the note

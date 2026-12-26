@@ -188,7 +188,7 @@ struct native_terminals {
  * columns the conversation's pane shows the side pane's pages too, and below
  * 70x20 one pane fills the screen. chosen is the page the user picked for
  * the selection named by chosen_for, or -1 for that selection's default. */
-enum work_page { WORK_CONVERSATION, WORK_DETAILS, WORK_PLAN, WORK_RUN, WORK_PAGES };
+enum work_page { WORK_CONVERSATION, WORK_DETAILS, WORK_PLAN, WORK_RUN, WORK_EPIC, WORK_PAGES };
 enum { WORK_PANE_LIST = 1, WORK_PANE_CONVERSATION = 3, WORK_PANE_SIDE = 4 };
 struct native_workspace {
     struct kt_workspace layout;

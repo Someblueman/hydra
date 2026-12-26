@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "epics.h"
 #include "fleet_budget.h"
 #include "snapshot.h"
 #include "store.h"
@@ -22,6 +23,7 @@ void native_observations_destroy(struct app *app) {
     native_review_destroy(app);
     inbox_destroy(app);
     pulls_destroy(app);
+    epics_destroy(app);
     diff_destroy(app);
     free(app->links); app->links=NULL;
     native_controls_tick(app); /* Reap finished owners; active owners survive UI exit. */
@@ -272,6 +274,7 @@ void native_observations_tick(struct app *app, bool request) {
     native_evidence_tick(app,request);
     native_attention_tick(app,request);
     pulls_tick(app,request);
+    epics_tick(app,request);
     diff_tick(app,request);
     if (request) inbox_refresh(app);
     native_review_tick(app);

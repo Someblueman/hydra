@@ -339,17 +339,48 @@ cmd_epic_status() {
     elif ! cmp -s "$_ce_dir/draft.json" "$_ce_dir/approved.json"; then printf 'A changed version waits for you: hydra epic show %s, then hydra epic approve %s\n' "$_cest_id" "$_cest_id"; fi
 }
 
+# Usage: cmd_epic_state <epic-dir>
+# One word: proposed, changed, running, paused, finished or landed.
+cmd_epic_state() {
+    if [ -f "$1/landed" ]; then echo landed
+    elif [ ! -f "$1/approved.json" ]; then echo proposed
+    elif ! cmp -s "$1/draft.json" "$1/approved.json"; then echo changed
+    elif [ -f "$1/finished" ]; then echo finished
+    elif [ -f "$1/paused" ]; then echo paused
+    else echo running; fi
+}
+
+# What the control centre reads: every epic and its parts, one row each.
+cmd_epic_tui_data() {
+    printf 'HYDRA_EPICS\t1\n'
+    _cetd_root="$(epic_dir x)" || { echo END; return 0; }
+    for _cetd_dir in "${_cetd_root%/x}"/*; do
+        [ -f "$_cetd_dir/draft.json" ] || continue
+        [ ! -f "$_cetd_dir/removed" ] || continue
+        _cetd_owner="$(epic_scalar "${_cetd_root%/epics/x}/heads/$(epic_scalar "$_cetd_dir/owner")/branch")"
+        _cetd_branch="$(epic_scalar "${_cetd_root%/epics/x}/heads/$(epic_scalar "$_cetd_dir/head")/branch")"
+        _cetd_document=approved.json
+        [ -f "$_cetd_dir/approved.json" ] || _cetd_document=draft.json
+        _cetd_tree="$(epic_worktree "$_cetd_dir")" || _cetd_tree="$(epic_checkout)" || continue
+        # One that cannot be read must not hide the others.
+        workflow_plan_tool epic-page "${_cetd_root%/epics/x}" "${_cetd_dir##*/}" "$_cetd_document" "$_cetd_tree" \
+            "$(cmd_epic_state "$_cetd_dir")" "$_cetd_owner" "$_cetd_branch" 2>/dev/null | grep "^[EP]$(printf '\t')" || :
+    done
+    echo END
+}
+
 cmd_epic_list() {
     [ "$#" -eq 0 ] || { cli_invalid epic 'list takes no arguments' || return 1; }
     _cel_root="$(epic_dir x)" || { cli_error epic not_initialized 'Hydra project identity is unavailable' 'run hydra init'; return 1; }
     for _cel_dir in "${_cel_root%/x}"/*; do
         [ -f "$_cel_dir/draft.json" ] || continue
         [ ! -f "$_cel_dir/removed" ] || continue
-        _cel_state=running
-        [ ! -f "$_cel_dir/paused" ] || _cel_state=paused
-        [ ! -f "$_cel_dir/finished" ] || _cel_state='ready to land'
-        [ -f "$_cel_dir/approved.json" ] || _cel_state='not approved'
-        [ ! -f "$_cel_dir/landed" ] || _cel_state=landed
+        case "$(cmd_epic_state "$_cel_dir")" in
+            proposed) _cel_state='not approved' ;;
+            changed) _cel_state='new version' ;;
+            finished) _cel_state='ready to land' ;;
+            *) _cel_state="$(cmd_epic_state "$_cel_dir")" ;;
+        esac
         epic_view rows "$_cel_dir" | awk -F '\t' -v state="$_cel_state" '$1 == "E" { printf "%-24s  %-13s  %s/%s done  %s\n", $2, state, $3, $4, substr($5, 1, 60) }'
     done
 }
@@ -516,6 +547,7 @@ cmd_epic() {
         retry|replan|done) cmd_epic_part "$_ce_action" "$@" ;;
         land) cmd_epic_land "$@" ;;
         remove) cmd_epic_remove "$@" ;;
+        --tui-data) cmd_epic_tui_data ;;
         # Internal: the end of a part's run takes the epic on.
         --advance) [ "$#" -eq 2 ] || return 2; epic_advance_after "$1" "$2" ;;
         ''|-h|--help) cmd_epic_usage; [ -n "$_ce_action" ] ;;
