@@ -12,6 +12,10 @@ export HYDRA_NONINTERACTIVE=1
 setup() {
     base_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" || exit 1
     repo_dir="$base_dir/repo"
+    # A private tmux server; macOS rejects long socket paths.
+    TMUX_TMPDIR="$(mktemp -d /tmp/hydra-yaml.XXXXXX)" || exit 1
+    export TMUX_TMPDIR
+    unset TMUX
     mkdir -p "$repo_dir"
     cd "$repo_dir" || exit 1
     test_git_repo .
@@ -24,7 +28,8 @@ setup() {
 }
 
 teardown() {
-    rm -rf "$base_dir"
+    tmux kill-server 2>/dev/null || :
+    rm -rf "$base_dir" "$TMUX_TMPDIR"
 }
 
 echo "Testing YAML session config..."
@@ -93,6 +98,33 @@ assert_equal "even-horizontal" "$val" "per-window layout applied"
 sleep 0.2
 envval="$(tmux show-environment -t yaml-test FOO 2>/dev/null || true)"
 assert_contains "$envval" "FOO=bar" "YAML env reaches the tmux session"
+
+assert_equal 0 "$ed_idx" "without an agent the first configured window is the primary one"
+
+# An agent keeps a window of its own: the first pane runs a program that would
+# swallow whatever is typed into it.
+mkdir "$base_dir/bin"
+# shellcheck disable=SC2016 # expanded by the stand-in
+printf '#!/bin/sh\n[ "${1:-}" != --version ] || exit 0\nprintf "%%s %%s\\n" "$TMUX_PANE" "$STARTED" > "%s/agent"\nexec sleep 60\n' "$base_dir" > "$base_dir/bin/codex"
+chmod +x "$base_dir/bin/codex"
+cat > .hydra/config.yml <<'YAML'
+windows:
+  - name: yaml-editor
+    panes:
+      - cmd: cat
+      - cmd: echo below
+        split: v
+startup:
+  - export STARTED=first
+YAML
+"$HYDRA_BIN" init --no-agent --trust >/dev/null 2>&1
+PATH="$base_dir/bin:$PATH" HYDRA_SKIP_AI="" "$HYDRA_BIN" spawn yaml-agent --profile codex >/dev/null 2>&1
+assert_success $? "a head with an agent starts beside configured windows"
+wait_for "the agent" test -s "$base_dir/agent"
+assert_equal "$(tmux display-message -p -t yaml-agent:0.0 '#{pane_id}') first" "$(cat "$base_dir/agent")" "the agent runs in the primary pane, after the startup commands"
+assert_equal "0 1" "$(tmux list-windows -t yaml-agent -F '#{window_index}' | tr '\n' ' ' | sed 's/ $//')" "beside the configured window"
+assert_equal 2 "$(tmux list-panes -t yaml-agent:yaml-editor | wc -l | tr -d ' ')" "which has its panes"
+assert_equal 0 "$(tmux display-message -p -t yaml-agent '#{window_index}')" "and the agent's window is the one shown"
 
 # YAML guard: disable YAML and ensure no extra windows from config applied
 HYDRA_DISABLE_YAML=1 "$HYDRA_BIN" spawn yaml-guard >/dev/null 2>&1 || true

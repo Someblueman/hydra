@@ -861,6 +861,8 @@ startup:
 - Repository-controlled setup is inert until its exact config hash is accepted with
   `hydra init --trust`; changing the file requires renewed trust.
 - Windows, panes and `startup` are applied on spawn. `hydra regenerate` restores each head with a single terminal and runs none of them.
+- A head with an agent keeps its first window for the agent, and your windows are added
+  after it. Without an agent your first window takes that place.
 - Minimal parser supports the fields above; values are plain strings.
 
 ## Hooks (optional)

@@ -135,9 +135,13 @@ yaml_type() {
 
 # Apply YAML config: create windows/panes and send startup commands
 # Supports window dir and env, pane split/dir/env
-# Usage: apply_yaml_config <config_path> <session> <worktree> <repo_root> [user-template]
+# The primary pane is session:0.0. Without an agent the first configured window
+# takes its place. With an agent the session's own window stays: startup commands
+# and the agent are typed there, never into a program that a pane runs.
+# Usage: apply_yaml_config <config_path> <session> <worktree> <repo_root> <source> <agent>
+# source is repository or user-template; agent is a profile, or none.
 apply_yaml_config() {
-    cfg="$1"; session="$2"; wt="$3"; repo="$4"; config_source="${5:-repository}"
+    cfg="$1"; session="$2"; wt="$3"; repo="$4"; config_source="${5:-repository}"; config_agent="${6:-none}"
     [ -f "$cfg" ] || return 0
     if [ "$config_source" != user-template ]; then
         case "$cfg" in
@@ -153,8 +157,7 @@ apply_yaml_config() {
         esac
     fi
 
-    # Startup commands go to the first pane of the first window, which is the
-    # session's own until the configuration names one.
+    # Startup commands go to the primary pane.
     first_pane="$(tmux list-panes -t "$(tmux_exact_target "$session")" -F '#{pane_id}' 2>/dev/null | sed -n '1p')"
 
     yaml_config_records "$cfg" | while IFS=$(printf '\t') read -r kind f1 f2 f3 f4; do
@@ -175,12 +178,14 @@ apply_yaml_config() {
             if [ -z "${current_window_id:-}" ]; then
                 current_window_id="$(tmux list-windows -t "$(tmux_exact_target "$session")" -F '#{window_id}' 2>/dev/null | tail -n1)"
             fi
-            # After creating the first window, kill any other pre-existing window(s)
-            if [ -z "${original_windows_cleaned:-}" ]; then
+            # The first configured window replaces the session's own
+            if [ "$config_agent" = none ] && [ -z "${original_windows_cleaned:-}" ]; then
                 tmux list-windows -t "$(tmux_exact_target "$session")" -F '#{window_id}' 2>/dev/null | while IFS= read -r wid; do
                     [ "$wid" = "$current_window_id" ] && continue
                     tmux kill-window -t "$wid" 2>/dev/null || true
                 done
+                # It is there already when tmux renumbers windows.
+                tmux move-window -s "$current_window_id" -t "$(tmux_exact_target "$session:0")" 2>/dev/null || true
                 original_windows_cleaned=1
                 first_pane="$(tmux list-panes -t "$current_window_id" -F '#{pane_id}' 2>/dev/null | sed -n '1p')"
             fi
@@ -244,5 +249,6 @@ apply_yaml_config() {
             ;;
         esac
       done
+    [ "$config_agent" = none ] || tmux select-window -t "$(tmux_exact_target "$session:0")" 2>/dev/null || true
     return 0
 }
