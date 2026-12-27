@@ -59,7 +59,8 @@ Other members are ignored. There are two ways in, and both can feed the same wak
 `--github` is a built-in check that uses `gh`: `pull-requests`, `issues` or `all`. An open
 pull request is an event when it is new and again for each new commit, an issue when it is
 new. Drafts, comments and pull requests of Hydra's own heads are left out. Owners, members
-and collaborators of the repository count as `member`; bots do not.
+and collaborators of the repository count as `member`; bots do not. It reads up to 1,000 open pull requests
+and 1,000 open issues.
 
 [`examples/wakes/jira-events.sh`](../examples/wakes/jira-events.sh) does the same for Jira
 in one request and is a start for other trackers.

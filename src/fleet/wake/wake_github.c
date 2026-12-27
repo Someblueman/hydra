@@ -7,12 +7,17 @@
 /* The built-in source: open pull requests and issues of the repository, read
  * with gh. A pull request is a new event for each commit it gets, an issue
  * once. Comments are not: an agent that comments would wake the next one. */
+#define PAGE 100
+#define PAGES 10
 bool wake_github_kind(const char *kind) {
     static const char *const kinds[] = {"pull-requests", "issues", "all", NULL};
     return f_listed(kinds, kind);
 }
 static json_object *ask(const char *path, struct wake_error *error) {
-    char *argv[] = {(char *)"gh", (char *)"api", (char *)path, NULL};
+    /* What is used below; a full answer holds the repository with each item. */
+    static const char used[] = "[.[] | {number, title, html_url, draft, author_association, pull_request, body: (.body // \"\" | .[0:16384]), "
+        "user: (.user | {login, type}), head: (.head | {ref, sha, repo: (.repo | {full_name})}), base: (.base | {repo: (.repo | {full_name})})}]";
+    char *argv[] = {(char *)"gh", (char *)"api", (char *)path, (char *)"--jq", (char *)used, NULL};
     struct f_capture cap = {0};
     json_object *answer = NULL;
     if (!f_run(argv, NULL, 0, 30, &cap) && !cap.status && cap.out) answer = f_parse_value(cap.out);
@@ -26,6 +31,22 @@ static json_object *ask(const char *path, struct wake_error *error) {
     }
     f_capture_free(&cap);
     return answer;
+}
+/* All of them, not only the newest: one that is missed when the wake is added
+ * would look new once others are closed. */
+static json_object *ask_all(const char *path, struct wake_error *error) {
+    json_object *all = json_object_new_array();
+    size_t i, count = PAGE;
+    int page;
+    for (page = 1; page <= PAGES && count == PAGE; page++) {
+        char address[200];
+        json_object *items = f_format(address, sizeof(address), "%s&per_page=%d&page=%d", path, PAGE, page) ? NULL : ask(address, error);
+        if (!items) { json_object_put(all); return NULL; }
+        count = json_object_array_length(items);
+        for (i = 0; i < count; i++) json_object_array_add(all, json_object_get(json_object_array_get_idx(items, i)));
+        json_object_put(items);
+    }
+    return all;
 }
 static bool from_member(json_object *item) {
     static const char *const members[] = {"OWNER", "MEMBER", "COLLABORATOR", NULL};
@@ -54,18 +75,32 @@ static void add(json_object *events, json_object *item, const char *what, const 
     free(full);
     json_object_put(input);
 }
-/* The branch of a Hydra head: its pull request is Hydra's own work. */
-static bool own(json_object *pull, json_object *heads) {
-    const char *branch = f_string(f_field(pull, "head"), "ref");
+static bool head_branch(json_object *heads, const char *branch) {
     size_t i, count = json_object_array_length(heads);
-    for (i = 0; branch && i < count; i++) {
+    for (i = 0; i < count; i++) {
         const char *head = f_string(json_object_array_get_idx(heads, i), "branch");
         if (head && !strcmp(head, branch)) return true;
     }
     return false;
 }
+static bool on_branch(const char *sha, const char *branch) {
+    char *argv[] = {(char *)"git", (char *)"merge-base", (char *)"--is-ancestor", (char *)sha, (char *)branch, NULL};
+    struct f_capture cap = {0};
+    bool found = !f_run(argv, NULL, 0, 10, &cap) && !cap.status;
+    f_capture_free(&cap);
+    return found;
+}
+/* Hydra's own work: the branch of a head, in this repository or, when the user
+ * pushes to a fork, with a commit of that head. The name alone is not enough,
+ * anyone can choose the same one in a fork. */
+static bool own(json_object *pull, json_object *heads) {
+    json_object *head = f_field(pull, "head");
+    const char *branch = f_string(head, "ref"), *sha = f_string(head, "sha");
+    if (!branch || !sha || *sha == '-' || !head_branch(heads, branch)) return false;
+    return f_equal(f_field(head, "repo"), "full_name", f_field(f_field(pull, "base"), "repo"), "full_name") || on_branch(sha, branch);
+}
 static int pulls(json_object *events, json_object *heads, json_object *problems, struct wake_error *error) {
-    json_object *all = ask("repos/{owner}/{repo}/pulls?state=open&sort=updated&direction=desc&per_page=50", error);
+    json_object *all = ask_all("repos/{owner}/{repo}/pulls?state=open&sort=updated&direction=desc", error);
     size_t i, count = all ? json_object_array_length(all) : 0;
     for (i = 0; i < count; i++) {
         json_object *pull = json_object_array_get_idx(all, i);
@@ -76,7 +111,7 @@ static int pulls(json_object *events, json_object *heads, json_object *problems,
     return all ? 0 : -1;
 }
 static int issues(json_object *events, json_object *problems, struct wake_error *error) {
-    json_object *all = ask("repos/{owner}/{repo}/issues?state=open&sort=created&direction=desc&per_page=50", error);
+    json_object *all = ask_all("repos/{owner}/{repo}/issues?state=open&sort=created&direction=desc", error);
     size_t i, count = all ? json_object_array_length(all) : 0;
     for (i = 0; i < count; i++) {
         json_object *issue = json_object_array_get_idx(all, i);

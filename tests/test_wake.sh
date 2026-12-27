@@ -39,6 +39,7 @@ EOF
 cat > "$base/bin/gh" <<EOF
 #!/bin/sh
 case "\$*" in
+    *page=2\ *) cat "$base/page2.json" 2>/dev/null || echo "[]" ;;
     *pulls*) cat "$base/pulls.json" ;;
     *issues*) cat "$base/issues.json" ;;
 esac
@@ -173,7 +174,7 @@ wake send nobody --id a --from member >/dev/null
 assert_equal failed "$(state_of nobody a)" "a head without an agent counts as a failure"
 
 echo "Testing GitHub..."
-pull() { printf '{"number":%s,"title":"%s","body":"b","draft":%s,"html_url":"https://github.com/o/r/pull/%s","author_association":"%s","user":{"login":"u","type":"User"},"head":{"ref":"%s","sha":"%s"}}' "$1" "$2" "$3" "$1" "$4" "$5" "$6"; }
+pull() { printf '{"number":%s,"title":"%s","body":"b","draft":%s,"html_url":"https://github.com/o/r/pull/%s","author_association":"%s","user":{"login":"u","type":"User"},"head":{"ref":"%s","sha":"%s","repo":{"full_name":"%s"}},"base":{"repo":{"full_name":"o/r"}}}' "$1" "$2" "$3" "$1" "$4" "$5" "$6" "${7:-o/r}"; }
 issue() { printf '{"number":%s,"title":"%s","body":null,"html_url":"https://github.com/o/r/issues/%s","author_association":"%s","user":{"login":"u","type":"User"}%s}' "$1" "$2" "$1" "$3" "${4:-}"; }
 own="$(heads wake-inbox- | sed -n 1p)"
 printf '[%s]' "$(pull 1 Old false OWNER old aaa)" > "$base/pulls.json"
@@ -181,11 +182,22 @@ printf '[%s]' "$(issue 2 Old OWNER)" > "$base/issues.json"
 wake add repo --github all --do 'Triage it.' --profile claude --at-once 5 >/dev/null
 assert_success $? "a GitHub wake is added"
 printf '[%s,%s,%s,%s]' "$(pull 1 Old false OWNER old bbb)" "$(pull 3 Draft true OWNER draft ccc)" \
-    "$(pull 4 Ours false OWNER "$own" ddd)" "$(pull 5 Fork false NONE fork eee)" > "$base/pulls.json"
+    "$(pull 4 Ours false OWNER "$own" ddd)" "$(pull 5 Fork false NONE "$own" eee x/r),$(pull 7 'From my fork' false OWNER "$own" "$(git rev-parse HEAD)" me/r)" > "$base/pulls.json"
 printf '[%s,%s,%s]' "$(issue 2 Old OWNER)" "$(issue 6 New MEMBER)" "$(issue 5 Fork NONE ',"pull_request":{}')" > "$base/issues.json"
 out="$(wake run repo --json)"
 assert_equal "['issue-6', 'pr-1@bbb']" "$(value "$out" "sorted(r['event']['id'] for r in d['started'])")" "a new commit and a new issue start agents; drafts and Hydra's own do not"
-assert_equal waiting "$(state_of repo pr-5@eee)" "a pull request by an outsider waits"
+assert_equal waiting "$(state_of repo pr-5@eee)" "a pull request by an outsider waits, also when its branch is named like a head"
+{
+    printf '['
+    _n=100
+    while [ "$_n" -lt 199 ]; do issue "$_n" Many OWNER; printf ,; _n=$((_n + 1)); done
+    issue 199 Many OWNER
+    printf ']'
+} > "$base/issues.json"
+printf '[%s]' "$(issue 9 'On the second page' OWNER)" > "$base/page2.json"
+out="$(wake add many --github issues --do x --json)"
+assert_equal 101 "$(value "$out" "d['new']")" "the events of every page are known when the wake is added"
+rm -f "$base/page2.json"
 printf 'gone' > "$base/pulls.json"
 wake run repo >/dev/null 2>&1
 assert_failure $? "an answer that is no list is an error"
@@ -224,7 +236,7 @@ wake remove hourly >/dev/null
 assert_success $? "a wake is removed"
 "$HYDRA_BIN" schedule list | grep -q wake-hourly
 assert_failure $? "its schedule goes with it"
-for name in tasks inbox nobody repo; do wake remove "$name" >/dev/null; done
+for name in tasks inbox nobody repo many; do wake remove "$name" >/dev/null; done
 assert_equal "No wakes" "$(wake list)" "no wake is left"
 
 test_summary
