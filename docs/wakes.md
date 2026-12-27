@@ -69,7 +69,7 @@ in one request and is a start for other trackers.
 
 Anyone can open an issue in a public repository, and its text ends up in front of an agent.
 An event by an outsider therefore waits until you let it in. Inbox in `hydra tui` lists it
-under Decisions with its text: `Y` starts an agent, `N` puts it away. Or on the command line:
+under Decisions with its text: `r` shows all of it, `Y` starts an agent, `N` puts it away. Or on the command line:
 
 ```sh
 hydra wake status triage               # what waits, what started, what failed

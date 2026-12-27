@@ -582,6 +582,7 @@ static void open_entry(struct app *app, struct native_inbox *in) {
     if (!e) return;
     if (e->kind == INBOX_FAILED_ACTION) { show_result(app, app->failed[e->index].title, app->failed[e->index].output); return; }
     if (e->kind == INBOX_WAIT && (app->cols >= 100 || in->detail_open) && show_request(app, &app->model.heads[e->index])) return;
+    if (e->kind == INBOX_WAKE && app->wakes->list[e->index].id[0] && (app->cols >= 100 || in->detail_open)) { wake_read(app, &app->wakes->list[e->index]); return; }
     show_detail(app, in);
 }
 
@@ -598,6 +599,7 @@ static void review_entry(struct app *app, struct native_inbox *in) {
     const struct inbox_entry *e = inbox_selected(app);
     struct native_review_identity id;
     if (e && e->kind == INBOX_PULL) { pull_review(app, e->index); return; }
+    if (e && e->kind == INBOX_WAKE) { wake_read(app, &app->wakes->list[e->index]); return; }
     if (!item || refuse_stale(app)) return;
     attention_review_identity(item, &id);
     native_review_open(app, &id);

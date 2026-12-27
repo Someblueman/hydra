@@ -120,6 +120,25 @@ static void test_waiting(void) {
     close_app(&f);
 }
 
+/* An instruction may hide at the end of a long text. */
+static void test_long(void) {
+    struct fixture f;
+    static char text[16384] = HEAD "V\ttriage\tissue-9\twaiting\toutsider\t1\tLong\t\t\tJudge it.\n";
+    size_t i;
+    bool ok = open_app(&f, 100, 24);
+    for (i = 0; i < 600U; i++) text_append(text, sizeof(text), "T\tline %zu of it\n", i);
+    text_append(text, sizeof(text), "T\tthe very end\nEND\n");
+    ok = ok && accept_text(f.app, text);
+    if (!ok) { check(false, "a long event is read"); return; }
+    redraw(&f);
+    check(!kt_test_contains(f.test, "the very end") && kt_test_contains(f.test, "Read all of it"), "an event longer than the page says how to read it");
+    kt_test_type(f.test, "r");
+    check(kt_test_contains(f.test, "What the wake triage found") && kt_test_contains(f.test, "line 0 of it"), "r opens it");
+    for (i = 0; i < 620U; i++) kt_test_type(f.test, "j");
+    check(kt_test_contains(f.test, "the very end"), "down to its last line");
+    close_app(&f);
+}
+
 static void test_failed(void) {
     struct fixture f;
     bool ok = open_app(&f, 150, 46) && accept_text(f.app, HEAD FAILED "END\n");
@@ -140,6 +159,6 @@ static void test_failed(void) {
 }
 
 int main(void) {
-    test_reading(); test_many(); test_waiting(); test_failed();
+    test_reading(); test_many(); test_waiting(); test_long(); test_failed();
     return failures ? 1 : 0;
 }

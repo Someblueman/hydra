@@ -387,7 +387,7 @@ static void print_dismissed(json_object *data) {
 /* What the control centre lists (src/tui/wakes.c), a row a line with tabs
  * between the fields: a wake whose check fails, and events that wait for the
  * user or could not start an agent, each followed by its text. */
-#define ROW_TEXT 4000
+#define ROW_TEXT (WAKE_TEXT + 1)
 static void field(const char *text) {
     putchar('\t');
     for (; text && *text; text++) putchar((unsigned char)*text < 0x20 || *text == 0x7F ? ' ' : *text);

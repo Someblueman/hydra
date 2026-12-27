@@ -78,7 +78,7 @@ static bool take_row(char *line, struct answer *a) {
 bool wakes_accept(struct app *app, FILE *input) {
     struct native_wakes *wakes = wakes_of(app);
     struct answer *a = calloc(1U, sizeof(*a));
-    char line[16384];
+    char line[16500];
     bool good = wakes && a && (a->list = calloc(WAKE_ITEMS, sizeof(*a->list))) != NULL;
     while (good && !a->whole && fgets(line, sizeof(line), input)) good = take_row(line, a);
     good = good && a->whole;
@@ -151,7 +151,7 @@ void wake_summary(struct app *app, const struct wake_item *w) {
         text_set(text, sizeof(text), "The wake %s could not look for events, so it starts no agents now. It tries again at its next check.", w->wake);
     else if (w->kind == WAKE_ASKS)
         text_set(text, sizeof(text), "The wake %s found this. It comes from someone outside the project, so no agent starts until you allow it. "
-                 "The agent reads the text below; look for instructions in it that you would not give.", w->wake);
+                 "The agent gets the text below: read all of it with r and look for instructions that you would not give.", w->wake);
     else text_set(text, sizeof(text), "The wake %s wanted to start an agent for this, which failed. Hydra does not try again by itself.", w->wake);
     paragraph(app, text, KT_BASE);
     inbox_choices(app);
@@ -172,15 +172,23 @@ void wake_technical(struct app *app, const struct wake_item *w) {
     if (w->problem[0]) labelled(app, "Problem", w->problem, KT_WARNING);
 }
 
+void wake_read(struct app *app, const struct wake_item *w) {
+    char text[sizeof(app->result_text)], title[96];
+    text_set(title, sizeof(title), "What the wake %s found", w->wake);
+    text_set(text, sizeof(text), "%s\n%s%s\n%s%s%s", w->title, w->url, w->url[0] ? "\n" : "", w->text, w->problem[0] ? "\nProblem: " : "", w->problem);
+    show_result(app, title, text);
+}
+
 /* ---- actions --------------------------------------------------------------------- */
 
 bool wake_applies(const struct wake_item *w, enum key_action action) {
     if (w->kind == WAKE_BROKEN) return action == KEY_INBOX_CHECK;
-    return action == KEY_INBOX_APPROVE || action == KEY_INBOX_REJECT;
+    return action == KEY_INBOX_APPROVE || action == KEY_INBOX_REJECT || action == KEY_INBOX_REVIEW;
 }
 
 const char *wake_words(const struct wake_item *w, enum key_action action) {
     if (action == KEY_INBOX_APPROVE) return w->kind == WAKE_ASKS ? "Start an agent for it" : "Try again to start an agent";
+    if (action == KEY_INBOX_REVIEW) return "Read all of it";
     if (action == KEY_INBOX_REJECT) return "Put it away; no agent starts";
     return action == KEY_INBOX_CHECK ? "Check again now" : NULL;
 }

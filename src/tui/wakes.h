@@ -12,7 +12,7 @@ struct wake_item {
     enum wake_kind kind;
     /* id: of the event; empty for a broken wake. task: what the user told the
      * wake to do. problem: why it did not start or cannot check. */
-    char wake[49], id[201], when[24], title[304], url[1004], task[1024], problem[1024], text[4100];
+    char wake[49], id[201], when[24], title[304], url[1004], task[1024], problem[1024], text[16500]; /* all that the agent gets */
     bool member;
 };
 struct native_wakes {
@@ -26,6 +26,8 @@ void wakes_destroy(struct app *app);
 /* Takes over an answer of hydra wake tui-data; false when it is not whole. */
 bool wakes_accept(struct app *app, FILE *input);
 void wake_lines(struct app *app, const struct wake_item *w, char *title, size_t size, char *line, size_t line_size);
+/* The whole event in the viewer, which scrolls. */
+void wake_read(struct app *app, const struct wake_item *w);
 void wake_summary(struct app *app, const struct wake_item *w);
 void wake_technical(struct app *app, const struct wake_item *w);
 bool wake_applies(const struct wake_item *w, enum key_action action);

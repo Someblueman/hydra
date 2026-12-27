@@ -174,7 +174,7 @@ struct app {
     size_t tab_count;
     /* Captured output of the last in-app action; shown on demand or on failure. */
     char result_title[TEXT];
-    char result_text[8192];
+    char result_text[32768];
     size_t result_scroll;
     /* Rows of the help text scrolled off its top (render.c). */
     int help_scroll;
