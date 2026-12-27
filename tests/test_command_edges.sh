@@ -156,32 +156,32 @@ for name in .npmrc .netrc id_ed25519 store.jks; do
 done
 
 echo "Testing messages..."
-# recv works inside a head's own session; here its answer names the head.
+# recv works inside a head's own session: here a stand-in tmux names one, and
+# the headless head is recorded with it.
+dirty="$(dirname "$(grep -lx dirty "$HYDRA_HOME"/state/v2/projects/*/heads/*/branch)")"
+echo dirty-session > "$dirty/session"
+mkdir "$base/session"
+printf '#!/bin/sh\necho dirty-session\n' > "$base/session/tmux"
+chmod +x "$base/session/tmux"
 recv() {
-    out="$(
-        for library in output locks identity state_v2 state messages cmd_messages; do
-            # shellcheck source=/dev/null
-            . "$root/lib/$library.sh"
-        done
-        get_current_session() { echo dirty; }
-        get_branch_for_session() { echo dirty; }
-        if [ "${1:-}" = locked ]; then
-            acquire_lock() { return 1; }
-            shift
-        fi
-        set -e
-        cmd_recv "$@" 2>&1
-    )"
-    status=$?
+    status=0
+    out="$(PATH="$base/session:$PATH" TMUX=test "$HYDRA_BIN" recv 2>&1)" || status=$?
 }
 hydra send dirty "hello"
-recv locked
+lock="$HYDRA_HOME/locks/messages_$(basename "$(dirname "$(dirname "$dirty")")")_$(basename "$dirty").lock"
+mkdir -p "$lock"
+echo $$ > "$lock/pid"
+hostname > "$lock/host"
+HYDRA_LOCK_RETRIES=1 recv
 assert_equal 1 "$status" "recv fails while the queue is locked"
-assert_not_contains "$out" "No messages" "and does not report an empty queue"
+assert_contains "$out" "in use" "and says why"
+rm "$lock/pid" "$lock/host"
+rmdir "$lock"
 recv
 assert_contains "$out" "hello" "the message is still there"
 recv
 assert_equal "0 No messages" "$status $out" "an empty queue is no failure"
+echo - > "$dirty/session"
 
 echo "Testing a setup command that reads its input..."
 mkdir .hydra

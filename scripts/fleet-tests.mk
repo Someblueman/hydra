@@ -73,7 +73,9 @@ FLEET_CASES = shell-task-acceptance \
 	native-placement \
 	shell-remote-provision \
 	shell-remote-project \
-	native-workflow-drive
+	native-workflow-drive \
+	native-parallel \
+	native-shape
 
 # Shell cases run through scripts/run-shell-test.sh like make test: private
 # TMPDIR/TMUX_TMPDIR, no inherited TMUX, and native binaries from BUILD_DIR.

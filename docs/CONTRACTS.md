@@ -57,7 +57,7 @@ Failure has:
 required. Error `code`, `message`, and `recovery` are required strings. Envelope v1 is
 used by `init`, `capabilities`, `list`, `status`, `group status`, `recv`, `receipts`,
 `lifecycle`, `wait`, `exec`, `diff`, `review`, `provenance`, `workflow`,
-`collision`, `resource`, `gate`, `du`, `snapshot`, `pool`, `schedule`, and `reply` where their
+`collision`, `resource`, `gate`, `du`, `snapshot`, `pool`, `schedule`, `wake`, and `reply` where their
 help documents `--json`.
 
 `json_escape` accepts POSIX C strings (there is no NUL). It escapes JSON syntax and
@@ -769,7 +769,7 @@ per state, `drained`, `cancel_requested`, `expansions[]` (`number`, `state`,
 
 A schedule holds `schema-version` (`1`), `manifest.json`
 (`{"schema_version":1,"schedule","project_id","created_at","every",
-"interval_seconds","submission":{"kind","workflow","pool"},"missed_policy",
+"interval_seconds","submission":{"kind","workflow","pool"[,"wake"]},"missed_policy",
 "catch_up_limit","reboot_recovery"}`) with `manifest-digest`, the same
 values as scalars, `last-slot`, `missed-total`, `path` (the directories of `PATH` at `add` or the last
 `install` that an entry can quote), `timer-installed` (empty, `launchd`,
@@ -777,7 +777,7 @@ values as scalars, `last-slot`, `missed-total`, `path` (the directories of `PATH
 `fired-at`, `trigger` of `run-now` or `catch-up`, `state` of `submitting`,
 `finished` or `failed`, `owner-pid`, `exit-code`, `run-id` or `task-id`,
 `stdout`, `stderr`, `completed-at`) and `events.jsonl`. Kinds are
-`workflow`, `pool-add` and `pool-run`. The dedup token of a firing is
+`workflow`, `pool-add`, `pool-run` and `wake`. The dedup token of a firing is
 `<schedule>-<slot>` with `slot = now - now mod interval_seconds`, where `now` is
 UTC, plus the local offset from UTC when the interval is two hours or more, or an
 explicit `--token`; the firing directory is created under the schedule lock
@@ -795,6 +795,18 @@ quotes, `%`, `\`, `<`, `>`, `&`, `$`, backquotes or whitespace are refused
 `launchd` text). `schedule run-now --json` returns `schedule`, `slot`,
 `fired[]`, `deduplicated[]` and `missed` (`policy`, `detected`,
 `caught_up`, `skipped`), exiting nonzero when a submission failed.
+
+A wake is `.../wakes/<wake>/` with `wake.json` (`schema_version` (`1`), `wake`,
+`created_at`, `source` of `github`, `command`, `time` or `sent`, `argument`, `do`,
+`profile`, `every`, `per_day`, `at_once`, `trust`), `status.json` (the last check),
+`lock` and `events/<sha256 of the event ID>.json` (`event`, `state`, `recorded_at`,
+`started_at`, `branch`, `problem`). States are `known` (existed when the wake was added),
+`waiting` (for the user), `ready` (for a free place), `started`, `failed`, `dismissed`
+and `replaced`. An event is marked `started` before its agent starts, so it starts at
+most one. The [event format](wakes.md#events) is a public interface. `wake
+add|run|send|allow|dismiss --json` return `wake`, `new`, `started[]`, `waiting`, `ready`
+and `failed`; `wake status --json` returns `wake`, `config`, `last_check`, the counts and
+`events[]`; `wake list --json` returns `wakes[]`.
 
 Hydra has no daemon, and installs a timer only for `schedule install` or `add
 --install`: one launchd agent, systemd user timer or crontab entry, which

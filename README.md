@@ -124,7 +124,7 @@ running the installer. `hydra tui` is then unavailable; `hydra list` and
 `hydra workflow run` and plans need the `hydra-fleet` helper that
 `make build-fleet` builds (there is no shell fallback), so the installer says
 so when it installs none, and `hydra doctor` reports "workflows unavailable".
-Every other command works without it.
+`hydra send` and `hydra recv` need it too. Every other command works without it.
 
 ## Start a task
 
@@ -267,6 +267,7 @@ model itself; an ordinary agent authors the proposal through the CLI.
 | Workflows and guarded integration | [Workflows](docs/workflows.md) |
 | Agent-authored objectives and staged plans | [Workflows](docs/workflows.md) |
 | Task pools and host-timer schedules | [Workflows: pools and schedules](docs/workflows.md#pools-and-schedules) |
+| Agents that start on pull requests, issues or other events | [Wakes](docs/wakes.md) |
 | State, trust, and public interfaces | [Contracts](docs/CONTRACTS.md) |
 | Reviewing the TUI: flicker, first use, screen captures | [TUI review](docs/TUI-REVIEW.md) |
 | Releases and upcoming work | [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) |

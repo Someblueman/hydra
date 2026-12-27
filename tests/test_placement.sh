@@ -44,6 +44,14 @@ set -eu
 while [ "$#" -gt 2 ]; do shift; done
 printf '%s\n' "$1" >> "$HYDRA_TEST_TRANSPORT/sessions"
 if [ -f "$HYDRA_TEST_TRANSPORT/offline-$1" ]; then echo 'Connection refused' >&2; exit 255; fi
+# While hosts have to meet, each is answered only once all four were asked.
+if [ -d "$HYDRA_TEST_TRANSPORT/meet" ]; then
+    : > "$HYDRA_TEST_TRANSPORT/meet/$1"; tries=0
+    until [ "$(find "$HYDRA_TEST_TRANSPORT/meet" -type f | wc -l)" -ge 4 ]; do
+        tries=$((tries + 1)); [ "$tries" -lt 100 ] || { echo 'asked alone' >&2; exit 255; }
+        sleep 0.1
+    done
+fi
 request="$(mktemp "$HYDRA_TEST_TRANSPORT/request.XXXXXX")"
 trap 'rm -f "$request"' 0
 cat > "$request"
@@ -131,7 +139,10 @@ placement replay "$explicit_id" | grep -q '"identical":true'
 # charlie and bravo are idle; bravo wins the alias-order tie-break.
 admission alpha request occupied project_fixture 600 - > /dev/null
 : > "$fixture/transport/sessions"
+# The hosts are asked at once, not one after another.
+mkdir "$fixture/transport/meet"
 task submit --placement auto --input "$fixture/package" --key auto-one > "$fixture/auto-one"
+rm -r "$fixture/transport/meet"
 has "$fixture/auto-one" '"state":"accepted"'
 has "$fixture/auto-one" '"assigned_host":"bravo"'
 # Each candidate is observed in one SSH session (handshake and admission

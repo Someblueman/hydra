@@ -90,11 +90,16 @@ reviewed per-function ceilings and is consumed by `make quality-c`. Passing this
 does not replace behavioral tests. Prefer the next concrete feature to another blanket
 decomposition pass.
 
-Text and errors in C:
+Text, errors and waiting in C:
 
 - Build text with `struct hydra_text` (`src/hydra_text.h`), which grows. Fill a fixed
   field that a person reads with `hydra_text_show`, which marks a cut, and one that is
   compared with `hydra_text_copy`, which refuses what does not fit.
+- In `src/fleet`, ask several hosts or do several slow things with `f_parallel`
+  (`src/fleet/support/parallel.h`). Do not loop over hosts or write another `fork`.
+- Describe a JSON record once with `struct f_shape` (`src/fleet/support/shape.h`). It
+  checks the record, reads it into a C struct, writes it, and names the member that is
+  wrong. Do not write another chain of type and length checks.
 - Read a record that may be absent with `f_load_json`. It tells a missing file from a
   broken one; a broken one must never be handled as if nothing were there.
 - `make lint` holds the number of older calls per file at or below

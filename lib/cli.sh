@@ -233,6 +233,9 @@ Commands:
   schedule          Host-timer schedules that submit work with a dedup token
                     Usage: hydra schedule add|install|uninstall|list|remove|run-now|status
                            hydra schedule --help
+  wake              Start agents on outside events, or now and then (needs hydra-fleet)
+                    Usage: hydra wake add|send|run|list|status|allow|dismiss|remove
+                           hydra wake --help
   completion        Generate shell completion scripts
   version           Show version information
 
@@ -344,7 +347,7 @@ main() {
     esac
     HYDRA_JSON_REQUESTED=0
     case "${1:-}" in
-        remote|fleet|init|capabilities|workflow|lifecycle|wait|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|du|snapshot|list|status|group|reply|recv|pr|pool|schedule)
+        remote|fleet|init|capabilities|workflow|lifecycle|wait|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|du|snapshot|list|status|group|reply|recv|pr|pool|schedule|wake)
             for _main_arg in "$@"; do
                 case "$_main_arg" in
                     --) break ;;
@@ -420,6 +423,7 @@ main() {
         completion) shift; generate_completion "$@" ;;
         pool) shift; cmd_pool "$@" ;;
         schedule) shift; cmd_schedule "$@" ;;
+        wake) shift; cmd_wake "$@" ;;
         version|-v|--version)
             echo "Hydra version $HYDRA_VERSION"
             ;;

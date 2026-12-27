@@ -8,13 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `hydra wake` starts an agent when something happens outside Hydra: new or updated pull
+  requests and issues, what a command of yours prints, events another program sends, or
+  simply at an interval. Each event starts one agent, with limits on how many run. Events
+  by people outside the project wait for you. The event format and a Jira example are in
+  `docs/wakes.md`.
+- `hydra schedule install` and `uninstall`, and `add --install`: Hydra sets up the launchd,
+  systemd or crontab timer of a schedule and takes it away again.
 - **An epic can measure its goal.** `done_when` in an epic lists what has to hold for the
   goal itself, each criterion with a command. Hydra runs these commands on the epic's
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
-- `hydra schedule install` and `uninstall`, and `add --install`: Hydra sets up the launchd,
-  systemd or crontab timer of a schedule and takes it away again.
 
 ### Fixed
 - The approval text of a plan shows a command that runs again in a review round in full;
@@ -36,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
 
 If you installed a timer entry before, install it again to get these fixes.
+
+### Changed
+- `--placement auto`, `hydra plan hosts` and plans for `"any"` host ask all computers at
+  once. They asked one after another, so eight that each took a second took eight.
+- `hydra send` and `hydra recv` run in `hydra-fleet` and need it. A message is taken from
+  the queue only once it was printed, and a failed send says why.
+- When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27
 

@@ -65,9 +65,9 @@ schedule_parse_every() {
     esac
 }
 
-# Usage: schedule_create <name> <every> <kind> <workflow|-> <pool|-> <missed-policy> <catch-up-limit> <reboot-recovery>
+# Usage: schedule_create <name> <every> <kind> <workflow|-> <pool|-> <missed-policy> <catch-up-limit> <reboot-recovery> [wake]
 schedule_create() {
-    _sc_name="$1" _sc_every="$2" _sc_kind="$3" _sc_workflow="$4" _sc_pool="$5" _sc_policy="$6" _sc_limit="$7" _sc_reboot="$8"
+    _sc_name="$1" _sc_every="$2" _sc_kind="$3" _sc_workflow="$4" _sc_pool="$5" _sc_policy="$6" _sc_limit="$7" _sc_reboot="$8" _sc_wake="${9:-}"
     schedule_parse_every "$_sc_every" || return 1
     hydra_private_mkdir "$SCHEDULE_ROOT" || return 1
     [ ! -e "$SCHEDULE_ROOT/$_sc_name" ] || {
@@ -79,10 +79,11 @@ schedule_create() {
     _sc_created="$(date +%s)"
     hydra_private_mkdir "$_sc_tmp/firings" || { rm -rf "$_sc_tmp"; return 1; }
     hydra_private_touch "$_sc_tmp/events.jsonl" "$_sc_tmp/manifest.json" || { rm -rf "$_sc_tmp"; return 1; }
-    printf '{"schema_version":1,"schedule":"%s","project_id":"%s","created_at":%s,"every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s}\n' \
+    printf '{"schema_version":1,"schedule":"%s","project_id":"%s","created_at":%s,"every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s%s},"missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s}\n' \
         "$_sc_name" "$POOL_PROJECT" "$_sc_created" "$_sc_every" "$SCHEDULE_INTERVAL" "$_sc_kind" \
         "$(json_string_or_null "$([ "$_sc_workflow" = - ] || printf '%s' "$_sc_workflow")")" \
         "$(json_string_or_null "$([ "$_sc_pool" = - ] || printf '%s' "$_sc_pool")")" \
+        "${_sc_wake:+,\"wake\":\"$_sc_wake\"}" \
         "$_sc_policy" "$_sc_limit" "$_sc_reboot" > "$_sc_tmp/manifest.json"
     if ! state_v2_write_scalar "$_sc_tmp/schema-version" 1 ||
         ! state_v2_write_scalar "$_sc_tmp/schedule-id" "$_sc_name" ||
@@ -94,6 +95,7 @@ schedule_create() {
         ! state_v2_write_scalar "$_sc_tmp/kind" "$_sc_kind" ||
         ! state_v2_write_scalar "$_sc_tmp/workflow" "$_sc_workflow" ||
         ! state_v2_write_scalar "$_sc_tmp/pool" "$_sc_pool" ||
+        ! state_v2_write_scalar "$_sc_tmp/wake" "$_sc_wake" ||
         ! state_v2_write_scalar "$_sc_tmp/missed-policy" "$_sc_policy" ||
         ! state_v2_write_scalar "$_sc_tmp/catch-up-limit" "$_sc_limit" ||
         ! state_v2_write_scalar "$_sc_tmp/reboot-recovery" "$_sc_reboot" ||
@@ -211,6 +213,7 @@ schedule_submit() {
         workflow) set -- workflow run "$_ss_workflow" ;;
         pool-add) set -- pool add "$_ss_pool" --workflow "$_ss_workflow" --seal --json ;;
         pool-run) set -- pool run "$_ss_pool" --worker "schedule-$(pool_read "$_ss_dir/schedule-id")" --json ;;
+        wake) set -- wake run "$(pool_read "$_ss_dir/wake")" --json ;;
         *) return 1 ;;
     esac
     if (cd "$POOL_REPO_ROOT" && "$HYDRA_BIN_PATH" "$@") > "$_ss_fdir/stdout" 2> "$_ss_fdir/stderr"; then

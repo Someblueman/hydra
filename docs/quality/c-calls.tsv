@@ -3,7 +3,7 @@
 src/fleet/agent/agent_cli.c	reason	2
 src/fleet/agent/agent_config.c	cut	2
 src/fleet/agent/agent_retention.c	cut	1
-src/fleet/agent/agent_run.c	cut	4
+src/fleet/agent/agent_run.c	cut	3
 src/fleet/agent/agent_stream.c	cut	1
 src/fleet/agent/agent_view.c	cut	7
 src/fleet/agent/agent_view.c	reason	1
@@ -110,14 +110,14 @@ src/fleet/task/task_result_bindings.c	reason	1
 src/fleet/task/task_result_heads.c	cut	1
 src/fleet/task/task_result_verify.c	cut	3
 src/fleet/task/task_source.c	cut	2
-src/fleet/transport/aggregate.c	cut	2
+src/fleet/transport/aggregate.c	cut	1
 src/fleet/transport/aggregate.c	reason	1
 src/fleet/transport/bootstrap.c	cut	1
 src/fleet/transport/bootstrap_reconcile.c	cut	1
 src/fleet/transport/bundle.c	cut	2
 src/fleet/transport/install.c	cut	1
 src/fleet/transport/platform.c	cut	3
-src/fleet/transport/remote.c	cut	10
+src/fleet/transport/remote.c	cut	7
 src/fleet/transport/remote.c	reason	1
 src/fleet/transport/shared.c	cut	1
 src/fleet/transport/waiting.c	cut	2

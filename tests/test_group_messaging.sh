@@ -7,6 +7,8 @@ set -eu
 
 . "$(dirname "$0")/helpers.sh"
 
+START_DIR="$PWD"
+
 # Setup test environment
 setup_test_env() {
     TEST_HOME="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
@@ -23,66 +25,41 @@ setup_test_env() {
     . "$SCRIPT_DIR/../lib/state_v2.sh"
     . "$SCRIPT_DIR/../lib/state.sh"
     . "$SCRIPT_DIR/../lib/messages.sh"
+    . "$SCRIPT_DIR/../lib/cmd_fleet.sh"
+    . "$SCRIPT_DIR/../lib/cmd_messages.sh"
     TEST_PROJECT_ID=project_0123456789abcdefabcd
-    # shellcheck disable=SC2317,SC2329
-    hydra_get_project_id() { printf '%s\n' "$TEST_PROJECT_ID"; }
-    # The libraries resolve the project through this loader.
-    # shellcheck disable=SC2034,SC2317,SC2329
-    hydra_load_project_id() { HYDRA_LOADED_PROJECT_ID="$TEST_PROJECT_ID"; }
+    git init -q "$TEST_HOME/repo"
+    mkdir -p "$TEST_HOME/repo/.git/hydra"
+    printf '%s\n' "$TEST_PROJECT_ID" > "$TEST_HOME/repo/.git/hydra/project-id"
+    cd "$TEST_HOME/repo"
     for branch in feature-a feature/test-branch test-branch target-branch recv-test \
         sender-name-test peek-test count-test empty-test target; do
         state_v2_create_head "$TEST_PROJECT_ID" "$branch" "$(printf '%s' "$branch" | tr / _)" - - 100 - - "$TEST_HOME/repo" >/dev/null
     done
 }
 
+# The message directory of a branch's head.
+message_dir() {
+    printf '%s/messages\n' "$(state_v2_head_dir "$TEST_PROJECT_ID" "$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" "$1")")"
+}
+
+# hydra recv as in the session of a branch: a stand-in tmux names it.
+receive_as() {
+    _ra_session="$(printf '%s' "$1" | tr / _)"; shift
+    mkdir -p "$TEST_HOME/bin"
+    printf '#!/bin/sh\necho %s\n' "$_ra_session" > "$TEST_HOME/bin/tmux"
+    chmod +x "$TEST_HOME/bin/tmux"
+    (PATH="$TEST_HOME/bin:$PATH" TMUX=test; export PATH TMUX; cmd_recv "$@")
+}
+
 cleanup_test_env() {
+    cd "$START_DIR"
     rm -rf "$TEST_HOME" 2>/dev/null || true
 }
 
 # =============================================================================
 # Message Queue Tests
 # =============================================================================
-
-test_get_message_dir() {
-    echo "Testing get_message_dir..."
-    setup_test_env
-
-    result="$(get_message_dir "feature-a")"
-    feature_head="$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" feature-a)"
-    expected="$HYDRA_STATE_V2_ROOT/projects/$TEST_PROJECT_ID/heads/$feature_head/messages"
-    assert_equal "$expected" "$result" "get_message_dir returns correct path"
-
-    # Branch labels resolve through their opaque durable head identity.
-    result="$(get_message_dir "feature/test-branch")"
-    slash_head="$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" feature/test-branch)"
-    expected="$HYDRA_STATE_V2_ROOT/projects/$TEST_PROJECT_ID/heads/$slash_head/messages"
-    assert_equal "$expected" "$result" "get_message_dir resolves opaque head identity"
-
-    # Test empty branch
-    get_message_dir "" 2>/dev/null && result=0 || result=1
-    assert_failure "$result" "get_message_dir fails with empty branch"
-
-    cleanup_test_env
-}
-
-test_ensure_message_dir() {
-    echo "Testing ensure_message_dir..."
-    setup_test_env
-
-    ensure_message_dir "test-branch"
-    result=$?
-    assert_success "$result" "ensure_message_dir succeeds"
-
-    msg_dir="$(get_message_dir "test-branch")"
-    if [ -d "$msg_dir/queue" ] && [ -d "$msg_dir/archive" ]; then
-        result=0
-    else
-        result=1
-    fi
-    assert_success "$result" "Message directories created"
-
-    cleanup_test_env
-}
 
 test_send_message() {
     echo "Testing send_message..."
@@ -94,7 +71,7 @@ test_send_message() {
     assert_success "$result" "send_message succeeds"
 
     # Verify message file exists
-    msg_dir="$(get_message_dir "target-branch")"
+    msg_dir="$(message_dir "target-branch")"
     msg_count=0
     for f in "$msg_dir/queue"/*; do
         [ -f "$f" ] && msg_count=$((msg_count + 1))
@@ -110,10 +87,10 @@ test_send_message() {
     assert_equal "Hello world" "$content" "Message content matches"
 
     # Test empty parameters
-    send_message "" "message" 2>/dev/null && result=0 || result=1
+    send_message "" "message" sender 2>/dev/null && result=0 || result=1
     assert_failure "$result" "send_message fails with empty target"
 
-    send_message "branch" "" 2>/dev/null && result=0 || result=1
+    send_message "branch" "" sender 2>/dev/null && result=0 || result=1
     assert_failure "$result" "send_message fails with empty message"
 
     cleanup_test_env
@@ -127,8 +104,8 @@ test_send_message_lock_owner() {
     echo "Testing send_message with a message lock left behind..."
     setup_test_env
     lock_load_host_name
-    lock_path="$HYDRA_HOME/locks/$(get_message_lock target-branch).lock"
-    msg_dir="$(get_message_dir target-branch)"
+    lock_path="$HYDRA_HOME/locks/messages_${TEST_PROJECT_ID}_$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" target-branch).lock"
+    msg_dir="$(message_dir target-branch)"
     # Usage: plant_message_lock <pid|''> <host|''>
     plant_message_lock() {
         mkdir -p "$lock_path"
@@ -159,9 +136,8 @@ test_send_message_lock_owner() {
     done
     assert_equal "" "$leftovers" "taking the lock over leaves nothing beside it"
 
-    # Read by acquire_lock: two tries are enough to see a lock stay held.
-    # shellcheck disable=SC2034
-    HYDRA_LOCK_RETRIES=2
+    # Two tries are enough to see a lock stay held.
+    export HYDRA_LOCK_RETRIES=2
     plant_message_lock "$$" "$_LOCK_HOST_NAME"
     send_message target-branch "while a sender is alive" sender-branch >/dev/null 2>&1 && result=0 || result=1
     assert_failure "$result" "send_message does not break the lock of a live process"
@@ -186,27 +162,55 @@ test_send_message_lock_owner() {
     cleanup_test_env
 }
 
+# The shell and the native helper take the same locks: neither gets in while the
+# other holds one, and senders at the same moment never share a name.
+test_shared_locks() {
+    echo "Testing locks shared by the shell and the native helper..."
+    setup_test_env
+    lock="messages_${TEST_PROJECT_ID}_$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" target)"
+    acquire_lock "$lock" "held by the shell"
+    HYDRA_LOCK_RETRIES=2 send_message target "too early" sender >/dev/null 2>&1 && result=0 || result=1
+    assert_failure "$result" "a send waits for a lock the shell holds"
+    release_lock "$lock"
+
+    sender=1
+    while [ "$sender" -le 8 ]; do
+        send_message target "message $sender" "sender-$sender" >/dev/null &
+        ( acquire_lock "$lock" "shell section" || exit 1
+          mkdir "$TEST_HOME/inside" 2>/dev/null || echo "$sender" >> "$TEST_HOME/together"
+          rmdir "$TEST_HOME/inside"
+          release_lock "$lock" ) &
+        sender=$((sender + 1))
+    done
+    wait
+    assert_equal 8 "$(find "$(message_dir target)/queue" -type f | wc -l | tr -d ' ')" "every one of eight senders at once is queued"
+    [ ! -e "$TEST_HOME/together" ] && result=0 || result=1
+    assert_success "$result" "no two sections ran together"
+    assert_equal 0 "$(find "$HYDRA_HOME/locks" -name 'messages_*' | wc -l | tr -d ' ')" "no lock is left"
+    cleanup_test_env
+}
+
 test_recv_messages() {
     echo "Testing recv_messages..."
     setup_test_env
 
     # Setup: create test messages
-    ensure_message_dir "recv-test"
-    msg_dir="$(get_message_dir "recv-test")"
+    mkdir -p "$(message_dir "recv-test")/queue"
+    msg_dir="$(message_dir "recv-test")"
     echo "Message 1" > "$msg_dir/queue/1735344000_sender1_123"
     echo "Message 2" > "$msg_dir/queue/1735344001_sender2_456"
 
     # Test receiving messages
-    output=$(recv_messages "recv-test")
+    output=$(receive_as recv-test)
     result=$?
-    assert_success "$result" "recv_messages succeeds"
+    assert_success "$result" "recv succeeds"
     assert_contains "$output" "FROM sender1: Message 1" "First message received"
     assert_contains "$output" "FROM sender2: Message 2" "Second message received"
 
-    ensure_message_dir "sender-name-test"
-    msg_dir="$(get_message_dir "sender-name-test")"
+    mkdir -p "$(message_dir "sender-name-test")/queue"
+    msg_dir="$(message_dir "sender-name-test")"
     echo "Underscore sender" > "$msg_dir/queue/1735344002_sender_with_under_789"
-    output=$(recv_messages "sender-name-test")
+    output=$(receive_as sender-name-test)
     assert_contains "$output" "FROM sender_with_under: Underscore sender" "Sender underscores are preserved"
 
     # Messages should be removed (not peek mode)
@@ -217,11 +221,11 @@ test_recv_messages() {
     assert_equal "0" "$msg_count" "Messages removed after recv"
 
     # Test peek mode
-    ensure_message_dir "peek-test"
-    msg_dir="$(get_message_dir "peek-test")"
+    mkdir -p "$(message_dir "peek-test")/queue"
+    msg_dir="$(message_dir "peek-test")"
     echo "Peek message" > "$msg_dir/queue/1735344000_sender_789"
 
-    recv_messages "peek-test" --peek >/dev/null
+    receive_as peek-test --peek >/dev/null
     msg_count=0
     for f in "$msg_dir/queue"/*; do
         [ -f "$f" ] && msg_count=$((msg_count + 1))
@@ -237,12 +241,12 @@ test_typed_message_receipts() {
 
     message_id="$(send_message target "Pause after the current edit" sender steer safe-point)"
     assert_success $? "typed safe-point message queues"
-    msg_dir="$(get_message_dir target)"
+    msg_dir="$(message_dir target)"
     assert_contains "$(cat "$msg_dir/metadata/$message_id")" "type=steer" "message metadata records type"
     assert_contains "$(cat "$msg_dir/metadata/$message_id")" "delivery=safe-point" "message metadata records safe-point delivery"
     assert_contains "$(cat "$msg_dir/receipts/$message_id")" "status=queued" "queued receipt is durable"
 
-    output="$(recv_messages target)"
+    output="$(receive_as target)"
     assert_contains "$output" "[steer/safe-point]" "safe-point message is delivered only through inbox receive"
     assert_contains "$(cat "$msg_dir/receipts/$message_id")" "status=delivered" "receive writes a delivery receipt"
 
@@ -252,34 +256,56 @@ test_typed_message_receipts() {
 test_recv_json() {
     echo "Testing recv --json..."
     setup_test_env
-    # shellcheck disable=SC1091
-    . "$SCRIPT_DIR/../lib/cmd_messages.sh"
-    # shellcheck disable=SC2317,SC2329
-    get_current_session() { echo target; }
-
     first="$(send_message target 'Say "hi"' sender steer safe-point)"
-    msg_dir="$(get_message_dir target)"
+    msg_dir="$(message_dir target)"
     printf 'Plain note\n' > "$msg_dir/queue/9999999998_old_sender_1"
     # Written for an instance that has since been replaced.
     printf 'Too late\n' > "$msg_dir/queue/9999999999_sender_2"
     printf 'type=note\ndelivery=inbox\ntarget_instance=instance_gone\n' > "$msg_dir/metadata/9999999999_sender_2"
-    instance="$(message_current_instance target)"
+    instance="$(sed -n 1p "${msg_dir%/messages}/current-instance")"
     expected="$(printf '{"schema_version":1,"ok":true,"command":"recv","data":{"branch":"target","messages":[{"message_id":"%s","from": "sender", "timestamp": %s, "type":"steer","delivery":"safe-point","target_instance":"%s","message": "Say \\"hi\\""},{"message_id":"9999999998_old_sender_1","from": "old_sender", "timestamp": 9999999998, "type":"note","delivery":"inbox","target_instance":null,"message": "Plain note"}]}}' \
         "$first" "${first%%-*}" "$instance")"
 
-    output="$(cmd_recv --peek --json)"
+    output="$(receive_as target --peek --json)"
     assert_equal "$expected" "$output" "recv --peek --json prints every current message"
     assert_test "peeking keeps the message for a replaced instance queued" -f "$msg_dir/queue/9999999999_sender_2"
 
-    output="$(cmd_recv --json)"
+    output="$(receive_as target --json)"
     assert_equal "$expected" "$output" "recv --json prints the same messages"
     assert_equal "" "$(ls "$msg_dir/queue")" "recv --json empties the queue"
     assert_contains "$(cat "$msg_dir/receipts/$first")" "status=delivered" "recv --json writes a delivery receipt"
     assert_contains "$(cat "$msg_dir/receipts/9999999999_sender_2")" "status=stale" "recv --json marks a message for a replaced instance stale"
     assert_test "a stale message is archived" -f "$msg_dir/archive/9999999999_sender_2"
     assert_equal '{"schema_version":1,"ok":true,"command":"recv","data":{"branch":"target","messages":[]}}' \
-        "$(cmd_recv --json)" "recv --json prints an empty list for an empty queue"
+        "$(receive_as target --json)" "recv --json prints an empty list for an empty queue"
 
+    cleanup_test_env
+}
+
+test_receipts_and_failures() {
+    echo "Testing receipts and what fails..."
+    setup_test_env
+    first="$(send_message target "One" "böb/x" request)"
+    case "$first" in *_b_b_x_*) result=0 ;; *) result=1 ;; esac
+    assert_success "$result" "the sender's name is made safe for a file, one underscore for each character"
+    output="$(cmd_recv --receipts target)"
+    assert_contains "$output" "$first queued instance=" "recv --receipts lists a queued message"
+    output="$(cmd_recv --receipts target --json)"
+    assert_contains "$output" "{\"message_id\":\"$first\",\"status\":\"queued\",\"updated_at\":" "recv --receipts --json lists it too"
+    status=0; output="$(cmd_recv --receipts nobody --json)" || status=$?
+    assert_failure "$status" "receipts of an unknown branch fail"
+    assert_contains "$output" '"code":"state_unavailable"' "and say why"
+    status=0; output="$(cmd_send nobody "hello" 2>&1)" || status=$?
+    assert_failure "$status" "a send to an unknown branch fails"
+    assert_contains "$output" "no head of this project has that branch" "and says why"
+    # What cannot be printed is not taken.
+    if [ -w /dev/full ]; then
+        status=0; receive_as target > /dev/full 2>/dev/null || status=$?
+        assert_failure "$status" "recv fails when its output cannot be written"
+        assert_test "the message stays queued" -f "$(message_dir target)/queue/$first"
+    fi
+    cleanup_messages_for_branch target
+    assert_test "a head that ends archives its messages" -f "$(message_dir target)/archive/$first"
     cleanup_test_env
 }
 
@@ -366,13 +392,13 @@ echo "========================================================"
 echo ""
 
 echo "--- Message Queue Unit Tests ---"
-test_get_message_dir
-test_ensure_message_dir
 test_send_message
 test_send_message_lock_owner
+test_shared_locks
 test_recv_messages
 test_typed_message_receipts
 test_recv_json
+test_receipts_and_failures
 
 echo ""
 echo "--- Group Workflow Validation Tests ---"

@@ -1,3 +1,4 @@
+#include "fleet/messages/messages.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
@@ -15,6 +16,7 @@
 #include "fleet/review.h"
 #include "fleet/review_task.h"
 #include "fleet/setup/setup.h"
+#include "fleet/wake/wake.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,10 +55,12 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
     else return false;
     return true;
 }
-/* Commands that need none of the process settings below. The run driver keeps
- * the caller's locale and signal dispositions for the workers it starts. */
+/* Commands that need none of the process settings below. The run driver and
+ * wakes keep the caller's locale and signal dispositions for the workers and
+ * agents they start. */
 static bool early_command(int argc, char **argv, int *status) {
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
+    if (argc >= 2 && !strcmp(argv[1], "wake")) { *status = wake_main(argc - 2, argv + 2); return true; }
     if (argc < 2 || strcmp(argv[1], "workflow-drive")) return false;
     *status = wdr_main(argc - 2, argv + 2);
     return true;
@@ -99,6 +103,7 @@ static int dispatch(int argc, char **argv) {
     signal(SIGINT, stopped); signal(SIGTERM, stopped); signal(SIGHUP, stopped); signal(SIGPIPE, SIG_IGN);
     setenv("LC_ALL", "C", 1);
     if (raw_workflow_task(argc, argv, &status)) return status;
+    if (argc >= 2 && !strcmp(argv[1], "messages")) return messages_cli(argc - 2, argv + 2);
     if (argc >= 2 && !strcmp(argv[1], "workflow-review-data")) return review_workflow_data_cli(argc - 2, argv + 2);
     result = route_command(argc, argv);
     if (!result) return f_stopped ? 128 + f_stopped : 0;
