@@ -33,6 +33,13 @@ struct native_hosts {
      * detail_open: below 70 columns the detail replaces the list; jumped:
      * Enter followed a host to Work, so Esc there comes back. */
     bool focus_detail, detail_open, jumped;
+    /* The selected row by what it is, and the place it had: a list that
+     * changed under it is searched for it (hosts_settle). Until the user
+     * chose one, the first row is selected, whatever it is. */
+    bool chosen;
+    size_t kept_at;
+    int kept_kind;
+    char kept_name[128];
 };
 
 /* Rows of the list: This machine (not in the fleet entry), each observed

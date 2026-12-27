@@ -76,6 +76,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hydra fleet retention` works with more than 1,024 records.
 - Upgrading with `install.sh` no longer breaks Hydra commands that are running.
 - On macOS a revoked host stays revoked when its name is typed in other letter case.
+- **The diff page tells the truth.** `d` said that a head had changed nothing when Git failed,
+  or left out every new file when one of them could not be compared. It now names what is
+  left out, shows empty files and reads names with quotes. Notes on a diff survive a
+  restarted agent and count as sent only once they are in the agent's prompt.
+- What you confirm is what happens: a refresh while a question is on screen no longer turns
+  "Interrupt" or "Remove" on another head or worktree.
+- What you wrote is kept when a task does not start or feedback cannot be returned; the
+  form opens with it again.
+- A worktree in which `git status` takes long no longer keeps all heads off the screen.
+- The steps of a run whose owner is gone show as `interrupted`, not as working. `r` and `s` on the
+  Plan page act on the selected head's own run, and Hosts keeps its selection when hosts
+  come and go.
+- `hydra tui` puts the terminal back in order, and says so, when its helper is killed.
 - `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
   names outside ASCII, and two first commands in a new repository no longer give it two identities.
 

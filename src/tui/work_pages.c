@@ -62,12 +62,19 @@ bool work_land_worker(const struct app *app, char *out, size_t size) {
     return run != SIZE_MAX && run_result_branch(app, run, out, size) && !epic_holds(app, out) && head_for_branch(app, out);
 }
 
+/* Whether the plan on screen is this head's: one imported from files belongs
+ * to whichever head is selected. */
+bool plan_mine(const struct app *app, const struct head *h) {
+    const struct native_plan *p = app->plan;
+    return p && h && (!p->proposal_head[0] || !strcmp(p->proposal_head, h->branch));
+}
+
 /* The run the head's plan launched most recently, for review and status. */
 const char *work_plan_run(const struct app *app) {
     const struct head *h = selected_head((struct app *)app);
     size_t run;
     if (!h || !app->workflows) return NULL;
-    if (app->plan && app->plan->launched_run[0]) return app->plan->launched_run;
+    if (plan_mine(app, h) && app->plan->launched_run[0]) return app->plan->launched_run;
     run = latest_run_where(app, (size_t)(h - app->model.heads), false);
     return run == SIZE_MAX ? NULL : app->workflows->runs[run].id;
 }

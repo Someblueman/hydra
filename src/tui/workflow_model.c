@@ -167,6 +167,15 @@ static bool workflow_graphs_valid(const struct workflow_model *m) {
     return true;
 }
 
+/* A run whose owner is gone leaves the steps that were under way on record as
+ * running. Nothing works on them any more. */
+static void workflow_interrupted(struct workflow_model *m) {
+    size_t i;
+    for (i = 0; i < m->node_count; i++)
+        if (!strcmp(m->nodes[i].state, "running") && !run_active(m->runs[m->nodes[i].run].state))
+            copy_text(m->nodes[i].state, sizeof(m->nodes[i].state), "interrupted");
+}
+
 /* Protocol 1 carries runs and steps; protocol 2 adds planning ownership,
  * step roles, heads, agent receipts and spawned-head retirement. */
 static int load_workflows(FILE *input, struct workflow_model *m) {
@@ -186,6 +195,7 @@ static int load_workflows(FILE *input, struct workflow_model *m) {
         }
         if (count >= 20 || workflow_record(m, fields, count, version == 2)) return -1;
     }
+    workflow_interrupted(m);
     return version && !ferror(input) && workflow_graphs_valid(m) ? 0 : -1;
 }
 

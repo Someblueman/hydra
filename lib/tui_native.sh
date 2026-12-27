@@ -196,6 +196,11 @@ tui_native_run() {
     else
         _tnr_status=$?
     fi
+    # A helper ended by a signal, a kill or a crash leaves the terminal raw.
+    case "$_tnr_status" in
+        0|2|3) ;;
+        *) [ -z "$_tnr_saved_stty" ] || stty "$_tnr_saved_stty" 2>/dev/null || true ;;
+    esac
     if [ -t 1 ]; then
         # The helper draws on the alternate screen and leaves it itself; one
         # ended by a signal may not have. A helper that refused to start never
@@ -208,11 +213,8 @@ tui_native_run() {
     case "$_tnr_status" in
         # 3 is the helper refusing to start (no terminal, TERM=dumb, too small);
         # it has already said why.
-        0|2|3|129|130|131|133|137|143) ;;
+        0|2|3|129|130|131|143) ;;
         *)
-            if [ -n "$_tnr_saved_stty" ]; then
-                stty "$_tnr_saved_stty" 2>/dev/null || true
-            fi
             echo "Error: native TUI exited unexpectedly with status $_tnr_status" >&2
             ;;
     esac

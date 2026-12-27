@@ -46,8 +46,8 @@ static void leave_input(struct app *app) {
 }
 
 static void close_view(struct app *app, struct native_terminal *t) {
-    native_terminal_close(t); work_focus_list(app);
     copy_text(app->notice,sizeof(app->notice),"Conversation closed; the agent keeps running (a reopens)");
+    native_terminal_close(app,t); work_focus_list(app);
 }
 
 /* ctrl+\ A, B and C keep their chords: they show the Details, Plan and Run pages. */

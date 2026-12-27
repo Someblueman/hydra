@@ -1133,7 +1133,8 @@ commits, changes not yet committed and new files. On a run it shows the branch
 that holds the result, on the Run page the branch of the selected step. While
 the page is open it follows the agent every few seconds, and your place stays on
 the line you were reading. Files that git ignores are left out, and the agent's
-own index is never touched. The first 6 MB are shown.
+own index is never touched. The first 6 MB are shown. The status line names new
+files Git cannot compare, such as a repository of their own without a commit.
 
 A note you write on a line goes to the agent with the file, the line and its
 text. Notes are kept with the head until you send or remove them. `S` sends them

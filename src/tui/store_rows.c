@@ -1116,11 +1116,15 @@ static bool session_live(const char *sessions, const char *name) {
 static void write_head(const struct store_snapshot *s, const struct store_head *h, const char *sessions,
                        store_diff_fn *diff, void *context, FILE *out) {
     const char *status = session_live(sessions, h->live_key) ? "active" : "dead", *liveness = "stopped";
-    unsigned changed = 0;
+    char changed[16] = "0";
+    unsigned count;
     if (!strcmp(h->mode, "headless")) { status = "active"; liveness = "unavailable"; }
     else if (!strcmp(status, "active")) liveness = "live";
-    if (!h->worktree[0] || !diff || !diff(context, h->worktree, &changed)) changed = 0;
-    fprintf(out, "H\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%s\t%s\t%s\t%s\t%s\n",
+    if (h->worktree[0] && diff) {
+        if (diff(context, h->worktree, &count)) snprintf(changed, sizeof(changed), "%u", count);
+        else copy_text(changed, sizeof(changed), "-");
+    }
+    fprintf(out, "H\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\t%u\t%u\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%s\t%s\t%s\t%s\t%s\n",
             h->branch, h->session, h->profile, h->group, h->pr, status, liveness,
             h->declared, h->observed, h->confidence, h->instance,
             h->events, h->signals, h->messages, h->claims, h->scopes, h->queue, h->resources, changed, h->gates, h->approved,

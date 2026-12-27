@@ -20,12 +20,14 @@
  * is the selected head's, or when its turn comes: a fixed number of unchanged
  * worktrees per refresh, least recently read first. A count can therefore lag
  * an edit that touched neither index nor HEAD by a few refreshes; it cannot
- * lag the selected head, a commit or a staged change. */
+ * lag the selected head, a commit or a staged change. A worktree that takes
+ * git too long keeps the count it had and is left alone for a while, so one
+ * huge checkout never keeps the heads off the screen. */
 
 #define SNAPSHOT_PROBES 4U
 #define SNAPSHOT_ROTATION 4U
 
-enum { DIFF_IDLE, DIFF_QUEUED, DIFF_RUNNING };
+enum { DIFF_IDLE, DIFF_QUEUED, DIFF_RUNNING, DIFF_RESTING };
 
 /* The uncommitted files of one worktree, and what its index and HEAD looked
  * like when they were counted. */
@@ -33,7 +35,10 @@ struct diff_entry {
     char worktree[STORE_PATH];
     struct store_stamp index, head;
     unsigned count;
-    unsigned long long read_at;
+    bool counted;
+    /* The refresh that asked last, and the one before which git, having
+     * taken too long, is not asked again. */
+    unsigned long long read_at, rests_until;
     bool wanted;
     int state;
 };
@@ -98,19 +103,25 @@ static long remaining_ms(const struct native_snapshot *s) {
 }
 
 /* A finished command's output as text; NULL when it produced no complete
- * output. Records whether it ran out of time. */
-static char *command_text(struct native_snapshot *s, struct native_capture *job) {
-    bool timed_out = job->timed_out, success;
+ * output. */
+static char *command_output(struct native_capture *job) {
+    bool success;
     FILE *output = native_capture_result(job, &success);
     char *text = NULL;
     long size;
-    if (timed_out) s->timed_out = true;
     if (!output) return NULL;
     if (fseek(output, 0, SEEK_END) == 0 && (size = ftell(output)) >= 0 && fseek(output, 0, SEEK_SET) == 0 &&
         (text = malloc((size_t)size + 1U)) != NULL)
         text[fread(text, 1, (size_t)size, output)] = '\0';
     fclose(output);
     return text;
+}
+
+/* The same for a command the refresh cannot do without: records whether it
+ * ran out of time. */
+static char *command_text(struct native_snapshot *s, struct native_capture *job) {
+    if (job->timed_out) s->timed_out = true;
+    return command_output(job);
 }
 
 /* git names the common directory and the top level, one per line; outside a
@@ -189,6 +200,7 @@ static void diffs_queue_changed(struct native_snapshot *s) {
         struct store_stamp index, head;
         if (!entry) continue;
         entry->wanted = true;
+        if (s->refresh < entry->rests_until) { entry->state = DIFF_RESTING; continue; }
         worktree_stamps(entry->worktree, &index, &head);
         if (!entry->read_at || !strcmp(h->branch, s->selected) ||
             !store_stamp_equal(&index, &entry->index) || !store_stamp_equal(&head, &entry->head)) entry->state = DIFF_QUEUED;
@@ -221,18 +233,26 @@ static void probe_start(struct native_snapshot *s, struct diff_probe *probe, siz
     struct diff_entry *e = &s->diffs[entry];
     /* Reading a worktree must not take the locks its agent's own git needs. */
     char *argv[] = {(char *)"git", (char *)"--no-optional-locks", (char *)"-C", e->worktree, (char *)"status", (char *)"--short", NULL};
+    long budget = remaining_ms(s);
     probe->entry = entry;
     worktree_stamps(e->worktree, &probe->index, &probe->head);
     e->state = DIFF_RUNNING;
-    if (native_capture_start(&probe->job, argv, remaining_ms(s))) return;
+    if (native_capture_start(&probe->job, argv, budget < HYDRA_TUI_DIFF_BUDGET_MS ? budget : HYDRA_TUI_DIFF_BUDGET_MS)) return;
     /* A command that cannot start says nothing, which counts as no files. */
-    e->count = 0; e->read_at = s->refresh; e->state = DIFF_IDLE;
+    e->count = 0; e->counted = true; e->read_at = s->refresh; e->state = DIFF_IDLE;
 }
 
 static void probe_accept(struct native_snapshot *s, struct diff_probe *probe) {
     struct diff_entry *e = &s->diffs[probe->entry];
-    char *text = command_text(s, &probe->job), *line;
-    e->count = 0;
+    bool timed_out = probe->job.timed_out;
+    char *text = command_output(&probe->job), *line;
+    if (timed_out) {
+        free(text);
+        e->rests_until = s->refresh + HYDRA_TUI_DIFF_REST;
+        e->read_at = s->refresh; e->state = DIFF_IDLE;
+        return;
+    }
+    e->count = 0; e->counted = true;
     for (line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : line + strlen(line)) e->count++;
     free(text);
     e->index = probe->index; e->head = probe->head;
@@ -258,7 +278,7 @@ static bool probes_step(struct native_snapshot *s) {
 
 static bool diff_lookup(void *context, const char *worktree, unsigned *count) {
     const struct diff_entry *entry = diff_find(context, worktree);
-    if (!entry || !entry->read_at) return false;
+    if (!entry || !entry->counted) return false;
     *count = entry->count;
     return true;
 }

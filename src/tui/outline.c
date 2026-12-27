@@ -46,7 +46,8 @@ size_t run_owner_head(const struct app *app, size_t run) {
 }
 
 static bool step_active(const char *state) {
-    return !strcmp(state, "running") || !strcmp(state, "waiting-approval") || !strcmp(state, "retrying");
+    return !strcmp(state, "running") || !strcmp(state, "waiting-approval") || !strcmp(state, "retrying") ||
+        !strcmp(state, "interrupted");
 }
 
 /* The step that is running on the head, or the one that started last. */

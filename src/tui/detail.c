@@ -171,6 +171,7 @@ static void detail_changes(struct app *app, const struct head *head) {
     char changes[96];
     section(app, "CHANGES");
     if (!head->head_id[0]) { labelled(app, "Changed", "unknown (no head record; see Inbox)", KT_MUTED); return; }
+    if (head->diff == DIFF_UNKNOWN) { labelled(app, "Changed", "not counted yet: git has not answered in time", KT_MUTED); return; }
     snprintf(changes, sizeof(changes), "%u %s in the worktree, not yet committed", head->diff, head->diff == 1 ? "file" : "files");
     labelled(app, "Changed", changes, KT_BASE);
     labelled(app, "Full diff", "d (everything since the branch base)", KT_MUTED);
@@ -228,6 +229,7 @@ static void technical_heading(struct app *app, const char *label, bool first) {
 
 /* Four groups sized to fit an 80x24 terminal without scrolling. */
 static void technical_local(struct app *app, const struct head *head) {
+    char changed[16];
     technical_heading(app, "IDENTITY", true);
     technical_row(app, "Head", "%s   %s", head->head_id[0] ? head->head_id : "no head record", head->instance[0] ? head->instance : "no instance");
     technical_row(app, "Session", "%s (%s)   profile: %s", head->session, head_headless(head) ? "headless" : "interactive", head->profile);
@@ -237,8 +239,10 @@ static void technical_local(struct app *app, const struct head *head) {
     technical_row(app, "Observed", "%s (%s)   liveness: %s   display: %s", head->observed, head->confidence, head->liveness, display_status(head));
     technical_row(app, "Activity", "%u events  %u signals  %u messages  %u gates (%u approved)",
                   head->events, head->signals, head->messages, head->gates, head->approved);
-    technical_row(app, "Coordinate", "%u claims  %u scopes  %u queued  %u resources  %u changed files",
-                  head->claims, head->scopes, head->queue, head->resources, head->diff);
+    if (head->diff == DIFF_UNKNOWN) copy_text(changed, sizeof(changed), "?");
+    else snprintf(changed, sizeof(changed), "%u", head->diff);
+    technical_row(app, "Coordinate", "%u claims  %u scopes  %u queued  %u resources  %s changed files",
+                  head->claims, head->scopes, head->queue, head->resources, changed);
     technical_heading(app, "ADAPTER", false);
     technical_row(app, "Adapter", "adapter: %s   confidence: %s", head->adapter, head->adapter_confidence);
     technical_heading(app, "SOURCES", false);

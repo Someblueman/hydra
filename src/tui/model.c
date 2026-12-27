@@ -92,6 +92,13 @@ static int head_trailing(struct head *head, size_t count, char **fields, char *e
     return 0;
 }
 
+/* The changed files of a worktree, or "-" while git has not counted them. */
+static bool parse_changed(const char *text, unsigned *value) {
+    if (strcmp(text, "-")) return parse_unsigned(text, value);
+    *value = DIFF_UNKNOWN;
+    return true;
+}
+
 static int head_record(struct model *model, size_t count, char **fields, char *error, size_t error_size) {
     struct head *head;
     if (model->head_count >= MAX_HEADS) {
@@ -117,7 +124,7 @@ static int head_record(struct model *model, size_t count, char **fields, char *e
         !parse_unsigned(fields[16], &head->scopes) ||
         !parse_unsigned(fields[17], &head->queue) ||
         !parse_unsigned(fields[18], &head->resources) ||
-        !parse_unsigned(fields[19], &head->diff) ||
+        !parse_changed(fields[19], &head->diff) ||
         !parse_unsigned(fields[20], &head->gates) ||
         !parse_unsigned(fields[21], &head->approved) ||
         !parse_unsigned(fields[28], &head->notifications)) {

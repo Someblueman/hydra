@@ -888,12 +888,14 @@ bool inbox_back(struct app *app) {
 
 /* c: runs the finding's recorded check, with its output in the viewer. */
 void recovery_check_action(struct app *app, size_t index) {
-    const struct recovery *item;
+    struct recovery found;
+    const struct recovery *item = &found;
     char command[TEXT], *argv[16], *save = NULL, *word, output[8192], title[TEXT + 64], detail[1024];
     size_t count = 0U;
     int status;
     if (index >= app->model.recovery_count) return;
-    item = &app->model.recovery[index];
+    /* The model may be replaced while the check runs. */
+    found = app->model.recovery[index];
     copy_text(command, sizeof(command), item->action);
     word = strtok_r(command, " ", &save);
     if (!word) { copy_text(app->notice, sizeof(app->notice), "No check is recorded for this finding"); return; }
@@ -921,11 +923,13 @@ static bool orphan_removal_confirmed(struct app *app, const struct recovery *ite
  * to its path. Worktrees with uncommitted changes are never offered; gc keeps
  * its own dirty refusal and the UI never adds --include-dirty. */
 void recovery_remove_action(struct app *app, size_t index) {
-    const struct recovery *item;
+    struct recovery found;
+    const struct recovery *item = &found;
     char path[SOURCE_TEXT], output[8192];
     char *argv[] = {(char *)app->hydra, (char *)"gc", (char *)"--policy", (char *)"orphaned", (char *)"--apply", (char *)"--path", path, NULL};
     if (index >= app->model.recovery_count) return;
-    item = &app->model.recovery[index];
+    /* The model may be replaced while the dialog is open. */
+    found = app->model.recovery[index];
     if (!strcmp(item->kind, "orphan-worktree-dirty")) {
         copy_text(app->notice, sizeof(app->notice), "This worktree has uncommitted changes, so Hydra keeps it; review the work there first");
         return;
