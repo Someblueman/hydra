@@ -139,25 +139,29 @@ static void condition_text(struct hydra_text *out, json_object *row, json_object
     else if (fixes) hydra_text_format(out, "Only if %s rejects the work: ", fixes);
     if (fixes || repeats) f_string_add(row, fixes ? "fixes" : "repeats", fixes ? fixes : repeats);
 }
+/* False when the step could not be described: it cannot be approved then. */
+static bool describe(json_object *compiled, json_object *row, const char *kind, json_object *args, const char *head) {
+    struct hydra_text text = {0};
+    char *words;
+    condition_text(&text, row, args);
+    if (!strcmp(kind, "push")) push_text(&text, row, args, head, f_string(f_field(compiled, "remote"), "url"));
+    else step_text(&text, kind, args, f_field(f_field(compiled, "plan"), "steps"));
+    if (!(words = hydra_text_take(&text))) return false;
+    f_string_add(row, "text", words);
+    free(words);
+    return true;
+}
 static json_object *summary_step(json_object *compiled, json_object *step) {
     static const char *const copied[] = {"question", "protect", "argv", "merge"};
     json_object *plan = f_field(compiled, "plan"), *row = json_object_new_object(), *args;
-    struct hydra_text text = {0};
     const char *kind, *head;
-    char *words;
     args = step_kind(step, &kind);
     head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
     f_string_add(row, "id", f_string(step, "id")); f_string_add(row, "kind", kind);
     if (head) f_string_add(row, "head", head);
     json_object_object_add(row, "needs", json_object_get(f_field(step, "needs")));
     if (f_field(args, "timeout")) f_int_add(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
-    condition_text(&text, row, args);
-    if (!strcmp(kind, "push")) push_text(&text, row, args, head, f_string(f_field(compiled, "remote"), "url"));
-    else step_text(&text, kind, args, f_field(plan, "steps"));
-    /* A step that cannot be described cannot be approved: there is no summary. */
-    if (!(words = hydra_text_take(&text))) { json_object_put(row); return NULL; }
-    f_string_add(row, "text", words);
-    free(words);
+    if (!describe(compiled, row, kind, args, head)) { json_object_put(row); return NULL; }
     if (f_field(args, "review")) f_string_add(row, "review", f_string(args, "review"));
     if (!strcmp(kind, "agent") || !strcmp(kind, "review")) {
         f_string_add(row, "profile", f_string(args, "profile"));

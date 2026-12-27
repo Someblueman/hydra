@@ -120,6 +120,8 @@ static json_object *stored_record(const char *id) {
 static void damaged_record(const char *id, const char *path, json_object *receipt) {
     static const char torn[] = "{\"schema_version\":1,\"task_id\":";
     json_object *package = json_object_new_object(), *record, *error; char host[128], *left;
+    /* The caller left a record whose digest no longer matches. */
+    assert(placement_record_load(id, &record) == F_BROKEN && !record);
     assert(!f_write(path, torn, strlen(torn), true));
     assert(placement_record_load(id, &record) == F_BROKEN && !record && placement_generation(id, host) == -1);
     f_string_add(package, "spec_sha256", "0000000000000000000000000000000000000000000000000000000000000000");
@@ -138,7 +140,7 @@ static void record_store(void) {
     assert(!placement_task_id("same-key", other) && !strcmp(id, other));
     assert(!placement_task_id("other-key", other) && strcmp(id, other));
     assert(placement_task_id("bad key", other));
-    assert(placement_record_load(id, &read) == F_MISSING && !read && !placement_generation(id, host));
+    assert(!stored_record(id) && !placement_generation(id, host));
     record = f_parse("{\"schema_version\":1,\"task_id\":\"x\",\"submission_key\":\"same-key\",\"generation\":2,\"assigned_host\":\"bravo\",\"generations\":[]}");
     f_string_add(record, "task_id", id);
     assert(!placement_record_write(record) && f_string(record, "sha256"));
@@ -159,7 +161,6 @@ static void record_store(void) {
     assert(!placement_directory(id, directory, false) && !f_path(path, sizeof(path), directory, "placement.json"));
     json_object_object_add(record, "generation", json_object_new_int(3));
     { const char *text = json_object_to_json_string_ext(record, JSON_C_TO_STRING_PLAIN); assert(!f_write(path, text, strlen(text), true)); }
-    assert(placement_record_load(id, &read) == F_BROKEN && !read);
     damaged_record(id, path, receipt);
     json_object_put(receipt); json_object_put(record);
 }

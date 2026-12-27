@@ -187,19 +187,24 @@ static void long_draft_cases(void) {
     free(d);
 }
 
-/* The longest names Hydra accepts, and as many dependencies as a plan can
- * have, are read whole. */
+/* 62 agent steps on branches of their own and one that merges them all, with
+ * the longest names Hydra accepts. */
+static size_t largest_draft(char *text, size_t size, const char *profile) {
+    size_t used, i;
+    used = (size_t)snprintf(text, size, "{\"plan\":\"simple-1\",\"steps\":[");
+    for (i = 0; i < 62U; i++) used += (size_t)snprintf(text + used, size - used, "{\"id\":\"s%063zu\",\"agent\":\"x\",\"branch\":\"b%zu\",\"profile\":\"%s\"},", i, i, profile);
+    used += (size_t)snprintf(text + used, size - used, "{\"id\":\"join\",\"merge\":[\"s%063zu\"", (size_t)0);
+    for (i = 1U; i < 62U; i++) used += (size_t)snprintf(text + used, size - used, ",\"s%063zu\"", i);
+    return used + (size_t)snprintf(text + used, size - used, "]}]}");
+}
+
 static void full_draft_cases(void) {
     char text[16000], id[65], profile[65];
     size_t used, i, needs = 1U;
     struct plan_draft *d = calloc(1, sizeof(*d));
     if (!d) { check(false, "draft account memory"); return; }
     memset(profile, 'p', 64U); profile[64] = '\0';
-    used = (size_t)snprintf(text, sizeof(text), "{\"plan\":\"simple-1\",\"steps\":[");
-    for (i = 0; i < 62U; i++) used += (size_t)snprintf(text + used, sizeof(text) - used, "{\"id\":\"s%063zu\",\"agent\":\"x\",\"branch\":\"b%zu\",\"profile\":\"%s\"},", i, i, profile);
-    used += (size_t)snprintf(text + used, sizeof(text) - used, "{\"id\":\"join\",\"merge\":[");
-    for (i = 0; i < 62U; i++) used += (size_t)snprintf(text + used, sizeof(text) - used, "%s\"s%063zu\"", i ? "," : "", i);
-    used += (size_t)snprintf(text + used, sizeof(text) - used, "]}]}");
+    used = largest_draft(text, sizeof(text), profile);
     check(used < sizeof(text) && plan_draft_parse(text, used, d) && d->step_count == 63U, "a draft of the largest size is read");
     check(!strcmp(d->steps[0].agent, profile), "a profile name of 64 characters is shown whole");
     for (i = 0; d->steps[62].needs[i]; i++) needs += d->steps[62].needs[i] == ',';
