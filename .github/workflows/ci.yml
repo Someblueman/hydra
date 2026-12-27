@@ -13,8 +13,8 @@ permissions:
 
 # Nothing waits for lint: release-gate requires it with every other job, and a
 # job that waits adds lint's minute to the run. At most five macOS jobs run at
-# once for this repository, so there are five of them here; a sixth would queue
-# until one of the others ends.
+# once for this repository. macos-packages is the sixth: it waits for the
+# shortest of the others and still ends before the longest.
 jobs:
   lint:
     name: Lint POSIX Compliance
@@ -387,6 +387,9 @@ jobs:
         first="$(sh scripts/build-fleet-static.sh ${{ matrix.arch }} "$RUNNER_TEMP/static-1")"
         second="$(sh scripts/build-fleet-static.sh ${{ matrix.arch }} "$RUNNER_TEMP/static-2")"
         cmp "$first" "$second"
+        for helper in core tui; do
+          cmp "$RUNNER_TEMP/static-1/hydra-$helper-linux-${{ matrix.arch }}" "$RUNNER_TEMP/static-2/hydra-$helper-linux-${{ matrix.arch }}"
+        done
         mkdir -p dist
         cp "$first" "$first.sha256" "$first.buildinfo" dist/
         cat dist/hydra-fleet-linux-${{ matrix.arch }}.sha256
@@ -398,6 +401,11 @@ jobs:
         if readelf -lW "$binary" | grep INTERP; then echo 'dynamic interpreter present' >&2; exit 1; fi
         if readelf -dW "$binary" | grep NEEDED; then echo 'shared libraries needed' >&2; exit 1; fi
         test "$("$binary" --version)" = 'Hydra fleet protocol 1'
+
+    - name: Install the release package on systems without a compiler
+      run: |
+        sh scripts/package-release.sh linux-${{ matrix.arch }} "$RUNNER_TEMP/static-1" "$RUNNER_TEMP/package"
+        sh scripts/check-release-package.sh linux-${{ matrix.arch }} "$RUNNER_TEMP/package"
 
     - name: Install, bootstrap and provision with the static helper
       env:
@@ -442,10 +450,28 @@ jobs:
         esac
         sh scripts/check-fleet-assets.sh --verify release/fleet-assets.tsv "$version" "$platform" "$binary"
 
+  macos-packages:
+    name: macOS release packages
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install build and runtime dependencies
+      run: brew install tmux pkg-config
+
+    - name: Build and install the packages for both architectures
+      run: |
+        for arch in arm64 x86_64; do
+          sh scripts/build-fleet-static.sh "macos-$arch" "$RUNNER_TEMP/macos"
+          sh scripts/package-release.sh "macos-$arch" "$RUNNER_TEMP/macos" "$RUNNER_TEMP/package"
+          sh scripts/check-release-package.sh "macos-$arch" "$RUNNER_TEMP/package"
+        done
+
   release-gate:
     name: release-gate
     if: ${{ always() }}
-    needs: [lint, quality-c, test, umask, compatibility, native, sanitize, opt-levels, fleet, fleet-static, u10-loopback]
+    needs: [lint, quality-c, test, umask, compatibility, native, sanitize, opt-levels, fleet, fleet-static, macos-packages, u10-loopback]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

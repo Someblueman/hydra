@@ -6,7 +6,7 @@ set -e
 
 usage() {
     echo "Usage: [PREFIX=/usr/local] [DESTDIR=] ./uninstall.sh [--purge]" >&2
-    echo "  PREFIX    installation prefix (default: /usr/local)" >&2
+    echo "  PREFIX    installation prefix (default: the one this copy is installed in, or /usr/local)" >&2
     echo "  DESTDIR   optional staging directory prepended to PREFIX" >&2
     echo "  --purge   Remove user data non-interactively (HYDRA_HOME and ~/.hydra)" >&2
     echo "" >&2
@@ -35,6 +35,13 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# The copy that install.sh puts in PREFIX/share/hydra removes that installation.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -z "${PREFIX:-}" ] && [ -z "${DESTDIR:-}" ]; then
+    case "$SCRIPT_DIR" in
+        */share/hydra) PREFIX="${SCRIPT_DIR%/share/hydra}" ;;
+    esac
+fi
 PREFIX="${PREFIX:-/usr/local}"
 DESTDIR="${DESTDIR:-}"
 
