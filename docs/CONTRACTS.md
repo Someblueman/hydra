@@ -163,8 +163,8 @@ cannot be combined.
   archives); an interactive instance's `activity.changed` events are in its own
   activity log, `heads/<head>/instances/<instance>/activity.jsonl`, a stream
   with its own sequence numbers and `.next-sequence` cursor that
-  `event_verify_file`, `hydra-core validate-events` and `hydra state verify`
-  check the same way. An archive holds one contiguous run of sequence numbers,
+  `hydra events verify`, `hydra-core validate-events` and `hydra state verify`
+  check the same way. `hydra-fleet` (`src/fleet/events`) writes both. An archive holds one contiguous run of sequence numbers,
   so it cannot hold lifecycle events apart from activity; activity therefore has
   its own log, whose events are removed (not archived) once a session summary
   or checkpoint represents them (see the statistics feed below), while

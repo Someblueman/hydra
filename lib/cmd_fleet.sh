@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fleet has one optional C execution path; local head policy stays in the CLI.
+# Commands and records that hydra-fleet, the C part of Hydra, handles.
 fleet_binary() {
     _fd_binary="${HYDRA_FLEET_BIN:-}"
     if [ -z "$_fd_binary" ]; then
@@ -8,10 +8,16 @@ fleet_binary() {
         done
     fi
     if [ -z "$_fd_binary" ] || [ ! -x "$_fd_binary" ]; then
-        cli_error fleet missing_dependency 'optional hydra-fleet executable is unavailable' 'run make build-fleet with a C compiler and JSON-C development files'
+        cli_error fleet missing_dependency 'the hydra-fleet executable is unavailable' 'run make build-fleet with a C compiler and JSON-C development files'
         return 1
     fi
     printf '%s\n' "$_fd_binary"
+}
+# For a command that needs hydra-fleet halfway: refuses before anything changed.
+fleet_required() {
+    _fr_answer="$(fleet_binary)" && return 0
+    [ -z "$_fr_answer" ] || printf '%s\n' "$_fr_answer"
+    return 1
 }
 # Runs a hydra-fleet command on this process's state.
 fleet_native() {

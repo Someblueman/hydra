@@ -166,6 +166,8 @@ $_csp_mode$_csp_tab$2"
 cmd_spawn() {
     spawn_parse_options "$@" || return $?
     [ -z "$group" ] || group_name_valid "$group" || return 1
+    _load_lib cmd_fleet
+    fleet_required || return 1
     if [ -n "$issue_num" ]; then
         if [ -n "$branch" ]; then
             echo "Error: Cannot specify both branch name and issue number" >&2

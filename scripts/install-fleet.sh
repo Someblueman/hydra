@@ -6,15 +6,15 @@ destination="$2"
 mode="${HYDRA_INSTALL_FLEET:-auto}"
 case "$mode" in auto|required|never) ;; *) echo 'Invalid HYDRA_INSTALL_FLEET' >&2; exit 1 ;; esac
 # Workflows (hydra workflow run, plans) are driven by hydra-fleet alone, so an
-# installation without it says so. It is not an error: every other command
-# works. A helper that an earlier installation left in place stays and is not
-# reported as missing.
+# installation without it says so; heads need it too. It is not an error: the
+# helper can be added later. A helper that an earlier installation left in
+# place stays and is not reported as missing.
 workflows_unavailable() {
     [ ! -x "$destination/hydra-fleet" ] || return 0
     {
         echo "Warning: hydra-fleet was not installed ($1)."
-        echo "         Workflows are unavailable without it: hydra workflow run and plans will refuse to run."
-        echo "         Other hydra commands work. To get it, install JSON-C development files and pkg-config,"
+        echo "         Workflows are unavailable without it: hydra workflow run and plans will refuse to run, and heads cannot be started, listed or messaged."
+        echo "         To get it, install JSON-C development files and pkg-config,"
         echo "         run make build-fleet, then run ./install.sh again."
     } >&2
 }

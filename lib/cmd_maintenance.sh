@@ -139,7 +139,7 @@ cmd_doctor() {
                 "install the latest release (see Installation in the README), or in a checkout run make build-fleet (needs JSON-C development files and pkg-config), then ./install.sh again"
         fi
     else
-        doctor_info "hydra-fleet helper not found: workflows unavailable (other commands work)" \
+        doctor_info "hydra-fleet helper not found: workflows unavailable, and heads cannot be started, listed or messaged" \
             "install the latest release (see Installation in the README), or in a checkout run make build-fleet (needs JSON-C development files and pkg-config), then ./install.sh again to install it at <prefix>/libexec/hydra/hydra-fleet"
     fi
 

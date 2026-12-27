@@ -35,6 +35,8 @@ cmd_adapter() {
     case "${1:-}" in
         activity) shift; _cmd_adapter_activity "$@"; return $? ;;
         watch) shift; _cmd_adapter_watch "$@"; return $? ;;
+        # From hydra events retain: summarise a head's finished sessions.
+        sessions) [ $# -eq 3 ] || return 1; _load_lib workflow_sessions; session_maintain_head "$2" "$3"; return $? ;;
         claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@"; return $? ;;
         agent-output|agent-status) _load_lib agent_status; agent_status_ingest "$@"; return $? ;;
     esac
@@ -201,6 +203,8 @@ cmd_resume() {
         echo "Usage: hydra resume [--terminal] <branch>" >&2
         return 1
     fi
+    _load_lib cmd_fleet
+    fleet_required || return 1
     lifecycle_load_head "$_cr_branch" || return 1
     _cr_old_instance="$LIFECYCLE_INSTANCE_ID"
     _cr_old_dir="$LIFECYCLE_INSTANCE_DIR"

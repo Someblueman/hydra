@@ -149,5 +149,9 @@ assert_contains "$("$HYDRA_BIN" status)" "[DEAD] plain-aaa -> elsewhere" "the te
 HYDRA_FLEET_BIN="$test_root/none" "$HYDRA_BIN" list > "$test_root/out" 2>&1
 assert_failure $? "without the native helper list fails"
 assert_contains "$(cat "$test_root/out")" "hydra-fleet executable is unavailable" "and says what is missing"
+HYDRA_FLEET_BIN="$test_root/none" "$HYDRA_BIN" spawn unstarted --no-agent > "$test_root/out" 2>&1
+assert_failure $? "without the native helper no head is started"
+git rev-parse --verify --quiet refs/heads/unstarted >/dev/null
+assert_failure $? "and nothing is left of it"
 
 test_summary

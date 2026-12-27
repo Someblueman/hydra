@@ -12,7 +12,7 @@ hydra="$root/bin/hydra"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-for library in output locks identity state_v2 events workflow_sessions; do
+for library in output locks identity state_v2 events workflow_sessions cmd_fleet; do
     # shellcheck source=/dev/null
     . "$root/lib/$library.sh"
 done
