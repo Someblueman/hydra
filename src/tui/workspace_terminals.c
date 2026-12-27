@@ -23,6 +23,27 @@ struct native_terminal *native_workspace_terminal(struct app *app, int pane) {
     return slot < NATIVE_TERMINALS ? &app->terminals->slots[slot] : NULL;
 }
 
+/* The agent view that commands act on: the one in the focused pane, else the
+ * selected head's. A view whose head is no longer listed can only be reached as
+ * the one last attached. */
+struct native_terminal *native_workspace_current(struct app *app) {
+    struct native_terminal *t;
+    if (!app->terminals) return NULL;
+    t = app->workspace ? native_workspace_terminal(app, app->workspace->layout.focus) : NULL;
+    if (!t || !t->screen) t = work_terminal(app);
+    if (t && t->screen) { app->terminals->selected = (size_t)(t - app->terminals->slots); return t; }
+    t = native_terminal_selected(app);
+    return t->screen && !terminal_head(app, t) ? t : NULL;
+}
+
+/* When the pane that had input shows another agent now, or none (its head left
+ * the list), input goes back to Hydra: what is typed was meant for that agent. */
+void native_workspace_input_check(struct app *app, const struct native_terminal *typing) {
+    if (!typing || native_workspace_terminal(app, app->workspace->layout.focus) == typing) return;
+    work_focus_list(app);
+    text_set(app->notice, sizeof(app->notice), "%.100s is no longer listed; keys go to Hydra again", typing->label);
+}
+
 /* A focused agent pane selects its head, so the list follows the agent. */
 void native_workspace_sync_terminal(struct app *app) {
     struct native_terminal *t;
@@ -73,7 +94,7 @@ void native_workspace_split_agents(struct app *app) {
         w->agents.first = 0;
         return;
     }
-    if (!app->terminals || !native_terminal_selected(app)->screen) goto unavailable;
+    if (!native_workspace_current(app)) goto unavailable;
     selected = app->terminals->selected;
     for (other = 0; other < NATIVE_TERMINALS; other++) if (other != selected && app->terminals->slots[other].screen) break;
     if (other == NATIVE_TERMINALS) goto unavailable;

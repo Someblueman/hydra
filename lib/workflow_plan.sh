@@ -276,6 +276,66 @@ workflow_plan_record_tree() (
     [ "$_wprt_count" -eq 0 ] || state_v2_write_scalar "$2/head-untracked" "$_wprt_count"
 )
 
+# Usage: workflow_plan_ignored <worktree> [--directory]
+# Lists the files in the worktree that Git ignores, without the caches that
+# tools make again. With --directory, a whole directory is one entry.
+workflow_plan_ignored() (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+    git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard ${2:+"$2"} |
+        grep -Ev '(^|/)(node_modules|__pycache__|\.(pytest_cache|mypy_cache|ruff_cache|tox|venv|gradle|cache))/|\.(pyc|pyo|o)$|(^|/)\.DS_Store$' || :
+)
+
+# Usage: workflow_plan_ignored_new <step-dir> <worktree> <attempt-dir>
+# After an agent step, lists the ignored files that were not there before it in
+# <attempt-dir>/ignored, a directory that is all new as one entry. They are in
+# no commit, so the checks' evidence names them and landing keeps the worktree
+# that holds the only copy.
+workflow_plan_ignored_new() {
+    [ -f "$1/ignored-before" ] || return 0
+    workflow_plan_ignored "$2" > "$3/.ignored" && workflow_plan_ignored "$2" --directory > "$3/.ignored-dirs" || return 1
+    awk '
+        # The ignored directory that holds a file, and "" when none does.
+        function top(name,   i, n, part, at) {
+            n = split(name, part, "/"); at = ""
+            for (i = 1; i < n; i++) { at = at part[i] "/"; if (at in dirs) return at }
+            return ""
+        }
+        FILENAME == ARGV[1] { if ($0 ~ /\/$/) dirs[$0] = 1; next }
+        { dir = top($0) }
+        FILENAME == ARGV[2] { before[$0] = 1; if (dir != "") old[dir] = 1; next }
+        $0 in before { next }
+        dir == "" || dir in old { print; next }
+        !(dir in shown) { shown[dir] = 1; print dir }
+    ' "$3/.ignored-dirs" "$1/ignored-before" "$3/.ignored" > "$3/ignored" || return 1
+    rm -f "$3/.ignored" "$3/.ignored-dirs"
+    [ -s "$3/ignored" ] || rm -f "$3/ignored"
+}
+
+# Usage: workflow_plan_ignored_left <run-dir> <head> <worktree>
+# Lists the ignored files the run's agent steps made on a head that are still
+# in its worktree. A name Git quotes counts as still there.
+workflow_plan_ignored_left() {
+    [ -f "$1/plan-hooks.tsv" ] || return 0
+    awk -F '\t' -v head="$2" '$2 == "agent" && $3 == head { print $1 }' "$1/plan-hooks.tsv" | while IFS= read -r _wpil_step; do
+        cat "$1/steps/$_wpil_step"/attempt-*/ignored 2>/dev/null || :
+    done | LC_ALL=C sort -u | while IFS= read -r _wpil_name; do
+        case "$_wpil_name" in '"'*) ;; *) [ -e "$3/$_wpil_name" ] || [ -L "$3/$_wpil_name" ] || continue ;; esac
+        printf '%s\n' "$_wpil_name"
+    done
+}
+
+# Usage: workflow_plan_nested <worktree>
+# Lists staged entries that are Git repositories of their own and not declared
+# submodules: a commit would hold only their commit ID, and none of their files.
+workflow_plan_nested() {
+    git -C "$1" -c core.quotePath=false diff --cached --raw --no-renames --ignore-submodules=none |
+        awk -F '\t' '{ split($1, f, " ") } f[2] == "160000" && f[1] != ":160000" { print $2 }' |
+        while IFS= read -r _wpn_path; do
+            git -C "$1" config -f "$1/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null |
+                sed 's/^[^ ]* //' | grep -Fqx -- "$_wpn_path" || printf '%s\n' "$_wpn_path"
+        done
+}
+
 # Usage: workflow_plan_check_refused <attempt-dir>
 # Says why a command check did not run: it would have tested uncommitted
 # changes and vouched for a commit without them.
@@ -338,6 +398,15 @@ workflow_plan_commit() (
     _wpc_dir="$1" _wpc_step="$2" _wpc_tree="$3" _wpc_attempt="$4"
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
     git -C "$_wpc_tree" add -A >/dev/null || exit 1
+    _wpc_nested="$(workflow_plan_nested "$_wpc_tree")" || exit 1
+    if [ -n "$_wpc_nested" ]; then
+        git -C "$_wpc_tree" reset -q || true
+        echo "Hydra cannot commit this step: these directories are Git repositories of their own, so their files would be in no commit of this one:"
+        printf '%s\n' "$_wpc_nested" | sed 's/^/  /'
+        echo "Remove the .git inside them, or add them as submodules, and run the plan again."
+        exit 1
+    fi
+    workflow_plan_ignored_new "$_wpc_dir/steps/$_wpc_step" "$_wpc_tree" "$_wpc_attempt" || exit 1
     workflow_plan_withhold "$_wpc_tree" "$_wpc_attempt" || exit 1
     if ! git -C "$_wpc_tree" diff --cached --quiet; then
         _wpc_plan="$(sed -n '1p' "$_wpc_dir/graph.tsv" | cut -f2)"
@@ -436,13 +505,19 @@ workflow_plan_prepare() {
     case "$_wpp_again" in skip*) _ws_skip="${_wpp_again#*	}" ;; esac
     case "$3" in
         agent)
+            # A retry keeps what was there before the first attempt.
+            [ -f "$1/steps/$2/ignored-before" ] || { hydra_private_touch "$1/steps/$2/ignored-before" &&
+                workflow_plan_ignored "$4" > "$1/steps/$2/ignored-before"; } || return 1
             # A retry keeps the commit the first attempt started on.
             [ -f "$1/steps/$2/start-commit" ] || state_v2_write_scalar "$1/steps/$2/start-commit" "$_wpp_commit" || return 1
             [ "$_wpp_again" != fix ] || workflow_plan_fix_start "$1" "$2" "$6" ;;
         review) [ -n "$_ws_skip" ] || workflow_plan_review_start "$1" "$2" "$4" "$5" "$6" "$_wpp_again" ;;
         *)
             workflow_plan_record_commit "$4" "$6/head-commit" || return 1
-            [ -n "$_ws_skip" ] || workflow_plan_record_tree "$4" "$6" ;;
+            [ -z "$_ws_skip" ] || return 0
+            workflow_plan_record_tree "$4" "$6" || return 1
+            _wpp_ignored="$(workflow_plan_ignored_left "$1" "$5" "$4" | awk 'NR <= 5 { printf "%s%s", (NR > 1 ? ", " : ""), $0 } END { if (NR > 5) printf " and %d more", NR - 5 }' | cut -c1-300)"
+            [ -z "$_wpp_ignored" ] || state_v2_write_scalar "$6/head-ignored" "$_wpp_ignored" ;;
     esac
 }
 

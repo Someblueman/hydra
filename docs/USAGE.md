@@ -90,6 +90,9 @@ Hydra, `Ctrl-\ x` closes only the attached client, and `Ctrl-\ q` exits the UI;
 UI removal refuses ordinary untracked files as well as tracked changes. The CLI
 exposes the same protection as `hydra kill <branch> --protect-untracked`; existing
 noninteractive CLI cleanup behavior is unchanged when that flag is omitted.
+Every removal refuses a worktree whose work would be lost although `git status` is
+clean: commits on no branch (a detached HEAD), a rebase, merge or pick in progress,
+and submodule commits that are on none of the submodule's remotes.
 Ignored files retain the existing Git removal semantics.
 
 `hydra kill <branch> --dry-run`, `hydra kill --all --dry-run`, and `hydra kill
@@ -132,6 +135,7 @@ hydra spawn feature-branch --attach          # expert: take over this terminal
 hydra spawn feature-branch --resume          # start again after `hydra kill`
 
 # From a GitHub issue
+hydra spawn --pr 45                          # fetches the pull request, starts from its commits
 hydra spawn --issue 123
 
 # Bulk and mixed agents

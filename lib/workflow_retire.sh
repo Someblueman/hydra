@@ -72,7 +72,7 @@ workflow_retire_head() {
         return 0
     fi
     _wrh_worktree="$(sed -n '1p' "$_wrh_head_dir/worktree" 2>/dev/null)" || true
-    if [ -d "$_wrh_worktree" ] && [ -n "$(git -C "$_wrh_worktree" status --porcelain 2>/dev/null)" ]; then
+    if [ -d "$_wrh_worktree" ] && [ -n "$(git -C "$_wrh_worktree" status --porcelain 2>/dev/null)$(worktree_unkept_work "$_wrh_worktree")" ]; then
         workflow_retire_record "$_wrh_dir" "$_wrh_step" kept \
             "verifier head $_wrh_branch kept: it has uncommitted or untracked changes; review them, then remove it with hydra kill $_wrh_branch" head.retire_skipped
         return 0

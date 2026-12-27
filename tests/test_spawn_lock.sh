@@ -115,9 +115,26 @@ test_spawn_waits_for_another_setup() {
     cleanup
 }
 
+# Other heads' changes hold the state lock for moments; a spawn waits for them,
+# and one that gives up says so.
+test_spawn_waits_for_state_lock() {
+    echo "Testing spawn while the project state is busy..."
+    unset HYDRA_LOCK_RETRIES
+    setup
+    lock="$HYDRA_HOME/locks/state_${project_id}.lock"
+    mkdir "$lock"
+    (sleep 1; rmdir "$lock") &
+    "$HYDRA_BIN" spawn busy --headless --no-agent > "$test_base_dir/busy" 2>&1
+    assert_success $? "a spawn waits for a lock that is held for a second"
+    wait
+    branch=""
+    cleanup
+}
+
 echo "Running spawn lock rollback tests..."
 echo "================================"
 test_spawn_rolls_back_when_state_lock_held
 test_post_commit_rollback_retires_head
 test_spawn_waits_for_another_setup
+test_spawn_waits_for_state_lock
 test_summary

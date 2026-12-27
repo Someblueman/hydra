@@ -36,7 +36,8 @@ cmd_fleet_local() (
         exit 1
     fi
     _fl_session="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/session")"
-    tmux has-session -t "=$_fl_session" 2>/dev/null || {
+    # Attaching checks the identity itself, in one step with the attach below.
+    if [ "$_fl_action" = attach ]; then tmux has-session -t "=$_fl_session:" 2>/dev/null; else tmux_session_exists "$_fl_session"; fi || {
         cli_error fleet-local offline 'head session is not live' 'inspect remote lifecycle'; exit 1;
     }
     if [ "$_fl_action" = session ] || [ "$_fl_action" = attach ]; then

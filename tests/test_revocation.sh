@@ -101,6 +101,10 @@ run_cases() {
     assert_success "$status" "umask $1: project revocation"
     out="$("$hydra" fleet spawn other --project /srv/project -- x 2>&1)" && status=0 || status=$?
     assert_equal revoked "$(printf '%s' "$out" | json_field code)" "umask $1: revoked project blocks remote operations"
+    for path in /srv/project/ /srv//project /srv/./project /srv/other/../project; do
+        out="$("$hydra" fleet spawn other --project "$path" -- x 2>&1)" && status=0 || status=$?
+        assert_equal revoked "$(printf '%s' "$out" | json_field code)" "umask $1: also when it is written $path"
+    done
 
     out="$("$hydra" fleet discover --ssh build --ssh other --ssh-config "$fixture/ssh.conf" --json)" && status=0 || status=$?
     assert_success "$status" "umask $1: discovery with a revoked candidate still succeeds"

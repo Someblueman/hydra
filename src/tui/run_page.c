@@ -376,7 +376,8 @@ static void run_view_draw(struct app *app, struct kt_rect r, struct run_view *v,
         look->detail = view_node(app, v, i)->profile[0] ? view_node(app, v, i)->profile : view_node(app, v, i)->kind;
     }
     y = r.y + run_lead(app, r, v, times) + 1;
-    if (app->workflow_stale) kt_text(&app->frame, (struct kt_rect){r.x, y - 1, r.width - 1, 1}, "last good snapshot (stale)", KT_WARNING);
+    if (app->workflow_stale || app->workflows->warning[0])
+        kt_text(&app->frame, (struct kt_rect){r.x, y - 1, r.width - 1, 1}, app->workflow_stale ? "last good snapshot (stale)" : app->workflows->warning, KT_WARNING);
     v->placed = place_graph(v, r.width - 1, r.y + r.height - y);
     run_rows(r.y + r.height - y, v, &graph, &steps);
     if (graph) { run_graph(app, (struct kt_rect){r.x, y, r.width - 1, graph}, v, selected); y += graph + 1; }

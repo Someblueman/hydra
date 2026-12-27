@@ -213,7 +213,8 @@ release_lock() {
 
 # Acquire a lock with retries, then fail closed.
 # Usage: acquire_lock <name> [operation] [tries]
-# Tries default to HYDRA_LOCK_RETRIES (default 5). Sleep 0.05s between tries when supported.
+# Tries default to HYDRA_LOCK_RETRIES (default 100, about five seconds: on a
+# busy computer another head's change can hold a lock for a second). Sleep 0.05s between tries when supported.
 # The operation is recorded in the lock for diagnostics. A lock whose recorded
 # owner is a dead process on this host (a holder that was interrupted or
 # killed never releases) is broken and the try repeated at once. A lock owned
@@ -230,10 +231,10 @@ release_lock() {
 acquire_lock() {
     _al_name="$1"
     _al_operation="${2:-$1}"
-    _al_retries="${3:-${HYDRA_LOCK_RETRIES:-5}}"
+    _al_retries="${3:-${HYDRA_LOCK_RETRIES:-100}}"
     _al_i=0
     case "$_al_retries" in
-        ''|*[!0-9]*) _al_retries=5 ;;
+        ''|*[!0-9]*) _al_retries=100 ;;
     esac
     lock_load_self_pid || _LOCK_SELF_PID="$$"
     _al_owner="$_LOCK_SELF_PID"

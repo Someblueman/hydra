@@ -82,4 +82,34 @@ assert_equal 'D .env.example' "$(git -C "$tree" show --name-status --format= HEA
 assert_equal '1 1' "$(grep -cx '.env' "$attempt3/withheld") $(grep -cx 'a "quoted" name.pem' "$attempt3/withheld")" \
     "the renamed file and the quoted name are withheld"
 
+# A repository the agent made inside the worktree would be committed as a bare
+# link, its files lost with the worktree.
+attempt4="$root/run/steps/implement/attempt-4"
+mkdir -p "$attempt4" "$tree/dep"
+(cd "$tree/dep" && git init -q && printf 'lib\n' > lib.txt && git add . &&
+    git -c user.name=x -c user.email=x@example.invalid -c commit.gpgSign=false commit -qm lib) || exit 1
+before="$(git -C "$tree" rev-parse HEAD)"
+if workflow_plan_commit "$run" implement "$tree" "$attempt4" > "$root/nested.out" 2>&1; then status=0; else status=1; fi
+assert_failure "$status" "a step that leaves a nested repository fails"
+grep -q 'dep' "$root/nested.out"
+assert_success $? "and names it"
+assert_equal "$before" "$(git -C "$tree" rev-parse HEAD)" "nothing is committed for it"
+rm -rf "$tree/dep"
+
+# Files .gitignore keeps out of the commit are named, if they are new and no
+# tool's cache.
+attempt5="$root/run/steps/implement/attempt-5"
+mkdir -p "$attempt5" "$tree/build" "$tree/lib" "$tree/node_modules/x"
+printf 'old\n' > "$tree/build/old"
+printf 'build/\nlib/\nnode_modules/\n' > "$tree/.gitignore"
+workflow_plan_ignored "$tree" | grep -v '^lib/' > "$root/run/steps/implement/ignored-before"
+printf 'code\n' > "$tree/lib/m.py"
+printf 'code\n' > "$tree/lib/n.py"
+printf 'result\n' > "$tree/build/new"
+printf 'x\n' > "$tree/node_modules/x/index.js"
+if workflow_plan_commit "$run" implement "$tree" "$attempt5"; then status=0; else status=1; fi
+assert_success "$status" "a step whose work is ignored is committed"
+assert_equal 'build/new
+lib/' "$(cat "$attempt5/ignored")" "the attempt names the ignored files the agent made, also in a directory that was there"
+
 test_summary

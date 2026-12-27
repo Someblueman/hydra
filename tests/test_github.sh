@@ -8,6 +8,7 @@ set -u
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
+github_lib="$(cd "$(dirname "$0")/../lib" && pwd)"
 # Source the GitHub library
 # shellcheck source=../lib/github.sh
 # shellcheck disable=SC1091
@@ -104,6 +105,56 @@ EOF
     rm -rf "$fake_bin"
 }
 
+# hydra spawn --pr puts the pull request's own commits on the branch.
+# shellcheck disable=SC2329,SC2317 # The stand-ins are called by the library.
+test_spawn_from_pr() (
+    echo "Testing spawn_from_pr..."
+    # shellcheck source=../lib/git.sh
+    # shellcheck disable=SC1091
+    . "$github_lib/git.sh"
+    pr_root="$(test_mktemp_dir)"
+    trap 'rm -rf "$pr_root"' EXIT
+    git init -q --bare "$pr_root/origin.git"
+    mkdir "$pr_root/repo"
+    cd "$pr_root/repo" || exit 1
+    test_git_repo .
+    git commit -q --allow-empty -m base
+    git remote add origin "$pr_root/origin.git"
+    base="$(git rev-parse HEAD)"
+    git checkout -q --detach
+    git commit -q --allow-empty -m 'pull request work'
+    commit="$(git rev-parse HEAD)"
+    git push -q origin "$commit:refs/pull/12/head" "$commit:refs/heads/feature-x"
+    git checkout -q -
+    check_gh_cli() { return 0; }
+    view_branch=feature-x view_commit="$commit" view_fork=false
+    gh() { printf '%s\n%s\n%s\n' "$view_branch" "$view_commit" "$view_fork"; }
+
+    assert_equal feature-x "$(spawn_from_pr 12 1 2>/dev/null)" "a dry run names the branch"
+    git show-ref --verify --quiet refs/heads/feature-x
+    assert_failure $? "and creates nothing"
+    assert_equal feature-x "$(spawn_from_pr 12 2>/dev/null)" "the head's branch has the name of the pull request's"
+    assert_equal "$commit" "$(git rev-parse refs/heads/feature-x)" "a branch that was never fetched holds its commits"
+    git branch -qf feature-x "$base"
+    spawn_from_pr 12 >/dev/null 2>&1
+    assert_equal "$commit" "$(git rev-parse refs/heads/feature-x)" "a local branch that is behind moves forward"
+    mine="$(git commit-tree -p "$base" -m mine "$base^{tree}")"
+    git branch -qf feature-x "$mine"
+    spawn_from_pr 12 > "$pr_root/out" 2>&1
+    assert_failure $? "a local branch with other commits is refused"
+    assert_equal "$mine" "$(git rev-parse refs/heads/feature-x)" "and stays as it was"
+    view_fork=true
+    assert_equal pr-12-feature-x "$(spawn_from_pr 12 2>/dev/null)" "a fork's branch of a name in use gets a name of its own"
+    assert_equal "$commit" "$(git rev-parse refs/heads/pr-12-feature-x)" "with the pull request's commits"
+    view_commit="$base"
+    view_branch=other
+    spawn_from_pr 12 > "$pr_root/out" 2>&1
+    assert_failure $? "commits other than GitHub names are refused"
+    assert_equal '' "$(git for-each-ref refs/hydra)" "no helper reference is left"
+    # shellcheck disable=SC2154 # Set by helpers.sh.
+    [ "$fail_count" -eq 0 ]
+)
+
 # Run all tests
 echo "Running GitHub integration tests..."
 echo "=================================="
@@ -122,5 +173,8 @@ echo ""
 
 test_create_pr_for_branch
 echo ""
+
+test_spawn_from_pr
+assert_success $? "spawn_from_pr"
 
 test_summary

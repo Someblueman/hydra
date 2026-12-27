@@ -47,8 +47,12 @@ bool review_git_hermetic(void)
                                             "GIT_CONFIG_SYSTEM",
                                             "GIT_CONFIG_GLOBAL",
                                             "GIT_EXEC_PATH"};
+    static const char *const pathspecs[] = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"};
     size_t i;
     f_git_isolate_config();
+    /* These change what the paths Hydra passes mean. */
+    for (i = 0; i < sizeof(pathspecs) / sizeof(pathspecs[0]); i++)
+        (void)unsetenv(pathspecs[i]);
     for (i = 0; i < sizeof(redirects) / sizeof(redirects[0]); i++)
         if (getenv(redirects[i]))
             return false;

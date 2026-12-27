@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Work is no longer lost without a word.** An agent step that leaves a Git repository of its
+  own inside the worktree fails and says so, instead of committing an empty link. Files the
+  agent made that `.gitignore` leaves out are named in the evidence, and landing keeps the
+  worktree that holds them. `hydra kill` and the clean-up commands refuse a worktree with commits on no
+  branch, a rebase or merge half done, or submodule commits that are on no remote, and look at
+  the files once more after the agent stopped.
+- **Protected paths hold.** `hydra plan policy --protect ./db` or `db//x` is refused, because
+  it protected nothing; a plan with two result branches needs a single one when paths are protected; and
+  Git's pathspec variables no longer change what is protected.
+- **Hydra never acts on another project's terminal.** After tmux restarts, a head's session name could
+  be taken by a head of another repository, and `kill`, `broadcast` or `tail` then reached that one.
+- **Typed text reaches the agent on screen.** With several agents attached, keys could go to
+  the one attached last. When the head you type to leaves the list, keys go back to Hydra.
+- `hydra spawn --pr` fetches the pull request and starts from its commits. Before, a branch
+  that was not fetched yet became a new, empty one.
+- A revoked project stays revoked however its path is written (`/srv/app/`, `/srv//app`).
+- `d` on the Run page opens the changes of that run's worker, not of another run's.
+- With more than 32 runs the control centre shows the unfinished and newest ones, and says
+  how many it leaves out.
+- Starting several heads at once no longer fails now and then on a busy computer.
+
 ### Added
 - **Plans can run on your other computers.** Write `"host": "any"` in a plan, or in the plan
   of an epic's part, and it goes to a computer that is free: Hydra sends the commits it

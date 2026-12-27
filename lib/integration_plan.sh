@@ -51,6 +51,15 @@ integration_plan_retire() {
         printf 'The worker head %s is kept: its worktree has changes that are not on the branch. Remove it with hydra kill %s once they are kept elsewhere.\n' "$1" "$1"
         return 0
     fi
+    _iprt_run="$(integration_plan_run "$1")"
+    _iprt_ignored=""
+    if [ -n "$_iprt_run" ] && [ -d "$_iprt_tree" ]; then _iprt_ignored="$(workflow_plan_ignored_left "$_iprt_run" "$1" "$_iprt_tree")"; fi
+    if [ -n "$_iprt_ignored" ]; then
+        printf 'The worker head %s is kept: its agent left files that .gitignore names, so they were not landed:\n' "$1"
+        printf '%s\n' "$_iprt_ignored" | awk 'NR <= 20 { print "  " $0 } END { if (NR > 20) printf "  and %d more\n", NR - 20 }'
+        printf 'They are in %s. Remove the head with hydra kill %s once you do not need them.\n' "$_iprt_tree" "$1"
+        return 0
+    fi
     _iprt_session="$(sed -n '1p' "$PARALLEL_HEAD_DIR/session" 2>/dev/null || true)"
     if kill_protect_untracked=true kill_single_head "$1" "${_iprt_session:--}" >/dev/null 2>&1; then
         printf 'The worker head %s was removed; branch %s is kept.\n' "$1" "$1"

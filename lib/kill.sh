@@ -73,6 +73,7 @@ _kill_teardown() {
     _td_branch="$1"
     _td_session="$2"
 
+    _td_before="$(_state_read_field "$_td_branch" desired-state 2>/dev/null || true)"
     lifecycle_prepare_teardown "$_td_branch" "$_td_session" \
         "${HYDRA_TEARDOWN_TRANSCRIPT_POLICY:-none}" || return 1
 
@@ -83,7 +84,10 @@ _kill_teardown() {
     fi
 
     _td_mode="$(get_terminal_mode_for_branch "$_td_branch" 2>/dev/null || echo interactive)"
-    if [ "$_td_mode" = headless ] || [ "$_td_session" = - ]; then
+    if [ "$_td_before" = stopped ]; then
+        # Its terminal was closed when it stopped; the name may be another head's now.
+        echo "  The head was already stopped, completing durable teardown..."
+    elif [ "$_td_mode" = headless ] || [ "$_td_session" = - ]; then
         echo "  Headless execution has no tmux session; completing durable teardown..."
     elif tmux_session_exists "$_td_session"; then
         echo "  Killing tmux session '$_td_session'..."
@@ -100,6 +104,13 @@ _kill_teardown() {
     _td_path="$(_state_read_field "$_td_branch" worktree || true)"
     if [ -n "$_td_path" ] && [ -d "$_td_path" ]; then
         _td_norm="$(worktree_physical_path "$_td_path")"
+        # The agent could still write after the preflight, up to the end of its
+        # session (a question may have been open meanwhile).
+        if ! check_worktree_removable "$_td_norm" "${kill_protect_untracked:-false}" recheck; then
+            echo "  The files changed while the head was being removed; worktree and state of '$_td_branch' kept" >&2
+            _unlock_head_state
+            return 1
+        fi
         echo "  Removing worktree at '$_td_norm'..."
         if ! delete_worktree "$_td_norm" force; then
             echo "  Failed to remove worktree for '$_td_branch'" >&2

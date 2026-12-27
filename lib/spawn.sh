@@ -236,7 +236,7 @@ spawn_admitted() {
     project_worktree_lock="worktree_project_${project_id}"
     # Held while another head of the project gets its worktree and runs its setup
     # commands, which can take minutes.
-    if ! acquire_lock "$project_worktree_lock" "spawn worktree creation"; then
+    if ! acquire_lock "$project_worktree_lock" "spawn worktree creation" "${HYDRA_LOCK_RETRIES:-5}"; then
         echo "Waiting for another head of this project to be set up..." >&2
         acquire_lock "$project_worktree_lock" "spawn worktree creation" "${HYDRA_WORKTREE_LOCK_TRIES:-12000}" || {
             echo "Error: another process is still changing this project's worktrees; '$branch' was not started" >&2
@@ -303,10 +303,12 @@ spawn_admitted() {
     head_id="$committed_head"
     head_dir="$(state_v2_head_dir "$project_id" "$head_id")" || return 1
     if ! state_v2_write_scalar "$head_dir/instances/$instance_id/admission-id" "$HEAD_ADMISSION_ID"; then
+        echo "Error: could not record the admission of '$branch'; the head was removed again" >&2
         spawn_rollback_session "$session" "$branch" "$worktree_path"
         return 1
     fi
     if ! spawn_start_session; then
+        echo "Error: could not start head '$branch'; it was removed again" >&2
         spawn_rollback_session "$session" "$branch" "$worktree_path"
         return 1
     fi
