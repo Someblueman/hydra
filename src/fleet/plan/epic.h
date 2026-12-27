@@ -84,6 +84,15 @@ int64_t epic_criterion_seconds(json_object *criterion);
 void epic_missing(const struct epic *epic, size_t i, char *out, size_t size);
 /* epic-<name> commands of hydra-fleet workflow-plan. */
 json_object *epic_cli(int argc, char **argv);
+/* Adds to an agent step's instructions in a part's plan what the epic knows:
+ * its goal and criteria, what the parts this one needs left for it, and the
+ * decisions. directory holds the epic's records; NULL when there are none. */
+void epic_brief(json_object *plan, json_object *epic, const char *directory, const char *part);
+struct hydra_text;
+/* The criteria, handoffs and decisions alone, for the agent that plans a part. */
+void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part);
+/* epic-handoff, epic-decide and epic-notes. */
+json_object *epic_notes_cli(int argc, char **argv);
 /* epic-criteria, epic-tools and epic-measure. */
 json_object *epic_goal_cli(int argc, char **argv);
 #endif

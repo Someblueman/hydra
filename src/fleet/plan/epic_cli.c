@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "fleet/plan/epic.h"
 #include "fleet/support/files.h"
+#include "hydra_text.h"
 #include "planning_prompt.h"
 #include <stdlib.h>
 #include <string.h>
@@ -35,12 +36,14 @@ static json_object *read_command(int argc, char **argv) {
     return NULL;
 }
 
-/* epic-plan <epic> <part> <attempt>: the short plan of a part; nothing when it
- * is planned later. */
+/* epic-plan <epic> <part> <attempt> [<epic-dir>]: the short plan of a part;
+ * nothing when it is planned later. With the epic's records, as its agents
+ * hear it: with the goal and what the other parts left. */
 static json_object *plan_command(int argc, char **argv) {
-    json_object *epic = argc == 4 ? plan_read(argv[1]) : NULL, *plan;
+    json_object *epic = argc == 4 || argc == 5 ? plan_read(argv[1]) : NULL, *plan;
     if (!epic || plan_index(f_field(epic, "parts"), argv[2]) < 0) { json_object_put(epic); return plan_failure("epic", "invalid_arguments", "the epic has no such part", "see hydra epic status"); }
     plan = epic_part_plan(epic, argv[2], strtol(argv[3], NULL, 10));
+    if (plan && argc == 5) epic_brief(plan, epic, argv[4], argv[2]);
     if (plan) puts(json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN));
     json_object_put(plan); json_object_put(epic);
     return NULL;
@@ -280,8 +283,9 @@ static json_object *json_command(int argc, char **argv) {
 
 #define PROMPT_LIMIT 60000U
 /* What the planner of one part has to know about the others. */
-static char *part_context(const struct epic *epic, size_t at) {
-    char *text = NULL;
+static char *part_context(const struct epic *epic, size_t at, const char *directory) {
+    struct hydra_text notes = {0};
+    char *known, *text = NULL;
     size_t size = 0;
     FILE *out = open_memstream(&text, &size);
     if (!out) return NULL;
@@ -291,6 +295,9 @@ static char *part_context(const struct epic *epic, size_t at) {
         const struct epic_part *part = &epic->part[epic->order[i]];
         if (epic->order[i] != at) fprintf(out, "- %s (%s): %.300s\n", part->id, part->state == EPIC_DONE ? "done, and in this worktree" : "not done yet", part->objective);
     }
+    epic_notes_add(&notes, epic->document, directory, epic->part[at].id);
+    if ((known = hydra_text_take(&notes))) fputs(known, out);
+    free(known);
     if (epic->part[at].run[0]) fprintf(out, "An earlier plan of this part failed; hydra plan review %s shows why.\n", epic->part[at].run);
     fprintf(out, "Plan only this part. Its plan starts from the epic's branch, and Hydra merges the result there when the checks pass. Give the plan no id and no worker branch that another part could use.");
     if (fclose(out)) { free(text); return NULL; }
@@ -301,11 +308,12 @@ static char *part_context(const struct epic *epic, size_t at) {
  * the first instruction of the agent that plans a part. */
 static json_object *prompt_command(int argc, char **argv) {
     struct epic epic;
-    char *objective, *prompt = malloc(PROMPT_LIMIT);
+    char *objective, *prompt = malloc(PROMPT_LIMIT), directory[F_PATH];
     int at;
     bool made = false;
     if (argc != 8 || !prompt || !load(&epic, argc, argv)) { free(prompt); return unreadable(); }
-    if ((at = plan_index(epic.parts, argv[5])) >= 0 && (objective = part_context(&epic, (size_t)at))) {
+    if ((at = plan_index(epic.parts, argv[5])) >= 0 && !f_format(directory, sizeof(directory), "%s/epics/%s", argv[1], argv[2]) &&
+        (objective = part_context(&epic, (size_t)at, directory))) {
         made = planning_prompt(argv[5], argv[6], argv[7], objective, argv[4], false, prompt, PROMPT_LIMIT);
         free(objective);
     }
@@ -343,6 +351,7 @@ json_object *epic_cli(int argc, char **argv) {
     };
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[0], commands[i].name)) return commands[i].call(argc, argv);
+    if (!strcmp(argv[0], "epic-handoff") || !strcmp(argv[0], "epic-decide") || !strcmp(argv[0], "epic-notes")) return epic_notes_cli(argc, argv);
     if (!strcmp(argv[0], "epic-criteria") || !strcmp(argv[0], "epic-tools") || !strcmp(argv[0], "epic-measure")) return epic_goal_cli(argc, argv);
     return plan_failure("epic", "invalid_arguments", "unknown epic command", "run hydra epic --help");
 }

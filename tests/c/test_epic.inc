@@ -1,6 +1,7 @@
 /* Epics: a graph of plans is read exactly, malformed ones are named, and the
  * state of each part follows from the records on disk. */
 #include "fleet/plan/epic.h"
+#include "hydra_text.h"
 #define EPIC_PLAN "{\"plan\":\"simple-1\",\"objective\":\"Do it\",\"steps\":[{\"id\":\"a\",\"agent\":\"x\",\"branch\":\"side\"},{\"id\":\"b\",\"run\":[\"true\"]}],\"done_when\":[{\"criterion\":\"c\",\"check\":\"b\"}]}"
 #define EPIC_SAMPLE "{\"epic\":\"epic-1\",\"goal\":\"A Notes app, with search and much more\",\"parts\":[" \
     "{\"id\":\"whole\",\"needs\":[\"ui\",\"search\",\"ui\"],\"plan\":" EPIC_PLAN "},{\"id\":\"ui\",\"plan\":" EPIC_PLAN "},{\"id\":\"search\",\"objective\":\"Find\",\"needs\":[\"ui\"]}]}"
@@ -154,4 +155,49 @@ static void epic_measured_cases(const char *root, json_object *list) {
     /* A record that says neither is no result. */
     epic_file(root, "epics/e/goal/abc1/finds", "passed, I promise");
     assert(epic_load(&epic, root, "e", "draft.json", root) && !epic.passing && epic.criterion[0].verdict == EPIC_UNMEASURED); epic_free(&epic);
+}
+
+/* What an agent of a part hears besides its instructions: the goal, the other
+ * parts, and from the epic's records the handoffs of the parts it needs and
+ * the decisions. A step that fixes rejected work keeps Hydra's own words. */
+static json_object *briefed(json_object *epic, const char *directory, const char *part) {
+    json_object *plan = epic_part_plan(epic, part, 1);
+    assert(plan);
+    json_object_object_add(json_object_array_get_idx(f_field(plan, "steps"), 1), "agent", json_object_new_string("mend"));
+    json_object_object_add(json_object_array_get_idx(f_field(plan, "steps"), 1), "fixes", json_object_new_string("a"));
+    epic_brief(plan, epic, directory, part);
+    assert(!strcmp(f_string(json_object_array_get_idx(f_field(plan, "steps"), 1), "agent"), "mend"));
+    return plan;
+}
+static const char *briefed_text(json_object *plan) { return f_string(json_object_array_get_idx(f_field(plan, "steps"), 0), "agent"); }
+static void epic_notes_cases(const char *root) {
+    json_object *draft = f_parse(EPIC_SAMPLE), *errors = json_object_new_array(), *epic, *plan;
+    char directory[F_PATH], path[F_PATH], *long_note = malloc(PLAN_PROMPT_LIMIT);
+    assert(long_note && !f_format(directory, sizeof(directory), "%s/notes-epic", root) && !f_format(path, sizeof(path), "%s/parts/ui", directory) && !f_mkdirs(path));
+    json_object_object_add(draft, "done_when", f_parse_value("[{\"id\":\"finds\",\"criterion\":\"A search finds it\",\"run\":[\"make\",\"find\"]}]"));
+    assert((epic = epic_normal(draft, errors)));
+    plan = briefed(epic, NULL, "whole");
+    assert(!strncmp(briefed_text(plan), "x\n\n---\n", 7) && strstr(briefed_text(plan), "This is the part whole of the epic a-notes-app-with-search."));
+    assert(strstr(briefed_text(plan), "- finds: A search finds it (command: make find)") && strstr(briefed_text(plan), "- search: Find\n"));
+    assert(!strstr(briefed_text(plan), "[ui]") && !strstr(briefed_text(plan), "Decisions taken")); json_object_put(plan);
+    /* A handoff reaches the parts that need its part, and no other. */
+    assert(!f_format(path, sizeof(path), "%s/parts/ui/handoff", directory) && !f_write(path, "Step a: built the list\n", 23, true));
+    assert(!f_format(path, sizeof(path), "%s/decisions", directory) && !f_write(path, "ui\tLists are files\n-\tNo colours\nbroken line\n", 44, true));
+    plan = briefed(epic, directory, "whole");
+    assert(strstr(briefed_text(plan), "[ui]\nStep a: built the list\n") && strstr(briefed_text(plan), "- ui (merged into the epic's branch): Do it\n"));
+    assert(strstr(briefed_text(plan), "- Lists are files (ui)\n- No colours (the user)\n") && !strstr(briefed_text(plan), "broken line")); json_object_put(plan);
+    plan = briefed(epic, directory, "ui");
+    assert(!strstr(briefed_text(plan), "[ui]") && strstr(briefed_text(plan), "- No colours (the user)")); json_object_put(plan);
+    /* Instructions that fill the prompt stay as they are; shorter ones get as
+     * much background as fits. */
+    memset(long_note, 'n', PLAN_PROMPT_LIMIT - 1U); long_note[PLAN_PROMPT_LIMIT - 1U] = '\0';
+    plan = epic_part_plan(epic, "ui", 1);
+    json_object_object_add(json_object_array_get_idx(f_field(plan, "steps"), 0), "agent", json_object_new_string(long_note));
+    epic_brief(plan, epic, directory, "ui");
+    assert(!strcmp(briefed_text(plan), long_note));
+    long_note[PLAN_PROMPT_LIMIT - 600U] = '\0';
+    json_object_object_add(json_object_array_get_idx(f_field(plan, "steps"), 0), "agent", json_object_new_string(long_note));
+    epic_brief(plan, epic, directory, "ui");
+    assert(strlen(briefed_text(plan)) <= PLAN_PROMPT_LIMIT && strlen(briefed_text(plan)) > strlen(long_note) && strstr(briefed_text(plan), HYDRA_TEXT_CUT));
+    json_object_put(plan); json_object_put(epic); json_object_put(errors); json_object_put(draft); free(long_note);
 }

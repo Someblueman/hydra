@@ -218,6 +218,8 @@ hydra epic status [EPIC] [--json]
 hydra epic pause|continue [EPIC]
 hydra epic retry|replan|done PART [--epic EPIC]
 hydra epic measure [EPIC]             # run the commands of the goal's criteria now
+hydra epic notes [EPIC]               # decisions, and what each merged part left for the others
+hydra epic decide "TEXT" [--epic EPIC] # a decision every part that starts later hears
 hydra epic land [EPIC] [--so-far] [--keep-head]
 hydra epic remove EPIC
 

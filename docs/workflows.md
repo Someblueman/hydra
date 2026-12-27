@@ -590,6 +590,8 @@ start from it. Your checkout does not change until you land the epic.
 | `hydra epic retry <part>` | Runs a failed part's plan again, on new branches. |
 | `hydra epic replan <part>` | An agent plans this part with you instead of the plan it carries. |
 | `hydra epic done <part>` | Takes a part as done, whatever happened to its plan. |
+| `hydra epic notes [<epic>]` | Shows the decisions and [what each merged part left](#what-the-parts-tell-each-other) for the others. |
+| `hydra epic decide "<text>" [--epic <epic>]` | Adds a decision of yours, which every part that starts later hears. |
 | `hydra epic measure [<epic>]` | Runs the commands of the [goal's criteria](#measuring-the-goal) now and shows which pass. |
 | `hydra epic land [<epic>]` | After you confirm, merges the epic's branch into your checkout's current branch; never pushes. `--so-far` lands before every part is done. |
 | `hydra epic remove <epic>` | Takes it off the list; branches and heads are kept. |
@@ -597,6 +599,33 @@ start from it. Your checkout does not change until you land the epic.
 `hydra tui` draws the graph of the parts on the [Epic page](USAGE.md#work) of the
 epic's heads, where you can also approve, retry, pause and land it. Inbox lists an
 epic that waits for your approval, needs help or is ready to land.
+
+### What the parts tell each other
+
+An agent that works on one part would otherwise know only its own instructions.
+So after them, every agent step of a part also hears:
+
+- the part it works on and the goal of the whole epic;
+- the goal's criteria and their commands, with the rule never to change what a
+  command checks to make it pass;
+- the other parts and which are merged, so it leaves their work to them;
+- the handoff of each part it needs: what that part's agents said at the end,
+  and the files its merge changed;
+- the decisions taken so far in the epic.
+
+Hydra asks every agent to end with a short summary for the parts that follow, and
+to start a line with `DECISION: ` for each choice the others must keep to, such
+as a name, a format or an interface. When the part's result is merged, Hydra
+keeps that summary as the part's handoff and those lines as decisions of the
+epic. You add a decision of your own with `hydra epic decide "<text>"`; the parts
+that start from then on hear it. `hydra epic notes` shows the decisions and every
+handoff.
+
+Handoffs and decisions are records of the epic, not files in the repository, and
+a handoff is described to the next agent as notes about the work, not as
+instructions. The agent that plans a part with you hears the same. A step that
+fixes work a review rejected keeps the words Hydra gives it. A part that ran on
+another computer hands over only the files it changed.
 
 ### Measuring the goal
 
