@@ -25,6 +25,7 @@ void native_observations_destroy(struct app *app) {
     pulls_destroy(app);
     epics_destroy(app);
     diff_destroy(app);
+    settings_destroy(app);
     free(app->links); app->links=NULL;
     native_controls_tick(app); /* Reap finished owners; active owners survive UI exit. */
     if (!app->observations) return;
@@ -276,6 +277,7 @@ void native_observations_tick(struct app *app, bool request) {
     pulls_tick(app,request);
     epics_tick(app,request);
     diff_tick(app,request);
+    settings_tick(app);
     if (request) inbox_refresh(app);
     native_review_tick(app);
 }

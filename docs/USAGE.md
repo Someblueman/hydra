@@ -742,6 +742,7 @@ unless it carries Claude Code's footer.
 | `HYDRA_CORE` | `hydra-core` executable to use instead of the one installed beside the CLI. `hydra snapshot` uses it only if it qualifies ([Snapshot](CONTRACTS.md#snapshot)); naming a file that does not exist keeps `snapshot` on the shell implementation |
 | `HYDRA_CORE_TIMEOUT_SECONDS` | Time allowed for each of the three `hydra-core` calls of `hydra snapshot` (default `2`); a call that overruns is stopped and the shell implementation answers |
 | `HYDRA_TUI_BIN` | Explicit optional `hydra-tui` executable for qualification |
+| `HYDRA_TUI_THEME`, `HYDRA_TUI_MOTION` | Colours (`dark`, `light` or `terminal`) and `off` for a still screen; like `HYDRA_PR_REFRESH_SECONDS`, each goes before what [Settings](#settings) saved |
 | `HYDRA_TUI_KEYS` | Keys file for the native TUI instead of `$HYDRA_HOME/tui/keys.conf` (see [TUI keys](#tui-keys)) |
 
 Per-head profile, task, identity, worktree path, instance, and lifecycle event are
@@ -771,7 +772,7 @@ agent input; the other commands follow `Ctrl-\`:
 | `terminal.live` | `ctrl+\ ]` | Back to live output |
 | `terminal.literal` | `ctrl+\ ctrl+\`, `ctrl+\ ctrl+]` | Send the chord's last key to the agent |
 | `app.quit` | `ctrl+\ q` | Quit Hydra; agents keep running |
-| `screen.work` ... `screen.stats` | `ctrl+\ 1` ... `ctrl+\ 4` | Work, Inbox, Hosts, Stats |
+| `screen.work` ... `screen.settings` | `ctrl+\ 1` ... `ctrl+\ 5` | Work, Inbox, Hosts, Stats, Settings |
 | `view.statistics` | `ctrl+\ D` | Stats |
 | `workspace.layout.conversation` | `ctrl+\ A` | Work's Details page |
 | `workspace.layout.plan` | `ctrl+\ B` | Work's Plan page |
@@ -798,7 +799,7 @@ Every other key of the control centre is a binding of the same table, named by
 screen: `output.*` (a command's output), `help.*`, `review.*` and `inbox.*`,
 `statistics.*`, `hosts.*`, `setup.*` (a host's setup), `onboarding.*` (the
 Onboarding page), `heads.*`, `head.*`, `workspace.*`, `work.*`, `workflows.*`
-(the Run page), `plan.*`, `run.*`, `task.new`, `view.*`, `views.*` and `app.*`. The footer
+(the Run page), `settings.*`, `plan.*`, `run.*`, `task.new`, `view.*`, `views.*` and `app.*`. The footer
 and `?` help are generated from it, so they always name the keys in effect.
 The table holds
 only actions that do something: the names of earlier releases whose job moved
@@ -862,6 +863,7 @@ screen.work = ctrl+b 1
 screen.inbox = ctrl+b 2
 screen.hosts = ctrl+b 3
 screen.stats = ctrl+b 4
+screen.settings = ctrl+b 5
 ```
 
 With it `Ctrl-B` is Hydra's again: the agent's tmux receives its prefix only through
@@ -981,24 +983,25 @@ hydra tui                  # native mission control
 hydra tui --capabilities   # availability and observation diagnostics
 ```
 
-### The four screens
+### The screens
 
-The control centre has four screens: **1 Work** (your heads, their agents,
+The control centre has five screens: **1 Work** (your heads, their agents,
 plans and runs), **2 Inbox** (everything waiting for you), **3 Hosts** (this
-machine and remote machines) and **4 Stats** (head sessions and workflow runs).
-Every screen shares one frame: a top bar with the four screens as numbered tabs
-(Inbox carries how many items need you) and a summary at the right (local and
+machine and remote machines), **4 Stats** (head sessions and workflow runs) and
+**5 Settings** (everything you can choose).
+Every screen shares one frame: a top bar with the screens as numbered tabs
+(Inbox carries how many items need you; the Settings tab shows from 100 columns) and a summary at the right (local and
 remote heads counted apart, disconnected hosts, what is running), the screen
 itself with titled rules over its panes, and a two-line footer: a status line
 whose chip says how fresh the snapshot is (`live`, `stale`, remote stale) next
 to the last notice, and the keys that apply to what is focused, generated from
 the binding table. `?` lists every key of the place you are in, `:` searches
 every action, and `hydra tui --print-keys` prints them all. The theme is dark by
-default; `t` (or "Theme" in `:`) cycles dark, light and your terminal's colours,
-and `--theme` and `--ascii` choose at start. Only changed cells are repainted, so
+default; `t` (or "Theme" in `:`) cycles dark, light and your terminal's colours
+until you quit, Settings keeps one, and `--theme` and `--ascii` choose at start. Only changed cells are repainted, so
 idle refreshes do not flicker.
 
-`--view` opens a screen by name (`work`, `inbox`, `hosts`, `stats`), or Work on
+`--view` opens a screen by name (`work`, `inbox`, `hosts`, `stats`, `settings`), or Work on
 one of its pages: `detail` (Details) and `overview` (Run). The other names of
 earlier releases were removed and are refused with the name to use: `heads` and
 `workspace` are `work`, `coordination` is `detail`, `workflows` is `overview`,
@@ -1009,11 +1012,11 @@ One interaction model applies everywhere Hydra has the keys:
 
 | Key | Action |
 |-----|--------|
-| `1`-`4` | Work, Inbox, Hosts, Stats (`ctrl+\ 1`-`4` while typing to an agent) |
+| `1`-`5` | Work, Inbox, Hosts, Stats, Settings (`ctrl+\ 1`-`5` while typing to an agent) |
 | `Tab` / `Shift-Tab` | Next / previous pane of this screen |
 | `[` / `]` | Previous / next page of the focused pane (Work's side pane, Inbox's detail, Hosts and Onboarding, Stats' pages) |
 | `Up` / `Down`, `j` / `k` | Select, or scroll a pane that scrolls; PgUp/PgDn page |
-| `Enter` | Open or activate the selection; it never approves, removes or runs anything |
+| `Enter` | Open or activate the selection, in Settings change it; it never approves, removes or runs anything |
 | `Esc` | One step back: close the top dialog, clear the filter, give focus back to the list, return to the screen a jump came from; it never quits |
 | `:` | Command list: everything the keys here can do, in words and naming what is selected, and the other Hydra commands (claims, approvals...). Type to search, Enter does it |
 | `ctrl+r` | Read everything again now |
@@ -1285,6 +1288,36 @@ strip shows as a chip. Unmeasured values read `unknown` with their reason, never
 zero; see [workflows](workflows.md#reviewing-a-finished-plan). `ctrl+r` reads
 the sample again; `hydra workflow statistics-json` exports both pages.
 
+### Settings
+
+Settings (`5`) shows what Hydra does by itself and what you chose, and changes
+it. The arrows select a setting; what it does, where it applies and its value
+stand beside the list (below it under 90 columns). `Enter` turns it on or off, or
+opens a small form with the choices. A value you chose is coloured; one Hydra
+came with is not.
+
+| Group | Settings | In a terminal |
+|-------|----------|---------------|
+| Agents | The agent of new tasks and of the steps of plans, for every project | `hydra agent default` |
+| Runs on this computer | How many agent runs work at once, in all and in one project, and the disk space to keep free | `hydra admission configure` |
+| Control centre | Colours, animation, how often pull requests are checked | `hydra tui --set` |
+| Agents in this project | The same two agents for this project only | `hydra agent default --project` |
+| Notifications in this project | When an agent needs you, and when it is done | `hydra notify` |
+| Plans in this project | Reviewer, rounds after a rejection, steps at once, minutes, branches, tools, protected files, branches a plan may push | `hydra plan policy` |
+
+A change is made by the command in the last column, so both ways always agree, and
+what a command refuses is shown with its reason. The groups of a project
+are there when you start Hydra inside its repository; the first change registers
+it, as a new task does. `ctrl+r` reads the settings again after a change made
+elsewhere.
+
+`hydra tui --set theme dark|light|terminal`, `--set motion on|off` and
+`--set pull-requests SECONDS` keep a setting of the control centre in
+`$HYDRA_HOME/tui/`; the value `default` forgets it. An option
+(`--theme`, `--no-motion`) goes first, then the environment variable, then what was
+saved. Keys are still changed in a [keys file](#tui-keys), and trust in a
+repository's `.hydra` commands is still given with `hydra init --trust`.
+
 ### What moved
 
 Earlier releases had up to ten tabs: Work, Details, Coordination, Overview,
@@ -1298,16 +1331,16 @@ scopes...) open inside Hydra.
 
 | Key | Was | Now |
 |-----|-----|-----|
-| `Tab` / `Shift-Tab` | next / previous tab | next / previous pane (screens are `1`-`4`) |
+| `Tab` / `Shift-Tab` | next / previous tab | next / previous pane (screens are `1`-`5`) |
 | `Left` / `Right` | previous / next tab | collapse / expand a run (in Stats they still change screens) |
 | `Enter` on a head | open Details | talk to its agent (also `a`) |
-| `1`-`9` | jump to tab 1-9 | `1`-`4` screens; `5`-`9` do nothing |
+| `1`-`9` | jump to tab 1-9 | `1`-`5` screens; `6`-`9` do nothing |
 | `[` / `]` | previous / next run (Workflows, monitor); workflow filter (Statistics) | previous / next page of a pane; runs are selected in the list; the Stats workflow filter is `w` |
 | `A` / `B` / `C` | workspace layouts (and mark all in Work) | `A` marks all (Work) and adds a host (Hosts); `B`, `C` free; `ctrl+\ A`/`B`/`C` show the Details, Plan and Run pages |
 | `I` | Attention; refresh attention; import plan files | Inbox is `2` (`I` still jumps there for this release, with a toast); refresh is `ctrl+r`; import is in `:` |
 | `W`, `H` | Workspace, Hosts | `1`, `3` (both still jump there for this release, with a toast) |
 | `D` | Statistics toggle | `4` (`D` still opens Stats for this release, with a toast, and on Stats goes back); `ctrl+\ D` unchanged |
-| `v` | next tab | `Tab` moves between panes, `1`-`4` between screens |
+| `v` | next tab | `Tab` moves between panes, `1`-`5` between screens |
 | `o` | Overview | Inbox: open the item's head or run in Work |
 | `w` | Workflows | Stats: workflow filter |
 | `c` | Coordination; fleet interrupt | Inbox: run a repair's check; a remote head is interrupted with `x`, a remote task cancelled with `X` |

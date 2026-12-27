@@ -1,5 +1,5 @@
 FRAME 1 140x40
- ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                               3 local · 3 remote · 1 of 3 hosts disconnected · 1 running  
+ ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats   5 Settings                  3 local · 3 remote · 1 of 3 hosts disconnected · 1 running  
                                                                                                                                            
  Heads ─────────────────────────────────── 6  task_build ───────── remote task · no terminal here  Details ──────────────────────────────  
   ◐ feature-live                              task task_build on builder                           task task_build on builder              

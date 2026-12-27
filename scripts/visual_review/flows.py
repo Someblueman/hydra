@@ -247,7 +247,22 @@ def hosts_running(s: Session) -> None:
     s.state("hosts-cancelled", "Cancelled: Checking the host key", "Continue setup", keys="c")
 
 
+def settings(s: Session) -> None:
+    """Settings and one form of each kind."""
+    entry(s)
+    s.state("settings", "Agents in shop-api", "every 5 minutes", keys="5", timeout=15,
+            note="what is set, and what the selected setting does")
+    s.state("settings-agent", "decide each time", keys="\r", note="choosing one of the agents found here")
+    s.escape()
+    s.state("settings-number", "0 to 1000", keys="jj\r")
+    s.escape()
+    s.state("settings-project", "Reviewer", "For shop-api only.", keys="jjjjjjjjjj")
+    s.state("settings-list", "Protected files", "Remove", keys="jjjjjj\r")
+    s.escape()
+
+
 FLOWS = {
+    "settings": (settings, {}),
     "work": (work, {}),
     "fleet": (fleet, {}),
     "hosts": (hosts, {"flags": ["needs_git", "no_tmux", "fail_sign_in"]}),

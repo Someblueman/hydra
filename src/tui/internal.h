@@ -272,6 +272,21 @@ bool diff_action_applies(const struct app *app, enum key_action action);
 bool diff_perform(struct app *app, enum key_action action);
 void diff_click(struct app *app, size_t item, unsigned button);
 bool diff_writing(const struct app *app);
+/* What is set and how it is changed (settings.c), the fifth screen. read asks
+ * the CLI again; load takes a recorded document; restore applies the control
+ * centre's own saved settings, but not the theme when an option named one. */
+#define VIEW_SETTINGS 11
+void settings_read(struct app *app);
+void settings_tick(struct app *app);
+bool settings_load(struct app *app, const char *path);
+void settings_destroy(struct app *app);
+void settings_restore(struct app *app, bool theme);
+void settings_render(struct app *app);
+bool settings_applies(const struct app *app);
+bool settings_perform(struct app *app, enum key_action action);
+void settings_click(struct app *app, size_t item, unsigned button);
+void settings_subject(const struct app *app, char *out, size_t size);
+const char *settings_change_label(const struct app *app);
 bool diff_text_event(struct app *app, const struct kt_event *e);
 bool diff_text_paste(struct app *app, const char *bytes, size_t length);
 /* Opens the page on a recorded `hydra tui --diff-data` document. */
@@ -464,13 +479,13 @@ struct native_terminal *native_workspace_current(struct app *app);
 void native_workspace_input_check(struct app *app, const struct native_terminal *typing);
 void go_back(struct app *app);
 void enter_view(struct app *app, int view);
-/* The four screens in tab order: Work, Inbox, Hosts, Stats. */
-#define TABS 4
+/* The screens in tab order: Work, Inbox, Hosts, Stats, Settings. */
+#define TABS 5
 extern const int tab_views[TABS];
 void select_tab(struct app *app, int direction);
 /* Opens a screen as a jump: Esc there comes back to the one it left. */
 void screen_jump(struct app *app, int view);
-/* Opens screen index (0 Work, 1 Inbox, 2 Hosts, 3 Stats). */
+/* Opens screen index (0 Work, 1 Inbox, 2 Hosts, 3 Stats, 4 Settings). */
 void enter_screen(struct app *app, int index);
 int run_captured(struct app *app, char *const argv[], char *out, size_t size, long budget_ms);
 void action_capture_reap(struct app *app);
@@ -750,7 +765,7 @@ void record_hit(struct app *app, struct kt_rect rect, size_t item);
 #define CHOICE_ROW(action) (((size_t)1 << 24) + (size_t)(action))
 void choice_row(struct app *app, enum key_action action, const char *words, int column);
 void frame_end(struct app *app, unsigned frame, bool headless);
-/* The top bar: the brand, the four screens as numbered tabs and the project summary. */
+/* The top bar: the brand, the screens as numbered tabs and the project summary. */
 void chrome_header(struct app *app, struct kt_canvas *c);
 void pane_rule_styled(struct kt_canvas *c, struct kt_rect r, const char *title, bool focused);
 void chrome_footer(struct app *app, struct kt_canvas *c, const char *status, struct kt_style tone);

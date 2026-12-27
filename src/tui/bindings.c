@@ -38,6 +38,7 @@ const uint32_t key_chains[KEY_CHAINS] = {
     [KEY_CHAIN_ONBOARDING_RUNNING] = CHAIN_BASE | KEY_SCOPE_ONBOARDING_RUNNING,
     [KEY_CHAIN_ONBOARDING_FORM] = KEY_SCOPE_TERMINAL | KEY_SCOPE_ONBOARDING_FORM,
     [KEY_CHAIN_DIFF] = CHAIN_BASE | KEY_SCOPE_JUMPS | KEY_SCOPE_DIFF,
+    [KEY_CHAIN_SETTINGS] = CHAIN_BASE | KEY_SCOPE_JUMPS | KEY_SCOPE_VIEW_ARROWS | KEY_SCOPE_SETTINGS,
     [KEY_CHAIN_DIFF_NOTE] = KEY_SCOPE_TERMINAL | KEY_SCOPE_DIFF_NOTE,
 };
 
@@ -46,6 +47,7 @@ static enum key_chain_id view_chain(const struct app *app) {
     if (app->view == 8) return statistics_typing(app) ? KEY_CHAIN_STATS_FILTER : KEY_CHAIN_STATISTICS;
     if (app->view == 6) return hosts_chain(app);
     if (app->view == VIEW_DIFF) return diff_writing(app) ? KEY_CHAIN_DIFF_NOTE : KEY_CHAIN_DIFF;
+    if (app->view == VIEW_SETTINGS) return KEY_CHAIN_SETTINGS;
     return work_chain(app);
 }
 
@@ -113,6 +115,7 @@ static bool owner_applies(const struct app *app, enum key_action action, bool *a
     if (native_onboarding_applies(app, action, applies)) return true;
     if (hosts_applies(app, action, applies)) return true;
     if (action >= KEY_DIFF_UP && action <= KEY_DIFF_LAST) { *applies = diff_action_applies(app, action); return true; }
+    if (action >= KEY_SETTINGS_UP && action <= KEY_SETTINGS_CHANGE) { *applies = settings_applies(app); return true; }
     return work_applies(app, action, applies);
 }
 
@@ -156,6 +159,7 @@ static void refresh_all(struct app *app) {
     if (app->view == 9) native_attention_tick(app, true);
     if (app->view == 8) statistics_request(app);
     diff_reread(app);
+    if (app->view == VIEW_SETTINGS) settings_read(app);
     copy_text(app->notice, sizeof(app->notice), "Reading everything again");
 }
 
@@ -163,10 +167,11 @@ void key_perform(struct app *app, enum key_action action) {
     uint32_t key = action_key(action);
     if (action == KEY_REFRESH) { refresh_all(app); return; }
     if (action == KEY_PALETTE) { palette_open(app); return; }
-    if (action >= KEY_VIEW_1 && action <= KEY_VIEW_4) { enter_screen(app, (int)(action - KEY_VIEW_1)); return; }
+    if (action >= KEY_VIEW_1 && action <= KEY_VIEW_5) { enter_screen(app, (int)(action - KEY_VIEW_1)); return; }
     if (work_perform(app, action) || diff_perform(app, action)) return;
     if (action >= KEY_STATS_UP && action <= KEY_STATS_FILTER_CLEAR) { statistics_perform(app, action); return; }
     if (inbox_perform(app, action)) return;
+    if (settings_perform(app, action)) return;
     if (native_onboarding_perform(app, action)) return;
     if (hosts_perform(app, action)) return;
     if (key >= KT_KEY_UP) input_named(app, key);
@@ -226,6 +231,7 @@ uint32_t key_applying(const struct app *app, struct kt_binding rows[KEY_ACTIONS]
     if (app->view == 9 && inbox_selected((struct app *)app) && inbox_selected((struct app *)app)->kind == INBOX_PULL)
         rows[KEY_INBOX_RETURN].label = "send to agent";
     rows[KEY_HEADS_OPEN].label = work_open_label(app);
+    rows[KEY_SETTINGS_CHANGE].label = settings_change_label(app);
     rows[KEY_HOSTS_OPEN].label = hosts_open_label(app);
     rows[KEY_SETUP_UP].label = rows[KEY_SETUP_DOWN].label = native_setup_label(app, KEY_SETUP_UP);
     rows[KEY_SETUP_CONTINUE].label = native_setup_label(app, KEY_SETUP_CONTINUE);

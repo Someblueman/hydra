@@ -348,13 +348,14 @@ void pair(struct app *app, const char *left_label, const char *left, struct kt_s
     }
 }
 
-/* Shared chrome: the top bar with the four screens, the status line and
+/* Shared chrome: the top bar with the screens, the status line and
  * the footer. Tab hits are recorded for the mouse. */
 static const char *tab_label(int view) {
     switch (view) {
     case 9: return "Inbox";
     case 6: return "Hosts";
     case 8: return "Stats";
+    case VIEW_SETTINGS: return "Settings";
     default: return "Work";
     }
 }
@@ -406,12 +407,15 @@ static void tab_draw(struct app *app, struct kt_canvas *c, int x, int view, bool
     record_tab(app, x, core + 2 + extra, view);
 }
 
-/* The four tabs after the brand; wide screens set them a blank apart. */
+/* The tabs after the brand; wide screens set them a blank apart. Settings is
+ * opened now and then, so where the bar is narrow its tab leaves the room to
+ * the summary unless it is the screen shown. */
 static int chrome_tabs(struct app *app, struct kt_canvas *c, int x, int width) {
     int gap = app->cols >= 100 ? 1 : 0, i;
     app->tab_count = 0;
     for (i = 0; i < TABS; i++) {
         int length = tab_width(app, tab_views[i]);
+        if (tab_views[i] == VIEW_SETTINGS && app->cols < 100 && app->view != VIEW_SETTINGS) break;
         if (x + length > width) break;
         tab_draw(app, c, x, tab_views[i], tab_views[i] == (app->view == VIEW_DIFF ? 7 : app->view), i + 1);
         x += length + gap;
@@ -730,7 +734,7 @@ void screen_status(struct app *app, char *out, size_t size, struct kt_style *ton
     if (app->view == 6) hosts_status(app, out, size);
 }
 
-/* Work and Stats draw their own frame; Inbox and Hosts draw inside this one,
+/* Work and Stats draw their own frame; Inbox, Hosts, Settings and the diff page draw inside this one,
  * Hosts' setup modal over all of it. */
 void render(struct app *app, unsigned frame, bool headless) {
     char status[512];
@@ -738,13 +742,14 @@ void render(struct app *app, unsigned frame, bool headless) {
     app->hit_count = 0U;
     app->hit_cols = app->cols; app->hit_height = app->rows; app->hit_view = app->view;
     if (app->view == 8) { if (render_statistics(app, frame, headless)) return; }
-    else if (app->view != 9 && app->view != 6 && app->view != VIEW_DIFF) { (void)work_render(app, frame, headless); return; }
+    else if (app->view != 9 && app->view != 6 && app->view < VIEW_DIFF) { (void)work_render(app, frame, headless); return; }
     if (!frame_begin(app)) return;
     app->limit = app->rows - 3;
     chrome_header(app, &app->frame);
     style(app, TONE_BASE);
     if (app->view == 9) inbox_render(app);
     else if (app->view == VIEW_DIFF) diff_render(app);
+    else if (app->view == VIEW_SETTINGS) settings_render(app);
     else hosts_render(app);
     app->limit = app->rows;
     screen_status(app, status, sizeof(status), &tone, headless);

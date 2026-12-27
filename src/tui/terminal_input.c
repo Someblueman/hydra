@@ -87,7 +87,7 @@ static void key_command(struct app *app, const struct kt_binding *binding, const
     enum key_action action=(enum key_action)binding->action;
     if (action==KEY_APP_QUIT) { app->running=false; return; }
     if (action==KEY_VIEW_STATISTICS || action==KEY_SCREEN_STATS) { statistics_show(app); return; }
-    if (action>=KEY_SCREEN_WORK && action<=KEY_SCREEN_HOSTS) { enter_screen(app,(int)(action-KEY_SCREEN_WORK)); return; }
+    if (action>=KEY_SCREEN_WORK && action<=KEY_SCREEN_SETTINGS) { enter_screen(app,(int)(action-KEY_SCREEN_WORK)); return; }
     if (!native_workspace_init(app)) return;
     switch (action) {
     case KEY_TERMINAL_LEAVE: leave_input(app); break;

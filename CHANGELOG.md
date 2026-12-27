@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Starting several heads at once no longer fails now and then on a busy computer.
 
 ### Added
+- **A settings screen.** `5` in the control centre opens Settings: the agents for new tasks
+  and for plan steps, notifications, a project's plan limits, tools, reviewer and protected
+  files, how many runs work at once, colours, animation and how often pull requests are
+  checked. Each setting says what it does, and `Enter` changes it, so nothing of this needs
+  the command line any more; the commands still work. Colours and the other
+  settings of the control centre are now kept (`hydra tui --set`), where before only an
+  environment variable or option could do that. See [Settings](docs/USAGE.md#settings).
 - **Plans can run on your other computers.** Write `"host": "any"` in a plan, or in the plan
   of an epic's part, and it goes to a computer that is free: Hydra sends the commits it
   lacks, runs the whole plan there and brings back the commit its checks passed on. You

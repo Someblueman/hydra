@@ -1,5 +1,5 @@
 FRAME 1 140x40
- ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                                                          nothing running  
+ ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats   5 Settings                                                             nothing running  
                                                                                                                                            
                                                                                                                                            
                                                                                                                                            

@@ -57,6 +57,8 @@ struct app {
     struct native_review *review;
     struct native_inbox *inbox;
     struct native_diff *diff;   /* what a head changed (diff_page.h) */
+    struct native_settings *settings;   /* the Settings screen (settings.h) */
+    long pulls_seconds;         /* how often pull requests are read; 0: PULLS_SECONDS, -1: never */
     struct native_epics *epics; /* the project's epics (epics.h) */
     struct native_pulls *pulls; /* the heads' pull requests (pull_requests.h) */
     /* In-app remote setup (U10) and the Hosts screen; allocated when Hosts

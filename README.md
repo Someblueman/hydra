@@ -22,7 +22,7 @@ use ordinary shell sessions alongside agents.
 
 ![hydra tui: the Work screen with heads, workflow runs and a remote head beside an agent's live conversation, then talking to the agent, the diff page with a note, the Plan page, a run at work drawn as step cards, an Inbox approval dialog, Hosts, Stats with tokens and account limits, and help](assets/demos/quick-tour.gif)
 
-A tour of the four screens of `hydra tui`, recorded from this checkout against a
+A tour of the main screens of `hydra tui`, recorded from this checkout against a
 throwaway repository: real heads, plan and workflow runs, a scripted stand-in for
 the agent and a recorded remote-host observation.
 [What it shows and how to re-record it](assets/demos/README.md)
@@ -149,8 +149,8 @@ To steer an agent, queue an inbox message with `hydra send feature/search "Revie
 the failing test"`; read it with `hydra recv --peek` inside that head. A queued
 message is not evidence of consumption or completion.
 
-In the native control centre `1`-`4` switch between Work, Inbox, Hosts and
-Stats, `Tab` moves between a screen's panes, `[` / `]` between a pane's pages,
+In the native control centre `1`-`5` switch between Work, Inbox, Hosts, Stats and
+Settings, `Tab` moves between a screen's panes, `[` / `]` between a pane's pages,
 arrows select, `Enter` opens and `Esc` steps back. In Work `n` starts a task,
 Enter (or `a`) talks to the selected agent, `x` removes heads after an in-app
 confirmation; Inbox is where approvals, failed checks and results to review wait,
@@ -188,7 +188,7 @@ hydra fleet tui
 Remote heads and tasks then appear in `hydra tui` beside local work, with their
 host and observation age; `L` filters by location, `a` attaches and `x`
 interrupts through the fleet commands, and `hydra fleet tui` opens the same
-four screens with the location filter set to remote work. Agent executables and repositories live
+screens with the location filter set to remote work. Agent executables and repositories live
 on the host that runs the work. See [fleet setup](docs/FLEET.md) for pinned
 bootstrap, host requirements, remote workflows, and recovery behavior.
 `hydra fleet discover --source ssh-config|

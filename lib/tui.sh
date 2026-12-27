@@ -50,6 +50,21 @@ cmd_tui() {
             _load_libs lifecycle tui_diff
             tui_diff "$1"
             ;;
+        --settings-data)
+            shift
+            [ $# -eq 0 ] || return 2
+            _load_libs cmd_fleet workflow_plan workflow_plan_proposal tui_settings
+            tui_settings_data
+            ;;
+        --set)
+            shift
+            if [ $# -ne 2 ]; then
+                echo "Usage: hydra tui --set theme|motion|pull-requests VALUE|default" >&2
+                return 2
+            fi
+            _load_lib tui_settings
+            tui_settings_set "$1" "$2"
+            ;;
         --head-output)
             shift
             [ $# -eq 1 ] || return 2
@@ -74,7 +89,7 @@ cmd_tui() {
             ;;
         *)
             echo "Error: unknown TUI option '$1'" >&2
-            echo "Usage: hydra tui [--capabilities [--json]|--task BRANCH|--view NAME|--location all|local|remote|HOST|--theme NAME|--ascii|--no-color|--no-motion|--print-keys|--headless-fixture FILE ...]" >&2
+            echo "Usage: hydra tui [--capabilities [--json]|--task BRANCH|--view NAME|--location all|local|remote|HOST|--theme NAME|--ascii|--no-color|--no-motion|--set NAME VALUE|--print-keys|--headless-fixture FILE ...]" >&2
             return 2
             ;;
     esac

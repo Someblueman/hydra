@@ -2,7 +2,7 @@
 #include "fleet_budget.h"
 #include "attention.h"
 #include "inbox.h"
-/* One interaction model everywhere: 1-4 change screens, Tab moves between
+/* One interaction model everywhere: 1-5 change screens, Tab moves between
  * the panes of a screen, arrows select, Enter opens, Esc steps back. The
  * loop delivers decoded events; input_event sends each to the layer that
  * owns it. Keys for the screens go through the binding table (bindings.c):
@@ -22,11 +22,12 @@ static void enter_view_refresh(struct app *app, int view) {
         capture_preview(app);
     }
     if (view == 6) hosts_opened(app);
+    if (view == VIEW_SETTINGS) settings_read(app);
 }
 
 /* Screen changes go through here so refreshes and stale flags stay consistent. */
 void enter_view(struct app *app, int view) {
-    if (view < 6 || view > 9) return;
+    if ((view < 6 || view > 9) && view != VIEW_SETTINGS) return;
     if (view != app->view) work_selection_notice_clear(app);
     if (view == 8) { statistics_show(app); return; }
     if (app->view == 8 && app->statistics) app->statistics->detail = false;
@@ -35,7 +36,7 @@ void enter_view(struct app *app, int view) {
     enter_view_refresh(app, view);
 }
 
-const int tab_views[TABS] = {7, 9, 6, 8};
+const int tab_views[TABS] = {7, 9, 6, 8, VIEW_SETTINGS};
 
 void enter_screen(struct app *app, int index) {
     if (index < 0 || index >= TABS) return;
@@ -118,6 +119,7 @@ static bool tab_click(struct app *app, const unsigned values[3]) {
 static void item_click(struct app *app, size_t item, unsigned button) {
     if (app->view == 9) inbox_click(app, item, button);
     else if (app->view == VIEW_DIFF) diff_click(app, item, button);
+    else if (app->view == VIEW_SETTINGS) settings_click(app, item, button);
     else if (app->view == 6) hosts_click(app, item, button);
 }
 

@@ -14,7 +14,7 @@ struct kt_event;
  * several. The focused element's scope chain (key_chain) is a set of these
  * bits, and within one chain no key has two meanings (key_chain_conflict).
  * TERMINAL: Hydra's own commands while an agent pane may hold input.
- * VIEW_ARROWS: the arrows change screens (Stats).
+ * VIEW_ARROWS: the arrows change screens (Stats, Settings).
  * JUMPS: the letters of earlier releases that open a screen (kept for one
  * release, help only) and t for the theme. STATS_FILTER: the keys while a
  * Stats filter is typed.
@@ -28,7 +28,7 @@ struct kt_event;
  * ONBOARDING_PAGE: its screens that scroll (a candidate, the changes, an
  * error, the intent); ONBOARDING_INTENT: the intent's own keys;
  * ONBOARDING_RUNNING: a command that runs; ONBOARDING_FORM: the forms, whose
- * fields take every other key as text. DIFF: the page of a head's changes;
+ * fields take every other key as text. DIFF: the page of a head's changes; SETTINGS: the Settings screen;
  * DIFF_NOTE: a note being written there, which takes every other key. */
 enum key_scope {
     KEY_SCOPE_TERMINAL = 1U << 0, KEY_SCOPE_GLOBAL = 1U << 1, KEY_SCOPE_DIFF_NOTE = 1U << 2,
@@ -40,7 +40,7 @@ enum key_scope {
     KEY_SCOPE_DIFF = 1U << 18, KEY_SCOPE_STATS_FILTER = 1U << 19, KEY_SCOPE_HOSTS_SETUP = 1U << 20, KEY_SCOPE_HOSTS_PANES = 1U << 21,
     KEY_SCOPE_ONBOARDING = 1U << 22, KEY_SCOPE_ONBOARDING_PAGE = 1U << 23, KEY_SCOPE_ONBOARDING_INTENT = 1U << 24,
     KEY_SCOPE_ONBOARDING_RUNNING = 1U << 25, KEY_SCOPE_ONBOARDING_FORM = 1U << 26,
-    KEY_SCOPE_WORK_EPIC = 1U << 27
+    KEY_SCOPE_WORK_EPIC = 1U << 27, KEY_SCOPE_SETTINGS = 1U << 28
 };
 /* Rows follow this order; the first fourteen are the chords of the keys
  * file's first version and keep their names. Footers list entries in this
@@ -50,7 +50,7 @@ enum key_action {
     KEY_TERMINAL_HISTORY, KEY_TERMINAL_LIVE, KEY_APP_QUIT, KEY_VIEW_STATISTICS,
     KEY_LAYOUT_CONVERSATION, KEY_LAYOUT_PLAN, KEY_LAYOUT_MONITOR,
     KEY_WORKSPACE_ZOOM, KEY_WORKSPACE_SPLIT, KEY_TERMINAL_LITERAL,
-    KEY_SCREEN_WORK, KEY_SCREEN_INBOX, KEY_SCREEN_HOSTS, KEY_SCREEN_STATS,
+    KEY_SCREEN_WORK, KEY_SCREEN_INBOX, KEY_SCREEN_HOSTS, KEY_SCREEN_STATS, KEY_SCREEN_SETTINGS,
     /* overlays */
     KEY_RESULT_UP, KEY_RESULT_DOWN, KEY_RESULT_PAGE_UP, KEY_RESULT_PAGE_DOWN, KEY_RESULT_CLOSE, KEY_RESULT_QUIT,
     KEY_HELP_UP, KEY_HELP_DOWN, KEY_HELP_PAGE_UP, KEY_HELP_PAGE_DOWN, KEY_HELP_CLOSE,
@@ -84,6 +84,8 @@ enum key_action {
     KEY_DIFF_FILE_NEXT, KEY_DIFF_FILE_PREVIOUS, KEY_DIFF_NOTE, KEY_DIFF_NOTE_REMOVE, KEY_DIFF_SEND, KEY_DIFF_SEEN,
     KEY_DIFF_LAND, KEY_DIFF_TALK,
     KEY_DIFF_NOTE_KEEP, KEY_DIFF_NOTE_LINE, KEY_DIFF_NOTE_CANCEL,
+    /* Settings (settings.c) */
+    KEY_SETTINGS_UP, KEY_SETTINGS_DOWN, KEY_SETTINGS_PAGE_UP, KEY_SETTINGS_PAGE_DOWN, KEY_SETTINGS_CHANGE,
     /* Work: the list, the panes that scroll, the Run, Plan and Epic pages, then
      * what acts on the selection and on the screen (work.c) */
     KEY_HEADS_UP, KEY_HEADS_DOWN, KEY_HEADS_OPEN, KEY_HEADS_TALK, KEY_HEADS_COLLAPSE, KEY_HEADS_EXPAND,
@@ -100,7 +102,7 @@ enum key_action {
     /* views */
     KEY_VIEWS_LEFT, KEY_VIEWS_RIGHT,
     /* everywhere */
-    KEY_VIEW_1, KEY_VIEW_2, KEY_VIEW_3, KEY_VIEW_4,
+    KEY_VIEW_1, KEY_VIEW_2, KEY_VIEW_3, KEY_VIEW_4, KEY_VIEW_5,
     KEY_THEME, KEY_PALETTE, KEY_REFRESH, KEY_BACK, KEY_HELP, KEY_QUIT,
     KEY_ACTIONS
 };
@@ -158,7 +160,7 @@ enum key_chain_id {
     KEY_CHAIN_HOSTS, KEY_CHAIN_HOSTS_SETUP, KEY_CHAIN_STATISTICS, KEY_CHAIN_INBOX,
     KEY_CHAIN_REVIEW, KEY_CHAIN_HELP, KEY_CHAIN_RESULT, KEY_CHAIN_STATS_FILTER,
     KEY_CHAIN_ONBOARDING, KEY_CHAIN_ONBOARDING_PAGE, KEY_CHAIN_ONBOARDING_INTENT, KEY_CHAIN_ONBOARDING_RUNNING,
-    KEY_CHAIN_ONBOARDING_FORM, KEY_CHAIN_DIFF, KEY_CHAIN_DIFF_NOTE, KEY_CHAINS
+    KEY_CHAIN_ONBOARDING_FORM, KEY_CHAIN_DIFF, KEY_CHAIN_DIFF_NOTE, KEY_CHAIN_SETTINGS, KEY_CHAINS
 };
 extern const uint32_t key_chains[KEY_CHAINS];
 /* The chain of the focused element now. */

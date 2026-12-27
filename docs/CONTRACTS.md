@@ -74,6 +74,11 @@ sizes for Recovery, and is never an authority.
 `$HYDRA_HOME/tui/keys.conf` is the user's optional key configuration for the native
 TUI ([TUI keys](USAGE.md#tui-keys)). Hydra reads it at startup, never writes it, and
 starts with its default keys when the file is absent or unusable.
+`$HYDRA_HOME/tui/theme`, `motion` and `pull-requests` each hold one line: a setting
+of the control centre that its Settings screen or `hydra tui --set NAME VALUE` saved
+(`dark`, `light` or `terminal`; `on` or `off`; seconds up to 86400). It is read at
+startup, after the option and the environment variable that go before it; an
+unusable value is passed over.
 
 A leftover (orphaned) worktree is a registered `head_<id>` worktree directly under
 the project's recorded worktree root whose head record is gone. `hydra gc --policy
@@ -891,14 +896,16 @@ an unexpected helper exit status is reported on one line and returned after the
 terminal is restored. An option `hydra tui` does not know, such as the `--basic`
 and `--native` of earlier releases, is a usage error (exit 2).
 `hydra tui --capabilities --json` keeps its fields and reports
-`"fallback_mode":"none"` and `"basic":false`. The control centre has four
-screens, Work, Inbox, Hosts and Stats; `hydra tui --view work|inbox|hosts|stats`
-opens one, and `--view detail` and `--view overview` open Work on its Details
+`"fallback_mode":"none"` and `"basic":false`. The control centre has five
+screens, Work, Inbox, Hosts, Stats and Settings; `hydra tui --view
+work|inbox|hosts|stats|settings` opens one, and `--view detail` and `--view overview` open Work on its Details
 and Run page. The view names of earlier releases that only stood for one of
 these (`heads`, `workspace`, `coordination`, `workflows`, `attention`,
 `recovery`, `statistics`) are refused (exit 2) with the name to use, as in
 `hydra-tui: --view heads was removed; use --view work`; any other name is refused
-with the list of names. Keys files (`HYDRA_TUI_KEYS`, `$HYDRA_HOME/tui/keys.conf`)
+with the list of names. Settings reads the private `hydra tui --settings-data`
+(tab-separated rows between `HYDRA_SETTINGS<TAB>1` and `END`, not an automation
+API) and changes a setting only through the public command for it. Keys files (`HYDRA_TUI_KEYS`, `$HYDRA_HOME/tui/keys.conf`)
 keep the action names of the current table. A line that names an action of an
 earlier release that no longer exists (the ones `--print-keys` marked "no longer
 used": `statistics.page`, `workspace.attach`, `heads.attach`, `remote.approve`,

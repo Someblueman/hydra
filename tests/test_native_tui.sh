@@ -401,6 +401,14 @@ for golden_case in diff:140x40:d diff:80x24:d diff-note:140x40:dnc; do
     golden "$golden_name-$golden_size" --keys "${golden_rest#*:}" --diff-fixture "$repo_root/tests/fixtures/tui/diff-v1.txt" \
         --size "$golden_size" --view work
 done
+# Golden frames of Settings: the detail beside the list, from 90 columns, and
+# beneath it (a selection far down scrolls the list), and a screen so low that
+# the list is alone.
+for golden_case in settings:140x40: settings:100x30:jj settings:80x24:jjjjjjjjjjjj settings:60x16:j; do
+    golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
+    golden "$golden_name-$golden_size" --keys "${golden_rest#*:}" --settings-fixture "$repo_root/tests/fixtures/tui/settings-v1.tsv" \
+        --size "$golden_size" --view settings
+done
 # The list's AGE counts from now, so the recorded times move to 28.5 days
 # before this run: the golden frame shows 28d whatever the date (it once
 # turned to 29d a day after it was recorded). The copy keeps the file name,
@@ -446,7 +454,7 @@ cmp -s "$test_root/tabs.out" "$test_root/work-default.out"
 assert_success $? "Work is the screen without --view too"
 "$tui" --headless-fixture "$fixture" --size 80x24 --view nowhere > /dev/null 2> "$test_root/removed-view.err"
 assert_equal "2" "$?" "an unknown view name is a usage error"
-assert_equal "hydra-tui: unknown view 'nowhere'; --view takes work, inbox, hosts, stats, detail or overview" \
+assert_equal "hydra-tui: unknown view 'nowhere'; --view takes work, inbox, hosts, stats, settings, detail or overview" \
     "$(cat "$test_root/removed-view.err")" "and the error lists the view names"
 printf 'HYDRA_TUI\t2\n' > "$test_root/empty.tsv"
 "$tui" --headless-fixture "$test_root/empty.tsv" --size 80x24 --view work > "$test_root/empty-heads.out"
