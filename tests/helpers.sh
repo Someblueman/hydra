@@ -118,7 +118,7 @@ assert_envelope() {
 # Usage: test_log_programs <dir> <name>...
 test_log_programs() {
     _tlp_dir="$1"; shift
-    mkdir -p "$_tlp_dir"
+    mkdir -p "$_tlp_dir"; : > "$_tlp_dir/calls"
     for _tlp_name in "$@"; do
         printf '#!/bin/sh\necho %s >> "%s/calls"\nexec "%s" "$@"\n' "$_tlp_name" "$_tlp_dir" "$(command -v "$_tlp_name")" > "$_tlp_dir/$_tlp_name"
         chmod +x "$_tlp_dir/$_tlp_name"

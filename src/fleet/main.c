@@ -5,6 +5,7 @@
 #include "fleet/events/events.h"
 #include "fleet/reports/reports.h"
 #include "fleet/list/list.h"
+#include "fleet/claims/claims.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
@@ -93,6 +94,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"admission", admission_command}, {"events", events_command}, {"event", event_command},
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command}, {"head-report", head_report_command},
         {"group-status", group_status_command},
+        {"group-status", group_status_command}, {"claim-list", claim_list_command},
         {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

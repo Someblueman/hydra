@@ -156,7 +156,7 @@ _load_libs_for_cmd() {
             ;;
         claim|scope|collision|resource|gate)
             _load_runtime_libs
-            _load_libs operations parallel cmd_parallel
+            _load_libs operations parallel cmd_fleet cmd_parallel
             ;;
         context|sync|land|integrate)
             _load_runtime_libs

@@ -43,7 +43,8 @@ parallel_claim_cleanup_expired() {
     _pcc_now="$(date +%s)"
     for _pcc_dir in "$_pcc_root"/claim_*; do
         [ -d "$_pcc_dir" ] || continue
-        _pcc_expiry="$(sed -n '1p' "$_pcc_dir/expires-at" 2>/dev/null || true)"
+        state_v2_read_scalar "$_pcc_dir/expires-at"
+        _pcc_expiry="$STATE_V2_SCALAR"
         case "$_pcc_expiry" in
             ''|*[!0-9]*) continue ;;
         esac
@@ -110,22 +111,6 @@ parallel_claim_remove() {
     fi
     rm -rf "$_pcr_dir"
     release_lock "$_pcr_lock"
-}
-
-parallel_claim_rows() {
-    parallel_claim_cleanup_expired || return 1
-    _pcl_root="$PARALLEL_PROJECT_DIR/claims"
-    [ -d "$_pcl_root" ] || return 0
-    for _pcl_dir in "$_pcl_root"/claim_*; do
-        [ -d "$_pcl_dir" ] || continue
-        printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-            "$(basename "$_pcl_dir")" \
-            "$(sed -n '1p' "$_pcl_dir/owner-head")" \
-            "$(sed -n '1p' "$_pcl_dir/path-pattern")" \
-            "$(sed -n '1p' "$_pcl_dir/access")" \
-            "$(sed -n '1p' "$_pcl_dir/expires-at")" \
-            "$(sed -n '1p' "$_pcl_dir/reason")"
-    done
 }
 
 parallel_scope_write() {
@@ -248,15 +233,21 @@ parallel_collision_claim_rows() {
     [ -d "$_pccr_root" ] || return 0
     for _pccr_a in "$_pccr_root"/claim_*; do
         [ -d "$_pccr_a" ] || continue
-        [ "$(sed -n '1p' "$_pccr_a/owner-head")" = "$_pccr_left" ] || continue
-        _pccr_pattern="$(sed -n '1p' "$_pccr_a/path-pattern")"
-        _pccr_access="$(sed -n '1p' "$_pccr_a/access")"
+        state_v2_read_scalar "$_pccr_a/owner-head"
+        [ "$STATE_V2_SCALAR" = "$_pccr_left" ] || continue
+        state_v2_read_scalar "$_pccr_a/path-pattern"
+        _pccr_pattern="$STATE_V2_SCALAR"
+        state_v2_read_scalar "$_pccr_a/access"
+        _pccr_access="$STATE_V2_SCALAR"
         for _pccr_b in "$_pccr_root"/claim_*; do
             [ -d "$_pccr_b" ] || continue
-            [ "$(sed -n '1p' "$_pccr_b/owner-head")" = "$_pccr_right" ] || continue
-            _pccr_other_pattern="$(sed -n '1p' "$_pccr_b/path-pattern")"
+            state_v2_read_scalar "$_pccr_b/owner-head"
+            [ "$STATE_V2_SCALAR" = "$_pccr_right" ] || continue
+            state_v2_read_scalar "$_pccr_b/path-pattern"
+            _pccr_other_pattern="$STATE_V2_SCALAR"
             _pccr_intersection="$(parallel_claim_pattern_intersection "$_pccr_pattern" "$_pccr_other_pattern")" || continue
-            _pccr_other_access="$(sed -n '1p' "$_pccr_b/access")"
+            state_v2_read_scalar "$_pccr_b/access"
+            _pccr_other_access="$STATE_V2_SCALAR"
             if [ "$_pccr_access" = write ] || [ "$_pccr_other_access" = write ]; then
                 printf 'claim\t%s\n' "$_pccr_intersection"
             fi

@@ -110,6 +110,13 @@ If you installed a timer entry before, install it again to get these fixes.
   log is locked for a moment.
 - `hydra group status` runs in `hydra-fleet` and needs it. It asks tmux once and not twice for
   each head.
+- `hydra pool status` and `hydra pool list` run in `hydra-fleet` and need it, as do `pool create
+  --json` and `pool claim --json`. The status of 160 tasks took over 3 seconds and now takes
+  0.05. A pool that does not exist is a JSON error with `--json` (nothing was printed), and a
+  damaged pool is shown with `null` for what is missing (it was `"data":{}`).
+- `hydra pool run` notices at once that a short task has ended. It looked once a second, so
+  12 tasks that end at once took 15 seconds and now take 6.
+- `hydra claim list` runs in `hydra-fleet` and needs it. It started six processes for each claim.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 - Stats loads however many runs a project has: `hydra-fleet` reads their records in one
   process. From about 24 runs on the page gave up before the read was done; 50 runs took 7.9
