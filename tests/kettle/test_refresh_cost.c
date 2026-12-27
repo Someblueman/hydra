@@ -364,7 +364,7 @@ static void workflow_reads(void) {
     struct kt_session s;
     char project[4096];
     build_project("runs", 2, project, sizeof(project));
-    record_run(project, "finished");
+    record_run(project, "succeeded");
     open_session(&s, project);
     kt_pump(&s, 3.0);
     kt_write(calls, "");
@@ -372,7 +372,7 @@ static void workflow_reads(void) {
     CHECK(logged("hydra ", "") == 0, "an ended, unchanged run and unchanged workspace links are not asked of the CLI again");
     /* The run is a row after the two heads; its Run page names its state. */
     S("jj");
-    U("finished \xc2\xb7 2 of 2 done", 4);
+    U("succeeded \xc2\xb7 2 of 2 done", 4);
     record_run(project, "failed");
     U("failed \xc2\xb7 2 of 2 done", 5);
     /* The CLI calls a run without a live owner stale: only it can tell. */

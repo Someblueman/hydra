@@ -965,7 +965,7 @@ static void mix_child(const char *path, const char *name, const struct stat *inf
 static bool run_ended(const char *directory) {
     char state[STORE_TEXT];
     first_line_at(directory, "/state", state, sizeof(state));
-    return !strcmp(state, "finished") || !strcmp(state, "failed") || !strcmp(state, "cancelled");
+    return !strcmp(state, "succeeded") || !strcmp(state, "failed") || !strcmp(state, "cancelled");
 }
 
 static void run_visit(const char *path, const char *name, const struct stat *info, void *context) {

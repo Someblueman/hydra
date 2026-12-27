@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yours. See [What the parts tell each other](docs/workflows.md#what-the-parts-tell-each-other).
 
 ### Fixed
+- `hydra tui` no longer reads the project's ended runs again at every refresh. It compared
+  their state with a word no run has, so one successful run cost a CLI start every two
+  seconds for as long as the control centre was open. They are read again when their
+  records change, and every 30 seconds.
 - The approval text of a plan shows a command that runs again in a review round in full;
   one longer than about 1,000 characters was cut without a word.
 - The approval dialog counts tools and declared writes that do not fit. It could say
