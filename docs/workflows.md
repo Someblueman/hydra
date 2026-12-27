@@ -623,7 +623,8 @@ handoff.
 
 Handoffs and decisions are records of the epic, not files in the repository, and
 a handoff is described to the next agent as notes about the work, not as
-instructions. The agent that plans a part with you hears the same. A step that
+instructions. The agent that plans a part with you hears the same, and so do the
+agents of the plan it writes. A step that
 fixes work a review rejected keeps the words Hydra gives it. A part that ran on
 another computer hands over only the files it changed.
 

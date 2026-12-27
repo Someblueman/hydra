@@ -9,7 +9,8 @@ REPO="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 . "$REPO/tests/epic_fixture.sh"
 
 # The stand-in agent of the fixture, which also keeps what it was told and
-# ends with a decision when its instructions carry a line "decide TEXT".
+# ends with a decision when its instructions carry a line "decide TEXT", and
+# starts with one for "first TEXT".
 mkdir -p "$root/told"
 cat > "$root/bin/codex" <<EOF
 #!/bin/sh
@@ -27,8 +28,9 @@ while [ -n "\$hold" ] && [ ! -f "$root/\$hold" ]; do
     sleep 0.1
 done
 decision="\$(printf '%s\n' "\$prompt" | sed -n 's/^decide \(.*\)/\\\\nDECISION: \1/p')"
+first="\$(printf '%s\n' "\$prompt" | sed -n 's/^first \(.*\)/DECISION: \1\\\\n/p')"
 printf '{"type":"thread.started","thread_id":"stub"}\n{"type":"turn.started"}\n'
-printf '{"type":"item.completed","item":{"type":"agent_message","text":"wrote %s%s"}}\n' "\$file" "\$decision"
+printf '{"type":"item.completed","item":{"type":"agent_message","text":"%swrote %s%s"}}\n' "\$first" "\$file" "\$decision"
 printf '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1,"cached_input_tokens":0}}\n'
 EOF
 
@@ -36,7 +38,8 @@ cat <<JSON | propose > "$root/out" 2>&1
 {"epic":"epic-1","id":"notes","goal":"A notes app","parts":[
 {"id":"store","plan":$(plan 'write store.txt notes\ndecide Notes live in store.txt' store)},
 {"id":"ui","needs":["store"],"plan":$(plan 'hold release\nwrite ui.txt list' ui)},
-{"id":"late","needs":["ui"],"plan":$(plan 'write late.txt end' late)}],
+{"id":"late","needs":["ui"],"plan":$(plan 'first Ends are final\nwrite late.txt end' late)},
+{"id":"open","needs":["late"],"objective":"Decide what comes last"}],
 "done_when":[{"id":"lists","criterion":"The list is there","run":["make","check-ui"]}]}
 JSON
 assert_success $? 'an epic of three parts in a row is published' || cat "$root/out"
@@ -58,7 +61,7 @@ told store.txt '^- ui: Write ui$' && ! told store.txt '^\[store\]$'
 assert_success $? 'the first part hears of the others, and of no handoff'
 
 WAIT_FOR_TIMEOUT=30 wait_for 'the second part to be told' test -f "$root/told/ui.txt"
-told ui.txt '^\[store\]$' && told ui.txt 'Step write: wrote store.txt' && told ui.txt 'Files it changed: store.txt'
+told ui.txt '^\[store\]$' && told ui.txt '^Step write said:$' && told ui.txt '^wrote store.txt$' && told ui.txt 'Files it changed: store.txt'
 assert_success $? 'a part hears what the part it needs said at the end and changed' || cat "$root/told/ui.txt"
 told ui.txt '^- Notes live in store.txt (store)$'
 assert_success $? 'and the decision that part took'
@@ -79,7 +82,20 @@ assert_success $? 'a part that starts later hears the decisions of the user and 
 told late.txt '^\[ui\]$' && ! told late.txt '^\[store\]$'
 assert_success $? 'and the handoff of the part it needs, not of every part'
 WAIT_FOR_TIMEOUT=30 wait_for 'the last handoff' test -f "$store/epics/notes/parts/late/handoff"
+grep -q '^late	Ends are final$' "$store/epics/notes/decisions"
+assert_success $? 'a summary that starts with a decision still counts as one' || cat "$store/epics/notes/decisions"
+wait_part notes open planning
+printf '%s' "$(plan 'write open.txt last' open)" > "$(hydra path notes-open-plan)/plan.json"
+(cd "$(hydra path notes-open-plan)" && hydra plan propose plan.json) > "$root/out" 2>&1
+hydra plan approve notes-open-plan --accept "$(hydra plan show notes-open-plan --json | sed -n 's/.*"sha256": *"\([a-f0-9]*\)".*/\1/p' | head -n 1)" > "$root/out" 2>&1
+assert_success $? 'a part planned later is approved' || cat "$root/out"
+wait_part notes open 'done'
+told open.txt '^\[late\]$' && told open.txt '^- Dates are written as ISO 8601 (the user)$'
+assert_success $? 'and its agents hear the handoff and the decisions too' || cat "$root/told/open.txt"
+i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); printf 'ui\tDecision %s %0240d\n' "$i" 0; done >> "$store/epics/notes/decisions"
 hydra epic notes notes > "$root/notes" 2>&1
+grep -q 'Decision 20 ' "$root/notes"
+assert_success $? 'notes shows every decision, however many'
 grep -q 'Dates are written as ISO 8601 (the user)' "$root/notes" && grep -q '^=== store left for the others$' "$root/notes" &&
     grep -q '^=== late left for the others$' "$root/notes" && grep -q 'Files it changed: late.txt' "$root/notes"
 assert_success $? 'notes shows the decisions and what every merged part left' || cat "$root/notes"

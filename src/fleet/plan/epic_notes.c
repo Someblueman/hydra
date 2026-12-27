@@ -4,6 +4,7 @@
 #include "fleet/support/process.h"
 #include "fleet/task/task.h"
 #include "hydra_text.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -102,12 +103,13 @@ static void brief_handoffs(struct hydra_text *out, json_object *epic, const char
     }
 }
 
-static void brief_decisions(struct hydra_text *out, const char *directory) {
+/* At most limit bytes of them: a prompt carries fewer than the user is shown. */
+static void brief_decisions(struct hydra_text *out, const char *directory, size_t limit) {
     char *all = decisions_of(directory), *save = NULL;
     size_t start = out->length;
     if (!all || !all[0]) { free(all); return; }
     hydra_text_add(out, "Decisions taken so far in this epic. Keep to them, or stop and say why you cannot:\n");
-    for (char *line = strtok_r(all, "\n", &save); line && out->length - start < BRIEF_DECISIONS; line = strtok_r(NULL, "\n", &save)) {
+    for (char *line = strtok_r(all, "\n", &save); line && out->length - start < limit; line = strtok_r(NULL, "\n", &save)) {
         char *text = strchr(line, '\t');
         if (!text) continue;
         *text++ = '\0';
@@ -119,7 +121,7 @@ static void brief_decisions(struct hydra_text *out, const char *directory) {
 void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part) {
     brief_criteria(out, epic);
     brief_handoffs(out, epic, directory, part);
-    brief_decisions(out, directory);
+    brief_decisions(out, directory, BRIEF_DECISIONS);
 }
 
 /* What an agent step of the part hears after its own instructions. */
@@ -181,7 +183,8 @@ static void summaries(struct hydra_text *out, const char *run) {
         json_object_put(file);
         if (!(text = f_read(path, 64U * 1024U))) continue;
         plan_clean(text, true);
-        if (text[0]) { hydra_text_format(out, "Step %s: ", f_string(step, "id")); add_cut(out, text, NOTE_SUMMARY); hydra_text_add(out, "\n"); }
+        /* The label has a line of its own, so that a summary may start with a decision. */
+        if (text[0]) { hydra_text_format(out, "Step %s said:\n", f_string(step, "id")); add_cut(out, text, NOTE_SUMMARY); hydra_text_add(out, "\n"); }
         free(text);
     }
     json_object_put(compiled);
@@ -286,7 +289,7 @@ static json_object *notes_command(int argc, char **argv) {
     struct hydra_text out = {0};
     char *text;
     if (!epic || !json_object_is_type(parts, json_type_array)) { json_object_put(epic); return unreadable(); }
-    brief_decisions(&out, argv[1]);
+    brief_decisions(&out, argv[1], SIZE_MAX);
     if (!out.length) hydra_text_add(&out, "No decisions yet.\n");
     for (size_t i = 0; i < json_object_array_length(parts); i++) {
         const char *id = f_string(json_object_array_get_idx(parts, i), "id");
@@ -299,7 +302,22 @@ static json_object *notes_command(int argc, char **argv) {
     return NULL;
 }
 
+/* epic-brief <plan.json> <epic-dir> <part>: a plan that was written for the
+ * part later, as its agents hear it. */
+static json_object *brief_command(int argc, char **argv) {
+    char path[F_PATH];
+    json_object *plan = argc == 4 ? plan_read(argv[1]) : NULL, *epic = plan && !f_path(path, sizeof(path), argv[2], "approved.json") ? plan_read(path) : NULL;
+    bool known = epic && plan_index(f_field(epic, "parts"), argv[3]) >= 0;
+    if (known) {
+        epic_brief(plan, epic, argv[2], argv[3]);
+        puts(json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN));
+    }
+    json_object_put(plan); json_object_put(epic);
+    return known ? NULL : unreadable();
+}
+
 json_object *epic_notes_cli(int argc, char **argv) {
+    if (!strcmp(argv[0], "epic-brief")) return brief_command(argc, argv);
     if (!strcmp(argv[0], "epic-handoff")) return handoff_command(argc, argv);
     if (!strcmp(argv[0], "epic-decide")) return decide_command(argc, argv);
     return notes_command(argc, argv);

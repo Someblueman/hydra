@@ -91,7 +91,7 @@ void epic_brief(json_object *plan, json_object *epic, const char *directory, con
 struct hydra_text;
 /* The criteria, handoffs and decisions alone, for the agent that plans a part. */
 void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part);
-/* epic-handoff, epic-decide and epic-notes. */
+/* epic-brief, epic-handoff, epic-decide and epic-notes. */
 json_object *epic_notes_cli(int argc, char **argv);
 /* epic-criteria, epic-tools and epic-measure. */
 json_object *epic_goal_cli(int argc, char **argv);
