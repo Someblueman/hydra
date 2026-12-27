@@ -5,16 +5,19 @@ cmd_schedule_help() {
     # shellcheck disable=SC2016 # Command names are quoted literally.
     printf '%s\n' \
         'Usage: hydra schedule add <name> --every <N>m|<N>h|<N>d --workflow <id|path>' \
-        '                           [--missed skip|catch-up] [--catch-up-limit N] [--reboot-recovery]' \
+        '                           [--missed skip|catch-up] [--catch-up-limit N] [--reboot-recovery] [--install]' \
         '       hydra schedule add <name> --every <N>m|<N>h|<N>d --pool <pool> [--workflow <id|path>] [...]' \
+        '       hydra schedule install <name> [--format crontab|systemd|launchd]' \
+        '       hydra schedule uninstall <name>' \
         '       hydra schedule list' \
         '       hydra schedule remove <name>' \
         '       hydra schedule run-now <name> [--token <token>]' \
         '       hydra schedule status <name> [--format crontab|systemd|launchd|all]' \
         '' \
         'Every form accepts --json. `add` and `status` print the exact host-timer entry' \
-        '(crontab line, systemd timer/service units, launchd plist) for you to install;' \
-        'Hydra never installs a daemon. Each firing runs `hydra schedule run-now`, whose' \
+        '(crontab line, systemd timer/service units, launchd plist). `install`, or `add' \
+        '--install`, puts it in place for you, and `uninstall` or `remove` takes it away;' \
+        'Hydra has no daemon of its own. Each firing runs `hydra schedule run-now`, whose' \
         'dedup token is the current slot (floor(now / interval)), so a double timer fire' \
         'and a run-now in the same slot submit once. `--workflow` runs the workflow in' \
         'the firing process (the execution owner); `--pool P --workflow W` only adds a' \
@@ -57,14 +60,14 @@ cmd_schedule_status_json() {
     schedule_slot "$(date +%s)" "$_cssj_interval"
     _cssj_next=$((SCHEDULE_SLOT + _cssj_interval))
     _cssj_workflow="$(pool_read "$_cssj_dir/workflow")" _cssj_pool="$(pool_read "$_cssj_dir/pool")"
-    printf '{"schedule":"%s","state":"%s","created_at":%s,"manifest_digest":"%s","every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"execution_owner":"%s","missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s,"last_slot":%s,"next_slot":%s,"missed_total":%s,"firings":[%s],"timer":%s}' \
+    printf '{"schedule":"%s","state":"%s","created_at":%s,"manifest_digest":"%s","every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"execution_owner":"%s","missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s,"last_slot":%s,"next_slot":%s,"missed_total":%s,"timer_installed":%s,"firings":[%s],"timer":%s}' \
         "$(json_escape "$(pool_read "$_cssj_dir/schedule-id")")" "$(pool_read "$_cssj_dir/state")" "$(pool_read "$_cssj_dir/created-at")" \
         "$(pool_read "$_cssj_dir/manifest-digest")" "$(pool_read "$_cssj_dir/every")" "$_cssj_interval" "$(pool_read "$_cssj_dir/kind")" \
         "$(json_string_or_null "$([ "$_cssj_workflow" = - ] || printf '%s' "$_cssj_workflow")")" \
         "$(json_string_or_null "$([ "$_cssj_pool" = - ] || printf '%s' "$_cssj_pool")")" \
         "$(cmd_schedule_owner "$_cssj_dir")" "$(pool_read "$_cssj_dir/missed-policy")" "$(pool_read "$_cssj_dir/catch-up-limit")" \
         "$(pool_read "$_cssj_dir/reboot-recovery")" "${_cssj_last:-null}" "$_cssj_next" "$(pool_read "$_cssj_dir/missed-total")" \
-        "$_cssj_firings" "$(cmd_schedule_timer_json "$_cssj_dir")"
+        "$(json_string_or_null "$(pool_read "$_cssj_dir/timer-installed")")" "$_cssj_firings" "$(cmd_schedule_timer_json "$_cssj_dir")"
 }
 
 cmd_schedule_status_text() {
@@ -80,7 +83,12 @@ cmd_schedule_status_text() {
             "$(pool_read "$_csst_fdir/slot")" "$(pool_read "$_csst_fdir/trigger")" "$(pool_read "$_csst_fdir/exit-code" | sed 's/^$/-/')" \
             "$(pool_read "$_csst_fdir/run-id" | sed 's/^$/-/')" "$(pool_read "$_csst_fdir/task-id" | sed 's/^$/-/')"
     done
-    cmd_schedule_timer_print "$_csst_dir" "$_csst_format"
+    _csst_installed="$(pool_read "$_csst_dir/timer-installed")"
+    if [ -n "$_csst_installed" ] && [ "$_csst_format" = default ]; then
+        printf '  timer: installed by Hydra (%s); hydra schedule uninstall %s takes it away\n' "$_csst_installed" "$(pool_read "$_csst_dir/schedule-id")"
+    else
+        cmd_schedule_timer_print "$_csst_dir" "$_csst_format"
+    fi
 }
 
 cmd_schedule_timer_print() {
@@ -91,7 +99,7 @@ cmd_schedule_timer_print() {
     esac
     _cstp_dir="$1"; shift
     for _cstp_format in "$@"; do
-        printf '\nHost timer entry (%s), install it yourself:\n' "$_cstp_format"
+        printf '\nHost timer entry (%s):\n' "$_cstp_format"
         schedule_timer_text "$_cstp_dir" "$_cstp_format" || return 1
     done
 }
@@ -104,7 +112,7 @@ cmd_schedule_format_ok() {
 
 cmd_schedule_add() {
     _csa_name="${1:-}"; [ $# -eq 0 ] || shift
-    _csa_every="" _csa_workflow="" _csa_pool="" _csa_policy=skip _csa_limit=4 _csa_reboot=false _csa_format=default
+    _csa_every="" _csa_workflow="" _csa_pool="" _csa_policy=skip _csa_limit=4 _csa_reboot=false _csa_format=default _csa_install=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --every) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_every="$2"; shift 2 ;;
@@ -113,10 +121,12 @@ cmd_schedule_add() {
             --missed) case "${2:-}" in skip|catch-up) ;; *) cli_error schedule invalid_input "--missed must be skip or catch-up" "run hydra schedule --help"; return 1 ;; esac; _csa_policy="$2"; shift 2 ;;
             --catch-up-limit) pool_valid_number "${2:-}" 1 16 || { cli_error schedule invalid_input "--catch-up-limit must be between 1 and 16" "run hydra schedule --help"; return 1; }; _csa_limit="$2"; shift 2 ;;
             --reboot-recovery) _csa_reboot=true; shift ;;
+            --install) _csa_install=1; shift ;;
             --format) cmd_schedule_format_ok "${2:-}" || return 1; _csa_format="$2"; shift 2 ;;
             *) cli_error schedule invalid_input "unknown option '$1'" "run hydra schedule --help"; return 1 ;;
         esac
     done
+    [ "$_csa_install:$_csa_format" != 1:all ] || { cli_error schedule invalid_input "one kind of timer can be installed, not all" "name crontab, systemd or launchd"; return 1; }
     pool_valid_name "$_csa_name" || { cli_error schedule invalid_input "invalid schedule name '$_csa_name'" "use lowercase letters, digits, single hyphens or underscores"; return 1; }
     schedule_parse_every "$_csa_every" || { cli_error schedule invalid_input "--every must be a divisor of the hour (e.g. 15m), of the day (e.g. 6h) or 1-28 days (e.g. 1d)" "run hydra schedule --help"; return 1; }
     if [ -n "$_csa_workflow" ]; then
@@ -134,12 +144,55 @@ cmd_schedule_add() {
     fi
     schedule_create "$_csa_name" "$_csa_every" "$_csa_kind" "${_csa_workflow:--}" "${_csa_pool:--}" "$_csa_policy" "$_csa_limit" "$_csa_reboot" || return 1
     _csa_dir="$SCHEDULE_ROOT/$_csa_name"
+    schedule_timer_record_path "$_csa_dir" || return 1
+    if [ "$_csa_install" -eq 1 ]; then
+        cmd_schedule_install "$_csa_name" --format "$_csa_format" --created
+        return
+    fi
     if [ "$CMD_SCHEDULE_JSON" -eq 1 ]; then
         json_success "schedule add" "$(cmd_schedule_status_json "$_csa_dir")"
     else
-        printf 'Created schedule %s (every %s, %s). Hydra installs no timer:\n' "$_csa_name" "$_csa_every" "$_csa_kind"
+        printf 'Created schedule %s (every %s, %s). It needs a timer: run hydra schedule install %s, or install this yourself.\n' "$_csa_name" "$_csa_every" "$_csa_kind" "$_csa_name"
         cmd_schedule_timer_print "$_csa_dir" "$_csa_format"
     fi
+}
+
+# --created: the schedule was made by this command, whose result this is.
+cmd_schedule_install() {
+    _csi_name="${1:-}" _csi_format=default _csi_command="schedule install"; [ $# -eq 0 ] || shift
+    _csi_dir="$(schedule_dir "$_csi_name")" || return 1
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --format) cmd_schedule_format_ok "${2:-}" || return 1; _csi_format="$2"; shift 2 ;;
+            --created) _csi_command="schedule add"; shift ;;
+            *) cli_error schedule invalid_input "unknown option '$1'" "run hydra schedule --help"; return 1 ;;
+        esac
+    done
+    case "$_csi_format" in
+        all) cli_error schedule invalid_input "one kind of timer can be installed, not all" "name crontab, systemd or launchd"; return 1 ;;
+        default) _csi_format="$(schedule_install_format)" ;;
+    esac
+    schedule_lock "$_csi_name" || return 1
+    schedule_install "$_csi_dir" "$_csi_format" || { schedule_unlock "$_csi_name"; return 1; }
+    schedule_unlock "$_csi_name"
+    if [ "$CMD_SCHEDULE_JSON" -eq 1 ]; then
+        json_success "$_csi_command" "$(cmd_schedule_status_json "$_csi_dir")"
+        return
+    fi
+    printf 'Schedule %s now runs every %s: its %s timer is installed.\n' "$_csi_name" "$(pool_read "$_csi_dir/every")" "$_csi_format"
+    [ "$_csi_format" != systemd ] || echo 'It stops when you log out, unless you run: loginctl enable-linger'
+}
+
+cmd_schedule_uninstall() {
+    [ $# -le 1 ] || { cli_error schedule invalid_input "uninstall takes one schedule" "run hydra schedule --help"; return 1; }
+    _csu_dir="$(schedule_dir "${1:-}")" || return 1
+    _csu_format="$(pool_read "$_csu_dir/timer-installed")"
+    schedule_lock "$1" || return 1
+    schedule_uninstall "$_csu_dir" || { schedule_unlock "$1"; return 1; }
+    schedule_unlock "$1"
+    if [ "$CMD_SCHEDULE_JSON" -eq 1 ]; then json_success "schedule uninstall" "$(cmd_schedule_status_json "$_csu_dir")"
+    elif [ -n "$_csu_format" ]; then printf 'Removed the %s timer of schedule %s.\n' "$_csu_format" "$1"
+    else printf 'Hydra installed no timer for schedule %s.\n' "$1"; fi
 }
 
 cmd_schedule_run_now() {
@@ -205,12 +258,16 @@ cmd_schedule_remove() {
     _csrm_name="${1:-}"
     _csrm_dir="$(schedule_dir "$_csrm_name")" || return 1
     schedule_lock "$_csrm_name" || return 1
+    _csrm_format="$(pool_read "$_csrm_dir/timer-installed")"
+    schedule_uninstall "$_csrm_dir" || { schedule_unlock "$_csrm_name"; return 1; }
     rm -rf "$_csrm_dir"
     schedule_unlock "$_csrm_name"
     if [ "$CMD_SCHEDULE_JSON" -eq 1 ]; then
         json_success "schedule remove" "{\"schedule\":\"$(json_escape "$_csrm_name")\",\"removed\":true}"
+    elif [ -n "$_csrm_format" ]; then
+        printf 'Removed schedule %s and its %s timer.\n' "$_csrm_name" "$_csrm_format"
     else
-        printf 'Removed schedule %s. Remove its host timer entry yourself (crontab -e, systemctl --user disable --now hydra-schedule-%s.timer, or launchctl unload).\n' "$_csrm_name" "$_csrm_name"
+        printf 'Removed schedule %s. If you installed its timer yourself, remove that too: the entry (crontab -e, systemctl --user disable --now hydra-schedule-%s.timer, or launchctl unload).\n' "$_csrm_name" "$_csrm_name"
     fi
 }
 
@@ -229,13 +286,15 @@ cmd_schedule() {
     [ $# -eq 0 ] || shift
     case "$_cs_action" in
         -h|--help|'') cmd_schedule_help; [ -n "$_cs_action" ]; return ;;
-        add|list|remove|run-now|status) ;;
+        add|install|uninstall|list|remove|run-now|status) ;;
         *) cli_error schedule invalid_input "unknown schedule command '$_cs_action'" "run hydra schedule --help"; return 1 ;;
     esac
     schedule_root || return 1
-    _load_lib schedule_timer
+    _load_libs schedule_timer schedule_install
     case "$_cs_action" in
         add) cmd_schedule_add "$@" ;;
+        install) cmd_schedule_install "$@" ;;
+        uninstall) cmd_schedule_uninstall "$@" ;;
         list) cmd_schedule_list ;;
         remove) cmd_schedule_remove "$@" ;;
         run-now) cmd_schedule_run_now "$@" ;;

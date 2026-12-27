@@ -231,7 +231,7 @@ Commands:
                     Usage: hydra pool create|add|seal|claim|complete|cancel|status|list|run
                            hydra pool --help
   schedule          Host-timer schedules that submit work with a dedup token
-                    Usage: hydra schedule add|list|remove|run-now|status
+                    Usage: hydra schedule add|install|uninstall|list|remove|run-now|status
                            hydra schedule --help
   completion        Generate shell completion scripts
   version           Show version information

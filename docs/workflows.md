@@ -1080,15 +1080,17 @@ systemd user timer and service units (Linux) or a launchd property list
 (macOS); `--format crontab|systemd|launchd|all` selects the text, and `status`
 prints it again. The cadence must divide the hour (`1m`-`30m`), the day
 (`1h`-`12h`) or be 1-28 days, so each timer expresses it exactly; a cadence of several days gets a daily
-timer, and the days between are deduplicated. Hydra
-never installs the entry. Three submissions exist: `--workflow <id|path>`
+timer, and the days between are deduplicated. `hydra schedule install <name>`
+(or `add --install`) installs the entry and `uninstall` removes it. Hydra
+changes no timer without one of these commands, except that `remove` also
+removes a timer Hydra installed. Three submissions exist: `--workflow <id|path>`
 runs the workflow in the firing process; `--pool <pool> --workflow <id|path>`
 adds one sealed task to the pool; `--pool <pool>` alone runs the pool worker
 loop. `hydra schedule list`, `status <name>` and `remove <name>` manage the
-record; removal reminds you to remove the timer entry yourself.
+record; `remove` reminds you to remove an entry you installed yourself.
 
 Every entry runs `hydra schedule run-now <name>` from the repository with
-`HYDRA_HOME` set. A firing's dedup token is its slot, `floor(now / interval)`
+`HYDRA_HOME` and the `PATH` of `add` or the last `install` set. A firing's dedup token is its slot, `floor(now / interval)`
 in seconds, recorded as `firings/<name>-<slot>` under the schedule lock
 before anything is submitted. A double cron fire, a timer firing plus a manual
 `run-now`, or two competing firings of the same slot therefore submit exactly

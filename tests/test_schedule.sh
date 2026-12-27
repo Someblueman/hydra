@@ -56,7 +56,10 @@ steps:
 EOF
 repo_path="$(cd "$repo" && pwd -P)"
 home_path="$(cd "$HYDRA_HOME" && pwd -P)"
-command_line="cd '$repo_path' && HYDRA_HOME='$home_path' HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 '$HYDRA_BIN' schedule run-now 'nightly'"
+# What a timer entry can quote of a PATH with a relative and an unusual directory.
+timer_path="$(printf '%s' "$PATH" | tr ':' '\n' | awk '!seen[$0]++' | paste -s -d : -)"
+PATH="$PATH:relative/bin:/with space/bin"
+command_line="cd '$repo_path' && PATH='$timer_path' HYDRA_HOME='$home_path' HYDRA_NONINTERACTIVE=1 '$HYDRA_BIN' schedule run-now 'nightly'"
 
 echo "Testing help, validation and exact timer text..."
 "$HYDRA_BIN" schedule --help | grep -q 'hydra schedule run-now <name>'
@@ -99,14 +102,15 @@ Description=Hydra schedule nightly firing
 
 [Service]
 Type=oneshot
+KillMode=process
 WorkingDirectory=$repo_path
+Environment=PATH=$timer_path
 Environment=HYDRA_HOME=$home_path
 Environment=HYDRA_NONINTERACTIVE=1
-Environment=HYDRA_SKIP_AI=1
 ExecStart=$HYDRA_BIN schedule run-now nightly" "$systemd_text" "the systemd units are exact"
-launchd_text="$("$HYDRA_BIN" schedule status nightly --format launchd | sed -n '/^<!-- /,$p')"
-assert_equal "<!-- ~/Library/LaunchAgents/com.hydra.schedule.nightly.plist -->
-<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+launchd_text="$("$HYDRA_BIN" schedule status nightly --format launchd | sed -n '/^<?xml /,$p')"
+assert_equal "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!-- ~/Library/LaunchAgents/com.hydra.schedule.nightly.plist -->
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
 <plist version=\"1.0\">
 <dict>
@@ -123,17 +127,19 @@ assert_equal "<!-- ~/Library/LaunchAgents/com.hydra.schedule.nightly.plist -->
   <string>$repo_path</string>
   <key>EnvironmentVariables</key>
   <dict>
+    <key>PATH</key>
+    <string>$timer_path</string>
     <key>HYDRA_HOME</key>
     <string>$home_path</string>
     <key>HYDRA_NONINTERACTIVE</key>
-    <string>1</string>
-    <key>HYDRA_SKIP_AI</key>
     <string>1</string>
   </dict>
   <key>StartInterval</key>
   <integer>900</integer>
   <key>RunAtLoad</key>
   <false/>
+  <key>AbandonProcessGroup</key>
+  <true/>
 </dict>
 </plist>" "$launchd_text" "the launchd plist is exact"
 first_text="$("$HYDRA_BIN" schedule status nightly --format all)"
@@ -272,6 +278,95 @@ assert_test "remove deletes the schedule record" ! -d "$catch_dir"
 assert_failure $? "a removed schedule cannot fire"
 "$HYDRA_BIN" state verify >/dev/null 2>&1
 assert_success $? "state verifies with schedule records present"
+
+echo "Testing timers that Hydra installs..."
+mkdir -p "$base/host"
+for tool in launchctl systemctl crontab; do
+    cat > "$base/host/$tool" <<EOF
+#!/bin/sh
+echo "$tool \$*" >> "$base/host.log"
+[ ! -f "$base/$tool-fails" ] || exit 1
+[ "$tool" = crontab ] || exit 0
+case "\$1" in
+    -l) [ -f "$base/crontab" ] || { echo "no crontab for you" >&2; exit 1; }; cat "$base/crontab" ;;
+    -) cat > "$base/crontab" ;;
+esac
+EOF
+    chmod +x "$base/host/$tool"
+done
+user_path="$PATH"
+PATH="$base/host:$PATH"
+printf '# mine\n5 * * * * true\n' > "$base/crontab"
+"$HYDRA_BIN" schedule install nightly --format crontab >/dev/null
+assert_success $? "a crontab entry installs"
+"$HYDRA_BIN" schedule install nightly --format crontab >/dev/null
+assert_equal "# mine
+5 * * * * true
+# hydra schedule nightly: every 15m
+*/15 * * * *" "$(sed 's/ cd .*//' "$base/crontab")" "installing twice leaves one entry and the user's own"
+"$HYDRA_BIN" schedule status nightly --json | grep -q '"timer_installed":"crontab"'
+assert_success $? "status says which timer is installed"
+: > "$base/crontab-fails"
+"$HYDRA_BIN" schedule uninstall nightly >/dev/null 2>&1
+assert_failure $? "an unreadable crontab is not replaced"
+rm "$base/crontab-fails"
+"$HYDRA_BIN" schedule install nightly --format launchd >/dev/null
+assert_success $? "a launchd timer installs"
+plist="$HOME/Library/LaunchAgents/com.hydra.schedule.nightly.plist"
+assert_equal '<?xml version="1.0" encoding="UTF-8"?>' "$(sed -n 1p "$plist")" "the property list starts with its XML declaration"
+grep -q "^launchctl bootstrap gui/$(id -u) $plist\$" "$base/host.log"
+assert_success $? "launchd loads the property list"
+assert_equal "# mine
+5 * * * * true" "$(cat "$base/crontab")" "another kind of timer replaces the crontab entry"
+other="$base/other"
+mkdir -p "$other"
+(cd "$other" && test_git_repo . && git commit -q --allow-empty -m base && "$HYDRA_BIN" init --no-agent --trust &&
+    "$HYDRA_BIN" pool create p && "$HYDRA_BIN" schedule add nightly --every 1h --pool p) >/dev/null 2>&1
+(cd "$other" && "$HYDRA_BIN" schedule install nightly --format launchd) >/dev/null 2>&1
+assert_failure $? "a schedule does not replace the timer of another project"
+"$HYDRA_BIN" schedule uninstall nightly >/dev/null
+assert_test "uninstall removes the property list" ! -e "$plist"
+: > "$base/launchctl-fails"
+"$HYDRA_BIN" schedule install nightly --format launchd >/dev/null 2>&1
+assert_failure $? "a timer that launchd refuses is reported"
+assert_test "and is not left behind" ! -e "$plist"
+out="$("$HYDRA_BIN" schedule add units --every 1h --workflow "$base/quick.yml" --install --format systemd --json)"
+assert_envelope "$out" "schedule add" true "add can install the timer too"
+unit="$XDG_CONFIG_HOME/systemd/user/hydra-schedule-units"
+assert_test "systemd gets a timer" -f "$unit.timer"
+assert_test "and its service" -f "$unit.service"
+"$HYDRA_BIN" schedule remove units >/dev/null
+assert_test "removing a schedule removes its timer" ! -e "$unit.timer"
+PATH="$user_path"
+
+echo "Testing that a timer starts the agent of a workflow..."
+mkdir -p "$base/agents"
+cat > "$base/agents/claude" <<EOF
+#!/bin/sh
+echo "\$*" >> "$base/agent.log"
+[ "\$1" = --version ] || exec sleep 60
+EOF
+chmod +x "$base/agents/claude"
+sed -n '/^version/,/^steps/p' "$base/quick.yml" | sed 's/quick/wake/' > "$base/wake.yml"
+cat >> "$base/wake.yml" <<EOF
+  - id: agent
+    kind: spawn
+    needs: []
+    retry: 0
+    idempotent: false
+    args:
+      branch: woken
+      profile: claude
+EOF
+entry="$(PATH="$base/agents:$PATH" "$HYDRA_BIN" schedule add wake --every 15m --workflow "$base/wake.yml" --format crontab | sed -n 's/^\*\/15 \* \* \* \* //p')"
+# As a timer runs it: a bare PATH and nothing of this environment but what the test itself needs.
+env -i HOME="$HOME" PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMUX_TMPDIR="$TMUX_TMPDIR" HYDRA_FLEET_BIN="$HYDRA_FLEET_BIN" \
+    HYDRA_TEST_REAL_TMUX="${HYDRA_TEST_REAL_TMUX:-}" sh -c "$entry" >/dev/null 2>&1
+assert_success $? "the entry runs with a bare PATH"
+tries=0
+until grep -q -e --session-id "$base/agent.log" 2>/dev/null || [ "$tries" -ge 100 ]; do tries=$((tries + 1)); sleep 0.1; done
+assert_test "the timer's agent started" "$tries" -lt 100
+"$HYDRA_BIN" kill woken --force >/dev/null 2>&1
 
 echo "Testing a daily schedule while the clocks change..."
 mkdir -p "$base/bin"

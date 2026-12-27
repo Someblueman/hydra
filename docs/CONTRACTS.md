@@ -771,7 +771,9 @@ A schedule holds `schema-version` (`1`), `manifest.json`
 (`{"schema_version":1,"schedule","project_id","created_at","every",
 "interval_seconds","submission":{"kind","workflow","pool"},"missed_policy",
 "catch_up_limit","reboot_recovery"}`) with `manifest-digest`, the same
-values as scalars, `last-slot`, `missed-total`, `firings/<token>/` (`slot`,
+values as scalars, `last-slot`, `missed-total`, `path` (the directories of `PATH` at `add` or the last
+`install` that an entry can quote), `timer-installed` (empty, `launchd`,
+`systemd` or `crontab`), `firings/<token>/` (`slot`,
 `fired-at`, `trigger` of `run-now` or `catch-up`, `state` of `submitting`,
 `finished` or `failed`, `owner-pid`, `exit-code`, `run-id` or `task-id`,
 `stdout`, `stderr`, `completed-at`) and `events.jsonl`. Kinds are
@@ -789,12 +791,15 @@ quotes, `%`, `\`, `<`, `>`, `&`, `$`, backquotes or whitespace are refused
 `state`, `created_at`, `manifest_digest`, `every`, `interval_seconds`,
 `submission`, `execution_owner` (`timer-process` or `pool-worker`),
 `missed_policy`, `catch_up_limit`, `reboot_recovery`, `last_slot`,
-`next_slot`, `missed_total`, `firings[]` and `timer` (`crontab`, `systemd`,
+`next_slot`, `missed_total`, `timer_installed` (null or the kind), `firings[]` and `timer` (`crontab`, `systemd`,
 `launchd` text). `schedule run-now --json` returns `schedule`, `slot`,
 `fired[]`, `deduplicated[]` and `missed` (`policy`, `detected`,
 `caught_up`, `skipped`), exiting nonzero when a submission failed.
 
-Hydra never installs a timer or daemon. Unattended scheduling requires an
+Hydra has no daemon, and installs a timer only for `schedule install` or `add
+--install`: one launchd agent, systemd user timer or crontab entry, which
+`uninstall` and `remove` take away. A timer file of another project's schedule
+is never replaced (`timer_failed`). Unattended scheduling requires an
 always-on execution owner outside Hydra: the host timer service starts the
 firing process, which owns a `workflow` run or `pool-run` loop until it exits;
 a `pool-add` firing only enqueues and its owner is whoever runs `hydra pool
