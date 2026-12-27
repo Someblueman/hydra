@@ -195,6 +195,13 @@ static void diagnose(void) {
     assert(!strcmp(f_string(f_field(diagnostic, "observation"), "unrecorded_status"), "idle"));
     json_object_put(record); json_object_put(stream.observation_error);
 }
+/* The user's own contract that cannot be read is not replaced by Hydra's. */
+static void unreadable_contract(const char *root) {
+    char directory[F_PATH], path[F_PATH]; json_object *profile;
+    assert(!f_path(directory, sizeof(directory), root, "profiles/claude") && !f_mkdirs(directory) && !f_path(path, sizeof(path), directory, "adapter.json"));
+    assert(!symlink("adapter.json", path) && !agent_profile("claude") && !unlink(path));
+    profile = agent_profile("claude"); assert(profile); json_object_put(profile);
+}
 int main(void) {
     char root[] = "/tmp/hydra-agent-profile-test.XXXXXX", script[F_PATH], link[F_PATH], definition[F_PATH];
     json_object *profile, *input, *args, *values, *evidence, *response; size_t i;
@@ -215,6 +222,7 @@ int main(void) {
         json_object_put(profile);
     }
     assert(!agent_profile("../escape")); assert(!agent_profile("absent"));
+    unreadable_contract(root);
     input = f_parse("{\"schema_version\":1,\"executable\":\"script\",\"argv\":[{\"input\":\"prompt\"}],\"prompt\":\"argument\",\"session\":\"none\",\"adapter\":\"none\",\"probe_argv\":[\"--help\"],\"probe_tokens\":[]}");
     profile = agent_profile_validate(input); assert(profile);
     assert(!agent_capability(profile, "resume")); assert(!agent_capability(profile, "usage"));

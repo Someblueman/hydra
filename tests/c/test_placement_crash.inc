@@ -38,7 +38,7 @@ static json_object *crash_package(void) {
 }
 static void crash_assigned(const char *key, const char *host, const char *reservation) {
     char id[70]; json_object *record;
-    assert(!placement_task_id(key, id) && (record = placement_record_read(id)));
+    assert(!placement_task_id(key, id) && (record = stored_record(id)));
     assert(host ? f_string(record, "assigned_host") && !strcmp(f_string(record, "assigned_host"), host) : !f_string(record, "assigned_host"));
     assert(!strcmp(f_string(record, "reservation"), reservation));
     json_object_put(record);

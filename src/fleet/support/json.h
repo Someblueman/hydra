@@ -1,6 +1,7 @@
 #ifndef HYDRA_FLEET_SUPPORT_JSON_H
 #define HYDRA_FLEET_SUPPORT_JSON_H
 #include "fleet/fleet.h"
+#include "fleet/support/files.h"
 #include <json-c/json.h>
 
 /* Input strings/objects are borrowed. Parsers and envelope constructors return
@@ -8,6 +9,10 @@
 json_object *f_parse(const char *text);
 json_object *f_parse_value(const char *text);
 json_object *f_read_json(const char *path, size_t limit);
+/* Reads a record that may legally be absent. F_FOUND: *out is caller-owned.
+ * F_MISSING: nothing is there. F_BROKEN: something is there, or may be, and
+ * could not be read as one JSON value; never act as if it were missing. */
+HYDRA_MUST_USE enum f_presence f_load_json(const char *path, size_t limit, json_object **out);
 json_object *f_error(const char *command, const char *code, const char *message);
 /* Takes ownership of data, including NULL. */
 json_object *f_success(const char *command, json_object *data);

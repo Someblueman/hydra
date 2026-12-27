@@ -70,13 +70,12 @@ json_object *agent_profile_validate(json_object *input) {
     return copy;
 }
 json_object *agent_profile(const char *name) {
-    char path[F_PATH], scalar[F_PATH]; json_object *input = NULL, *profile; size_t i;
+    char path[F_PATH], scalar[F_PATH]; json_object *input, *profile; size_t i;
     if (!agent_name(name)) return NULL;
     if (snprintf(path, sizeof(path), "%s/profiles/%s/adapter.json", f_home, name) >= (int)sizeof(path)) return NULL;
     /* Custom contracts are explicit. Existing scalar profiles remain launch-only. */
-    if (!access(path, F_OK)) input = f_read_json(path, AGENT_PROMPT_LIMIT);
-    else {
-        if (snprintf(scalar, sizeof(scalar), "%s/profiles/%s/executable", f_home, name) >= (int)sizeof(scalar) || !access(scalar, F_OK)) return NULL;
+    if (f_load_json(path, AGENT_PROMPT_LIMIT, &input) == F_MISSING) {
+        if (snprintf(scalar, sizeof(scalar), "%s/profiles/%s/executable", f_home, name) >= (int)sizeof(scalar) || f_present(scalar) != F_MISSING) return NULL;
         for (i = 0; builtins[i].name; i++) if (!strcmp(name, builtins[i].name)) { input = f_parse(builtins[i].json); break; }
     }
     profile = agent_profile_validate(input); json_object_put(input); return profile;
@@ -91,7 +90,7 @@ static int insert(json_object *list, size_t at, const char *text) {
 json_object *agent_permissions(const char *name, json_object *args, bool *failed) {
     char path[F_PATH]; json_object *added; size_t i, j;
     *failed = snprintf(path, sizeof(path), "%s/profiles/%s/adapter.json", f_home, name) >= (int)sizeof(path);
-    if (*failed || !access(path, F_OK)) return NULL;
+    if (*failed || f_present(path) != F_MISSING) return NULL;
     for (i = 0; i < sizeof(permissions) / sizeof(permissions[0]); i++) if (!strcmp(name, permissions[i].name)) break;
     if (i == sizeof(permissions) / sizeof(permissions[0])) return NULL;
     added = json_object_new_array();

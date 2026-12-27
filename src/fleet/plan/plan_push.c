@@ -305,6 +305,12 @@ static void count_check(struct tally *t, const char *name, const char *state) {
     plan_clean(text, false);
     json_object_array_add(t->failing, json_object_new_string(text));
 }
+/* What GitHub counts but the pages do not hold may have failed. */
+static void count_unseen(struct tally *t, json_object *answer, json_object *rows) {
+    int64_t total = json_object_get_int64(f_field(answer, "total"));
+    int64_t seen = json_object_is_type(rows, json_type_array) ? (int64_t)json_object_array_length(rows) : 0;
+    if (total > seen) t->unfinished += total - seen;
+}
 static void count_runs(struct tally *t, json_object *answer) {
     json_object *rows = f_field(answer, "rows");
     size_t n = json_object_is_type(rows, json_type_array) ? json_object_array_length(rows) : 0;
@@ -313,8 +319,7 @@ static void count_runs(struct tally *t, json_object *answer) {
         const char *status = f_string(row, "status");
         count_check(t, f_string(row, "name"), status && strcmp(status, "completed") ? "pending" : f_string(row, "conclusion"));
     }
-    /* What did not fit on the page may have failed. */
-    if (json_object_get_int64(f_field(answer, "total")) > (int64_t)n) t->unfinished += json_object_get_int64(f_field(answer, "total")) - (int64_t)n;
+    count_unseen(t, answer, rows);
 }
 /* A workflow whose jobs do not exist yet, or that failed before it had any,
  * shows only in its suite. Other apps have an empty suite that never ends. */
@@ -328,6 +333,7 @@ static void count_suites(struct tally *t, json_object *answer) {
         if (!is(status, "completed")) t->unfinished++;
         else if (!jobs && !is(conclusion, "success") && !is(conclusion, "skipped") && !is(conclusion, "neutral")) count_check(t, "a workflow that could not start", conclusion);
     }
+    count_unseen(t, answer, rows);
 }
 json_object *plan_checks_verdict(const char *commit, json_object *suites, json_object *runs, json_object *statuses) {
     struct tally t = {0, 0, 0, json_object_new_array()};
@@ -340,20 +346,28 @@ json_object *plan_checks_verdict(const char *commit, json_object *suites, json_o
     json_object_object_add(out, "failing", t.failing);
     return out;
 }
-static json_object *answer_page(const char *directory, const char *name) {
+static enum f_presence answer_page(const char *directory, const char *name, json_object **value) {
     char path[F_PATH];
-    json_object *value = f_path(path, sizeof(path), directory, name) ? NULL : f_read_json(path, CHECKS_LIMIT);
-    if (json_object_is_type(value, json_type_object) && json_object_is_type(f_field(value, "rows"), json_type_array)) return value;
-    json_object_put(value);
-    return NULL;
+    enum f_presence presence;
+    *value = NULL;
+    if (f_path(path, sizeof(path), directory, name)) return F_BROKEN;
+    presence = f_load_json(path, CHECKS_LIMIT, value);
+    if (presence != F_FOUND || json_object_is_type(f_field(*value, "rows"), json_type_array)) return presence;
+    json_object_put(*value);
+    *value = NULL;
+    return F_BROKEN;
 }
-/* GitHub's answer; the pages after the first are in NAME-2, NAME-3 and so on. */
+/* GitHub's answer; the pages after the first are in NAME-2, NAME-3 and so on.
+ * NULL when any page cannot be read: a part is not the answer. */
 static json_object *answer(const char *directory, const char *name) {
-    json_object *value = answer_page(directory, name), *more = value;
+    json_object *value, *more;
     char page[32];
-    for (int number = 2; more; number++) {
-        (void)snprintf(page, sizeof(page), "%.16s-%d", name, number);
-        more = answer_page(directory, page);
+    enum f_presence presence = answer_page(directory, name, &value);
+    for (int number = 2; presence == F_FOUND; number++) {
+        if (snprintf(page, sizeof(page), "%.16s-%d", name, number) >= (int)sizeof(page)) presence = F_BROKEN;
+        else presence = answer_page(directory, page, &more);
+        if (presence == F_BROKEN) { json_object_put(value); return NULL; }
+        if (presence == F_MISSING) break;
         for (size_t i = 0; more && i < json_object_array_length(f_field(more, "rows")); i++)
             json_object_array_add(f_field(value, "rows"), json_object_get(json_object_array_get_idx(f_field(more, "rows"), i)));
         json_object_put(more);

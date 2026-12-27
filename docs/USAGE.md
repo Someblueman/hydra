@@ -533,17 +533,25 @@ Expert workers call `hydra pool claim review --worker w --owner-pid $$` and
 `hydra pool complete review <task> --token <token> --outcome succeeded`
 themselves; a token that no longer matches is refused as `stale_owner`.
 
-A schedule starts work from a host timer that you install yourself; Hydra
-prints the exact crontab, systemd or launchd entry and never runs a daemon.
+A schedule starts work from a timer of your computer: launchd on macOS, a systemd user
+timer or crontab on Linux. `hydra schedule install` sets it up, or you install the entry
+that Hydra prints. Hydra runs no daemon.
 
 ```sh
 hydra schedule add nightly --every 1d --workflow review-change   # prints the timer entry
+hydra schedule install nightly                                   # set up the timer; or add --install
+hydra schedule uninstall nightly                                 # take the timer away, keep the schedule
 hydra schedule add inbox --every 15m --pool review --workflow review-change
 hydra schedule add drain --every 15m --pool review               # worker loop by timer
 hydra schedule status nightly --format systemd                   # reprint the units
 hydra schedule run-now nightly                                   # fire this slot by hand
-hydra schedule remove nightly                                    # then remove the timer entry
+hydra schedule remove nightly                                    # also removes a timer Hydra installed
 ```
+
+The entry keeps the `PATH` of the terminal where you ran `add` or `install`, so that it
+finds tmux and your agents. Run `install` again after you move them. Timers do not run
+while the computer sleeps, and a systemd user timer stops when you log out unless you run
+`loginctl enable-linger`.
 
 Each firing is `hydra schedule run-now <name>` with the current slot as its
 dedup token, so a double timer fire or a manual run in the same slot submits

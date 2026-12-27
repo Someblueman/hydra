@@ -13,6 +13,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- `hydra schedule install` and `uninstall`, and `add --install`: Hydra sets up the launchd,
+  systemd or crontab timer of a schedule and takes it away again.
+
+### Fixed
+- The approval text of a plan shows a command that runs again in a review round in full;
+  one longer than about 1,000 characters was cut without a word.
+- The approval dialog counts tools and declared writes that do not fit. It could say
+  "writes only inside heads it spawns" when a long write path outside them was left out.
+- Checks on GitHub that Hydra could not read completely no longer count as green.
+- A damaged placement record stops a submission (`record_damaged`). Hydra took it for a
+  missing one, wrote a new record over it and could send the task to a second host.
+- A policy, agent profile, alias or enrollment record that exists but cannot be reached is
+  an error, not a missing file.
+- The Plan page shows profile names of 64 characters and every dependency of a large merge
+  step in a draft.
+- A schedule whose workflow starts an agent now starts it. The timer entries told Hydra to
+  skip agents, so the head came up without one and the run still reported success.
+- Timer entries carry your `PATH`, so a firing finds tmux and agents outside the system
+  directories, such as those of Homebrew.
+- What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
+- The printed launchd entry is valid XML: its comment came before the XML declaration.
+
+If you installed a timer entry before, install it again to get these fixes.
 
 ## [5.2.0] - 2026-12-27
 

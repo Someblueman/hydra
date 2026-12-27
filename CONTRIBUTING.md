@@ -90,6 +90,18 @@ reviewed per-function ceilings and is consumed by `make quality-c`. Passing this
 does not replace behavioral tests. Prefer the next concrete feature to another blanket
 decomposition pass.
 
+Text and errors in C:
+
+- Build text with `struct hydra_text` (`src/hydra_text.h`), which grows. Fill a fixed
+  field that a person reads with `hydra_text_show`, which marks a cut, and one that is
+  compared with `hydra_text_copy`, which refuses what does not fit.
+- Read a record that may be absent with `f_load_json`. It tells a missing file from a
+  broken one; a broken one must never be handled as if nothing were there.
+- `make lint` holds the number of older calls per file at or below
+  `docs/quality/c-calls.tsv`. After removing some, run `make quality-c-calls-update`.
+  `src/kettle` cannot use the shared text type, because it stands alone; look at the
+  result of `snprintf` there.
+
 ## POSIX Compliance
 
 Hydra's runtime shell scripts use POSIX `/bin/sh` and pass ShellCheck and dash

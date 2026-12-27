@@ -14,8 +14,10 @@
 static int private_directory(const char *path, bool create) {
     struct stat st;
     if (create && mkdir(path, 0700) && errno != EEXIST) return -1;
-    if (lstat(path, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0022)) return -1;
-    return 0;
+    if (lstat(path, &st)) return -1;
+    if (S_ISDIR(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 0022)) return 0;
+    errno = EPERM;
+    return -1;
 }
 int placement_root(char root[F_PATH], bool create) {
     char fleet_dir[F_PATH];
@@ -23,9 +25,11 @@ int placement_root(char root[F_PATH], bool create) {
     if (create && (f_mkdirs(f_home) || private_directory(fleet_dir, true))) return -1;
     return private_directory(root, create);
 }
+static bool task_id_valid(const char *task_id) { return task_id && !strncmp(task_id, "task_", 5) && task_hex(task_id + 5, 64); }
+/* On failure errno is ENOENT only when the directory does not exist. */
 int placement_directory(const char *task_id, char directory[F_PATH], bool create) {
     char root[F_PATH];
-    if (!task_id || strncmp(task_id, "task_", 5) || !task_hex(task_id + 5, 64) || placement_root(root, create) ||
+    if (!task_id_valid(task_id) || placement_root(root, create) ||
         f_path(directory, F_PATH, root, task_id)) return -1;
     return private_directory(directory, create);
 }
@@ -47,14 +51,22 @@ int placement_record_digest(json_object *record, char digest[65]) {
     status = task_json_hash(copy, digest); json_object_put(copy);
     return status;
 }
-json_object *placement_record_read(const char *task_id) {
-    char directory[F_PATH], path[F_PATH], digest[65]; json_object *record; const char *stored;
-    if (placement_directory(task_id, directory, false) || f_path(path, sizeof(path), directory, "placement.json")) return NULL;
-    record = f_read_json(path, PLACEMENT_RECORD_LIMIT);
+enum f_presence placement_record_load(const char *task_id, json_object **out) {
+    char directory[F_PATH], path[F_PATH], digest[65]; json_object *record; const char *stored; enum f_presence presence;
+    *out = NULL;
+    if (!task_id_valid(task_id)) return F_MISSING;
+    errno = 0;
+    if (placement_directory(task_id, directory, false)) return errno == ENOENT ? F_MISSING : F_BROKEN;
+    if (f_path(path, sizeof(path), directory, "placement.json")) return F_BROKEN;
+    if ((presence = f_load_json(path, PLACEMENT_RECORD_LIMIT, &record)) != F_FOUND) return presence;
     stored = f_string(record, "sha256");
     if (!f_number_is(record, "schema_version", PLACEMENT_SCHEMA) || !f_string(record, "task_id") || strcmp(f_string(record, "task_id"), task_id) ||
-        !task_hex(stored, 64) || placement_record_digest(record, digest) || strcmp(digest, stored)) { json_object_put(record); return NULL; }
-    return record;
+        !task_hex(stored, 64) || placement_record_digest(record, digest) || strcmp(digest, stored)) { json_object_put(record); return F_BROKEN; }
+    *out = record;
+    return F_FOUND;
+}
+json_object *placement_record_damaged(const char *command) {
+    return f_error(command, "record_damaged", "the placement record of this task exists but is unreadable or was changed; the task may already be on a host. Inspect its placement.json under $HYDRA_HOME/fleet/placements and that host before you do anything else with this task");
 }
 int placement_record_write(json_object *record) {
     char directory[F_PATH], digest[65];
@@ -75,14 +87,15 @@ json_object *placement_drained_list(void) {
     return names;
 }
 int placement_generation(const char *task_id, char host[128]) {
-    json_object *record = placement_record_read(task_id); int generation;
+    json_object *record; int generation;
     const char *assigned;
+    enum f_presence presence = placement_record_load(task_id, &record);
     host[0] = '\0';
-    if (!record) return 0;
+    if (presence != F_FOUND) return presence == F_MISSING ? 0 : -1;
     generation = json_object_get_int(f_field(record, "generation")); assigned = f_string(record, "assigned_host");
     if (assigned && f_copy(host, 128, assigned)) generation = 0;
     json_object_put(record);
-    return generation > 0 ? generation : 0;
+    return generation > 0 ? generation : -1;
 }
 /* A result is admitted only from the current assignment generation and host.
  * Receivers without a recorded generation report generation 1. */
@@ -92,6 +105,7 @@ json_object *placement_result_fence(json_object *receipt, const char *host) {
     if (!id) return NULL;
     current = placement_generation(id, assigned);
     if (!current) return NULL;
+    if (current < 0) return placement_record_damaged("fleet-task-collect");
     generation = json_object_is_type(value, json_type_int) ? json_object_get_int(value) : 1;
     if (generation == current && (!host || !strcmp(host, assigned))) return NULL;
     {

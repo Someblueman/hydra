@@ -288,7 +288,11 @@ json_object *task_remote_cli(int argc, char **argv) {
     if (options->host && revocation_blocked("transport", options->host)) return revocation_error("fleet-task", "transport", options->host);
     if (options->submit) return submit_command(options);
     if (f_remote_load(options->host, &remote)) return f_error("fleet-task", "invalid_alias", "register the remote before submitting a task");
-    if (options->start || options->resume) options->generation = (unsigned)placement_generation(options->id, assigned);
+    if (options->start || options->resume) {
+        int generation = placement_generation(options->id, assigned);
+        if (generation < 0) return placement_record_damaged("fleet-task");
+        options->generation = (unsigned)generation;
+    }
     response = transact(options, &remote, argv[0], NULL);
     f_string_add(response, "host", options->host);
     return response;

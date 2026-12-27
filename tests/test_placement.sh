@@ -166,11 +166,16 @@ has "$fixture/auto-one-again" '"assigned_host":"bravo"'
 [ "$(find "$fixture"/host-*/fleet/tasks -maxdepth 1 -name "$auto_one" | wc -l | tr -d ' ')" -eq 1 ]
 fails task submit --placement auto --input "$fixture/package" --key explicit
 has "$fixture/error" '"code":"placement_conflict"'
-# A tampered record is refused rather than trusted.
+# A tampered record is refused rather than trusted or taken for a missing one.
 cp "$fixture/client/fleet/placements/$auto_one/placement.json" "$fixture/saved-record"
 sed 's/"reason":"ranked"/"reason":"edited"/' "$fixture/saved-record" > "$fixture/client/fleet/placements/$auto_one/placement.json"
+cp "$fixture/client/fleet/placements/$auto_one/placement.json" "$fixture/edited-record"
 fails placement explain "$auto_one"
-has "$fixture/error" '"code":"not_found"'
+has "$fixture/error" '"code":"record_damaged"'
+# Nor does the same key place the task again or write a new record over it.
+fails task submit --placement auto --input "$fixture/package" --key auto-one
+has "$fixture/error" '"code":"record_damaged"'
+cmp "$fixture/edited-record" "$fixture/client/fleet/placements/$auto_one/placement.json"
 cp "$fixture/saved-record" "$fixture/client/fleet/placements/$auto_one/placement.json"
 
 # Drain and outages exclude hosts; an idle incompatible host is not eligible.

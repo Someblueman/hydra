@@ -366,6 +366,7 @@ static void checks_cases(void) {
         {ANSWER("0", ""), ANSWER("1", DONE("success")), ANSWER("1", "{\"name\":\"x\",\"conclusion\":\"error\"}"), "fail"},
         {ANSWER("1", SUITE("other", "queued", "null", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "pass"},
         {ANSWER("1", SUITE("github-actions", "queued", "null", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "pending"},
+        {ANSWER("2", SUITE("other", "queued", "null", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "pending"},
         {ANSWER("1", SUITE("github-actions", "completed", "\"startup_failure\"", "0")), ANSWER("1", DONE("success")), ANSWER("0", ""), "fail"},
         {ANSWER("0", ""), NULL, ANSWER("0", ""), "unread"}, {NULL, ANSWER("1", DONE("success")), ANSWER("0", ""), "unread"}};
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {

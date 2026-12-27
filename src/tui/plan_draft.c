@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "plan_draft.h"
+#include "hydra_text.h"
 #include "setup_json.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,12 +26,9 @@ static bool append(char *out, size_t size, size_t limit, const char *text) {
 
 /* One text, whole or marked as cut. */
 static void set_text(char *out, size_t size, const char *text) {
-    size_t length = strlen(text);
+    if (size <= 2U * DRAFT_MARK || strlen(text) < size) { (void)hydra_text_show(out, size, text); return; }
     out[0] = '\0';
-    if (length >= size && size > DRAFT_MARK) { (void)append(out, size, size - DRAFT_MARK, text); return; }
-    if (length >= size) length = size - 1U;
-    memcpy(out, text, length);
-    out[length] = '\0';
+    (void)append(out, size, size - DRAFT_MARK, text);
 }
 
 /* The string items of an array joined with ", " (argv with spaces). Items
@@ -44,7 +42,7 @@ static void joined(const struct sj_doc *d, int array, const char *separator, cha
         char *item;
         if (out[0] && strlen(out) + strlen(separator) > size - DRAFT_MARK) whole = false;
         if (!whole) { more++; continue; }
-        if (!(item = sj_text_dup(d, token))) continue;
+        if (!(item = sj_text_dup(d, token))) { more++; continue; }
         if (out[0]) (void)append(out, size, size - DRAFT_MARK, separator);
         whole = append(out, size, size - DRAFT_MARK, item);
         free(item);
@@ -93,7 +91,7 @@ static void schema_step(const struct sj_doc *d, int step, struct plan_draft_step
     } else if (args >= 0 && sj_find(d, args, "profile") >= 0) agent_text(d, args, s);
 }
 
-/* Adds a need, once. */
+/* Adds a need, once. One that does not fit leaves a mark that names no step. */
 static void add_need(struct plan_draft_step *s, const char *id) {
     size_t length = strlen(id), used = strlen(s->needs);
     const char *at = s->needs;
@@ -102,7 +100,9 @@ static void add_need(struct plan_draft_step *s, const char *id) {
         at = strchr(at, ',');
         if (at) at++;
     }
-    if (length && used + length + 2U < sizeof(s->needs)) snprintf(s->needs + used, sizeof(s->needs) - used, "%s%s", used ? "," : "", id);
+    if (!length || used >= sizeof(s->needs) - DRAFT_MARK) return;
+    if (used) (void)append(s->needs, sizeof(s->needs), sizeof(s->needs) - DRAFT_MARK, ",");
+    (void)append(s->needs, sizeof(s->needs), sizeof(s->needs) - DRAFT_MARK, id);
 }
 
 /* What a simple step waits for when it does not say: the step before it, or

@@ -13,8 +13,8 @@
 #define PLAN_DRAFT_STEPS 64
 struct plan_draft_step {
     char id[65], kind[32], role[32], what[1024];
-    char needs[1024];                   /* comma list of step ids */
-    char agent[64], head[128];          /* the profile, and the branch it works on */
+    char needs[PLAN_DRAFT_STEPS * 65U]; /* comma list of step ids, room for every step */
+    char agent[65], head[128];          /* the profile, and the branch it works on */
     bool command, check;
 };
 struct plan_draft {

@@ -21,20 +21,33 @@ static const char *preview_line(const char *text, size_t length, const char *pre
 /* The preview joins items with " , "; keep the names and join them with ", ". */
 static bool separator(char c) { return c == ' ' || c == ','; }
 
+/* Room kept for the words that say how many items were left out. */
+#define LIST_MARK 40U
+
+/* The next item from offset *at on; its length is 0 after the last one. */
+static const char *next_item(const char *value, size_t length, size_t *at, size_t *word) {
+    size_t start;
+    while (*at < length && separator(value[*at])) (*at)++;
+    for (start = *at; *at < length && !separator(value[*at]); (*at)++) {}
+    *word = *at - start;
+    return value + start;
+}
+
+/* Every item, or as many as fit and how many more there are: the reader
+ * approves this list. */
 static void item_list(const char *value, size_t length, char *out, size_t size) {
-    size_t used = 0, i = 0;
+    size_t used = 0, at = 0, word;
+    unsigned more = 0;
+    const char *item;
     out[0] = '\0';
-    while (i < length) {
-        size_t start, word;
-        for (; i < length && separator(value[i]); i++) {}
-        for (start = i; i < length && !separator(value[i]); i++) {}
-        word = i - start;
-        if (!word || used + word + 3 > size) break;
+    while (item = next_item(value, length, &at, &word), word) {
+        if (more || used + word + 3U + LIST_MARK > size) { more++; continue; }
         if (used) { memcpy(out + used, ", ", 2); used += 2; }
-        memcpy(out + used, value + start, word);
+        memcpy(out + used, item, word);
         used += word;
         out[used] = '\0';
     }
+    if (more) snprintf(out + used, size - used, used ? ", and %u more" : "%u too long to show here", more);
 }
 
 static bool budget(const char *line, const char *label, unsigned *value) {

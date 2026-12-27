@@ -76,8 +76,8 @@ static bool compiled_matches(const char *run, json_object *steps) {
         if (f_field(binding, "source_step") && (!wd_name(producer) || !f_field(steps, producer))) return false;
     }
     if (f_path(path, sizeof(path), run, "compiled.json")) return false;
-    if (access(path, F_OK)) return true;
-    json_object *compiled = f_read_json(path, F_LIMIT);
+    json_object *compiled;
+    if (f_load_json(path, F_LIMIT, &compiled) == F_MISSING) return true;
     bool matches = compiled && json_object_equal(steps, f_field(compiled, "tasks"));
     json_object_put(compiled); return matches;
 }

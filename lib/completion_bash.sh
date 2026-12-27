@@ -85,10 +85,11 @@ _hydra_completion() {
     fi
     if [[ ${COMP_WORDS[1]:-} == schedule && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
-            add) COMPREPLY=($(compgen -W "--every --workflow --pool --missed --catch-up-limit --reboot-recovery --format --json" -- "${cur}")); return 0 ;;
+            add) COMPREPLY=($(compgen -W "--every --workflow --pool --missed --catch-up-limit --reboot-recovery --install --format --json" -- "${cur}")); return 0 ;;
+            install) COMPREPLY=($(compgen -W "--format --json" -- "${cur}")); return 0 ;;
             run-now) COMPREPLY=($(compgen -W "--token --json" -- "${cur}")); return 0 ;;
             status) COMPREPLY=($(compgen -W "--format --json" -- "${cur}")); return 0 ;;
-            list|remove) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
+            uninstall|list|remove) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
         esac
     fi
     if [[ ${COMP_WORDS[1]:-} == fleet && ${COMP_WORDS[2]:-} == task && $COMP_CWORD -ge 5 ]]; then
@@ -188,7 +189,7 @@ _hydra_completion() {
         context) COMPREPLY=($(compgen -W "create" -- ${cur})); return 0 ;;
         workflow) COMPREPLY=($(compgen -W "list show validate dry-run run status cancel resume replay requests decide statistics-data statistics-json statistics-compare plan" -- ${cur})); return 0 ;;
         pool) COMPREPLY=($(compgen -W "create add seal claim complete cancel status list run --json" -- ${cur})); return 0 ;;
-        schedule) COMPREPLY=($(compgen -W "add list remove run-now status --json" -- ${cur})); return 0 ;;
+        schedule) COMPREPLY=($(compgen -W "add install uninstall list remove run-now status --json" -- ${cur})); return 0 ;;
         integrate) COMPREPLY=($(compgen -W "train status report cancel resume approve promote cleanup" -- ${cur})); return 0 ;;
         worktree) COMPREPLY=($(compgen -W "doctor" -- ${cur})); return 0 ;;
         snapshot) COMPREPLY=($(compgen -W "--native --shell --json" -- ${cur})); return 0 ;;
