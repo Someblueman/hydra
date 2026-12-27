@@ -141,11 +141,10 @@ json_object *retention_cli(int argc, char **argv) {
         json_object *out = json_object_new_object(); f_string_add(out, "usage", "fleet retention preview|apply --policy FILE; fleet retention pin|unpin task|run ID; affects this local HYDRA_HOME only");
         return f_success("fleet retention", out);
     }
-    if (!options(&inventory, argc, argv, &pin)) return f_error("fleet retention", "invalid_input", "use preview/apply --policy with schema_version1, audit_days1-3650, max_bytes4096-1TiB and max_evidence_records0-1024; or pin/unpin task/run ID");
+    if (!options(&inventory, argc, argv, &pin)) return f_error("fleet retention", "invalid_input", "use preview/apply --policy with schema_version1, audit_days1-3650, max_bytes4096-1TiB and max_evidence_records0-16384; or pin/unpin task/run ID");
     int lock = retention_lock();
     if (lock < 0) return f_error("fleet retention", "retention_busy", "another retention operation owns storage or its lock is invalid");
-    inventory.records = calloc(RT_RECORDS, sizeof(*inventory.records));
-    if (!inventory.records || rt_scan(&inventory)) result = f_error("fleet retention", "incomplete_inventory", "private link-free bounded inventory could not be established; no evidence was expired");
+    if (rt_scan(&inventory)) result = f_error("fleet retention", "incomplete_inventory", "private link-free bounded inventory could not be established; no evidence was expired");
     else if (pin) result = pin_record(&inventory, argv[0], argv[1], argv[2]);
     else result = expire_command(&inventory, !strcmp(argv[0], "apply"));
     rt_release(&inventory); close(lock); return result;

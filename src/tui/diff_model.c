@@ -21,6 +21,7 @@ struct reader {
     int before, after;        /* the numbers of the next lines */
     int left_before, left_after;    /* what is left of the hunk */
     int seen;                 /* the old line the last hunk ended with */
+    char *mode;               /* "new file mode 100644" or the like of the file being read */
     bool failed;
 };
 
@@ -56,12 +57,57 @@ static struct diff_line *line_add(struct reader *r, enum diff_kind kind, const c
     return line;
 }
 
+/* An empty file that is new or gone has no hunks, and git says no more than
+ * its mode: the row that stands for it is written over that. */
+static void file_end(struct reader *r) {
+    const struct diff_file *f = file_now(r);
+    if (f && !f->count && r->mode) {
+        const char *text = f->status == 'A' ? "New empty file" : "Empty file, deleted";
+        size_t length = strlen(text);
+        memcpy(r->mode, text, length + 1U);
+        (void)line_add(r, DIFF_NOTICE, r->mode, length);
+    }
+    r->mode = NULL;
+}
+
+/* One character of a name git wrote as a C string, after its backslash. */
+static char escaped(char **at) {
+    static const char names[] = "abtnvfr", values[] = "\a\b\t\n\v\f\r";
+    const char *name = strchr(names, **at);
+    int value = 0, digits;
+    if (**at && name) { (*at)++; return values[name - names]; }
+    if (**at < '0' || **at > '7') return *(*at)++;
+    for (digits = 0; digits < 3 && **at >= '0' && **at <= '7'; digits++) value = value * 8 + *(*at)++ - '0';
+    return (char)value;
+}
+
+/* A path of git's in place: one with control characters, quotes or
+ * backslashes stands between quotes, any other ends with a tab when it has
+ * blanks. */
+static char *path_of(char *text) {
+    char *in = text + 1, *out = text;
+    if (*text != '"') { text[strcspn(text, "\t")] = '\0'; return text; }
+    while (*in && *in != '"') {
+        if (*in == '\\' && in[1]) { in++; *out++ = escaped(&in); }
+        else *out++ = *in++;
+    }
+    *out = '\0';
+    return text;
+}
+
+/* The path in "a/PATH" or "b/PATH"; NULL for anything else (/dev/null). */
+static char *side_path(char *text, char side) {
+    char *path = path_of(text);
+    return path[0] == side && path[1] == '/' ? path + 2 : NULL;
+}
+
 /* "diff --git a/PATH b/PATH": the path until better lines name it. Both are
  * the same unless the file was renamed, which has lines of its own. */
 static void file_add(struct reader *r, char *line, size_t length) {
     struct diff *d = r->d;
     struct diff_file *f;
     size_t prefix = strlen("diff --git a/");
+    file_end(r);
     if (d->file_count == d->file_room) {
         size_t room = d->file_room ? d->file_room * 2U : 32U;
         struct diff_file *grown = realloc(d->files, room * sizeof(*grown));
@@ -71,7 +117,8 @@ static void file_add(struct reader *r, char *line, size_t length) {
     f = &d->files[d->file_count++];
     memset(f, 0, sizeof(*f));
     f->status = 'M'; f->first = d->line_count;
-    f->path = length > prefix ? line + prefix + (length - prefix + 3U) / 2U : line;
+    if (line[prefix - 2U] == '"') f->path = path_of(line + prefix - 2U) + 2;
+    else f->path = length > prefix ? line + prefix + (length - prefix + 3U) / 2U : line;
     r->seen = 0; r->left_before = r->left_after = 0;
 }
 
@@ -113,22 +160,27 @@ static void hunk_line(struct reader *r, const char *line, size_t length) {
     f->added += kind == DIFF_ADDED; f->removed += kind == DIFF_REMOVED;
 }
 
-/* git ends a path that has blanks with a tab. */
-static char *path_of(char *text) {
-    text[strcspn(text, "\t")] = '\0';
-    return text;
+/* "--- a/PATH", "+++ b/PATH", "rename from PATH", "rename to PATH"; false
+ * for a line that names nothing. */
+static bool name_line(struct reader *r, char *line, size_t length) {
+    struct diff_file *f = file_now(r);
+    char *path = NULL;
+    if (starts(line, "+++ ")) path = side_path(line + 4, 'b');
+    else if (starts(line, "--- ")) path = f->status == 'D' ? side_path(line + 4, 'a') : NULL;
+    else if (starts(line, "rename to ")) path = path_of(line + 10);
+    else if (starts(line, "rename from ")) { f->status = 'R'; (void)line_add(r, DIFF_NOTICE, line, length); }
+    else return false;
+    if (path) f->path = path;
+    return true;
 }
 
 /* The lines between a file's first and its hunks. */
 static void header_line(struct reader *r, char *line, size_t length) {
     struct diff_file *f = file_now(r);
+    if (name_line(r, line, length)) return;
     if (starts(line, "@@ -")) hunk(r, line);
-    else if (starts(line, "+++ b/")) f->path = path_of(line + 6);
-    else if (starts(line, "--- a/") && f->status == 'D') f->path = path_of(line + 6);
-    else if (starts(line, "new file")) f->status = 'A';
-    else if (starts(line, "deleted file")) f->status = 'D';
-    else if (starts(line, "rename from ")) { f->status = 'R'; (void)line_add(r, DIFF_NOTICE, line, length); }
-    else if (starts(line, "rename to ")) f->path = line + 10;
+    else if (starts(line, "new file mode ")) { f->status = 'A'; r->mode = line; }
+    else if (starts(line, "deleted file mode ")) { f->status = 'D'; r->mode = line; }
     else if (starts(line, "Binary files ")) {
         static const char text[] = "Binary file";
         line[sizeof(text) - 1U] = '\0';
@@ -145,6 +197,7 @@ static void read_patch(struct reader *r) {
         else if (starts(line, "diff --git ")) file_add(r, line, length);
         else if (r->d->file_count) header_line(r, line, length);
     }
+    if (!r->failed) file_end(r);
 }
 
 /* ---- the changed part of a line ---------------------------------------------- */
@@ -221,6 +274,10 @@ static bool read_head(struct reader *r) {
             size_t commit = strcspn(line + 5, "\t");
             copy_field(d->base, sizeof(d->base), line + 5, commit);
             if (line[5U + commit]) copy_field(d->base_name, sizeof(d->base_name), line + 6 + commit, length - 6U - commit);
+        } else if (starts(line, "LEFT\t")) {
+            char *name = line + 5;
+            d->left = (unsigned)strtoul(name, &name, 10);
+            if (*name == '\t') copy_field(d->left_name, sizeof(d->left_name), name + 1, strlen(name + 1));
         } else if (starts(line, "PATCH\t")) { d->cut = !strcmp(line + 6, "cut"); return d->base[0] != '\0'; }
     }
     return false;

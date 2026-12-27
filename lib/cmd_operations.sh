@@ -197,7 +197,7 @@ cmd_diff() {
     [ -d "$_cd_worktree" ] || { cli_error diff worktree_unavailable "worktree is unavailable" "run hydra lifecycle $_cd_branch"; return 1; }
     case "$_cd_mode" in
         stat) _cd_output="$(git -C "$_cd_worktree" diff --stat "$_cd_base" --)" ;;
-        name-only) _cd_output="$(git -C "$_cd_worktree" diff --name-only "$_cd_base" --)" ;;
+        name-only) _cd_output="$(git -C "$_cd_worktree" -c core.quotePath=false diff --name-only "$_cd_base" --)" ;;
         patch) _cd_output="$(git -C "$_cd_worktree" diff "$_cd_base" --)" ;;
     esac || return 1
     if [ "$_cd_json" -eq 1 ]; then

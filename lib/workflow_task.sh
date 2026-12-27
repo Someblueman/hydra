@@ -38,11 +38,13 @@ workflow_task_worker() {
     fi
     workflow_task_tool run "$_wts_run" "$_wts_id" "$_wts_attempt" > "$_wts_attempt/remote-response.json" 2> "$_wts_attempt/stderr" &
     _wts_pid=$!
+    process_start "$_wts_pid"
+    state_v2_write_scalar "$_wts_sd/command-start" "$PROCESS_START"
     state_v2_write_scalar "$_wts_sd/command-pid" "$_wts_pid"
     if wait "$_wts_pid"; then _wts_code=0; else _wts_code=$?; fi
     trap - HUP INT TERM
     # Reaped: its pid may be reused before the step records its result.
-    rm -f "$_wts_sd/command-pid"
+    rm -f "$_wts_sd/command-pid" "$_wts_sd/command-start"
     if [ "$_wts_code" -eq 0 ]; then
         if [ -f "$_wts_attempt/outputs.json" ]; then
             workflow_data_tool verify-output "$_wts_run" "$_wts_id" "$_wts_attempt" > "$_wts_attempt/data-seal.json" || _wts_code=76

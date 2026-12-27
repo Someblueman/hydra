@@ -37,17 +37,24 @@ static json_object *observation_diagnostic(const struct agent_stream *stream) {
     return observation;
 }
 
+bool agent_unfinished(const struct agent_stream *stream) {
+    return stream->ended == AGENT_NOT_ENDED && agent_reports_end(stream->adapter);
+}
 void agent_diagnose(json_object *record, const struct agent_stream *stream, const struct f_capture *cap, int status) {
     json_object *diagnostic, *out = NULL, *err = NULL, *observation = observation_diagnostic(stream);
+    bool unfinished;
     size_t from = stream->malformed ? stream->line_start : stream->consumed;
     if (status) {
         if (strcmp(stream->adapter, "none") && from < cap->out_bytes) out = agent_excerpt(cap->out + from, cap->out_bytes - from);
         err = agent_excerpt(cap->err, cap->err_bytes);
     }
-    if (!out && !err && !observation) return;
+    /* It ended by itself without an error, but never said that it was done. */
+    unfinished = status == 1 && !cap->status && agent_unfinished(stream);
+    if (!out && !err && !observation && !unfinished) return;
     diagnostic = json_object_new_object();
     json_object_object_add(diagnostic, "stdout", out);
     json_object_object_add(diagnostic, "stderr", err);
+    if (unfinished) json_object_object_add(diagnostic, "unfinished", json_object_new_boolean(true));
     if (observation) json_object_object_add(diagnostic, "observation", observation);
     json_object_object_add(record, "diagnostic", diagnostic);
 }

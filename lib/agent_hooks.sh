@@ -241,7 +241,11 @@ EOF
             _aha_line=""
             # Claude Code goes on by itself when a background task ends.
             [ "$_aha_tasks" != 0 ] || _aha_line="$_aha_now${_aha_tab}turn${_aha_tab}turn$_aha_tab-"
-            _agent_waiting_update "$_aha_dir" 'index($3, "-/") == 1 || $2 == "turn" || $3 == "notice"' "" "" "$_aha_line" || return 1
+            # With none left no subagent runs either, so nothing can still be open:
+            # a permission refused in the terminal had no hook that said so.
+            _aha_over='index($3, "-/") == 1 || $2 == "turn" || $3 == "notice"'
+            [ "$_aha_tasks" != 0 ] || _aha_over=1
+            _agent_waiting_update "$_aha_dir" "$_aha_over" "" "" "$_aha_line" || return 1
             [ -n "$_aha_line" ] || return 0
             _AGENT_HOOK_EVENT=lifecycle.turn-ended _AGENT_HOOK_PAYLOAD='{}'
             return 0

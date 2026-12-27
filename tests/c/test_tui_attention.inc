@@ -397,7 +397,7 @@ static void test_inbox_reply(const char *tui, const char *hydra, const char *fak
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, REPLY_WAIT "1788786001:-/Bash/7\n--allow\n", 3000), "y allows exactly that request");
     /* Keys typed while hydra still runs are not read: wait until it is done. */
-    (void)wait_for_marker(&session, "Allowed: feature-live", 3000);
+    (void)wait_for_marker(&session, "Allow sent: feature-live", 3000);
     unlink(argv_path);
     write_input(session.master, "N", 1U);
     result(wait_for_marker(&session, "What to do instead", 2000), "N offers to say why");

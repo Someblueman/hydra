@@ -161,21 +161,25 @@ lock_take() {
     lock_dir="$HYDRA_HOME/locks"
     hydra_private_mkdir "$lock_dir" 2>/dev/null || true
     lock_path="$lock_dir/$candidate.lock"
-    if ! (umask 077; hydra_exclusive_mkdir "$lock_path") 2>/dev/null; then
-        return 1
-    fi
 
     # The directory is the lock. Metadata is diagnostic and enables safe local
     # recovery; a partially written owner record still remains a held lock.
+    # No signal ends the subshell between the two: a lock without an owner is
+    # never broken, so an interrupt there would block the project for good.
     lock_load_host_name
     _lock_host="$_LOCK_HOST_NAME"
-    if ! (
+    _lock_taken=0
+    (
+        trap '' HUP INT TERM
         umask 077
+        hydra_exclusive_mkdir "$lock_path" 2>/dev/null || exit 2
         printf '%s\n' "$_lock_owner" > "$lock_path/pid" &&
         printf '%s\n' "$_lock_host" > "$lock_path/host" &&
         printf '%s\n' "$(date +%s)" > "$lock_path/created_at" &&
         printf '%s\n' "$operation" > "$lock_path/operation"
-    ); then
+    ) || _lock_taken=$?
+    [ "$_lock_taken" -ne 2 ] || return 1
+    if [ "$_lock_taken" -ne 0 ]; then
         rm -f "$lock_path/pid" "$lock_path/host" "$lock_path/created_at" "$lock_path/operation" "$lock_path/.claim"
         rmdir "$lock_path" 2>/dev/null || true
         return 1
@@ -300,6 +304,37 @@ process_alive() {
     # but runs nothing, so recovery must not wait on it. An unreadable state
     # keeps the process counted as alive.
     case "$(ps -o stat= -p "$1" 2>/dev/null)" in *Z*) return 1 ;; esac
+}
+
+# When a process started, which tells it from a later one with its number.
+# Sets PROCESS_START to "<pid> <start>", or to nothing when the system does not
+# say; the native driver writes the same (wdr_process_start).
+# Usage: process_start <pid>
+process_start() {
+    PROCESS_START="" _pst_text=""
+    if { IFS= read -r _pst_text < "/proc/$1/stat"; } 2>/dev/null; then
+        # The command name in parentheses can hold any character.
+        _pst_text="${_pst_text##*) }"
+        _pst_field=1
+        while [ "$_pst_field" -lt 20 ]; do _pst_text="${_pst_text#* }"; _pst_field=$((_pst_field + 1)); done
+        _pst_text="${_pst_text%% *}"
+    else
+        _pst_text="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//')" || _pst_text=""
+    fi
+    [ -z "$_pst_text" ] || PROCESS_START="$1 $_pst_text"
+}
+
+# True while the process a record names runs. After a restart of the computer
+# the number can belong to another program. A record without a start, or about
+# another process, does not tell: then a running process counts.
+# Usage: process_same <pid> <start-file>
+process_same() {
+    process_alive "$1" || return 1
+    _psa_recorded=""
+    { IFS= read -r _psa_recorded < "$2"; } 2>/dev/null || :
+    case "$_psa_recorded" in "$1 "*) ;; *) return 0 ;; esac
+    process_start "$1"
+    [ -z "$PROCESS_START" ] || [ "$PROCESS_START" = "$_psa_recorded" ]
 }
 
 # Return success only for a lock owned by a dead process on this host.

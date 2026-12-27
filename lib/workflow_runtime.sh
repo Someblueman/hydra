@@ -136,7 +136,7 @@ workflow_event() {
 workflow_run_owner_active() {
     _wroa_dir="$1"
     _wroa_pid="$(sed -n '1p' "$_wroa_dir/owner-pid" 2>/dev/null || true)"
-    process_alive "$_wroa_pid"
+    process_same "$_wroa_pid" "$_wroa_dir/owner-start"
 }
 
 workflow_run_owner_fresh() {
@@ -391,6 +391,8 @@ EOF
         fi
         "$@" >"$_wss_attempt_dir/stdout" 2>"$_wss_attempt_dir/stderr" &
         _ws_command_pid=$!
+        process_start "$_ws_command_pid"
+        state_v2_write_scalar "$_wss_sd/command-start" "$PROCESS_START"
         state_v2_write_scalar "$_wss_sd/command-pid" "$_ws_command_pid"
         if wait "$_ws_command_pid"; then _ws_code=0; else _ws_code=$?; fi
     fi
@@ -398,7 +400,7 @@ EOF
     # The command is reaped, so its pid is free for the system to reuse while
     # the step is still running (committing, sealing). A cancel must not
     # signal whatever process gets it next.
-    rm -f "$_wss_sd/command-pid"
+    rm -f "$_wss_sd/command-pid" "$_wss_sd/command-start"
     [ "$_ws_cancelled" -eq 0 ] || _ws_code=143
     # A reviewer that fails gave no verdict: the gate behind it asks the user.
     if [ "$_ws_hook_kind" = review ] && [ -z "$_ws_skip" ] && [ "$_ws_cancelled" -eq 0 ]; then

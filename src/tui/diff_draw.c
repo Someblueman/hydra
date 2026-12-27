@@ -351,6 +351,12 @@ static void draw_empty(struct app *app, struct kt_rect r, const char *title, con
     kt_text_aligned(&app->frame, (struct kt_rect){r.x, y + 2, r.width, 1}, text, KT_ALIGN_CENTER, KT_MUTED);
 }
 
+/* "git leaves out sub/ and 2 more". */
+static void left_text(const struct diff *d, char *out, size_t size) {
+    text_set(out, size, "git leaves out %s", d->left_name);
+    if (d->left > 1U) text_append(out, size, " and %u more", d->left - 1U);
+}
+
 static bool draw_nothing(struct app *app, struct kt_rect r) {
     const struct native_diff *p = app->diff;
     char title[TEXT + 64], text[256];
@@ -360,8 +366,10 @@ static bool draw_nothing(struct app *app, struct kt_rect r) {
         return true;
     }
     if (!p->diff->error[0] && p->diff->line_count) return false;
-    text_set(title, sizeof(title), p->diff->error[0] ? "The changes of %s cannot be shown" : "%s has changed nothing yet", p->branch);
+    text_set(title, sizeof(title), p->diff->error[0] ? "The changes of %s cannot be shown" :
+             p->diff->left ? "%s has changes git cannot compare" : "%s has changed nothing yet", p->branch);
     if (p->diff->error[0]) copy_text(text, sizeof(text), p->diff->error);
+    else if (p->diff->left) left_text(p->diff, text, sizeof(text));
     else base_text(app, text, sizeof(text));
     draw_empty(app, r, title, text);
     return true;
@@ -397,4 +405,9 @@ void diff_status(const struct app *app, char *out, size_t size) {
     text_append(out, size, "%s%s", dot(app), p->branch);
     if (unsent) text_append(out, size, "%s%zu note%s not sent", dot(app), unsent, plural(unsent));
     if (p->diff->cut) text_append(out, size, "%sonly the first 6 MB are shown", dot(app));
+    if (p->diff->left) {
+        char left[TEXT];
+        left_text(p->diff, left, sizeof(left));
+        text_append(out, size, "%s%s", dot(app), left);
+    }
 }

@@ -35,7 +35,8 @@ const char *work_state_glyph(const struct app *app, const char *state, struct kt
     if (!strcmp(state, "succeeded")) return glyph(app, G_DONE, tone, KT_SUCCESS);
     if (!strcmp(state, "failed")) return glyph(app, G_FAILED, tone, KT_DANGER);
     if (!strcmp(state, "waiting-approval")) return glyph(app, G_WAITING, tone, KT_WARNING);
-    if (!strcmp(state, "recovery-required") || !strcmp(state, "stale")) return glyph(app, G_PROBLEM, tone, KT_WARNING);
+    if (!strcmp(state, "recovery-required") || !strcmp(state, "stale") || !strcmp(state, "interrupted"))
+        return glyph(app, G_PROBLEM, tone, KT_WARNING);
     return glyph(app, G_STOPPED, tone, KT_FAINT);
 }
 

@@ -551,6 +551,15 @@ lifecycle_prepare_teardown() {
         "{\"transcript_policy\":\"$(json_escape "$_lpt_policy")\"}" >/dev/null
 }
 
+# Gives back the place in the host's limit that an instance holds. Only for an
+# instance whose agent is known to have ended.
+# Usage: lifecycle_release_admission <instance-dir>
+lifecycle_release_admission() {
+    [ -f "$1/admission-id" ] || return 0
+    state_v2_read_scalar "$1/admission-id"
+    "$HYDRA_BIN_PATH" admission release "$STATE_V2_SCALAR" --confirmed >/dev/null
+}
+
 lifecycle_finish_teardown() {
     _lft_branch="$1"
     _lft_session="$2"
@@ -559,11 +568,7 @@ lifecycle_finish_teardown() {
     _lft_repo="$STATE_V2_SCALAR"
     lifecycle_write_head_scalar "$_lft_branch" desired-state stopped || return 1
     lifecycle_set_observed "$_lft_branch" exited hydra exact || return 1
-    if [ -f "$LIFECYCLE_INSTANCE_DIR/admission-id" ]; then
-        state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/admission-id"
-        _lft_admission="$STATE_V2_SCALAR"
-        "$HYDRA_BIN_PATH" admission release "$_lft_admission" --confirmed >/dev/null || return 1
-    fi
+    lifecycle_release_admission "$LIFECYCLE_INSTANCE_DIR" || return 1
     event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.torn-down hydra local '{}' >/dev/null || return 1
     lifecycle_summarise_sessions "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID"
     run_hook post-teardown "" "$_lft_repo" "$_lft_session" "$_lft_branch"

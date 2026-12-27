@@ -429,6 +429,14 @@ static json_object *with_recovery(json_object *result) {
                                      PLAN_RECOVERY);
     return result;
 }
+/* Prints a file that an agent wrote, without what a terminal would act on. */
+static json_object *clean_command(char **argv, bool *printed) {
+    char *text = f_read(argv[1], 4U * 1024U * 1024U);
+    if (!text) return plan_failure("workflow plan clean", "unreadable", "the text could not be read", PLAN_RECOVERY);
+    plan_clean(text, true); fputs(text, stdout); free(text);
+    *printed = true;
+    return NULL;
+}
 /* Decision and expansion operations own their argv shapes. */
 static bool prefixed_command(int argc, char **argv, bool *printed, json_object **result) {
     if (argc < 2) return false;
@@ -448,6 +456,7 @@ json_object *plan_cli(int argc, char **argv) {
         {"proposal-asset", 4, proposal_asset_command},
         {"preview", 2, preview_command},
         {"tui-data", 2, tui_command},
+        {"clean", 2, clean_command},
         {"result", 2, result_command},
         {"result-view", 2, result_command},
         {"show", 2, show_command},

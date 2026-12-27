@@ -236,7 +236,7 @@ void exec_tokens_text(const struct workflow_exec *e, char *out, size_t size) {
 
 void step_duration_text(const struct workflow_node *n, char *out, size_t size) {
     long long now = (long long)time(NULL);
-    if (n->started < 0) { snprintf(out, size, "-"); return; }
+    if (n->started < 0 || !strcmp(n->state, "interrupted")) { snprintf(out, size, "-"); return; }
     if (n->completed >= n->started) { format_duration(n->completed - n->started, out, size); return; }
     format_duration(now - n->started, out, size);
     clock_mark();

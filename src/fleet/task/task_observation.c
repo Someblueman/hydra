@@ -546,21 +546,63 @@ json_object *task_observation(const char *id, json_object *request) {
     { json_object *data = json_object_new_object(); json_object_object_add(data, "snapshot_schema_version", json_object_new_int(1)); f_nullable_int_add(data, "receiver_observed_at", now); event_observation(data, state, request); json_object_object_add(data, "task", task); json_object_put(state); return f_success("fleet-observation", data); }
 }
 
+/* ---- Which tasks an overview shows ----
+ * Records of tasks stay for good, so a host collects more than one answer can
+ * hold: the unfinished ones come first, then the newest. */
+struct overview_entry { char id[80]; bool finished; int64_t at; };
+static int overview_order(const void *left, const void *right) {
+    const struct overview_entry *a = left, *b = right;
+    if (a->finished != b->finished) return a->finished ? 1 : -1;
+    if (a->at != b->at) return a->at > b->at ? -1 : 1;
+    return strcmp(a->id, b->id);
+}
+static bool overview_finished(const char *directory) {
+    json_object *state = task_read_record(directory, "state.json");
+    const char *const states[] = {"succeeded", "failed", "cancelled", NULL};
+    bool finished = f_listed(states, f_string(state, "state"));
+    json_object_put(state); return finished;
+}
+static bool overview_add(struct overview_entry **list, size_t *count, size_t *room, const char *id, const char *directory) {
+    struct stat st; struct overview_entry *entry;
+    if (*count == *room) {
+        size_t wanted = *room ? *room * 2 : 64;
+        struct overview_entry *grown = realloc(*list, wanted * sizeof(*grown));
+        if (!grown) return false;
+        *list = grown; *room = wanted;
+    }
+    entry = &(*list)[(*count)++];
+    entry->finished = overview_finished(directory); entry->at = lstat(directory, &st) ? 0 : (int64_t)st.st_mtime;
+    return !f_copy(entry->id, sizeof(entry->id), id);
+}
+/* The tasks whose evidence is still there; false when they cannot be listed. */
+static bool overview_list(const char *root, struct overview_entry **list, size_t *count, size_t *expired) {
+    DIR *dir = opendir(root); struct dirent *entry; size_t room = 0; bool listed = dir != NULL;
+    while (listed && (entry = readdir(dir))) {
+        char directory[F_PATH];
+        if (!task_id_valid(entry->d_name)) continue;
+        if (f_path(directory, sizeof(directory), root, entry->d_name)) listed = false;
+        else if (retention_expired(directory)) (*expired)++;
+        else listed = overview_add(list, count, &room, entry->d_name, directory);
+    }
+    if (dir) closedir(dir);
+    if (listed && *count) qsort(*list, *count, sizeof(**list), overview_order);
+    return listed;
+}
+
 json_object *task_overview(void) {
-    char root[F_PATH]; DIR *dir = NULL; struct dirent *entry; size_t count = 0, expired = 0; int64_t now = (int64_t)time(NULL);
+    char root[F_PATH]; struct overview_entry *list = NULL; size_t count = 0, expired = 0, i; int64_t now = (int64_t)time(NULL);
     json_object *data = json_object_new_object(), *tasks = json_object_new_array();
     json_object_object_add(data, "snapshot_schema_version", json_object_new_int(1));
     f_nullable_int_add(data, "receiver_observed_at", now);
     json_object_object_add(data, "tasks", tasks);
-    if (task_store_root(root) || !(dir = opendir(root))) { json_object_put(data); return f_error("fleet-overview", "io_failed", "receiver task storage is unavailable for observation"); }
-    while ((entry = readdir(dir))) {
-        char directory[F_PATH]; json_object *task;
-        if (entry->d_name[0] == '.' || !task_id_valid(entry->d_name)) continue;
-        if (count + expired >= OBSERVATION_TASKS || f_path(directory, sizeof(directory), root, entry->d_name)) { closedir(dir); json_object_put(data); return f_error("fleet-overview", "limit", "receiver observation exceeds the 512-task bound"); }
-        if (retention_expired(directory)) { expired++; continue; }
-        task = build_observation(entry->d_name, directory, now);
-        if (task) { json_object_array_add(tasks, task); count++; }
+    if (task_store_root(root) || !overview_list(root, &list, &count, &expired)) { free(list); json_object_put(data); return f_error("fleet-overview", "io_failed", "receiver task storage is unavailable for observation"); }
+    for (i = 0; i < count && json_object_array_length(tasks) < OBSERVATION_TASKS; i++) {
+        char directory[F_PATH];
+        json_object *task = f_path(directory, sizeof(directory), root, list[i].id) ? NULL : build_observation(list[i].id, directory, now);
+        if (task) json_object_array_add(tasks, task);
     }
+    free(list);
     json_object_object_add(data, "expired_task_count", json_object_new_int64((int64_t)expired));
-    closedir(dir); json_object_array_sort(tasks, task_order); return f_success("fleet-overview", data);
+    json_object_object_add(data, "tasks_truncated", json_object_new_boolean(i < count));
+    json_object_array_sort(tasks, task_order); return f_success("fleet-overview", data);
 }

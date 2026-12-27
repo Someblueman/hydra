@@ -47,6 +47,29 @@ static void test_files(void) {
     diff_free(d);
 }
 
+static void test_empty_files(void) {
+    struct diff *d = parse("HYDRA_DIFF\t1\nBASE\t0123\tmain\nLEFT\t2\tsub/\nPATCH\twhole\n"
+        "diff --git a/__init__.py b/__init__.py\nnew file mode 100644\nindex 0..e69de29\n"
+        "diff --git a/old b/old\ndeleted file mode 100644\nindex e69de29..0\n"
+        "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n");
+    check(d && d->file_count == 3U && d->files[0].status == 'A' && reads(d, 0, DIFF_NOTICE, 0, 0, "New empty file"), "a new empty file has a row");
+    check(d && d->files[1].status == 'D' && reads(d, 1, DIFF_NOTICE, 0, 0, "Empty file, deleted") && d->files[2].first == 2U && d->files[2].count == 2U,
+          "and so has one that is gone");
+    check(d && d->left == 2U && !strcmp(d->left_name, "sub/"), "what git left out is known");
+    diff_free(d);
+}
+
+static void test_quoted_names(void) {
+    struct diff *d = parse(HEAD
+        "diff --git \"a/say \\\"hi\\\".c\" \"b/say \\\"hi\\\".c\"\nindex 1..2\n--- \"a/say \\\"hi\\\".c\"\n+++ \"b/say \\\"hi\\\".c\"\n@@ -1 +1 @@\n-a\n+b\n"
+        "diff --git \"a/back\\\\slash\" \"b/back\\\\slash\"\ndeleted file mode 100644\n--- \"a/back\\\\slash\"\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+        "diff --git \"a/one\\001\" \"b/one\\001\"\nold mode 100644\nnew mode 100755\n"
+        "diff --git a/plain \"b/tab\\there\"\nsimilarity index 100%\nrename from plain\nrename to \"tab\\there\"\n");
+    check(d && d->file_count == 4U && !strcmp(d->files[0].path, "say \"hi\".c") && !strcmp(d->files[1].path, "back\\slash"), "names git quotes are read as they are");
+    check(d && !strcmp(d->files[2].path, "one\001") && !strcmp(d->files[3].path, "tab\there") && d->files[3].status == 'R', "control characters too");
+    diff_free(d);
+}
+
 static void test_bounds(void) {
     static const char *const refused[] = {"", "HYDRA_DIFF\t2\n", "HYDRA_DIFF\t1\n", "HYDRA_DIFF\t1\nPATCH\twhole\n"};
     struct diff *d;
@@ -92,7 +115,7 @@ static bool open_page(struct fixture *f, const char *document) {
     if (!f->app || !mkdtemp(f->directory)) return false;
     snprintf(path, sizeof(path), "%s/instances", f->directory); (void)mkdir(path, 0700);
     snprintf(path, sizeof(path), "%s/instances/i1", f->directory); (void)mkdir(path, 0700);
-    snprintf(f->record, sizeof(f->record), "%s/instances/i1/diff-notes", f->directory);
+    snprintf(f->record, sizeof(f->record), "%s/diff-notes", f->directory);
     f->app->cols = 140; f->app->rows = 40; f->app->view = 7; f->app->running = true; f->app->theme = 1;
     f->app->model.head_count = 1U;
     h = &f->app->model.heads[0];
@@ -178,14 +201,40 @@ static void test_notes(const char *document) {
     ok = reload(f.app, NEXT("@@ -1,2 +1,4 @@\n a\n-b\n+zero\n+  two\n+three\n"));
     check(ok && p->notes[0].line == 3U && p->notes[0].number == 3 && on(f.app, "three"), "notes and cursor move with their lines");
     diff_notes_clear(p);
+    copy_text(f.app->model.heads[0].instance, sizeof(f.app->model.heads[0].instance), "i2");
     diff_notes_read(p, &f.app->model.heads[0]);
-    check(p->note_count == 2U && !strcmp(p->notes[0].text, "q1:?\nline\\") && !strcmp(p->notes[0].quote, "  two"), "notes are there again after a restart");
+    copy_text(f.app->model.heads[0].instance, sizeof(f.app->model.heads[0].instance), "i1");
+    check(p->note_count == 2U && !strcmp(p->notes[0].text, "q1:?\nline\\") && !strcmp(p->notes[0].quote, "  two"), "notes are there again after Hydra and the agent restarted");
     diff_notes_place(p);
     p->notes[1].sent = true;
     ok = reload(f.app, NEXT("@@ -1,2 +1,2 @@\n a\n-b\n+one\n"));
     check(ok && p->note_count == 1U && p->notes[0].line == 0U, "a sent note goes with its line; one not sent stays at the top of its file");
     keys(f.app, "kkkkkx");
     check(!p->note_count, "x removes a note");
+    close_page(&f);
+}
+
+/* Notes are sent once the agent's terminal has them, not before. */
+static void test_leaving(const char *document) {
+    struct fixture f;
+    bool ok = open_page(&f, document) && reload(f.app, NEXT("@@ -1 +1,2 @@\n-a\n+b\n+c\n"));
+    check(ok, "a page to write on");
+    if (!ok) return;
+    f.app->diff->cursor = 0;
+    keys(f.app, "cfirst\rjcsecond\r");
+    f.app->diff->notes[0].leaving = true;
+    diff_notes_typed(f.app, "feature-one");
+    check(f.app->diff->note_count == 2U && f.app->diff->notes[0].sent && !f.app->diff->notes[1].sent, "only the notes that were typed are sent");
+    keys(f.app, "jcthird\r");
+    f.app->diff->notes[1].leaving = true;
+    (void)diff_notes_write(f.app->diff, &f.app->model.heads[0]);
+    keys(f.app, "c, changed\r");
+    copy_text(f.app->diff->branch, TEXT, "another");
+    diff_notes_typed(f.app, "feature-one");
+    copy_text(f.app->diff->branch, TEXT, "feature-one");
+    diff_notes_read(f.app->diff, &f.app->model.heads[0]);
+    check(f.app->diff->note_count == 3U && f.app->diff->notes[1].sent && !f.app->diff->notes[2].sent && diff_notes_unsent(f.app->diff) == 1U,
+          "also when another head's page is open by then");
     close_page(&f);
 }
 
@@ -203,7 +252,7 @@ static void test_seen_again(const char *document) {
 
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
-    test_lines(); test_files(); test_bounds(); test_marks(); test_locate();
-    test_moving(argv[1]); test_notes(argv[1]); test_seen_again(argv[1]);
+    test_lines(); test_files(); test_empty_files(); test_quoted_names(); test_bounds(); test_marks(); test_locate();
+    test_moving(argv[1]); test_notes(argv[1]); test_leaving(argv[1]); test_seen_again(argv[1]);
     return failures ? 1 : 0;
 }

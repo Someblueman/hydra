@@ -57,7 +57,7 @@ bool diff_note_set(struct native_diff *p, size_t line, const char *text) {
     if (i == SIZE_MAX) return note_add(p, line, text);
     if (!(copy = strdup(text))) return false;
     free(p->notes[i].text);
-    p->notes[i].text = copy; p->notes[i].sent = false;
+    p->notes[i].text = copy; p->notes[i].sent = p->notes[i].leaving = false;
     return true;
 }
 
@@ -121,14 +121,26 @@ void diff_file_toggle_seen(struct native_diff *p, const struct diff_file *f) {
 /* ---- the file ------------------------------------------------------------------- */
 
 /* Rows of tabbed fields, with line breaks, tabs and backslashes escaped:
- * NOTE side number sent path quote text, and SEEN revision path. */
+ * NOTE side number state path quote text (state: open, leaving, sent), and SEEN revision path. */
 #define NOTES_HEADER "HYDRA_DIFF_NOTES\t1\n"
 #define NOTES_ROW (4U * DIFF_NOTE_TEXT + 2U * SOURCE_TEXT)
 
+/* They belong to the head, not to one run of its agent: a restarted agent
+ * still gets the notes written before. */
 static bool notes_path(const struct head *h, char *out, size_t size) {
     if (!h || head_remote(h) || h->source[0] != '/' || !h->instance[0]) return false;
-    text_set(out, size, "%s/instances/%s/diff-notes", h->source, h->instance);
+    text_set(out, size, "%s/diff-notes", h->source);
     return true;
+}
+
+/* Hydra 5.0 and earlier kept them with the agent's run. */
+static FILE *notes_open(const struct head *h) {
+    char path[2U * SOURCE_TEXT];
+    FILE *file;
+    if (!notes_path(h, path, sizeof(path))) return NULL;
+    if ((file = fopen(path, "r")) != NULL) return file;
+    text_set(path, sizeof(path), "%s/instances/%s/diff-notes", h->source, h->instance);
+    return fopen(path, "r");
 }
 
 static void field_write(FILE *file, const char *text) {
@@ -155,11 +167,13 @@ static char *field_read(char **at) {
 
 static void note_read(struct native_diff *p, char *at) {
     struct diff_note *n = &p->notes[p->note_count];
+    const char *state;
     if (p->note_count == DIFF_NOTES) return;
     memset(n, 0, sizeof(*n));
     n->before = !strcmp(field_read(&at), "before");
     n->number = (int)strtol(field_read(&at), NULL, 10);
-    n->sent = !strcmp(field_read(&at), "sent");
+    state = field_read(&at);
+    n->sent = !strcmp(state, "sent"); n->leaving = !strcmp(state, "leaving");
     copy_text(n->path, sizeof(n->path), field_read(&at));
     copy_text(n->quote, sizeof(n->quote), field_read(&at));
     n->line = SIZE_MAX;
@@ -167,10 +181,10 @@ static void note_read(struct native_diff *p, char *at) {
 }
 
 void diff_notes_read(struct native_diff *p, const struct head *h) {
-    char path[2U * SOURCE_TEXT], *row = malloc(NOTES_ROW), *at;
+    char *row = malloc(NOTES_ROW), *at;
     FILE *file;
     diff_notes_clear(p);
-    if (row && notes_path(h, path, sizeof(path)) && (file = fopen(path, "r")) != NULL) {
+    if (row && (file = notes_open(h)) != NULL) {
         bool ours = fgets(row, (int)NOTES_ROW, file) && !strcmp(row, NOTES_HEADER);
         while (ours && fgets(row, (int)NOTES_ROW, file)) {
             if (!strncmp(row, "NOTE\t", 5U)) note_read(p, row + 5);
@@ -191,7 +205,7 @@ static void rows_write(const struct native_diff *p, FILE *file) {
     (void)fputs(NOTES_HEADER, file);
     for (i = 0; i < p->note_count; i++) {
         const struct diff_note *n = &p->notes[i];
-        (void)fprintf(file, "NOTE\t%s\t%d\t%s", n->before ? "before" : "after", n->number, n->sent ? "sent" : "open");
+        (void)fprintf(file, "NOTE\t%s\t%d\t%s", n->before ? "before" : "after", n->number, n->sent ? "sent" : n->leaving ? "leaving" : "open");
         field_write(file, n->path); field_write(file, n->quote); field_write(file, n->text);
         (void)fputc('\n', file);
     }
@@ -249,6 +263,32 @@ static void mark_sent(struct app *app) {
     if (h) (void)diff_notes_write(app->diff, h);
 }
 
+/* The agent's prompt has the notes on this branch that were on their way.
+ * One written or changed since is still to be sent. */
+void diff_notes_typed(struct app *app, const char *branch) {
+    const struct head *h = head_for_branch(app, branch);
+    struct native_diff *p = app->diff, *kept = NULL;
+    size_t i;
+    if (!p || strcmp(p->branch, branch)) {
+        if (!h || !(p = kept = calloc(1U, sizeof(*kept)))) return;
+        diff_notes_read(p, h);
+    }
+    for (i = 0; i < p->note_count; i++) if (p->notes[i].leaving) { p->notes[i].sent = true; p->notes[i].leaving = false; }
+    if (h) (void)diff_notes_write(p, h);
+    if (kept) { diff_notes_clear(kept); free(kept); }
+}
+
+/* Typing them waits for the agent's terminal; only then are they sent. Which
+ * ones left is on file too: the page may show another head by then. */
+static void notes_leave(struct app *app, struct native_terminal *t) {
+    const struct head *h = diff_head(app);
+    size_t i;
+    for (i = 0; i < app->diff->note_count; i++) app->diff->notes[i].leaving = !app->diff->notes[i].sent;
+    copy_text(t->notes_branch, sizeof(t->notes_branch), app->diff->branch);
+    t->notes_entry = t->outbox_count;
+    if (h) (void)diff_notes_write(app->diff, h);
+}
+
 /* Who gets the notes: the head's own agent, or for a head whose agent has
  * ended the one that planned the run it belongs to. */
 static const struct head *receiver(const struct app *app) {
@@ -272,6 +312,7 @@ static const char *refusal(const struct head *h) {
  * see whether it is ready for them. */
 void diff_notes_send(struct app *app) {
     const struct head *found = receiver(app);
+    struct native_terminal *t;
     struct head h;
     const char *why = refusal(found);
     char *text;
@@ -282,8 +323,8 @@ void diff_notes_send(struct app *app) {
     if (!strcmp(h.waiting, "turn") && !strcmp(h.waiting_reply, "prompt")) {
         if (inbox_reply_send(app, &h, text)) mark_sent(app);
     } else if (native_plan_converse(app, found, text, false, true)) {
-        mark_sent(app);
-        toast(app, KT_TOAST_INFO, "The notes are in the agent's prompt; Enter sends them");
+        if ((t = native_terminal_for_head(app, &h)) != NULL) notes_leave(app, t);
+        toast(app, KT_TOAST_INFO, "The notes go into the agent's prompt; Enter there sends them");
     } else toast(app, KT_TOAST_ERROR, app->notice[0] ? app->notice : "The agent's terminal did not open; the notes stay here");
     free(text);
 }

@@ -66,6 +66,9 @@ assert_contains "$doc_out" "$prefix1/lib/hydra" "doctor should name installed li
 sed 's/HYDRA_VERSION="5.1.0"/HYDRA_VERSION="2.4.0"/' "$prefix1/bin/hydra" > "$prefix1/bin/hydra.upgrade"
 mv "$prefix1/bin/hydra.upgrade" "$prefix1/bin/hydra"
 chmod +x "$prefix1/bin/hydra"
+# A command that runs during the upgrade goes on reading the file it started with.
+exec 8< "$prefix1/bin/hydra" 9< "$prefix1/lib/hydra/git.sh"
+printf '# older\n' >> "$prefix1/lib/hydra/git.sh"
 mkdir -p "$home1/.hydra"
 printf '%s\n' 'preserve-upgrade-state' > "$home1/.hydra/upgrade-marker"
 (
@@ -75,6 +78,9 @@ printf '%s\n' 'preserve-upgrade-state' > "$home1/.hydra/upgrade-marker"
 assert_success $? "install.sh should upgrade an existing PREFIX"
 upgrade_ver="$(HOME="$home1" HYDRA_ROOT='' HYDRA_HOME='' "$prefix1/bin/hydra" version 2>&1)"
 assert_contains "$upgrade_ver" "Hydra version 5.1.0" "upgrade replaces the older binary"
+grep -q 'HYDRA_VERSION="2.4.0"' <&8 && [ "$(tail -n 1 <&9)" = '# older' ]
+assert_success $? "a running command keeps the program it started with"
+exec 8<&- 9<&-
 assert_equal "preserve-upgrade-state" "$(sed -n '1p' "$home1/.hydra/upgrade-marker")" "upgrade preserves HYDRA_HOME state"
 
 un_out="$(

@@ -335,7 +335,7 @@ static void plan_published(struct app *app, const struct head *h) {
 void work_plan_draw(struct app *app) {
     const struct head *h = selected_head(app);
     const struct native_plan *p = app->plan;
-    bool mine = p && h && (!p->proposal_head[0] || !strcmp(p->proposal_head, h->branch));
+    bool mine = plan_mine(app, h);
     /* A plan imported from files, with no head selected. */
     if (!h && p && !p->proposal_head[0]) { plan_loaded(app, p); return; }
     if (!h) return;

@@ -14,6 +14,9 @@ char *review_scalar(const char *directory, const char *name);
  * Git children neither see it nor refuse for it; then succeeds when no
  * repository or configuration-file redirect remains. */
 bool review_git_hermetic(void);
+/* Takes everything out of this process's environment that redirects Git. For a
+ * question whose answer rests on the repository alone. */
+void review_git_plain(void);
 json_object *review_retained(const char *run, const char *project, json_object **data);
 void review_inventory(json_object *out, json_object *selected, json_object *data, const char *attempt,
                       bool expired);

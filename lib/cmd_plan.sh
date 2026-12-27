@@ -324,7 +324,11 @@ cmd_plan_status() {
     [ ! -f "$_cpst_dir/placed" ] || printf '\nThe plan runs on this computer: %s.\n' "$(sed -n '1p' "$_cpst_dir/placed")"
     case "$(sed -n '1p' "$_cpst_dir/state")" in
         succeeded) printf '\nResult ready: hydra plan review %s\n' "$_cpst_run" ;;
-        failed|cancelled|recovery-required) printf '\nThe run did not succeed. hydra plan review %s shows each step and its log.\n' "$_cpst_run" ;;
+        failed|cancelled|recovery-required)
+            if grep -Fq '"type":"run.budget_exhausted"' "$_cpst_dir/events.jsonl" 2>/dev/null; then
+                printf '\nThe plan reached its time limit, so Hydra stopped it. Give its steps a longer timeout and run it again.\n'
+            fi
+            printf '\nThe run did not succeed. hydra plan review %s shows each step and its log.\n' "$_cpst_run" ;;
         waiting-approval) cmd_plan_questions "$_cpst_dir" ;;
         *)
             cmd_plan_questions "$_cpst_dir"
@@ -364,7 +368,7 @@ cmd_plan_review_findings() {
     _cprf_file="$1/steps/$_cprf_review/attempt-$(sed -n '1p' "$1/steps/$_cprf_review/authoritative-attempt" 2>/dev/null)/artifacts/review"
     [ -f "$_cprf_file" ] || return 0
     printf 'The review:\n'
-    LC_ALL=C tr -d '\000-\010\013-\037\177' < "$_cprf_file" | sed -n '1,60s/^/  /p'
+    workflow_plan_tool clean "$_cprf_file" | sed -n '1,60s/^/  /p'
     [ "$(wc -l < "$_cprf_file")" -le 60 ] || printf '  [...] (all of it: %s)\n' "$_cprf_file"
 }
 

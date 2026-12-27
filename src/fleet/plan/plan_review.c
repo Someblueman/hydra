@@ -113,6 +113,7 @@ static void one_line(const char *text, size_t length, char *out, size_t size) {
     while (n && n < length && ((unsigned char)text[n] & 0xC0U) == 0x80U) n--;
     for (size_t i = 0; i < n; i++) out[i] = (unsigned char)text[i] < 32 || text[i] == 127 ? ' ' : text[i];
     out[n] = '\0';
+    plan_clean(out, false);
 }
 static bool decoration(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '*' || c == '`' || c == '#' || c == '_' || c == '-'; }
 /* The line from start to end without the Markdown around it. */

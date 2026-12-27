@@ -279,6 +279,12 @@ ssh_error_cases() {
     lacks "$out" 'debug1'
     SETUP_SSH_FAIL='user@r1-host: Permission denied (publickey).' run 1 "$out" preflight r1 --json
     has "$out" '"code":"authentication_failed"'; has "$out" 'Permission denied (publickey)'; has "$out" 'rejected your SSH credentials'
+    # A jump host can refuse the login too: without the host's own key in the
+    # log nothing says that its key is trusted, whatever fingerprint is named.
+    SETUP_SSH_FAIL='user@jump: Permission denied (publickey).' run 1 "$out" setup r1 --json
+    has "$out" '"code":"authentication_failed"'; lacks "$out" '"id":"host_key","status":"done"'
+    SETUP_SSH_FAIL='user@jump: Permission denied (publickey).' run 1 "$out" trust-key r1 --fingerprint SHA256:AAAA --json
+    lacks "$out" 'already trusted'
     SETUP_SSH_FAIL='ssh: connect to host r1-host port 22: Connection refused' run 1 "$out" setup r1 --json
     has "$out" '"code":"offline"'; has "$out" 'nothing accepts SSH at that address'
 }
@@ -332,6 +338,11 @@ remove_cases() {
     run 1 "$out" setup remove r3 --json; has "$out" '"code":"setup_busy"'
     wait "$busy" || :
     test -e "$(state r3)" || fail "a busy setup was removed"
+    # A finished setup whose host was removed adds it again.
+    run 0 "$out" remove n2
+    run 0 "$out" setup status n2 --json; has "$out" '"id":"alias","status":"pending"'
+    run 0 "$out" setup n2 --json; has "$out" '"complete":true'
+    run 0 "$out" list; has "$out" '"n2"'
     # A finished setup whose alias is published is refused; the alias is removed instead.
     run 1 "$out" setup remove n2 --json; has "$out" '"code":"setup_complete"'; has "$out" 'hydra remote remove n2'
     test -e "$(state n2)" || fail "a finished setup was removed"

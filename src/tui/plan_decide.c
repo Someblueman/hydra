@@ -81,14 +81,22 @@ static bool plan_can_return(struct app *app) {
     return !refusal;
 }
 
-bool plan_feedback_form(struct app *app, const char *body, char *feedback, size_t size) {
+/* The form opens with what was last written for this branch and did not get
+ * there; plan_feedback_done forgets it. */
+bool plan_feedback_form(struct app *app, const char *branch, const char *body, char *feedback, size_t size) {
     struct kt_textinput input;
     struct kt_field field;
+    copy_text(feedback,size,strcmp(app->written.feedback_for,branch) ? "" : app->written.feedback);
     kt_textinput_init(&input,feedback,size);
     memset(&field,0,sizeof(field));
     field.kind=KT_FIELD_TEXT; field.label="What should change"; field.input=&input;
-    return dialog_form_body(app,"Request changes",body,&field,1)==0 && feedback[0];
+    if (dialog_form_body(app,"Request changes",body,&field,1)!=0 || !feedback[0]) return false;
+    copy_text(app->written.feedback,sizeof(app->written.feedback),feedback);
+    copy_text(app->written.feedback_for,sizeof(app->written.feedback_for),branch);
+    return true;
 }
+
+void plan_feedback_done(struct app *app) { app->written.feedback[0]=app->written.feedback_for[0]='\0'; }
 
 /* Records the return through the CLI, clears this revision's validation and
  * types the feedback into the agent's conversation. The user presses Enter
@@ -102,13 +110,18 @@ void native_plan_request_changes(struct app *app) {
     revision=app->plan->revision;
     snprintf(prompt,sizeof(prompt),"Changes to request from %s. Your feedback is typed into its conversation; "
              "you press Enter there.",branch);
-    if (!plan_feedback_form(app,prompt,feedback,sizeof(feedback))) return;
+    if (!plan_feedback_form(app,branch,prompt,feedback,sizeof(feedback))) return;
     if (!app->plan || app->plan->revision!=revision || app->plan->job.pid) {
-        copy_text(app->notice,sizeof(app->notice),"The proposal changed while you typed; nothing was returned. Review the new revision.");
+        copy_text(app->notice,sizeof(app->notice),"The proposal changed while you typed; nothing was returned. Review the new revision; F still has your text.");
         return;
     }
     char *argv[]={(char *)app->hydra,"workflow","plan","proposal",branch,"--return",feedback,NULL};
-    if (run_captured(app,argv,output,sizeof(output),5000L)) { show_result(app,"Changes were not recorded",output); return; }
+    if (run_captured(app,argv,output,sizeof(output),5000L)) {
+        text_append(output,sizeof(output),"\n\nWhat you wrote is kept: F opens the form with it.");
+        show_result(app,"Changes were not recorded",output);
+        return;
+    }
+    plan_feedback_done(app);
     plan_feedback_text(app->plan,feedback,text,sizeof(text));
     native_plan_returned(app->plan);
     head=head_for_branch(app,branch);

@@ -25,6 +25,10 @@ EOF
     _wpu_tmp="$(mktemp -d "${TMPDIR:-/tmp}/hydra-plan-push.XXXXXX")" || exit 1
     trap 'rm -rf "$_wpu_tmp"' EXIT
     trap 'exit 143' HUP INT TERM
+    # Whether GitHub answers for this address is known before anything is pushed.
+    if [ "$_wpu_request" = draft ] && ! workflow_plan_default_branch "$_wpu_tmp" "$_wpu_host" "$_wpu_name"; then
+        echo "The plan opens a pull request, which is not possible here. Nothing was pushed." >&2; exit 1
+    fi
     if ! GIT_TERMINAL_PROMPT=0 hydra_run_bounded "$_wpu_tmp" "$5" git -C "$3" -c core.hooksPath=/dev/null push --no-follow-tags \
         --recurse-submodules=no origin "$_wpu_commit:refs/heads/$_wpu_branch" </dev/null; then
         echo "Git could not push commit $_wpu_commit to $_wpu_branch on origin:" >&2
@@ -54,15 +58,20 @@ workflow_plan_github() {
     return 1
 }
 
-# Usage: workflow_plan_pull_request <run-dir> <tmp> <host> <owner/name> <branch>
-# Sets _wpu_number and _wpu_url to the open pull request of the branch, which
-# it opens as a draft when there is none.
-workflow_plan_pull_request() {
-    if [ "$3" = - ] || ! command -v gh >/dev/null 2>&1; then
+# Usage: workflow_plan_default_branch <tmp> <host> <owner/name>
+# Sets _wppr_base. Fails when the host is not one gh can ask.
+workflow_plan_default_branch() {
+    if [ "$2" = - ] || ! command -v gh >/dev/null 2>&1; then
         echo "A pull request needs the GitHub CLI (gh) and a repository on GitHub." >&2; return 1
     fi
-    workflow_plan_github "$2" "$3" "repos/$4" --jq .default_branch || return 1
-    _wppr_base="$(sed -n '1p' "$2/stdout")"
+    workflow_plan_github "$1" "$2" "repos/$3" --jq .default_branch || return 1
+    _wppr_base="$(sed -n '1p' "$1/stdout")"
+}
+
+# Usage: workflow_plan_pull_request <run-dir> <tmp> <host> <owner/name> <branch>
+# After workflow_plan_default_branch. Sets _wpu_number and _wpu_url to the open pull request of the branch, which
+# it opens as a draft when there is none.
+workflow_plan_pull_request() {
     if [ -z "$_wppr_base" ] || [ "$_wppr_base" = "$5" ]; then echo "$5 is the default branch of $4." >&2; return 1; fi
     workflow_plan_github "$2" "$3" "repos/$4/pulls?state=open&head=${4%%/*}:$5" --jq '.[0] // empty | [.number, .html_url] | @tsv' || return 1
     if [ ! -s "$2/stdout" ]; then
@@ -116,11 +125,27 @@ EOF
 # Usage: workflow_plan_checks_read <dir> <host> <commit path>
 # An answer that cannot be read is left out, and never counts as green.
 workflow_plan_checks_read() {
-    rm -f "$1/suites" "$1/runs" "$1/statuses"
-    ! workflow_plan_github "$1" "$2" "$3/check-suites?per_page=100" \
-        --jq '{total: .total_count, rows: [.check_suites[] | {app: .app.slug, status, conclusion, runs: .latest_check_runs_count}]}' || mv "$1/stdout" "$1/suites"
-    ! workflow_plan_github "$1" "$2" "$3/check-runs?per_page=100" \
-        --jq '{total: .total_count, rows: [.check_runs[] | {name: .name[0:200], status, conclusion}]}' || mv "$1/stdout" "$1/runs"
-    ! workflow_plan_github "$1" "$2" "$3/status?per_page=100" \
-        --jq '{total: .total_count, rows: [.statuses[] | {name: .context[0:200], conclusion: .state}]}' || mv "$1/stdout" "$1/statuses"
+    rm -f "$1"/suites* "$1"/runs* "$1"/statuses*
+    workflow_plan_checks_pages "$1" "$2" "$3/check-suites" suites \
+        '{total: .total_count, rows: [.check_suites[] | {app: .app.slug, status, conclusion, runs: .latest_check_runs_count}]}'
+    workflow_plan_checks_pages "$1" "$2" "$3/check-runs" runs \
+        '{total: .total_count, rows: [.check_runs[] | {name: .name[0:200], status, conclusion}]}'
+    workflow_plan_checks_pages "$1" "$2" "$3/status" statuses \
+        '{total: .total_count, rows: [.statuses[] | {name: .context[0:200], conclusion: .state}]}'
+}
+
+# Usage: workflow_plan_checks_pages <dir> <host> <path> <name> <jq program>
+# Reads up to 1000 rows, in pages <name>, <name>-2 and so on. A page that cannot
+# be read leaves out all of them.
+workflow_plan_checks_pages() {
+    _wpcp_page=1 _wpcp_file="$4"
+    while :; do
+        _wpcp_path="$3?per_page=100"
+        [ "$_wpcp_page" = 1 ] || _wpcp_path="$_wpcp_path&page=$_wpcp_page"
+        workflow_plan_github "$1" "$2" "$_wpcp_path" --jq "$5" || { rm -f "$1/$4"*; return 0; }
+        mv "$1/stdout" "$1/$_wpcp_file"
+        _wpcp_total="$(sed -n 's/^{"total": *\([0-9]*\).*/\1/p' "$1/$_wpcp_file" | sed -n '1p')"
+        [ "${_wpcp_total:-0}" -gt $((_wpcp_page * 100)) ] && [ "$_wpcp_page" -lt 10 ] || return 0
+        _wpcp_page=$((_wpcp_page + 1)) _wpcp_file="$4-$((_wpcp_page))"
+    done
 }

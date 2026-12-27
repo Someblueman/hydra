@@ -131,6 +131,15 @@ printf '%s\n' "$terminal_owner" > "$parallel_dir/owner-pid"
 assert_failure $? "terminal workflow refuses cancellation"
 kill -0 "$terminal_owner" 2>/dev/null
 assert_success $? "terminal workflow cancellation does not signal a reused owner PID"
+# As after a restart of the computer: the run says running, and its owner's
+# number belongs to a program that started at another time.
+printf 'running\n' > "$parallel_dir/state"
+printf '%s 1\n' "$terminal_owner" > "$parallel_dir/owner-start"
+"$HYDRA_BIN" workflow cancel "$parallel_run" > "$test_root/reused.out" 2>&1
+kill -0 "$terminal_owner" 2>/dev/null
+assert_success $? "cancelling an interrupted run does not signal the program that has its owner's PID"
+if grep -qx running "$parallel_dir/state"; then reused_status=1; else reused_status=0; fi
+assert_success "$reused_status" "and the run ends"
 kill "$terminal_owner" 2>/dev/null || true
 wait "$terminal_owner" 2>/dev/null || true
 

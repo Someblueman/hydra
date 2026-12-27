@@ -219,20 +219,46 @@ void remove_heads_action(struct app *app) {
     retarget_selection(app);
 }
 
+/* The same agent on the same host in the latest observation; NULL once it is
+ * gone, or another one runs under its name. */
+static const struct head *remote_head_again(const struct app *app, const struct head *h) {
+    size_t i;
+    for (i = 0; i < app->model.head_count; i++) {
+        const struct head *now = &app->model.heads[i];
+        if (!strcmp(now->remote_host, h->remote_host) && !strcmp(now->remote_project, h->remote_project) &&
+            !strcmp(now->remote_branch, h->remote_branch) && !strcmp(now->instance, h->instance)) return now;
+    }
+    return NULL;
+}
+
+/* Whether the head confirmed in the dialog may still be interrupted: the
+ * observation may have been replaced while the dialog was open. */
+static bool interrupt_allowed(struct app *app, const struct head *asked) {
+    const struct head *now = remote_head_again(app, asked);
+    char refusal[TEXT];
+    if (!now) notice_set(app, "%.100s on %.60s is no longer the agent you were asked about; nothing was sent", asked->remote_branch, asked->remote_host);
+    else if (remote_action_refusal(app, now, refusal, sizeof(refusal))) copy_text(app->notice, sizeof(app->notice), refusal);
+    else return true;
+    return false;
+}
+
 /* Fleet interruption carries host, project and observed instance to the
  * public CLI; only a fresh observation of an answering host authorizes it. */
 void fleet_action(struct app *app) {
-    struct head *head = selected_head(app);
+    struct head *head = selected_head(app), asked;
     char body[512], refusal[TEXT];
     char *argv[12];
     if (head == NULL || head->remote_host[0] == '\0') return;
     if (remote_action_refusal(app, head, refusal, sizeof(refusal))) { copy_text(app->notice, sizeof(app->notice), refusal); return; }
+    asked = *head;
+    head = &asked;
     snprintf(body, sizeof(body), "Interrupt %.100s on %.60s?\n\nThis sends Ctrl-C to its agent; the worktree and its "
              "files stay on the host.", head->remote_branch[0] ? head->remote_branch : head->branch, head->remote_host);
     if (!dialog_confirm(app, "Interrupt remote head", body, "Interrupt", true)) {
         copy_text(app->notice, sizeof(app->notice), "Interrupt cancelled; nothing was sent");
         return;
     }
+    if (!interrupt_allowed(app, head)) return;
     argv[0] = (char *)app->hydra; argv[1] = (char *)"fleet";
     argv[2] = (char *)"cancel"; argv[3] = head->remote_host;
     argv[4] = (char *)"--project"; argv[5] = head->remote_project;

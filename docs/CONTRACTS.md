@@ -402,6 +402,14 @@ Lifecycle, event, and message records follow the schemas described in this guide
   latest provider status never recorded (null when a retry recorded it); on a
   completed run `stdout` and `stderr` are then null. It is diagnostic text, never
   an answer, event or verification.
+- A headless run is `completed` only when the provider exits with 0 and the last thing
+  it said about its work is good. An error it got over (Codex's `error` before a
+  `turn.completed`, a failed Pi message before a good one) does not fail the run. A
+  provider with a final event (every adapter but `none` and `canonical-jsonl`) that
+  exits with 0 without it ends `failed` with exit status 1 and
+  `diagnostic.unfinished` true. `usage` covers the whole run: input includes what was
+  read from and written to the provider's cache, `cached_input_tokens` is the part
+  read, and `cost_usd` is what the provider reported, else null.
 - The receipt additively records `configuration` when a provider's own
   configuration decides the model: `{"model":{"value","source"},
   "reasoning_effort":{"value","source"},"scope"}` with either member optional.
@@ -768,7 +776,8 @@ values as scalars, `last-slot`, `missed-total`, `firings/<token>/` (`slot`,
 `finished` or `failed`, `owner-pid`, `exit-code`, `run-id` or `task-id`,
 `stdout`, `stderr`, `completed-at`) and `events.jsonl`. Kinds are
 `workflow`, `pool-add` and `pool-run`. The dedup token of a firing is
-`<schedule>-<slot>` with `slot = now - now mod interval_seconds` (UTC), or an
+`<schedule>-<slot>` with `slot = now - now mod interval_seconds`, where `now` is
+UTC, plus the local offset from UTC when the interval is two hours or more, or an
 explicit `--token`; the firing directory is created under the schedule lock
 before submission, so a token submits at most once. Missed slots are the
 slots strictly between `last-slot` and the current slot; `skip` fires only
@@ -804,7 +813,10 @@ head and `R` recovery rows whose fields contain no tabs or newlines. The fleet
 overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: `T` host rows carry connection and
 freshness fields, `F` rows heads and bounded `O` rows tasks. Two optional
 trailing fields of an `F` row say what the agent waits for, `-` or
-`<kind> <epoch> <detail>`, and how that can be answered, `-` or `<reply> <key>`. Version-1 fleet fixtures
+`<kind> <epoch> <detail>`, and how that can be answered, `-` or `<reply> <key>`. A host
+answers an overview with at most 512 tasks: the unfinished ones, then the newest.
+`tasks_truncated` says that it left some out, which `fleet attention` reports as
+`truncated`; tasks whose evidence expired are only counted (`expired_task_count`). Version-1 fleet fixtures
 remain readable. Unsupported protocol
 versions fail closed. This adapter is not a general automation API.
 

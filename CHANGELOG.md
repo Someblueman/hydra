@@ -28,6 +28,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With more than 32 runs the control centre shows the unfinished and newest ones, and says
   how many it leaves out.
 - Starting several heads at once no longer fails now and then on a busy computer.
+- `hydra land` says what happened: a result that is merged already is not "landed" again, a
+  merge that Git refused is not called a conflict, and a second landing names the process it
+  waits for. `--dry-run` works with Git older than 2.38.
+- An expert plan whose steps run in listed order can be landed; Hydra took the wrong step for
+  the last one.
+- Answering two open questions of a plan one after the other no longer stops it.
+- A step that never ran no longer counts as success after `hydra workflow resume`. If the
+  interrupted step before it did finish, it runs now.
+- After a restart of the computer `hydra workflow cancel` could stop an unrelated program that
+  got the run's process number, and `resume` refused for ever.
+- The time a project's setup takes no longer counts against a plan's time limit (up to half an
+  hour for each head), and `hydra plan status` says when a plan ran out of time.
+- Every timer of a schedule of two hours or more counts, also when the clocks change.
+- A rejected commit no longer passes a plan's required review because a later round approved
+  other work.
+- Plans push also through an SSH alias or `ssh.github.com`, read more than a hundred checks of
+  a commit, and protect paths also when `GIT_CONFIG_GLOBAL` is set.
+- `hydra pr` pushes new local commits, tells a closed draft from an open one, and keeps the
+  states of two projects apart. Cancelled checks count as failed, and text that GitHub
+  hides in link definitions does not reach the agent.
+- A spawn whose setup command failed can be tried again: Hydra removes the branch it made, so
+  the next try has the fixed setup.
+- `hydra kill` works when typed in the head's own terminal, in repositories below a directory
+  such as `José` or `app (1)`, and does not keep other heads from reporting while it deletes.
+- A head on an older branch shows only its own changes, not what others added to main since.
+- Heads that lost their terminal, and spawns whose setup failed, give their place in the host's
+  limit back.
+- An interrupted command no longer leaves a lock that blocks the project, and `hydra doctor`
+  names such a lock if there is one.
+- `hydra broadcast` presses Enter after a line that ends in `;`, and types a word such as
+  `Space` instead of pressing that key.
+- A headless agent step counts by how it ended: an error that Codex or Pi got over no longer
+  fails it, and an agent that stops without finishing its turn no longer passes.
+- Token counts of headless steps cover the whole run with OpenCode and Pi, include Claude
+  Code's cache, and carry the cost where the agent reports it. Codex heads below a linked
+  worktree root are counted too, and Stats keeps working with thousands of old sessions.
+- An idle agent no longer puts older subscription limits back over newer ones.
+- A finished turn shows as `your turn` even if a permission was refused in the terminal
+  before. `hydra reply` and Inbox say that an allow or refusal was sent, not that it was in time.
+- Messages sent within one second arrive in the order they were sent.
+- A task placed automatically runs once, also when the connection breaks and a login script
+  of the host printed "Permission denied".
+- `hydra remote setup` no longer calls a host's key trusted when only its jump host answered,
+  and adds a host again that was removed.
+- A host that took more than 512 tasks still shows the unfinished and newest ones, and
+  `hydra fleet retention` works with more than 1,024 records.
+- Upgrading with `install.sh` no longer breaks Hydra commands that are running.
+- On macOS a revoked host stays revoked when its name is typed in other letter case.
+- **The diff page tells the truth.** `d` said that a head had changed nothing when Git failed,
+  or left out every new file when one of them could not be compared. It now names what is
+  left out, shows empty files and reads names with quotes. Notes on a diff survive a
+  restarted agent and count as sent only once they are in the agent's prompt.
+- What you confirm is what happens: a refresh while a question is on screen no longer turns
+  "Interrupt" or "Remove" on another head or worktree.
+- What you wrote is kept when a task does not start or feedback cannot be returned; the
+  form opens with it again.
+- A worktree in which `git status` takes long no longer keeps all heads off the screen.
+- The steps of a run whose owner is gone show as `interrupted`, not as working. `r` and `s` on the
+  Plan page act on the selected head's own run, and Hosts keeps its selection when hosts
+  come and go.
+- `hydra tui` puts the terminal back in order, and says so, when its helper is killed.
+- `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
+  names outside ASCII, and two first commands in a new repository no longer give it two identities.
 
 ### Added
 - **A settings screen.** `5` in the control centre opens Settings: the agents for new tasks

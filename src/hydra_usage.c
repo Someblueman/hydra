@@ -133,6 +133,21 @@ static void limit_seen(struct tally *t, uint64_t at, uint64_t minutes, const cha
     if (i < LIMITS && t->limits[i].observed <= at) t->limits[i] = l;
 }
 
+/* Agents that sit idle report again what they knew when their last answer came.
+ * Within a window use only grows, so of two reports the one whose window ends
+ * later counts, and of one window the higher. An end may be off by seconds. */
+static void limit_merge(struct tally *t, struct limit l) {
+    struct limit *kept;
+    size_t i;
+    if (!l.observed || !l.minutes) return;
+    for (i = 0; i < LIMITS && t->limits[i].minutes && t->limits[i].minutes != l.minutes; i++) { }
+    if (i == LIMITS) return;
+    kept = &t->limits[i];
+    if (!kept->minutes || l.resets > kept->resets + 60) *kept = l;
+    else if (l.resets + 60 >= kept->resets &&
+             (l.percent > kept->percent || (l.percent == kept->percent && l.observed > kept->observed))) *kept = l;
+}
+
 static int by_hour(const void *a, const void *b) {
     uint64_t left = ((const struct hour *)a)->at, right = ((const struct hour *)b)->at;
     return left < right ? -1 : left > right;
@@ -193,6 +208,18 @@ int hydra_usage_status(FILE *in, unsigned long long now, FILE *out) {
         limit_seen(&t, now, windows[i].minutes, member(window, "used_percentage"), member(window, "resets_at"));
     }
     free(text);
+    return report(&t, out);
+}
+
+int hydra_usage_merge(FILE *in, FILE *out) {
+    struct tally t;
+    unsigned long long observed, minutes, percent, resets;
+    char line[256];
+    memset(&t, 0, sizeof(t));
+    while (fgets(line, sizeof(line), in))
+        if (sscanf(line, "L\t%20llu\t%20llu\t%20llu\t%20llu", &observed, &minutes, &percent, &resets) == 4 && percent <= 100)
+            limit_merge(&t, (struct limit){observed, minutes, percent, resets});
+    if (ferror(in)) return 1;
     return report(&t, out);
 }
 

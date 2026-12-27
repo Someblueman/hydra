@@ -56,6 +56,9 @@ struct app {
     struct native_attention *attention;
     struct native_review *review;
     struct native_inbox *inbox;
+    /* What the user wrote for a task or an agent that did not take it: the
+     * same form opens with it again (task_start.c, plan_decide.c). */
+    struct { char task[TEXT], objective[4096], feedback[2048], feedback_for[TEXT]; } written;
     struct native_diff *diff;   /* what a head changed (diff_page.h) */
     struct native_settings *settings;   /* the Settings screen (settings.h) */
     long pulls_seconds;         /* how often pull requests are read; 0: PULLS_SECONDS, -1: never */

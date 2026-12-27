@@ -137,7 +137,8 @@ workflow_approval_resume() (
         hydra_valid_id "$_wap_id" || exit 1
         _wap_request="$_wap_dir/approvals/$_wap_id"
         _wap_lock="workflow_approval_$(sed -n '1p' "$_wap_dir/run-id")_$_wap_step"
-        acquire_lock "$_wap_lock" 'workflow approval' "$_wap_step" || exit 1
+        # Someone answers this question right now; the answer wakes the run.
+        acquire_lock "$_wap_lock" 'workflow approval' || continue
         _wap_tmp="$(mktemp -d)" || { release_lock "$_wap_lock"; exit 1; }
         trap 'rm -rf "$_wap_tmp"; release_lock "$_wap_lock"' EXIT
         _wap_head="$(sed -n '1p' "$_wap_request/head")" _wap_name="$(sed -n '1p' "$_wap_request/name")"
@@ -175,7 +176,7 @@ workflow_approval_decide() (
     _wad_step="$(sed -n '1p' "$_wad_request/step-id")"
     profile_validate_name "$_wad_step" || exit 1
     _wad_lock="workflow_approval_$(sed -n '1p' "$_wad_dir/run-id")_$_wad_step"
-    acquire_lock "$_wad_lock" 'workflow approval decision' "$_wad_step" || exit 1
+    acquire_lock "$_wad_lock" 'workflow approval decision' || exit 1
     _wad_tmp="$(mktemp -d "$_wad_request/.decision.XXXXXX")" || { release_lock "$_wad_lock"; exit 1; }
     trap 'rm -rf "$_wad_tmp"; release_lock "$_wad_lock"' EXIT
     trap 'exit 130' INT

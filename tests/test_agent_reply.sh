@@ -120,7 +120,7 @@ assert_equal wait_ended "$(refusal asks --wait "$id" --deny)" "a second reply co
 assert_equal "" "$(find "$instance_dir/requests" -type f)" "nothing of the request is left"
 
 asks "$bash_input" decision
-"$HYDRA_BIN" reply asks --deny -- 'use "make  check"' >/dev/null
+assert_contains "$("$HYDRA_BIN" reply asks --deny -- 'use "make  check"')" "answered in its terminal first, that answer holds" "a sent refusal does not claim more than Hydra knows"
 assert_equal "$(decision '{"behavior":"deny","message":"use \"make  check\""}')" "$(hook_ended)" "a refusal carries its reason"
 asks "$bash_input" decision
 "$HYDRA_BIN" reply asks --deny >/dev/null

@@ -502,14 +502,20 @@ cmd_epic_land() {
         echo 'Note: the parts were checked one by one; no check ran on all of this together.'
     git_isolate_config
     parallel_head_load "$_cela_branch" || return 1
+    # As for one plan's result, no lock is held while the question is open.
+    integration_plan_preflight "$_cela_branch" "$_cela_commit" "$_cela_target" "$_cela_into" || return 1
+    integration_plan_has "$_cela_target" "$_cela_commit" ||
+        integration_plan_confirm "$_cela_branch" "$_cela_commit" "$_cela_target" "$_cela_into" epic || return 1
     _cela_locks="integration_${PARALLEL_HEAD_ID} integration_target_${LIFECYCLE_PROJECT_ID}"
-    acquire_lock "integration_${PARALLEL_HEAD_ID}" 'land source operation' || return 1
-    acquire_lock "integration_target_${LIFECYCLE_PROJECT_ID}" 'land target operation' || { release_lock "integration_${PARALLEL_HEAD_ID}"; return 1; }
-    if ! integration_plan_preflight "$_cela_branch" "$_cela_commit" "$_cela_target" "$_cela_into" ||
-        ! integration_plan_confirm "$_cela_branch" "$_cela_commit" "$_cela_target" "$_cela_into" epic ||
-        ! integration_plan_preflight "$_cela_branch" "$_cela_commit" "$_cela_target" "$_cela_into" ||
-        ! integration_plan_merge "$_cela_branch" "$_cela_commit" "$_cela_target" "Land the epic $_cela_id" \
-            "merge $_cela_into into the epic in $_cela_tree, commit there, and land again"; then
+    integration_land_lock "integration_${PARALLEL_HEAD_ID}" 'land source operation' || return 1
+    integration_land_lock "integration_target_${LIFECYCLE_PROJECT_ID}" 'land target operation' || { release_lock "integration_${PARALLEL_HEAD_ID}"; return 1; }
+    _cela_had=0
+    ! integration_plan_has "$_cela_target" "$_cela_commit" || _cela_had=1
+    if ! integration_plan_preflight "$_cela_branch" "$_cela_commit" "$_cela_target" "$_cela_into" || {
+        [ "$_cela_had" -eq 0 ] &&
+            ! integration_plan_merge "$_cela_branch" "$_cela_commit" "$_cela_target" "Land the epic $_cela_id" \
+                "merge $_cela_into into the epic in $_cela_tree, commit there, and land again"
+    }; then
         # shellcheck disable=SC2086
         integration_release_locks $_cela_locks
         return 1
@@ -518,7 +524,8 @@ cmd_epic_land() {
     [ -n "$_cela_open" ] || state_v2_write_scalar "$_ce_dir/landed" "$(printf '%s\t%s\t%s' "$_cela_commit" "$_cela_into" "$_cela_merge")" || true
     # shellcheck disable=SC2086
     integration_release_locks $_cela_locks
-    printf 'Landed the epic %s into %s: merge commit %.12s. Nothing was pushed.\n' "$_cela_id" "$_cela_into" "$_cela_merge"
+    if [ "$_cela_had" -eq 1 ]; then printf 'The epic %s is already merged: %s contains its commit %.12s. Nothing was changed there.\n' "$_cela_id" "$_cela_into" "$_cela_commit"
+    else printf 'Landed the epic %s into %s: merge commit %.12s. Nothing was pushed.\n' "$_cela_id" "$_cela_into" "$_cela_merge"; fi
     if [ -n "$_cela_open" ]; then printf 'It goes on with: %s\n' "$_cela_open"
     else integration_plan_retire "$_cela_branch" "$_cela_keep"; fi
 }

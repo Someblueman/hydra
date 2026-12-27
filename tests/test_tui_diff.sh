@@ -83,6 +83,17 @@ assert_contains "$changed" "+++ b/a new file.txt" "and a file git does not know 
 assert_contains "$changed" "deleted file mode" "and one it removed"
 assert_not_contains "$changed" "b/ignored" "but nothing that is ignored"
 assert_equal "$before" "$(git -C "$tree" status --porcelain)" "the agent's index stays as it was"
+mkdir "$tree/nested"
+git -C "$tree/nested" init -q
+beside="$(data work)"
+assert_contains "$beside" "+++ b/a new file.txt" "a repository without a commit in the worktree hides no other new file"
+assert_contains "$beside" "$(printf 'LEFT\t1\tnested/')" "and is named as left out"
+rm -rf "$tree/nested"
+index="$(git -C "$tree" rev-parse --git-path index)"
+cp "$index" "$test_root/index"
+printf 'garbage' > "$index"
+assert_contains "$(data work)" "$(printf 'ERROR\tgit could not compare the files: ')" "a git that fails is not taken for no changes"
+cp "$test_root/index" "$index"
 git -C "$tree" config diff.noprefix true
 git -C "$tree" config color.ui always
 assert_equal "$changed" "$(data work)" "the user's git settings do not change it"

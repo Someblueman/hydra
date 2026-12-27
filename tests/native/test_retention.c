@@ -1,6 +1,7 @@
 #include "support.h"
 #include <fcntl.h>
 #include <sys/file.h>
+#include <time.h>
 #include <utime.h>
 static char base[F_PATH], home[F_PATH], policy[F_PATH], hydra[F_PATH], fleet[F_PATH];
 static bool exists(const char *dir, const char *name) {
@@ -183,21 +184,62 @@ static void overview_bounds(void) {
     assert(!f_mkdirs(t));
     nt_write_at(t, "retention.json",
              "{\"schema_version\":1,\"state\":\"expired\"}");
-    if (i < 511)
+    if (i < 512)
       continue;
     json_object *r = f_parse("{\"protocol\":1,\"action\":\"overview\"}"),
                 *v = serve(r);
     json_object_put(r);
-    if (i == 511) {
-      nt_equal(f_field(v, "ok"), "true");
-      nt_equal(f_field(f_field(v, "data"), "expired_task_count"), "512");
-      nt_equal(f_field(f_field(v, "data"), "tasks"), "[]");
-      json_object_put(v);
-    } else {
-      nt_equal(f_field(v, "ok"), "false");
-      nt_error(v, "limit");
-    }
+    nt_equal(f_field(v, "ok"), "true");
+    nt_equal(f_field(f_field(v, "data"), "expired_task_count"), "513");
+    nt_equal(f_field(f_field(v, "data"), "tasks"), "[]");
+    nt_equal(f_field(f_field(v, "data"), "tasks_truncated"), "false");
+    json_object_put(v);
   }
+}
+static void observable(const char *t) {
+  char hex[65], text[1024];
+  memset(hex, 'a', 64);
+  hex[64] = '\0';
+  assert(snprintf(text, sizeof text,
+                  "{\"spec_sha256\":\"%s\",\"spec\":{\"schema_version\":1,"
+                  "\"host\":\"a\",\"project\":\"/p\",\"source\":{\"commit\":"
+                  "\"%s\",\"bundle_sha256\":\"%s\"},\"work\":{\"kind\":"
+                  "\"exec\",\"argv\":[\"true\"]},\"inputs\":[],\"outputs\":[],"
+                  "\"capabilities\":[\"exec\"],\"completion\":\"command-exit\","
+                  "\"limits\":{\"transport_seconds\":30,\"queue_seconds\":60,"
+                  "\"startup_seconds\":60,\"execution_seconds\":60,"
+                  "\"cancellation_seconds\":10,\"log_bytes\":4096,"
+                  "\"artifact_bytes\":4096}}}",
+                  hex, hex, hex) < (int)sizeof text);
+  nt_write_at(t, "package.json", text);
+}
+/* Many old tasks hide neither one that runs nor the newest. */
+static void overview_newest(void) {
+  char tasks[F_PATH], t[F_PATH], id[80], running[F_PATH];
+  struct utimbuf old = {time(NULL) - 1000, time(NULL) - 1000};
+  task(running, "running", "running");
+  observable(running);
+  assert(!utime(running, &old));
+  nt_path(tasks, home, "fleet/tasks");
+  for (int i = 0; i < 520; i++) {
+    assert(snprintf(id, sizeof id, "old-%d", i) > 0);
+    task(t, id, "succeeded");
+    observable(t);
+  }
+  json_object *r = f_parse("{\"protocol\":1,\"action\":\"overview\"}"),
+              *v = serve(r), *data = f_field(v, "data"),
+              *list = f_field(data, "tasks");
+  json_object_put(r);
+  nt_equal(f_field(v, "ok"), "true");
+  nt_equal(f_field(data, "tasks_truncated"), "true");
+  assert(json_object_array_length(list) == 512);
+  bool found = false;
+  for (size_t i = 0; i < 512; i++)
+    if (!strcmp(f_string(json_object_array_get_idx(list, i), "task_id"),
+                nt_base(running)))
+      found = true;
+  assert(found);
+  json_object_put(v);
 }
 static void lost_ack(void) {
   char t[F_PATH], r[F_PATH];
@@ -399,12 +441,12 @@ int main(void) {
   nt_fleet(fleet, root);
   assert(!setenv("HYDRA_FLEET_BIN", fleet, 1));
   void (*cases[])(void) = {
-      preview_expiry,    active_unknown,      overview_bounds,
+      preview_expiry,    active_unknown,      overview_bounds, overview_newest,
       lost_ack,          pin_transitive,      quota_refusal,
       locks_and_audit,   links_and_corrupt,   interrupted_expiry,
       invalid_policy,    audit_not_shortened, incomplete_acceptance,
       metadata_capacity, unresolved_steps};
-  for (size_t i = 0; i < 14; i++) {
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
     setup();
     cases[i]();
     cleanup();

@@ -131,17 +131,37 @@ static void task_started(struct app *app, const char *name, const char *branch) 
     app->restart_pending = false;
 }
 
+/* What the form was filled with stays until a task takes it. */
+static void written_take(const struct app *app, char name[TEXT], char *objective, size_t size) {
+    copy_text(name, TEXT, app->written.task);
+    copy_text(objective, size, app->written.objective);
+}
+
+static void written_keep(struct app *app, const char *name, const char *objective) {
+    copy_text(app->written.task, sizeof(app->written.task), name);
+    copy_text(app->written.objective, sizeof(app->written.objective), objective);
+}
+
+/* A refusal, and that nothing the user wrote is lost. */
+static void task_refused(struct app *app, const char *title, const char *output) {
+    char text[8192 + 128];
+    text_set(text, sizeof(text), "%s\n\nThe name and objective you wrote are kept: the New task form opens with them.", output);
+    show_result(app, title, text);
+}
+
 void new_task_action(struct app *app) {
-    char name[TEXT] = "", branch[TEXT] = "", profile[TEXT] = "", objective[4096] = "", output[8192], planning[16384];
+    char name[TEXT], branch[TEXT] = "", profile[TEXT] = "", objective[4096], output[8192], planning[16384];
     char *init[] = {(char *)app->hydra, "init", NULL};
     char *argv[10];
     size_t count = 0;
     bool direct = false;
+    written_take(app, name, objective, sizeof(objective));
     if (!task_form(app, name, profile, objective, sizeof(objective), &direct)) return;
+    written_keep(app, name, objective);
     if (!task_branch_name(name, branch, sizeof(branch))) return;
     if (run_captured(app, init, output, sizeof(output), 15000L)) {
         action_failed(app, "Registering this project did not finish", output);
-        show_result(app, "Could not register this project", output);
+        task_refused(app, "Could not register this project", output);
         return;
     }
     argv[count++] = (char *)app->hydra;
@@ -154,9 +174,10 @@ void new_task_action(struct app *app) {
     argv[count] = NULL;
     if (run_captured(app, argv, output, sizeof(output), 60000L)) {
         action_failed(app, "Starting a task did not finish", output);
-        show_result(app, "Task did not start; inspect the reported outcome", output);
+        task_refused(app, "Task did not start; inspect the reported outcome", output);
         return;
     }
+    written_keep(app, "", "");
     task_started(app, name, branch);
     native_observations_cancel(app, 0);
     native_observations_tick(app, true);
@@ -228,18 +249,20 @@ static void host_refusal(struct app *app, const char *title, const char *output,
     used = strlen(text);
     if (strstr(text, "setup config is not trusted"))
         snprintf(text + used, sizeof(text) - used, "\nTo trust it on this host after your review:\nhydra fleet init %.120s --project %.300s -- --trust\n", host, project);
-    show_result(app, title, text);
+    task_refused(app, title, text);
 }
 
 bool new_task_on(struct app *app, const char *host, const char *project, const char *agent) {
     struct task_agents agents;
     const char *profile = "none";
-    char name[TEXT] = "", branch[TEXT] = "", objective[4096] = "", output[8192], prompt[8192];
+    char name[TEXT], branch[TEXT] = "", objective[4096], output[8192], prompt[8192];
     char *init[] = {(char *)app->hydra, "fleet", "init", (char *)host, "--project", (char *)project, "--", "--profile", NULL, NULL};
     char *argv[] = {(char *)app->hydra, "fleet", "spawn", (char *)host, "--project", (char *)project, "--", branch,
                     "--profile", NULL, NULL, prompt, NULL};
     if (!host_agents(app, host, agent, &agents)) return false;
+    written_take(app, name, objective, sizeof(objective));
     if (!host_task_form(app, host, project, &agents, name, objective, sizeof(objective), &profile)) return false;
+    written_keep(app, name, objective);
     if (!task_branch_name(name, branch, sizeof(branch))) return false;
     init[8] = argv[9] = (char *)profile;
     if (objective[0] && work_prompt(name, branch, objective, project, prompt, sizeof(prompt))) argv[10] = "--prompt";
@@ -251,5 +274,6 @@ bool new_task_on(struct app *app, const char *host, const char *project, const c
         host_refusal(app, "The task did not start; inspect the reported outcome", output, host, project);
         return false;
     }
+    written_keep(app, "", "");
     return true;
 }

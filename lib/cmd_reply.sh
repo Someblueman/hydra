@@ -67,7 +67,12 @@ _cmd_reply_run() {
     esac
     if [ "$HYDRA_JSON_REQUESTED" -eq 1 ]; then
         json_success reply "{\"id\":\"$AGENT_REPLY_ID\",\"kind\":\"$AGENT_REPLY_KIND\",\"delivered\":true}"
-    else echo "Sent to the agent of $_cr_branch"; fi
+    else
+        echo "Sent to the agent of $_cr_branch"
+        # Claude Code reports a permission given in its terminal only when the
+        # tool has finished, so a reply cannot tell that it came second.
+        [ "$AGENT_REPLY_MODE" != decision ] || echo "If the question was answered in its terminal first, that answer holds."
+    fi
 }
 
 # One option of each kind; --answer alone repeats.

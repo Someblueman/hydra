@@ -69,9 +69,20 @@ static int inspect_record(struct rt_record *record) {
 bad:
     json_object_put(accepted); json_object_put(state); free(run_state); free(run_id); free(project); return -1;
 }
+static struct rt_record *record_new(struct rt_inventory *inventory) {
+    if (inventory->count == inventory->room) {
+        size_t room = inventory->room ? inventory->room * 2 : 64;
+        struct rt_record *grown = realloc(inventory->records, room * sizeof(*grown));
+        if (!grown) return NULL;
+        memset(grown + inventory->room, 0, (room - inventory->room) * sizeof(*grown));
+        inventory->records = grown; inventory->room = room;
+    }
+    return &inventory->records[inventory->count++];
+}
 static int record_add(struct rt_inventory *inventory, const char *root, const char *project,
                       bool tasks, const char *id) {
-    struct rt_record *record = &inventory->records[inventory->count++];
+    struct rt_record *record = record_new(inventory);
+    if (!record) return -1;
     record->owner = -1; record->task = tasks;
     record->files = json_object_new_array(); record->refs = json_object_new_object();
     if (f_copy(record->id, sizeof(record->id), id) || f_copy(record->project, sizeof(record->project), project) ||

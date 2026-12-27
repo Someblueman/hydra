@@ -142,7 +142,7 @@ EOF
             # shellcheck disable=SC2013
             for _ivp_prior in $(cut -f3 "$_ivp_tmp"); do
                 [ "$_ivp_prior" = "$_ivp_commit" ] && break
-                if ! git merge-tree --write-tree "$_ivp_prior" "$_ivp_commit" >/dev/null 2>&1; then
+                if integration_merge_conflicts . "$_ivp_prior" "$_ivp_commit"; then
                     printf '    predicted conflict: %s with %s\n' "$_ivp_commit" "$_ivp_prior"
                 fi
             done

@@ -104,7 +104,8 @@ int plan_protect_question(json_object *step, const char *worktree, const char *b
         argv[n++] = specs[i];
     }
     argv[n] = NULL;
-    if (review_git_hermetic() && !f_run(argv, NULL, 0, 30, &capture) && !capture.status && capture.out) {
+    review_git_plain();
+    if (!f_run(argv, NULL, 0, 30, &capture) && !capture.status && capture.out) {
         asks = capture.out[0] != '\0';
         if (asks) question(capture.out, out, size);
     }

@@ -123,6 +123,26 @@ schedule_firing_record() {
     SCHEDULE_FIRING_NEW=1
 }
 
+# The slot a time falls in. Timers fire on the local clock, so a cadence of two
+# hours or more is counted on that clock too: when daylight saving moves it,
+# "every day at midnight" stays one slot a day. Sets SCHEDULE_SLOT.
+# Usage: schedule_slot <epoch-seconds> <interval-seconds>
+schedule_slot() {
+    _ssl_time="$1"
+    if [ "$2" -ge 7200 ]; then
+        _ssl_zone="$(date +%z)"
+        case "$_ssl_zone" in
+            [-+][0-9][0-9][0-9][0-9])
+                _ssl_minutes="${_ssl_zone#???}" _ssl_hours="${_ssl_zone#?}"
+                _ssl_hours="${_ssl_hours%??}"
+                # A leading zero would make the number octal.
+                _ssl_shift=$((${_ssl_hours#0} * 3600 + ${_ssl_minutes#0} * 60))
+                case "$_ssl_zone" in -*) _ssl_time=$((_ssl_time - _ssl_shift)) ;; *) _ssl_time=$((_ssl_time + _ssl_shift)) ;; esac ;;
+        esac
+    fi
+    SCHEDULE_SLOT=$((_ssl_time - _ssl_time % $2))
+}
+
 # Usage: schedule_plan_firings <schedule-dir> <explicit-token|->
 # Decides which slots fire now, under the lock. Sets SCHEDULE_FIRE (space
 # separated "token:slot:trigger" entries), SCHEDULE_DEDUP (tokens), and the
@@ -131,8 +151,7 @@ schedule_plan_firings() {
     _spf_dir="$1" _spf_token="$2"
     _spf_name="$(pool_read "$_spf_dir/schedule-id")"
     _spf_interval="$(pool_read "$_spf_dir/interval-seconds")"
-    _spf_now="$(date +%s)"
-    SCHEDULE_SLOT=$((_spf_now - _spf_now % _spf_interval))
+    schedule_slot "$(date +%s)" "$_spf_interval"
     SCHEDULE_FIRE="" SCHEDULE_DEDUP="" SCHEDULE_MISSED=0 SCHEDULE_CAUGHT_UP=0 SCHEDULE_SKIPPED=0
     _spf_candidates=""
     if [ "$_spf_token" != - ]; then

@@ -121,7 +121,7 @@ static void draw_pane(struct app *app, int pane) {
 /* Nothing in the project yet: what a head is and the three ways forward. */
 static bool work_empty(const struct app *app) {
     return !app->model.head_count && !app->model.task_count && !(app->workflows && app->workflows->run_count) && !app->plan &&
-        !app->search[0] && !app->location[0] && (app->snapshot_at || app->snapshot_stale);
+        !app->search[0] && !app->location[0] && app->snapshot_at;
 }
 
 static void draw_empty(struct app *app, struct kt_rect r) {

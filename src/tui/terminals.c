@@ -73,6 +73,17 @@ static void outbox_clear(struct native_terminal *t) {
     free(t->backlog); t->backlog=NULL; t->backlog_length=t->backlog_sent=0;
 }
 
+/* A terminal that ends before Hydra typed what was waiting for it: the user
+ * was told that text was on its way. */
+static void outbox_lost(struct app *app, struct native_terminal *t) {
+    char text[TEXT + 128];
+    if (!t->outbox_count || t->enter_pending) return;
+    text_set(text, sizeof(text), "%.100s's terminal closed before Hydra could type into it; nothing was sent", t->label);
+    toast(app, KT_TOAST_ERROR, text);
+    outbox_clear(t);
+    t->notes_entry = 0;
+}
+
 /* A remote client is the host's own tmux client over SSH: its history lives
  * in that tmux, so the terminal.history chord forwards the host's default
  * prefix (Ctrl-B) and [ to enter copy mode there (the host's tmux must use
@@ -168,8 +179,9 @@ void native_terminal_history(struct app *app, struct native_terminal *t, bool en
     } else t->scrolling = true;
 }
 
-void native_terminal_close(struct native_terminal *t) {
+void native_terminal_close(struct app *app, struct native_terminal *t) {
     if (!t->screen) return;
+    outbox_lost(app, t);
     if (t->history_job.pid) native_capture_destroy(&t->history_job);
     outbox_clear(t);
     kt_pty_close(&t->client);
@@ -180,7 +192,7 @@ void native_terminal_close(struct native_terminal *t) {
 void native_terminals_destroy(struct app *app) {
     size_t i;
     if (!app->terminals) return;
-    for (i=0;i<NATIVE_TERMINALS;i++) native_terminal_close(&app->terminals->slots[i]);
+    for (i=0;i<NATIVE_TERMINALS;i++) native_terminal_close(app,&app->terminals->slots[i]);
     free(app->terminals); app->terminals=NULL;
 }
 
@@ -192,7 +204,7 @@ static size_t terminal_slot(struct app *app, const struct head *h) {
         if (t->screen && terminal_is_head(h, t)) {
             app->terminals->selected = i;
             if (!t->client.finished && !t->client.eof) return i;
-            native_terminal_close(t); return i;
+            native_terminal_close(app, t); return i;
         }
     }
     return available;
@@ -372,7 +384,8 @@ bool native_terminal_deliver(struct app *app, struct native_terminal *t, const c
     return true;
 }
 
-static void outbox_shift(struct native_terminal *t) {
+static void outbox_shift(struct app *app, struct native_terminal *t) {
+    if (t->notes_entry && !--t->notes_entry) diff_notes_typed(app, t->notes_branch);
     free(t->outbox[0]);
     memmove(t->outbox,t->outbox+1,(t->outbox_count-1)*sizeof(t->outbox[0]));
     memmove(t->outbox_submit,t->outbox_submit+1,(t->outbox_count-1)*sizeof(t->outbox_submit[0]));
@@ -383,16 +396,17 @@ static void outbox_shift(struct native_terminal *t) {
  * framed exactly as a user's paste is forwarded, and a submitted entry sends
  * Enter separately so the agent never mistakes it for pasted text. */
 static void outbox_step(struct app *app, struct native_terminal *t) {
-    if (!t->outbox_count || !t->received || t->client.finished || t->client.eof || elapsed_ms(&t->outbox_at)<300) return;
+    if (t->client.finished || t->client.eof) { outbox_lost(app,t); return; }
+    if (!t->outbox_count || !t->received || elapsed_ms(&t->outbox_at)<300) return;
     if (t->enter_pending) {
         native_terminal_send(app,t,"\r",1);
-        t->enter_pending=false; outbox_shift(t);
+        t->enter_pending=false; outbox_shift(app,t);
     } else {
         if (t->screen->bracketed_paste) native_terminal_send(app,t,"\033[200~",6);
         native_terminal_send(app,t,t->outbox[0],strlen(t->outbox[0]));
         if (t->screen->bracketed_paste) native_terminal_send(app,t,"\033[201~",6);
         if (t->outbox_submit[0]) t->enter_pending=true;
-        else outbox_shift(t);
+        else outbox_shift(app,t);
     }
     (void)clock_gettime(CLOCK_MONOTONIC,&t->outbox_at);
 }
