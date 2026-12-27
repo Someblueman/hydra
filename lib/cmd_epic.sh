@@ -521,8 +521,7 @@ cmd_epic_measure() {
     epic_worktree "$_ce_dir" >/dev/null || { cli_error epic worktree_missing "the worktree of the epic ${_ce_dir##*/} is not available" "bring it back with hydra resume ${_ce_dir##*/}-epic"; return 1; }
     _cem_commit="$(git -C "$(epic_worktree "$_ce_dir")" rev-parse HEAD)" || return 1
     # A measurement under way is waited for, for as long as its checks may take.
-    epic_measure "$_ce_dir" again 1728000
-    if [ "$(epic_scalar "$_ce_dir/goal/latest")" != "$_cem_commit" ] && epic_goal_due "$_ce_dir"; then
+    if ! epic_measure "$_ce_dir" again 1728000 || epic_goal_due "$_ce_dir"; then
         cli_error epic not_measured 'the criteria of the goal could not all be run' "see the files in $_ce_dir/goal/$_cem_commit"
         return 1
     fi

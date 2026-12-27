@@ -83,10 +83,16 @@ static bool measure(json_object *item, const char *records) {
 
 /* epic-measure <epic> <tree> <records>: runs every criterion's command in
  * tree, a checkout of the commit measured, and writes records/<id> ("pass",
- * or "fail" and why) and records/<id>.log. Fails unless all of them ran. */
+ * or "fail" and why), records/<id>.log and, first, the criteria measured.
+ * Fails unless all of them ran. */
 static json_object *measure_command(int argc, char **argv) {
     json_object *epic = argc == 4 ? plan_read(argv[1]) : NULL, *list = f_field(epic, "done_when");
+    char criteria[F_PATH];
+    const char *text = list ? json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN) : NULL;
     bool complete = epic && json_object_is_type(list, json_type_array) && argv[3][0] == '/' && !chdir(argv[2]);
+    /* The results are those of these criteria: other commands for the same
+     * commit, approved later, are not measured by them. */
+    complete = complete && !f_path(criteria, sizeof(criteria), argv[3], EPIC_MEASURED_CRITERIA) && !f_write(criteria, text, strlen(text), true);
     for (size_t i = 0; complete && i < json_object_array_length(list); i++) complete = measure(json_object_array_get_idx(list, i), argv[3]);
     json_object_put(epic);
     return complete ? NULL : plan_failure("epic", "not_measured", "the goal's criteria could not all be run", "run hydra epic measure");

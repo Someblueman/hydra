@@ -80,13 +80,22 @@ find "$store/epics/notes/goal" -name keeps | sed -n '2p' | grep -q .
 assert_success $? 'the results of earlier measurements are kept'
 assert_equal 3 "$(find "$store/epics/notes/goal" -name '*.log' ! -name '.*' | wc -l | tr -d ' ')" 'and only the output of the latest'
 
+# The same criterion with another command, approved while the branch stays.
+write_epic "$(printf '%s' "$criteria" | sed 's/echo not yet; exit 3/true/')" | propose > "$root/out" 2>&1
+accept notes > "$root/out" 2>&1
+assert_success $? 'a changed criterion is approved as a new version'
+never_passes() { hydra epic status notes | grep -q 'never  pass'; }
+WAIT_FOR_TIMEOUT=60 wait_for 'the new command to be measured' never_passes
+assert_success $? 'and measured, although the branch did not move'
+hydra epic status notes | grep -q 'Goal: 2 of 3'
+assert_success $? 'so the count is that of the commands approved now'
 git -C "$(hydra path notes-epic)" commit -q --allow-empty -m 'by hand'
 hydra epic measure notes > "$root/out" 2>&1
 assert_success $? 'the user can measure at any time'
-grep -q "Goal: 1 of 3 criteria pass on commit $(git rev-parse notes-epic | cut -c1-12), where" "$root/out"
+grep -q "Goal: 2 of 3 criteria pass on commit $(git rev-parse notes-epic | cut -c1-12), where" "$root/out"
 assert_success $? 'and reads the result for where the branch is now'
 HYDRA_NONINTERACTIVE=1 hydra epic land notes > "$root/land" 2>&1
 assert_success $? 'an epic whose goal is not reached still lands when the user says so'
-grep -q 'Note: 1 of 3 criteria of the goal pass on this commit. These do not: keeps, never' "$root/land"
+grep -q 'Note: 2 of 3 criteria of the goal pass on this commit. These do not: keeps$' "$root/land"
 assert_success $? 'and landing names the criteria that do not pass'
 test_summary

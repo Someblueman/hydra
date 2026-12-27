@@ -215,6 +215,18 @@ static enum epic_verdict recorded(const char *records, const char *commit, const
     return EPIC_FAIL;
 }
 
+/* Whether the measurement of that commit ran these criteria: a changed
+ * command, approved since, has no result yet. */
+static bool measured_these(const char *records, const char *commit, json_object *list) {
+    char directory[F_PATH], path[F_PATH], *text;
+    bool same;
+    if (!commit[0] || f_path(directory, sizeof(directory), records, commit) || f_path(path, sizeof(path), directory, EPIC_MEASURED_CRITERIA)) return false;
+    if (!(text = f_read(path, 1024U * 1024U))) return false;
+    same = !strcmp(text, json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN));
+    free(text);
+    return same;
+}
+
 /* The goal's criteria with the results of the latest measurement that ran
  * every one of them, which goal/latest names by its commit. */
 static bool open_criteria(struct epic *epic, const char *directory, const char *worktree) {
@@ -225,6 +237,8 @@ static bool open_criteria(struct epic *epic, const char *directory, const char *
     epic->criteria = json_object_array_length(list);
     scalar(epic->records, "latest", epic->measured, sizeof(epic->measured));
     scalar(epic->records, "before", before, sizeof(before));
+    if (!measured_these(epic->records, epic->measured, list)) epic->measured[0] = '\0';
+    if (!measured_these(epic->records, before, list)) before[0] = '\0';
     head_commit(worktree, head);
     epic->current = epic->measured[0] && !strcmp(epic->measured, head);
     for (size_t i = 0; i < epic->criteria; i++) {

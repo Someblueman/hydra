@@ -20,6 +20,9 @@
 #define EPIC_CRITERIA 32U
 #define EPIC_CRITERION_LIMIT 400U
 #define EPIC_CHECK_SECONDS 600
+/* In a measurement's records: done_when as it was measured. No criterion can
+ * have this name. */
+#define EPIC_MEASURED_CRITERIA ".criteria"
 
 enum epic_state {
     EPIC_WAITING,  /* a part it needs is not on the epic's branch yet */

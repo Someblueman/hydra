@@ -242,12 +242,13 @@ epic_tell_owner() {
 }
 
 # Usage: epic_goal_due <epic-dir>
-# Whether the goal has criteria that were not measured on the commit the
-# epic's branch is at.
+# Whether the goal has criteria that were not measured, as they are approved
+# now, on the commit the epic's branch is at.
 epic_goal_due() {
     [ -f "$1/approved.json" ] && grep -q '"done_when":' "$1/approved.json" || return 1
-    _egd_tree="$(epic_worktree "$1")" && _egd_commit="$(git -C "$_egd_tree" rev-parse --verify --quiet 'HEAD^{commit}')" || return 1
-    [ "$(epic_scalar "$1/goal/latest")" != "$_egd_commit" ]
+    epic_worktree "$1" >/dev/null || return 1
+    # Measured there, and with the criteria as they are approved now.
+    [ "$(epic_view rows "$1" | awk -F '\t' '$1 == "G" { print $5 }')" != current ]
 }
 
 # Usage: epic_goal_tree <epic-dir> <commit>

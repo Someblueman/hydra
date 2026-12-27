@@ -132,11 +132,18 @@ static void epic_criteria_cases(const char *base) {
     /* The latest measurement that ran them all counts, on the commit it names. */
     epic_file(root, "epics/e/goal/latest", "abc1\n"); epic_file(root, "epics/e/goal/abc1/finds", "pass"); epic_file(root, "epics/e/goal/abc1/fast", "fail\texit 2");
     epic_file(root, "epics/e/goal/ffff/fast", "pass");
+    /* Results count only for the criteria that were measured. */
+    assert(epic_load(&epic, root, "e", "draft.json", root) && !epic.passing && !epic.measured[0] && epic.criterion[0].verdict == EPIC_UNMEASURED); epic_free(&epic);
+    epic_file(root, "epics/e/goal/abc1/" EPIC_MEASURED_CRITERIA, "[]");
+    assert(epic_load(&epic, root, "e", "draft.json", root) && !epic.passing && !epic.measured[0]); epic_free(&epic);
+    epic_file(root, "epics/e/goal/abc1/" EPIC_MEASURED_CRITERIA, json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN));
     assert(epic_load(&epic, root, "e", "draft.json", root) && epic.passing == 1 && !strcmp(epic.measured, "abc1") && !epic.current);
     assert(epic.criterion[0].verdict == EPIC_PASS && epic.criterion[1].verdict == EPIC_FAIL && !strcmp(epic.criterion[1].detail, "exit 2") && !epic.criterion[1].fell);
     epic_free(&epic);
     /* What passed in the measurement before and fails now fell. */
     epic_file(root, "epics/e/goal/before", "ffff\n");
+    assert(epic_load(&epic, root, "e", "draft.json", root) && !epic.criterion[1].fell); epic_free(&epic);
+    epic_file(root, "epics/e/goal/ffff/" EPIC_MEASURED_CRITERIA, json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN));
     assert(epic_load(&epic, root, "e", "draft.json", root) && epic.criterion[1].fell && !epic.criterion[0].fell); epic_free(&epic);
     /* A record that says neither is no result. */
     epic_file(root, "epics/e/goal/abc1/finds", "passed, I promise");
