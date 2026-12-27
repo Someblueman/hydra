@@ -5,7 +5,8 @@
 # results never advance dependents.
 : "${fixture:?}" "${root:?}" "${transport:?}" "${plan_digest:?}"
 t3_acceptances() { find "$fixture/host-$1/home/fleet/tasks" -name acceptance.json 2>/dev/null | wc -l | tr -d ' '; }
-t3_run_dir() { find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/$1" -print; }
+# Not a search: the coordinator adds and removes locks in the run meanwhile, and find fails on one that vanishes.
+t3_run_dir() { for t3_dir in "$HYDRA_HOME"/state/v2/projects/*/workflows/runs/"$1"; do [ ! -d "$t3_dir" ] || printf '%s\n' "$t3_dir"; done; }
 t3_task_id() { sed -n 's/.*"task_id":"\([^"]*\)".*/\1/p' "$1" | sed -n '1p'; }
 t3_plan_run() { (cd "$fixture/source" && "$root/bin/hydra" workflow plan run "$fixture/compiled.json" --accept "$plan_digest"); }
 t3_resume() { (cd "$fixture/source" && "$root/bin/hydra" workflow resume "$1"); }
