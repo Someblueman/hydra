@@ -1,0 +1,17 @@
+FRAME 1 60x16
+ #  1 Work  2 Inbox .  3 Hosts  4 Stats  5 Settings        
+                                                           
+ Settings ------------------------------------------------ 
+  Agents                                                   
+    New tasks                  claude                      
+ >  Steps of plans             codex                       
+  Runs on this computer                                    
+    Agent runs at once         4                           
+    Of those, in one project   no limit                    
+    Disk space to keep free    10 GB                       
+  Control centre                                           
+    Colours                    dark                        
+    Animation                  on                          
+    Check pull requests        every 5 minutes             
+  * live                                                   
+ ^/v select | enter change | : commands | ? help | q quit  

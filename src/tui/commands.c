@@ -112,6 +112,8 @@ static const struct words key_words[KEY_ACTIONS] = {
     [KEY_VIEW_2] = {"Go to Inbox", "Everything that waits for you"},
     [KEY_VIEW_3] = {"Go to Hosts", "This machine and the ones you added"},
     [KEY_VIEW_4] = {"Go to Stats", "Time, tokens and results"},
+    [KEY_SETTINGS_CHANGE] = {"Change this setting", "@"},
+    [KEY_VIEW_5] = {"Go to Settings", "Agents, notifications, limits, plans, colours"},
     [KEY_THEME] = {"Change the theme", "The terminal's own colours, dark or light"},
     [KEY_REFRESH] = {"Read everything again", "Hydra also does this by itself"},
     [KEY_HELP] = {"Show every key", "For this screen and everywhere"},
@@ -278,6 +280,7 @@ static void subject(struct app *app, char *out, size_t size) {
     if (e) inbox_entry_title(app, e, out, size, line, sizeof(line));
     else if (app->view == 6) subject_host(app, out, size);
     else if (app->view == VIEW_DIFF && app->diff) copy_text(out, size, app->diff->branch);
+    else if (app->view == VIEW_SETTINGS) settings_subject(app, out, size);
     else subject_work(app, out, size);
 }
 

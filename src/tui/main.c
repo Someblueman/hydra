@@ -17,26 +17,26 @@ static int parse_size(const char *value, int *cols, int *rows) {
 
 static void usage(FILE *out) {
     fputs("usage: hydra-tui [--theme terminal|dark|light] [--no-color] [--no-motion] [--ascii] [--fleet]\n"
-          "  [--view work|inbox|hosts|stats, or detail|overview: Work on its Details or Run page]\n"
+          "  [--view work|inbox|hosts|stats|settings, or detail|overview: Work on its Details or Run page]\n"
           "  [--location all|local|remote|HOST]\n"
           "  [--version|--protocol-version|--print-keys|--diagnostics|--hydra PATH|--task BRANCH]\n"
           "  [--data]\n"
           "  [--headless-fixture FILE [--remote-fixture FILE] [--workflow-fixture FILE]\n"
           "   [--statistics-fixture FILE] [--attention-fixture FILE]... [--review-fixture FILE] [--limits-fixture DIRECTORY]\n"
-          "   [--diff-fixture FILE]\n"
+          "   [--diff-fixture FILE] [--settings-fixture FILE]\n"
           "   [--onboarding-fixture FILE [--onboarding-intent FILE]\n"
           "   [--onboarding-screen list|detail|changes|intent|select|review] [--onboarding-dump]]\n"
           "   [--keys KEYS]... --size COLSxROWS --frames N]\n", out);
 }
 
-/* The four screens by name, and Work on one of its pages: detail (Details)
+/* The screens by name, and Work on one of its pages: detail (Details)
  * and overview (Run). *page is the Work page, or -1. A name that is not one
  * of them is refused; the names of earlier releases that only stood for one
  * of these are refused with the name to use. */
 static int parse_view(const char *name, int *page) {
     static const struct { const char *name; int view, page; } names[] = {
         {"work", 7, -1}, {"detail", 7, WORK_DETAILS}, {"overview", 7, WORK_RUN},
-        {"inbox", 9, -1}, {"hosts", 6, -1}, {"stats", 8, -1}};
+        {"inbox", 9, -1}, {"hosts", 6, -1}, {"stats", 8, -1}, {"settings", VIEW_SETTINGS, -1}};
     static const char *const renamed[][2] = {
         {"heads", "work"}, {"workspace", "work"}, {"coordination", "detail"}, {"workflows", "overview"},
         {"attention", "inbox"}, {"recovery", "inbox"}, {"statistics", "stats"}};
@@ -48,7 +48,7 @@ static int parse_view(const char *name, int *page) {
             fprintf(stderr, "hydra-tui: --view %s was removed; use --view %s\n", name, renamed[i][1]);
             return -1;
         }
-    fprintf(stderr, "hydra-tui: unknown view '%s'; --view takes work, inbox, hosts, stats, detail or overview\n", name);
+    fprintf(stderr, "hydra-tui: unknown view '%s'; --view takes work, inbox, hosts, stats, settings, detail or overview\n", name);
     return -1;
 }
 
@@ -80,7 +80,7 @@ struct onboarding_fixtures { const char *export_file, *intent_file, *screen; boo
  * binds to the selected attention item, and keys replay before the first
  * frame so a fixture screen is the one those keys reach interactively. */
 struct screen_fixtures {
-    const char *attention[2], *review, *diff, *limits, *keys[2];
+    const char *attention[2], *review, *diff, *settings, *limits, *keys[2];
     size_t attention_count, key_count;
 };
 
@@ -106,6 +106,7 @@ static void app_release(struct app *app) {
 static const char **document_option(struct screen_fixtures *f, const char *option) {
     if (!strcmp(option, "--review-fixture")) return &f->review;
     if (!strcmp(option, "--limits-fixture")) return &f->limits;
+    if (!strcmp(option, "--settings-fixture")) return &f->settings;
     return strcmp(option, "--diff-fixture") ? NULL : &f->diff;
 }
 
@@ -115,6 +116,7 @@ static bool prepare_screen(struct app *app, const struct screen_fixtures *f) {
     for (i = 0; i < f->attention_count; i++) (void)native_attention_load(app, f->attention[i]);
     inbox_refresh(app);
     if (f->limits) limits_read(&app->limits, f->limits);
+    if (f->settings && !settings_load(app, f->settings)) { fprintf(stderr, "settings fixture cannot be read: %s\n", f->settings); return false; }
     if (app->view == 7) (void)native_workspace_init(app);
     if (f->diff && (!selected_head(app) || !diff_page_load(app, selected_head(app)->branch, f->diff))) {
         fprintf(stderr, "diff fixture needs a head and a readable file: %s\n", f->diff); return false;
@@ -181,8 +183,8 @@ static void initialize_app(struct app *app) {
     app->still = getenv("HYDRA_TUI_MOTION") != NULL && !strcmp(getenv("HYDRA_TUI_MOTION"), "off");
     app->ascii = !utf8_locale();
     /* Dark by default: the terminal's own sixteen colours cannot show the
-     * surfaces the screens are drawn with. --theme and HYDRA_TUI_THEME choose
-     * another, the palette's "Theme" cycles them. */
+     * surfaces the screens are drawn with. --theme, HYDRA_TUI_THEME
+     * and Settings choose another, the palette's "Theme" cycles them. */
     app->theme = 1;
     app->view = 7;
 }
@@ -244,7 +246,7 @@ int main(int argc, char **argv) {
     const char *workflow_fixture = NULL;
     const char *statistics_fixture = NULL;
     struct onboarding_fixtures onboarding = {NULL, NULL, NULL, false};
-    struct screen_fixtures screen = {{NULL, NULL}, NULL, NULL, NULL, {NULL, NULL}, 0, 0};
+    struct screen_fixtures screen = {{NULL, NULL}, NULL, NULL, NULL, NULL, {NULL, NULL}, 0, 0};
     unsigned frames = 1U;
     int index;
     bool explicit_view = false, print_keys = false, print_data = false;
@@ -307,8 +309,9 @@ int main(int argc, char **argv) {
         return render_fixture(&app, fixture, remote_fixture, workflow_fixture, statistics_fixture, &onboarding, &screen, frames, page);
     }
     if (remote_fixture || workflow_fixture || statistics_fixture || onboarding.export_file || onboarding.intent_file ||
-        screen.attention_count || screen.review || screen.diff || screen.limits || screen.key_count) { usage(stderr); return 2; }
+        screen.attention_count || screen.review || screen.diff || screen.settings || screen.limits || screen.key_count) { usage(stderr); return 2; }
     /* Work is the view unless --view named another (initialize_app). */
+    settings_restore(&app, theme != NULL);
     start_page(&app, page);
     index = interactive_main(&app);
     app_release(&app);

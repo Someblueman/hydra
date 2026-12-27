@@ -1,0 +1,31 @@
+FRAME 1 100x30
+ # hydra  1 Work   2 Inbox .   3 Hosts   4 Stats   5 Settings                 3 heads / 1 running  
+                                                                                                   
+ Settings ----------------------------------------------   Agent runs at once -------------------- 
+  Agents                                                                                           
+    New tasks                 claude                       4                                       
+    Steps of plans            codex                        Changed from the default.               
+  Runs on this computer                                                                            
+ >  Agent runs at once        4                            How many runs without a terminal, such  
+    Of those, in one project  no limit                     as the steps of plans, may work at the  
+    Disk space to keep free   10 GB                        same time on this computer. The others  
+  Control centre                                           wait their turn. 0 is no limit. Tasks   
+    Colours                   dark                         you talk to are not counted.            
+    Animation                 on                                                                   
+    Check pull requests       every 5 minutes              For everything Hydra runs on this       
+  Agents in shop-api                                       computer.                               
+    New tasks here            as everywhere (claude)                                               
+    Steps of plans here       as everywhere (codex)        Enter   change it                       
+  Notifications in shop-api                                                                        
+    When an agent needs you   on                           In a terminal: hydra admission          
+    When an agent is done     off                          configure                               
+  Plans in shop-api                                                                                
+    Reviewer                  claude                                                               
+    Rounds after a rejection  1                                                                    
+    Steps at once             2                                                                    
+    Minutes for a plan        120                                                                  
+    Branches for a plan       4                                                                    
+    Tools                     sh, git, make, npm                                                   
+    Protected files           migrations/, *.sql                                                   
+  * live                                                                                           
+ ^/v select | enter change | : commands | esc back | ? help | q quit                               

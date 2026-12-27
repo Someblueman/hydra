@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names outside ASCII, and two first commands in a new repository no longer give it two identities.
 
 ### Added
+- **A settings screen.** `5` in the control centre opens Settings: the agents for new tasks
+  and for plan steps, notifications, a project's plan limits, tools, reviewer and protected
+  files, how many runs work at once, colours, animation and how often pull requests are
+  checked. Each setting says what it does, and `Enter` changes it, so nothing of this needs
+  the command line any more; the commands still work. Colours and the other
+  settings of the control centre are now kept (`hydra tui --set`), where before only an
+  environment variable or option could do that. See [Settings](docs/USAGE.md#settings).
 - **Install with one command, without a compiler.**
   `curl -fsSL https://github.com/Someblueman/hydra/releases/latest/download/get-hydra.sh | sh`
   downloads a ready-built Hydra for macOS or Linux (Intel or ARM), checks it and installs it

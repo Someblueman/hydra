@@ -1,0 +1,25 @@
+FRAME 1 80x24
+ ◆ hydra  1 Work  2 Inbox ·  3 Hosts  4 Stats  5 Settings           1 running  
+                                                                               
+ Settings ──────────────────────────────────────────────────────────────────── 
+    Colours                    dark                                            
+    Animation                  on                                              
+    Check pull requests        every 5 minutes                                 
+  Agents in shop-api                                                           
+    New tasks here             as everywhere (claude)                          
+    Steps of plans here        as everywhere (codex)                           
+  Notifications in shop-api                                                    
+    When an agent needs you    on                                              
+    When an agent is done      off                                             
+  Plans in shop-api                                                            
+ ▌  Reviewer                   claude                                          
+ Reviewer ──────────────────────────────────────────────────────────────────── 
+ claude                                                                        
+ An agent that reviews what every plan wants to land. You are asked unless it  
+ approves. A reviewer never does the work itself.                              
+ For shop-api only.                                                            
+                                                                               
+                                                                               
+                                                                               
+  ● live                                                                       
+ ↑/↓ select • enter change • : commands • esc back • ? help • q quit           

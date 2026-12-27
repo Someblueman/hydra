@@ -21,6 +21,7 @@
 #define G_SETUP "Setup"
 #define G_ONBOARDING "Onboarding"
 #define G_DIFF "Changes"
+#define G_SETTINGS "Settings"
 #define ROW(id, key_scope, key_name, text, key_group, rank) \
     [id] = {.name = key_name, .label = text, .action = id, .scope = key_scope, .group = key_group, .priority = rank}
 #define T KEY_SCOPE_TERMINAL
@@ -188,6 +189,12 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_DIFF_NOTE_CANCEL, KEY_SCOPE_DIFF_NOTE, "diff.note-cancel", "cancel", G_DIFF, 9),
 #undef D
 
+    ROW(KEY_SETTINGS_UP, KEY_SCOPE_SETTINGS, "settings.up", "select", G_SETTINGS, 9),
+    ROW(KEY_SETTINGS_DOWN, KEY_SCOPE_SETTINGS, "settings.down", "select", G_SETTINGS, 9),
+    ROW(KEY_SETTINGS_PAGE_UP, KEY_SCOPE_SETTINGS, "settings.page-up", "page up/down", G_SETTINGS, -1),
+    ROW(KEY_SETTINGS_PAGE_DOWN, KEY_SCOPE_SETTINGS, "settings.page-down", "page up/down", G_SETTINGS, -1),
+    ROW(KEY_SETTINGS_CHANGE, KEY_SCOPE_SETTINGS, "settings.change", "change", G_SETTINGS, 10),
+
     ROW(KEY_HEADS_UP, KEY_SCOPE_WORK_LIST, "heads.up", "select", G_HEADS, 9),
     ROW(KEY_HEADS_DOWN, KEY_SCOPE_WORK_LIST, "heads.down", "select", G_HEADS, 9),
     ROW(KEY_HEADS_OPEN, KEY_SCOPE_WORK_LIST, "heads.open", "talk", G_HEADS, 9),
@@ -247,6 +254,7 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_VIEW_2, KEY_SCOPE_GLOBAL, "view.2", "Inbox", G_ALL, -1),
     ROW(KEY_VIEW_3, KEY_SCOPE_GLOBAL, "view.3", "Hosts", G_ALL, -1),
     ROW(KEY_VIEW_4, KEY_SCOPE_GLOBAL, "view.4", "Stats", G_ALL, -1),
+    ROW(KEY_VIEW_5, KEY_SCOPE_GLOBAL, "view.settings", "Settings", G_ALL, -1),
     ROW(KEY_THEME, KEY_SCOPE_JUMPS, "app.theme", "theme", G_ALL, -1),
     ROW(KEY_PALETTE, KEY_SCOPE_GLOBAL, "app.actions", "commands", G_ALL, 3),
     ROW(KEY_REFRESH, KEY_SCOPE_GLOBAL, "app.refresh", "refresh", G_ALL, -1),
@@ -359,12 +367,15 @@ static const char default_keys[] =
     "app.theme = t\napp.actions = :\napp.refresh = ctrl+r\n"
     "app.back = esc\napp.help = ?\napp.exit = q\n";
 
+/* The keys of the Epic page and of Settings, the diff page and the Onboarding
+ * page, apart so that each text stays within the length C99 compilers must
+ * accept. */
 static const char epic_keys[] =
+    "view.settings = 5\nsettings.up = up, k\nsettings.down = down, j\nsettings.page-up = pgup\nsettings.page-down = pgdn, space\n"
+    "settings.change = enter\n"
     "epic.up = up, k\nepic.down = down, j\nepic.open = enter\nepic.approve = E\nepic.read = v\nepic.land = L\n"
     "epic.retry = T\nepic.pause = c\n";
 
-/* The keys of the diff page and of the Onboarding page, apart so that each
- * text stays within the length C99 compilers must accept. */
 static const char diff_keys[] =
     "diff.up = up, k\ndiff.down = down, j\ndiff.page-up = pgup\ndiff.page-down = pgdn\n"
     "diff.change-next = n\ndiff.change-previous = p\ndiff.file-next = tab, ]\ndiff.file-previous = shift+tab, [\n"

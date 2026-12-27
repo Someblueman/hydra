@@ -178,14 +178,25 @@ static bool worth_asking(const struct app *app) {
     return worth;
 }
 
-/* HYDRA_PR_REFRESH_SECONDS: how often, or 0 for never. */
-static long refresh_seconds(void) {
-    const char *text = getenv("HYDRA_PR_REFRESH_SECONDS");
+/* How often, or 0 for never. */
+static long seconds_of(const char *text) {
     char *end;
     long seconds;
     if (!text || !text[0]) return PULLS_SECONDS;
     seconds = strtol(text, &end, 10);
     return *end || seconds < 0 || seconds > 86400L ? PULLS_SECONDS : seconds;
+}
+
+void pulls_every(struct app *app, const char *seconds) {
+    long value = seconds_of(seconds);
+    app->pulls_seconds = value ? value : -1;
+}
+
+/* HYDRA_PR_REFRESH_SECONDS goes before the saved setting. */
+static long refresh_seconds(const struct app *app) {
+    const char *text = getenv("HYDRA_PR_REFRESH_SECONDS");
+    if (text && text[0]) return seconds_of(text);
+    return app->pulls_seconds < 0 ? 0 : app->pulls_seconds ? app->pulls_seconds : PULLS_SECONDS;
 }
 
 void pulls_tick(struct app *app, bool request) {
@@ -198,7 +209,7 @@ void pulls_tick(struct app *app, bool request) {
         pulls_refresh(app);
     }
     if (!request || pulls->job.pid || app->fleet || !app->snapshot_at) return;
-    seconds = refresh_seconds();
+    seconds = refresh_seconds(app);
     if (!seconds || (pulls->asked && time(NULL) - pulls->asked < seconds)) return;
     pulls->asked = time(NULL);
     if (worth_asking(app)) (void)native_capture_start(&pulls->job, argv, PULLS_BUDGET_MS);

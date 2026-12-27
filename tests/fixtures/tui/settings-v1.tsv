@@ -1,0 +1,33 @@
+HYDRA_SETTINGS	1
+V	agent.heads	claude
+V	agent.steps	codex
+V	tui.theme	
+V	tui.motion	
+V	tui.pull-requests	300
+V	limit.host	4
+V	limit.project	0
+V	limit.disk	10485760
+V	limit.queue	128
+V	limit.labels	-
+A	heads	none
+A	heads	claude
+A	heads	codex
+A	steps	claude
+A	steps	codex
+P	registered	shop-api
+V	project.heads	
+V	project.steps	
+V	notify.waiting	desktop 60
+V	plan.steps	2
+V	plan.minutes	120
+V	plan.heads	4
+V	plan.rounds	1
+V	plan.review	claude
+V	plan.push	
+L	plan.tools	sh
+L	plan.tools	git
+L	plan.tools	make
+L	plan.tools	npm
+L	plan.protected	migrations/
+L	plan.protected	*.sql
+END

@@ -1,0 +1,41 @@
+FRAME 1 140x40
+ # hydra  1 Work   2 Inbox .   3 Hosts   4 Stats   5 Settings                                          this machine / 3 heads / 1 running  
+                                                                                                                                           
+ Settings -------------------------------------------------------------   New tasks ------------------------------------------------------ 
+  Agents                                                                                                                                   
+ >  New tasks                  claude                                     claude                                                           
+    Steps of plans             codex                                      Changed from the default.                                        
+                                                                                                                                           
+  Runs on this computer                                                   The agent a new task starts with when you do not pick one.       
+    Agent runs at once         4                                          Without a choice here Hydra uses the only agent it finds, and    
+    Of those, in one project   no limit                                   asks when there are several.                                     
+    Disk space to keep free    10 GB                                                                                                       
+                                                                          For every project on this computer.                              
+  Control centre                                                                                                                           
+    Colours                    dark                                       Enter   change it                                                
+    Animation                  on                                                                                                          
+    Check pull requests        every 5 minutes                            In a terminal: hydra agent default <name>                        
+                                                                                                                                           
+  Agents in shop-api                                                                                                                       
+    New tasks here             as everywhere (claude)                                                                                      
+    Steps of plans here        as everywhere (codex)                                                                                       
+                                                                                                                                           
+  Notifications in shop-api                                                                                                                
+    When an agent needs you    on                                                                                                          
+    When an agent is done      off                                                                                                         
+                                                                                                                                           
+  Plans in shop-api                                                                                                                        
+    Reviewer                   claude                                                                                                      
+    Rounds after a rejection   1                                                                                                           
+    Steps at once              2                                                                                                           
+    Minutes for a plan         120                                                                                                         
+    Branches for a plan        4                                                                                                           
+    Tools                      sh, git, make, npm                                                                                          
+    Protected files            migrations/, *.sql                                                                                          
+    Branches a plan may push   none                                                                                                        
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                           
+  * live                                                                                                                                   
+ ^/v select | enter change | : commands | esc back | ? help | q quit                                                                       

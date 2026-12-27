@@ -26,6 +26,8 @@ struct native_pulls {
 /* Rereads the records; asks GitHub again when that is due (on a refresh). */
 void pulls_refresh(struct app *app);
 void pulls_tick(struct app *app, bool request);
+/* Sets how often that is, from the text of the saved setting ("": the default). */
+void pulls_every(struct app *app, const char *seconds);
 void pulls_destroy(struct app *app);
 const struct pull_request *pull_of_branch(const struct app *app, const char *branch);
 /* An Inbox item is one group of one pull request: list index * groups + group. */

@@ -197,6 +197,7 @@ json_object *plan_policy_limit_cli(int argc, char **argv);
 json_object *plan_policy_review_cli(int argc, char **argv);
 json_object *plan_policy_protect_cli(int argc, char **argv);
 json_object *plan_policy_text_cli(int argc, char **argv);
+json_object *plan_policy_rows_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_detach_cli(int argc, char **argv);
 json_object *plan_verified_commit_cli(int argc, char **argv);

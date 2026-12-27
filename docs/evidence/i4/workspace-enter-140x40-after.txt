@@ -1,5 +1,5 @@
 FRAME 1 140x40
- ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats                                          this machine · 2 heads · +1 in runs · 1 running  
+ ◆ hydra  1 Work   2 Inbox ·   3 Hosts   4 Stats   5 Settings                             this machine · 2 heads · +1 in runs · 1 running  
                                                                                                                                            
  Heads ─────────────────────── 3  add-kill ─────────────────────── typing to codex · Ctrl-] leave  Details  Plan ────────────────────────  
  ▌● add-kill                      ● codex · session running                                        No plan on screen for this head.        
