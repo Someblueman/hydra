@@ -65,7 +65,18 @@ lint:
 	@sh scripts/lint-shell.sh
 	@sh scripts/lint-extra.sh
 	@sh scripts/check-fleet-assets.sh release/fleet-assets.tsv
+	@$(MAKE) --no-print-directory quality-c-calls
 	@echo "All checks passed!"
+
+# The limit on C calls that lose text or a reason in silence; needs no compiler.
+C_CALLS_BASELINE = docs/quality/c-calls.tsv
+.PHONY: quality-c-calls quality-c-calls-update
+quality-c-calls:
+	@sh tests/quality_c_calls_cases.sh
+	@sh scripts/quality-c-calls.sh $(C_CALLS_BASELINE) $(NATIVE_SOURCES)
+
+quality-c-calls-update:
+	@sh scripts/quality-c-calls.sh --update $(C_CALLS_BASELINE) $(NATIVE_SOURCES)
 
 # Run CLI shell tests with their native structured-data fixture helpers.
 # Every shell case runs through scripts/run-shell-test.sh, which exports these
@@ -219,7 +230,12 @@ test-statistics-export: build-core $(BUILD_DIR)/test-statistics-export
 	"$(BUILD_DIR)/native-tests/test-statistics-export" $(BUILD_DIR)/hydra-core
 
 TUI_SOURCES = $(filter src/tui/%.c,$(NATIVE_SOURCES))
-TUI_OBJECTS = $(patsubst src/tui/%.c,$(BUILD_DIR)/tui/%.o,$(TUI_SOURCES))
+# Text helpers that hydra-tui and hydra-fleet share.
+TEXT_OBJECT = $(BUILD_DIR)/hydra_text.o
+TUI_OBJECTS = $(patsubst src/tui/%.c,$(BUILD_DIR)/tui/%.o,$(TUI_SOURCES)) $(TEXT_OBJECT)
+
+$(TEXT_OBJECT): src/hydra_text.c | $(BUILD_DIR)
+	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/tui/%.o: src/tui/%.c
 	@mkdir -p "$(@D)"
@@ -242,8 +258,12 @@ $(BUILD_DIR)/test-libhydra: tests/c/test_libhydra.c src/libhydra.h $(BUILD_DIR)/
 $(BUILD_DIR)/test-tui-pty: tests/c/test_tui_pty.c tests/c/test_tui_mouse.inc tests/c/test_tui_themes.inc tests/c/test_tui_palette.inc tests/c/test_tui_visualization.inc tests/c/test_tui_attention.inc tests/c/test_tui_review.inc tests/c/test_tui_measure.inc tests/c/test_tui_measure_session.inc tests/c/test_tui_layout.inc tests/c/test_tui_remote.inc $(KETTLE_OBJECTS) | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) tests/c/test_tui_pty.c $(KETTLE_OBJECTS) -o $@
 
-test-c: $(BUILD_DIR)/test-libhydra
+$(BUILD_DIR)/test-hydra-text: tests/c/test_hydra_text.c src/hydra_text.h $(TEXT_OBJECT)
+	$(CC) $(CORE_CFLAGS) tests/c/test_hydra_text.c $(TEXT_OBJECT) -o $@
+
+test-c: $(BUILD_DIR)/test-libhydra $(BUILD_DIR)/test-hydra-text
 	$(BUILD_DIR)/test-libhydra
+	$(BUILD_DIR)/test-hydra-text
 
 # The loop runs over a model the test builds by hand: no state store is read
 # (tests/c/tui_no_snapshot.c takes the place of the snapshot).
@@ -262,7 +282,7 @@ $(BUILD_DIR)/test-tui-actions: tests/c/test_tui_actions.c src/tui/actions.c src/
 	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
 
 # These two link only the named app objects, already compiled for hydra-tui.
-TUI_PLANNING_OBJECTS = $(addprefix $(BUILD_DIR)/tui/,task_name.o plan_diagnostics.o plan_summary.o plan_draft.o setup_json.o)
+TUI_PLANNING_OBJECTS = $(addprefix $(BUILD_DIR)/tui/,task_name.o plan_diagnostics.o plan_summary.o plan_draft.o setup_json.o) $(TEXT_OBJECT)
 $(BUILD_DIR)/test-tui-planning: tests/c/test_tui_planning.c $(TUI_PLANNING_OBJECTS)
 	$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_tui_planning.c $(TUI_PLANNING_OBJECTS) -o $@
 
@@ -463,6 +483,7 @@ help:
 	@echo "  make sanitize-<lane> - One lane: core, tui, fleet, workspace, attached, plan-workspace or statistics"
 	@echo "  make check-opt-levels - Compile every native source at -O0, -Og, -O1, -O2, -O3 and -Os with warnings as errors"
 	@echo "  make quality-c - Run clang-tidy analysis and the complexity ceiling (test-quality-c checks the policy)"
+	@echo "  make quality-c-calls - Check the limit on C calls that lose text or a reason in silence (part of lint)"
 	@echo "  make bench-core - Compare shell and native snapshot timings"
 	@echo "  make bench-tui - Measure bounded native adapter/render at 5, 20, and 100 heads"
 	@echo "  make bench-i1  - Measure real-worktree readiness and one workload (BENCH_I1_ARGS=\"...\")"
@@ -512,7 +533,7 @@ $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.
 
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
-FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES)))
+FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT)
 FLEET_TEST_NAMES = fleet task-package task-result workflow-data workflow-schedule workflow-drive agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets fleet-edges placement
 FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 

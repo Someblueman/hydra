@@ -224,8 +224,7 @@ static void durable_task_refused(const struct durable_task *t) {
 
     assert(replaced && created && text && placed && entries(t->dir) == t->before);
     expect_text(t->state, "{\"state\":\"accepted\"}");
-    read = placement_record_read(t->id);
-    assert(read && placement_generation(t->id, host) == 1 && !strcmp(host, "alpha"));
+    assert(placement_record_load(t->id, &read) == F_FOUND && placement_generation(t->id, host) == 1 && !strcmp(host, "alpha"));
     json_object_put(read);
 }
 static void durable_task_linked(const char *home, const struct durable_task *t) {

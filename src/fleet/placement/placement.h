@@ -36,7 +36,10 @@ json_object *placement_estimates(void);
 int placement_task_id(const char *key, char id[70]);
 int placement_root(char root[F_PATH], bool create);
 int placement_directory(const char *task_id, char directory[F_PATH], bool create);
-json_object *placement_record_read(const char *task_id);
+/* F_BROKEN: a record exists but is unreadable, unsafe or fails its digest. The
+ * task may already be on a host, so nothing may be placed for it again. */
+HYDRA_MUST_USE enum f_presence placement_record_load(const char *task_id, json_object **record);
+json_object *placement_record_damaged(const char *command);
 int placement_record_write(json_object *record);
 /* Canonical digest of a record without its sha256 member; 0 on success. */
 int placement_record_digest(json_object *record, char digest[65]);
@@ -45,7 +48,8 @@ json_object *placement_drained_list(void);
 /* Ownership fence for results: NULL admits, otherwise an error envelope. host
  * may be NULL for a file-sourced result. */
 json_object *placement_result_fence(json_object *receipt, const char *host);
-/* Current generation for a task with a record, 0 when none. */
+/* Current generation for a task with a record, 0 when none, -1 when the record
+ * is damaged. */
 int placement_generation(const char *task_id, char host[128]);
 /* Submission driver. Takes a validated package (borrowed), the submission key,
  * an optional trust digest of the prepared package, the placement mode

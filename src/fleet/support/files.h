@@ -2,6 +2,12 @@
 #define HYDRA_FLEET_SUPPORT_FILES_H
 #include "fleet/fleet.h"
 #include "fleet/support/sha256.h"
+#include "hydra_text.h"
+
+/* Whether something is at a path. F_BROKEN: it could not be told, which is
+ * not the same as F_MISSING. */
+enum f_presence { F_FOUND, F_MISSING, F_BROKEN };
+HYDRA_MUST_USE enum f_presence f_present(const char *path);
 
 /* Strings are borrowed and output buffers caller-owned. Free f_read/f_hex_read results. */
 int f_path(char *dst, size_t size, const char *a, const char *b);

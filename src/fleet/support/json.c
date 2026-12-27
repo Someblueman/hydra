@@ -114,6 +114,11 @@ json_object *f_read_json(const char *path, size_t limit) {
     }
     free(bytes); if (path) fclose(file); return object;
 }
+enum f_presence f_load_json(const char *path, size_t limit, json_object **out) {
+    enum f_presence presence = f_present(path);
+    *out = presence == F_FOUND ? f_read_json(path, limit) : NULL;
+    return presence == F_FOUND && !*out ? F_BROKEN : presence;
+}
 json_object *f_field(json_object *obj, const char *key) {
     json_object *value = NULL;
     if (json_object_is_type(obj, json_type_object)) (void)json_object_object_get_ex(obj, key, &value);

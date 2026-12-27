@@ -97,8 +97,8 @@ int f_remote_enrolled(const struct f_remote *remote, bool publish) {
     char path[F_PATH], dir[F_PATH]; json_object *expected = remote_record(remote), *existing = NULL; int status = -1;
     bool written = false;
     if (remote_path(path, remote->name) || revocation_blocked("transport", remote->name)) goto done;
-    if (!access(path, F_OK)) {
-        existing = f_read_json(path, 16384); status = json_object_equal(existing, expected) ? 0 : -1; goto done;
+    if (f_load_json(path, 16384, &existing) != F_MISSING) {
+        status = existing && json_object_equal(existing, expected) ? 0 : -1; goto done;
     }
     if (!publish) { status = 0; goto done; }
     if (f_path(dir, sizeof(dir), f_home, "fleet/remotes") || f_mkdirs(dir)) goto done;

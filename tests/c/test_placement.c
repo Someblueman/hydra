@@ -111,17 +111,38 @@ static void validator_headroom(json_object *validator_inputs, json_object *polic
     json_object_object_add(policy, "validator_reserve_slots", json_object_new_int64(0));
     json_object_put(observations); json_object_put(producer_inputs); json_object_put(none);
 }
+static json_object *stored_record(const char *id) {
+    json_object *record;
+    return placement_record_load(id, &record) == F_FOUND ? record : NULL;
+}
+/* A record that exists but cannot be trusted may name a host that already has
+ * the task: nothing is sent anywhere, and nothing overwrites the record. */
+static void damaged_record(const char *id, const char *path, json_object *receipt) {
+    static const char torn[] = "{\"schema_version\":1,\"task_id\":";
+    json_object *package = json_object_new_object(), *record, *error; char host[128], *left;
+    assert(!f_write(path, torn, strlen(torn), true));
+    assert(placement_record_load(id, &record) == F_BROKEN && !record && placement_generation(id, host) == -1);
+    f_string_add(package, "spec_sha256", "0000000000000000000000000000000000000000000000000000000000000000");
+    json_object_object_add(package, "spec", f_parse(spec_text));
+    error = placement_submit(package, "same-key", NULL, "auto", NULL, 1);
+    assert(!strcmp(f_string(f_field(error, "error"), "code"), "record_damaged")); json_object_put(error);
+    left = f_read(path, 4096); assert(left && !strcmp(left, torn)); free(left);
+    f_string_add(receipt, "task_id", id);
+    error = placement_result_fence(receipt, "anything");
+    assert(error && !strcmp(f_string(f_field(error, "error"), "code"), "record_damaged")); json_object_put(error);
+    json_object_put(package);
+}
 static void record_store(void) {
     char id[70], other[70], host[128], path[F_PATH], directory[F_PATH]; json_object *record, *read, *receipt, *error;
     assert(!placement_task_id("same-key", id) && !strncmp(id, "task_", 5) && strlen(id) == 69);
     assert(!placement_task_id("same-key", other) && !strcmp(id, other));
     assert(!placement_task_id("other-key", other) && strcmp(id, other));
     assert(placement_task_id("bad key", other));
-    assert(!placement_record_read(id) && !placement_generation(id, host));
+    assert(placement_record_load(id, &read) == F_MISSING && !read && !placement_generation(id, host));
     record = f_parse("{\"schema_version\":1,\"task_id\":\"x\",\"submission_key\":\"same-key\",\"generation\":2,\"assigned_host\":\"bravo\",\"generations\":[]}");
     f_string_add(record, "task_id", id);
     assert(!placement_record_write(record) && f_string(record, "sha256"));
-    read = placement_record_read(id);
+    read = stored_record(id);
     assert(read && json_object_equal(read, record) && placement_generation(id, host) == 2 && !strcmp(host, "bravo"));
     json_object_put(read);
     /* Result admission fence: only the current generation on the current host. */
@@ -134,13 +155,13 @@ static void record_store(void) {
     error = placement_result_fence(receipt, NULL); assert(error && f_number_is(f_field(error, "error"), "result_generation", 1)); json_object_put(error);
     f_string_add(receipt, "task_id", other);
     assert(!placement_result_fence(receipt, "anything"));
-    json_object_put(receipt);
     /* A tampered record fails its digest and is not trusted. */
     assert(!placement_directory(id, directory, false) && !f_path(path, sizeof(path), directory, "placement.json"));
     json_object_object_add(record, "generation", json_object_new_int(3));
     { const char *text = json_object_to_json_string_ext(record, JSON_C_TO_STRING_PLAIN); assert(!f_write(path, text, strlen(text), true)); }
-    assert(!placement_record_read(id));
-    json_object_put(record);
+    assert(placement_record_load(id, &read) == F_BROKEN && !read);
+    damaged_record(id, path, receipt);
+    json_object_put(receipt); json_object_put(record);
 }
 static void policy_file(void) {
     char path[F_PATH]; json_object *policy;
@@ -151,6 +172,9 @@ static void policy_file(void) {
     assert(!f_write(path, "{\"max_queued\":3,\"unknown\":1}", 28, true)); assert(!placement_policy_load());
     assert(!f_write(path, "{\"policy_version\":2}", 20, true)); assert(!placement_policy_load());
     assert(!f_write(path, "{\"max_queued\":999}", 18, true)); assert(!placement_policy_load());
+    unlink(path);
+    /* A file that cannot be reached is not a missing one. */
+    assert(!symlink("placement-policy.json", path)); assert(!placement_policy_load());
     unlink(path);
 }
 #include "test_placement_crash.inc"

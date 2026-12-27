@@ -12,17 +12,27 @@ static json_object *usage(void) {
     f_string_add(data, "usage", "fleet placement explain TASK_ID; fleet placement replay TASK_ID; fleet placement withdraw TASK_ID [--timeout SECONDS]; fleet placement drain HOST; fleet placement undrain HOST; fleet placement policy; fleet task submit --placement auto|HOST ... (see fleet task help)");
     return f_success("fleet-placement-help", data);
 }
+/* The task's record, or NULL and why there is none. */
+static json_object *record_of(const char *task_id, json_object **error) {
+    json_object *record;
+    switch (placement_record_load(task_id, &record)) {
+    case F_FOUND: return record;
+    case F_MISSING: *error = f_error("fleet-placement", "not_found", "no placement record exists for this task ID; only --placement submissions record decisions"); break;
+    case F_BROKEN: *error = placement_record_damaged("fleet-placement"); break;
+    }
+    return NULL;
+}
 static json_object *explain(const char *task_id) {
-    json_object *record = placement_record_read(task_id); char directory[F_PATH];
-    if (!record) return f_error("fleet-placement", "not_found", "no valid placement record exists for this task ID; only --placement submissions record decisions");
+    json_object *error = NULL, *record = record_of(task_id, &error); char directory[F_PATH];
+    if (!record) return error;
     if (!placement_directory(task_id, directory, false)) f_string_add(record, "record_directory", directory);
     return f_success("fleet-placement", record);
 }
 /* Replay re-derives every automatic round from its recorded observations and
  * the recorded policy; the candidates and decision must be identical. */
 static json_object *replay(const char *task_id) {
-    json_object *record = placement_record_read(task_id), *generations, *data; size_t g, r, rounds = 0, automatic = 0;
-    if (!record) return f_error("fleet-placement", "not_found", "no valid placement record exists for this task ID");
+    json_object *failure = NULL, *record = record_of(task_id, &failure), *generations, *data; size_t g, r, rounds = 0, automatic = 0;
+    if (!record) return failure;
     generations = f_field(record, "generations");
     for (g = 0; json_object_is_type(generations, json_type_array) && g < json_object_array_length(generations); g++) {
         json_object *list = f_field(json_object_array_get_idx(generations, g), "rounds");
@@ -59,9 +69,9 @@ static bool uncertain_code(const char *code) {
  * withdrawal durably before the submitter may open a new generation. A lost
  * response blocks transfer until a rerun confirms it. */
 static json_object *withdraw(const char *task_id, const char *timeout) {
-    json_object *record = placement_record_read(task_id), *generations, *generation, *withdrawal, *response, *data; const char *host, *code = NULL, *state;
+    json_object *failure = NULL, *record = record_of(task_id, &failure), *generations, *generation, *withdrawal, *response, *data; const char *host, *code = NULL, *state;
     char *argv[] = {"withdraw", NULL, "--id", (char *)task_id, "--timeout", (char *)timeout, NULL};
-    if (!record) return f_error("fleet-placement", "not_found", "no valid placement record exists for this task ID");
+    if (!record) return failure;
     generations = f_field(record, "generations");
     generation = json_object_array_length(generations) ? json_object_array_get_idx(generations, json_object_array_length(generations) - 1) : NULL;
     host = f_string(generation, "host");

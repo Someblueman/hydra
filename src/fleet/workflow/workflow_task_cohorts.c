@@ -40,8 +40,11 @@ static void reasons(json_object *telemetry, char out[COHORT_FIELD + 1]) {
     }
 }
 static void placement(json_object *observation, bool valid, const char *host, char mode[8], int64_t *generation, bool *generation_known) {
-    json_object *record = valid ? placement_record_read(f_string(observation, "task_id")) : NULL;
-    const char *recorded = f_string(record, "mode");
+    json_object *record = NULL;
+    const char *recorded;
+    /* Only a readable record says more than the binding does. */
+    if (valid && placement_record_load(f_string(observation, "task_id"), &record) != F_FOUND) record = NULL;
+    recorded = f_string(record, "mode");
     /* A workflow binding pins its destination; only a placement record can say auto. */
     snprintf(mode, 8, "%s", recorded && !strcmp(recorded, "auto") ? "auto" : "pinned");
     *generation_known = valid && wt_nonnegative(observation, "assignment_generation", generation) && *generation > 0;

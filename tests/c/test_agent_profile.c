@@ -215,6 +215,10 @@ int main(void) {
         json_object_put(profile);
     }
     assert(!agent_profile("../escape")); assert(!agent_profile("absent"));
+    /* The user's own contract that cannot be read is not replaced by Hydra's. */
+    assert(!f_path(script, sizeof(script), root, "profiles/claude") && !f_mkdirs(script) && !f_path(link, sizeof(link), script, "adapter.json"));
+    assert(!symlink("adapter.json", link) && !agent_profile("claude") && !unlink(link));
+    profile = agent_profile("claude"); assert(profile); json_object_put(profile);
     input = f_parse("{\"schema_version\":1,\"executable\":\"script\",\"argv\":[{\"input\":\"prompt\"}],\"prompt\":\"argument\",\"session\":\"none\",\"adapter\":\"none\",\"probe_argv\":[\"--help\"],\"probe_tokens\":[]}");
     profile = agent_profile_validate(input); assert(profile);
     assert(!agent_capability(profile, "resume")); assert(!agent_capability(profile, "usage"));

@@ -187,6 +187,42 @@ static void long_draft_cases(void) {
     free(d);
 }
 
+/* The longest names Hydra accepts, and as many dependencies as a plan can
+ * have, are read whole. */
+static void full_draft_cases(void) {
+    char text[16000], id[65], profile[65];
+    size_t used, i, needs = 1U;
+    struct plan_draft *d = calloc(1, sizeof(*d));
+    if (!d) { check(false, "draft account memory"); return; }
+    memset(profile, 'p', 64U); profile[64] = '\0';
+    used = (size_t)snprintf(text, sizeof(text), "{\"plan\":\"simple-1\",\"steps\":[");
+    for (i = 0; i < 62U; i++) used += (size_t)snprintf(text + used, sizeof(text) - used, "{\"id\":\"s%063zu\",\"agent\":\"x\",\"branch\":\"b%zu\",\"profile\":\"%s\"},", i, i, profile);
+    used += (size_t)snprintf(text + used, sizeof(text) - used, "{\"id\":\"join\",\"merge\":[");
+    for (i = 0; i < 62U; i++) used += (size_t)snprintf(text + used, sizeof(text) - used, "%s\"s%063zu\"", i ? "," : "", i);
+    used += (size_t)snprintf(text + used, sizeof(text) - used, "]}]}");
+    check(used < sizeof(text) && plan_draft_parse(text, used, d) && d->step_count == 63U, "a draft of the largest size is read");
+    check(!strcmp(d->steps[0].agent, profile), "a profile name of 64 characters is shown whole");
+    for (i = 0; d->steps[62].needs[i]; i++) needs += d->steps[62].needs[i] == ',';
+    snprintf(id, sizeof(id), "s%063d", 61);
+    check(needs == 62U && strstr(d->steps[62].needs, id), "a merge step waits for all of its steps");
+    free(d);
+}
+
+/* What an approval authorizes never looks shorter than it is. */
+static void long_summary_cases(void) {
+    static const char budgets[] = "Budgets: parallelism 1; wall time 60 seconds; artifacts 1 bytes; heads 1; disk floor 1 MiB; retries 0; repairs 0\n";
+    char text[2000], path[301], out[600];
+    struct plan_summary s;
+    memset(path, 'w', sizeof(path) - 1U); path[sizeof(path) - 1U] = '\0';
+    snprintf(text, sizeof(text), "Tools: sh , %s , make\nDeclared repository writes: @spawned:* , main:%s\n%s", path, path, budgets);
+    check(plan_summary_parse(text, strlen(text), &s) && !strcmp(s.tools, "sh, and 2 more"), "tools that do not fit are counted");
+    check(!strcmp(s.writes, "@spawned:*, and 1 more"), "a write that does not fit is counted");
+    plan_summary_consequences(&s, 1U, 1U, out, sizeof(out));
+    check(!strstr(out, "only inside heads") && strstr(out, "may write @spawned:*, and 1 more"), "a write outside the heads is never called one inside them");
+    snprintf(text, sizeof(text), "Declared repository writes: main:%s\n%s", path, budgets);
+    check(plan_summary_parse(text, strlen(text), &s) && !strcmp(s.writes, "1 too long to show here"), "a single long write is still counted");
+}
+
 int main(void) {
     branch_cases();
     profile_cases();
@@ -195,5 +231,7 @@ int main(void) {
     draft_cases();
     parallel_draft_cases();
     long_draft_cases();
+    full_draft_cases();
+    long_summary_cases();
     return failures ? 1 : 0;
 }

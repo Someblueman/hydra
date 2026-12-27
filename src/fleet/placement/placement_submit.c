@@ -176,7 +176,7 @@ static json_object *separation_hosts(json_object *separate_from, json_object **f
     json_object *hosts = json_object_new_array(); size_t i;
     for (i = 0; separate_from && i < json_object_array_length(separate_from); i++) {
         const char *id = f_text(json_object_array_get_idx(separate_from, i)); char host[128];
-        if (!placement_generation(id, host) || !host[0]) {
+        if (placement_generation(id, host) <= 0 || !host[0]) {
             json_object_put(hosts); *failure = f_error("fleet-task-submit", "separation_unresolved", "a --separate-from task has no recorded current host; place it first or pin explicitly");
             return NULL;
         }
@@ -236,9 +236,11 @@ json_object *placement_submit(json_object *package, const char *key, const char 
 /* The existing record for this key, validated against the package and mode,
  * or a new record bound to them. Consumes policy. */
 static json_object *record_open(json_object *package, const char *key, const char *mode, const char *id, json_object *policy, json_object **error) {
-    json_object *record = placement_record_read(id); const char *prepared = f_string(package, "spec_sha256");
+    json_object *record; const char *prepared = f_string(package, "spec_sha256");
+    enum f_presence presence = placement_record_load(id, &record);
     *error = NULL;
-    if (record) {
+    if (presence == F_BROKEN) { json_object_put(policy); *error = placement_record_damaged("fleet-task-submit"); return NULL; }
+    if (presence == F_FOUND) {
         const char *key_recorded = f_string(record, "submission_key"), *mode_recorded = f_string(record, "mode");
         json_object_put(policy);
         if (key_recorded && !strcmp(key_recorded, key) && !strcmp(prepared, f_string(record, "prepared_spec_sha256")) && mode_recorded && !strcmp(mode_recorded, mode)) return record;

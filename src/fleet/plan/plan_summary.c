@@ -6,6 +6,7 @@
 #include "fleet/plan/plan_protect.h"
 #include "fleet/plan/plan_push.h"
 #include "fleet/task/task.h"
+#include "hydra_text.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,12 +40,12 @@ static json_object *step_kind(json_object *step, const char **kind) {
     return args;
 }
 /* The whole command, however long: the reader approves what it says. */
-static void command_line(json_object *argv, FILE *out) {
+static void command_line(json_object *argv, struct hydra_text *out) {
     for (size_t i = 0; i < json_object_array_length(argv); i++) {
         const char *arg = f_text(json_object_array_get_idx(argv, i)), *gap = i ? " " : "";
         if (!strncmp(arg, PLAN_INPUT_PREFIX, strlen(PLAN_INPUT_PREFIX)))
-            fprintf(out, "%s<script %s>", gap, arg + strlen(PLAN_INPUT_PREFIX));
-        else fprintf(out, "%s%s", gap, arg);
+            hydra_text_format(out, "%s<script %s>", gap, arg + strlen(PLAN_INPUT_PREFIX));
+        else hydra_text_format(out, "%s%s", gap, arg);
     }
 }
 static json_object *step_checks(json_object *plan, const char *step) {
@@ -64,124 +65,99 @@ static bool headless(json_object *args) {
     const char *mode = f_string(args, "terminal_mode");
     return mode && !strcmp(mode, "headless");
 }
-static void command_text(json_object *row, json_object *args, const char *head, int64_t limit) {
-    char *text = NULL; size_t size = 0;
-    FILE *out = open_memstream(&text, &size);
-    if (!out) return;
-    fputs("Runs ", out);
+static const char *plural(int64_t count) { return count == 1 ? "" : "s"; }
+static void command_text(struct hydra_text *out, json_object *args, const char *head, int64_t limit) {
+    hydra_text_add(out, "Runs ");
     command_line(f_field(args, "argv"), out);
-    fprintf(out, " on %s, for at most %lld minute%s", head ? head : "the checkout", (long long)limit, limit == 1 ? "" : "s");
-    if (!fclose(out)) f_string_add(row, "text", text);
-    free(text);
+    hydra_text_format(out, " on %s, for at most %lld minute%s", head ? head : "the checkout", (long long)limit, plural(limit));
 }
 /* Names the branches in merge order, since the order decides the result. */
-static void merge_text(json_object *row, json_object *args, const char *head, json_object *steps) {
+static void merge_text(struct hydra_text *out, json_object *args, const char *head, json_object *steps) {
     json_object *merge = f_field(args, "merge");
-    char *text = NULL; size_t size = 0;
-    FILE *out = open_memstream(&text, &size);
-    if (!out) return;
-    fputs("Hydra merges ", out);
+    hydra_text_add(out, "Hydra merges ");
     for (size_t i = 0; i < json_object_array_length(merge); i++) {
         json_object *source = plan_find(steps, f_text(json_object_array_get_idx(merge, i)));
-        fprintf(out, "%s%s", i ? ", then " : "", f_string(f_field(source, "args"), "head"));
+        hydra_text_format(out, "%s%s", i ? ", then " : "", f_string(f_field(source, "args"), "head"));
     }
-    fprintf(out, " into %s; a conflict stops the run", head);
-    if (!fclose(out)) f_string_add(row, "text", text);
-    free(text);
+    hydra_text_format(out, " into %s; a conflict stops the run", head);
 }
-static void human_text(json_object *row, const char *head, const char *question) {
-    char text[PLAN_QUESTION_LIMIT + 200];
-    (void)f_format(text, sizeof(text), "Hydra stops here and asks you about %s: %s", head, question);
-    f_string_add(row, "text", text);
+static void protected_text(struct hydra_text *out, json_object *paths) {
+    hydra_text_add(out, "Hydra stops to ask you if the work changes ");
+    for (size_t i = 0; i < json_object_array_length(paths); i++) hydra_text_format(out, "%s%s", i ? ", " : "", f_text(json_object_array_get_idx(paths, i)));
+    hydra_text_add(out, ", and goes on if not");
 }
-static void protected_text(json_object *row, json_object *args) {
-    json_object *paths = f_field(args, "protect");
-    char *text = NULL; size_t size = 0;
-    FILE *out = open_memstream(&text, &size);
-    if (!out) return;
-    fputs("Hydra stops to ask you if the work changes ", out);
-    for (size_t i = 0; i < json_object_array_length(paths); i++) fprintf(out, "%s%s", i ? ", " : "", f_text(json_object_array_get_idx(paths, i)));
-    fputs(", and goes on if not", out);
-    if (!fclose(out)) f_string_add(row, "text", text);
-    free(text);
-}
-static void review_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
-    char text[512];
+static void review_text(struct hydra_text *out, const char *kind, json_object *args, int64_t limit) {
     if (!strcmp(kind, "verdict"))
-        (void)f_format(text, sizeof(text), "Hydra goes on if %s approves, and stops to ask you if not", f_string(args, "review"));
+        hydra_text_format(out, "Hydra goes on if %s approves, and stops to ask you if not", f_string(args, "review"));
     else
-        (void)f_format(text, sizeof(text), "The %s agent reviews the commit of step %s in a checkout of its own, for at most %lld minute%s; it cannot change the work",
-                       f_string(args, "profile"), f_string(args, "review"), (long long)limit, limit == 1 ? "" : "s");
-    f_string_add(row, "text", text);
+        hydra_text_format(out, "The %s agent reviews the commit of step %s in a checkout of its own, for at most %lld minute%s; it cannot change the work",
+                          f_string(args, "profile"), f_string(args, "review"), (long long)limit, plural(limit));
 }
 /* What leaves this machine, and where it goes. */
-static void push_text(json_object *row, json_object *args, const char *head, const char *url) {
-    char text[2048];
-    (void)f_format(text, sizeof(text), "Hydra pushes the last commit of %s to branch %s on origin (%s)%s; it never overwrites other commits there",
-                   head, f_string(args, "push"), url ? url : "unknown address",
-                   json_object_get_boolean(f_field(args, "pull_request")) ? " and opens a draft pull request with the plan's objective" : "");
-    f_string_add(row, "text", text);
+static void push_text(struct hydra_text *out, json_object *row, json_object *args, const char *head, const char *url) {
+    bool request = json_object_get_boolean(f_field(args, "pull_request"));
+    hydra_text_format(out, "Hydra pushes the last commit of %s to branch %s on origin (%s)%s; it never overwrites other commits there",
+                      head, f_string(args, "push"), url ? url : "unknown address",
+                      request ? " and opens a draft pull request with the plan's objective" : "");
     f_string_add(row, "push", f_string(args, "push"));
-    json_object_object_add(row, "pull_request", json_object_new_boolean(json_object_get_boolean(f_field(args, "pull_request"))));
+    json_object_object_add(row, "pull_request", json_object_new_boolean(request));
 }
-static void checks_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
-    char text[512];
-    if (!strcmp(kind, "verdict")) (void)f_format(text, sizeof(text), "Hydra goes on if all checks of the pushed commit are green, and stops to ask you if not");
-    else (void)f_format(text, sizeof(text), "Hydra waits for the checks GitHub runs on the commit pushed in step %s, for at most %lld minute%s", f_string(args, "checks"), (long long)limit, limit == 1 ? "" : "s");
-    f_string_add(row, "text", text);
+static void checks_text(struct hydra_text *out, const char *kind, json_object *args, int64_t limit) {
+    if (!strcmp(kind, "verdict")) hydra_text_add(out, "Hydra goes on if all checks of the pushed commit are green, and stops to ask you if not");
+    else hydra_text_format(out, "Hydra waits for the checks GitHub runs on the commit pushed in step %s, for at most %lld minute%s", f_string(args, "checks"), (long long)limit, plural(limit));
 }
 /* What looks at the work, or asks about it. */
-static bool gate_text(json_object *row, const char *kind, json_object *args, int64_t limit) {
-    if (f_field(args, "protect")) protected_text(row, args);
-    else if (f_field(args, "checks")) checks_text(row, kind, args, limit);
-    else if (f_field(args, "review")) review_text(row, kind, args, limit);
+static bool gate_text(struct hydra_text *out, const char *kind, json_object *args, int64_t limit) {
+    if (f_field(args, "protect")) protected_text(out, f_field(args, "protect"));
+    else if (f_field(args, "checks")) checks_text(out, kind, args, limit);
+    else if (f_field(args, "review")) review_text(out, kind, args, limit);
     else return false;
     return true;
 }
-static void step_text(json_object *row, const char *kind, json_object *args, json_object *steps) {
-    char text[512];
+static void step_text(struct hydra_text *out, const char *kind, json_object *args, json_object *steps) {
     const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
     int64_t limit = minutes(json_object_get_int64(f_field(args, "timeout")));
-    if (!strcmp(kind, "command")) { command_text(row, args, head, limit); return; }
-    if (!strcmp(kind, "merge")) { merge_text(row, args, head, steps); return; }
-    if (!strcmp(kind, "human")) { human_text(row, head, f_string(args, "question")); return; }
-    if (gate_text(row, kind, args, limit)) return;
-    if (!strcmp(kind, "away")) {
-        (void)f_format(text, sizeof(text), "The approved plan runs on %s, and its checked commit comes back to %s", f_string(args, "away"), head);
-        f_string_add(row, "text", text);
-        return;
-    }
-    if (!strcmp(kind, "worker"))
-        (void)f_format(text, sizeof(text), "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
+    if (!strcmp(kind, "command")) command_text(out, args, head, limit);
+    else if (!strcmp(kind, "merge")) merge_text(out, args, head, steps);
+    else if (!strcmp(kind, "human")) hydra_text_format(out, "Hydra stops here and asks you about %s: %s", head, f_string(args, "question"));
+    else if (gate_text(out, kind, args, limit)) return;
+    else if (!strcmp(kind, "away"))
+        hydra_text_format(out, "The approved plan runs on %s, and its checked commit comes back to %s", f_string(args, "away"), head);
+    else if (!strcmp(kind, "worker"))
+        hydra_text_format(out, "Create the worker branch %s%s", head, headless(args) ? " (no terminal)" : "");
     else if (!strcmp(kind, "agent"))
-        (void)f_format(text, sizeof(text), "The %s agent works on %s, for at most %lld minute%s%s", f_string(args, "profile"), head,
-                       (long long)limit, limit == 1 ? "" : "s", plan_spawns(steps, head) ? "; then Hydra commits what it changed" : "");
-    else (void)f_format(text, sizeof(text), "A %s step", kind);
-    f_string_add(row, "text", text);
+        hydra_text_format(out, "The %s agent works on %s, for at most %lld minute%s%s", f_string(args, "profile"), head,
+                          (long long)limit, plural(limit), plan_spawns(steps, head) ? "; then Hydra commits what it changed" : "");
+    else hydra_text_format(out, "A %s step", kind);
 }
-/* A step of a review round runs only when it is needed. */
-static void condition_text(json_object *row, json_object *args) {
-    const char *fixes = f_string(args, "fixes"), *repeats = f_string(args, "repeats"), *format = "Only if %s rejects the work: %s";
-    char text[1024];
-    if (!fixes && !repeats) return;
-    if (repeats) format = f_field(args, "review") ? "Unless %s approved: %s" : "Only if the commit changed since step %s: %s";
-    (void)f_format(text, sizeof(text), format, fixes ? fixes : repeats, f_string(row, "text"));
-    f_string_add(row, "text", text);
-    f_string_add(row, fixes ? "fixes" : "repeats", fixes ? fixes : repeats);
+/* A step of a review round runs only when it is needed: says when, before
+ * what the step does. */
+static void condition_text(struct hydra_text *out, json_object *row, json_object *args) {
+    const char *fixes = f_string(args, "fixes"), *repeats = f_string(args, "repeats");
+    if (repeats && f_field(args, "review")) hydra_text_format(out, "Unless %s approved: ", repeats);
+    else if (repeats) hydra_text_format(out, "Only if the commit changed since step %s: ", repeats);
+    else if (fixes) hydra_text_format(out, "Only if %s rejects the work: ", fixes);
+    if (fixes || repeats) f_string_add(row, fixes ? "fixes" : "repeats", fixes ? fixes : repeats);
 }
 static json_object *summary_step(json_object *compiled, json_object *step) {
     static const char *const copied[] = {"question", "protect", "argv", "merge"};
     json_object *plan = f_field(compiled, "plan"), *row = json_object_new_object(), *args;
+    struct hydra_text text = {0};
     const char *kind, *head;
+    char *words;
     args = step_kind(step, &kind);
     head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
     f_string_add(row, "id", f_string(step, "id")); f_string_add(row, "kind", kind);
     if (head) f_string_add(row, "head", head);
     json_object_object_add(row, "needs", json_object_get(f_field(step, "needs")));
     if (f_field(args, "timeout")) f_int_add(row, "minutes", minutes(json_object_get_int64(f_field(args, "timeout"))));
-    if (!strcmp(kind, "push")) push_text(row, args, head, f_string(f_field(compiled, "remote"), "url"));
-    else step_text(row, kind, args, f_field(plan, "steps"));
-    condition_text(row, args);
+    condition_text(&text, row, args);
+    if (!strcmp(kind, "push")) push_text(&text, row, args, head, f_string(f_field(compiled, "remote"), "url"));
+    else step_text(&text, kind, args, f_field(plan, "steps"));
+    /* A step that cannot be described cannot be approved: there is no summary. */
+    if (!(words = hydra_text_take(&text))) { json_object_put(row); return NULL; }
+    f_string_add(row, "text", words);
+    free(words);
     if (f_field(args, "review")) f_string_add(row, "review", f_string(args, "review"));
     if (!strcmp(kind, "agent") || !strcmp(kind, "review")) {
         f_string_add(row, "profile", f_string(args, "profile"));
@@ -197,7 +173,11 @@ static json_object *summary_step(json_object *compiled, json_object *step) {
 static json_object *summary_steps(json_object *compiled) {
     json_object *steps = f_field(f_field(compiled, "plan"), "steps"), *rows = json_object_new_array();
     size_t order[PLAN_STEPS], count = plan_order(steps, order);
-    for (size_t i = 0; i < count; i++) json_object_array_add(rows, summary_step(compiled, json_object_array_get_idx(steps, order[i])));
+    for (size_t i = 0; i < count; i++) {
+        json_object *row = summary_step(compiled, json_object_array_get_idx(steps, order[i]));
+        if (!row) { json_object_put(rows); return NULL; }
+        json_object_array_add(rows, row);
+    }
     return rows;
 }
 static json_object *summary_done(json_object *plan) {
@@ -275,9 +255,11 @@ static void summary_inputs(json_object *compiled, json_object *out) {
 
 json_object *plan_summary(json_object *compiled) {
     json_object *plan = f_field(compiled, "plan"), *errors = json_object_new_array(), *out = NULL;
+    json_object *steps;
     char digest[65];
     if (!f_number_is(compiled, "schema_version", 1) || !f_string(compiled, "compiler") || strcmp(f_string(compiled, "compiler"), PLAN_COMPILER) ||
         plan_validate(plan, f_field(compiled, "policy"), errors) || plan_digest(compiled, digest)) goto done;
+    if (!(steps = summary_steps(compiled))) goto done;
     out = json_object_new_object();
     f_int_add(out, "schema_version", 1);
     f_string_add(out, "plan", f_string(plan, "id")); f_string_add(out, "objective", f_string(plan, "objective"));
@@ -285,7 +267,7 @@ json_object *plan_summary(json_object *compiled) {
     if (away_host(plan)) f_string_add(out, "host", away_host(plan));
     json_object_object_add(out, "questions", json_object_get(f_field(plan, "questions")));
     json_object_object_add(out, "context", json_object_get(f_field(plan, "context")));
-    json_object_object_add(out, "steps", summary_steps(compiled));
+    json_object_object_add(out, "steps", steps);
     json_object_object_add(out, "done_when", summary_done(plan));
     json_object_object_add(out, "checks", summary_checks(plan));
     json_object_object_add(out, "changes", summary_changes(plan));

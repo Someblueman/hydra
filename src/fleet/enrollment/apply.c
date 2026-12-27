@@ -82,8 +82,7 @@ json_object *enrollment_apply(const struct enrollment_options *options) {
     if (!enrollment_intent_valid(intent) || !options->confirm || strcmp(options->confirm, f_string(intent, "intent_sha256"))) { json_object_put(intent); return f_error("fleet-enrollment", "invalid_intent", "review or confirmation changed; create and confirm a fresh review"); }
     lock = progress_lock(options->confirm, path);
     if (lock < 0) { json_object_put(intent); return f_error("fleet-enrollment", "apply_in_progress", "cannot acquire exclusive enrollment progress state"); }
-    if (!access(path, F_OK)) progress = f_read_json(path, F_LIMIT);
-    else progress = new_progress(intent);
+    if (f_load_json(path, F_LIMIT, &progress) == F_MISSING) progress = new_progress(intent);
     if (!progress_valid(progress, intent) || enrollment_write(path, progress, true))
         result = f_error("fleet-enrollment", "state_unavailable", "enrollment progress is missing, invalid, or unwritable");
     else result = apply_hosts(intent, progress, path, options->seconds);
