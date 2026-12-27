@@ -125,7 +125,7 @@ get_pr_status() {
         return 1
     fi
 
-    gh pr view "$pr_num" --json state,isDraft --jq 'if .isDraft then "DRAFT" else .state end' 2>/dev/null || {
+    gh pr view "$pr_num" --json state,isDraft --jq 'if .isDraft and .state == "OPEN" then "DRAFT" else .state end' 2>/dev/null || {
         echo "Error: Failed to fetch PR #$pr_num" >&2
         return 1
     }
@@ -135,11 +135,16 @@ get_pr_status() {
 # PR Status Caching
 # =============================================================================
 
-# Get path to PR status cache file
+# Get path to PR status cache file, one for each project: every repository
+# counts its pull requests from 1.
 # Usage: _get_pr_cache_file
 # Returns: Path on stdout
 _get_pr_cache_file() {
-    printf '%s' "${HYDRA_HOME:-$HOME/.hydra}/pr_status_cache"
+    if command -v hydra_load_project_id >/dev/null 2>&1 && hydra_load_project_id 2>/dev/null; then
+        printf '%s' "${HYDRA_HOME:-$HOME/.hydra}/cache/pr-status/$HYDRA_LOADED_PROJECT_ID"
+    else
+        printf '%s' "${HYDRA_HOME:-$HOME/.hydra}/pr_status_cache"
+    fi
 }
 
 # Get cached PR status if still valid
@@ -246,8 +251,12 @@ create_pr_for_branch() {
         return 1
     fi
 
-    # Push branch first if not pushed
-    if ! git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
+    # The pull request holds what is on origin: push unless that has every
+    # local commit already.
+    _cpfb_local="$(git rev-parse --verify -q "refs/heads/$branch" 2>/dev/null)" || _cpfb_local=""
+    _cpfb_remote="$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1)" || _cpfb_remote=""
+    if [ -z "$_cpfb_remote" ] || { [ "$_cpfb_remote" != "$_cpfb_local" ] &&
+        ! git merge-base --is-ancestor "$_cpfb_local" "$_cpfb_remote" 2>/dev/null; }; then
         echo "Pushing branch to origin..." >&2
         # git prints its tracking line on stdout, which carries only the PR number.
         git push -u origin "$branch" >&2 || {

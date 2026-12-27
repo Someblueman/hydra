@@ -603,6 +603,11 @@ its terminal, stopped or asks something else by then, Hydra sends nothing and sa
 so. In a script, pass the wait ID that `hydra reply feature-x` prints with
 `--wait ID`, so that the question you read is the one you answer.
 
+Claude Code tells Hydra about a permission you gave in its terminal only when the tool
+has finished. While that tool runs, a reply is still handed over but changes nothing:
+the first answer holds. So `hydra reply` and Inbox say that your answer was sent, not
+that the agent obeyed it; to stop a command that runs, open the terminal.
+
 Some waits can only be answered in the terminal, where `o` in Inbox takes you:
 
 - every agent other than Claude Code;
@@ -663,6 +668,7 @@ Limits:
 
 - A tool you approved in Claude Code stays `needs you` until it finishes, because
   Claude Code reports nothing when you answer. The other agents report it at once.
+  One that you refused with a remark stays until the agent's turn ends.
 - Whether to trust a folder, asked before the agent starts working, is reported by
   Codex and `agy` only.
 - Heads started before this version show as `running` while they wait.
@@ -1127,7 +1133,8 @@ commits, changes not yet committed and new files. On a run it shows the branch
 that holds the result, on the Run page the branch of the selected step. While
 the page is open it follows the agent every few seconds, and your place stays on
 the line you were reading. Files that git ignores are left out, and the agent's
-own index is never touched. The first 6 MB are shown.
+own index is never touched. The first 6 MB are shown. The status line names new
+files Git cannot compare, such as a repository of their own without a commit.
 
 A note you write on a line goes to the agent with the file, the line and its
 text. Notes are kept with the head until you send or remove them. `S` sends them
@@ -1255,7 +1262,8 @@ all, per day over the last 14 days, and per session. Both agents write each
 answer's tokens in their own session files; when a turn ends Hydra adds up the
 part that belongs to the head and keeps only the sums, nothing of the
 conversation. Input counts include what came from the cache, which is also
-named apart. Other agents, remote heads and sessions from before this version
+named apart. A headless step's own record counts the same way, with the calls of
+OpenCode and Pi added up. Other agents, remote heads and sessions from before this version
 have no recorded tokens and show `--`; cost is not estimated.
 
 Beside it stand the limits of your Claude and ChatGPT subscriptions, as far as

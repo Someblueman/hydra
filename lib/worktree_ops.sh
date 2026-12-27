@@ -348,34 +348,41 @@ worktree_doctor_move() {
 worktree_doctor_repair() {
     _wdr_apply="$1"
     _wdr_repo="$(get_repo_root)" || return 1
+    _wdr_status=0
     parallel_project_load || return 1
     for _wdr_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
         [ -d "$_wdr_head" ] || continue
         _wdr_path="$(sed -n '1p' "$_wdr_head/worktree" 2>/dev/null || true)"
         [ -n "$_wdr_path" ] || continue
+        # The worktree of a removed head is gone; that of a stopped one is not.
+        case "$_wdr_path" in /*) _wdr_at="$_wdr_path" ;; *) _wdr_at="$_wdr_repo/$_wdr_path" ;; esac
+        if [ ! -d "$_wdr_at" ] && [ "$(sed -n '1p' "$_wdr_head/desired-state" 2>/dev/null || true)" = stopped ]; then continue; fi
         # Older doctor move stored a relative destination passed to git -C.
         # Explicit repair normalizes those records against the repository root.
         case "$_wdr_path" in
             /*) ;;
-            *) _wdr_path="$(CDPATH='' cd -- "$_wdr_repo/$_wdr_path" && pwd -P)" || return 1 ;;
+            *) _wdr_path="$(CDPATH='' cd -- "$_wdr_repo/$_wdr_path" && pwd -P)" || { _wdr_status=1; continue; } ;;
         esac
+        if [ ! -d "$_wdr_path" ]; then
+            printf 'missing\t%s\n' "$_wdr_path"
+            _wdr_status=1
+            continue
+        fi
         if [ "$_wdr_apply" -eq 0 ]; then
             printf 'would-repair\t%s\n' "$_wdr_path"
         else
             _wdr_lock="head_$(basename "$_wdr_head")"
-            acquire_lock "$_wdr_lock" "worktree repair" || return 1
-            git -C "$_wdr_repo" worktree repair "$_wdr_path" || {
-                release_lock "$_wdr_lock"
-                return 1
-            }
-            state_v2_write_scalar "$_wdr_head/worktree" "$_wdr_path" || {
-                release_lock "$_wdr_lock"
-                return 1
-            }
-            printf 'repaired\t%s\n' "$_wdr_path"
+            acquire_lock "$_wdr_lock" "worktree repair" || { _wdr_status=1; continue; }
+            # Git complains about a broken link and mends it in the same run; the
+            # second one tells whether it is good.
+            git -C "$_wdr_repo" worktree repair "$_wdr_path" >/dev/null 2>&1 || true
+            if git -C "$_wdr_repo" worktree repair "$_wdr_path" &&
+                state_v2_write_scalar "$_wdr_head/worktree" "$_wdr_path"; then printf 'repaired\t%s\n' "$_wdr_path"
+            else _wdr_status=1; fi
             release_lock "$_wdr_lock"
         fi
     done
+    return "$_wdr_status"
 }
 
 worktree_doctor_prune() {

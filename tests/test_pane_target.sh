@@ -22,7 +22,7 @@ test_send_keys_uses_primary_pane() {
     send_keys_to_session "hydra-feat" "claude"
     assert_success $? "send_keys_to_session should succeed against stub"
 
-    assert_contains "$(cat "$log")" "send-keys -t =hydra-feat:0.0 claude" "Agent/startup keys go to session:0.0"
+    assert_contains "$(cat "$log")" "send-keys -t =hydra-feat:0.0 -l -- claude" "Agent/startup keys go to session:0.0"
     rm -f "$log"
 }
 
@@ -115,7 +115,7 @@ test_send_keys_ignores_stale_snapshot() {
     send_keys_to_session "hydra-new" "claude"
     assert_success $? "send_keys should see a session created after the snapshot"
 
-    assert_contains "$(cat "$log")" "send-keys -t =hydra-new:0.0 claude" "send-keys reached the newly created session"
+    assert_contains "$(cat "$log")" "send-keys -t =hydra-new:0.0 -l -- claude" "send-keys reached the newly created session"
     tmux_clear_snapshot
     rm -f "$log"
 }
@@ -150,7 +150,7 @@ test_broadcast_session_qualified_pane() {
 
     cmd_broadcast --pane hydra-a:0.1 "echo hi" >/dev/null
 
-    hits="$(grep -c 'send-keys -t =hydra-a:0.1' "$log" || true)"
+    hits="$(grep -c 'send-keys -t =hydra-a:0.1 -l -- ' "$log" || true)"
     assert_equal "1" "$hits" "session-qualified --pane sends once to that session"
     grep -q 'send-keys -t =*hydra-b' "$log"
     assert_failure $? "session-qualified --pane must not target other sessions"

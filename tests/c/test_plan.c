@@ -176,6 +176,11 @@ static void reach_order_cases(void) {
     plan_reachability(steps, reach, errors);
     assert(json_object_array_length(errors) == 1 && reach[0][0] && reach[1][1] && reach[2][0] && !reach[2][2]);
     assert(plan_order(steps, order) == 1 && order[0] == 3);
+    json_object_put(steps);
+    /* As the driver starts them: b is listed before c, so it goes first even
+     * though c was ready before it. */
+    steps = f_parse_value("[{\"id\":\"a\",\"needs\":[]},{\"id\":\"b\",\"needs\":[\"a\"]},{\"id\":\"c\",\"needs\":[]}]");
+    assert(plan_order(steps, order) == 3 && order[0] == 0 && order[1] == 1 && order[2] == 2);
     json_object_put(steps); json_object_put(errors);
 }
 static void report_cases(void) {

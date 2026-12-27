@@ -37,6 +37,8 @@ struct diff {
     unsigned added, removed;
     char base[72], base_name[128], error[160];
     bool cut;               /* the patch was longer than Hydra passes on */
+    unsigned left;          /* new files git refused to compare, and the first of them */
+    char left_name[128];
 };
 
 /* Reads what `hydra tui --diff-data` prints (lib/tui_diff.sh). Takes over

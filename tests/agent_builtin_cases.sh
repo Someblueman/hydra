@@ -41,6 +41,7 @@ printf x >> "$provider.starts"
 case "$provider" in cursor-agent) adapter=cursor ;; *) adapter="$provider" ;; esac
 case "$prompt" in
     partial-provider) printf '{'; exit 0 ;;
+    silent-provider) exit 0 ;;
     untrusted-stdout) cat "$HYDRA_PROVIDER_FIXTURES/cursor-untrusted.txt"; exit 1 ;;
     untrusted-stderr) cat "$HYDRA_PROVIDER_FIXTURES/cursor-untrusted.txt" >&2; exit 1 ;;
     noisy-stderr) head -c 20000 /dev/zero | tr '\000' x >&2; exit 1 ;;
@@ -105,10 +106,12 @@ for builtin in codex agy cursor opencode; do
             esac
         done
     fi
-    for boundary in partial-provider failed-provider; do
+    for boundary in partial-provider failed-provider silent-provider; do
         printf %s "$boundary" > "$fixture/builtin-prompt"
         if hydra exec --branch agent-fixture --profile "$builtin" --prompt-file "$fixture/builtin-prompt" --exit-code --json > "$fixture/builtin-error"; then exit 1; else code=$?; fi
         if [ "$boundary" = partial-provider ]; then [ "$code" -eq 125 ]; else [ "$code" -eq 1 ]; fi
+        # Ending without a word on how the work went is not success.
+        if [ "$boundary" = silent-provider ]; then grep -Fq '\"unfinished\":true' "$fixture/builtin-error"; fi
     done
 done
 PATH="$builtin_path"

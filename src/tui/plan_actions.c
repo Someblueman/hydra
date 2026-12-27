@@ -153,11 +153,12 @@ void plan_action_return_failure(struct app *app, const char *branch, const char 
     char feedback[2048] = "", body[512], text[3072];
     snprintf(body, sizeof(body), "%.120s of run %.80s goes back to %.100s with your note. It is typed into that "
              "conversation; you press Enter there.", what, run, branch);
-    if (!plan_feedback_form(app, body, feedback, sizeof(feedback))) return;
+    if (!plan_feedback_form(app, branch, body, feedback, sizeof(feedback))) return;
     snprintf(text, sizeof(text), "Hydra: %.200s of run %.100s needs changes: %s Revise the plan and republish it with "
              "hydra workflow plan propose <draft.json>.", what, run, feedback);
     h = head_for_branch(app, branch);
-    if (h && native_plan_converse(app, h, text, false, true))
+    if (h && native_plan_converse(app, h, text, false, true)) {
+        plan_feedback_done(app);
         notice_set(app, "Typed into %.100s's conversation; review it and press Enter to send.", branch);
-    else notice_set(app, "%.100s's conversation could not be opened; nothing was sent.", branch);
+    } else notice_set(app, "%.100s's conversation could not be opened; nothing was sent. F still has your text.", branch);
 }

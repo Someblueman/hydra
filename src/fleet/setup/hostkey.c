@@ -87,7 +87,9 @@ static enum probe strict_probe(const struct setup_ctx *ctx, char peer[256], char
     *code = f_transport_code(&cap);
     if (strstr(cap.err, "REMOTE HOST IDENTIFICATION HAS CHANGED")) result = PROBE_CHANGED;
     else if (strstr(cap.err, "Host key verification failed")) result = PROBE_UNKNOWN;
-    else if (!cap.status || !strcmp(*code, "authentication_failed") || !strcmp(*code, "remote_failed")) result = PROBE_KNOWN;
+    /* The login comes after the key check, but a jump host can refuse one too:
+     * only with this host's key in the log did SSH get to this host. */
+    else if (!cap.status || (peer[0] && (!strcmp(*code, "authentication_failed") || !strcmp(*code, "remote_failed")))) result = PROBE_KNOWN;
     else result = PROBE_FAILED;
     f_capture_free(&cap);
     return result;
@@ -315,7 +317,9 @@ static json_object *known(struct setup_ctx *ctx, const struct hostkey *hk, const
     const char *recorded = ctx->remote.accepted_host_key;
     json_object *error = setup_key_revoked(ctx, peer);
     if (error) return error;
-    if (fingerprint && peer[0] && strcmp(fingerprint, peer))
+    if (fingerprint && !peer[0])
+        return setup_error(ctx, "host_key_unknown", "SSH showed no host key to compare the fingerprint with", "check the destination and the SSH configuration, then rerun", NULL);
+    if (fingerprint && strcmp(fingerprint, peer))
         return setup_error(ctx, "approval_mismatch", "known_hosts already trusts a different fingerprint for this host", NULL, NULL);
     if (recorded[0] && peer[0] && strcmp(recorded, peer)) return changed(ctx, hk, peer);
     return trusted(ctx, hk, peer, "already trusted");

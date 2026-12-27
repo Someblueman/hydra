@@ -54,6 +54,8 @@ fi
 if [ -f "$HYDRA_TEST_TRANSPORT/lose-ack" ] && grep -Eq '"operation":"(submit|start|withdraw)"' "$request"; then
     /bin/sh -c "$2" < "$request" > "$HYDRA_TEST_TRANSPORT/lost-response"
     rm "$HYDRA_TEST_TRANSPORT/lose-ack"
+    # What a login script of the host printed does not mean that the login failed.
+    echo '/etc/profile.d/tools.sh: Permission denied' >&2
     exit 255
 fi
 exec /bin/sh -c "$2" < "$request"

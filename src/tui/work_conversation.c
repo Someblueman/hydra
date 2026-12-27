@@ -20,7 +20,7 @@ const struct head *work_output_head(struct app *app) {
         h = head_for_branch(app, m->nodes[i].head);
         if (!h || head_remote(h)) continue;
         found = h;
-        if (!strcmp(m->nodes[i].state, "running")) break;
+        if (!strcmp(m->nodes[i].state, "running") || !strcmp(m->nodes[i].state, "interrupted")) break;
     }
     return found;
 }
@@ -51,6 +51,10 @@ static void header_pull(const struct app *app, const struct head *h, char *out, 
     text_append(out, size, " %s", state);
 }
 
+static void header_changes(const struct head *h, const char *sep, char *out, size_t size) {
+    if (h->diff && h->diff != DIFF_UNKNOWN) text_append(out, size, "%s%u file%s changed", sep, h->diff, h->diff == 1 ? "" : "s");
+}
+
 static void header_local(struct app *app, const struct head *h, char *out, size_t size) {
     const char *sep = dot(app);
     char agent[TEXT + 96];
@@ -64,7 +68,7 @@ static void header_local(struct app *app, const struct head *h, char *out, size_
     text_set(out, size, "%s%s%s", waiting ? "needs you" : head_list_status(app, h), sep, agent);
     if (!h->head_id[0]) { text_append(out, size, "%sno head record", sep); return; }
     if (h->gates) text_append(out, size, "%s%u of %u approvals", sep, h->approved, h->gates);
-    if (h->diff) text_append(out, size, "%s%u file%s changed", sep, h->diff, h->diff == 1 ? "" : "s");
+    header_changes(h, sep, out, size);
     if (work_head_plan_ready(app, h)) text_append(out, size, "%splan ready", sep);
     if (h->pr[0] && strcmp(h->pr, "-")) header_pull(app, h, out, size);
 }

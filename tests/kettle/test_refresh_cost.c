@@ -14,7 +14,8 @@
  * rationing of git is observed too: the selected head and a worktree whose
  * index changed are read at the next refresh, every worktree is read within a
  * bounded number of refreshes, and a read that runs out of time leaves the
- * last good snapshot on screen, marked stale. Workflow runs are asked of the
+ * last good snapshot on screen, marked stale; one worktree git is slow in
+ * does not. Workflow runs are asked of the
  * CLI only when their records changed or one has not ended. Observing head
  * activity rides on the refresh's one tmux command: the CLI is started once
  * per change of a head's activity and once in a while to say that someone is
@@ -24,7 +25,7 @@
  * not a burst of CLI processes. */
 
 static char root[4096], build[4096], tui[4096], base[4096], hydra[4096], calls[4096], slow[4096];
-static char slow_record[4096], activity[4096];
+static char slow_record[4096], slow_git[4096], activity[4096];
 static char real_git[4096];
 static char log_text[1 << 20];
 
@@ -93,7 +94,9 @@ static const char run_script[] =
     "put \"$run/steps/check/state\" succeeded\n"
     "put \"$run/steps/check/attempts\" 1\n";
 
-static const char git_script[] = "#!/bin/sh\nprintf 'git %s\\n' \"$*\" >> \"$RC_CALLS\"\nexec \"$RC_GIT\" \"$@\"\n";
+static const char git_script[] = "#!/bin/sh\nprintf 'git %s\\n' \"$*\" >> \"$RC_CALLS\"\n"
+    "case \"$*\" in */trees/2\\ status*) if [ -f \"$RC_SLOW_GIT\" ]; then exec sleep 30; fi ;; esac\n"
+    "exec \"$RC_GIT\" \"$@\"\n";
 /* An activity recorder also logs when it has finished, and can be slowed
  * down so that one is still running when the control centre quits. The slow
  * one only sleeps: quitting waits two seconds, which the CLI on a busy
@@ -137,6 +140,8 @@ static void wrappers(void) {
     kt_environment("RC_GIT", real_git);
     kt_environment("RC_CALLS", calls);
     kt_environment("RC_SLOW", slow);
+    kt_format(slow_git, sizeof(slow_git), "%s/git-is-slow", base);
+    kt_environment("RC_SLOW_GIT", slow_git);
     kt_format(slow_record, sizeof(slow_record), "%s/recording-is-slow", base);
     kt_environment("RC_SLOW_RECORD", slow_record);
     kt_format(activity, sizeof(activity), "%s/window-activity", base);
@@ -332,6 +337,27 @@ static void slow_read(void) {
     puts("PASS slow read: stale after the budget, last good snapshot kept, keys answered, live again");
 }
 
+/* git does not answer in one worktree: the heads are listed all the same,
+ * that worktree says so, and the refreshes after it do not wait for it. */
+static void slow_worktree(void) {
+    struct kt_session s;
+    char project[4096];
+    int asked;
+    kt_write(slow_git, "");
+    open_project(&s, "slow-git", 3, project, sizeof(project));
+    U("work-3", 9);
+    CHECK(HAS("work-1") && HAS("work-2") && !HAS("last good snapshot"), "every head is listed");
+    asked = tree_reads(project, 2);
+    CHECK(asked == 1, "the slow worktree was asked");
+    kt_pump(&s, 5.0);
+    CHECK(tree_reads(project, 2) == asked && tree_reads(project, 1) > 2, "it is left alone while the others are read");
+    while (!HAS("not counted yet") && asked++ < 5) { S("j"); kt_pump(&s, 0.6); }
+    CHECK(HAS("not counted yet"), "its changes are not said to be none");
+    CHECK(!unlink(slow_git), "git answers again");
+    kt_close(&s, "q", 0, 0);
+    puts("PASS slow git: heads listed, the slow worktree named and left alone");
+}
+
 /* A run that has ended is read from the CLI once and again only when its
  * records change; a run that has not ended is read at every refresh. */
 static void workflow_reads(void) {
@@ -505,7 +531,7 @@ static void refresh_cost(void) {
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*run)(void); } cases[] = {
         {"cost", refresh_cost}, {"rationing", rationing}, {"workflow-reads", workflow_reads},
-        {"activity", activity_observed}, {"slow-read", slow_read},
+        {"activity", activity_observed}, {"slow-read", slow_read}, {"slow-git", slow_worktree},
     };
     size_t i;
     int ran = 0;

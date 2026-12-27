@@ -253,6 +253,11 @@ $(BUILD_DIR)/test-tui-input: tests/c/test_tui_input.c tests/c/tui_no_snapshot.c 
 $(BUILD_DIR)/test-tui-epics: tests/c/test_tui_epics.c tests/c/tui_no_snapshot.c src/tui/epics.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o epics.o),$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
 
+# Includes the sources whose dialogs and commands it stands in for.
+TUI_HELD = actions inbox commands task_start plan_decide
+$(BUILD_DIR)/test-tui-held: tests/c/test_tui_held.c tests/c/tui_no_snapshot.c $(TUI_HELD:%=src/tui/%.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o $(TUI_HELD:%=%.o)),$(TUI_OBJECTS))
+	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
+
 $(BUILD_DIR)/test-tui-actions: tests/c/test_tui_actions.c src/tui/actions.c src/tui/action_capture.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/actions.o $(BUILD_DIR)/tui/action_capture.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
 
@@ -271,12 +276,13 @@ $(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui
 $(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
-TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions planning step-graph diff transcript setup setup-upgrade onboarding)
+TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions held planning step-graph diff transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-input
 	$(BUILD_DIR)/test-tui-keymap
 	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-epics $(BUILD_DIR)/test-tui-epics
 	$(BUILD_DIR)/test-tui-actions
+	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-held $(BUILD_DIR)/test-tui-held
 	$(BUILD_DIR)/test-tui-planning
 	$(BUILD_DIR)/test-tui-step-graph
 	$(BUILD_DIR)/test-tui-diff tests/fixtures/tui/diff-v1.txt
@@ -295,7 +301,7 @@ TUI_PTY_PARTS = review screens failures endings workspace
 ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
 TUI_PTY_PARTS = selected
 endif
-REFRESH_COST_CASES = activity rationing workflow-reads slow-read cost
+REFRESH_COST_CASES = activity rationing workflow-reads slow-read slow-git cost
 TUI_PTY_CASES = $(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)) $(addprefix tui-pty-part-,$(TUI_PTY_PARTS))
 test-tui-pty: build-tui $(BUILD_DIR)/test-tui-pty
 	+@$(call run_parallel,$(PTY_JOBS),test-tui-pty-cases)

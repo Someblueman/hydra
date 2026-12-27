@@ -77,6 +77,23 @@ static void record_event(struct agent_stream *stream, const struct agent_event *
     if (event->usage) json_object_object_add(record, "usage", json_object_get(event->usage));
     json_object_array_add(stream->events, record);
 }
+/* Takes the event's usage: a total replaces the last one, that of one call is
+ * added. The recorded events share the object, so a sum is a new one. */
+static void keep_usage(struct agent_stream *stream, struct agent_event *event) {
+    static const char *const names[] = {"input_tokens", "output_tokens", "cached_input_tokens"};
+    json_object *before = stream->usage, *sum = event->usage; size_t i;
+    if (event->usage_adds && before) {
+        json_object *old_cost = f_field(before, "cost_usd"), *cost = f_field(event->usage, "cost_usd");
+        sum = json_object_new_object();
+        for (i = 0; i < 3; i++) {
+            json_object *old = f_field(before, names[i]), *added = f_field(event->usage, names[i]);
+            json_object_object_add(sum, names[i], old || added ? json_object_new_int64(json_object_get_int64(old) + json_object_get_int64(added)) : NULL);
+        }
+        json_object_object_add(sum, "cost_usd", old_cost || cost ? json_object_new_double(json_object_get_double(old_cost) + json_object_get_double(cost)) : NULL);
+        json_object_put(event->usage);
+    }
+    json_object_put(before); stream->usage = sum; event->usage = NULL;
+}
 void agent_observe(void *context, const char *text, size_t size) {
     struct agent_stream *stream = context;
     if (stream->malformed || stream->stale || stream->permission || f_stopped) return;
@@ -102,7 +119,7 @@ void agent_observe(void *context, const char *text, size_t size) {
             if (!f_name(event.session) || strlen(event.session) > 128 || (*stream->session && strcmp(stream->session, event.session))) stream->malformed = true;
             else (void)f_copy(stream->session, sizeof(stream->session), event.session);
         }
-        if (event.status && !strcmp(event.status, "failed")) stream->failed = true;
+        if (event.ended) stream->ended = event.ended;
         if (event.permission) stream->permission = true;
         if (event.text && strlen(event.text) <= AGENT_OUTPUT_LIMIT) {
             char *answer = strdup(event.text);
@@ -110,7 +127,7 @@ void agent_observe(void *context, const char *text, size_t size) {
             else { free(stream->answer); stream->answer = answer; }
         }
         record_event(stream, &event, repeated);
-        if (event.usage) { json_object_put(stream->usage); stream->usage = event.usage; }
+        if (event.usage) keep_usage(stream, &event);
         if (!stream->malformed && event.status && !f_stopped) observe_status(stream, event.status);
         json_object_put(input);
         if (stream->malformed || stream->stale || stream->permission) return;

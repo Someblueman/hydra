@@ -179,17 +179,27 @@ integration_archive_locked() {
     export INTEGRATION_ARCHIVE_DIR INTEGRATION_RUN_ID
 }
 
+# True when Git predicts that merging two commits conflicts.
+# Usage: integration_merge_conflicts <worktree> <left> <right>
+integration_merge_conflicts() {
+    _imc_status=0
+    git -C "$1" merge-tree --write-tree "$2" "$3" >/dev/null 2>&1 || _imc_status=$?
+    case "$_imc_status" in 0) return 1 ;; 1) return 0 ;; esac
+    # Git before 2.38 has no --write-tree: its trial merge prints the markers.
+    _imc_base="$(git -C "$1" merge-base "$2" "$3" 2>/dev/null)" || return 0
+    git -C "$1" merge-tree "$_imc_base" "$2" "$3" 2>/dev/null | LC_ALL=C grep -q '^+<<<<<<< '
+}
+
 integration_merge_dry_run() {
     _imdr_worktree="$1"
     _imdr_left="$2"
     _imdr_right="$3"
     git -C "$_imdr_worktree" merge-base "$_imdr_left" "$_imdr_right" >/dev/null || return 1
-    if git -C "$_imdr_worktree" merge-tree --write-tree "$_imdr_left" "$_imdr_right" >/dev/null 2>&1; then
-        echo "Merge simulation completed without a predicted conflict"
-    else
+    if integration_merge_conflicts "$_imdr_worktree" "$_imdr_left" "$_imdr_right"; then
         echo "Merge simulation predicts a conflict"
         return 1
     fi
+    echo "Merge simulation completed without a predicted conflict"
 }
 
 integration_sync() {

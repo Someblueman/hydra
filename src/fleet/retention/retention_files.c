@@ -16,7 +16,7 @@ bool rt_payload(bool task, const char *relative) {
     const char *base = strrchr(relative, '/'); base = base ? base + 1 : relative;
     const char *const task_files[] = {"package.json", "result.json", "source.bundle", "stdout", "stderr", NULL};
     const char *const run_files[] = {"compiled.json", "tasks.json", "data.json", "inputs.json", "delivery.json", "events.jsonl", "schedule.jsonl", "workspace-controls.log", NULL};
-    const char *const controls[] = {"state", "attempts", "authoritative-attempt", "initial-ready-at", "initial-started-at", "started-at", "completed-at", "exit-code", "worker-pid", "command-pid", "request-id", "cancel-reconciled", NULL};
+    const char *const controls[] = {"state", "attempts", "authoritative-attempt", "initial-ready-at", "initial-started-at", "started-at", "completed-at", "exit-code", "worker-pid", "worker-start", "command-pid", "command-start", "request-id", "cancel-reconciled", NULL};
     if (task) return f_listed(task_files, relative) || !strncmp(relative, "inputs/", 7);
     if (!strncmp(relative, "artifacts/", 10)) return true;
     if (!strncmp(relative, "steps/", 6)) return !f_listed(controls, base) && strcmp(base, "owner.lock");

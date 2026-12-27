@@ -54,7 +54,8 @@ agent_usage_record() {
     state_v2_read_scalar "$_aur_dir/started-at" || return 0
     _aur_since="$STATE_V2_SCALAR"
     state_v2_read_scalar "$_aur_head_dir/worktree" || return 0
-    _aur_worktree="$STATE_V2_SCALAR"
+    # The agents write down the physical path.
+    _aur_worktree="$(CDPATH='' cd -- "$STATE_V2_SCALAR" 2>/dev/null && pwd -P)" || _aur_worktree="$STATE_V2_SCALAR"
     _aur_profile="$1" _aur_session=codex
     if [ "$1" = claude ]; then _aur_session="${5##*/}"; _aur_session="${_aur_session%.jsonl}"; fi
     case "$_aur_session" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
@@ -66,7 +67,11 @@ agent_usage_record() {
     ))" || return 1
     printf '%s\n' "$_aur_rows" | sed -n '/^D/p' |
         _agent_usage_keep "$(state_v2_project_dir "$2")/usage/$4.$_aur_session" || return 1
-    printf '%s\n' "$_aur_rows" | sed -n '/^L/p' | _agent_usage_keep "$HYDRA_HOME/limits/$1"
+    # Not over newer ones: this agent may not have been the last to answer.
+    printf '%s\n' "$_aur_rows" | sed -n '/^L/p' | {
+        cat
+        if [ -f "$HYDRA_HOME/limits/$1" ]; then cat "$HYDRA_HOME/limits/$1"; fi
+    } | "$_aur_core" agent-limits merge | _agent_usage_keep "$HYDRA_HOME/limits/$1"
 }
 
 # Prints K rows of the statistics feed for the sessions whose H rows are on
@@ -78,12 +83,14 @@ agent_usage_rows() {
     if [ ! -d "$_aurw_dir" ] || [ -L "$_aurw_dir" ]; then return 0; fi
     # find does not follow links, so only regular files are read.
     _aurw_files="$(find "$_aurw_dir" -type f -name 'instance_*' ! -size +2048 -print 2>/dev/null)"
-    HYDRA_USAGE_FILES="$_aurw_files" LC_ALL=C awk -v now="$1" '
+    # The paths follow the rows on stdin: a long list does not fit an argument or
+    # an environment string.
+    { cat; printf '%s\n' "$_aurw_files"; } | LC_ALL=C awk -v now="$1" '
         BEGIN { FS = "\t" }
         function count(value) { return value ~ /^[0-9]+$/ && length(value) <= 14 }
+        /^\// { file[++n] = $0; next }
         $1 == "H" { listed[$3] = 1 }
         END {
-            n = split(ENVIRON["HYDRA_USAGE_FILES"], file, "\n")
             for (i = 1; i <= n; i++) {
                 id = file[i]; sub(/.*\//, "", id); sub(/\..*/, "", id)
                 if (!(id in listed)) continue
@@ -122,7 +129,8 @@ agent_usage_status_line() {
 # line of the user's own settings.
 core=$_ausl_quoted_core limits=$_ausl_limits project=$_ausl_project
 input="\$(cat)"
-rows="\$(printf '%s\n' "\$input" | "\$core" agent-limits claude 2>/dev/null)"
+rows="\$({ printf '%s\n' "\$input" | "\$core" agent-limits claude
+    [ -L "\$limits/claude" ] || cat "\$limits/claude"; } 2>/dev/null | "\$core" agent-limits merge 2>/dev/null)"
 if [ -n "\$rows" ] && [ ! -L "\$limits" ]; then
     umask 077
     mkdir -p "\$limits" && printf '%s\n' "\$rows" > "\$limits/claude.\$\$" && mv -f "\$limits/claude.\$\$" "\$limits/claude"

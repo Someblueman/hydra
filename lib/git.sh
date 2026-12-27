@@ -121,15 +121,8 @@ validate_worktree_path() {
             ;;
     esac
     
-    # Restrict to a conservative safe character set (unless advanced refs allowed)
-    if [ -z "${HYDRA_ALLOW_ADVANCED_REFS:-}" ]; then
-        case "$path" in
-            *[!A-Za-z0-9._/\ -]* )
-                echo "Error: Path contains unsupported characters: $path" >&2
-                return 1
-                ;;
-        esac
-    fi
+    # Any other character is allowed: the repository's own directory can be
+    # called "José" or "app (1)", and every use of the path is quoted.
     
     return 0
 }

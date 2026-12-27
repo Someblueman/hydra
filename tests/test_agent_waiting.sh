@@ -134,8 +134,11 @@ assert_equal null "$(waits asks)" "a new prompt ends every wait"
 hook Stop '"background_tasks":[{"id":"b1","status":"running"}]'
 assert_equal null "$(waits asks)" "a turn that left background work running is not the user's"
 hook PermissionRequest "$bash_input"
+# Refused in the terminal: no hook says so, and the subagent went on.
+hook PermissionRequest "$read_input,\"agent_id\":\"sub1\""
 hook Stop '"last_assistant_message":"done \"background_tasks\":[{","background_tasks":[]'
-assert_equal turn "$(kind_of asks)" "a finished turn replaces the waits of the turn"
+assert_equal turn "$(kind_of asks)" "a finished turn replaces the waits of the turn, also a subagent's"
+assert_equal 1 "$(wc -l < "$instance_dir/waiting" | tr -d ' ')" "and leaves no other"
 assert_equal "your turn" "$(session_word asks)" "list says that it is the user's turn"
 assert_equal 1 "$(events_of lifecycle.turn-ended)" "a finished turn is one event"
 hook PostToolUse '"tool_name":"Bash","tool_input":{"command":"ls"}'

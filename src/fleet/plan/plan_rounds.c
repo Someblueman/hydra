@@ -154,6 +154,13 @@ static bool fix_fits(json_object *plan, json_object *step, json_object *review) 
     return plan_review_step(review) && plan_commits(step) && is(f_string(args_of(step), "head"), f_string(args_of(subject), "head")) &&
         takes(plan, f_string(step, "id"), "review", f_string(review, "id"), "review");
 }
+/* A next review reads the same work or later work on the same head: the gate
+ * reads only its verdict, which has to speak for what the first one judged. */
+static bool later_subject(json_object *steps, json_object *step, json_object *first, bool reach[PLAN_STEPS][PLAN_STEPS]) {
+    int now = plan_index(steps, f_string(args_of(step), "review")), before = plan_index(steps, f_string(args_of(first), "review"));
+    return now >= 0 && before >= 0 && (now == before || reach[now][before]) &&
+        is(f_string(args_of(draft_at(steps, (size_t)now)), "head"), f_string(args_of(draft_at(steps, (size_t)before)), "head"));
+}
 /* A repeated step does what the first did, or its result could not stand in. */
 static bool repeat_fits(json_object *plan, json_object *step, json_object *first) {
     json_object *args = args_of(step), *before = args_of(first);
@@ -169,10 +176,11 @@ void plan_rounds_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], js
         const char *fixes = f_string(args_of(step), "fixes"), *repeats = f_string(args_of(step), "repeats");
         int at = plan_index(steps, fixes ? fixes : repeats);
         if (!fixes && !repeats) continue;
-        if (at >= 0 && reach[i][at] && (fixes ? fix_fits : repeat_fits)(plan, step, draft_at(steps, (size_t)at))) continue;
+        if (at >= 0 && reach[i][at] && (fixes ? fix_fits : repeat_fits)(plan, step, draft_at(steps, (size_t)at)) &&
+            (fixes || !f_field(args_of(step), "review") || later_subject(steps, step, draft_at(steps, (size_t)at), reach))) continue;
         plan_error(errors, "steps.args", "invalid_round", fixes ?
                    "fixes names a review the step waits for, whose output review is its input review, and the step works on the reviewed head" :
-                   "repeats names a step it waits for with the same head and argv, or for a review the same head and profile and its output review as the input previous");
+                   "repeats names a step it waits for with the same head and argv, or for a review the same head and profile, its output review as the input previous, and the same step or a later one on the same head to review");
     }
 }
 

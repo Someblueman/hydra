@@ -97,6 +97,11 @@ grep -qF "$question" "$root/status.out" && grep -q "commit $(printf '%.12s' "$fi
 assert_success $? 'the status shows the question and the commit it is about'
 grep -q "hydra plan decide approve|reject $run --step look" "$root/status.out"
 assert_success $? 'and how to answer'
+question_lock="$HYDRA_HOME/locks/workflow_approval_${run}_look.lock"
+mkdir "$question_lock" && printf '%s\n' "$$" > "$question_lock/pid" && uname -n > "$question_lock/host"
+HYDRA_LOCK_RETRIES=1 hydra workflow --driver-hook approval-resume "$run_dir"
+assert_success $? 'a run that looks at a question while it is being answered goes on'
+rm -r "$question_lock"
 assert_equal "$question" "$(hydra workflow attention-data | grep approval_pending | awk -F '\t' '{print $NF}' | head -n 1)" 'Inbox gets the question'
 hydra workflow attention-data > "$root/attention"
 "$HYDRA_TUI_BIN" --headless-fixture "$REPO/tests/fixtures/tui/native-v2.tsv" --attention-fixture "$root/attention" --size 140x40 --view inbox > "$root/inbox"
@@ -143,8 +148,46 @@ assert_equal succeeded "$(cat "$run_dir/state")" 'the run goes on by itself, and
 hydra plan review "$run" > "$root/review.out"
 grep -qF "asked: $question" "$root/review.out" && grep -q "approved by the user on commit $(printf '%.12s' "$moved")" "$root/review.out"
 assert_success $? 'the review shows the question and the answer'
+main="$(git rev-parse HEAD)"
+target_lock="$HYDRA_HOME/locks/integration_target_$project.lock"
+mkdir "$target_lock" && printf '%s\n' "$$" > "$target_lock/pid" && uname -n > "$target_lock/host"
+HYDRA_LOCK_RETRIES=1 hydra land ask > "$root/land.out" 2>&1
+assert_failure $? 'a landing waits for another one'
+grep -q "another landing.*process $$" "$root/land.out"
+assert_success $? 'and says who holds it up'
+rm -r "$target_lock"
+: > .git/index.lock
 hydra land ask > "$root/land.out" 2>&1
+assert_failure $? 'a merge that git refuses does not land'
+grep -q 'could not merge ask' "$root/land.out" && ! grep -q 'conflicts with' "$root/land.out"
+assert_success $? 'and is not called a conflict'
+rm .git/index.lock
+if [ "$main" = "$(git rev-parse HEAD)" ] && [ ! -e .git/MERGE_HEAD ]; then check=0; else check=1; fi
+assert_success "$check" 'neither changed the checkout'
+git rev-parse ask > .git/MERGE_HEAD
+hydra land ask > "$root/land.out" 2>&1
+assert_failure $? 'nor is a merge of the user undone for it'
+grep -q 'is not finished' "$root/land.out" && rm .git/MERGE_HEAD
+assert_success $? 'which the refusal names'
+# Git before 2.38 does not know merge-tree --write-tree.
+cat > "$root/bin/git" <<EOF
+#!/bin/sh
+case " \$* " in *" merge-tree --write-tree "*) exit 129 ;; esac
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$root/bin/git"
+hydra land ask --dry-run > "$root/dry.out" 2>&1
+assert_success $? 'a dry run with an older git predicts no conflict'
+rm "$root/bin/git"
+hydra land ask --keep-head > "$root/land.out" 2>&1
 assert_success $? 'the checked work lands'
+landed="$(cat "$run_dir/landed")" main="$(git rev-parse HEAD)"
+git -c commit.gpgSign=false commit -q --allow-empty -m later
+hydra land ask > "$root/land.out" 2>&1
+assert_success $? 'landing it again is no error'
+grep -q '^ask is already merged' "$root/land.out" && ! grep -q '^Landed' "$root/land.out"
+assert_success $? 'but says that nothing was merged'
+assert_equal "$main $landed" "$(git rev-parse HEAD^) $(cat "$run_dir/landed")" 'and keeps the record of the landing'
 hydra plan decide approve "$run" >/dev/null 2>&1
 assert_failure $? 'a finished run asks nothing'
 

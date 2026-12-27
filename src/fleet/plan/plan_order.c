@@ -36,24 +36,17 @@ void plan_reachability(json_object *steps, bool reach[PLAN_STEPS][PLAN_STEPS], j
         for (size_t j = 0; j < n; j++) reach[i][j] = ((rows[i] >> j) & 1U) != 0;
 }
 
-static unsigned bits(plan_row row) {
-    unsigned count = 0;
-    for (; row; row &= row - 1) count++;
-    return count;
-}
-
 size_t plan_order(json_object *steps, size_t order[PLAN_STEPS]) {
-    plan_row needs[PLAN_STEPS];
-    unsigned pending[PLAN_STEPS];
-    size_t n = step_count(steps), count = 0;
-    for (size_t i = 0; i < n; i++) {
-        needs[i] = direct_needs(steps, i, NULL);
-        pending[i] = bits(needs[i]);
-        if (!pending[i]) order[count++] = i;
+    plan_row needs[PLAN_STEPS], placed = 0;
+    size_t n = step_count(steps), count = 0, i = 0;
+    for (size_t k = 0; k < n; k++) needs[k] = direct_needs(steps, k, NULL);
+    /* As the driver starts them (next_step in workflow_drive.c): always the
+     * first listed step whose needs are done. */
+    while (i < n) {
+        if (((placed >> i) & 1U) || (needs[i] & ~placed)) { i++; continue; }
+        placed |= (plan_row)1 << i;
+        order[count++] = i;
+        i = 0;
     }
-    /* Kahn's algorithm: a step is placed once every step it needs is. */
-    for (size_t next = 0; next < count; next++)
-        for (size_t i = 0; i < n; i++)
-            if (((needs[i] >> order[next]) & 1U) && !--pending[i]) order[count++] = i;
     return count;
 }

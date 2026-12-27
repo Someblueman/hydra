@@ -263,7 +263,7 @@ static void test_remote_reply(const char *tui, const char *hydra, const char *fa
     write_input(session.master, "y", 1U);
     result(inbox_argv(&session, argv_path, REMOTE_REPLY "--allow\n", 4000), "y allows exactly that request on its host");
     unlink(argv_path);
-    result(wait_for_marker(&session, "Allowed: builder/feature-build", 4000), "and says so");
+    result(wait_for_marker(&session, "Allow sent: builder/feature-build", 4000), "and says so");
     write_input(session.master, "N", 1U);
     result(wait_for_marker(&session, "What to do instead", 3000), "N offers to say why");
     write_input(session.master, "use make check\r", 15U);

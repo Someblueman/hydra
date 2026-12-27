@@ -227,7 +227,7 @@ static bool palette_remote(struct app *app, const struct palette_command *chosen
 
 static void palette_command(struct app *app, const struct palette_command *chosen) {
     struct head *head = selected_head(app);
-    char other[TEXT] = "";
+    char other[TEXT] = "", branch[TEXT];
     char *argv[6]; /* executable, command, subcommand, head, comparison, NULL */
     size_t count = 0U;
     bool head_needed = chosen->scope == ACTION_HEAD || chosen->scope == ACTION_COMPARE || chosen->scope == ACTION_LEAVE_HEAD;
@@ -236,7 +236,8 @@ static void palette_command(struct app *app, const struct palette_command *chose
     argv[count++] = (char *)app->hydra;
     argv[count++] = (char *)chosen->command;
     if (chosen->subcommand != NULL) argv[count++] = (char *)chosen->subcommand;
-    if (head_needed) argv[count++] = head->branch;
+    /* The model may be replaced while a prompt is open. */
+    if (head_needed) { copy_text(branch, sizeof(branch), head->branch); argv[count++] = branch; }
     if (chosen->scope == ACTION_COMPARE) {
         if (prompt_text(app, "Compare with head: ", other, sizeof(other)) != 0 || other[0] == '\0') return;
         argv[count++] = other;

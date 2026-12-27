@@ -328,6 +328,8 @@ cmd_resume() {
         _load_lib agent_hooks
         agent_hooks_probe "$_cr_profile" "$_cr_terminal_mode" "$_cr_executable"
     fi
+    # Its terminal is gone, so its agent is too; the new one needs that place.
+    [ "$_cr_terminal_mode" = headless ] || lifecycle_release_admission "$_cr_old_dir" 2>/dev/null || true
     _cr_admission="$(hydra_new_id claim "$LIFECYCLE_PROJECT_ID|$_cr_branch|resume")" || return 1
     admission_head "$_cr_admission" "$LIFECYCLE_PROJECT_ID" "$_cr_profile" _cmd_resume_admitted
 }
@@ -342,6 +344,7 @@ _cmd_resume_admitted() {
         return 1
     fi
     if _cmd_resume_instance; then _cr_status=0; else _cr_status=$?; fi
+    if [ "$_cr_status" -eq 0 ] && [ "$_cr_terminal_mode" = headless ]; then lifecycle_release_admission "$_cr_old_dir" 2>/dev/null || true; fi
     release_lock "$_cr_lock"
     return "$_cr_status"
 }

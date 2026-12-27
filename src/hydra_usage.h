@@ -22,6 +22,9 @@
 int hydra_usage_agent(const char *agent, unsigned long long since, const char *cwd, char *const *files, int count,
                       FILE *out, FILE *err);
 int hydra_usage_status(FILE *in, unsigned long long now, FILE *out);
+/* Reads L rows of several reports and prints one per window: that of the window
+ * that ends last, with the most used. */
+int hydra_usage_merge(FILE *in, FILE *out);
 /* The status line command of the first of these Claude Code settings files that
  * sets one, or, with options, its other settings as the end of a JSON object. */
 int hydra_usage_status_line(bool options, char *const *files, int count, FILE *out);

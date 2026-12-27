@@ -165,6 +165,10 @@ struct native_terminal {
     char *outbox[4];
     bool outbox_submit[4], received, enter_pending;
     size_t outbox_count;
+    /* Which outbox entry holds notes on a diff (1: the next; 0: none), and
+     * the branch they are on (diff_notes_typed). */
+    size_t notes_entry;
+    char notes_branch[TEXT];
     struct timespec outbox_at;
     /* Input beyond what the client's queue holds (a large paste), sent on as
      * the client reads; later keys queue behind it so order is kept. */
@@ -268,6 +272,7 @@ void diff_status(const struct app *app, char *out, size_t size);
 void diff_tick(struct app *app, bool request);
 void diff_reread(struct app *app);
 void diff_destroy(struct app *app);
+void diff_notes_typed(struct app *app, const char *branch);
 bool diff_action_applies(const struct app *app, enum key_action action);
 bool diff_perform(struct app *app, enum key_action action);
 void diff_click(struct app *app, size_t item, unsigned button);
@@ -287,6 +292,7 @@ size_t work_run(const struct app *app);
 bool work_run_shown(const struct app *app);
 bool work_head_plan_ready(const struct app *app, const struct head *h);
 bool work_land_worker(const struct app *app, char *out, size_t size);
+bool plan_mine(const struct app *app, const struct head *h);
 const char *work_plan_run(const struct app *app);
 void work_land(struct app *app);
 /* Work outline (outline.c): heads the user started, the runs they launched
@@ -548,7 +554,7 @@ bool native_terminal_attach_head(struct app *app, const struct head *h);
 bool native_terminal_deliver(struct app *app, struct native_terminal *t, const char *text, bool submit);
 const char *native_agent_name(const struct head *h);
 bool head_terminal_gone(const struct head *h);
-void native_terminal_close(struct native_terminal *t);
+void native_terminal_close(struct app *app, struct native_terminal *t);
 /* Enters (or leaves) the agent's own tmux history for a local attachment
  * without waiting for tmux; where that history is unavailable the client's
  * model scrolls. */
@@ -617,7 +623,8 @@ bool native_plan_proposal_load(struct app *app, const char *branch);
 void native_plan_validate(struct app *app);
 /* Planning actions (plan_actions.c): what screens and keys call. */
 /* Asks what should change; false when it is cancelled or left empty. */
-bool plan_feedback_form(struct app *app, const char *body, char *feedback, size_t size);
+bool plan_feedback_form(struct app *app, const char *branch, const char *body, char *feedback, size_t size);
+void plan_feedback_done(struct app *app);
 void plan_action_approve(struct app *app);
 void plan_actions_tick(struct app *app);
 void plan_action_review(struct app *app, const char *run);

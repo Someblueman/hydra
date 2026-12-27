@@ -260,6 +260,11 @@ static void round_cases(void) {
     copy = plan_canonical(plan); json_object_object_add(args_at(copy, "check-2"), "argv", f_parse_value("[\"make\"]"));
     expect(copy, policy, "invalid_round"); json_object_put(copy);
     copy = plan_canonical(plan); json_object_object_del(args_at(copy, "look-2"), "repeats"); expect(copy, policy, "invalid_review"); json_object_put(copy);
+    /* The verdict of a later round speaks only for the same or later work. */
+    copy = plan_canonical(plan);
+    json_object_object_add(args_at(copy, "look-2"), "review", json_object_new_string(f_string(args_at(plan, "look"), "review")));
+    json_object_object_add(args_at(copy, "look"), "review", json_object_new_string("look-fix"));
+    expect(copy, policy, "invalid_round"); json_object_put(copy);
     copy = plan_canonical(plan); f_string_add(args_at(copy, "check-2"), "fixes", "look"); expect(copy, policy, "invalid_step"); json_object_put(copy);
     json_object_put(plan);
     expect_simple(review_draft("{\"id\":\"look\",\"review\":\"ok?\",\"profile\":\"claude\",\"rounds\":6}"), policy, "invalid_step");
@@ -338,6 +343,7 @@ static void repository_cases(void) {
     static const struct { const char *url, *host, *name; } cases[] = {
         {"https://github.com/acme/api.git", "github.com", "acme/api"}, {"git@github.com:acme/api", "github.com", "acme/api"},
         {"ssh://git@git.example:2222/acme/api.git/", "git.example", "acme/api"}, {"git@git.example:/acme/api.git", "git.example", "acme/api"},
+        {"ssh://git@ssh.github.com:443/acme/api.git", "github.com", "acme/api"},
         {"/srv/git/api.git", NULL, NULL}, {"../api", NULL, NULL}, {"https://github.com/acme", NULL, NULL}, {"https://github.com/a/b/c", NULL, NULL}, {"", NULL, NULL}};
     char host[64], name[64];
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {

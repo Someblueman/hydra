@@ -242,6 +242,40 @@ static void draw_list(struct app *app, const struct pane *p, const struct host_r
 
 static void hosts_follow_setup(struct app *app);
 
+static const char *row_name(const struct app *app, const struct host_row *row) {
+    return row->kind == HOST_ROW_HOST ? app->model.hosts[row->index].name :
+        row->kind == HOST_ROW_SETUP ? app->setup->records[row->index].name : "";
+}
+
+/* Whether a row is the one that was selected; a setup that finished is its
+ * host from then on. */
+static bool row_kept(const struct app *app, const struct host_row *row) {
+    const struct native_hosts *h = app->hosts;
+    if (h->kept_name[0]) return !strcmp(row_name(app, row), h->kept_name);
+    return (int)row->kind == h->kept_kind;
+}
+
+/* Notes what is selected, after the user or the page chose it. */
+static void hosts_keep(struct app *app) {
+    struct native_hosts *h = app->hosts;
+    struct host_row row;
+    if (!h || !hosts_selected_row(app, &row)) return;
+    h->kept_at = app->host_selected; h->kept_kind = (int)row.kind;
+    copy_text(h->kept_name, sizeof(h->kept_name), row_name(app, &row));
+}
+
+/* Rows come and go as hosts answer and setups are listed: the selection stays
+ * on its row unless something else moved it. */
+static void hosts_settle(struct app *app) {
+    struct native_hosts *h = app->hosts;
+    struct host_row rows[MAX_HEADS];
+    size_t count = hosts_rows(app, rows, sizeof(rows) / sizeof(rows[0])), i;
+    if (h && h->chosen && app->host_selected == h->kept_at && !(app->host_selected < count && row_kept(app, &rows[app->host_selected])))
+        for (i = 0; i < count; i++) if (row_kept(app, &rows[i])) { app->host_selected = i; break; }
+    if (app->host_selected >= count) app->host_selected = 0;
+    hosts_keep(app);
+}
+
 static void onboarding_page(struct app *app) {
     struct pane p = {1, 2, app->cols - 3, app->rows - 2, 3, true};
     pane_strip(app, &p, pages, 2, 1);
@@ -256,9 +290,10 @@ void hosts_render(struct app *app) {
     size_t count;
     if (!hosts_state(app) || app->rows < 6) return;
     if (native_onboarding_active(app)) { onboarding_page(app); return; }
+    hosts_settle(app);
     count = hosts_rows(app, rows, sizeof(rows) / sizeof(rows[0]));
-    if (app->host_selected >= count) app->host_selected = 0;
     hosts_follow_setup(app);
+    hosts_keep(app);
     hosts_layout(app, &l, rows, count);
     if (l.list_shown) draw_list(app, &l.list, rows, count);
     if (l.list_shown && l.detail_shown) pane_sink(app, &l.list);
@@ -393,6 +428,8 @@ bool hosts_applies(const struct app *app, enum key_action action, bool *applies)
 bool hosts_perform(struct app *app, enum key_action action) {
     if (action < KEY_HOSTS_UP || action > KEY_HOSTS_LAST) return false;
     if (action >= KEY_SETUP_UP) { native_setup_perform(app, action); return true; }
+    hosts_settle(app);
+    if (app->hosts) app->hosts->chosen = true;
     switch (action) {
     case KEY_HOSTS_UP: case KEY_HOSTS_DOWN: hosts_move(app, action == KEY_HOSTS_UP ? -1 : 1); break;
     case KEY_HOSTS_OPEN: hosts_open_row(app); break;
@@ -403,6 +440,7 @@ bool hosts_perform(struct app *app, enum key_action action) {
     case KEY_HOSTS_PANE: case KEY_HOSTS_PANE_BACK: pane_toggle(app); break;
     default: native_onboarding_open(app); break;   /* O and the page keys */
     }
+    hosts_keep(app);
     return true;
 }
 
@@ -425,5 +463,6 @@ void hosts_click(struct app *app, size_t row, unsigned button) {
     if (row >= CHOICE_ROW(0)) { key_perform(app, (enum key_action)(row - CHOICE_ROW(0))); return; }
     if (row != app->host_selected && flow_shown(app)) native_setup_close(app);
     app->host_selected = row;
-    if (app->hosts) app->hosts->focus_detail = false;
+    if (app->hosts) { app->hosts->focus_detail = false; app->hosts->chosen = true; }
+    hosts_keep(app);
 }

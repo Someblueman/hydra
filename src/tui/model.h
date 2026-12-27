@@ -1,5 +1,6 @@
 #ifndef HYDRA_TUI_MODEL_H
 #define HYDRA_TUI_MODEL_H
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -37,6 +38,9 @@ struct head {
     unsigned notifications;
     unsigned events, signals, messages, claims, scopes, queue, resources, diff, gates, approved;
 };
+
+/* head.diff while git has not yet counted the changed files ("-"). */
+#define DIFF_UNKNOWN UINT_MAX
 
 struct recovery {
     char kind[64], label[TEXT], source[SOURCE_TEXT], confidence[64], action[TEXT];

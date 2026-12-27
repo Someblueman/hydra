@@ -73,11 +73,14 @@ grep -q 'second rejects commit' "$root/review.out" && grep -q 'approved by the u
 assert_success $? 'and the result keeps both the rejection and the decision'
 
 # No verdict is not an approval.
-echo 'echo "VERDICT: APPROVE"; echo "or maybe not"' | review
+printf '%s\n' 'printf "looks \\342\\200\\256kcab\\302\\233 fine\\n"; echo "VERDICT: APPROVE"; echo "or maybe not"' | review
 named vague "$reviewed" > "$root/plan.in"
 start_plan asks < "$root/plan.in"
 message review-verdict | grep -q 'gave no verdict on commit .* Go on without a review?'
 assert_success $? 'an answer that does not end in a verdict asks the user'
+hydra plan status "$run" > "$root/status.out"
+if grep -q 'looks.*fine' "$root/status.out" && ! LC_ALL=C grep -q "$(printf '\342\200\256\|\302\233')" "$root/status.out"; then check=0; else check=1; fi
+assert_success "$check" 'and its text cannot reorder or control the terminal'
 hydra plan decide reject >/dev/null; ended
 echo 'echo "VERDICT: APPROVE"' | review
 : > "$root/crash"

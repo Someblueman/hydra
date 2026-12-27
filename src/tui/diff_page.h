@@ -17,6 +17,7 @@
 struct diff_note {
     char path[SOURCE_TEXT], quote[TEXT], *text;
     bool before, sent;
+    bool leaving;               /* waits to be typed into the agent's terminal */
     int number;
     size_t line;
 };
@@ -55,7 +56,7 @@ void diff_notes_place(struct native_diff *p);
 void diff_notes_clear(struct native_diff *p);
 bool diff_file_seen(const struct native_diff *p, const struct diff_file *f);
 void diff_file_toggle_seen(struct native_diff *p, const struct diff_file *f);
-/* The notes and files seen, kept beside the head's record until it goes. */
+/* The notes and files seen, kept in the head's record until it goes. */
 void diff_notes_read(struct native_diff *p, const struct head *h);
 bool diff_notes_write(const struct native_diff *p, const struct head *h);
 /* The unsent notes as a message to the agent; malloc'd. */

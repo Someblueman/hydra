@@ -87,6 +87,19 @@ hydra_ensure_project_id() {
         rm -f "$_hepi_tmp"
         return 1
     fi
+    # ln makes the name only if it is free, so of two commands that start in a
+    # new repository at once both use the first one's identity.
+    if ln "$_hepi_tmp" "$_hepi_dir/project-id" 2>/dev/null; then
+        rm -f "$_hepi_tmp"
+        printf '%s\n' "$_hepi_id"
+        return 0
+    fi
+    if _hepi_existing="$(hydra_get_project_id 2>/dev/null)"; then
+        rm -f "$_hepi_tmp"
+        printf '%s\n' "$_hepi_existing"
+        return 0
+    fi
+    # A damaged record, or a file system without hard links.
     if ! mv "$_hepi_tmp" "$_hepi_dir/project-id"; then
         rm -f "$_hepi_tmp"
         return 1

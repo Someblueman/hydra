@@ -24,5 +24,9 @@
  * needed it; the store read takes milliseconds, and the bound is now what a
  * command that does not answer costs.) */
 #define HYDRA_TUI_LOCAL_CAPTURE_BUDGET_MS 10000L
+/* What one worktree's git status may take of that. One that takes longer
+ * keeps the count it had and is asked again after this many refreshes. */
+#define HYDRA_TUI_DIFF_BUDGET_MS 2500L
+#define HYDRA_TUI_DIFF_REST 15U
 
 #endif

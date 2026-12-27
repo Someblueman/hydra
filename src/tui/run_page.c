@@ -30,7 +30,7 @@ static size_t step_in_state(const struct app *app, const struct run_view *v, con
 /* The step worth looking at first: the last one on the selected head, else
  * one that failed, waits for the user or runs, else the last one. */
 static size_t step_of_interest(const struct app *app, const struct run_view *v) {
-    static const char *const states[] = {"failed", "recovery-required", "waiting-approval", "running"};
+    static const char *const states[] = {"failed", "recovery-required", "interrupted", "waiting-approval", "running"};
     const struct head *h = app->run_row ? NULL : selected_head((struct app *)app);
     size_t i, at;
     for (i = v->graph.count; h && i-- > 0;) if (!strcmp(view_node(app, v, i)->head, h->branch)) return i;
@@ -197,7 +197,7 @@ static void step_line(struct app *app, struct kt_rect r, const struct run_view *
     int x = r.x + 4 + name, width = r.x + r.width - x;
     char text[288];
     kt_text(&app->frame, (struct kt_rect){r.x + 1, r.y, 1, 1}, look->mark, look->mark_style);
-    if (n->started < 0 || width < TIME_WIDTH) {
+    if (n->started < 0 || width < TIME_WIDTH || state_is(n, "interrupted")) {
         step_waits(app, v, at, text, sizeof(text));
         if (width > 0) kt_text_aligned(&app->frame, (struct kt_rect){x, r.y, width, 1}, text, KT_ALIGN_LEFT, KT_MUTED);
         return;

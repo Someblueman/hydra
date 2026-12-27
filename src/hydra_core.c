@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 static void usage(FILE *out) {
-    fputs("usage: hydra-core [--version|--protocol-version|validate-events <file>|snapshot <root>|statistics-json <feed>|statistics-compare <left> <right> [--format json|text]|agent-usage claude|codex <since> <directory> <file>...|agent-limits claude|claude-status-line command|options <settings>...|copy <max-bytes>]\n", out);
+    fputs("usage: hydra-core [--version|--protocol-version|validate-events <file>|snapshot <root>|statistics-json <feed>|statistics-compare <left> <right> [--format json|text]|agent-usage claude|codex <since> <directory> <file>...|agent-limits claude|merge|claude-status-line command|options <settings>...|copy <max-bytes>]\n", out);
 }
 
 static int statistics_command(int argc, char **argv) {
@@ -29,6 +29,7 @@ static int usage_command(int argc, char **argv) {
     unsigned long long since;
     if (argc == 3 && !strcmp(argv[1], "agent-limits") && !strcmp(argv[2], "claude"))
         return hydra_usage_status(stdin, (unsigned long long)time(NULL), stdout);
+    if (argc == 3 && !strcmp(argv[1], "agent-limits") && !strcmp(argv[2], "merge")) return hydra_usage_merge(stdin, stdout);
     if (argc >= 4 && !strcmp(argv[1], "claude-status-line") && (!strcmp(argv[2], "command") || !strcmp(argv[2], "options")))
         return hydra_usage_status_line(!strcmp(argv[2], "options"), argv + 3, argc - 3, stdout);
     if (argc < 6 || strcmp(argv[1], "agent-usage")) return -1;

@@ -55,6 +55,11 @@ int f_remote_enrolled(const struct f_remote *remote, bool publish);
 json_object *f_remotes(void);
 json_object *f_remote_cli(int argc, char **argv);
 json_object *f_request(const struct f_remote *remote, json_object *request, unsigned seconds);
+/* As f_request, for a request that changes something: *lost when the answer is
+ * not the receiver's own, so that the change may have been made. */
+json_object *f_request_change(const struct f_remote *remote, json_object *request, unsigned seconds, bool *lost);
+/* Whether directory holds an entry of exactly this name, letter case included. */
+bool f_remote_stored(const char *directory, const char *filename);
 /* As f_request, also expose application-protocol byte counts from the
  * completed stdin/stdout pump.  SSH framing and stderr diagnostics are not
  * included. */

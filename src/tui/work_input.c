@@ -138,11 +138,6 @@ bool work_perform(struct app *app, enum key_action action) {
 
 /* ---- what applies ---------------------------------------------------------- */
 
-static bool plan_mine(const struct app *app, const struct head *h) {
-    const struct native_plan *p = app->plan;
-    return p && h && (!p->proposal_head[0] || !strcmp(p->proposal_head, h->branch));
-}
-
 static bool plan_applies(const struct app *app, enum key_action action) {
     const struct native_plan *p = app->plan;
     const struct head *h = selected_head((struct app *)app);

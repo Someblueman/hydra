@@ -70,15 +70,17 @@ static void resume_clock(struct wdr_run *run) {
 }
 
 static int prologue(struct wdr_run *run) {
-    char pid[32];
+    char pid[32], started[WDR_START];
     snprintf(pid, sizeof(pid), "%ld", (long)getpid());
-    if (wdr_run_scalar(run, "owner-pid", pid) || heartbeat(run) || wdr_run_scalar(run, "state", "running")) return 1;
+    wdr_process_start(getpid(), started);
+    if (wdr_run_scalar(run, "owner-start", started) || wdr_run_scalar(run, "owner-pid", pid) || heartbeat(run) || wdr_run_scalar(run, "state", "running")) return 1;
     /* Each drive records which driver it is; the removed shell driver recorded driver=shell. */
     (void)wdr_event(run, NULL, "run.running", "driver=native");
     resume_clock(run);
     if (apply_decisions(run)) return 1;
     if (repair(run, "repair-resume", NULL, 0)) return 1;
     wdr_recover(run);
+    wdr_reopen(run);
     if (wdr_task_resume(run)) return 1;
     return 0;
 }
@@ -134,7 +136,7 @@ static const char *final_state(struct wdr_run *run) {
     if (wdr_count(run, "failed", NULL) > 0) return "failed";
     if (wdr_cancel_requested(run)) return "cancelled";
     /* A step in any other state has no result, so neither has the run. */
-    return wdr_count(run, "succeeded cancelled", NULL) == (long)run->count ? "succeeded" : "recovery-required";
+    return wdr_count(run, "succeeded", NULL) == (long)run->count ? "succeeded" : "recovery-required";
 }
 
 /* The terminal state: published first, then its event; retiring verifier

@@ -73,6 +73,11 @@ status='{"model":{"id":"m"},"rate_limits":{"five_hour":{"used_percentage":41.6,"
 assert_equal "300 42 1798293600/10080 100 1798693600" "$(printf '%s' "$status" | "$core" agent-limits claude | cut -f3- | rows)" "Claude Code's status input gives both windows"
 assert_equal "" "$(printf '{"model":{}}' | "$core" agent-limits claude)" "without limits there are no rows"
 
+limit() { printf 'L\t%s\t%s\t%s\t%s\n' "$@"; }
+assert_equal "L 200 300 95 5000/L 300 10080 7 900000" "$({ limit 200 300 95 5000; limit 100 10080 9 800000; limit 400 300 20 4998; limit 300 10080 7 900000; echo junk; } | "$core" agent-limits merge | rows)" \
+    "of several reports the later window counts, and in one window the higher use"
+assert_equal "L 400 300 20 5000" "$({ limit 200 300 20 5000; limit 400 300 20 5000; } | "$core" agent-limits merge | rows)" "the same report again is a newer one"
+
 # ---- a head with Claude Code ----
 for agent in claude codex; do
     cat > "$test_root/bin/$agent" <<'EOS'
@@ -108,6 +113,8 @@ status_line() { printf '%s' "$status" | sh -c "$line"; }
 assert_equal "mine $((${#status} + 1))" "$(status_line)" "the status line shows the user's own, given the same input"
 assert_equal "300 42 1798293600/10080 100 1798693600" "$(cut -f3- "$HYDRA_HOME/limits/claude" | rows)" "and keeps the limits"
 assert_equal 600 "$(test_file_mode "$HYDRA_HOME/limits/claude")" "in a private file"
+printf '%s' "$status" | sed 's/41.6/12/' | sh -c "$line" >/dev/null
+assert_equal "300 42 1798293600/10080 100 1798693600" "$(cut -f3- "$HYDRA_HOME/limits/claude" | rows)" "an idle agent that still knows an older use does not put it back"
 rm "$CLAUDE_CONFIG_DIR/settings.json"
 assert_equal "" "$(status_line)" "without a status line of their own the user sees nothing new"
 mkdir "$(cat "$FAKE_AGENT/cwd")/.claude"
@@ -137,7 +144,18 @@ assert_equal "" "$(grep -rl 'usage\\"' "$HYDRA_HOME")" "nothing of the conversat
 "$HYDRA_BIN" workflow statistics-json | grep -q '"tokens_in":{"state":"known","eligible":1,"known":1,"sum":121}'
 assert_success $? "statistics-json has the sum"
 
-# ---- a head with Codex ----
+# More files than fit one argument or environment string (128 KiB on Linux).
+usage_dir="$(dirname "$(find "$HYDRA_HOME" -path '*/usage/instance_*' -type f | sed -n 1p)")"
+awk -v dir="$usage_dir" 'BEGIN { for (i = 0; i < 1100; i++) { file = sprintf("%s/instance_%020d.aaaaaaaa-0000-0000-0000-%012d", dir, i, i); printf "D\t1\t2\t1\t1\n" > file; close(file) } }'
+assert_equal "- 121 100 56/0 121 100 56" "$(tokens)" "the usage of many old sessions does not stop the statistics"
+"$HYDRA_BIN" workflow statistics-data | tail -n 1 | grep -q '^Z'
+assert_success $? "which end as they should"
+rm -f "$usage_dir"/instance_00000000000*
+
+# ---- a head with Codex, in a directory reached by a link ----
+mkdir "$test_root/trees" && ln -s trees "$test_root/link"
+"$HYDRA_BIN" init --worktree-root "$test_root/link/w" >/dev/null
+assert_success $? "worktrees can go below a link"
 rm -f "$FAKE_AGENT/args"
 "$HYDRA_BIN" spawn writes --profile codex >/dev/null 2>&1
 assert_success $? "a Codex head spawns"

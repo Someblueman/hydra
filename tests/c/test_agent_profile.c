@@ -82,6 +82,59 @@ static void provider_failures(void) {
     assert(!strcmp(event.status, "failed") && !event.text);
     json_object_put(event.usage); json_object_put(input);
 }
+static struct agent_stream observed(const char *adapter, const char *lines) {
+    struct agent_stream stream = {0};
+    stream.adapter = adapter; stream.events = json_object_new_array();
+    agent_observe(&stream, lines, strlen(lines)); assert(!stream.malformed); return stream;
+}
+static void released(struct agent_stream *stream) {
+    free(stream->answer); json_object_put(stream->events); json_object_put(stream->usage);
+}
+/* The last word of the provider counts: some errors it gets over by itself. */
+static void how_work_ends(void) {
+    static const struct { const char *adapter, *lines; enum agent_end ended; } runs[] = {
+        {"codex-jsonl", "{\"type\":\"error\"}\n{\"type\":\"turn.completed\",\"usage\":{}}\n", AGENT_ENDED_WELL},
+        {"codex-jsonl", "{\"type\":\"error\"}\n{\"type\":\"turn.failed\"}\n", AGENT_ENDED_BADLY},
+        {"codex-jsonl", "{\"type\":\"turn.started\"}\n", AGENT_NOT_ENDED},
+        {"claude-jsonl", "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\"}\n", AGENT_NOT_ENDED},
+        {"claude-jsonl", "{\"type\":\"result\",\"is_error\":false,\"result\":\"x\"}\n", AGENT_ENDED_WELL},
+        {"cursor-jsonl", "{\"type\":\"error\"}\n{\"type\":\"result\",\"is_error\":false,\"result\":\"x\",\"session_id\":\"s\"}\n", AGENT_ENDED_WELL},
+        {"agy-jsonl", "{\"event\":\"init\",\"conversation_id\":\"s\"}\n", AGENT_NOT_ENDED},
+        {"pi-jsonl", "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"error\"}}\n{\"type\":\"agent_end\"}\n", AGENT_ENDED_BADLY},
+        {"pi-jsonl", "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"error\"}}\n"
+            "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\"}}\n", AGENT_ENDED_WELL},
+        {"pi-jsonl", "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"toolUse\"}}\n", AGENT_NOT_ENDED},
+        {"opencode-jsonl", "{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\"}}\n", AGENT_NOT_ENDED},
+        {"opencode-jsonl", "{\"type\":\"step_finish\",\"part\":{\"reason\":\"stop\"}}\n", AGENT_ENDED_WELL},
+    };
+    f_hydra = "true";
+    for (size_t i = 0; i < sizeof(runs) / sizeof(runs[0]); i++) {
+        struct agent_stream stream = observed(runs[i].adapter, runs[i].lines);
+        assert(stream.ended == runs[i].ended && agent_unfinished(&stream) == (runs[i].ended == AGENT_NOT_ENDED));
+        released(&stream);
+    }
+    struct agent_stream stream = observed("canonical-jsonl", "{\"schema_version\":1,\"type\":\"observation\",\"status\":\"running\"}\n");
+    assert(!agent_unfinished(&stream)); released(&stream);
+    f_hydra = "hydra";
+}
+static void usage_is(const char *adapter, const char *lines, int input, int output, int cached, double cost) {
+    struct agent_stream stream = observed(adapter, lines);
+    assert(f_number_is(stream.usage, "input_tokens", input) && f_number_is(stream.usage, "output_tokens", output));
+    assert(f_number_is(stream.usage, "cached_input_tokens", cached));
+    assert(json_object_get_double(f_field(stream.usage, "cost_usd")) == cost); released(&stream);
+}
+/* Input includes the cache; what is told for each call is added up. */
+static void usage_of_a_run(void) {
+    f_hydra = "true";
+    usage_is("claude-jsonl", "{\"type\":\"result\",\"is_error\":false,\"result\":\"x\",\"total_cost_usd\":1.25,\"usage\":{\"input_tokens\":4,"
+        "\"cache_creation_input_tokens\":30,\"cache_read_input_tokens\":500,\"output_tokens\":9}}\n", 534, 9, 500, 1.25);
+    usage_is("opencode-jsonl", "{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\",\"cost\":0.5,\"tokens\":{\"input\":100,\"output\":10,\"cache\":{\"read\":5,\"write\":7}}}}\n"
+        "{\"type\":\"step_finish\",\"part\":{\"cost\":0.25,\"tokens\":{\"input\":1,\"output\":2,\"cache\":{\"read\":3,\"write\":0}}}}\n", 116, 12, 8, 0.75);
+    usage_is("pi-jsonl", "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"usage\":{\"input\":10,\"output\":1,\"cacheRead\":20,\"cacheWrite\":30,\"cost\":{\"total\":0.5}}}}\n"
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"usage\":{\"input\":1,\"output\":1,\"cacheRead\":0}}}\n", 61, 2, 20, 0.5);
+    usage_is("codex-jsonl", "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":9,\"output_tokens\":2,\"cached_input_tokens\":3}}\n", 9, 2, 3, 0);
+    f_hydra = "hydra";
+}
 /* Receipts must reparse under strict UTF-8 validation. */
 static json_object *excerpt_checked(const char *text, size_t size) {
     json_object *excerpt = agent_excerpt(text, size), *wrapped = json_object_new_object(), *parsed;
@@ -152,6 +205,7 @@ int main(void) {
     assert(mkdtemp(root)); f_home = root; f_hydra = "hydra";
     decoders();
     provider_failures();
+    how_work_ends(); usage_of_a_run();
     excerpt_bounds(); excerpt_encoding(); diagnose();
     retention(root);
     for (i = 0; names[i]; i++) {
