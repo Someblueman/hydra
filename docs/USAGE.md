@@ -560,6 +560,21 @@ N` fires the newest N missed slots. `--reboot-recovery` adds the `@reboot`,
 restart and never replays work that was in flight. See
 [workflows](workflows.md#pools-and-schedules) for the owner contract.
 
+## Wakes
+
+A wake starts an agent when something happens outside Hydra, or now and then to check
+something. [Wakes](wakes.md) describes the sources, the event format and the limits.
+
+```sh
+hydra wake add triage --github all --every 10m --install --do 'Review it.'
+hydra wake add jira --check './jira-events.sh' --every 15m --install --do 'Propose a plan.'
+hydra wake add stale --every 1d --install --do 'Look for branches nobody works on.'
+hydra wake send alerts --id 4711 --title 'Error rate above 5%' --from member
+hydra wake status triage                 # events that wait, started and failed
+hydra wake allow triage issue-12         # let an outsider's event start an agent
+hydra wake remove triage
+```
+
 ## Shell completions
 
 ```sh
