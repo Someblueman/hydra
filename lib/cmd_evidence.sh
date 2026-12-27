@@ -1,42 +1,5 @@
 #!/bin/sh
-# Lifecycle, evidence wait, adapter ingest, and resume commands.
-
-cmd_lifecycle() {
-    lifecycle_head_args lifecycle "$@" || return 1
-    _cl_branch="$HEAD_ARG_BRANCH" _cl_json="$HEAD_ARG_JSON"
-    _cl_outcome="$(lifecycle_read declared-outcome)"
-    _cl_observed="$(lifecycle_read observed-status)"
-    _cl_confidence="$(lifecycle_read observed-confidence)"
-    _cl_liveness="$(lifecycle_liveness "$_cl_branch")" || return 1
-    lifecycle_load_waiting "$_cl_liveness"
-    _cl_policy="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/completion-policy" 2>/dev/null || true)"
-    _cl_terminal_mode="$(sed -n '1p' "$LIFECYCLE_HEAD_DIR/terminal-mode" 2>/dev/null || echo interactive)"
-    case "$_cl_terminal_mode" in headless|interactive) ;; *) _cl_terminal_mode=interactive ;; esac
-    if _lifecycle_completion_loaded; then _cl_complete=true; else _cl_complete=false; fi
-    if [ "$_cl_json" -eq 1 ]; then
-        json_success lifecycle "{\"project_id\":\"$LIFECYCLE_PROJECT_ID\",\"head_id\":\"$LIFECYCLE_HEAD_ID\",\"instance_id\":\"$LIFECYCLE_INSTANCE_ID\",\"branch\":\"$(json_escape "$_cl_branch")\",\"terminal_mode\":\"$_cl_terminal_mode\",\"declared_outcome\":$(json_string_or_null "$_cl_outcome"),\"observed_status\":$(json_string_or_null "$_cl_observed"),\"observed_confidence\":$(json_string_or_null "$_cl_confidence"),\"liveness\":\"$_cl_liveness\",\"waiting\":$LIFECYCLE_WAITING_JSON,\"completion_policy\":\"$(json_escape "${_cl_policy:-declared-done}")\",\"complete\":$_cl_complete}"
-    else
-        echo "Lifecycle for $_cl_branch"
-        echo "  project: $LIFECYCLE_PROJECT_ID"
-        echo "  head: $LIFECYCLE_HEAD_ID"
-        echo "  instance: $LIFECYCLE_INSTANCE_ID"
-        echo "  terminal mode: $_cl_terminal_mode"
-        echo "  declared outcome: ${_cl_outcome:-none}"
-        echo "  observed status: ${_cl_observed:-unavailable} (${_cl_confidence:-unavailable})"
-        echo "  liveness: $_cl_liveness"
-        if [ -n "$LIFECYCLE_WAITING_KIND" ]; then
-            state_load_duration $(($(date +%s) - LIFECYCLE_WAITING_SINCE))
-            case "$LIFECYCLE_WAITING_KIND" in
-                permission) _cl_waiting="needs your permission" ;;
-                question) _cl_waiting="has a question for you" ;;
-                *) _cl_waiting="finished its turn" ;;
-            esac
-            echo "  waiting for you: $_cl_waiting, since $STATE_DURATION${LIFECYCLE_WAITING_DETAIL:+ ($LIFECYCLE_WAITING_DETAIL)}"
-        fi
-        echo "  completion policy: ${_cl_policy:-declared-done}"
-        echo "  completion satisfied: $_cl_complete"
-    fi
-}
+# Outcome, adapter ingest, and resume commands.
 
 cmd_outcome() {
     _co_branch="${1:-}"
@@ -60,66 +23,6 @@ cmd_outcome() {
         return 1
     }
     echo "Declared $_co_status for $_co_branch (current instance only)"
-}
-
-cmd_wait() {
-    _cw_branch="${1:-}"
-    if [ -z "$_cw_branch" ] || [ "$_cw_branch" = --json ]; then
-        cli_error wait invalid_input "head is required" "run hydra wait <head> --json"
-        return 1
-    fi
-    shift
-    _cw_condition=complete
-    _cw_timeout=300
-    _cw_json=0
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --for) [ $# -ge 2 ] || { cli_error wait invalid_input "--for requires a condition" "inspect hydra lifecycle <head>"; return 1; }; _cw_condition="$2"; shift 2 ;;
-            --timeout) [ $# -ge 2 ] || { cli_error wait invalid_input "--timeout requires seconds" "pass a non-negative integer"; return 1; }; _cw_timeout="$2"; shift 2 ;;
-            --json) _cw_json=1; shift ;;
-            *) cli_error wait invalid_input "unknown wait option '$1'" "run hydra wait <head> --json"; return 1 ;;
-        esac
-    done
-    case "$_cw_timeout" in ''|*[!0-9]*) cli_error wait invalid_input "timeout must be a non-negative integer" "pass --timeout <seconds>"; return 1 ;; esac
-    lifecycle_load_head "$_cw_branch" || { cli_error wait not_found "Head '$_cw_branch' is unavailable" "inspect with hydra list"; return 1; }
-    _cw_instance="$LIFECYCLE_INSTANCE_ID"
-    _cw_started="$(date +%s)"
-    while :; do
-        lifecycle_load_head "$_cw_branch" || return 1
-        if [ "$LIFECYCLE_INSTANCE_ID" != "$_cw_instance" ]; then
-            if [ "$_cw_json" -eq 1 ]; then
-                json_error wait instance_changed "Current instance changed while waiting" "inspect with hydra lifecycle $_cw_branch"
-            else
-                echo "Error: current instance changed while waiting" >&2
-            fi
-            return 3
-        fi
-        if lifecycle_condition_met "$_cw_branch" "$_cw_condition"; then
-            _cw_result=0
-        else
-            _cw_result=$?
-        fi
-        if [ "$_cw_result" -eq 0 ]; then
-            _cw_elapsed=$(($(date +%s) - _cw_started))
-            if [ "$_cw_json" -eq 1 ]; then
-                json_success wait "{\"branch\":\"$(json_escape "$_cw_branch")\",\"instance_id\":\"$_cw_instance\",\"condition\":\"$(json_escape "$_cw_condition")\",\"elapsed_seconds\":$_cw_elapsed}"
-            else
-                echo "Satisfied: $_cw_branch $_cw_condition (instance $_cw_instance)"
-            fi
-            return 0
-        fi
-        [ "$_cw_result" -ne 2 ] || return 1
-        _cw_elapsed=$(($(date +%s) - _cw_started))
-        if [ "$_cw_elapsed" -ge "$_cw_timeout" ]; then
-            if [ "$_cw_json" -eq 1 ]; then
-                json_error wait timeout "Timed out waiting for $_cw_condition" "inspect with hydra lifecycle $_cw_branch"
-            else
-                echo "Timed out waiting for $_cw_branch $_cw_condition" >&2
-            fi
-            return 2
-        fi
-        sleep 1
-    done
 }
 
 cmd_adapter() {

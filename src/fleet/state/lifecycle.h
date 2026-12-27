@@ -21,4 +21,6 @@ void f_lifecycle_free(struct f_lifecycle *state);
 /* Whether a dependency's condition holds: complete, outcome=X, observed=X or
  * liveness=X; outcome=terminal is any declared outcome. */
 bool f_lifecycle_meets(const struct f_lifecycle *state, const char *condition);
+/* Whether it is a condition at all. */
+bool f_lifecycle_condition(const char *condition);
 #endif

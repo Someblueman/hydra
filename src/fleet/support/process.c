@@ -228,6 +228,10 @@ done:
 int f_run(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap) {
     return f_run_controlled(argv, input, size, seconds, cap, NULL);
 }
+void f_pause(long milliseconds) {
+    struct timespec pause = {milliseconds / 1000, (milliseconds % 1000) * 1000000L};
+    (void)nanosleep(&pause, NULL);
+}
 char *f_quote(const char *value) {
     size_t n = strlen(value), at = 0; char *result;
     if (n > F_LIMIT / 4 || !(result = malloc(n * 4 + 3))) return NULL;

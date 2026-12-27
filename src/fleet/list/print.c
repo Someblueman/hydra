@@ -11,7 +11,7 @@ void list_print_identity(const struct list_row *row) {
     fputs(", \"session\": ", stdout); f_print_json(row->session);
     printf(", \"terminal_mode\": \"%s\", \"ai\": ", row->headless ? "headless" : "interactive"); put_or_null(row->profile);
 }
-static void print_waiting(const struct f_lifecycle *state) {
+void list_print_waiting(const struct f_lifecycle *state) {
     const struct f_waiting *waiting = &state->waiting; struct hydra_text id = {0}; char *text;
     if (!*waiting->kind) { fputs("null", stdout); return; }
     hydra_text_format(&id, "%s:%s:%s", state->instance, waiting->since, waiting->key);
@@ -26,7 +26,7 @@ void list_print_state(const struct list_row *row) {
     fputs(", \"declared_outcome\": ", stdout); f_print_json_or_null(state->outcome);
     fputs(", \"observed_status\": ", stdout); f_print_json(state->observed);
     fputs(", \"observed_confidence\": ", stdout); f_print_json(state->confidence);
-    printf(", \"liveness\": \"%s\", \"waiting\": ", state->liveness); print_waiting(state);
+    printf(", \"liveness\": \"%s\", \"waiting\": ", state->liveness); list_print_waiting(state);
     printf(", \"complete\": %s", state->complete ? "true" : "false");
 }
 void list_print_age_and_agent(const struct list_row *row) {

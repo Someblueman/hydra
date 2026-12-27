@@ -46,6 +46,8 @@ If you installed a timer entry before, install it again to get these fixes.
   stopped ones the list took 4.8 seconds and now takes 0.03. Git and GitHub are asked about
   all heads at once. When GitHub cannot be
   asked, the last known state of a pull request is shown.
+- `hydra lifecycle` and `hydra wait` run in `hydra-fleet` and need it. A wait notices an outcome
+  within a fifth of a second instead of one, and refuses an unknown condition as JSON too.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

@@ -34,6 +34,12 @@ void list_facts(struct list_heads *list, struct list_wants wants);
 
 int list_command(int argc, char **argv);
 int status_command(int argc, char **argv);
+int lifecycle_command(int argc, char **argv);
+int wait_command(int argc, char **argv);
+/* An age in its two largest units, to free; "-" for a time still to come. */
+char *list_duration(long long age);
+/* What the head waits for as JSON, or null. */
+void list_print_waiting(const struct f_lifecycle *state);
 /* The members of a row's JSON that list and status share, in two parts. */
 void list_print_identity(const struct list_row *row);
 void list_print_state(const struct list_row *row);

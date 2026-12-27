@@ -82,7 +82,8 @@ static json_object *fleet_serve_cli(void) {
 /* Commands that print their own answer. */
 static bool printing_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
-        {"list", list_command}, {"status", status_command}, {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
+        {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
+        {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }

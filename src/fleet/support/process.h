@@ -28,6 +28,8 @@ extern volatile sig_atomic_t f_stopped;
  * buffers with f_capture_free, including after failure. Free the f_quote result. */
 /* The monotonic clock. */
 long f_milliseconds(void);
+/* Sleeps, or returns early on a signal. */
+void f_pause(long milliseconds);
 void f_capture_free(struct f_capture *cap);
 int f_run(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap);
 int f_run_controlled(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap, struct f_control *control);

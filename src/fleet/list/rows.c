@@ -10,8 +10,7 @@ static char *field_or_dash(const struct f_head *head, const char *name) {
     free(value);
     return strdup("-");
 }
-/* An age in its two largest units; "-" for a time that is still to come. */
-static char *duration_text(long long age) {
+char *list_duration(long long age) {
     struct hydra_text text = {0}; long long days, hours, minutes;
     minutes = age / 60; hours = age / 3600; days = age / 86400;
     if (age < 0) hydra_text_add(&text, "-");
@@ -23,7 +22,7 @@ static char *duration_text(long long age) {
 }
 static bool set_age(struct list_row *row, time_t now) {
     if (*row->created && strspn(row->created, "0123456789") == strlen(row->created)) row->age = (long long)now - strtoll(row->created, NULL, 10);
-    row->duration = strcmp(row->created, "-") ? duration_text(row->age) : strdup("");
+    row->duration = strcmp(row->created, "-") ? list_duration(row->age) : strdup("");
     return row->duration != NULL;
 }
 static bool row_read(struct list_row *row, const struct f_head_row *record) {
