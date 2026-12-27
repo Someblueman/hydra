@@ -182,7 +182,7 @@ _load_libs_for_cmd() {
                 hooks messages kill spawn cmd_session
             ;;
         group|send|recv)
-            _load_libs output state tmux locks identity state_v2 messages cmd_group cmd_messages
+            _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group cmd_messages
             ;;
         pr|template)
             _load_libs output locks core state identity state_v2 github pull_requests template cmd_github

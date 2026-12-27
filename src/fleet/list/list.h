@@ -40,6 +40,7 @@ int wait_command(int argc, char **argv);
 char *list_duration(long long age);
 /* What the head waits for as JSON, or null. */
 void list_print_waiting(const struct f_lifecycle *state);
+int group_status_command(int argc, char **argv);
 /* The members of a row's JSON that list and status share, in two parts. */
 void list_print_identity(const struct list_row *row);
 void list_print_state(const struct list_row *row);
