@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `hydra schedule install` and `uninstall`, and `add --install`: Hydra sets up the launchd,
+  systemd or crontab timer of a schedule and takes it away again.
+
+### Fixed
+- A schedule whose workflow starts an agent now starts it. The timer entries told Hydra to
+  skip agents, so the head came up without one and the run still reported success.
+- Timer entries carry your `PATH`, so a firing finds tmux and agents outside the system
+  directories, such as those of Homebrew.
+- What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
+- The printed launchd entry is valid XML: its comment came before the XML declaration.
+
+If you installed a timer entry before, install it again to get these fixes.
+
 ## [5.2.0] - 2026-12-27
 
 Hydra 5.2.0 installs with one command and no compiler. Plans can ask you, be reviewed by

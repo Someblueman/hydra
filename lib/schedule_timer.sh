@@ -1,8 +1,9 @@
 #!/bin/sh
 # Exact host-timer entries for a schedule: a crontab line, systemd timer and
-# service units, and a launchd property list. Hydra prints them; the user
-# installs them. Every entry runs the same public command,
-# `hydra schedule run-now <name>`, from the repository with HYDRA_HOME set.
+# service units, and a launchd property list. Hydra prints them, and installs
+# one only when the user asks (schedule_install.sh). Every entry runs the same
+# public command, `hydra schedule run-now <name>`, from the repository with
+# HYDRA_HOME and the recorded PATH set.
 
 # Paths are embedded literally in three different quoting dialects; refuse
 # characters any of them would reinterpret instead of guessing an escape.
@@ -11,6 +12,20 @@ schedule_timer_path_ok() {
         ''|*"'"*|*'"'*|*"\\"*|*'%'*|*'<'*|*'>'*|*'&'*|*'$'*|*'`'*|*' '*|*'	'*|*'
 '*) return 1 ;;
     esac
+}
+
+# The absolute directories of PATH that an entry can quote. A timer starts with
+# a bare PATH, where tmux, gh or an agent is often missing.
+schedule_timer_search_path() {
+    printf '%s\n' "$PATH" | tr ':' '\n' | awk '!seen[$0]++' | while IFS= read -r _stsp_dir; do
+        case "$_stsp_dir" in /*) ;; *) continue ;; esac
+        ! schedule_timer_path_ok "$_stsp_dir" || printf '%s\n' "$_stsp_dir"
+    done | paste -s -d : -
+}
+
+# Usage: schedule_timer_record_path <schedule-dir>
+schedule_timer_record_path() {
+    state_v2_write_scalar "$1/path" "$(schedule_timer_search_path)"
 }
 
 schedule_timer_load() {
@@ -22,6 +37,7 @@ schedule_timer_load() {
     SCHEDULE_TIMER_REPO="$POOL_REPO_ROOT"
     SCHEDULE_TIMER_HOME="$HYDRA_HOME"
     SCHEDULE_TIMER_BIN="${HYDRA_BIN_PATH:-hydra}"
+    SCHEDULE_TIMER_PATH="$(pool_read "$_stl_dir/path")"
     schedule_parse_every "$SCHEDULE_TIMER_EVERY" || return 1
     for _stl_path in "$SCHEDULE_TIMER_REPO" "$SCHEDULE_TIMER_HOME" "$SCHEDULE_TIMER_BIN"; do
         schedule_timer_path_ok "$_stl_path" || {
@@ -50,8 +66,10 @@ schedule_timer_on_calendar() {
 }
 
 schedule_timer_command() {
-    printf "cd '%s' && HYDRA_HOME='%s' HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 '%s' schedule run-now '%s'" \
-        "$SCHEDULE_TIMER_REPO" "$SCHEDULE_TIMER_HOME" "$SCHEDULE_TIMER_BIN" "$SCHEDULE_TIMER_NAME"
+    _stc_path=""
+    [ -z "$SCHEDULE_TIMER_PATH" ] || _stc_path="PATH='$SCHEDULE_TIMER_PATH' "
+    printf "cd '%s' && %sHYDRA_HOME='%s' HYDRA_NONINTERACTIVE=1 '%s' schedule run-now '%s'" \
+        "$SCHEDULE_TIMER_REPO" "$_stc_path" "$SCHEDULE_TIMER_HOME" "$SCHEDULE_TIMER_BIN" "$SCHEDULE_TIMER_NAME"
 }
 
 schedule_timer_crontab() {
@@ -60,11 +78,10 @@ schedule_timer_crontab() {
     [ "$SCHEDULE_TIMER_REBOOT" != true ] || printf '@reboot %s\n' "$(schedule_timer_command)"
 }
 
-schedule_timer_systemd() {
+schedule_timer_systemd_timer() {
     _sts_persistent=false
     [ "$SCHEDULE_TIMER_REBOOT" != true ] || _sts_persistent=true
     printf '%s\n' \
-        "# ~/.config/systemd/user/hydra-schedule-$SCHEDULE_TIMER_NAME.timer" \
         '[Unit]' \
         "Description=Hydra schedule $SCHEDULE_TIMER_NAME (every $SCHEDULE_TIMER_EVERY)" \
         '' \
@@ -74,27 +91,41 @@ schedule_timer_systemd() {
         "Unit=hydra-schedule-$SCHEDULE_TIMER_NAME.service" \
         '' \
         '[Install]' \
-        'WantedBy=timers.target' \
-        '' \
-        "# ~/.config/systemd/user/hydra-schedule-$SCHEDULE_TIMER_NAME.service" \
+        'WantedBy=timers.target'
+}
+
+# KillMode=process: a tmux server that a firing starts outlives the firing.
+schedule_timer_systemd_service() {
+    printf '%s\n' \
         '[Unit]' \
         "Description=Hydra schedule $SCHEDULE_TIMER_NAME firing" \
         '' \
         '[Service]' \
         'Type=oneshot' \
-        "WorkingDirectory=$SCHEDULE_TIMER_REPO" \
+        'KillMode=process' \
+        "WorkingDirectory=$SCHEDULE_TIMER_REPO"
+    [ -z "$SCHEDULE_TIMER_PATH" ] || printf 'Environment=PATH=%s\n' "$SCHEDULE_TIMER_PATH"
+    printf '%s\n' \
         "Environment=HYDRA_HOME=$SCHEDULE_TIMER_HOME" \
         'Environment=HYDRA_NONINTERACTIVE=1' \
-        'Environment=HYDRA_SKIP_AI=1' \
         "ExecStart=$SCHEDULE_TIMER_BIN schedule run-now $SCHEDULE_TIMER_NAME"
 }
 
+schedule_timer_systemd() {
+    printf '# ~/.config/systemd/user/hydra-schedule-%s.timer\n' "$SCHEDULE_TIMER_NAME"
+    schedule_timer_systemd_timer
+    printf '\n# ~/.config/systemd/user/hydra-schedule-%s.service\n' "$SCHEDULE_TIMER_NAME"
+    schedule_timer_systemd_service
+}
+
+# AbandonProcessGroup: what a firing leaves running, such as a tmux server,
+# outlives the firing.
 schedule_timer_launchd() {
     _stld_load='<false/>'
     [ "$SCHEDULE_TIMER_REBOOT" != true ] || _stld_load='<true/>'
     printf '%s\n' \
-        "<!-- ~/Library/LaunchAgents/com.hydra.schedule.$SCHEDULE_TIMER_NAME.plist -->" \
         '<?xml version="1.0" encoding="UTF-8"?>' \
+        "<!-- ~/Library/LaunchAgents/com.hydra.schedule.$SCHEDULE_TIMER_NAME.plist -->" \
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
         '<plist version="1.0">' \
         '<dict>' \
@@ -110,18 +141,20 @@ schedule_timer_launchd() {
         '  <key>WorkingDirectory</key>' \
         "  <string>$SCHEDULE_TIMER_REPO</string>" \
         '  <key>EnvironmentVariables</key>' \
-        '  <dict>' \
+        '  <dict>'
+    [ -z "$SCHEDULE_TIMER_PATH" ] || printf '    <key>PATH</key>\n    <string>%s</string>\n' "$SCHEDULE_TIMER_PATH"
+    printf '%s\n' \
         '    <key>HYDRA_HOME</key>' \
         "    <string>$SCHEDULE_TIMER_HOME</string>" \
         '    <key>HYDRA_NONINTERACTIVE</key>' \
-        '    <string>1</string>' \
-        '    <key>HYDRA_SKIP_AI</key>' \
         '    <string>1</string>' \
         '  </dict>' \
         '  <key>StartInterval</key>' \
         "  <integer>$SCHEDULE_TIMER_INTERVAL</integer>" \
         '  <key>RunAtLoad</key>' \
         "  $_stld_load" \
+        '  <key>AbandonProcessGroup</key>' \
+        '  <true/>' \
         '</dict>' \
         '</plist>'
 }
