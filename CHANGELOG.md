@@ -7,90 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- **Work is no longer lost without a word.** An agent step that leaves a Git repository of its
-  own inside the worktree fails and says so, instead of committing an empty link. Files the
-  agent made that `.gitignore` leaves out are named in the evidence, and landing keeps the
-  worktree that holds them. `hydra kill` and the clean-up commands refuse a worktree with commits on no
-  branch, a rebase or merge half done, or submodule commits that are on no remote, and look at
-  the files once more after the agent stopped.
-- **Protected paths hold.** `hydra plan policy --protect ./db` or `db//x` is refused, because
-  it protected nothing; a plan with two result branches needs a single one when paths are protected; and
-  Git's pathspec variables no longer change what is protected.
-- **Hydra never acts on another project's terminal.** After tmux restarts, a head's session name could
-  be taken by a head of another repository, and `kill`, `broadcast` or `tail` then reached that one.
-- **Typed text reaches the agent on screen.** With several agents attached, keys could go to
-  the one attached last. When the head you type to leaves the list, keys go back to Hydra.
-- `hydra spawn --pr` fetches the pull request and starts from its commits. Before, a branch
-  that was not fetched yet became a new, empty one.
-- A revoked project stays revoked however its path is written (`/srv/app/`, `/srv//app`).
-- `d` on the Run page opens the changes of that run's worker, not of another run's.
-- With more than 32 runs the control centre shows the unfinished and newest ones, and says
-  how many it leaves out.
-- Starting several heads at once no longer fails now and then on a busy computer.
-- `hydra land` says what happened: a result that is merged already is not "landed" again, a
-  merge that Git refused is not called a conflict, and a second landing names the process it
-  waits for. `--dry-run` works with Git older than 2.38.
-- An expert plan whose steps run in listed order can be landed; Hydra took the wrong step for
-  the last one.
-- Answering two open questions of a plan one after the other no longer stops it.
-- A step that never ran no longer counts as success after `hydra workflow resume`. If the
-  interrupted step before it did finish, it runs now.
-- After a restart of the computer `hydra workflow cancel` could stop an unrelated program that
-  got the run's process number, and `resume` refused for ever.
-- The time a project's setup takes no longer counts against a plan's time limit (up to half an
-  hour for each head), and `hydra plan status` says when a plan ran out of time.
-- Every timer of a schedule of two hours or more counts, also when the clocks change.
-- A rejected commit no longer passes a plan's required review because a later round approved
-  other work.
-- Plans push also through an SSH alias or `ssh.github.com`, read more than a hundred checks of
-  a commit, and protect paths also when `GIT_CONFIG_GLOBAL` is set.
-- `hydra pr` pushes new local commits, tells a closed draft from an open one, and keeps the
-  states of two projects apart. Cancelled checks count as failed, and text that GitHub
-  hides in link definitions does not reach the agent.
-- A spawn whose setup command failed can be tried again: Hydra removes the branch it made, so
-  the next try has the fixed setup.
-- `hydra kill` works when typed in the head's own terminal, in repositories below a directory
-  such as `José` or `app (1)`, and does not keep other heads from reporting while it deletes.
-- A head on an older branch shows only its own changes, not what others added to main since.
-- Heads that lost their terminal, and spawns whose setup failed, give their place in the host's
-  limit back.
-- An interrupted command no longer leaves a lock that blocks the project, and `hydra doctor`
-  names such a lock if there is one.
-- `hydra broadcast` presses Enter after a line that ends in `;`, and types a word such as
-  `Space` instead of pressing that key.
-- A headless agent step counts by how it ended: an error that Codex or Pi got over no longer
-  fails it, and an agent that stops without finishing its turn no longer passes.
-- Token counts of headless steps cover the whole run with OpenCode and Pi, include Claude
-  Code's cache, and carry the cost where the agent reports it. Codex heads below a linked
-  worktree root are counted too, and Stats keeps working with thousands of old sessions.
-- An idle agent no longer puts older subscription limits back over newer ones.
-- A finished turn shows as `your turn` even if a permission was refused in the terminal
-  before. `hydra reply` and Inbox say that an allow or refusal was sent, not that it was in time.
-- Messages sent within one second arrive in the order they were sent.
-- A task placed automatically runs once, also when the connection breaks and a login script
-  of the host printed "Permission denied".
-- `hydra remote setup` no longer calls a host's key trusted when only its jump host answered,
-  and adds a host again that was removed.
-- A host that took more than 512 tasks still shows the unfinished and newest ones, and
-  `hydra fleet retention` works with more than 1,024 records.
-- Upgrading with `install.sh` no longer breaks Hydra commands that are running.
-- On macOS a revoked host stays revoked when its name is typed in other letter case.
-- **The diff page tells the truth.** `d` said that a head had changed nothing when Git failed,
-  or left out every new file when one of them could not be compared. It now names what is
-  left out, shows empty files and reads names with quotes. Notes on a diff survive a
-  restarted agent and count as sent only once they are in the agent's prompt.
-- What you confirm is what happens: a refresh while a question is on screen no longer turns
-  "Interrupt" or "Remove" on another head or worktree.
-- What you wrote is kept when a task does not start or feedback cannot be returned; the
-  form opens with it again.
-- A worktree in which `git status` takes long no longer keeps all heads off the screen.
-- The steps of a run whose owner is gone show as `interrupted`, not as working. `r` and `s` on the
-  Plan page act on the selected head's own run, and Hosts keeps its selection when hosts
-  come and go.
-- `hydra tui` puts the terminal back in order, and says so, when its helper is killed.
-- `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
-  names outside ASCII, and two first commands in a new repository no longer give it two identities.
+## [5.2.0] - 2026-12-27
+
+Hydra 5.2.0 installs with one command and no compiler. Plans can ask you, be reviewed by
+another agent, push, wait for CI and run on your other computers; epics join several plans
+to one goal. Hydra shows when an agent waits for you and lets you answer from Inbox, and the
+control centre has a new look, a diff page and a settings screen. It also fixes many
+defects, among them cases where work could be lost or land unchecked. The fleet protocol
+is the same as in 5.1.0. It is a minor release because some commands
+behave differently; read the upgrade notes first.
+
+The automated tests use stand-in agents and hosts on one machine. Reviews and questions in
+plans, epics, plans on a real second computer and the account limits in Stats have not yet
+been used for real work with live agents.
+
+### Upgrade notes
+- **Agents in plan steps may now edit files and run commands**, each under its own agent's
+  guard. Before, Codex and Claude Code could not write unless your own settings allowed it.
+- **Some plans are refused or fail that passed before.** A short plan needs a run step after
+  its last agent step, an agent step that changes no file fails, and an expert plan
+  may not run two steps at the same time in one worktree.
+- **Keys of the control centre changed.** `1` to `5` open Work, Inbox, Hosts, Stats and
+  Settings; `W`, `I`, `H` and `D` are gone. `d` in Work opens the diff page, and `i` the
+  technical details it used to show.
+- **Existing projects keep their plan limits.** Run `hydra plan policy --steps 2 --minutes 120`
+  for the new ones.
+- **Resume running heads, and upgrade your other hosts**, to see when their agents wait
+  for you: only agents started from this version report it.
+
+### Security
+- An agent step of a plan can no longer approve, answer, land or change the policy of a
+  plan. The check for "inside an agent" only knew interactive heads, and a run started
+  with `hydra plan approve` also passed its own override on to its agents. `hydra workflow
+  decide` had no such check. As before, this stops an obedient agent; it is not a security
+  boundary.
+- A revoked host can no longer return under another name. `hydra remote setup` and
+  `hydra remote add` compared only the alias name; they now refuse a host that presents
+  a revoked alias's key, as `fleet enroll review` already did. `remote add` records the
+  host key, a host trusted through an SSH certificate authority gets one recorded too,
+  and `fleet revoke transport` names the other aliases of the same host.
+  For a host behind a `ProxyJump`, Hydra now reads the host's own key; it could take the
+  jump host's.
 
 ### Added
 - **A settings screen.** `5` in the control centre opens Settings: the agents for new tasks
@@ -242,8 +199,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Run page shows when each step ran and what a waiting step waits for, opens on the step
   that failed, waits for you or runs, and `Enter` opens that step's conversation. The keys
   that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
+- Fleet commands reach a host faster: the calls for one alias share one SSH connection
+  instead of logging in each time. The connection closes after 60 seconds without use, is
+  replaced when it stops answering, and is closed when the alias is revoked, removed or
+  replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
+- A new project's plan policy allows two steps at a time and 120 minutes per plan, up from
+  one and 60. Projects that already have a policy keep it until you run
+  `hydra plan policy --steps 2 --minutes 120`.
+- A short plan whose last agent step has no check after it is refused. Add a run step after
+  it and name that step in `done_when`.
+- An expert plan with `parallelism` above 1 is refused when two steps can run at the same
+  time in one worktree, whether or not they declare what they write.
+- A run started by a Hydra before 2.8 keeps its verifier heads until they are removed
+  with `hydra kill`.
+- A headless process that has exited but was not collected is reported as unavailable
+  rather than running.
+- The fields of the host onboarding form take the same editing keys as other text fields.
+- Guided setup shows `-` for a value a host did not report.
+
+### Removed
+- The control centre keys `W`, `I`, `H` and `D`, announced in 4.0 as staying for one
+  release. `1`, `2`, `3` and `4` open Work, Inbox, Hosts and Stats. A keys file that still
+  names their actions is told which action to use now.
+- `hydra fleet tui-data`, which only the control centre before 2.6 read.
+- `HYDRA_TRANSCRIPT_MAX_BYTES`, `HYDRA_TRANSCRIPT_KEEP` and `HYDRA_GATE_MAX_BYTES`; the
+  defaults they changed are fixed limits.
+- Records Hydra wrote and never read again, the reader of a fleet stream version no
+  release wrote, and `command` in the rows of `hydra review --json`, which was always null.
+- `scripts/bench-attention.py`, which had not worked since 2.6.
 
 ### Fixed
+- **Work is no longer lost without a word.** An agent step that leaves a Git repository of its
+  own inside the worktree fails and says so, instead of committing an empty link. Files the
+  agent made that `.gitignore` leaves out are named in the evidence, and landing keeps the
+  worktree that holds them. `hydra kill` and the clean-up commands refuse a worktree with commits on no
+  branch, a rebase or merge half done, or submodule commits that are on no remote, and look at
+  the files once more after the agent stopped.
+- **Hydra never acts on another project's terminal.** After tmux restarts, a head's session name could
+  be taken by a head of another repository, and `kill`, `broadcast` or `tail` then reached that one.
+- **Typed text reaches the agent on screen.** With several agents attached, keys could go to
+  the one attached last. When the head you type to leaves the list, keys go back to Hydra.
+- `hydra spawn --pr` fetches the pull request and starts from its commits. Before, a branch
+  that was not fetched yet became a new, empty one.
+- A revoked project stays revoked however its path is written (`/srv/app/`, `/srv//app`).
+- With more than 32 runs the control centre shows the unfinished and newest ones, and says
+  how many it leaves out.
+- Starting several heads at once no longer fails now and then on a busy computer.
+- `hydra land` says what happened: a result that is merged already is not "landed" again, a
+  merge that Git refused is not called a conflict, and a second landing names the process it
+  waits for. `--dry-run` works with Git older than 2.38.
+- An expert plan whose steps run in listed order can be landed; Hydra took the wrong step for
+  the last one.
+- A step that never ran no longer counts as success after `hydra workflow resume`. If the
+  interrupted step before it did finish, it runs now.
+- After a restart of the computer `hydra workflow cancel` could stop an unrelated program that
+  got the run's process number, and `resume` refused for ever.
+- The time a project's setup takes no longer counts against a plan's time limit (up to half an
+  hour for each head), and `hydra plan status` says when a plan ran out of time.
+- Every timer of a schedule of two hours or more counts, also when the clocks change.
+- `hydra pr` pushes new local commits, tells a closed draft from an open one, and keeps the
+  states of two projects apart. Cancelled checks count as failed, and text that GitHub
+  hides in link definitions does not reach the agent.
+- A spawn whose setup command failed can be tried again: Hydra removes the branch it made, so
+  the next try has the fixed setup.
+- `hydra kill` works when typed in the head's own terminal, in repositories below a directory
+  such as `José` or `app (1)`, and does not keep other heads from reporting while it deletes.
+- A head on an older branch shows only its own changes, not what others added to main since.
+- Heads that lost their terminal, and spawns whose setup failed, give their place in the host's
+  limit back.
+- An interrupted command no longer leaves a lock that blocks the project, and `hydra doctor`
+  names such a lock if there is one.
+- `hydra broadcast` presses Enter after a line that ends in `;`, and types a word such as
+  `Space` instead of pressing that key.
+- A headless agent step counts by how it ended: an error that Codex or Pi got over no longer
+  fails it, and an agent that stops without finishing its turn no longer passes.
+- Token counts of headless steps cover the whole run with OpenCode and Pi, include Claude
+  Code's cache, and carry the cost where the agent reports it. Codex heads below a linked
+  worktree root are counted too, and Stats keeps working with thousands of old sessions.
+- Messages sent within one second arrive in the order they were sent.
+- A task placed automatically runs once, also when the connection breaks and a login script
+  of the host printed "Permission denied".
+- `hydra remote setup` no longer calls a host's key trusted when only its jump host answered,
+  and adds a host again that was removed.
+- A host that took more than 512 tasks still shows the unfinished and newest ones, and
+  `hydra fleet retention` works with more than 1,024 records.
+- Upgrading with `install.sh` no longer breaks Hydra commands that are running.
+- On macOS a revoked host stays revoked when its name is typed in other letter case.
+- What you confirm is what happens: a refresh while a question is on screen no longer turns
+  "Interrupt" or "Remove" on another head or worktree.
+- What you wrote is kept when a task does not start or feedback cannot be returned; the
+  form opens with it again.
+- A worktree in which `git status` takes long no longer keeps all heads off the screen.
+- The steps of a run whose owner is gone show as `interrupted`, not as working. `r` and `s` on the
+  Plan page act on the selected head's own run, and Hosts keeps its selection when hosts
+  come and go.
+- `hydra tui` puts the terminal back in order, and says so, when its helper is killed.
+- `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
+  names outside ASCII, and two first commands in a new repository no longer give it two identities.
 - **Choosing an agent for one task no longer changes the default.** New task in the control
   centre recorded the chosen agent as the project's default. Projects now keep a default only
   when you set one, and `hydra init` no longer needs an agent when several are installed.
@@ -266,52 +318,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   there is no single one. A failed run no longer suggests landing.
 - Closing a terminal on macOS also stops background jobs of its shell, as on Linux. A
   shell that was too slow to pass the hangup on left them running.
-
-### Security
-- An agent step of a plan can no longer approve, answer, land or change the policy of a
-  plan. The check for "inside an agent" only knew interactive heads, and a run started
-  with `hydra plan approve` also passed its own override on to its agents. `hydra workflow
-  decide` had no such check. As before, this stops an obedient agent; it is not a security
-  boundary.
-- A revoked host can no longer return under another name. `hydra remote setup` and
-  `hydra remote add` compared only the alias name; they now refuse a host that presents
-  a revoked alias's key, as `fleet enroll review` already did. `remote add` records the
-  host key, a host trusted through an SSH certificate authority gets one recorded too,
-  and `fleet revoke transport` names the other aliases of the same host.
-  For a host behind a `ProxyJump`, Hydra now reads the host's own key; it could take the
-  jump host's.
-
-### Removed
-- The control centre keys `W`, `I`, `H` and `D`, announced in 4.0 as staying for one
-  release. `1`, `2`, `3` and `4` open Work, Inbox, Hosts and Stats. A keys file that still
-  names their actions is told which action to use now.
-- `hydra fleet tui-data`, which only the control centre before 2.6 read.
-- `HYDRA_TRANSCRIPT_MAX_BYTES`, `HYDRA_TRANSCRIPT_KEEP` and `HYDRA_GATE_MAX_BYTES`; the
-  defaults they changed are fixed limits.
-- Records Hydra wrote and never read again, the reader of a fleet stream version no
-  release wrote, and `command` in the rows of `hydra review --json`, which was always null.
-- `scripts/bench-attention.py`, which had not worked since 2.6.
-
-### Changed
-- Fleet commands reach a host faster: the calls for one alias share one SSH connection
-  instead of logging in each time. The connection closes after 60 seconds without use, is
-  replaced when it stops answering, and is closed when the alias is revoked, removed or
-  replaced. `hydra remote add --no-multiplex` keeps a separate login for every call.
-- A new project's plan policy allows two steps at a time and 120 minutes per plan, up from
-  one and 60. Projects that already have a policy keep it until you run
-  `hydra plan policy --steps 2 --minutes 120`.
-- A short plan whose last agent step has no check after it is refused. Add a run step after
-  it and name that step in `done_when`.
-- An expert plan with `parallelism` above 1 is refused when two steps can run at the same
-  time in one worktree, whether or not they declare what they write.
-- A run started by a Hydra before 2.8 keeps its verifier heads until they are removed
-  with `hydra kill`.
-- A headless process that has exited but was not collected is reported as unavailable
-  rather than running.
-- The fields of the host onboarding form take the same editing keys as other text fields.
-- Guided setup shows `-` for a value a host did not report.
-
-### Fixed
 - `hydra spawn` failed for a head with an agent when `.hydra/config.yml` or a template
   defines `windows:`. The agent now has the head's first window, and yours follow it.
 - An alias added with `--multiplex` no longer waits an extra second on its first call, no
@@ -3492,7 +3498,8 @@ the roadmap; dated evidence is intentionally not stored in the repository.
 [0.1.0]: https://github.com/yourusername/hydra/releases/tag/v0.1.0
 [1.2.0]: https://github.com/yourusername/hydra/compare/release/v1.1.0...release/v1.2.0
 
-[Unreleased]: https://github.com/Someblueman/hydra/compare/v5.1.0...HEAD
+[Unreleased]: https://github.com/Someblueman/hydra/compare/v5.2.0...HEAD
+[5.2.0]: https://github.com/Someblueman/hydra/compare/v5.1.0...v5.2.0
 [5.1.0]: https://github.com/Someblueman/hydra/compare/v5.0.1...v5.1.0
 [5.0.1]: https://github.com/Someblueman/hydra/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/Someblueman/hydra/compare/v4.0.0...v5.0.0
