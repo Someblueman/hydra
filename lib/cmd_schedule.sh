@@ -7,6 +7,7 @@ cmd_schedule_help() {
         'Usage: hydra schedule add <name> --every <N>m|<N>h|<N>d --workflow <id|path>' \
         '                           [--missed skip|catch-up] [--catch-up-limit N] [--reboot-recovery] [--install]' \
         '       hydra schedule add <name> --every <N>m|<N>h|<N>d --pool <pool> [--workflow <id|path>] [...]' \
+        '       hydra schedule add <name> --every <N>m|<N>h|<N>d --wake <wake>   (see hydra wake --help)' \
         '       hydra schedule install <name> [--format crontab|systemd|launchd]' \
         '       hydra schedule uninstall <name>' \
         '       hydra schedule list' \
@@ -59,12 +60,14 @@ cmd_schedule_status_json() {
     _cssj_interval="$(pool_read "$_cssj_dir/interval-seconds")"
     schedule_slot "$(date +%s)" "$_cssj_interval"
     _cssj_next=$((SCHEDULE_SLOT + _cssj_interval))
+    _cssj_wake="$(pool_read "$_cssj_dir/wake")"
     _cssj_workflow="$(pool_read "$_cssj_dir/workflow")" _cssj_pool="$(pool_read "$_cssj_dir/pool")"
-    printf '{"schedule":"%s","state":"%s","created_at":%s,"manifest_digest":"%s","every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s},"execution_owner":"%s","missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s,"last_slot":%s,"next_slot":%s,"missed_total":%s,"timer_installed":%s,"firings":[%s],"timer":%s}' \
+    printf '{"schedule":"%s","state":"%s","created_at":%s,"manifest_digest":"%s","every":"%s","interval_seconds":%s,"submission":{"kind":"%s","workflow":%s,"pool":%s%s},"execution_owner":"%s","missed_policy":"%s","catch_up_limit":%s,"reboot_recovery":%s,"last_slot":%s,"next_slot":%s,"missed_total":%s,"timer_installed":%s,"firings":[%s],"timer":%s}' \
         "$(json_escape "$(pool_read "$_cssj_dir/schedule-id")")" "$(pool_read "$_cssj_dir/state")" "$(pool_read "$_cssj_dir/created-at")" \
         "$(pool_read "$_cssj_dir/manifest-digest")" "$(pool_read "$_cssj_dir/every")" "$_cssj_interval" "$(pool_read "$_cssj_dir/kind")" \
         "$(json_string_or_null "$([ "$_cssj_workflow" = - ] || printf '%s' "$_cssj_workflow")")" \
         "$(json_string_or_null "$([ "$_cssj_pool" = - ] || printf '%s' "$_cssj_pool")")" \
+        "${_cssj_wake:+,\"wake\":\"$_cssj_wake\"}" \
         "$(cmd_schedule_owner "$_cssj_dir")" "$(pool_read "$_cssj_dir/missed-policy")" "$(pool_read "$_cssj_dir/catch-up-limit")" \
         "$(pool_read "$_cssj_dir/reboot-recovery")" "${_cssj_last:-null}" "$_cssj_next" "$(pool_read "$_cssj_dir/missed-total")" \
         "$(json_string_or_null "$(pool_read "$_cssj_dir/timer-installed")")" "$_cssj_firings" "$(cmd_schedule_timer_json "$_cssj_dir")"
@@ -112,12 +115,13 @@ cmd_schedule_format_ok() {
 
 cmd_schedule_add() {
     _csa_name="${1:-}"; [ $# -eq 0 ] || shift
-    _csa_every="" _csa_workflow="" _csa_pool="" _csa_policy=skip _csa_limit=4 _csa_reboot=false _csa_format=default _csa_install=0
+    _csa_every="" _csa_workflow="" _csa_pool="" _csa_wake="" _csa_policy=skip _csa_limit=4 _csa_reboot=false _csa_format=default _csa_install=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --every) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_every="$2"; shift 2 ;;
             --workflow) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_workflow="$2"; shift 2 ;;
             --pool) [ -n "${2:-}" ] || cli_invalid schedule "$1 requires a value" || return 1; _csa_pool="$2"; shift 2 ;;
+            --wake) pool_valid_name "${2:-}" || cli_invalid schedule "--wake needs the name of a wake" || return 1; _csa_wake="$2"; shift 2 ;;
             --missed) case "${2:-}" in skip|catch-up) ;; *) cli_error schedule invalid_input "--missed must be skip or catch-up" "run hydra schedule --help"; return 1 ;; esac; _csa_policy="$2"; shift 2 ;;
             --catch-up-limit) pool_valid_number "${2:-}" 1 16 || { cli_error schedule invalid_input "--catch-up-limit must be between 1 and 16" "run hydra schedule --help"; return 1; }; _csa_limit="$2"; shift 2 ;;
             --reboot-recovery) _csa_reboot=true; shift ;;
@@ -138,11 +142,13 @@ cmd_schedule_add() {
         if [ -n "$_csa_workflow" ]; then _csa_kind=pool-add; else _csa_kind=pool-run; fi
     elif [ -n "$_csa_workflow" ]; then
         _csa_kind=workflow
+    elif [ -n "$_csa_wake" ]; then
+        _csa_kind=wake
     else
         cli_error schedule invalid_input "--workflow and/or --pool is required" "run hydra schedule --help"
         return 1
     fi
-    schedule_create "$_csa_name" "$_csa_every" "$_csa_kind" "${_csa_workflow:--}" "${_csa_pool:--}" "$_csa_policy" "$_csa_limit" "$_csa_reboot" || return 1
+    schedule_create "$_csa_name" "$_csa_every" "$_csa_kind" "${_csa_workflow:--}" "${_csa_pool:--}" "$_csa_policy" "$_csa_limit" "$_csa_reboot" "$_csa_wake" || return 1
     _csa_dir="$SCHEDULE_ROOT/$_csa_name"
     schedule_timer_record_path "$_csa_dir" || return 1
     if [ "$_csa_install" -eq 1 ]; then

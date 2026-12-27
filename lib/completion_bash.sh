@@ -27,7 +27,7 @@ _hydra_completion() {
         fi
     fi
 
-    commands="remote fleet admission spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send reply recv tail broadcast wait-idle pool schedule plan epic"
+    commands="remote fleet admission spawn init agent capabilities workflow path lifecycle outcome wait adapter resume notify exec diff review provenance claim scope collision resource gate context sync land integrate du gc worktree snapshot list switch kill regenerate state events status doctor dashboard dashboard-exit cycle-layout tui cleanup pr template completion version help group send reply recv tail broadcast wait-idle pool schedule wake plan epic"
     opts="-h --help -v --version"
     if [[ ${COMP_WORDS[1]:-} == remote && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
@@ -39,6 +39,13 @@ _hydra_completion() {
             install-agent) COMPREPLY=($(compgen -W "--agent --approve --timeout --json" -- "${cur}")); return 0 ;;
             sign-in) COMPREPLY=($(compgen -W "--agent --timeout --json" -- "${cur}")); return 0 ;;
             project) COMPREPLY=($(compgen -W "--from --to --approve --skip --timeout --json" -- "${cur}")); return 0 ;;
+        esac
+    fi
+    if [[ ${COMP_WORDS[1]:-} == wake && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
+        case ${COMP_WORDS[2]:-} in
+            add) COMPREPLY=($(compgen -W "--do --github --check --every --install --profile --per-day --at-once --trust --json" -- "${cur}")); return 0 ;;
+            send) COMPREPLY=($(compgen -W "--id --title --url --text --from --about --json" -- "${cur}")); return 0 ;;
+            run|list|status|allow|dismiss|remove) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
         esac
     fi
     if [[ ${COMP_WORDS[1]:-} == fleet && ${COMP_WORDS[2]:-} == task && ${COMP_WORDS[3]:-} == submit && ${prev} == --placement ]]; then
@@ -85,7 +92,7 @@ _hydra_completion() {
     fi
     if [[ ${COMP_WORDS[1]:-} == schedule && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
-            add) COMPREPLY=($(compgen -W "--every --workflow --pool --missed --catch-up-limit --reboot-recovery --install --format --json" -- "${cur}")); return 0 ;;
+            add) COMPREPLY=($(compgen -W "--every --workflow --pool --wake --missed --catch-up-limit --reboot-recovery --install --format --json" -- "${cur}")); return 0 ;;
             install) COMPREPLY=($(compgen -W "--format --json" -- "${cur}")); return 0 ;;
             run-now) COMPREPLY=($(compgen -W "--token --json" -- "${cur}")); return 0 ;;
             status) COMPREPLY=($(compgen -W "--format --json" -- "${cur}")); return 0 ;;
@@ -189,6 +196,7 @@ _hydra_completion() {
         context) COMPREPLY=($(compgen -W "create" -- ${cur})); return 0 ;;
         workflow) COMPREPLY=($(compgen -W "list show validate dry-run run status cancel resume replay requests decide statistics-data statistics-json statistics-compare plan" -- ${cur})); return 0 ;;
         pool) COMPREPLY=($(compgen -W "create add seal claim complete cancel status list run --json" -- ${cur})); return 0 ;;
+        wake) COMPREPLY=($(compgen -W "add send run list status allow dismiss remove --json" -- ${cur})); return 0 ;;
         schedule) COMPREPLY=($(compgen -W "add install uninstall list remove run-now status --json" -- ${cur})); return 0 ;;
         integrate) COMPREPLY=($(compgen -W "train status report cancel resume approve promote cleanup" -- ${cur})); return 0 ;;
         worktree) COMPREPLY=($(compgen -W "doctor" -- ${cur})); return 0 ;;

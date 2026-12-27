@@ -113,8 +113,8 @@ _load_libs_for_cmd() {
         fleet-local)
             _load_libs output paths locks git tmux state identity state_v2 lifecycle messages cmd_fleet_local
             ;;
-        remote|fleet)
-            _load_libs output cmd_fleet
+        remote|fleet|wake)
+            _load_libs output cmd_fleet cmd_wake
             ;;
         state|events)
             _load_libs output locks identity state_v2 events cmd_foundation

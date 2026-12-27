@@ -267,6 +267,7 @@ model itself; an ordinary agent authors the proposal through the CLI.
 | Workflows and guarded integration | [Workflows](docs/workflows.md) |
 | Agent-authored objectives and staged plans | [Workflows](docs/workflows.md) |
 | Task pools and host-timer schedules | [Workflows: pools and schedules](docs/workflows.md#pools-and-schedules) |
+| Agents that start on pull requests, issues or other events | [Wakes](docs/wakes.md) |
 | State, trust, and public interfaces | [Contracts](docs/CONTRACTS.md) |
 | Reviewing the TUI: flicker, first use, screen captures | [TUI review](docs/TUI-REVIEW.md) |
 | Releases and upcoming work | [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) |

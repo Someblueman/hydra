@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `hydra wake` starts an agent when something happens outside Hydra: new or updated pull
+  requests and issues, what a command of yours prints, events another program sends, or
+  simply at an interval. Each event starts one agent, with limits on how many run. Events
+  by people outside the project wait for you. The event format and a Jira example are in
+  `docs/wakes.md`.
 - `hydra schedule install` and `uninstall`, and `add --install`: Hydra sets up the launchd,
   systemd or crontab timer of a schedule and takes it away again.
 
