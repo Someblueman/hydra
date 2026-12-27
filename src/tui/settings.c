@@ -231,9 +231,9 @@ static void edit_list(struct app *app, enum setting_id id) {
     shown[0] = "nothing";
     for (i = 0; i < list->count; i++) shown[i + 1U] = list->item[i];
     kt_textinput_init(&input, entry, sizeof(entry));
-    input.placeholder = id == SETTING_TOOLS ? "npm" : "migrations/ or *.sql";
     memset(fields, 0, sizeof(fields));
     fields[0].kind = KT_FIELD_TEXT; fields[0].label = "Add"; fields[0].input = &input;
+    fields[0].hint = id == SETTING_TOOLS ? "Such as npm" : "Such as migrations/ or *.sql";
     fields[1].kind = KT_FIELD_CHOICE; fields[1].label = "Remove"; fields[1].options = shown; fields[1].option_count = list->count + 1U;
     if (dialog_form_body(app, settings_table[id].name, settings_table[id].help, fields, list->count ? 2U : 1U) == 0 &&
         (entry[0] || fields[1].choice) && project_known(app, id)) {

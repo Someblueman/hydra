@@ -250,7 +250,7 @@ def hosts_running(s: Session) -> None:
 def settings(s: Session) -> None:
     """Settings and one form of each kind."""
     entry(s)
-    s.state("settings", "Agents in shop-api", "every 5 minutes", keys="5", timeout=15,
+    s.state("settings", "Runs on this computer", "10 GB", keys="5", timeout=15,
             note="what is set, and what the selected setting does")
     s.state("settings-agent", "decide each time", keys="\r", note="choosing one of the agents found here")
     s.escape()
