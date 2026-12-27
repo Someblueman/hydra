@@ -241,8 +241,92 @@ epic_tell_owner() {
     send_message "$_eto_branch" "$2" hydra note inbox >/dev/null 2>&1 || true
 }
 
+# Usage: epic_goal_due <epic-dir>
+# Whether the goal has criteria that were not measured on the commit the
+# epic's branch is at.
+epic_goal_due() {
+    [ -f "$1/approved.json" ] && grep -q '"done_when":' "$1/approved.json" || return 1
+    _egd_tree="$(epic_worktree "$1")" && _egd_commit="$(git -C "$_egd_tree" rev-parse --verify --quiet 'HEAD^{commit}')" || return 1
+    [ "$(epic_scalar "$1/goal/latest")" != "$_egd_commit" ]
+}
+
+# Usage: epic_goal_tree <epic-dir> <commit>
+# A checkout of that commit to measure in, apart from the epic's worktree,
+# where parts are merged meanwhile. It is kept between measurements, with what
+# builds left there that Git ignores, so that a second build is a short one.
+epic_goal_tree() {
+    _egt_tree="$1/goal/tree"
+    if [ -e "$_egt_tree/.git" ] && git -C "$_egt_tree" -c core.hooksPath=/dev/null checkout --quiet --force --detach "$2" 2>/dev/null; then
+        git -C "$_egt_tree" clean -fdq 2>/dev/null || true
+        return 0
+    fi
+    rm -rf "$_egt_tree"
+    git -C "$(epic_checkout)" worktree prune 2>/dev/null || true
+    git -C "$(epic_checkout)" -c core.hooksPath=/dev/null worktree add --quiet --force --detach "$_egt_tree" "$2"
+}
+
+# Usage: epic_measure <epic-dir> [again]
+# Runs the commands of the goal's criteria on the commit the epic's branch is
+# at, until the branch stays where the latest measurement was. Results are in
+# goal/<commit>/, and goal/latest names the commit measured last. With again,
+# a commit that was measured is measured once more.
+epic_measure() (
+    [ -f "$1/approved.json" ] && grep -q '"done_when":' "$1/approved.json" || exit 0
+    [ "${2:-}" = again ] || epic_goal_due "$1" || exit 0
+    unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT HYDRA_EPIC_PART HYDRA_PLAN_HOST
+    hydra_private_mkdir "$1/goal" || exit 1
+    _em_lock="epic_goal_$(hydra_get_project_id)_${1##*/}"
+    # Whoever measures now looks at the branch again when it is done.
+    acquire_lock "$_em_lock" 'measure the goal of an epic' "${3:-200}" || exit 0
+    trap 'release_lock "$_em_lock"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    _em_again="${2:-}" _em_rounds=0
+    while [ "$_em_again" = again ] || epic_goal_due "$1"; do
+        _em_again="" _em_rounds=$((_em_rounds + 1))
+        [ "$_em_rounds" -le 16 ] || exit 1
+        _em_tree="$(epic_worktree "$1")" && _em_commit="$(git -C "$_em_tree" rev-parse --verify --quiet 'HEAD^{commit}')" || exit 1
+        _em_records="$1/goal/$_em_commit"
+        rm -rf "$_em_records"
+        hydra_private_mkdir "$_em_records" || exit 1
+        epic_goal_tree "$1" "$_em_commit" > "$_em_records/.checkout.log" 2>&1 || { echo "Git could not check out commit $_em_commit to measure the goal" >&2; exit 1; }
+        workflow_plan_tool epic-measure "$1/approved.json" "$1/goal/tree" "$_em_records" > "$_em_records/.results" 2> "$_em_records/.errors" < /dev/null || exit 1
+        _em_before="$(epic_scalar "$1/goal/latest")"
+        [ -z "$_em_before" ] || [ "$_em_before" = "$_em_commit" ] || state_v2_write_scalar "$1/goal/before" "$_em_before" || exit 1
+        state_v2_write_scalar "$1/goal/latest" "$_em_commit" || exit 1
+        # The output of earlier measurements is not kept; their results are.
+        for _em_log in "$1"/goal/*/*.log; do
+            case "$_em_log" in "$_em_records"/*) ;; *) rm -f "$_em_log" ;; esac
+        done
+        epic_goal_fell "$1"
+    done
+)
+
+# Usage: epic_goal_fell <epic-dir>
+# Tells the conversation that proposed the epic which criteria passed before
+# the latest merges and fail now.
+epic_goal_fell() {
+    _egf_fell="$(epic_view rows "$1" | awk -F '\t' '$1 == "C" && $4 == "fell" { printf "%s%s", n++ ? ", " : "", $2 }')"
+    [ -n "$_egf_fell" ] || return 0
+    epic_tell_owner "$1" "Hydra: in the epic ${1##*/}, these criteria of the goal passed before the latest merge and fail now: $_egf_fell. hydra epic status ${1##*/} shows them. Tell the user."
+}
+
+# Usage: epic_measure_detached <epic-dir>
+# Measures in a process of its own, so that no command waits for the checks.
+epic_measure_detached() {
+    epic_goal_due "$1" || return 0
+    (cd "$(epic_checkout)" && workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --measure "${1##*/}" > /dev/null) || true
+}
+
 # Usage: epic_advance <epic-dir> [again]
-epic_advance() (
+# Then the goal's criteria are measured on what was merged.
+epic_advance() {
+    epic_advance_only "$@" || return 1
+    epic_measure_detached "$1"
+}
+
+# Usage: epic_advance_only <epic-dir> [again]
+epic_advance_only() (
     [ -f "$1/approved.json" ] && [ ! -f "$1/landed" ] && [ ! -f "$1/removed" ] || exit 0
     _ead_tree="$(epic_worktree "$1")" || {
         cli_error epic worktree_missing "the worktree of the epic ${1##*/} is not available" "bring it back with hydra resume ${1##*/}-epic"

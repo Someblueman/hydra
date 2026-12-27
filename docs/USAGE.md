@@ -217,6 +217,7 @@ hydra epic approve [EPIC] [--parallel N]   # one y for the whole epic
 hydra epic status [EPIC] [--json]
 hydra epic pause|continue [EPIC]
 hydra epic retry|replan|done PART [--epic EPIC]
+hydra epic measure [EPIC]             # run the commands of the goal's criteria now
 hydra epic land [EPIC] [--so-far] [--keep-head]
 hydra epic remove EPIC
 
@@ -1056,7 +1057,9 @@ room for two lines, the second line of a row says which agent it is and what it
 is doing, and for a run which step works and how far the run is.
 
 The Epic page shows how far the epic is and the graph of its parts: which can
-run side by side, which wait for which, and the state of each. Below it stands
+run side by side, which wait for which, and the state of each. When the epic
+has [criteria for its goal](workflows.md#measuring-the-goal), the first line also
+says how many of them pass. Below it stands
 one part with what comes next for it: the one you select, or until then the one
 that needs you. The head that holds the epic's results (`<id>-epic`) shows this
 page in the wide pane, and the head that proposed the epic beside its

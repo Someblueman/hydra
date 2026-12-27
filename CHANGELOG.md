@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **An epic can measure its goal.** `done_when` in an epic lists what has to hold for the
+  goal itself, each criterion with a command. Hydra runs these commands on the epic's
+  branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
+  say which pass. `hydra epic measure` runs them at once. See
+  [Measuring the goal](docs/workflows.md#measuring-the-goal).
+
 ## [5.2.0] - 2026-12-27
 
 Hydra 5.2.0 installs with one command and no compiler. Plans can ask you, be reviewed by

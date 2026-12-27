@@ -47,8 +47,19 @@ static void epic_cases(void) {
     expect_epic(1, "worker", "\"mine\"", "invalid_part"); expect_epic(1, "plan", "{\"schema_version\":1}", "invalid_part");
     expect_epic(1, "plan", "{\"plan\":\"simple-1\",\"objective\":\"x\",\"worker\":\"mine\"}", "invalid_part");
     expect_epic(2, "objective", "null", "invalid_part"); expect_epic(2, "objective", "\"\"", "invalid_part");
+    /* The goal's own criteria: each a name, what has to hold and a command. */
+    expect_epic(-1, "done_when", "[]", "invalid_criterion"); expect_epic(-1, "done_when", "{}", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\"}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":\"make\"}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"\"]}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"make\",7]}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"A b\",\"criterion\":\"x\",\"run\":[\"make\"]}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"criterion\":\"x\",\"run\":[\"make\"]}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"\",\"run\":[\"make\"]}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"make\"],\"timeout\":0}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"make\"],\"check\":\"b\"}]", "invalid_criterion");
+    expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"make\"]},{\"id\":\"a\",\"criterion\":\"y\",\"run\":[\"make\"]}]", "invalid_criterion");
 }
-
 static void epic_file(const char *root, const char *name, const char *text) {
     char path[F_PATH], *slash;
     FILE *out;
@@ -97,5 +108,38 @@ static void epic_state_cases(const char *base) {
     epic_file(root, "heads/h/desired-state", "stopped\n"); expect_state(root, 2, EPIC_STOPPED);
     epic_file(root, "heads/h/planning/draft.json", "{}"); expect_state(root, 2, EPIC_PROPOSED);
     assert(!epic_load(&epic, root, "../e", "draft.json", root)); epic_free(&epic);
+    json_object_put(draft); json_object_put(errors); json_object_put(source);
+}
+
+#define EPIC_CRITERIA_SAMPLE "[{\"id\":\"finds\",\"criterion\":\"A search finds a note\",\"run\":[\"make\",\"test-search\"],\"timeout\":90},{\"id\":\"fast\",\"criterion\":\"It answers at once\",\"run\":[\"sh\",\"-c\",\"true\"]}]"
+/* Criteria are kept as written, and an epic without them has no such member. */
+static void epic_criteria_cases(const char *base) {
+    json_object *source = f_parse(EPIC_SAMPLE), *errors = json_object_new_array(), *draft = epic_normal(source, errors), *again, *list;
+    char root[F_PATH];
+    struct epic epic;
+    assert(draft && !f_field(draft, "done_when") && !f_path(root, sizeof(root), base, "epic-goal"));
+    json_object_put(draft);
+    json_object_object_add(source, "done_when", f_parse_value(EPIC_CRITERIA_SAMPLE));
+    draft = epic_normal(source, errors); list = f_field(draft, "done_when");
+    assert(draft && json_object_array_length(list) == 2 && epic_criterion_seconds(json_object_array_get_idx(list, 0)) == 90 &&
+           epic_criterion_seconds(json_object_array_get_idx(list, 1)) == EPIC_CHECK_SECONDS);
+    again = epic_normal(draft, errors); assert(again && json_object_equal(again, draft)); json_object_put(again);
+    json_object_object_add(draft, "id", json_object_new_string("e"));
+    epic_file(root, "epics/e/draft.json", json_object_to_json_string(draft));
+    /* Nothing was measured. */
+    assert(epic_load(&epic, root, "e", "draft.json", root) && epic.criteria == 2 && !epic.passing && !epic.measured[0] && !epic.current);
+    assert(epic.criterion[0].verdict == EPIC_UNMEASURED && !strcmp(epic.criterion[1].id, "fast")); epic_free(&epic);
+    /* The latest measurement that ran them all counts, on the commit it names. */
+    epic_file(root, "epics/e/goal/latest", "abc1\n"); epic_file(root, "epics/e/goal/abc1/finds", "pass"); epic_file(root, "epics/e/goal/abc1/fast", "fail\texit 2");
+    epic_file(root, "epics/e/goal/ffff/fast", "pass");
+    assert(epic_load(&epic, root, "e", "draft.json", root) && epic.passing == 1 && !strcmp(epic.measured, "abc1") && !epic.current);
+    assert(epic.criterion[0].verdict == EPIC_PASS && epic.criterion[1].verdict == EPIC_FAIL && !strcmp(epic.criterion[1].detail, "exit 2") && !epic.criterion[1].fell);
+    epic_free(&epic);
+    /* What passed in the measurement before and fails now fell. */
+    epic_file(root, "epics/e/goal/before", "ffff\n");
+    assert(epic_load(&epic, root, "e", "draft.json", root) && epic.criterion[1].fell && !epic.criterion[0].fell); epic_free(&epic);
+    /* A record that says neither is no result. */
+    epic_file(root, "epics/e/goal/abc1/finds", "passed, I promise");
+    assert(epic_load(&epic, root, "e", "draft.json", root) && !epic.passing && epic.criterion[0].verdict == EPIC_UNMEASURED); epic_free(&epic);
     json_object_put(draft); json_object_put(errors); json_object_put(source);
 }

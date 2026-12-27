@@ -62,6 +62,13 @@ static bool take_part(struct epic_view *e, char *const f[EPIC_FIELDS]) {
     return p->id[0] != '\0';
 }
 
+static bool take_goal(struct epic_view *e, char *const f[EPIC_FIELDS]) {
+    e->goal_pass = (unsigned)strtoul(f[1], NULL, 10);
+    e->goal_total = (unsigned)strtoul(f[2], NULL, 10);
+    take(e->goal_measured, sizeof(e->goal_measured), f[4]);
+    return e->goal_total != 0 && e->goal_pass <= e->goal_total;
+}
+
 struct answer { struct epic_view *list; size_t count, room; bool whole; };
 
 static struct epic_view *next_epic(struct answer *a) {
@@ -84,6 +91,9 @@ static bool take_row(char *line, struct answer *a) {
         return e && take_epic(e, f);
     }
     if (fields == 9U && !strcmp(f[0], "P")) return a->count && take_part(&a->list[a->count - 1U], f);
+    if (fields == 5U && !strcmp(f[0], "G")) return a->count && take_goal(&a->list[a->count - 1U], f);
+    /* Each criterion; the page shows only their count. */
+    if (fields == 6U && !strcmp(f[0], "C")) return a->count != 0;
     if (fields == 1U && !strcmp(f[0], "END")) { a->whole = true; return true; }
     return fields == 2U && !strcmp(f[0], "HYDRA_EPICS") && !strcmp(f[1], "1");
 }

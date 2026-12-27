@@ -15,6 +15,11 @@ struct epic_view {
     unsigned done;
     size_t count;
     struct epic_row part[EPIC_PARTS];
+    /* The goal's own criteria: how many pass of how many, and whether that
+     * was measured where the epic's branch is now ("current"), on an earlier
+     * commit ("earlier") or not yet ("never"). No criteria: goal_total 0. */
+    unsigned goal_pass, goal_total;
+    char goal_measured[8];
 };
 struct native_epics {
     struct epic_view *list;

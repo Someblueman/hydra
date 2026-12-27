@@ -108,8 +108,12 @@ static void draw_graph(struct app *app, struct kt_rect r, const struct epic_grap
 static int lead(struct app *app, struct kt_rect r, const struct epic_view *e) {
     struct kt_style tone;
     const char *mark, *words = epic_words(e, &mark);
-    char text[256];
-    text_set(text, sizeof(text), "%s%s%s%s%u of %zu done", e->id, dot(app), words, dot(app), e->done, e->count);
+    char text[256], goal[96] = "";
+    /* How far the goal itself is, by the commands the user approved for it. */
+    if (e->goal_total && !strcmp(e->goal_measured, "never")) text_set(goal, sizeof(goal), "%sgoal not measured yet", dot(app));
+    else if (e->goal_total)
+        text_set(goal, sizeof(goal), "%sgoal: %u of %u pass%s", dot(app), e->goal_pass, e->goal_total, strcmp(e->goal_measured, "current") ? " (earlier commit)" : "");
+    text_set(text, sizeof(text), "%s%s%s%s%u of %zu done%s", e->id, dot(app), words, dot(app), e->done, e->count, goal);
     kt_text(&app->frame, (struct kt_rect){r.x, r.y, 1, 1}, work_state_glyph(app, mark, &tone), tone);
     kt_text_aligned(&app->frame, (struct kt_rect){r.x + 2, r.y, r.width - 3, 1}, text, KT_ALIGN_LEFT, KT_STRONG);
     if (r.height < 2) return 1;

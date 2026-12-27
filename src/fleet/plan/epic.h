@@ -15,6 +15,11 @@
 #define EPIC_ID_LIMIT 24U
 #define EPIC_PART_LIMIT 32U
 #define EPIC_TEXT 256
+/* done_when: what the goal itself has to pass. Each criterion carries a
+ * command, which Hydra runs on the epic's branch after every merge. */
+#define EPIC_CRITERIA 32U
+#define EPIC_CRITERION_LIMIT 400U
+#define EPIC_CHECK_SECONDS 600
 
 enum epic_state {
     EPIC_WAITING,  /* a part it needs is not on the epic's branch yet */
@@ -36,12 +41,26 @@ struct epic_part {
     char wish[EPIC_TEXT], host[EPIC_TEXT];
     char head[EPIC_TEXT], branch[EPIC_TEXT], launch[EPIC_TEXT], run[EPIC_TEXT], worker[EPIC_TEXT], retried[EPIC_TEXT], problem[1024];
 };
+enum epic_verdict { EPIC_UNMEASURED, EPIC_PASS, EPIC_FAIL };
+struct epic_criterion {
+    const char *id, *text; /* borrowed from the epic's document */
+    json_object *run;      /* its command, borrowed */
+    enum epic_verdict verdict;
+    bool fell;             /* it passed in the measurement before this one */
+    char detail[EPIC_TEXT]; /* why it failed, such as "exit 2" */
+};
 struct epic {
     json_object *document, *parts;
     const char *id, *goal;
     struct epic_part part[EPIC_PARTS];
     /* Part indices, each after the parts it needs. */
     size_t order[PLAN_STEPS], count, done;
+    /* The goal's criteria as they were last measured: on the commit measured,
+     * which is the epic's branch as it is now when current. */
+    struct epic_criterion criterion[EPIC_CRITERIA];
+    size_t criteria, passing;
+    char measured[65], records[F_PATH];
+    bool current;
 };
 
 /* The epic a draft stands for with every optional member written out,
@@ -56,8 +75,12 @@ json_object *epic_part_plan(json_object *epic, const char *part, int64_t attempt
 bool epic_load(struct epic *epic, const char *project, const char *id, const char *name, const char *worktree);
 void epic_free(struct epic *epic);
 const char *epic_state_name(enum epic_state state);
+/* The seconds a criterion's command may take. */
+int64_t epic_criterion_seconds(json_object *criterion);
 /* The needs of part i that are not done, joined by commas; "" when none. */
 void epic_missing(const struct epic *epic, size_t i, char *out, size_t size);
 /* epic-<name> commands of hydra-fleet workflow-plan. */
 json_object *epic_cli(int argc, char **argv);
+/* epic-criteria, epic-tools and epic-measure. */
+json_object *epic_goal_cli(int argc, char **argv);
 #endif

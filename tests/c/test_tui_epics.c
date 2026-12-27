@@ -231,7 +231,33 @@ static void test_inbox(void) {
     close_app(&f);
 }
 
+/* The goal's own criteria: how many pass, and on which commit. */
+static bool set_goal(struct app *app, const char *goal) {
+    char text[1024];
+    snprintf(text, sizeof(text), "HYDRA_EPICS\t1\nE\tnotes\trunning\t1\t1\tarchitect\tnotes-epic\tA notes app\nP\tstore\tdone\t-\t-\trun_1\tnotes-store\t-\tdone\n%sEND\n", goal);
+    return accept_text(app, text);
+}
+static void test_goal(void) {
+    struct fixture f;
+    bool ok = open_app(&f, 150, 46, false) && set_epic(f.app, "running", "failed", "planning");
+    if (!ok) { check(false, "the fixture opens"); return; }
+    show(&f, 1U);
+    check(!kt_test_contains(f.test, "goal"), "an epic without criteria says nothing about them");
+    check(set_goal(f.app, "G\t2\t3\tabc\tcurrent\nC\tfinds\tpass\t-\t-\tA search finds a note\nC\tfast\tfail\tfell\texit 2\tIt answers at once\n") &&
+          f.app->epics->list[0].goal_pass == 2U && f.app->epics->list[0].goal_total == 3U, "the criteria of the goal are read");
+    show(&f, 1U);
+    check(kt_test_contains(f.test, "goal: 2 of 3 pass") && !kt_test_contains(f.test, "earlier commit"), "the page says how many pass");
+    check(set_goal(f.app, "G\t2\t3\tabc\tearlier\n"), "a measurement of an earlier commit is read");
+    show(&f, 1U);
+    check(kt_test_contains(f.test, "goal: 2 of 3 pass (earlier commit)"), "and the page says that it is one");
+    check(set_goal(f.app, "G\t0\t3\t-\tnever\n"), "criteria that were never measured are read");
+    show(&f, 1U);
+    check(kt_test_contains(f.test, "goal not measured yet"), "and the page says so");
+    check(!set_goal(f.app, "G\t4\t3\tabc\tcurrent\n") && !accept_text(f.app, "HYDRA_EPICS\t1\nG\t1\t1\tabc\tcurrent\nEND\n"), "a count that cannot be is refused");
+    close_app(&f);
+}
+
 int main(void) {
-    test_reading(); test_several(); test_page(); test_actions(); test_inbox();
+    test_reading(); test_several(); test_page(); test_actions(); test_inbox(); test_goal();
     return failures ? 1 : 0;
 }

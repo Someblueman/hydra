@@ -590,12 +590,58 @@ start from it. Your checkout does not change until you land the epic.
 | `hydra epic retry <part>` | Runs a failed part's plan again, on new branches. |
 | `hydra epic replan <part>` | An agent plans this part with you instead of the plan it carries. |
 | `hydra epic done <part>` | Takes a part as done, whatever happened to its plan. |
+| `hydra epic measure [<epic>]` | Runs the commands of the [goal's criteria](#measuring-the-goal) now and shows which pass. |
 | `hydra epic land [<epic>]` | After you confirm, merges the epic's branch into your checkout's current branch; never pushes. `--so-far` lands before every part is done. |
 | `hydra epic remove <epic>` | Takes it off the list; branches and heads are kept. |
 
 `hydra tui` draws the graph of the parts on the [Epic page](USAGE.md#work) of the
 epic's heads, where you can also approve, retry, pause and land it. Inbox lists an
 epic that waits for your approval, needs help or is ready to land.
+
+### Measuring the goal
+
+Parts done is not the goal reached. An epic can say what has to hold for the
+goal itself, in `done_when`, each criterion with the command that shows it:
+
+```json
+{
+  "epic": "epic-1",
+  "goal": "A notes app with search",
+  "parts": ["..."],
+  "done_when": [
+    {"id": "finds", "criterion": "A search finds a note by a word in it", "run": ["make", "test-search"]},
+    {"id": "starts", "criterion": "The app starts in under a second", "run": ["sh", "scripts/start-time.sh"], "timeout": 120}
+  ]
+}
+```
+
+You approve these commands with the epic: `hydra epic show` lists them, and their
+tools need the plan policy's leave like those of a plan's steps. After every merge
+onto the epic's branch Hydra runs each of them on that commit, in a checkout of its
+own, and writes down the result itself: a criterion passes when its command exits 0
+there. No agent reports a result. A command has 600 seconds unless `timeout` says
+otherwise.
+
+`hydra epic status` then shows how far the goal is, beside how many parts ran:
+
+```text
+Goal: 1 of 2 criteria pass on commit 4f1c2a9be0d3, where the epic's branch is now
+  finds   pass  A search finds a note by a word in it
+  starts  FAIL  The app starts in under a second (exit 1; <path of what the command printed>)
+```
+
+- A criterion that passed before the latest merge and fails now is marked as such,
+  and the conversation that proposed the epic is told.
+- `hydra epic status --json` carries the same under `done_when`, and the Epic page
+  of `hydra tui` shows the count.
+- `hydra epic land` says which criteria do not pass on the commit that lands, or
+  that the commit was never measured. It still lands when you confirm.
+- Write criteria that fail until the work is there, and put the files they run
+  under [protected paths](#protected-paths), so that a part cannot pass by
+  changing its own test.
+- The checkout that is measured keeps what a build leaves behind and Git ignores,
+  so that later measurements are quicker. Results are kept for every commit
+  measured; what the commands printed, only for the latest.
 
 Things to know:
 
