@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 /* Signing in and starting agents from the control centre, through the real CLI
  * and a fixture provider installed as `codex`. With no agent installed the
  * new-task form offers only "none", Hosts says which agents the machine lacks,
@@ -84,7 +85,14 @@ static bool file_becomes(struct kt_session *s, const char *path, const char *wan
 /* No agent installed: the form offers none, Hosts names what is missing. */
 static void no_agent(void) {
     struct kt_session s;
-    char restricted[4096];
+    char restricted[4096], git[4096], link[4096];
+    /* The tests' usual Git: with a cold cache, as in a private TMPDIR, the
+     * /usr/bin/git of macOS searches for Xcode first, longer than a state read
+     * may take on a busy machine. */
+    kt_format(git, sizeof(git), "%s", RUN("sh", "-c", "command -v git"));
+    hf_trim(git);
+    kt_format(link, sizeof(link), "%s/bin/git", f.base);
+    CHECK(!symlink(git, link), "Git on the restricted PATH");
     kt_format(restricted, sizeof(restricted), "%s/bin:/usr/bin:/bin:/usr/sbin:/sbin", f.base);
     setenv("PATH", restricted, 1);
     hf_open(&f, &s);
