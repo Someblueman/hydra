@@ -35,6 +35,8 @@ If you installed a timer entry before, install it again to get these fixes.
 ### Changed
 - `--placement auto`, `hydra plan hosts` and plans for `"any"` host ask all computers at
   once. They asked one after another, so eight that each took a second took eight.
+- `hydra send` and `hydra recv` run in `hydra-fleet` and need it. A message is taken from
+  the queue only once it was printed, and a failed send says why.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

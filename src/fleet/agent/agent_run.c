@@ -1,3 +1,4 @@
+#include "fleet/messages/messages.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
@@ -87,25 +88,21 @@ static int resume_session(json_object *profile, const struct run_request *reques
     } else if (!strcmp(f_string(profile, "session"), "generated") && session_new(stream->session)) return -1;
     return 0;
 }
+/* Adds the messages queued for this turn boundary to the prompt. */
 static int apply_steering(json_object *profile, char **prompt, struct agent_stream *stream, size_t *steering_bytes) {
+    static const char separator[] = "\n\nQueued steering at this turn boundary:\n";
+    size_t used = strlen(*prompt) + strlen(separator); struct hydra_text messages = {0}, joined = {0}; char *text, *whole;
     if (!agent_capability(profile, "safe-point")) return 0;
-    const char *separator = "\n\nQueued steering at this turn boundary:\n";
-    size_t used = strlen(*prompt), separator_size = strlen(separator);
-    char budget[32]; struct f_capture messages = {0};
-    snprintf(budget, sizeof(budget), "%zu", used + separator_size < AGENT_PROMPT_LIMIT ? AGENT_PROMPT_LIMIT - used - separator_size : 0);
-    char *drain[] = {(char *)f_hydra, "adapter", "safe-point", (char *)stream->branch, (char *)stream->instance, budget, NULL};
-    if (f_run(drain, NULL, 0, 5, &messages) || messages.status) { f_capture_free(&messages); return -1; }
-    if (messages.out_bytes) {
-        *steering_bytes = messages.out_bytes;
-        if (used + separator_size > AGENT_PROMPT_LIMIT || messages.out_bytes > AGENT_PROMPT_LIMIT - used - separator_size || memchr(messages.out, '\0', messages.out_bytes)) { f_capture_free(&messages); return -1; }
-        char *joined = malloc(used + separator_size + messages.out_bytes + 1);
-        if (!joined) { f_capture_free(&messages); return -1; }
-        memcpy(joined, *prompt, used); memcpy(joined + used, separator, separator_size); memcpy(joined + used + separator_size, messages.out, messages.out_bytes + 1);
-        free(*prompt); *prompt = joined;
+    if (message_safe_point(stream->branch, stream->instance, used < AGENT_PROMPT_LIMIT ? AGENT_PROMPT_LIMIT - used : 0, &messages)) { hydra_text_free(&messages); return -1; }
+    if (!(text = hydra_text_take(&messages))) return -1;
+    if (*text) {
+        *steering_bytes = strlen(text);
+        hydra_text_add(&joined, *prompt); hydra_text_add(&joined, separator); hydra_text_add(&joined, text);
+        if (!(whole = hydra_text_take(&joined))) { free(text); return -1; }
+        free(*prompt); *prompt = whole;
     }
-    f_capture_free(&messages);
-    if (agent_stop(stream)) return -1;
-    return 0;
+    free(text);
+    return agent_stop(stream) ? -1 : 0;
 }
 /* An exit status of 0 says nothing about the work; the provider's last word does. */
 static int ended_status(const struct agent_stream *stream, const struct f_capture *cap) {

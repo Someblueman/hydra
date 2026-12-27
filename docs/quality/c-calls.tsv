@@ -3,7 +3,7 @@
 src/fleet/agent/agent_cli.c	reason	2
 src/fleet/agent/agent_config.c	cut	2
 src/fleet/agent/agent_retention.c	cut	1
-src/fleet/agent/agent_run.c	cut	4
+src/fleet/agent/agent_run.c	cut	3
 src/fleet/agent/agent_stream.c	cut	1
 src/fleet/agent/agent_view.c	cut	7
 src/fleet/agent/agent_view.c	reason	1

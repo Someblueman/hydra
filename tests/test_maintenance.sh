@@ -5,7 +5,7 @@
 HYDRA_HOME="${TMPDIR:-/tmp}/hydra-maintenance-unused"
 
 HYDRA_LIB_DIR="$(cd "$(dirname "$0")/../lib" && pwd)"
-for library in locks output identity state_v2 tmux state messages maintenance worktree_ops; do
+for library in locks output identity state_v2 tmux state cmd_fleet messages maintenance worktree_ops; do
     # shellcheck source=/dev/null
     . "$HYDRA_LIB_DIR/$library.sh"
 done
@@ -81,12 +81,15 @@ test_clean_dead_heads_cleans_messages() {
 
     add_test_head dead-branch dead-session
     add_test_head live-branch alive-session
-    dead_messages="$(get_message_dir dead-branch)"
-    ensure_message_dir dead-branch
-    ensure_message_dir live-branch
+    dead_messages="$(state_v2_head_dir "$TEST_PROJECT_ID" "$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" dead-branch)")/messages"
+    mkdir -p "$dead_messages/queue"
     echo "msg" > "$dead_messages/queue/1"
 
-    result="$(clean_dead_heads)"
+    # The native helper finds the project through the repository.
+    git init -q "$TEST_DIR/repo"
+    mkdir -p "$TEST_DIR/repo/.git/hydra"
+    printf '%s\n' "$TEST_PROJECT_ID" > "$TEST_DIR/repo/.git/hydra/project-id"
+    result="$(cd "$TEST_DIR/repo" && clean_dead_heads)"
     assert_equal "1" "$result" "One dead head stopped"
 
     [ ! -f "$dead_messages/queue/1" ] && [ -f "$dead_messages/archive/1" ]
