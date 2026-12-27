@@ -116,7 +116,11 @@ _hydra_completion() {
             return 0
             ;;
         agent)
-            COMPREPLY=($(compgen -W "list show doctor init locate contract probe import" -- "${cur}"))
+            COMPREPLY=($(compgen -W "list show default doctor init locate contract probe import" -- "${cur}"))
+            return 0
+            ;;
+        default)
+            COMPREPLY=($(compgen -W "claude codex cursor agy opencode pi copilot aider gemini off --steps --project" -- "${cur}"))
             return 0
             ;;
         locate)

@@ -48,5 +48,12 @@ start_plan < "$root/plan.in"
 assert_equal failed "$(cat "$run_dir/state")" 'a step that only left a secret fails'
 grep -q 'look like secrets' "$run_dir/steps/api/attempt-1/stderr"
 assert_success $? 'and says so'
+# Nor are files that Git ignores; the user has to know which ones stayed behind.
+echo 'build-out' >> "$root/repo/.git/info/exclude"
+plan hidden | sed 's/write api.txt hidden/write build-out hidden/' > "$root/plan.in"
+start_plan < "$root/plan.in"
+assert_equal failed "$(cat "$run_dir/state")" 'a step that only left ignored files fails'
+sed -n '/^Git ignores these files/,$p' "$run_dir/steps/api/attempt-1/stderr" | grep -q '^  build-out$'
+assert_success $? 'and names them'
 cd "$root" || exit 1
 test_summary

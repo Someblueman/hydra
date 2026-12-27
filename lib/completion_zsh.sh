@@ -47,7 +47,7 @@ _hydra() {
                     if [[ $words[2] == locate ]]; then
                         _arguments '1:action:(locate)' '--json[Versioned agent-inventory JSON]' '--record[Record EXECUTABLE at an absolute path]:executable:(claude codex cursor-agent agy opencode pi copilot aider gemini):path:_files' '--forget[Forget a recorded location]:executable:(claude codex cursor-agent agy opencode pi copilot aider gemini)'
                     else
-                        _arguments '1:action:(list show doctor init locate contract probe import)' '*:argument:'
+                        _arguments '1:action:(list show default doctor init locate contract probe import)' '*:argument:'
                     fi
                     ;;
                 fleet)

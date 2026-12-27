@@ -309,8 +309,9 @@ workflow_start_step() {
 # Usage: workflow_step_refuse <state> <event> <detail>
 workflow_step_refuse() {
     [ "$1" != failed ] || state_v2_write_scalar "$_wss_attempt_dir/exit-code" 1
-    state_v2_write_scalar "$_wss_sd/state" "$1"
+    # The driver may end the run as soon as it reads the state.
     workflow_event "$_wss_dir" "$_wss_id" "$2" "$3"
+    state_v2_write_scalar "$_wss_sd/state" "$1"
     exit 1
 }
 
@@ -411,7 +412,7 @@ EOF
                 _ws_code=1
                 workflow_event "$_wss_dir" "$_wss_id" step.commit_failed
             elif [ "$_ws_hook_rest" = changes ] && workflow_plan_unchanged "$_wss_sd" "$_wss_attempt_dir" "$_ws_tree"; then
-                workflow_plan_unchanged_reason "$_wss_attempt_dir" >>"$_wss_attempt_dir/stderr"
+                workflow_plan_unchanged_reason "$_wss_attempt_dir" "$_ws_tree" >>"$_wss_attempt_dir/stderr"
                 _ws_code=1
                 workflow_event "$_wss_dir" "$_wss_id" step.no_changes
             fi

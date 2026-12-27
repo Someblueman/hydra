@@ -276,14 +276,14 @@ static void repair_version(json_object *plan, json_object *errors) {
 }
 /* The gates the user requires of every plan. */
 static bool policy_gates(json_object *policy) {
-    return (!f_field(policy, "review") || plan_id(f_string(policy, "review"))) &&
+    return (!f_field(policy, "agent") || plan_id(f_string(policy, "agent"))) && (!f_field(policy, "review") || plan_id(f_string(policy, "review"))) &&
         (!f_field(policy, "rounds") || plan_rounds_number(f_field(policy, "rounds"))) &&
         (!f_field(policy, "push") || plan_push_branch(f_string(policy, "push"), true)) &&
         (!f_field(policy, "protected") || plan_protect_paths(f_field(policy, "protected")));
 }
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
     const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
-    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "review", "rounds", "protected", "push", NULL};
+    const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "agent", "review", "rounds", "protected", "push", NULL};
     const char *const deliverable_keys[] = {"id", "description", "step", "output", "destination", NULL};
     const char *const requirement_keys[] = {"id", "criterion", "deliverable", "check", NULL};
     const char *const check_keys[] = {"id", "method", "definition", "step", "input", "report", "deliverable", NULL};

@@ -366,7 +366,7 @@ workflow_plan_unchanged() (
     git -C "$3" diff --quiet --no-ext-diff "$(sed -n '1p' "$1/start-commit")" "$(sed -n '1p' "$2/commit")" --
 )
 
-# Usage: workflow_plan_unchanged_reason <attempt-dir>
+# Usage: workflow_plan_unchanged_reason <attempt-dir> <worktree>
 # Says why the step failed, and marks the attempt so that the review shows it.
 workflow_plan_unchanged_reason() {
     hydra_private_touch "$1/no-changes" || return 1
@@ -377,6 +377,8 @@ workflow_plan_unchanged_reason() {
     fi
     echo "The agent finished without changing a file, so there is no work to check or land."
     echo "Either the work was there already, or something kept the agent from doing it, such as its own settings."
+    _wpur_ignored="$(git -C "$2" status --porcelain --ignored 2>/dev/null | sed -n 's/^!! /  /p' | sed -n '1,10p')"
+    [ -z "$_wpur_ignored" ] || printf 'Git ignores these files in its worktree, so Hydra does not commit them:\n%s\n' "$_wpur_ignored"
     [ ! -s "$1/outputs/summary" ] || { echo "It answered:"; sed -n '1,10s/^/  /p' "$1/outputs/summary"; }
 }
 

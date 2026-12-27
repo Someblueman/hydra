@@ -46,6 +46,8 @@ Commands:
   agent             Inspect, probe, or import agent profiles
                     Headless: agy (Antigravity), cursor (Cursor Agent), opencode,
                               claude, codex, pi; inspect with agent contract NAME
+                    default [<name>|off] [--steps] [--project]: the agent for new
+                    heads or for plan steps, in every project or this one
                     locate [--json] [--record EXECUTABLE PATH] [--forget EXECUTABLE]
                               find agents outside PATH (~/.local/bin, ...) and
                               record where one lives; PATH still wins
@@ -255,7 +257,6 @@ See docs/USAGE.md for grouped command recipes and expert terminal utilities.
 
 Environment:
   HYDRA_HOME        Directory for runtime files (default: ~/.hydra)
-  HYDRA_AI_COMMAND  Default AI tool (default: claude)
   HYDRA_SKIP_AI     Non-interactive shell-only default
   HYDRA_NO_AGENT_HOOKS  Set to 1 to start agents without what makes them
                       report when they wait for you
