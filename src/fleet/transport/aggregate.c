@@ -1,15 +1,12 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
+#include "fleet/support/parallel.h"
 #include "fleet/support/process.h"
 #include "fleet/fleet.h"
 #include "fleet/revocation/revocation.h"
-#include <errno.h>
-#include <fcntl.h>
-#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -23,124 +20,38 @@ static int host_order(const void *left, const void *right) {
     const char *a = f_string(*(json_object *const *)left, "host"), *b = f_string(*(json_object *const *)right, "host");
     return strcmp(a ? a : "", b ? b : "");
 }
-/* One worker process per host. The coordinator used to look for finished
- * workers every 20 ms, so every aggregate ended up to 20 ms after its last
- * host had answered. Each worker now holds the write end of a pipe of its
- * own (close-on-exec, so the ssh it starts does not), and the coordinator
- * waits on the read ends: a worker's exit closes its pipe and ends the wait
- * at once. The wait is still bounded by WORKER_WAIT_MS, which is also how
- * soon a stop request is noticed, as before. Without a pipe (none could be
- * created) a worker is simply looked at once per wait. */
-#define WORKER_WAIT_MS 20
-static pid_t worker_fork(int *done) {
-    int ends[2]; pid_t pid;
-    if (pipe(ends)) ends[0] = ends[1] = -1;
-    pid = fork();
-    if (pid == 0) {
-        if (ends[0] >= 0) close(ends[0]);
-        if (ends[1] >= 0) (void)fcntl(ends[1], F_SETFD, FD_CLOEXEC);
-        return 0;
-    }
-    if (ends[1] >= 0) close(ends[1]);
-    if (ends[0] >= 0 && (pid < 0 || fcntl(ends[0], F_SETFD, FD_CLOEXEC))) { close(ends[0]); ends[0] = -1; }
-    *done = ends[0];
-    return pid;
-}
-static void workers_wait(const int *done, unsigned count) {
-    struct pollfd waits[16]; unsigned i; nfds_t open_ends = 0;
-    for (i = 0; i < count && i < 16; i++) if (done[i] >= 0) { waits[open_ends].fd = done[i]; waits[open_ends].events = 0; waits[open_ends++].revents = 0; }
-    (void)poll(waits, open_ends, WORKER_WAIT_MS);
-}
-/* True once the worker has been reaped. A closed pipe says it is exiting,
- * so it is waited for; otherwise it is only looked at. */
-static bool worker_reaped(pid_t pid, int *done, int *status) {
-    struct pollfd end; int options = WNOHANG; pid_t reaped;
-    end.fd = *done; end.events = 0; end.revents = 0;
-    if (*done >= 0 && poll(&end, 1, 0) > 0 && (end.revents & (POLLHUP | POLLERR | POLLNVAL))) options = 0;
-    do reaped = waitpid(pid, status, options); while (reaped < 0 && errno == EINTR);
-    if (reaped != pid) return false;
-    if (*done >= 0) close(*done);
-    *done = -1;
-    return true;
-}
-struct observation_worker {
-    pid_t pid;
-    size_t index;
-    int done;
-    char path[F_PATH];
-};
-static void stop_observation_workers(struct observation_worker *workers, unsigned jobs) {
-    unsigned i;
-    for (i = 0; i < jobs; i++) if (workers[i].pid) {
-        int status; kill(workers[i].pid, SIGTERM);
-        while (waitpid(workers[i].pid, &status, 0) < 0 && errno == EINTR) { }
-        if (workers[i].done >= 0) close(workers[i].done);
-        unlink(workers[i].path);
-    }
-}
-
-/* Waits, for at most one wait period, on the pipes of the workers still running. */
-static void wait_for_workers(const struct observation_worker *workers, unsigned jobs) {
-    int ends[16]; unsigned waiting = 0, i;
-    for (i = 0; i < jobs; i++) if (workers[i].pid) ends[waiting++] = workers[i].done;
-    workers_wait(ends, waiting);
-}
-/* One run of a worker per host: row makes a host's row in its worker, and
- * collect takes the row that worker left (NULL when it left none). */
+/* One question to every host at once: row makes a host's row in a process of
+ * its own, and collect takes it here (NULL when there is none). */
 struct aggregate {
     json_object *names, *hosts, *listed;
-    struct observation_worker workers[16];
     json_object *(*row)(const struct aggregate *, const char *);
     void (*collect)(struct aggregate *, const char *, json_object *);
-    const char *dir, *action;
-    size_t count, next, finished, limit;
+    const char *action;
+    size_t limit;
     int64_t now;
-    unsigned seconds, jobs, active;
+    unsigned seconds, jobs;
     bool failed, succeeded;
 };
-static const char *host_name(const struct aggregate *a, const struct observation_worker *worker) {
-    return json_object_get_string(json_object_array_get_idx(a->names, worker->index));
+static const char *host_name(const struct aggregate *a, size_t host) {
+    return f_text(json_object_array_get_idx(a->names, host));
 }
-static void aggregate_launch(struct aggregate *a) {
-    unsigned i;
-    for (i = 0; i < a->jobs && a->next < a->count; i++) {
-        struct observation_worker *worker = &a->workers[i];
-        if (worker->pid) continue;
-        worker->index = a->next++;
-        snprintf(worker->path, sizeof(worker->path), "%s/%zu", a->dir, worker->index);
-        worker->pid = worker_fork(&worker->done);
-        if (worker->pid == 0) {
-            const char *text = json_object_to_json_string_ext(a->row(a, host_name(a, worker)), JSON_C_TO_STRING_PLAIN);
-            _exit(f_write(worker->path, text, strlen(text), false) ? 1 : 0);
-        }
-        if (worker->pid < 0) { worker->pid = 0; f_stopped = SIGTERM; break; }
-        a->active++;
-    }
+static json_object *aggregate_row(void *context, size_t host) {
+    const struct aggregate *a = context;
+    return a->row(a, host_name(a, host));
 }
-static void aggregate_reap(struct aggregate *a) {
-    unsigned i; int status;
-    for (i = 0; i < a->jobs; i++) {
-        struct observation_worker *worker = &a->workers[i]; char *text;
-        if (!worker->pid || !worker_reaped(worker->pid, &worker->done, &status)) continue;
-        worker->pid = 0; a->active--; a->finished++;
-        text = f_read(worker->path, a->limit); unlink(worker->path);
-        a->collect(a, host_name(a, worker), text ? f_parse(text) : NULL);
-        free(text);
-    }
-}
-/* False, with nothing left to free, when there are too many hosts or workers. */
+/* False, with nothing left to free, when there are too many hosts or workers.
+ * After a stop request only the hosts that had answered are collected. */
 static bool aggregate_run(struct aggregate *a) {
-    char dir[] = "/tmp/hydra-fleet.XXXXXX";
-    a->names = f_remotes(); a->count = json_object_array_length(a->names);
-    if (a->count > 16 || !a->jobs || a->jobs > 16 || !mkdtemp(dir)) { json_object_put(a->names); return false; }
-    a->dir = dir; a->hosts = json_object_new_array();
-    while (a->finished < a->count && !f_stopped) {
-        aggregate_launch(a);
-        aggregate_reap(a);
-        if (a->active) wait_for_workers(a->workers, a->jobs);
+    json_object *rows; size_t i, count;
+    a->names = f_remotes(); count = json_object_array_length(a->names);
+    if (count > F_PARALLEL || !a->jobs || a->jobs > F_PARALLEL) { json_object_put(a->names); return false; }
+    a->hosts = json_object_new_array();
+    rows = f_parallel(count, a->jobs, a->limit, aggregate_row, a);
+    for (i = 0; i < count; i++) {
+        json_object *row = json_object_array_get_idx(rows, i);
+        if (row || !f_stopped) a->collect(a, host_name(a, i), json_object_get(row));
     }
-    stop_observation_workers(a->workers, a->jobs);
-    rmdir(dir); json_object_put(a->names);
+    json_object_put(rows); json_object_put(a->names);
     json_object_array_sort(a->hosts, host_order);
     return true;
 }

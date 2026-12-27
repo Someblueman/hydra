@@ -110,7 +110,7 @@ src/fleet/task/task_result_bindings.c	reason	1
 src/fleet/task/task_result_heads.c	cut	1
 src/fleet/task/task_result_verify.c	cut	3
 src/fleet/task/task_source.c	cut	2
-src/fleet/transport/aggregate.c	cut	2
+src/fleet/transport/aggregate.c	cut	1
 src/fleet/transport/aggregate.c	reason	1
 src/fleet/transport/bootstrap.c	cut	1
 src/fleet/transport/bootstrap_reconcile.c	cut	1

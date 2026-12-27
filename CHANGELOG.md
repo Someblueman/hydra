@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 If you installed a timer entry before, install it again to get these fixes.
 
+### Changed
+- `--placement auto`, `hydra plan hosts` and plans for `"any"` host ask all computers at
+  once. They asked one after another, so eight that each took a second took eight.
+
 ## [5.2.0] - 2026-12-27
 
 Hydra 5.2.0 installs with one command and no compiler. Plans can ask you, be reviewed by
