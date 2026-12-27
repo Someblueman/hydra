@@ -136,11 +136,11 @@ cmd_doctor() {
             print_success "hydra-fleet helper: $_doctor_fleet (workflows available)"
         else
             doctor_info "hydra-fleet helper is too old for this release: workflows unavailable ($_doctor_fleet)" \
-                "run make build-fleet (needs JSON-C development files and pkg-config), then ./install.sh again"
+                "install the latest release (see Installation in the README), or in a checkout run make build-fleet (needs JSON-C development files and pkg-config), then ./install.sh again"
         fi
     else
         doctor_info "hydra-fleet helper not found: workflows unavailable (other commands work)" \
-            "run make build-fleet (needs JSON-C development files and pkg-config), then ./install.sh again to install it at <prefix>/libexec/hydra/hydra-fleet"
+            "install the latest release (see Installation in the README), or in a checkout run make build-fleet (needs JSON-C development files and pkg-config), then ./install.sh again to install it at <prefix>/libexec/hydra/hydra-fleet"
     fi
 
     if command -v git >/dev/null 2>&1; then

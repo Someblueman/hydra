@@ -162,6 +162,15 @@ static int render_fixture(struct app *app, const char *fixture, const char *remo
     return ferror(stdout) ? 3 : 0;
 }
 
+/* Whether the locale's characters are UTF-8. The release build's C library
+ * (musl) calls a missing locale UTF-8, so one has to be named as well. */
+static bool utf8_locale(void) {
+    const char *name = getenv("LC_ALL");
+    if (name == NULL || !name[0]) name = getenv("LC_CTYPE");
+    if (name == NULL || !name[0]) name = getenv("LANG");
+    return name != NULL && name[0] && !strcasecmp(nl_langinfo(CODESET), "UTF-8");
+}
+
 /* app is main's static object and starts zeroed. */
 static void initialize_app(struct app *app) {
     terminal_pipe_signal();
@@ -170,7 +179,7 @@ static void initialize_app(struct app *app) {
     app->cols = 80; app->rows = 24;
     app->no_color = getenv("NO_COLOR") != NULL;
     app->still = getenv("HYDRA_TUI_MOTION") != NULL && !strcmp(getenv("HYDRA_TUI_MOTION"), "off");
-    app->ascii = strcasecmp(nl_langinfo(CODESET), "UTF-8") != 0;
+    app->ascii = !utf8_locale();
     /* Dark by default: the terminal's own sixteen colours cannot show the
      * surfaces the screens are drawn with. --theme and HYDRA_TUI_THEME choose
      * another, the palette's "Theme" cycles them. */

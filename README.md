@@ -72,11 +72,37 @@ that a task is complete or that its changes are correct.
 
 ## Installation
 
-You need Git, Make, and a C99 compiler. Interactive heads need tmux 3.0 or newer;
-headless execution and installation work without it. Fleet additionally needs
-`pkg-config` and JSON-C development files (`brew install json-c pkg-config` on
-macOS, or `apt install libjson-c-dev pkg-config` on Ubuntu). The installer builds
-the native TUI; build the fleet coordinator before installing.
+```sh
+curl -fsSL https://github.com/Someblueman/hydra/releases/latest/download/get-hydra.sh | sh
+```
+
+This downloads a ready-built Hydra for macOS or Linux (Intel or ARM), checks it against
+the release's checksums and installs it in `~/.local`. It needs no compiler and no
+root, and tells you if Git, tmux or a `PATH` entry is missing. Works with releases after
+v5.1.0; for v5.1.0 itself, [build from source](#build-from-source).
+
+- **Upgrade:** run the same command again.
+- **Choose a version or place:** end the command with `| sh -s -- --version X.Y.Z --prefix DIR`.
+- **Remove:** `sh ~/.local/share/hydra/uninstall.sh`. It asks before it deletes your Hydra data.
+
+Hydra needs Git, and tmux 3.0 or newer for interactive heads; headless execution
+works without tmux. `hydra doctor` checks your setup.
+
+Headless agents: **Antigravity (`agy`), Cursor Agent, OpenCode, Claude Code,
+Codex, and Pi**. See [agent profiles and inputs](docs/USAGE.md#agent-profiles-and-inputs) for interactive
+launch support, executable names, capabilities, and live qualification limits.
+Cursor requires `cursor-agent`. Cursor local/remote and Antigravity remote live
+qualification await sign-in; Claude remote qualification remains deferred.
+GitHub CLI, `fzf`, and coding agents are optional integrations.
+
+Upgrading from 2.5 or earlier? If `hydra init` stops on `.hydra/local.yml`, see
+[project registration](docs/USAGE.md#project-registration-and-shared-config).
+
+### Build from source
+
+You need Git, Make, a C99 compiler, `pkg-config` and JSON-C development files
+(`brew install json-c pkg-config` on macOS, or
+`apt install build-essential libjson-c-dev pkg-config` on Ubuntu).
 
 ```sh
 git clone https://github.com/Someblueman/hydra.git
@@ -90,23 +116,14 @@ hydra doctor
 
 Add `$HOME/.local/bin` to your shell's `PATH` to keep the command available in new
 terminals. You can also run `bin/hydra` directly from a checkout without installing.
-Headless agents: **Antigravity (`agy`), Cursor Agent, OpenCode, Claude Code,
-Codex, and Pi**. See [agent profiles and inputs](docs/USAGE.md#agent-profiles-and-inputs) for interactive
-launch support, executable names, capabilities, and live qualification limits.
-Cursor requires `cursor-agent`. Cursor local/remote and Antigravity remote live
-qualification await sign-in; Claude remote qualification remains deferred.
 
-GitHub CLI, `fzf`, and coding agents are optional integrations. For a compiler-free
-local installation, skip `make build-fleet` and set `HYDRA_INSTALL_TUI=never` when
+To install only the shell commands, skip `make build-fleet` and set `HYDRA_INSTALL_TUI=never` when
 running the installer. `hydra tui` is then unavailable; `hydra list` and
 `hydra switch` work without the native helper. Workflows are unavailable too:
 `hydra workflow run` and plans need the `hydra-fleet` helper that
 `make build-fleet` builds (there is no shell fallback), so the installer says
 so when it installs none, and `hydra doctor` reports "workflows unavailable".
 Every other command works without it.
-
-Upgrading from 2.5 or earlier? If `hydra init` stops on `.hydra/local.yml`, see
-[project registration](docs/USAGE.md#project-registration-and-shared-config).
 
 ## Start a task
 

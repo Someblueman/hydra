@@ -1,16 +1,22 @@
 #!/bin/sh
-# Reproducible static musl hydra-fleet for Linux release assets.
+# Native helpers for release assets: hydra-fleet, hydra-core and hydra-tui that
+# run on machines without a compiler or JSON-C.
 #
 # Usage: scripts/build-fleet-static.sh x86_64|aarch64 [OUTDIR]
+#        scripts/build-fleet-static.sh macos-arm64|macos-x86_64 [OUTDIR]
 #
-# Runs the build inside a digest-pinned Alpine image (Docker) for the native
+# macOS: builds on a Mac of either architecture (needs cmake and pkg-config),
+# links JSON-C statically and only the system library dynamically.
+#
+# Linux: reproducible static musl helpers. Runs the build inside a digest-pinned Alpine image (Docker) for the native
 # platform of ARCH, with JSON-C from a pinned, SHA-256-verified tarball, and
 # writes OUTDIR/hydra-fleet-linux-ARCH (default OUTDIR build/static) plus
-# .sha256 and .buildinfo files. The binary is stripped, fully static (no
+# .sha256 and .buildinfo files, and hydra-core-linux-ARCH and
+# hydra-tui-linux-ARCH. Each binary is stripped, fully static (no
 # INTERP or NEEDED entries) and built with -ffile-prefix-map,
 # -Wl,--build-id=none and SOURCE_DATE_EPOCH from the source commit, so two
 # builds of the same tree in the same image produce identical bytes.
-# On success the helper's path is the only line on stdout (build output and
+# On success the fleet helper's path is the only line on stdout (build output and
 # its digest go to stderr); any failure exits non-zero with the error shown.
 #
 # The same script runs inside the container as:
@@ -27,7 +33,7 @@ JSONC_SHA256='876ab046479166b869afc6896d288183bbc0e5843f141200c677b3e8dfb11724'
 APK_PACKAGES='build-base make cmake pkgconf binutils curl'
 
 usage() {
-    echo 'Usage: build-fleet-static.sh x86_64|aarch64 [OUTDIR]' >&2
+    echo 'Usage: build-fleet-static.sh x86_64|aarch64|macos-arm64|macos-x86_64 [OUTDIR]' >&2
     exit 2
 }
 die() {
@@ -92,11 +98,12 @@ build_jsonc() {
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_APPS=OFF \
         -DDISABLE_EXTRA_LIBS=ON -DDISABLE_WERROR=ON \
-        -DCMAKE_C_FLAGS="-O2 -ffile-prefix-map=$src=json-c -ffile-prefix-map=$work=." >/dev/null
+        -DCMAKE_C_FLAGS="-O2 -ffile-prefix-map=$src=json-c -ffile-prefix-map=$work=." \
+        ${JSONC_OSX_ARCH:+"-DCMAKE_OSX_ARCHITECTURES=$JSONC_OSX_ARCH"} >/dev/null
     cmake --build "$work/json-c-build" --parallel >/dev/null
     cmake --install "$work/json-c-build" >/dev/null
 }
-# Copies only what the Makefile needs to build the fleet helper.
+# Copies only what the Makefile needs to build the helpers.
 stage_source() {
     mkdir -p "$2/scripts"
     cp "$1/Makefile" "$2/"
@@ -106,7 +113,7 @@ stage_source() {
 check_static() {
     if readelf -lW "$1" | grep -q 'INTERP'; then die 'static helper has a program interpreter'; fi
     if readelf -dW "$1" | grep -q 'NEEDED'; then die 'static helper needs shared libraries'; fi
-    if [ "$("$1" --version)" != 'Hydra fleet protocol 1' ]; then die 'static helper failed its version handshake'; fi
+    "$1" --version >/dev/null || die 'static helper does not run'
 }
 inside_build() {
     dry_run=0
@@ -136,12 +143,20 @@ inside_build() {
     PKG_CONFIG_PATH="$work/json-c/lib/pkgconfig" make -s -C "$work/hydra" BUILD_DIR=build \
         CC="${CC:-cc}" CFLAGS="-O2 -ffile-prefix-map=$work/hydra=. -ffile-prefix-map=$work=." \
         FLEET_LDFLAGS="$ldflags" build-fleet >/dev/null
-    binary="$work/hydra/build/hydra-fleet"
-    [ "$dry_run" -eq 1 ] || { strip --strip-all "$binary"; check_static "$binary"; }
+    make -s -C "$work/hydra" BUILD_DIR=build CC="${CC:-cc}" \
+        CFLAGS="-O2 -ffile-prefix-map=$work/hydra=. -ffile-prefix-map=$work=. $ldflags" \
+        build-core build-tui >/dev/null
     mkdir -p "$out"
+    for helper in fleet core tui; do
+        binary="$work/hydra/build/hydra-$helper"
+        [ "$dry_run" -eq 1 ] || { strip --strip-all "$binary"; check_static "$binary"; }
+        name="hydra-$helper-linux-$arch"
+        cp "$binary" "$out/$name"
+        chmod 755 "$out/$name"
+        if [ -n "${HOST_OWNER:-}" ]; then chown "$HOST_OWNER" "$out/$name"; fi
+    done
     name="hydra-fleet-linux-$arch"
-    cp "$binary" "$out/$name"
-    chmod 755 "$out/$name"
+    if [ "$("$out/$name" --version)" != 'Hydra fleet protocol 1' ]; then die 'static helper failed its version handshake'; fi
     printf '%s  %s\n' "$(sha256_of "$out/$name")" "$name" > "$out/$name.sha256"
     {
         printf 'image %s\n' "$ALPINE_IMAGE"
@@ -154,13 +169,45 @@ inside_build() {
         fi
     } > "$out/$name.buildinfo"
     # Files written through the bind mount belong to the invoking user.
-    if [ -n "${HOST_OWNER:-}" ]; then chown "$HOST_OWNER" "$out/$name" "$out/$name.sha256" "$out/$name.buildinfo"; fi
+    if [ -n "${HOST_OWNER:-}" ]; then chown "$HOST_OWNER" "$out/$name.sha256" "$out/$name.buildinfo"; fi
     cat "$out/$name.sha256"
+}
+
+# ---- macOS: build on this Mac; either architecture builds both ----
+macos_build() {
+    arch="$1"
+    root="$(cd "$(dirname "$0")/.." && pwd)"
+    out="${2:-$root/build/static}"
+    [ "$(uname -s)" = Darwin ] || die 'macOS helpers are built on a Mac'
+    mkdir -p "$out"
+    out="$(cd "$out" && pwd)"
+    work="$(mktemp -d "${TMPDIR:-/tmp}/hydra-macos.XXXXXX")"
+    trap 'rm -rf "$work"' 0
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    # The oldest macOS that runs on both architectures.
+    export MACOSX_DEPLOYMENT_TARGET=11.0
+    JSONC_OSX_ARCH="$arch"
+    build_jsonc "$work" "$work/json-c" >&2
+    stage_source "$root" "$work/hydra"
+    PKG_CONFIG_PATH="$work/json-c/lib/pkgconfig" make -s -C "$work/hydra" BUILD_DIR=build \
+        CC="cc -arch $arch" CFLAGS="-O2 -ffile-prefix-map=$work/hydra=. -ffile-prefix-map=$work=." \
+        build-fleet build-core build-tui >&2
+    for helper in fleet core tui; do
+        binary="$work/hydra/build/hydra-$helper"
+        if otool -L "$binary" | sed 1d | grep -Ev '^[[:space:]]+/usr/lib/' >&2; then
+            die "hydra-$helper needs a library that macOS does not ship"
+        fi
+        cp "$binary" "$out/hydra-$helper-macos-$arch"
+        chmod 755 "$out/hydra-$helper-macos-$arch"
+    done
+    printf '%s\n' "$out/hydra-fleet-macos-$arch"
 }
 
 case "${1:-}" in
     --inside) shift; inside_build "$@" ;;
     x86_64|aarch64) [ "$#" -le 2 ] || usage; host_build "$@" ;;
+    macos-arm64|macos-x86_64) [ "$#" -le 2 ] || usage; arch="${1#macos-}"; shift; macos_build "$arch" "$@" ;;
     amd64) [ "$#" -le 2 ] || usage; shift; host_build x86_64 "$@" ;;
     arm64) [ "$#" -le 2 ] || usage; shift; host_build aarch64 "$@" ;;
     *) usage ;;
