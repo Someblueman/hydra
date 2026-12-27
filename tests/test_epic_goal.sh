@@ -67,8 +67,8 @@ sys.exit(not (goal["passing"] == 2 and goal["total"] == 3 and goal["current"] an
 assert_success $? 'scripts read the same'
 hydra epic --tui-data | grep -q "^G	2	3	$(git rev-parse notes-epic)	current"
 assert_success $? 'and so does the control centre'
-[ -z "$(git -C "$(hydra path notes-epic)" status --porcelain)" ]
-assert_success $? 'measuring leaves the worktree of the epic alone'
+git -C "$(hydra path notes-epic)" status --porcelain | grep -q .
+assert_failure $? 'measuring leaves the worktree of the epic alone'
 
 : > "$root/release"
 wait_part notes wipe 'done'
@@ -76,7 +76,7 @@ WAIT_FOR_TIMEOUT=60 wait_for 'the goal to be measured again' branch_measured
 hydra epic status notes > "$root/status"
 grep -q 'Goal: 1 of 3' "$root/status" && grep -q 'keeps  FAIL  .*and it passed before' "$root/status"
 assert_success $? 'a criterion that a later part broke is named as one that passed before' || cat "$root/status"
-[ "$(find "$store/epics/notes/goal" -name keeps | wc -l)" -ge 2 ]
+find "$store/epics/notes/goal" -name keeps | sed -n '2p' | grep -q .
 assert_success $? 'the results of earlier measurements are kept'
 assert_equal 3 "$(find "$store/epics/notes/goal" -name '*.log' ! -name '.*' | wc -l | tr -d ' ')" 'and only the output of the latest'
 
