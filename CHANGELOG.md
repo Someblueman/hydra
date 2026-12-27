@@ -42,6 +42,10 @@ If you installed a timer entry before, install it again to get these fixes.
   once. They asked one after another, so eight that each took a second took eight.
 - `hydra send` and `hydra recv` run in `hydra-fleet` and need it. A message is taken from
   the queue only once it was printed, and a failed send says why.
+- `hydra list` and `hydra status` run in `hydra-fleet` and need it. With 49 heads and 300
+  stopped ones the list took 4.8 seconds and now takes 0.03. Git and GitHub are asked about
+  all heads at once. When GitHub cannot be
+  asked, the last known state of a pull request is shown.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

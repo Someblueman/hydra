@@ -4,9 +4,8 @@
 
 # Runs hydra-fleet's message commands on this process's state.
 _messages_native() {
-    command -v fleet_binary >/dev/null 2>&1 || _load_lib cmd_fleet
-    _mn_binary="$(fleet_binary)" || return 1
-    HYDRA_HOME="$HYDRA_HOME" HYDRA_STATE_V2_ROOT="$HYDRA_STATE_V2_ROOT" "$_mn_binary" messages "$@"
+    command -v fleet_native >/dev/null 2>&1 || _load_lib cmd_fleet
+    fleet_native messages "$@"
 }
 
 # Queue a message for a branch's head and print the message's ID.

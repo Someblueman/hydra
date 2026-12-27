@@ -8,35 +8,10 @@ set -u
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-github_lib="$(cd "$(dirname "$0")/../lib" && pwd)"
 # Source the GitHub library
 # shellcheck source=../lib/github.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/github.sh"
-
-# A closed draft is closed, and two projects with the same pull request number
-# do not read each other's state.
-# shellcheck disable=SC2034,SC2154,SC2317,SC2329 # The library calls and reads these.
-test_pr_status() (
-    echo "Testing pull request states..."
-    HYDRA_HOME="$(test_mktemp_dir)"
-    trap 'rm -rf "$HYDRA_HOME"' EXIT
-    # shellcheck source=/dev/null
-    . "$github_lib/locks.sh"
-    gh() {
-        case "$1" in auth) return 0 ;; esac
-        printf '%s' "$gh_answer" | jq -r "$7"
-    }
-    hydra_load_project_id() { HYDRA_LOADED_PROJECT_ID="$project"; }
-    if command -v jq >/dev/null 2>&1; then
-        gh_answer='{"state":"OPEN","isDraft":true}' project=project_a
-        assert_equal DRAFT "$(get_pr_status_cached 7)" "an open draft is a draft"
-        gh_answer='{"state":"MERGED","isDraft":true}' project=project_b
-        assert_equal MERGED "$(get_pr_status_cached 7)" "a merged draft is merged, also when another project has a draft of that number"
-        assert_equal DRAFT "$(project=project_a; get_pr_status_cached 7)" "and each project keeps its own state"
-    fi
-    [ "$fail_count" -eq 0 ]
-)
 
 # Test validate_issue_number
 test_validate_issue_number() {
@@ -135,7 +110,7 @@ test_spawn_from_pr() (
     echo "Testing spawn_from_pr..."
     # shellcheck source=../lib/git.sh
     # shellcheck disable=SC1091
-    . "$github_lib/git.sh"
+    . "$(dirname "$0")/../lib/git.sh"
     pr_root="$(test_mktemp_dir)"
     trap 'rm -rf "$pr_root"' EXIT
     git init -q --bare "$pr_root/origin.git"
@@ -197,8 +172,6 @@ echo "Running GitHub integration tests..."
 echo "=================================="
 echo ""
 
-test_pr_status
-assert_success $? "pull request states"
 echo ""
 
 test_validate_issue_number

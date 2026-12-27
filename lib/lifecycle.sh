@@ -207,7 +207,6 @@ lifecycle_set_observed() {
 
 # Sets LIFECYCLE_LIVENESS (live, stopped or unavailable) for the head that
 # lifecycle_load_head loaded. Prints nothing.
-# Usage: _lifecycle_load_liveness [snapshot]
 _lifecycle_load_liveness() {
     state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/session"
     _ll_session="$STATE_V2_SCALAR"
@@ -230,9 +229,7 @@ _lifecycle_load_liveness() {
         return 0
     fi
     LIFECYCLE_LIVENESS=stopped
-    if [ "${1:-}" = snapshot ]; then
-        if tmux_snapshot_has_session "$_ll_session"; then LIFECYCLE_LIVENESS=live; fi
-    elif tmux_session_exists "$_ll_session"; then
+    if tmux_session_exists "$_ll_session"; then
         LIFECYCLE_LIVENESS=live
     fi
 }
@@ -267,6 +264,7 @@ lifecycle_load_waiting() {
     done < "$LIFECYCLE_INSTANCE_DIR/waiting"
     [ -n "$LIFECYCLE_WAITING_KIND" ] || return 0
     lifecycle_waiting_reply "$LIFECYCLE_WAITING_KIND" "$LIFECYCLE_WAITING_SINCE" "$LIFECYCLE_WAITING_KEY"
+    # shellcheck disable=SC2034 # read by hydra lifecycle
     LIFECYCLE_WAITING_JSON="{\"kind\":\"$LIFECYCLE_WAITING_KIND\",\"since\":$LIFECYCLE_WAITING_SINCE,\"detail\":$(json_string_or_null "$LIFECYCLE_WAITING_DETAIL"),\"id\":\"$LIFECYCLE_INSTANCE_ID:$LIFECYCLE_WAITING_SINCE:$LIFECYCLE_WAITING_KEY\",\"reply\":\"$LIFECYCLE_WAITING_REPLY\"}"
 }
 
@@ -285,45 +283,6 @@ lifecycle_waiting_reply() {
     case "$STATE_V2_SCALAR" in ''|0*|*[!0-9]*) return 0 ;; esac
     kill -0 "$STATE_V2_SCALAR" 2>/dev/null || return 0
     if [ "$1" = question ]; then LIFECYCLE_WAITING_REPLY=answers; else LIFECYCLE_WAITING_REPLY=decision; fi
-}
-
-# One row's lifecycle for list and status: the head is loaded once, and an
-# interactive head's liveness comes from the command's tmux snapshot when it
-# loaded one (a live probe otherwise).
-lifecycle_snapshot() {
-    _ls_branch="$1"
-    LIFECYCLE_SNAPSHOT_INSTANCE=""
-    LIFECYCLE_SNAPSHOT_OUTCOME=""
-    LIFECYCLE_SNAPSHOT_OBSERVED="unavailable"
-    LIFECYCLE_SNAPSHOT_CONFIDENCE="unavailable"
-    LIFECYCLE_SNAPSHOT_LIVENESS="unavailable"
-    LIFECYCLE_SNAPSHOT_POLICY=""
-    LIFECYCLE_SNAPSHOT_TERMINAL_MODE="interactive"
-    LIFECYCLE_SNAPSHOT_COMPLETE=false
-    # shellcheck disable=SC2034 # read by list and status
-    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_JSON=null
-    if ! lifecycle_load_head "$_ls_branch" 2>/dev/null; then
-        return 0
-    fi
-    LIFECYCLE_SNAPSHOT_INSTANCE="$LIFECYCLE_INSTANCE_ID"
-    _lifecycle_load_terminal_mode
-    LIFECYCLE_SNAPSHOT_TERMINAL_MODE="$LIFECYCLE_TERMINAL_MODE"
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/declared-outcome"
-    LIFECYCLE_SNAPSHOT_OUTCOME="$STATE_V2_SCALAR"
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/observed-status"
-    LIFECYCLE_SNAPSHOT_OBSERVED="$STATE_V2_SCALAR"
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/observed-confidence"
-    LIFECYCLE_SNAPSHOT_CONFIDENCE="$STATE_V2_SCALAR"
-    _lifecycle_load_liveness snapshot
-    LIFECYCLE_SNAPSHOT_LIVENESS="$LIFECYCLE_LIVENESS"
-    lifecycle_load_waiting "$LIFECYCLE_LIVENESS"
-    state_v2_read_scalar "$LIFECYCLE_HEAD_DIR/completion-policy"
-    LIFECYCLE_SNAPSHOT_POLICY="$STATE_V2_SCALAR"
-    if _lifecycle_completion_loaded; then LIFECYCLE_SNAPSHOT_COMPLETE=true; fi
-    export LIFECYCLE_SNAPSHOT_INSTANCE LIFECYCLE_SNAPSHOT_OUTCOME
-    export LIFECYCLE_SNAPSHOT_OBSERVED LIFECYCLE_SNAPSHOT_CONFIDENCE
-    export LIFECYCLE_SNAPSHOT_LIVENESS LIFECYCLE_SNAPSHOT_POLICY LIFECYCLE_SNAPSHOT_COMPLETE
-    export LIFECYCLE_SNAPSHOT_TERMINAL_MODE
 }
 
 # True when the head that lifecycle_load_head loaded meets its completion policy.

@@ -21,16 +21,6 @@ format_duration() {
     printf '%s' "$STATE_DURATION"
 }
 
-# Sets STATE_AGE_SECONDS to the seconds from <timestamp> to <now>; 0 when the
-# timestamp is not a number. A loop reads the clock once and passes it here.
-# Usage: state_load_age <timestamp> <now>
-state_load_age() {
-    _gds_timestamp="$1"
-    case "$_gds_timestamp" in ''|-|*[!0-9]*) STATE_AGE_SECONDS=0; return 0 ;; esac
-    # shellcheck disable=SC2034 # read by the callers
-    STATE_AGE_SECONDS="$(($2 - _gds_timestamp))"
-}
-
 # Sets STATE_PROJECT_ID and STATE_PROJECT_DIR for this repository's project.
 # Prints nothing; returns 1 outside an initialised project.
 _state_load_project() {
@@ -259,10 +249,6 @@ generate_session_name() {
     _gsn_candidate="${_gsn_base}_$(date +%s 2>/dev/null || printf '%s' "$$")"
     try_lock "$_gsn_candidate" 2>/dev/null || true
     printf '%s\n' "$_gsn_candidate"
-}
-
-list_groups() {
-    state_list_heads | awk '$4 != "-" { print $4 }' | sort -u
 }
 
 state_list_heads_for_group() {
