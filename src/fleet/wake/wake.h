@@ -15,6 +15,8 @@
  * docs/wakes.md describes, one JSON object on a line. */
 #define WAKE_NAME 48
 #define WAKE_ID 200
+#define WAKE_KIND 100
+#define WAKE_AUTHOR 200
 #define WAKE_TITLE 300
 #define WAKE_URL 1000
 #define WAKE_TEXT 16384
@@ -25,7 +27,6 @@
 /* What became of an event. known: there when the wake was made, so it never
  * starts an agent. replaced: a newer event about the same thing came first. */
 #define WAKE_KNOWN "known"
-#define WAKE_WAITING "waiting"
 #define WAKE_READY "ready"
 #define WAKE_STARTED "started"
 #define WAKE_FAILED "failed"
@@ -76,7 +77,8 @@ char *wake_prompt(json_object *config, json_object *record);
 /* --- wake_github.c --- */
 /* Whether kind is one of pull-requests, issues, all. */
 bool wake_github_kind(const char *kind);
-json_object *wake_github(const char *kind, json_object *heads, json_object *problems, struct wake_error *error);
+/* everyone: also what people outside the repository opened. */
+json_object *wake_github(const char *kind, bool everyone, json_object *heads, json_object *problems, struct wake_error *error);
 
 /* --- wake_run.c --- */
 /* Asks the wake's source. NULL on failure; an empty array for one that is only sent events. */
@@ -84,7 +86,7 @@ json_object *wake_check(struct wake *wake, json_object *heads, json_object *prob
 /* The project's active heads, as hydra list --json gives them. */
 json_object *wake_heads(struct wake_error *error);
 /* Takes events in, then starts agents within the limits. The result counts
- * new, waiting and ready events and lists what started. */
+ * new, ready and failed events and lists what started. */
 json_object *wake_take(struct wake *wake, json_object *events, json_object *heads, bool known, struct wake_error *error);
 /* Runs hydra with argv (argv[0] is set here); output may be NULL, else the
  * caller frees it. 0, or -1 with what it said. */

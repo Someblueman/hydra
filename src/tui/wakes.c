@@ -2,11 +2,11 @@
 #include "attention.h"
 #include "inbox.h"
 #include "../hydra_text.h"
-/* Events and wakes that need the user: see wakes.h. */
+/* Events and wakes that did not work: see wakes.h. */
 
 #define WAKES_SECONDS 10
 #define WAKES_BUDGET_MS 20000L
-#define WAKE_FIELDS 10
+#define WAKE_FIELDS 8
 
 static struct native_wakes *wakes_of(struct app *app) {
     if (!app->wakes && (app->wakes = calloc(1U, sizeof(*app->wakes))) != NULL) app->wakes->job.fd = -1;
@@ -36,14 +36,13 @@ static size_t split(char *line, char *fields[WAKE_FIELDS]) {
 /* The names are passed back to hydra, so they are whole or the row is refused. */
 static bool take_event(struct wake_item *w, char *const f[WAKE_FIELDS]) {
     memset(w, 0, sizeof(*w));
-    w->kind = strcmp(f[3], "waiting") ? WAKE_NOT_STARTED : WAKE_ASKS;
-    w->member = !strcmp(f[4], "member");
-    (void)hydra_text_show(w->title, sizeof(w->title), f[6]);
-    (void)hydra_text_show(w->url, sizeof(w->url), f[7]);
-    (void)hydra_text_show(w->problem, sizeof(w->problem), f[8]);
-    (void)hydra_text_show(w->task, sizeof(w->task), f[9]);
+    w->kind = WAKE_NOT_STARTED;
+    (void)hydra_text_show(w->title, sizeof(w->title), f[4]);
+    (void)hydra_text_show(w->url, sizeof(w->url), f[5]);
+    (void)hydra_text_show(w->problem, sizeof(w->problem), f[6]);
+    (void)hydra_text_show(w->task, sizeof(w->task), f[7]);
     return f[2][0] && hydra_text_copy(w->wake, sizeof(w->wake), f[1]) && hydra_text_copy(w->id, sizeof(w->id), f[2]) &&
-        hydra_text_copy(w->when, sizeof(w->when), f[5]);
+        hydra_text_copy(w->when, sizeof(w->when), f[3]);
 }
 
 static bool take_broken(struct wake_item *w, char *const f[WAKE_FIELDS]) {
@@ -64,7 +63,7 @@ static struct wake_item *next_item(struct answer *a) {
 static bool take_row(char *line, struct answer *a) {
     char *f[WAKE_FIELDS];
     size_t fields = split(line, f);
-    if (fields == 10U && !strcmp(f[0], "V")) return take_event(next_item(a), f);
+    if (fields == 8U && !strcmp(f[0], "V")) return take_event(next_item(a), f);
     if (fields == 4U && !strcmp(f[0], "B")) return take_broken(next_item(a), f);
     if (fields == 2U && !strcmp(f[0], "T") && a->seen) {
         struct wake_item *w = a->seen <= WAKE_ITEMS ? &a->list[a->seen - 1U] : &a->spare;
@@ -130,8 +129,8 @@ void wake_lines(struct app *app, const struct wake_item *w, char *title, size_t 
         text_set(line, line_size, "%s%s%s", age, dot(app), w->problem);
         return;
     }
-    text_set(title, size, "%s: %s", w->kind == WAKE_ASKS ? "Event to allow" : "Agent not started", w->title[0] ? w->title : w->id);
-    text_set(line, line_size, "%s%swake %s%s%s", age, dot(app), w->wake, dot(app), w->kind == WAKE_ASKS ? "by someone outside the project" : w->problem);
+    text_set(title, size, "Agent not started: %s", w->title[0] ? w->title : w->id);
+    text_set(line, line_size, "%s%swake %s%s%s", age, dot(app), w->wake, dot(app), w->problem);
 }
 
 /* Someone else's text, each of its lines marked. */
@@ -149,9 +148,6 @@ void wake_summary(struct app *app, const struct wake_item *w) {
     char text[512];
     if (w->kind == WAKE_BROKEN)
         text_set(text, sizeof(text), "The wake %s could not look for events, so it starts no agents now. It tries again at its next check.", w->wake);
-    else if (w->kind == WAKE_ASKS)
-        text_set(text, sizeof(text), "The wake %s found this. It comes from someone outside the project, so no agent starts until you allow it. "
-                 "The agent gets the text below: read all of it with r and look for instructions that you would not give.", w->wake);
     else text_set(text, sizeof(text), "The wake %s wanted to start an agent for this, which failed. Hydra does not try again by itself.", w->wake);
     paragraph(app, text, KT_BASE);
     inbox_choices(app);
@@ -168,7 +164,6 @@ void wake_summary(struct app *app, const struct wake_item *w) {
 void wake_technical(struct app *app, const struct wake_item *w) {
     labelled(app, "Wake", w->wake, KT_BASE);
     if (w->id[0]) labelled(app, "Event", w->id, KT_BASE);
-    if (w->id[0]) labelled(app, "From", w->member ? "member" : "outsider", KT_BASE);
     if (w->problem[0]) labelled(app, "Problem", w->problem, KT_WARNING);
 }
 
@@ -183,13 +178,13 @@ void wake_read(struct app *app, const struct wake_item *w) {
 
 bool wake_applies(const struct wake_item *w, enum key_action action) {
     if (w->kind == WAKE_BROKEN) return action == KEY_INBOX_CHECK;
-    return action == KEY_INBOX_APPROVE || action == KEY_INBOX_REJECT || action == KEY_INBOX_REVIEW;
+    return action == KEY_INBOX_RESUME || action == KEY_INBOX_SEEN || action == KEY_INBOX_REVIEW;
 }
 
-const char *wake_words(const struct wake_item *w, enum key_action action) {
-    if (action == KEY_INBOX_APPROVE) return w->kind == WAKE_ASKS ? "Start an agent for it" : "Try again to start an agent";
+const char *wake_words(enum key_action action) {
+    if (action == KEY_INBOX_RESUME) return "Try again to start an agent";
     if (action == KEY_INBOX_REVIEW) return "Read all of it";
-    if (action == KEY_INBOX_REJECT) return "Put it away; no agent starts";
+    if (action == KEY_INBOX_SEEN) return "Put it away; no agent starts";
     return action == KEY_INBOX_CHECK ? "Check again now" : NULL;
 }
 
@@ -213,11 +208,11 @@ void wake_perform(struct app *app, const struct wake_item *listed, enum key_acti
     char body[1024];
     if (!w) return;
     *w = *listed;
-    text_set(body, sizeof(body), "Start an agent for this event?\n\n%.300s\n\nIt gets a head of its own and is told to:\n%.400s",
+    text_set(body, sizeof(body), "Try again to start an agent for this?\n\n%.300s\n\nIt gets a head of its own and is told to:\n%.400s",
              w->title[0] ? w->title : w->id, w->task);
     if (action == KEY_INBOX_CHECK) run_wake(app, "run", w, "The wake still cannot check");
-    else if (action == KEY_INBOX_REJECT) run_wake(app, "dismiss", w, "Event not put away");
-    else if (dialog_confirm(app, "Start an agent", body, "Start", false)) run_wake(app, "allow", w, "Agent not started");
-    else copy_text(app->notice, sizeof(app->notice), "Not started; the event still waits.");
+    else if (action == KEY_INBOX_SEEN) run_wake(app, "dismiss", w, "Event not put away");
+    else if (dialog_confirm(app, "Try again", body, "Start", false)) run_wake(app, "retry", w, "Agent not started");
+    else copy_text(app->notice, sizeof(app->notice), "Not started; the event stays listed.");
     free(w);
 }

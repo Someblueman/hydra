@@ -175,11 +175,10 @@ static void add_epics(struct native_inbox *in, const struct app *app, enum epic_
         if (epic_asks(&app->epics->list[i]) == ask) add(in, INBOX_EPIC, section, i);
 }
 
-/* Events by outsiders wait for a decision; the rest did not work. */
-static void add_wakes(struct native_inbox *in, const struct app *app, enum inbox_section section) {
+/* Agents that a wake could not start, and wakes that cannot look. */
+static void add_wakes(struct native_inbox *in, const struct app *app) {
     size_t i;
-    for (i = 0; !app->fleet && app->wakes && i < app->wakes->count; i++)
-        if ((app->wakes->list[i].kind == WAKE_ASKS ? INBOX_DECISIONS : INBOX_FAILED) == section) add(in, INBOX_WAKE, section, i);
+    for (i = 0; !app->fleet && app->wakes && i < app->wakes->count; i++) add(in, INBOX_WAKE, INBOX_FAILED, i);
 }
 
 /* A head that needs the user because of its terminal: stopped, or a state
@@ -234,11 +233,10 @@ static void add_sources(struct native_inbox *in, struct app *app) {
     for (i = 0; i < in->gate_count; i++) add(in, INBOX_GATE, INBOX_DECISIONS, i);
     add_epics(in, app, EPIC_ASKS_APPROVAL, INBOX_DECISIONS);
     add_pulls(in, app, INBOX_DECISIONS);
-    add_wakes(in, app, INBOX_DECISIONS);
     add_attention(in, app, INBOX_FAILED);
     add_epics(in, app, EPIC_ASKS_HELP, INBOX_FAILED);
     add_pulls(in, app, INBOX_FAILED);
-    add_wakes(in, app, INBOX_FAILED);
+    add_wakes(in, app);
     for (i = 0; app->workflows && i < app->workflows->run_count; i++)
         if ((worker = land_worker(app, i)) != SIZE_MAX) add(in, INBOX_LAND, INBOX_RESULTS, worker);
     add_epics(in, app, EPIC_ASKS_LANDING, INBOX_RESULTS);
@@ -614,6 +612,7 @@ static void seen_entry(struct app *app) {
         attention_toggle_seen(app, e->index);
         if (app->attention->feedback[0]) toast(app, KT_TOAST_SUCCESS, app->attention->feedback);
     } else if (e->kind == INBOX_WAIT) toggle_wait(app->inbox, &app->model.heads[e->index]);
+    else if (e->kind == INBOX_WAKE) wake_perform(app, &app->wakes->list[e->index], KEY_INBOX_SEEN);
     else if (e->kind == INBOX_PULL) pull_toggle_seen(app, e->index);
     else if (e->kind == INBOX_FAILED_ACTION) app->failed[e->index].dismissed = !app->failed[e->index].dismissed;
     inbox_build(app);

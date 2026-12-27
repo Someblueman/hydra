@@ -136,7 +136,7 @@ static int by_time(const void *a, const void *b) {
 static bool event_ok(json_object *record) {
     json_object *event = f_field(record, "event");
     return f_string(record, "state") && f_string(event, "id") && f_string(event, "title") && f_string(event, "url") &&
-        f_string(event, "text") && f_string(event, "from") && f_string(event, "about");
+        f_string(event, "text") && f_string(event, "about");
 }
 json_object *wake_events(const struct wake *wake, struct wake_error *error) {
     json_object *events = json_object_new_array(), *record;

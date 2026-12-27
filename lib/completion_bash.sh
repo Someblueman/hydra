@@ -43,9 +43,9 @@ _hydra_completion() {
     fi
     if [[ ${COMP_WORDS[1]:-} == wake && $COMP_CWORD -ge 3 && ( -z $cur || $cur == -* ) ]]; then
         case ${COMP_WORDS[2]:-} in
-            add) COMPREPLY=($(compgen -W "--do --github --check --every --install --profile --per-day --at-once --trust --json" -- "${cur}")); return 0 ;;
-            send) COMPREPLY=($(compgen -W "--id --title --url --text --from --about --json" -- "${cur}")); return 0 ;;
-            run|list|status|allow|dismiss|remove) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
+            add) COMPREPLY=($(compgen -W "--do --github --check --every --install --profile --per-day --at-once --from --json" -- "${cur}")); return 0 ;;
+            send) COMPREPLY=($(compgen -W "--id --title --url --text --about --kind --author --json" -- "${cur}")); return 0 ;;
+            run|list|status|retry|dismiss|remove) COMPREPLY=($(compgen -W "--json" -- "${cur}")); return 0 ;;
         esac
     fi
     if [[ ${COMP_WORDS[1]:-} == fleet && ${COMP_WORDS[2]:-} == task && ${COMP_WORDS[3]:-} == submit && ${prev} == --placement ]]; then
@@ -196,7 +196,7 @@ _hydra_completion() {
         context) COMPREPLY=($(compgen -W "create" -- ${cur})); return 0 ;;
         workflow) COMPREPLY=($(compgen -W "list show validate dry-run run status cancel resume replay requests decide statistics-data statistics-json statistics-compare plan" -- ${cur})); return 0 ;;
         pool) COMPREPLY=($(compgen -W "create add seal claim complete cancel status list run --json" -- ${cur})); return 0 ;;
-        wake) COMPREPLY=($(compgen -W "add send run list status allow dismiss remove --json" -- ${cur})); return 0 ;;
+        wake) COMPREPLY=($(compgen -W "add send run list status retry dismiss remove --json" -- ${cur})); return 0 ;;
         schedule) COMPREPLY=($(compgen -W "add install uninstall list remove run-now status --json" -- ${cur})); return 0 ;;
         integrate) COMPREPLY=($(compgen -W "train status report cancel resume approve promote cleanup" -- ${cur})); return 0 ;;
         worktree) COMPREPLY=($(compgen -W "doctor" -- ${cur})); return 0 ;;

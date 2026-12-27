@@ -43,9 +43,6 @@ const char *inbox_glyph(const struct app *app, const struct inbox_entry *e, stru
         if (epic_asks(&app->epics->list[e->index]) == EPIC_ASKS_HELP) { *tone = KT_DANGER; return glyph(app, "\xe2\x9c\x97", "x"); }
         if (epic_asks(&app->epics->list[e->index]) == EPIC_ASKS_APPROVAL) { *tone = KT_WARNING; return glyph(app, "\xe2\x97\x90", "~"); }
         *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+");
-    case INBOX_WAKE:
-        if (app->wakes->list[e->index].kind == WAKE_ASKS) { *tone = KT_WARNING; return glyph(app, "\xe2\x97\x90", "~"); }
-        *tone = KT_DANGER; return glyph(app, "\xe2\x9c\x97", "x");
     case INBOX_LAND: *tone = KT_SUCCESS; return glyph(app, "\xe2\x9c\x93", "+");
     default: *tone = KT_DANGER; return glyph(app, "\xe2\x9c\x97", "x");
     }
