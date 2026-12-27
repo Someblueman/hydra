@@ -85,6 +85,28 @@ grep -q 'no check ran on all of this together' "$root/land"
 assert_failure $? 'the last part ran its check on everything, so landing gives no warning'
 hydra epic list | grep -q 'notes .*landed .*4/4'
 assert_success $? 'the epic is listed as landed'
+
+# The control centre asks for this every few seconds for as long as it is open.
+counted_rows() {
+    : > "$root/processes"
+    PATH="$root/counted:$PATH" COUNTED="$root/processes" hydra epic --tui-data > "$root/data"
+    wc -l < "$root/processes" | tr -d ' '
+}
+mkdir "$root/counted"
+for tool in sed cut git grep cmp; do
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\necho %s >> "$COUNTED"\nexec "%s" "$@"\n' "$tool" "$(command -v "$tool")" > "$root/counted/$tool"
+done
+chmod +x "$root/counted"/*
+one="$(counted_rows)"
+assert_equal "HYDRA_EPICS	1
+END" "$(cat "$root/data")" 'a landed epic whose worktree is gone is not shown in the control centre'
+for copy in 1 2 3 4 5; do cp -R "$store/epics/notes" "$store/epics/old-$copy"; done
+assert_equal "$one" "$(counted_rows)" 'and starts no process, however many there are'
+for copy in 1 2 3 4 5; do rm -rf "$store/epics/old-$copy"; done
+git worktree add "$(cat "$store/heads/$(cat "$store/epics/notes/head")/worktree")" notes-epic > /dev/null 2>&1
+hydra epic --tui-data | grep -q '^E	notes	landed	4	4	'
+assert_success $? 'with a worktree on its branch again it is shown again'
 write_epic | propose > "$root/out" 2>&1
 assert_failure $? 'the name of a landed epic is not used again'
 test_summary

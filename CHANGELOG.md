@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- Landed epics no longer cost `hydra tui` time every four seconds.
 - A very long line in the diff page (a minified or lock file) no longer slows down every key.
 - `hydra tui` reads the agent's output shown in Work once and not again for every frame.
 - `--placement auto`, `hydra plan hosts` and plans for `"any"` host ask all computers at
