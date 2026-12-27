@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directories, such as those of Homebrew.
 - Starting a head no longer fails when macOS has no terminal device to give for a moment
   ("fork failed: Device not configured"); Hydra tries again.
+- An agent step no longer fails because its agent printed more than 8 MB. Hydra reads the
+  output as it comes and keeps only what the receipt needs.
 - What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
 

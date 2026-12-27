@@ -170,6 +170,12 @@ static bool add_permissions(json_object *args, const struct run_request *request
 static void record_permissions(json_object *record, json_object *added) {
     if (added) json_object_object_add(record, "permission_options", json_object_get(added));
 }
+/* What the receipt, --retain and a plain-output answer need of the output. A
+ * provider may print more: the rest is decoded, counted and forgotten. */
+static void keep_output(struct agent_stream *stream, bool retain) {
+    stream->keep[0] = retain || !strcmp(stream->adapter, "none") ? AGENT_OUTPUT_LIMIT : 0;
+    stream->keep[1] = retain ? AGENT_OUTPUT_LIMIT : AGENT_EXCERPT_SOURCE;
+}
 /* Borrow profile, argv storage, prompt, stream and cap. Cap buffers remain caller-owned. */
 static bool invoke_agent(json_object *profile, json_object *args, const char *prompt,
                          unsigned seconds, struct agent_stream *stream, struct f_capture *cap, int live_fd) {
@@ -179,7 +185,7 @@ static bool invoke_agent(json_object *profile, json_object *args, const char *pr
     for (i = 0; i < json_object_array_length(args); i++) command[i] = (char *)f_text(json_object_array_get_idx(args, i));
     command[i] = NULL;
     control.log_fd[0] = live_fd; control.log_fd[1] = -1; control.remaining[0] = AGENT_OUTPUT_LIMIT;
-    control.context = stream; control.stop = agent_stop; control.observe = agent_observe; control.grace_seconds = 1;
+    control.context = stream; control.stop = agent_stop; control.observe = agent_observe; control.release = agent_release; control.grace_seconds = 1;
     bool stdin_prompt = !strcmp(f_string(profile, "prompt"), "stdin");
     return !f_run_controlled(command, stdin_prompt ? prompt : NULL, stdin_prompt ? strlen(prompt) : 0, seconds ? seconds : 86400, cap, &control) && cap->status != 127;
 }
@@ -232,6 +238,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     record_permissions(record, added);
     record_model_configuration(record, profile, args);
     if (task_write_json(request.directory, "agent.json", record, false)) { unlink(path); goto invalid; }
+    keep_output(&stream, !strcmp(request.retain_text, "1"));
     live_fd = live_stream_open(request.directory);
     invoked = invoke_agent(profile, args, prompt, (unsigned)strtoul(request.seconds_text, NULL, 10), &stream, &cap, live_fd);
     live_stream_close(live_fd, request.directory);
@@ -253,7 +260,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     else status = ended_status(&stream, &cap);
     if (!status && *request.answer_path) {
         const char *answer = !strcmp(stream.adapter, "none") ? cap.out : stream.answer;
-        size_t bytes = !strcmp(stream.adapter, "none") ? cap.out_bytes : (answer ? strlen(answer) : 0);
+        size_t bytes = !strcmp(stream.adapter, "none") ? cap.out_bytes + stream.dropped[0] : (answer ? strlen(answer) : 0);
         if (!answer || bytes > AGENT_OUTPUT_LIMIT || f_write(request.answer_path, answer, bytes, false)) status = 125;
     }
     if (!strcmp(request.retain_text, "1")) {
@@ -263,7 +270,7 @@ json_object *agent_run_cli(int argc, char **argv) {
         bool retained = slash && !agent_retain(root, slash + 1, &cap);
         if (!retained) status = 125;
         json_object_object_add(record, "raw_retained", json_object_new_boolean(retained));
-        json_object_object_add(record, "raw_truncated", json_object_new_boolean(cap.out_bytes > AGENT_OUTPUT_LIMIT || cap.err_bytes > AGENT_OUTPUT_LIMIT));
+        json_object_object_add(record, "raw_truncated", json_object_new_boolean(cap.out_bytes + stream.dropped[0] > AGENT_OUTPUT_LIMIT || cap.err_bytes + stream.dropped[1] > AGENT_OUTPUT_LIMIT));
     }
     json_object_object_add(record, "exit_status", json_object_new_int(status));
     f_string_add(record, "state", end_state(status, &cap, &stream));

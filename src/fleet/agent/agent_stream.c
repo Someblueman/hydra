@@ -133,3 +133,23 @@ void agent_observe(void *context, const char *text, size_t size) {
         if (stream->malformed || stream->stale || stream->permission) return;
     }
 }
+/* Decoded lines are not needed again. Once the stream has ended the run (or
+ * the run is being stopped) nothing more is decoded, and of the undecoded rest
+ * only the start is: the diagnostic shows no more. */
+size_t agent_release(void *context, int index, size_t used, size_t *from) {
+    struct agent_stream *stream = context;
+    size_t keep = stream->keep[index], size;
+    bool decodes = !index && strcmp(stream->adapter, "none");
+    bool ended = stream->malformed || stream->stale || stream->permission || f_stopped;
+    if (decodes && !ended) {
+        size = stream->line_start > keep ? stream->line_start - keep : 0;
+        stream->line_start -= size; stream->consumed -= size; stream->received -= size;
+    } else {
+        if (decodes && keep < stream->consumed + AGENT_EXCERPT_SOURCE) keep = stream->consumed + AGENT_EXCERPT_SOURCE;
+        size = used > keep ? used - keep : 0;
+        if (decodes) stream->undecoded += size;
+    }
+    stream->dropped[index] += size;
+    *from = keep;
+    return size;
+}

@@ -52,6 +52,9 @@ case "$1" in
     permission) printf '{"schema_version":1,"type":"permission","request_id":"request_1"}\n'; sleep 10; exit 0 ;;
     cancel|stale) sleep 20; exit 0 ;;
     exit130) exit 130 ;;
+    long)
+        # More than one capture holds (8 MiB) on each stream, and then the answer.
+        awk 'BEGIN { for (i = 0; i < 2400; i++) { printf "{\"schema_version\":1,\"type\":\"observation\",%4000s\"status\":\"running\"}\n", ""; printf "%4000s\n", "" > "/dev/stderr" } }' ;;
     escaped-nul) printf '%s\n' '{"schema_version":1,"type":"result","text":"abc\u0000def"}'; exit 0 ;;
     *) printf '{"schema_version":1,"type":"observation","status":"running"}\n' ;;
 esac
@@ -103,6 +106,17 @@ hydra recv --receipts agent-fixture --json > "$fixture/receipts"
 grep -q '"status":"delivered"' "$fixture/receipts"
 payload="$(find "$HYDRA_HOME/state/v2/projects" -path '*/agent-payloads/*/stdout' -print)"
 grep -q 'exact artifact' "$payload"
+printf long > "$fixture/prompt"
+hydra exec --branch agent-fixture --profile fixture --prompt-file "$fixture/prompt" --result-file long.txt --exit-code --retain-raw --json > "$fixture/long"
+[ "$(cat "$worker/long.txt")" = 'exact artifact' ]
+long_run="$(sed -n 's/.*"run_id":"\([^"]*\)".*/\1/p' "$fixture/long")"
+long_record="$(find "$HYDRA_HOME/state/v2/projects" -path "*/exec/$long_run/*/agent.json" -print)"
+grep -q '"state":"completed"' "$long_record"
+grep -q '"events_truncated":true' "$long_record"
+grep -q '"raw_retained":true,"raw_truncated":true' "$long_record"
+long_payload="$(find "$HYDRA_HOME/state/v2/projects" -path "*/agent-payloads/$long_run" -print)"
+[ "$(wc -c < "$long_payload/stdout" | tr -d ' ')" -eq 1048576 ]
+[ "$(wc -c < "$long_payload/stderr" | tr -d ' ')" -eq 1048576 ]
 printf permission > "$fixture/prompt"
 if hydra exec --branch agent-fixture --profile fixture --prompt-file "$fixture/prompt" --exit-code --json > "$fixture/permission"; then exit 1; else code=$?; fi
 [ "$code" -eq 3 ]

@@ -195,6 +195,53 @@ static void diagnose(void) {
     assert(!strcmp(f_string(f_field(diagnostic, "observation"), "unrecorded_status"), "idle"));
     json_object_put(record); json_object_put(stream.observation_error);
 }
+#define LONG_LINES 2400
+#define LONG_OUT ((size_t)LONG_LINES * 4016U)
+#define LONG_ERR ((size_t)LONG_LINES * 4001U)
+/* Runs awk, which prints LONG_LINES lines of 4 KB on both streams and then tail, as
+ * the provider of stream. Returns the capture. */
+static struct f_capture provider_prints(struct agent_stream *stream, const char *adapter, const char *tail) {
+    char script[512], *command[] = {(char *)"awk", script, NULL};
+    struct f_capture cap; struct f_control control = {0};
+    assert(snprintf(script, sizeof(script), "BEGIN { for (i = 0; i < %d; i++) { printf \"{\\\"type\\\":\\\"user\\\"}%%4000s\\n\", \"\"; "
+        "printf \"%%4000s\\n\", \"\" > \"/dev/stderr\" }; printf \"%s\" }", LONG_LINES, tail) < (int)sizeof(script));
+    stream->adapter = adapter; stream->instance = "instance_a"; stream->events = json_object_new_array();
+    control.log_fd[0] = control.log_fd[1] = -1; control.context = stream;
+    control.observe = agent_observe; control.release = agent_release;
+    assert(!f_run_controlled(command, NULL, 0, 60, &cap, &control));
+    return cap;
+}
+/* Output beyond what one capture holds neither fails the run nor stays in
+ * memory: decoded lines go, what is kept is its start, and all is counted. */
+static void long_output(void) {
+    static const char done[] = "{\\\"type\\\":\\\"result\\\",\\\"is_error\\\":false,\\\"result\\\":\\\"x\\\"}\\n";
+    struct agent_stream stream = {0}; struct f_capture cap;
+    assert(LONG_OUT > F_LIMIT && LONG_ERR > F_LIMIT);
+    f_hydra = "true";
+    stream.keep[1] = AGENT_EXCERPT_SOURCE;
+    cap = provider_prints(&stream, "claude-jsonl", done);
+    assert(!cap.status && !stream.malformed && stream.ended == AGENT_ENDED_WELL && !strcmp(stream.answer, "x"));
+    assert(stream.received == stream.consumed && cap.out_bytes <= 2 * AGENT_EVENT_LIMIT && cap.err_bytes == AGENT_EXCERPT_SOURCE);
+    assert(cap.out_bytes + stream.dropped[0] == LONG_OUT + 48 && cap.err_bytes + stream.dropped[1] == LONG_ERR);
+    released(&stream); f_capture_free(&cap);
+    /* A plain answer keeps its start; the count says that it was longer. */
+    memset(&stream, 0, sizeof(stream)); stream.keep[0] = AGENT_OUTPUT_LIMIT;
+    cap = provider_prints(&stream, "none", "");
+    assert(!cap.status && cap.out_bytes == AGENT_OUTPUT_LIMIT && cap.out_bytes + stream.dropped[0] == LONG_OUT);
+    released(&stream); f_capture_free(&cap); f_hydra = "hydra";
+}
+/* A bad line after them is reported by itself; the lines before it are not counted. */
+static void long_output_malformed(void) {
+    struct agent_stream stream = {0}; struct f_capture cap; json_object *record, *out;
+    stream.keep[0] = stream.keep[1] = AGENT_OUTPUT_LIMIT;
+    cap = provider_prints(&stream, "claude-jsonl", "not json\\n");
+    assert(stream.malformed && cap.out_bytes >= AGENT_OUTPUT_LIMIT && cap.out_bytes < 2 * AGENT_OUTPUT_LIMIT && !strncmp(cap.out, "{\"type\"", 7));
+    record = json_object_new_object(); agent_diagnose(record, &stream, &cap, 125); out = f_field(f_field(record, "diagnostic"), "stdout");
+    assert(!strcmp(f_string(out, "text"), "not json\n") && json_object_get_int(f_field(out, "bytes")) == 9);
+    out = f_field(f_field(record, "diagnostic"), "stderr");
+    assert((size_t)json_object_get_int(f_field(out, "bytes")) == LONG_ERR && json_object_get_boolean(f_field(out, "truncated")));
+    json_object_put(record); released(&stream); f_capture_free(&cap);
+}
 /* The user's own contract that cannot be read is not replaced by Hydra's. */
 static void unreadable_contract(const char *root) {
     char directory[F_PATH], path[F_PATH]; json_object *profile;
@@ -213,7 +260,7 @@ int main(void) {
     decoders();
     provider_failures();
     how_work_ends(); usage_of_a_run();
-    excerpt_bounds(); excerpt_encoding(); diagnose();
+    excerpt_bounds(); excerpt_encoding(); diagnose(); long_output(); long_output_malformed();
     retention(root);
     for (i = 0; names[i]; i++) {
         profile = agent_profile(names[i]); assert(profile);

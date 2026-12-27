@@ -422,7 +422,14 @@ Lifecycle, event, and message records follow the schemas described in this guide
   Readers keep either absent value unknown.
 - While a provider runs, its stdout is copied (at most 1 MiB, mode 0600) beside
   the receipt as `.provider-stdout` for a read-only live view, and removed when
-  the step ends; keeping provider output remains the explicit `--retain` choice.
+  the step ends; keeping provider output remains the explicit `--retain-raw` choice.
+- A provider may print any amount. Events are decoded as they arrive, and what was
+  decoded is not kept, so the length of the output neither fails the step nor grows
+  the helper. Only starts are stored: 1 MiB of each stream with `--retain-raw`, where
+  `raw_truncated` says that there was more, 1024 events (`events_truncated`) and the
+  excerpts of `diagnostic`. Still refused with exit status 125 are one event line over
+  32 KiB and, with `--result-file`, an answer over 1 MiB: a cut answer is never
+  published as the whole one.
 - Task text is resolved before launch, stored privately, and delivered as one quoted
   argument. Events contain only its hash and byte count.
 - Adapter input is bounded canonical JSON schema v1 and must name the current
