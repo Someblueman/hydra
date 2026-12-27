@@ -744,6 +744,15 @@ The native fleet TUI gives each remote request a 3-second deadline. Its snapshot
 adapter allows 13 seconds for the four serial request phases (list and overview,
 each with a handshake and action) plus one second of local capture overhead.
 
+The control centre does not wait for a host that is off or slow. When a host does not
+answer, the refresh that finds out waits for it; the next ones show the row as
+`disconnected`, with the reason and the age of its last data, and ask the host in the
+background: at once, then after as long as it has been away, at most 20 seconds later. A
+host that is back is therefore seen within 30 seconds, or at once with `r` or `ctrl+r`. A
+host that took more than a second is also asked in the background while its last answer
+is shown, for at most 10 seconds. What the control centre remembers of such a host is in
+`$HYDRA_HOME/fleet/standing/`. Commands you type, such as `fleet list`, always ask.
+
 Errors distinguish `host_key_failed`, `authentication_failed`, `offline`, `timeout`,
 `version_mismatch`, `capability_unavailable`, malformed responses, command failures,
 and interrupted/unknown outcomes. OpenSSH uses exit 255 for many failures: known

@@ -40,6 +40,9 @@ struct app {
      * last attempt failed (rows stay, as the last observation) and why. */
     time_t remote_at, remote_next;
     bool remote_stale, remote_known;
+    /* The next attempt was asked for: it waits for every host again, also one
+     * that is off or slow. */
+    bool remote_asked;
     char remote_error[TEXT];
     /* Location filter: empty for all work, "local", "remote" or a host alias. */
     char location[128];

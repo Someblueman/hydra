@@ -4,6 +4,7 @@
 #include "fleet/support/process.h"
 #include "fleet/transport/remote.h"
 #include "fleet/transport/shared.h"
+#include "fleet/transport/standing.h"
 #include "fleet/setup/setup.h"
 #include "fleet/revocation/revocation.h"
 #include "fleet/fleet.h"
@@ -134,10 +135,12 @@ static json_object *alias_options(struct f_remote *remote, int argc, char **argv
     }
     return NULL;
 }
-/* An alias that is replaced or removed leaves no connection for later calls. */
+/* An alias that is replaced or removed leaves no connection for later calls
+ * and no record of how its host did. */
 static void retire_connection(const char *name) {
     struct f_remote previous;
     if (!f_remote_load(name, &previous)) f_shared_close(&previous);
+    f_standing_forget(name);
 }
 #define ADD_PROBE_SECONDS 5U
 /* Records the key of the host an alias is about to name, seen over a

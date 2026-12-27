@@ -138,9 +138,9 @@ static void recovery_record(const char *name, json_object *host) {
     field(f_string(f_field(host, "error"), "code")); puts("\tobserved\tinspect cached snapshot");
 }
 
-int f_tui_data(unsigned seconds, unsigned jobs) {
+int f_tui_data(unsigned seconds, bool ask_now) {
     /* One SSH session per host answers both the listing and the overview. */
-    json_object *list_hosts = NULL, *observed = f_observation_aggregate_listed(seconds, jobs, &list_hosts);
+    json_object *list_hosts = NULL, *observed = f_observation_control(seconds, ask_now, &list_hosts);
     json_object *observed_hosts = f_field(f_field(observed, "data"), "hosts"); size_t i;
     puts("HYDRA_FLEET_TUI\t3");
     if (!json_object_is_type(list_hosts, json_type_array) && !json_object_is_type(observed_hosts, json_type_array))

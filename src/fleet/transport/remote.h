@@ -101,9 +101,11 @@ json_object *f_aggregate(const char *action, unsigned seconds, unsigned jobs);
 bool f_observation_task_valid(json_object *task);
 /* Bounded remote observation aggregation with host-local stale-cache projection. */
 json_object *f_observation_aggregate(unsigned seconds, unsigned jobs);
-/* f_observation_aggregate, with each host's listing fetched in the same SSH
- * session as its overview: *listed receives the rows of
- * f_aggregate("list", ...)'s data.hosts as a caller-owned array, or NULL
- * when the aggregate is refused for its size. */
-json_object *f_observation_aggregate_listed(unsigned seconds, unsigned jobs, json_object **listed);
+/* f_observation_aggregate for the control centre, which repeats it every few
+ * seconds: a host that is off or slow is not waited for (transport/standing.h)
+ * unless ask_now, a refresh the user asked for, is set. Each host's listing is
+ * fetched in the same SSH session as its overview: *listed (listed may be
+ * NULL) receives the rows of f_aggregate("list", ...)'s data.hosts as a
+ * caller-owned array, or NULL when the aggregate is refused for its size. */
+json_object *f_observation_control(unsigned seconds, bool ask_now, json_object **listed);
 #endif

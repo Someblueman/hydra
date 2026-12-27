@@ -891,7 +891,13 @@ remote tasks of the latest remote observation. `hydra tui --remote-data`
 helper and at least one registered remote alias exist, an empty
 `HYDRA_FLEET_TUI<TAB>3` stream when no alias is registered, and that stream plus
 an `R` `fleet-unavailable` recovery row when aliases exist but the helper is not
-built. The composed model keeps a host that stops answering (`T` state `failed`)
+built. `--now` (also `fleet tui-visual-data --now`) waits for every host; without it a
+host that was off or slow the last time is asked by a detached process bounded by the
+request deadline, and its row comes from the private record
+`$HYDRA_HOME/fleet/standing/ALIAS.json` (schema 1). That record is only a cache: it
+is bound to the alias's destination, and it may be deleted at any time.
+The composed model keeps a host that stops answering (`T` state `failed`, or
+connection `unreachable`)
 with the heads and tasks of its previous observation marked retained, with the
 age of that observation; retained, stale or unknown observations are displayed
 as such and never authorize `fleet attach`, `fleet cancel` or `fleet task`.

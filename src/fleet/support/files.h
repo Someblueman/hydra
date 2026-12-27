@@ -12,6 +12,9 @@ HYDRA_MUST_USE enum f_presence f_present(const char *path);
 /* Strings are borrowed and output buffers caller-owned. Free f_read/f_hex_read results. */
 int f_path(char *dst, size_t size, const char *a, const char *b);
 int f_mkdirs(const char *path);
+/* Whether path itself, not what it links to, is a regular file or a directory
+ * of the user's own that others cannot write to. */
+bool f_private_entry(const char *path, bool directory);
 char *f_read(const char *path, size_t limit);
 /* The first line of directory/name, a file of at most limit bytes; NULL when unreadable. */
 char *f_read_line(const char *directory, const char *name, size_t limit);

@@ -279,13 +279,15 @@ static void observation_tick(struct app *app, size_t source, bool request) {
  * stream when no host is registered or the helper is not built. */
 static void remote_source_tick(struct app *app, bool request) {
     struct native_capture *p=&app->observations->jobs[OBSERVE_REMOTE];
-    char *argv[]={(char *)app->hydra,app->fleet ? "fleet" : "tui",app->fleet ? "tui-visual-data" : "--remote-data",NULL};
+    char *argv[]={(char *)app->hydra,app->fleet ? "fleet" : "tui",app->fleet ? "tui-visual-data" : "--remote-data",
+        app->remote_asked ? "--now" : NULL,NULL};
     if (p->pid && native_capture_step(p)) {
         bool timed_out=p->timed_out;
         FILE *input=native_capture_take(p);
         complete_remote(app,input,timed_out);
     }
     if (!request || p->pid || time(NULL)<app->remote_next) return;
+    app->remote_asked=false;
     if (!native_capture_start(p,argv,observation_budget(app,OBSERVE_REMOTE))) {
         remote_failed(app,"unable to start the remote observation");
         app->remote_next=time(NULL)+HYDRA_TUI_REMOTE_RETRY_SECONDS;

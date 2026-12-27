@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answered `incomplete_inventory` and could clean up nothing.
 - What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
+- A host that is off keeps its heads in the control centre and reads `disconnected`. Its
+  heads disappeared and it still counted as connected.
 
 If you installed a timer entry before, install it again to get these fixes.
 
@@ -105,6 +107,9 @@ If you installed a timer entry before, install it again to get these fixes.
   whole history, 34 MB each time in Hydra's own repository. The saved commits restore in the
   same repository, where a ref keeps what they build on, but no longer into an empty one. See
   [getting back the commit](docs/workflows.md#getting-back-the-commit-from-before-a-land-or-sync).
+- One host that is off no longer slows the control centre down. Every refresh waited three
+  seconds for it; now only the first one does, and the host is asked again in the
+  background. A host that is back shows within 30 seconds, or at once with `r`.
 
 ## [5.2.0] - 2026-12-27
 

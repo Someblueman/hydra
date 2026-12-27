@@ -31,9 +31,13 @@ static void age_text(time_t now, time_t good_at, char *out, size_t size) {
     snprintf(out, size, "%lld", (long long)(now - good_at));
 }
 
-static bool host_has_rows(const struct model *m, const char *host) {
+static bool host_has_heads(const struct model *m, const char *host) {
     size_t i;
     for (i = 0; i < m->head_count; i++) if (!strcmp(m->heads[i].remote_host, host)) return true;
+    return false;
+}
+static bool host_has_tasks(const struct model *m, const char *host) {
+    size_t i;
     for (i = 0; i < m->task_count; i++) if (!strcmp(m->tasks[i].host, host)) return true;
     return false;
 }
@@ -46,7 +50,7 @@ static void retain_host(struct app *app, struct model *next, const struct model 
     char age[40];
     size_t i, retained = 0;
     age_text(now, memory ? memory->good_at : 0, age, sizeof(age));
-    if (prev && !host_has_rows(next, host->name)) {
+    if (prev && !host_has_heads(next, host->name)) {
         for (i = 0; i < prev->head_count && next->head_count < MAX_HEADS; i++) {
             struct head *h;
             if (strcmp(prev->heads[i].remote_host, host->name)) continue;
@@ -57,6 +61,8 @@ static void retain_host(struct app *app, struct model *next, const struct model 
             copy_text(h->age, sizeof(h->age), age);
             retained++;
         }
+    }
+    if (prev && !host_has_tasks(next, host->name)) {
         for (i = 0; i < prev->task_count && next->task_count < MAX_TASKS; i++) {
             struct task_observation *t;
             if (strcmp(prev->tasks[i].host, host->name)) continue;
@@ -66,9 +72,9 @@ static void retain_host(struct app *app, struct model *next, const struct model 
             copy_text(t->freshness, sizeof(t->freshness), freshness);
             retained++;
         }
-        host->heads = (unsigned)retained;
     }
     host->retained = retained > 0;
+    if (retained) host->heads = (unsigned)retained;
     if (!strcmp(host->freshness, "unknown") && memory && memory->good_at) {
         copy_text(host->freshness, sizeof(host->freshness), "stale");
         copy_text(host->age, sizeof(host->age), age);
@@ -92,6 +98,9 @@ static void remote_accept(struct app *app, struct model *next) {
     size_t i;
     for (i = 0; i < next->host_count; i++) {
         struct host_observation *host = &next->hosts[i];
+        /* The tasks of a host that does not answer come from the fleet
+         * helper's record of its last answer; its heads do not. */
+        if (!strcmp(host->connection, "unreachable")) copy_text(host->state, sizeof(host->state), "failed");
         if (!strcmp(host->state, "responded")) {
             struct remote_memory *memory = remote_memory(app, host->name, true);
             if (memory) memory->good_at = now;
