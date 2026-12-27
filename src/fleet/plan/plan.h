@@ -59,6 +59,8 @@ void plan_obligation_error(json_object *errors, const char *path, const char *co
 bool plan_id(const char *text);
 /* Whether Hydra leaves a step's work as a commit: an agent or a merge step. */
 bool plan_commits(json_object *step);
+/* Whether another computer does the step's work. */
+bool plan_away_step(json_object *step);
 bool plan_human(json_object *step);
 bool plan_question(json_object *value);
 /* The one head whose commits the plan's deliverables are, borrowed, or NULL. */

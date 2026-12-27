@@ -108,23 +108,26 @@ workflow_plan_launch_owner() (
     exec > "$_workflow_plan_launch/owner.log" 2>&1
     state_v2_write_scalar "$_workflow_plan_launch/state" starting || exit 1
     _wpl_epic_root=""
+    _load_lib plan_away
+    _pap_plan="" _pap_digest=""
     if ! workflow_plan_agent_guard 'workflow plan' 'launch a plan' ||
         { [ "$#" -eq 3 ] && ! workflow_plan_launch_planning "$_workflow_plan_launch" "$2" "$3"; } ||
         { ! cat > "$_workflow_plan_launch/compiled.json" &&
             echo 'Launch refused: the compiled plan could not be read.'; } ||
         { [ -n "${HYDRA_EPIC_PART:-}" ] && ! state_v2_write_scalar "$_workflow_plan_launch/epic" "$HYDRA_EPIC_PART"; } ||
-        { [ -n "$_wpl_epic_root" ] && ! cd "$_wpl_epic_root"; }; then
+        { [ -n "$_wpl_epic_root" ] && ! cd "$_wpl_epic_root"; } ||
+        ! plan_away_place "$_workflow_plan_launch" "$1"; then
         workflow_plan_launch_failure "$_workflow_plan_launch"
         state_v2_write_scalar "$_workflow_plan_launch/state" failed
         exit 1
     fi
-    # The override was for this launch: the run's own agents must not have it.
-    unset HYDRA_PLAN_ALLOW_AGENT HYDRA_EPIC_PART
+    # What was for this launch, the run's own agents must not have.
+    unset HYDRA_PLAN_ALLOW_AGENT HYDRA_EPIC_PART HYDRA_PLAN_HOST
     # The run keeps its own records private; its heads, agents and commands
     # inherit the user's umask like any other workflow run.
     umask "$_wpl_user_umask"
     # Under `set -e` a failed run must still record the owner's exit.
-    if cmd_workflow_plan run "$_workflow_plan_launch/compiled.json" --accept "$1"; then
+    if cmd_workflow_plan run "$_pap_plan" --accept "$_pap_digest"; then
         _wpl_result=0
     else
         _wpl_result=$?

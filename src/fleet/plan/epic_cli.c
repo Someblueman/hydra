@@ -114,13 +114,18 @@ static json_object *rows_command(int argc, char **argv) {
         const struct epic_part *part = &epic.part[epic.order[i]];
         char missing[EPIC_PARTS * (EPIC_PART_LIMIT + 1)];
         epic_missing(&epic, epic.order[i], missing, sizeof(missing));
-        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : "open",
-               or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(missing));
+        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : "open",
+               or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(missing), or_dash(part->wish), or_dash(part->host));
     }
     epic_free(&epic);
     return NULL;
 }
 
+static void running_hint(const struct epic_part *part) {
+    if (!part->run[0]) { printf("starting"); return; }
+    if (part->host[0]) printf("on %s; ", part->host);
+    printf("follow it with hydra plan status %s", part->run);
+}
 /* What the state means and what the user can do about it. */
 static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
     const char *id = epic->id;
@@ -130,7 +135,7 @@ static void hint(const struct epic *epic, const struct epic_part *part, const ch
         case EPIC_PLANNING: printf("plan it with its agent: hydra switch %s", part->branch); break;
         case EPIC_PROPOSED: printf("its plan waits for you: hydra plan show %s, then hydra plan approve %s", part->branch, part->branch); break;
         case EPIC_STOPPED: printf("its planning head was stopped: hydra resume %s", part->branch); break;
-        case EPIC_RUNNING: if (part->run[0]) printf("follow it with hydra plan status %s", part->run); else printf("starting"); break;
+        case EPIC_RUNNING: running_hint(part); break;
         case EPIC_ASKING: printf("asks you something: hydra plan status %s", part->run); break;
         case EPIC_FAILED:
             if (part->problem[0]) { line_text(part->problem, 400); printf("; "); }
@@ -158,7 +163,8 @@ static json_object *page_command(int argc, char **argv) {
         epic_missing(&epic, epic.order[i], missing, sizeof(missing));
         printf("P\t%s\t%s\t%s", part->id, epic_state_name(part->state), json_object_array_length(needs) ? "" : "-");
         for (size_t j = 0; j < json_object_array_length(needs); j++) printf("%s%s", j ? "," : "", f_text(json_object_array_get_idx(needs, j)));
-        printf("\t%s\t%s\t%s\t", or_dash(part->branch), or_dash(part->run), or_dash(part->worker));
+        /* Where it runs or ran; before that, the computer its plan asks for. */
+        printf("\t%s\t%s\t%s\t%s\t", or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(part->host[0] || part->run[0] ? part->host : part->wish));
         hint(&epic, part, missing);
         putchar('\n');
     }
@@ -204,6 +210,7 @@ static json_object *json_command(int argc, char **argv) {
         json_object_object_add(row, "planned", json_object_new_boolean(part->planned));
         f_nullable_add(row, "head", part->branch[0] ? part->branch : NULL);
         f_nullable_add(row, "run", part->run[0] ? part->run : NULL);
+        f_nullable_add(row, "host", part->host[0] ? part->host : NULL);
         f_nullable_add(row, "problem", part->problem[0] ? part->problem : NULL);
         json_object_array_add(parts, row);
     }
@@ -251,18 +258,20 @@ static json_object *prompt_command(int argc, char **argv) {
 /* epic-new-prompt <branch> <checkout> <goal>: the first instruction of the
  * agent that divides a goal into an epic. */
 static json_object *new_prompt_command(int argc, char **argv) {
+    char hosts[1400];
     if (argc != 4) return plan_failure("epic", "invalid_arguments", "use epic-new-prompt <branch> <checkout> <goal>", "run hydra epic --help");
+    planning_hosts(true, hosts, sizeof(hosts));
     printf("Branch: %s\nDivide this goal into an epic with the user: %s\n\n"
         "Hydra epic handoff: plan only; do not implement or run anything. Never commit, and never change the user's checkout at %s or any branch; write only your epic file in this worktree. "
         "An epic is a goal and its parts. Each part is one plan with one result, and needs name the parts that have to be finished before it. Parts without needs between them run at the same time, so give such parts different files. "
         "hydra epic schema prints the format of an epic, and hydra plan schema the format of the plan in a part. "
         "Read the code, discuss the parts with the user, and write the plan of as many parts as you can now. "
         "Leave the plan out of a part that cannot be planned well before the parts it needs are written, or where the user wants to stop and decide: when its turn comes, an agent plans it with the user. "
-        "End with a part that needs the others and checks the whole, because the other parts are checked one by one. "
+        "%sEnd with a part that needs the others and checks the whole, because the other parts are checked one by one. "
         "Publish from this head with hydra epic propose <epic.json>. Hydra checks it at once and prints what to fix: fix it and publish again. Republish when the user asks for changes. "
         "The user reviews it with hydra epic show and approves it with hydra epic approve; never approve or start an epic yourself. "
         "Run updates arrive in this conversation as lines starting with Hydra:; report them, but do not execute or modify a run. "
-        "A saved epic is not approval or completed work.\n", argv[1], argv[3], argv[2]);
+        "A saved epic is not approval or completed work.\n", argv[1], argv[3], argv[2], hosts);
     return NULL;
 }
 

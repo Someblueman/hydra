@@ -1581,6 +1581,29 @@ ends in `*`; a plan that pushes anywhere else, or at all without it, fails with
 `push_not_allowed`. The optional member `agent` names the profile that does the agent steps
 of short plans that name none.
 
+A plan's optional member `host` (short form and schema 1) is a registered alias or `any`;
+`local` means what leaving it out means. A plan with a push step, or without one result
+head, fails with `not_movable`. When the launch owner starts such a plan it chooses a host
+(`workflow-plan away-place <compiled> <host> <source> <runs> [<host left out>...]` prints the alias, or
+`local<TAB>why`) and runs a plan of its own here: a worker head with the approved plan's
+result branch, the step `elsewhere`, and the check `checked-elsewhere`, which passes when
+that head is the commit in `refs/hydra/away/<digest>`. The run records under `away/`: `host`,
+`plan` (the approved digest), `compiled.json` (the approved plan), `run` (the run there) and,
+while the plan asks something, `question`, `question-step`, `about` and `review`; `decision`
+is the user's answer until it was passed on. A plan for any host that stayed here records
+why in `placed`. `workflow-plan plan-host <compiled>` prints the host, or `-`.
+`hydra plan hosts --json` returns `hosts[]` with `host`, `usable`, `problem`, `free`,
+`project`, `platform`, `agents` and `load` (`capacity`, `busy`, `disk_free_kb`,
+`disk_floor_kb`, `processors`).
+
+The receiver advertises `plan-away` and answers the action `away`, whose `args` name an
+operation `op`, the `project` path and an `id` (`away_` and 32 hex digits, the start of the
+SHA-256 of the sender's run ID): `facts` (`roots`, `tools`), `have` (`commits`), `put`
+(`offset`, `hex`, at most 1 MiB), `start` (`commit`, `compiled`, `bundle_sha256`), `status`,
+`decide` (`decision`, `step`), `result`, `get` (`offset`), `cancel` and `done`. Each can be
+sent again without harm. The receiver keeps what it got in `$HYDRA_HOME/fleet/away/<id>/`
+and runs the plan from a detached worktree there; it accepts only registered projects.
+
 `hydra plan show [<head>] [--technical | --json]`, `approve [<head>] [--accept
 <sha256>] [--allow-agent-environment]`, `status [<run-id>]` and `review
 [<run-id>] [--json]` need no copied values. Without `<head>` the proposal is
@@ -1601,8 +1624,8 @@ The readable plan is `workflow-plan summary <compiled.json> [--json]` (`hydra
 plan show`; `--technical` keeps the earlier preview, `--json` the projection).
 The projection, for the TUI and automation, is the envelope's `data` object,
 schema 1, for a valid compiled artifact only: `plan`, `objective`, `sha256` (the
-acceptance digest), `questions`, `context`; `steps[]` in plan order, each with
-`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, `protected`, `push`, `checks`, or the plan kind otherwise),
+acceptance digest), `questions`, `context`, `host` when the plan names one; `steps[]` in plan order, each with
+`id`, `kind` (`worker`, `agent`, `command`, `merge`, `human`, `review`, `verdict`, `protected`, `push`, `checks`, `away`, or the plan kind otherwise),
 `head`, `needs`, `minutes` (timeout rounded up), `text` (one line), `checks`
 (the requirement IDs it proves) and, for an agent step, `profile`,
 `instructions` (the full inline prompt) or `instructions_input`, and `commits`

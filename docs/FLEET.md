@@ -874,6 +874,14 @@ observations; the receiving shell authority grants every reservation against liv
 policy. See [Contracts](CONTRACTS.md#durable-state-v2) for limits, labels, queue
 deadlines, and retained claims after owner loss.
 
+## Plans on other computers
+
+A plan or a part of an epic can name a registered alias as its `host`, or `any` for one
+that is free. See
+[Running a plan on another computer](workflows.md#running-a-plan-on-another-computer).
+A drained host (`hydra fleet placement drain`) gets no plans either. This path sends only
+the commits the host lacks, in pieces, so the size limit of task packages does not apply.
+
 ## Automatic placement
 
 Remote task submission pins one host by default: the package's immutable `host`

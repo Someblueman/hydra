@@ -57,7 +57,8 @@ static bool take_part(struct epic_view *e, char *const f[EPIC_FIELDS]) {
     take(p->branch, sizeof(p->branch), f[4]);
     take(p->run, sizeof(p->run), f[5]);
     take(p->worker, sizeof(p->worker), f[6]);
-    copy_text(p->next, sizeof(p->next), f[7]);
+    take(p->host, sizeof(p->host), f[7]);
+    copy_text(p->next, sizeof(p->next), f[8]);
     return p->id[0] != '\0';
 }
 
@@ -82,7 +83,7 @@ static bool take_row(char *line, struct answer *a) {
         struct epic_view *e = next_epic(a);
         return e && take_epic(e, f);
     }
-    if (fields == 8U && !strcmp(f[0], "P")) return a->count && take_part(&a->list[a->count - 1U], f);
+    if (fields == 9U && !strcmp(f[0], "P")) return a->count && take_part(&a->list[a->count - 1U], f);
     if (fields == 1U && !strcmp(f[0], "END")) { a->whole = true; return true; }
     return fields == 2U && !strcmp(f[0], "HYDRA_EPICS") && !strcmp(f[1], "1");
 }

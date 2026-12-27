@@ -1,4 +1,5 @@
 #include "fleet/support/json.h"
+#include "fleet/away/away.h"
 #include "fleet/plan/plan_expansion.h"
 #include "fleet/task/task.h"
 #include "fleet/plan/plan_review.h"
@@ -100,6 +101,17 @@ static bool merge_recipe(json_object *args) {
     const char *const keys[] = {"head", "merge", "timeout", NULL};
     return task_keys(args, keys) && strings(f_field(args, "merge"), 1, true);
 }
+/* The step of a run that follows a plan on another computer. Hydra writes it
+ * itself, when a plan that names a host is started. */
+static bool away_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
+    const char *const keys[] = {"head", "away", "plan", "timeout", NULL};
+    const char *code = NULL;
+    if (!task_keys(args, keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400) ||
+        !away_host_name(f_string(args, "away")) || !task_hex(f_string(args, "plan"), 64)) code = "invalid_step";
+    else if (!plan_has(f_field(env, "effects"), "execute")) code = "unauthorized";
+    if (code) plan_error(errors, path, code, "a step on another computer names head, away, plan and timeout, and needs the effect execute");
+    return !code;
+}
 bool plan_question(json_object *value) {
     const char *text = f_text(value);
     if (!json_object_is_type(value, json_type_string) || !text || strlen(text) > PLAN_QUESTION_LIMIT ||
@@ -153,6 +165,9 @@ invalid:
 unauthorized:
     plan_error(errors, path, "unauthorized", "operation, tool or write scope is outside the declared envelope"); return false;
 }
+static bool run_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
+    return f_field(args, "away") ? away_recipe(args, env, errors, path) : exec_recipe(args, env, errors, path);
+}
 static bool step_fields(json_object *step) {
     const char *const keys[] = {"id", "role", "kind", "needs", "args", "writes", NULL};
     const char *role = f_string(step, "role");
@@ -198,7 +213,7 @@ static bool local_recipe(json_object *step, json_object *env, json_object *error
         plan_error(errors, path, "invalid_step", "a push has head, push (the branch on origin), timeout and optionally pull_request; checks has head, checks (the push step) and timeout; both have the role verify and no writes");
         return false;
     }
-    if (!exec_recipe(args, env, errors, path) || !review_recipe(args, role, writes, errors, path)) return false;
+    if (!run_recipe(args, env, errors, path) || !review_recipe(args, role, writes, errors, path)) return false;
     if (plan_rounds_recipe(args)) return true;
     plan_error(errors, path, "invalid_step", "fixes names the review whose findings an agent step fixes, and repeats the step that a command or review does again");
     return false;
@@ -281,8 +296,18 @@ static bool policy_gates(json_object *policy) {
         (!f_field(policy, "push") || plan_push_branch(f_string(policy, "push"), true)) &&
         (!f_field(policy, "protected") || plan_protect_paths(f_field(policy, "protected")));
 }
+static void check_host(json_object *plan, json_object *errors) {
+    const char *bound;
+    if (!f_field(plan, "host")) return;
+    if (!away_host_name(f_string(plan, "host"))) {
+        plan_error(errors, "host", "invalid_host", "host is the name of a registered computer (hydra plan hosts lists them), or any for whichever is free");
+        return;
+    }
+    bound = away_bound(plan);
+    if (bound) plan_error(errors, "host", "not_movable", bound);
+}
 int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
-    const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", NULL};
+    const char *const keys[] = {"schema_version", "id", "objective", "context", "assumptions", "questions", "deliverables", "requirements", "checks", "obligations", "steps", "data", "envelope", "relations", "reuse_policy", "host", NULL};
     const char *const policy_keys[] = {"schema_version", "envelope", "expansion", "agent", "review", "rounds", "protected", "push", NULL};
     const char *const deliverable_keys[] = {"id", "description", "step", "output", "destination", NULL};
     const char *const requirement_keys[] = {"id", "criterion", "deliverable", "check", NULL};
@@ -294,6 +319,7 @@ int plan_validate(json_object *plan, json_object *policy, json_object *errors) {
         !plan_text(f_field(plan, "objective")) || !strings(f_field(plan, "context"), 0, false) ||
         !strings(f_field(plan, "assumptions"), 0, false) || !strings(f_field(plan, "questions"), 0, false))
         plan_error(errors, "$", "invalid_plan", "expected schema 1 or 2, objective, ID and explicit context, assumptions and questions arrays; unknown fields are rejected");
+    check_host(plan, errors);
     if (plan_list(f_field(plan, "questions"), 1, 64)) plan_error(errors, "questions", "unresolved_question", "resolve material questions before compilation");
     if (!envelope(env, false) || !task_keys(policy, policy_keys) || !f_number_is(policy, "schema_version", 1) || !envelope(allowed, true) ||
         !policy_gates(policy) || !plan_expansion_policy(policy, errors)) {

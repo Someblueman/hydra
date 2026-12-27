@@ -26,8 +26,10 @@ static bool kind_is(json_object *step, const char *kind) {
 }
 static bool agent_step(json_object *step) { return kind_is(step, "exec") && f_string(f_field(step, "args"), "profile") && !plan_review_step(step); }
 static bool merge_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "merge"); }
+/* A step whose work another computer does. */
+bool plan_away_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "away"); }
 /* A step whose work Hydra leaves on its head as a commit. */
-bool plan_commits(json_object *step) { return agent_step(step) || merge_step(step); }
+bool plan_commits(json_object *step) { return agent_step(step) || merge_step(step) || plan_away_step(step); }
 /* A step that stops the run until the user answers its question. */
 bool plan_human(json_object *step) { return kind_is(step, PLAN_HUMAN_KIND); }
 static bool argv_step(json_object *step) { return kind_is(step, "exec") && f_field(f_field(step, "args"), "argv"); }
@@ -68,7 +70,10 @@ const char *plan_result_head(json_object *plan) {
     return result;
 }
 
-static bool send_step(json_object *step) { return plan_push_step(step) || plan_checks_step(step); }
+/* The hook of a step that Hydra does outside the worktree, or NULL. */
+static const char *send_step(json_object *step) {
+    return plan_push_step(step) ? "push" : plan_checks_step(step) ? "checks" : plan_away_step(step) ? "away" : NULL;
+}
 static void command_hook(const char *id, const char *head, const char *check, FILE *out) {
     if (check) fprintf(out, "%s\tcommand\t%s\t%s\n", id, head, check);
     else fprintf(out, "%s\trun\t%s\n", id, head);
@@ -91,7 +96,7 @@ static void agent_hook(json_object *step, const char *id, const char *head, FILE
     fprintf(out, "%s\tagent\t%s%s\n", id, head, has_to_change(step) ? "\tchanges" : "");
 }
 static void send_hook(json_object *step, const char *id, const char *head, FILE *out) {
-    fprintf(out, "%s\t%s\t%s\n", id, plan_push_step(step) ? "push" : "checks", head);
+    fprintf(out, "%s\t%s\t%s\n", id, send_step(step), head);
 }
 
 /* One line per exec step on a head the plan spawns: "step<TAB>agent<TAB>head"
@@ -99,6 +104,7 @@ static void send_hook(json_object *step, const char *id, const char *head, FILE 
  * "changes" when the step fails without any;
  * "step<TAB>merge<TAB>head<TAB>step,step" for a merge step, which Hydra runs;
  * "step<TAB>review<TAB>head<TAB>step" for a review of that step's commit;
+ * "step<TAB>away<TAB>head" for a step whose work another computer does;
  * "step<TAB>push<TAB>head" and "step<TAB>checks<TAB>head" for these;
  * "step<TAB>command<TAB>head<TAB>check" for a step whose report Hydra writes;
  * "step<TAB>run<TAB>head" for any other command. */

@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include <stdlib.h>
+#include "fleet/away/away.h"
 #include "fleet/support/json.h"
 #include "fleet/plan/plan.h"
 #include "fleet/task/task.h"
@@ -50,7 +51,9 @@ static void step_preview(json_object *compiled, json_object *step, FILE *out) {
 }
 
 static void preview_header(json_object *plan, json_object *compiled, json_object *env, FILE *out) {
-    fprintf(out, "Plan %s (%s)\n%s\n\n", f_string(plan, "id"), f_string(compiled, "compiler"), f_string(plan, "objective"));
+    fprintf(out, "Plan %s (%s)\n", f_string(plan, "id"), f_string(compiled, "compiler"));
+    if (away_host(plan)) fprintf(out, "Runs on: %s\n", strcmp(away_host(plan), AWAY_ANY) ? away_host(plan) : "a free computer");
+    fprintf(out, "%s\n\n", f_string(plan, "objective"));
     items(out, "Context", f_field(plan, "context")); items(out, "Assumptions", f_field(plan, "assumptions")); items(out, "Open questions", f_field(plan, "questions"));
     items(out, "Hosts", f_field(env, "hosts")); items(out, "Tools", f_field(env, "tools")); items(out, "Effects", f_field(env, "effects")); items(out, "Declared repository writes", f_field(env, "writes"));
     fprintf(out, "Budgets: parallelism %d; wall time %d seconds; artifacts %lld bytes; heads %d; disk floor %d MiB; retries 0; repairs %d\n",

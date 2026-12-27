@@ -16,9 +16,7 @@ Hydra short plan form (simple-1). Publish it with: hydra plan propose <plan.json
     {"id": "implement", "agent": "Create greeting.txt with a friendly greeting and tests/greeting.sh that fails unless it is non-empty."},
     {"id": "check", "run": ["make", "check"]}
   ],
-  "done_when": [
-    {"criterion": "make check passes with the new test", "check": "check"}
-  ]
+  "done_when": [{"criterion": "make check passes with the new test", "check": "check"}]
 }
 
 plan        Always "simple-1".
@@ -59,15 +57,25 @@ done_when   1 to 64 criteria: {"criterion": text, "check": id of a run step}.
             A check runs after an agent step and passes when its command exits 0
             on the commit that agent step left. Every agent step needs one after
             it. A check fails when an earlier run step changed tracked files.
-id, worker  Optional plan name and worker branch (default: from the objective;
-            the worker branch is <id>-work and must not exist yet).
+host        Optional computer that does the plan: a name from hydra plan hosts, or
+            "any" for whichever is free. The checked commit comes back. Leave it
+            out for work that needs this computer's own files, its apps or a push.
+id, worker  Optional plan name, and worker branch (default <id>-work; a new one).
 context     Optional repository files the plan relies on (paths).
 questions   Open questions for the user; a plan with any cannot be approved.
 
-Steps without a branch run on the one new worker branch, which is what lands.
-Your checkout and other branches are not changed. The project's plan policy (hydra plan policy) limits the tools
-and time a plan may use. The full expert schema: hydra workflow plan schema.
+Steps without a branch run on the one new worker branch, which is what lands; your
+checkout and other branches are not changed. hydra plan policy shows the limits on
+tools and time. The full expert schema: hydra workflow plan schema.
 EOF
+}
+
+# The computers a plan can run on, for whoever writes one.
+cmd_plan_hosts() {
+    _cph_project="$(hydra_get_project_id)" || return 1
+    _cph_root="$(sed -n '1p' "$(state_v2_project_dir "$_cph_project")/repo-root" 2>/dev/null || true)"
+    [ -d "$_cph_root" ] || _cph_root="$(get_repo_root)" || return 1
+    workflow_plan_tool away-hosts "$_cph_root" "$@"
 }
 
 cmd_plan_usage() {
@@ -77,6 +85,7 @@ cmd_plan_usage() {
         '       hydra plan status [<run-id>]' \
         '       hydra plan decide approve|reject [<run-id>] [--step <step>]' \
         '       hydra plan review [<run-id>] [--json]' \
+        '       hydra plan hosts [--json]' \
         '       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --push <branch>|off | --reset]' \
         '       hydra plan schema' \
         '       hydra plan propose <plan.json> [--branch <head>] [--asset NAME=FILE]...' \
@@ -311,12 +320,15 @@ cmd_plan_status() {
     _cpst_dir="$(cmd_plan_run_dir "${1:-}")" || return 1
     _cpst_run="$(basename "$_cpst_dir")"
     cmd_workflow status "$_cpst_run" || return 1
+    [ ! -f "$_cpst_dir/away/host" ] || printf '\nThe plan runs on %s%s.\n' "$(sed -n '1p' "$_cpst_dir/away/host")" "$(sed -n '1s/^/ as /p' "$_cpst_dir/away/run" 2>/dev/null)"
+    [ ! -f "$_cpst_dir/placed" ] || printf '\nThe plan runs on this computer: %s.\n' "$(sed -n '1p' "$_cpst_dir/placed")"
     case "$(sed -n '1p' "$_cpst_dir/state")" in
         succeeded) printf '\nResult ready: hydra plan review %s\n' "$_cpst_run" ;;
         failed|cancelled|recovery-required) printf '\nThe run did not succeed. hydra plan review %s shows each step and its log.\n' "$_cpst_run" ;;
         waiting-approval) cmd_plan_questions "$_cpst_dir" ;;
         *)
             cmd_plan_questions "$_cpst_dir"
+            plan_away_question "$_cpst_dir" || true
             printf '\nStill running. Run hydra plan status %s again to follow it.\n' "$_cpst_run" ;;
     esac
 }
@@ -371,6 +383,7 @@ cmd_plan_decide() {
     workflow_decision_agent_guard plan || return 1
     _cpdc_dir="$(cmd_plan_run_dir "$_cpdc_run")" || return 1
     _cpdc_run="${_cpdc_dir##*/}"
+    if plan_away_question "$_cpdc_dir" >/dev/null; then plan_away_answer "$_cpdc_dir" "$_cpdc_action" "$_cpdc_step"; return; fi
     _cpdc_open="$(cmd_plan_open_questions "$_cpdc_dir")"
     [ -z "$_cpdc_step" ] || _cpdc_open="$(printf '%s\n' "$_cpdc_open" | grep -Fx -e "$_cpdc_step" || true)"
     case "$(printf '%s' "$_cpdc_open" | grep -c .)" in
@@ -492,6 +505,7 @@ cmd_plan() {
     _cp_action="${1:-}"
     case "$_cp_action" in
         show|approve|status|decide|review|policy) _load_lib workflow_plan_proposal; shift ;;
+        hosts) shift ;;
     esac
     case "$_cp_action" in
         schema)
@@ -505,6 +519,7 @@ cmd_plan() {
         decide) cmd_plan_decide "$@" ;;
         review) cmd_plan_review "$@" ;;
         policy) cmd_plan_policy "$@" ;;
+        hosts) cmd_plan_hosts "$@" ;;
         ''|-h|--help)
             cmd_plan_usage
             [ -n "$_cp_action" ]

@@ -10,6 +10,7 @@
 #include "fleet/auth/agent_auth.h"
 #include "fleet/enrollment/receiver.h"
 #include "fleet/agent/agent.h"
+#include "fleet/away/away.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <stdlib.h>
@@ -18,7 +19,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "reply", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", NULL};
+static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "reply", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", AWAY_CAPABILITY, NULL};
 /* Additive handshake member: lower-case uname -s and a normalized uname -m
  * (arm64 -> aarch64, amd64 -> x86_64), matching release asset names. */
 static json_object *host_platform(void) {
@@ -206,6 +207,7 @@ static json_object *builtin_request(const char *action, json_object *request) {
     if (!strcmp(action, "overview")) return task_overview();
     if (!strcmp(action, "auth")) return auth_serve(request);
     if (!strcmp(action, "task")) return task_serve(request);
+    if (!strcmp(action, "away")) return away_serve(request);
     return NULL;
 }
 /* Actions on one head, run by lib/cmd_fleet_local.sh. */

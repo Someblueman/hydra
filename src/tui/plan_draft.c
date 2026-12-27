@@ -239,6 +239,9 @@ bool plan_draft_parse(const char *text, size_t length, struct plan_draft *out) {
     }
     if (simple) read_simple(&d, out);
     read_envelope(&d, 0, out);
+    text_of(&d, 0, "host", out->host, sizeof(out->host));
+    if (!strcmp(out->host, "local")) out->host[0] = '\0';
+    if (!strcmp(out->host, "any")) (void)snprintf(out->host, sizeof(out->host), "a free computer");
     ok = true;
 done:
     free(tokens);

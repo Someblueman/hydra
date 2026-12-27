@@ -82,15 +82,16 @@ static void default_worker(struct simple *s) {
 }
 
 static bool simple_header(struct simple *s) {
-    const char *const keys[] = {"plan", "id", "objective", "worker", "context", "questions", "steps", "done_when", NULL};
+    const char *const keys[] = {"plan", "id", "objective", "worker", "context", "questions", "steps", "done_when", "host", NULL};
     json_object *draft = s->draft;
     if (!task_keys(draft, keys)) {
-        plan_error(s->errors, "$", "invalid_plan", "a simple-1 plan has only plan, objective, steps and done_when, and optionally id, worker, context and questions; see hydra plan schema");
+        plan_error(s->errors, "$", "invalid_plan", "a simple-1 plan has only plan, objective, steps and done_when, and optionally id, worker, host, context and questions; see hydra plan schema");
         return false;
     }
     if (!plan_text(f_field(draft, "objective"))) plan_error(s->errors, "objective", "invalid_plan", "objective must be text of 1 to 8192 bytes");
     if (f_field(draft, "id") && !plan_id(f_string(draft, "id"))) plan_error(s->errors, "id", "invalid_plan", "id must be lowercase letters and digits separated by single - or _, at most 64 characters");
     if (f_field(draft, "worker") && !plan_id(f_string(draft, "worker"))) plan_error(s->errors, "worker", "invalid_plan", "worker must be a branch name of lowercase letters and digits separated by single - or _");
+    if (f_field(draft, "host") && !f_string(draft, "host")) plan_error(s->errors, "host", "invalid_host", "host is the name of a registered computer (hydra plan hosts lists them), any for whichever is free, or local");
     if (f_field(draft, "id")) (void)f_copy(s->id, sizeof(s->id), f_string(draft, "id"));
     else plan_slug(f_string(draft, "objective"), "plan", s->id);
     if (f_field(draft, "worker")) (void)f_copy(s->worker, sizeof(s->worker), f_string(draft, "worker"));
@@ -801,9 +802,12 @@ static json_object *optional_list(json_object *draft, const char *key) {
 }
 static json_object *lowered_plan(struct simple *s) {
     json_object *plan = json_object_new_object(), *steps = json_object_new_array();
+    /* "local" says what leaving host out means. */
+    const char *host = f_string(s->draft, "host");
     int64_t seconds = 0;
     f_int_add(plan, "schema_version", 1); f_string_add(plan, "id", s->id);
     json_object_object_add(plan, "objective", json_object_get(f_field(s->draft, "objective")));
+    if (host && strcmp(host, "local")) f_string_add(plan, "host", host);
     json_object_object_add(plan, "context", optional_list(s->draft, "context"));
     json_object_object_add(plan, "assumptions", json_object_new_array());
     json_object_object_add(plan, "questions", optional_list(s->draft, "questions"));

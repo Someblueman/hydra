@@ -8,7 +8,7 @@
  * The approval dialog shows these facts; the CLI still binds the full digest. */
 struct plan_summary {
     unsigned parallelism, heads, minutes;
-    char tools[256], writes[256];
+    char tools[256], writes[256], host[128]; /* host: "" for this computer */
 };
 
 /* Reads the Tools, Declared repository writes and Budgets lines. Returns false

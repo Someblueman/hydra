@@ -19,6 +19,8 @@ json_object *agent_capabilities(json_object *profile);
 json_object *agent_probe(json_object *profile);
 bool agent_capability(json_object *profile, const char *capability);
 bool agent_builtin(const char *name);
+/* The built-in agents in order; NULL after the last. */
+const char *agent_builtin_name(size_t at);
 bool agent_name(const char *name);
 /* Recorded agent locations ($HYDRA_HOME/agents/locations/EXECUTABLE), shared
  * with lib/profiles.sh. A path is valid when it is absolute, ends in

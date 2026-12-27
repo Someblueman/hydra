@@ -58,7 +58,7 @@ _hydra_completion() {
         esac
     fi
     if [[ ${COMP_WORDS[1]:-} == plan ]]; then
-        if [[ $COMP_CWORD -eq 2 ]]; then COMPREPLY=($(compgen -W "show approve status decide review policy schema propose" -- "${cur}")); return 0; fi
+        if [[ $COMP_CWORD -eq 2 ]]; then COMPREPLY=($(compgen -W "show approve status decide review hosts policy schema propose" -- "${cur}")); return 0; fi
         if [[ -z $cur || $cur == -* ]]; then
             case ${COMP_WORDS[2]:-} in
                 show) COMPREPLY=($(compgen -W "--technical --json" -- "${cur}")); return 0 ;;

@@ -81,8 +81,10 @@ epic_error_text() {
         END { print error == "" ? last : error next_step }' "$1"
 }
 
-# Usage: epic_launch <epic-dir> <part> <worktree>
-# Starts the plan a part carries, from the epic's branch as it is now.
+# Usage: epic_launch <epic-dir> <part> <worktree> <host> <slots>
+# Starts the plan a part carries, from the epic's branch as it is now, and sets
+# _el_host to the computer that does it. Returns 2, and starts nothing, when
+# that is this one and it has no slot left.
 epic_launch() {
     _el_part="$1/parts/$2"
     hydra_private_mkdir "$_el_part" || return 1
@@ -94,6 +96,15 @@ epic_launch() {
         rm -rf "$_el_tmp"
         return 1
     fi
+    # A part for any computer goes to a free one with a slot left, and stays
+    # here only when there is none.
+    _el_host="$4"
+    if [ "$_el_host" = any ]; then
+        # shellcheck disable=SC2046 # Names of computers have no spaces.
+        if ! _el_host="$(workflow_plan_tool away-place "$_el_tmp/compiled.json" any "$3" "${1%/epics/*}/workflows/runs" $(epic_full_hosts "$1"))"; then _el_host=local; fi
+        _el_host="$(printf '%s\n' "$_el_host" | cut -f1)"
+    fi
+    if [ "$_el_host" = local ] && [ "$5" -le 0 ]; then rm -rf "$_el_tmp"; return 2; fi
     # Runs belong to the conversation that proposed the epic while it is there.
     _el_owner="$(epic_scalar "$1/owner")" _el_instance=""
     [ -z "$_el_owner" ] || _el_instance="$(epic_scalar "${1%/epics/*}/heads/$_el_owner/current-instance")"
@@ -102,10 +113,11 @@ epic_launch() {
     _load_lib cmd_plan
     if (
         HYDRA_EPIC_PART="$(printf '%s\t%s' "${1##*/}" "$2")"
-        export HYDRA_EPIC_PART
+        HYDRA_PLAN_HOST="$_el_host"
+        export HYDRA_EPIC_PART HYDRA_PLAN_HOST
         cmd_plan_launch "$_epc_digest" "$_el_owner" "$_el_instance" "$_el_tmp/compiled.json" "$3"
     ) > "$_el_tmp/launch.log" 2>&1; then
-        printf 'Started %s.\n' "$2"
+        if [ "$_el_host" = local ]; then printf 'Started %s.\n' "$2"; else printf 'Started %s on %s.\n' "$2" "$_el_host"; fi
         _el_status=0
     else
         epic_problem "$_el_part" "$(epic_error_text "$_el_tmp/launch.log")"
@@ -160,27 +172,52 @@ epic_merge() {
     return 1
 }
 
+# Usage: epic_slots <epic-dir> <host>
+# How many more parts may run on that computer now; "-" is this one. The user's
+# limit holds for each computer.
+epic_slots() {
+    _es_limit="$(epic_scalar "$1/parallel")"
+    printf '%s\n' $((${_es_limit:-2} - $(awk -F '\t' -v host="$2" '$1 == "P" && ($3 == "running" || $3 == "asking") && $10 == host { n++ } END { print n + 0 }' "$1/rows.tmp")))
+}
+
+# Usage: epic_full_hosts <epic-dir>
+# The other computers that run as many parts as the user allows on each.
+epic_full_hosts() {
+    awk -F '\t' '$1 == "P" && $10 != "-" { print $10 }' "$1/rows.tmp" | sort -u |
+        while IFS= read -r _efh_host; do [ "$(epic_slots "$1" "$_efh_host")" -gt 0 ] || printf '%s\n' "$_efh_host"; done
+}
+
+# Usage: epic_start_planned <epic-dir> <part> <worktree> <wish>
+# Starts a part that is ready, if the computer it is for has a slot left.
+epic_start_planned() {
+    epic_view rows "$1" > "$1/rows.tmp2" && mv "$1/rows.tmp2" "$1/rows.tmp" || return 1
+    case "$4" in
+        -|any) _esp_slots="$(epic_slots "$1" -)" ;;
+        *) _esp_slots="$(epic_slots "$1" "$4")" ;;
+    esac
+    [ "$4" = any ] || [ "$_esp_slots" -gt 0 ] || return 0
+    epic_launch "$1" "$2" "$3" "$(printf '%s\n' "$4" | sed 's/^-$/local/')" "$_esp_slots"
+}
+
 # Usage: epic_advance_locked <epic-dir> <worktree> <again>
 # Merges what succeeded, then starts what became ready. With again, results
 # that could not be merged before are tried once more.
 epic_advance_locked() {
     epic_view rows "$1" > "$1/rows.tmp" || return 1
-    while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing; do
+    while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
         [ "$_ea_kind" = P ] || continue
         case "$_ea_state:$3" in merging:*|conflict:1) epic_merge "$1" "$_ea_part" "$_ea_worker" "$2" || true ;; esac
     done < "$1/rows.tmp"
     # Merging can change what is ready.
     epic_view rows "$1" > "$1/rows.tmp" || return 1
     if [ ! -f "$1/paused" ]; then
-        _ea_slots="$(epic_scalar "$1/parallel")"
-        _ea_slots=$((${_ea_slots:-2} - $(awk -F '\t' '$1 == "P" && ($3 == "running" || $3 == "asking") { n++ } END { print n + 0 }' "$1/rows.tmp")))
-        while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing; do
+        cp "$1/rows.tmp" "$1/ready.tmp" || return 1
+        while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
             [ "$_ea_kind:$_ea_state" = P:ready ] || continue
             if [ "$_ea_planned" = open ]; then epic_plan_part "$1" "$_ea_part" "$2" || true
-            elif [ "$_ea_slots" -gt 0 ]; then
-                if epic_launch "$1" "$_ea_part" "$2"; then _ea_slots=$((_ea_slots - 1)); fi
-            fi
-        done < "$1/rows.tmp"
+            else epic_start_planned "$1" "$_ea_part" "$2" "$_ea_wish" || true; fi
+        done < "$1/ready.tmp"
+        rm -f "$1/ready.tmp"
     fi
     epic_finished "$1"
     rm -f "$1/rows.tmp"
