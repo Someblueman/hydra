@@ -276,13 +276,13 @@ $(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui
 $(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
-TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions planning step-graph diff transcript setup setup-upgrade onboarding)
+TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions held planning step-graph diff transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-input
 	$(BUILD_DIR)/test-tui-keymap
 	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-epics $(BUILD_DIR)/test-tui-epics
 	$(BUILD_DIR)/test-tui-actions
-	$(BUILD_DIR)/test-tui-held
+	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-held $(BUILD_DIR)/test-tui-held
 	$(BUILD_DIR)/test-tui-planning
 	$(BUILD_DIR)/test-tui-step-graph
 	$(BUILD_DIR)/test-tui-diff tests/fixtures/tui/diff-v1.txt

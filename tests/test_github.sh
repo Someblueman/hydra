@@ -16,7 +16,7 @@ github_lib="$(cd "$(dirname "$0")/../lib" && pwd)"
 
 # A closed draft is closed, and two projects with the same pull request number
 # do not read each other's state.
-# shellcheck disable=SC2034,SC2154,SC2317 # The library calls and reads these.
+# shellcheck disable=SC2034,SC2154,SC2317,SC2329 # The library calls and reads these.
 test_pr_status() (
     echo "Testing pull request states..."
     HYDRA_HOME="$(test_mktemp_dir)"

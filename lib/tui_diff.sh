@@ -17,20 +17,37 @@ tui_diff_base_name() {
     done
 }
 
+# Usage: tui_diff_untracked <worktree> <directory>
+# The files the copied index does not have; a repository ends with a slash.
+tui_diff_untracked() {
+    GIT_INDEX_FILE="$2/index" git -C "$1" -c core.quotePath=false ls-files --others --exclude-standard 2> "$2/reason"
+}
+
+# Usage: tui_diff_add <worktree> <index> <untracked-list>
+# A repository without a commit cannot be compared. Git before 2.56 refuses to
+# add one; later ones add it, and every diff fails from then on.
+tui_diff_add() {
+    _tda_tree="$1" _tda_index="$2" _tda_list="$3"
+    set -- .
+    while IFS= read -r _tda_name; do
+        case "$_tda_name" in */) ;; *) continue ;; esac
+        git -C "$_tda_tree/$_tda_name" rev-parse --verify -q HEAD >/dev/null 2>&1 || set -- "$@" ":(exclude,literal)${_tda_name%/}"
+    done < "$_tda_list"
+    GIT_INDEX_FILE="$_tda_index" git -C "$_tda_tree" add --intent-to-add --ignore-errors -- "$@" >/dev/null 2>&1 || :
+}
+
 # Usage: tui_diff_patch <worktree> <commit> <directory>
 # Writes <directory>/patch. New files are in no diff until git knows them.
 # They are added, as names only, to a copy of the index, so the agent's own
-# index is never touched. What git refuses to add (a repository without a
-# commit, say) is left out and named in <directory>/left. When git fails,
-# <directory>/reason says why.
+# index is never touched. What git cannot compare is left out and named in
+# <directory>/left. When git fails, <directory>/reason says why.
 tui_diff_patch() {
     _tdp_index="$(git -C "$1" rev-parse --git-path index)" || return 1
     case "$_tdp_index" in /*) ;; *) _tdp_index="$1/$_tdp_index" ;; esac
     if [ -f "$_tdp_index" ]; then cp "$_tdp_index" "$3/index" 2> "$3/reason" || return 1; fi
-    if ! GIT_INDEX_FILE="$3/index" git -C "$1" add --intent-to-add --ignore-errors -- . >/dev/null 2>&1; then
-        GIT_INDEX_FILE="$3/index" git -C "$1" -c core.quotePath=false ls-files --others --exclude-standard \
-            > "$3/left" 2> "$3/reason" || return 1
-    fi
+    tui_diff_untracked "$1" "$3" > "$3/new" || return 1
+    tui_diff_add "$1" "$3/index" "$3/new"
+    tui_diff_untracked "$1" "$3" > "$3/left" || return 1
     # head ends git once it has enough, which is no failure of git's.
     {
         GIT_INDEX_FILE="$3/index" git -C "$1" -c core.quotePath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false \

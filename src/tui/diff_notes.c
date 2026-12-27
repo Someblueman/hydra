@@ -121,7 +121,7 @@ void diff_file_toggle_seen(struct native_diff *p, const struct diff_file *f) {
 /* ---- the file ------------------------------------------------------------------- */
 
 /* Rows of tabbed fields, with line breaks, tabs and backslashes escaped:
- * NOTE side number sent path quote text, and SEEN revision path. */
+ * NOTE side number state path quote text (state: open, leaving, sent), and SEEN revision path. */
 #define NOTES_HEADER "HYDRA_DIFF_NOTES\t1\n"
 #define NOTES_ROW (4U * DIFF_NOTE_TEXT + 2U * SOURCE_TEXT)
 
@@ -167,11 +167,13 @@ static char *field_read(char **at) {
 
 static void note_read(struct native_diff *p, char *at) {
     struct diff_note *n = &p->notes[p->note_count];
+    const char *state;
     if (p->note_count == DIFF_NOTES) return;
     memset(n, 0, sizeof(*n));
     n->before = !strcmp(field_read(&at), "before");
     n->number = (int)strtol(field_read(&at), NULL, 10);
-    n->sent = !strcmp(field_read(&at), "sent");
+    state = field_read(&at);
+    n->sent = !strcmp(state, "sent"); n->leaving = !strcmp(state, "leaving");
     copy_text(n->path, sizeof(n->path), field_read(&at));
     copy_text(n->quote, sizeof(n->quote), field_read(&at));
     n->line = SIZE_MAX;
@@ -203,7 +205,7 @@ static void rows_write(const struct native_diff *p, FILE *file) {
     (void)fputs(NOTES_HEADER, file);
     for (i = 0; i < p->note_count; i++) {
         const struct diff_note *n = &p->notes[i];
-        (void)fprintf(file, "NOTE\t%s\t%d\t%s", n->before ? "before" : "after", n->number, n->sent ? "sent" : "open");
+        (void)fprintf(file, "NOTE\t%s\t%d\t%s", n->before ? "before" : "after", n->number, n->sent ? "sent" : n->leaving ? "leaving" : "open");
         field_write(file, n->path); field_write(file, n->quote); field_write(file, n->text);
         (void)fputc('\n', file);
     }
@@ -271,17 +273,20 @@ void diff_notes_typed(struct app *app, const char *branch) {
         if (!h || !(p = kept = calloc(1U, sizeof(*kept)))) return;
         diff_notes_read(p, h);
     }
-    for (i = 0; i < p->note_count; i++) if (kept || p->notes[i].leaving) { p->notes[i].sent = true; p->notes[i].leaving = false; }
+    for (i = 0; i < p->note_count; i++) if (p->notes[i].leaving) { p->notes[i].sent = true; p->notes[i].leaving = false; }
     if (h) (void)diff_notes_write(p, h);
     if (kept) { diff_notes_clear(kept); free(kept); }
 }
 
-/* Typing them waits for the agent's terminal; only then are they sent. */
+/* Typing them waits for the agent's terminal; only then are they sent. Which
+ * ones left is on file too: the page may show another head by then. */
 static void notes_leave(struct app *app, struct native_terminal *t) {
+    const struct head *h = diff_head(app);
     size_t i;
     for (i = 0; i < app->diff->note_count; i++) app->diff->notes[i].leaving = !app->diff->notes[i].sent;
     copy_text(t->notes_branch, sizeof(t->notes_branch), app->diff->branch);
     t->notes_entry = t->outbox_count;
+    if (h) (void)diff_notes_write(app->diff, h);
 }
 
 /* Who gets the notes: the head's own agent, or for a head whose agent has

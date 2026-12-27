@@ -267,8 +267,7 @@ printf '%s' "$out" | grep -q '"schedule":"catchup","state":"enabled","every":"15
 assert_success $? "list names schedules with their cadence and kind"
 out="$("$HYDRA_BIN" schedule remove catchup --json)"
 assert_envelope "$out" "schedule remove" true "remove emits the JSON envelope"
-[ ! -d "$catch_dir" ]
-assert_success $? "remove deletes the schedule record"
+assert_test "remove deletes the schedule record" ! -d "$catch_dir"
 "$HYDRA_BIN" schedule run-now catchup >/dev/null 2>&1
 assert_failure $? "a removed schedule cannot fire"
 "$HYDRA_BIN" state verify >/dev/null 2>&1

@@ -225,11 +225,16 @@ static void test_leaving(const char *document) {
     f.app->diff->notes[0].leaving = true;
     diff_notes_typed(f.app, "feature-one");
     check(f.app->diff->note_count == 2U && f.app->diff->notes[0].sent && !f.app->diff->notes[1].sent, "only the notes that were typed are sent");
+    keys(f.app, "jcthird\r");
+    f.app->diff->notes[1].leaving = true;
+    (void)diff_notes_write(f.app->diff, &f.app->model.heads[0]);
+    keys(f.app, "c, changed\r");
     copy_text(f.app->diff->branch, TEXT, "another");
     diff_notes_typed(f.app, "feature-one");
     copy_text(f.app->diff->branch, TEXT, "feature-one");
     diff_notes_read(f.app->diff, &f.app->model.heads[0]);
-    check(f.app->diff->note_count == 2U && !diff_notes_unsent(f.app->diff), "also when another head's page is open by then");
+    check(f.app->diff->note_count == 3U && f.app->diff->notes[1].sent && !f.app->diff->notes[2].sent && diff_notes_unsent(f.app->diff) == 1U,
+          "also when another head's page is open by then");
     close_page(&f);
 }
 
