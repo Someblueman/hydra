@@ -97,6 +97,9 @@ Text, errors and waiting in C:
   compared with `hydra_text_copy`, which refuses what does not fit.
 - In `src/fleet`, ask several hosts or do several slow things with `f_parallel`
   (`src/fleet/support/parallel.h`). Do not loop over hosts or write another `fork`.
+- Describe a JSON record once with `struct f_shape` (`src/fleet/support/shape.h`). It
+  checks the record, reads it into a C struct, writes it, and names the member that is
+  wrong. Do not write another chain of type and length checks.
 - Read a record that may be absent with `f_load_json`. It tells a missing file from a
   broken one; a broken one must never be handled as if nothing were there.
 - `make lint` holds the number of older calls per file at or below

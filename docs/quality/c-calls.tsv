@@ -117,7 +117,7 @@ src/fleet/transport/bootstrap_reconcile.c	cut	1
 src/fleet/transport/bundle.c	cut	2
 src/fleet/transport/install.c	cut	1
 src/fleet/transport/platform.c	cut	3
-src/fleet/transport/remote.c	cut	10
+src/fleet/transport/remote.c	cut	7
 src/fleet/transport/remote.c	reason	1
 src/fleet/transport/shared.c	cut	1
 src/fleet/transport/waiting.c	cut	2

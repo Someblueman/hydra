@@ -3,6 +3,7 @@
 #include "fleet/transport/remote.h"
 #include "fleet/support/parallel.h"
 #include "fleet/support/process.h"
+#include "fleet/support/shape.h"
 #include "fleet/fleet.h"
 #include "fleet/revocation/revocation.h"
 #include <stdlib.h>
@@ -79,100 +80,50 @@ json_object *f_aggregate(const char *action, unsigned seconds, unsigned jobs) {
     json_object_object_add(result, "data", data); return result;
 }
 
-static bool bounded_text(json_object *object, const char *key, size_t limit, bool nullable_value) {
-    json_object *value = f_field(object, key); const char *text = f_text(value);
-    if (nullable_value && json_object_is_type(value, json_type_null)) return true;
-    return f_safe_text(text, limit);
+static bool small_configuration(json_object *value) {
+    return strlen(json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN)) < 131072;
 }
+#define TEXT(name, bytes) {.key = name, .kind = F_TEXT, .most = (bytes) - 1}
+#define TEXT_OR_NULL(name, bytes) {.key = name, .kind = F_TEXT, .may_lack = true, .most = (bytes) - 1}
+#define TIME_OR_NULL(name) {.key = name, .kind = F_NUMBER, .may_lack = true, .most = INT64_MAX}
+#define RECORD(name, shape) {.key = name, .kind = F_RECORD, .of = shape}
+static const char *const waiting_reasons[] = {"admission", "dependency", "authentication", "approval", "reconciliation", "none", NULL};
+static const struct f_shape owner_shape = {.members = (const struct f_member[]){
+    TEXT("kind", 64), TEXT("state", 64), TEXT_OR_NULL("recorded_state", 64), TEXT_OR_NULL("failure", 1024), {.key = NULL}}};
+static const struct f_shape waiting_shape = {.members = (const struct f_member[]){
+    {.key = "reason", .kind = F_TEXT, .words = waiting_reasons}, TEXT("detail", 1024), TEXT("next_action", 1024), {.key = NULL}}};
+static const struct f_shape times_shape = {.members = (const struct f_member[]){
+    TIME_OR_NULL("accepted_at"), TIME_OR_NULL("started_at"), TIME_OR_NULL("resumed_at"), TIME_OR_NULL("finished_at"),
+    TIME_OR_NULL("receiver_observed_at"), {.key = NULL}}};
+static const struct f_shape contract_shape = {.members = (const struct f_member[]){
+    TEXT("availability", 32), TEXT("reason", 1024),
+    {.key = "missing_evidence", .kind = F_TEXTS, .most = OBSERVATION_REQUEST_LIMIT, .each = 1023}, {.key = NULL}}};
+static const struct f_shape request_shape = {.members = (const struct f_member[]){
+    TEXT("request_id", 128), TEXT("step_id", 128), TEXT("state", 64), TEXT_OR_NULL("message", 1024), TEXT_OR_NULL("expires_at", 128), {.key = NULL}}};
+static const struct f_shape step_shape = {.members = (const struct f_member[]){
+    TEXT("step_id", 128), TEXT_OR_NULL("attempt_id", 128), TEXT("state", 64), TEXT("agent_profile", 128), TEXT("kind", 64),
+    TEXT("waiting_reason", 32), {.key = NULL}}};
+static const struct f_shape task_shape = {.members = (const struct f_member[]){
+    TEXT("task_id", 128), TEXT_OR_NULL("run_id", 128), TEXT_OR_NULL("step_id", 128), TEXT_OR_NULL("attempt_id", 128),
+    TEXT("execution_state", 64), TEXT_OR_NULL("assigned_host", 256), TEXT_OR_NULL("workspace", F_PATH), TEXT("agent_profile", 128),
+    RECORD("execution_owner", &owner_shape), RECORD("waiting", &waiting_shape), RECORD("observation_timestamps", &times_shape),
+    RECORD("contract", &contract_shape),
+    {.key = "effective_configuration", .kind = F_RECORD, .fits = small_configuration, .says = "is longer than 128 KiB"},
+    {.key = "pending_requests", .kind = F_RECORDS, .most = OBSERVATION_REQUEST_LIMIT, .of = &request_shape},
+    {.key = "steps", .kind = F_RECORDS, .most = OBSERVATION_STEP_LIMIT, .of = &step_shape}, {.key = NULL}}};
+static const struct f_shape snapshot_shape = {.members = (const struct f_member[]){
+    {.key = "snapshot_schema_version", .kind = F_NUMBER, .least = 1, .most = 1}, TIME_OR_NULL("receiver_observed_at"),
+    {.key = "tasks", .kind = F_RECORDS, .most = OBSERVATION_TASK_LIMIT, .of = &task_shape}, {.key = NULL}}};
+static const struct f_shape cache_shape = {.members = (const struct f_member[]){
+    {.key = "schema_version", .kind = F_NUMBER, .least = 1, .most = 1}, {.key = "host", .kind = F_TEXT}, {.key = "target", .kind = F_TEXT},
+    {.key = "home", .kind = F_TEXT}, {.key = "last_confirmed_at", .kind = F_NUMBER, .most = INT64_MAX},
+    RECORD("snapshot", &snapshot_shape), {.key = NULL}}};
+#undef TEXT
+#undef TEXT_OR_NULL
+#undef TIME_OR_NULL
+#undef RECORD
 
-static bool observation_time(json_object *object, const char *key) {
-    json_object *value = f_field(object, key);
-    return json_object_is_type(value, json_type_null) ||
-        (json_object_is_type(value, json_type_int) && json_object_get_int64(value) >= 0);
-}
-
-static bool bounded_string_array(json_object *array, size_t limit) {
-    size_t i;
-    if (!json_object_is_type(array, json_type_array) || json_object_array_length(array) > limit) return false;
-    for (i = 0; i < json_object_array_length(array); i++) {
-        const unsigned char *p; const char *value = f_text(json_object_array_get_idx(array, i));
-        if (!value || strlen(value) >= 1024) return false;
-        for (p = (const unsigned char *)value; *p; p++) if (*p < 32 || *p == 127) return false;
-    }
-    return true;
-}
-
-static bool pending_requests_valid(json_object *pending) {
-    size_t i;
-    if (!json_object_is_type(pending, json_type_array) || json_object_array_length(pending) > OBSERVATION_REQUEST_LIMIT) return false;
-    for (i = 0; i < json_object_array_length(pending); i++) {
-        json_object *request = json_object_array_get_idx(pending, i);
-        if (!json_object_is_type(request, json_type_object) || !bounded_text(request, "request_id", 128, false) ||
-            !bounded_text(request, "step_id", 128, false) || !bounded_text(request, "state", 64, false) ||
-            !bounded_text(request, "message", 1024, true) || !bounded_text(request, "expires_at", 128, true)) return false;
-    }
-    return true;
-}
-
-static bool observation_reason_valid(const char *reason) {
-    static const char *const reasons[] = {"admission", "dependency", "authentication", "approval", "reconciliation", "none", NULL};
-    return f_listed(reasons, reason);
-}
-
-static bool observation_owner_valid(json_object *owner) {
-    return json_object_is_type(owner, json_type_object) && bounded_text(owner, "kind", 64, false) &&
-        bounded_text(owner, "state", 64, false) && bounded_text(owner, "recorded_state", 64, true) &&
-        bounded_text(owner, "failure", 1024, true);
-}
-
-static bool observation_waiting_valid(json_object *waiting) {
-    const char *reason = f_string(waiting, "reason");
-    return json_object_is_type(waiting, json_type_object) && bounded_text(waiting, "reason", 32, false) &&
-        bounded_text(waiting, "detail", 1024, false) && bounded_text(waiting, "next_action", 1024, false) &&
-        reason && observation_reason_valid(reason);
-}
-
-static bool observation_times_valid(json_object *times) {
-    return json_object_is_type(times, json_type_object) && observation_time(times, "accepted_at") &&
-        observation_time(times, "started_at") && observation_time(times, "resumed_at") &&
-        observation_time(times, "finished_at") && observation_time(times, "receiver_observed_at");
-}
-
-static bool observation_contract_valid(json_object *contract) {
-    return json_object_is_type(contract, json_type_object) && bounded_text(contract, "availability", 32, false) &&
-        bounded_text(contract, "reason", 1024, false) &&
-        bounded_string_array(f_field(contract, "missing_evidence"), OBSERVATION_REQUEST_LIMIT);
-}
-
-static bool observation_step_valid(json_object *step) {
-    return json_object_is_type(step, json_type_object) && bounded_text(step, "step_id", 128, false) &&
-        bounded_text(step, "attempt_id", 128, true) && bounded_text(step, "state", 64, false) &&
-        bounded_text(step, "agent_profile", 128, false) && bounded_text(step, "kind", 64, false) &&
-        bounded_text(step, "waiting_reason", 32, false);
-}
-
-static bool observation_steps_valid(json_object *steps) {
-    size_t i;
-    if (!json_object_is_type(steps, json_type_array) || json_object_array_length(steps) > OBSERVATION_STEP_LIMIT) return false;
-    for (i = 0; i < json_object_array_length(steps); i++) if (!observation_step_valid(json_object_array_get_idx(steps, i))) return false;
-    return true;
-}
-
-bool f_observation_task_valid(json_object *task) {
-    json_object *owner, *waiting, *times, *contract, *pending, *steps;
-    json_object *configuration = f_field(task, "effective_configuration");
-    if (!json_object_is_type(task, json_type_object) || !bounded_text(task, "task_id", 128, false) ||
-        !bounded_text(task, "run_id", 128, true) || !bounded_text(task, "step_id", 128, true) ||
-        !bounded_text(task, "attempt_id", 128, true) || !bounded_text(task, "execution_state", 64, false) ||
-        !bounded_text(task, "assigned_host", 256, true) || !bounded_text(task, "workspace", F_PATH, true) ||
-        !bounded_text(task, "agent_profile", 128, false)) return false;
-    owner = f_field(task, "execution_owner"); waiting = f_field(task, "waiting"); times = f_field(task, "observation_timestamps");
-    contract = f_field(task, "contract"); pending = f_field(task, "pending_requests"); steps = f_field(task, "steps");
-    return observation_owner_valid(owner) && observation_waiting_valid(waiting) && observation_times_valid(times) &&
-        json_object_is_type(configuration, json_type_object) &&
-        strlen(json_object_to_json_string_ext(configuration, JSON_C_TO_STRING_PLAIN)) < 131072 &&
-        observation_contract_valid(contract) && pending_requests_valid(pending) && observation_steps_valid(steps);
-}
+bool f_observation_task_valid(json_object *task) { return f_shape_fits(task, &task_shape, NULL); }
 
 static bool duplicate_task(json_object *tasks, size_t index, const char *task_id) {
     size_t i;
@@ -180,14 +131,13 @@ static bool duplicate_task(json_object *tasks, size_t index, const char *task_id
     return false;
 }
 
-static bool observation_snapshot_valid(json_object *snapshot) {
-    json_object *tasks; size_t i;
-    if (!json_object_is_type(snapshot, json_type_object) || !f_number_is(snapshot, "snapshot_schema_version", 1) ||
-        !observation_time(snapshot, "receiver_observed_at") || !(tasks = f_field(snapshot, "tasks")) ||
-        !json_object_is_type(tasks, json_type_array) || json_object_array_length(tasks) > OBSERVATION_TASK_LIMIT) return false;
+/* why gets the reason when it does not hold. */
+static bool snapshot_holds(json_object *snapshot, struct hydra_text *why) {
+    json_object *tasks = f_field(snapshot, "tasks"); size_t i;
+    if (!f_shape_fits(snapshot, &snapshot_shape, why)) return false;
     for (i = 0; i < json_object_array_length(tasks); i++) {
-        json_object *task = json_object_array_get_idx(tasks, i);
-        if (!f_observation_task_valid(task) || duplicate_task(tasks, i, f_string(task, "task_id"))) return false;
+        const char *id = f_string(json_object_array_get_idx(tasks, i), "task_id");
+        if (duplicate_task(tasks, i, id)) { hydra_text_format(why, "tasks has %s twice", id); return false; }
     }
     return true;
 }
@@ -208,15 +158,17 @@ static bool private_cache_entry(const char *path, bool directory) {
 }
 
 static json_object *cache_read(const struct f_remote *remote) {
-    char path[F_PATH], directory[F_PATH]; json_object *cache, *snapshot, *confirmed; const char *host, *target, *home;
+    char path[F_PATH], directory[F_PATH]; json_object *cache; struct hydra_text why = {0}; bool usable;
     if (cache_path(path, remote->name) || f_path(directory, sizeof(directory), f_home, "fleet/observations") ||
         !private_cache_entry(directory, true) || !private_cache_entry(path, false)) return NULL;
-    cache = f_read_json(path, OBSERVATION_CACHE_LIMIT); snapshot = f_field(cache, "snapshot");
-    host = f_string(cache, "host"); target = f_string(cache, "target"); home = f_string(cache, "home"); confirmed = f_field(cache, "last_confirmed_at");
-    if (!f_number_is(cache, "schema_version", 1) || !host || strcmp(host, remote->name) || !target || strcmp(target, remote->target) ||
-        !home || strcmp(home, remote->home) || !json_object_is_type(confirmed, json_type_int) || json_object_get_int64(confirmed) < 0 ||
-        !observation_snapshot_valid(snapshot)) { json_object_put(cache); return NULL; }
-    return cache;
+    cache = f_read_json(path, OBSERVATION_CACHE_LIMIT);
+    usable = f_shape_fits(cache, &cache_shape, NULL) && !strcmp(f_string(cache, "host"), remote->name) &&
+        !strcmp(f_string(cache, "target"), remote->target) && !strcmp(f_string(cache, "home"), remote->home) &&
+        snapshot_holds(f_field(cache, "snapshot"), &why);
+    hydra_text_free(&why);
+    if (usable) return cache;
+    json_object_put(cache);
+    return NULL;
 }
 
 static void cache_write(const struct f_remote *remote, json_object *snapshot, int64_t confirmed) {
@@ -253,15 +205,25 @@ static void freshness(json_object *data, int64_t confirmed, int64_t now, bool st
     json_object_object_add(data, "freshness", value); f_nullable_int_add(data, "last_confirmed_at", confirmed);
 }
 
+/* Says which part of the answer is wrong; takes why. */
+static json_object *malformed_row(const struct f_remote *remote, struct hydra_text *why) {
+    struct hydra_text message = {0}; char *reason = hydra_text_take(why), *text; json_object *row;
+    hydra_text_format(&message, "receiver returned a malformed observation snapshot: %s", reason ? reason : "out of memory");
+    text = hydra_text_take(&message);
+    row = f_error("fleet-overview", "invalid_response", text ? text : "receiver returned a malformed observation snapshot");
+    f_string_add(row, "host", remote->name);
+    free(reason); free(text);
+    return row;
+}
 static json_object *decorate(json_object *row, const struct f_remote *remote, int64_t now) {
     json_object *data = f_field(row, "data"), *snapshot, *out;
     const char *code = f_string(f_field(row, "error"), "code");
     if (json_object_get_boolean(f_field(row, "ok"))) {
+        struct hydra_text why = {0};
         snapshot = clone_json(data);
-        if (!snapshot || !observation_snapshot_valid(snapshot)) {
+        if (!snapshot_holds(snapshot, &why)) {
             json_object_put(snapshot); json_object_put(row);
-            row = f_error("fleet-overview", "invalid_response", "receiver returned a malformed observation snapshot");
-            f_string_add(row, "host", remote->name); return row;
+            return malformed_row(remote, &why);
         }
         cache_write(remote, snapshot, now); connection(data, "reachable", NULL); freshness(data, now, now, false); json_object_put(snapshot); f_string_add(row, "host", remote->name); return row;
     }
