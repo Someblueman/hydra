@@ -221,7 +221,9 @@ static json_object *start(json_object *args, const char *directory) {
     const char *commit = f_string(args, "commit"), *digest = f_string(args, "bundle_sha256");
     char path[F_PATH], actual[65];
     if (!task_hex(commit, 40) && !task_hex(commit, 64)) return refuse("invalid_input", "the plan names no commit");
-    if (digest && (f_path(path, sizeof(path), directory, "source.bundle") || f_hash(path, actual) || strcmp(actual, digest))) return refuse("damaged", "the commits did not arrive whole");
+    /* Sent again after a lost answer, the plan runs already and its commits
+     * were unpacked. */
+    if (digest && !has_commit(".", commit) && (f_path(path, sizeof(path), directory, "source.bundle") || f_hash(path, actual) || strcmp(actual, digest))) return refuse("damaged", "the commits did not arrive whole");
     if (task_write_json(directory, "compiled.json", f_field(args, "compiled"), true)) return refuse("io_failed", "the host could not store the plan");
     return shell("start", directory, commit, NULL);
 }

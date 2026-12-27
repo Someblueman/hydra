@@ -113,6 +113,7 @@ static bool draft_after(const char *planning, const char *run) {
 static enum epic_state launch_state(struct epic_part *part, const char *launch) {
     char state[EPIC_TEXT], failure[sizeof(part->problem)], *message;
     scalar(launch, "state", state, sizeof(state));
+    scalar(launch, "away/host", part->host, sizeof(part->host));
     if (strcmp(state, "failed") && strcmp(state, "finished")) return EPIC_RUNNING;
     scalar(launch, "failure", failure, sizeof(failure));
     if ((message = strchr(failure, '\t'))) { message++; message[strcspn(message, "\t")] = '\0'; (void)f_copy(part->problem, sizeof(part->problem), message); }

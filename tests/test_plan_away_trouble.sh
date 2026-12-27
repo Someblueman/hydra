@@ -13,15 +13,30 @@ hold_plan far e release-e
 wait_for 'the agent there' agent_there e
 : > "$root/unplugged"
 wait_for 'the lost connection to show' grep -q 'No connection to far' "$(run_dir)/steps/elsewhere/attempt-1/stdout"
-follower="$(cat "$(run_dir)/steps/elsewhere/command-pid")"
-kill -9 "$follower"
-second() { [ -d "$(run_dir)/steps/elsewhere/attempt-2" ]; }
+# Only the shell around the follower dies, so the follower itself goes on. The
+# one that starts after it stands still until the first has brought the result.
+steps="$(run_dir)/steps/elsewhere"
+kill -9 "$(cat "$steps/command-pid")"
+second() { [ -s "$steps/attempt-2/stdout" ]; }
 wait_for 'the follower to start again' second
+next="$(pgrep -P "$(cat "$steps/command-pid")")"
+kill -STOP "$next"
 rm "$root/unplugged"
 : > "$root/release-e"
+wait_for 'the first follower to bring the result' grep -q 'Its commit' "$steps/attempt-1/stdout"
+kill -CONT "$next"
 wait_for 'the plan to end' run_ended
 review_has 'verdict PASS (verified)' && [ "$(find "$far/home" -name run-id -path '*runs*' | wc -l)" -eq 1 ]
 is 'a lost connection and a dead follower change nothing'
+
+# The plan starts there, with a commit that had to be sent, but the answer is
+# lost, so it is started twice.
+echo later > later.txt && git add later.txt && git commit -qm later
+: > "$root/drop-start"
+started far 'write s.txt text' s
+wait_for 'the plan to end' run_ended
+[ -f "$root/dropped" ] && review_has 'verdict PASS (verified)' && [ "$(find "$far/home" -name run-id -path '*runs*' | wc -l)" -eq 2 ]
+is 'a lost answer to the start changes nothing'
 
 # Cancelled here is cancelled there.
 hold_plan far f never

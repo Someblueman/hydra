@@ -96,11 +96,12 @@ epic_launch() {
         rm -rf "$_el_tmp"
         return 1
     fi
-    # A part for any computer goes to a free one, and stays here only when
-    # there is none.
+    # A part for any computer goes to a free one with a slot left, and stays
+    # here only when there is none.
     _el_host="$4"
     if [ "$_el_host" = any ]; then
-        if ! _el_host="$(workflow_plan_tool away-place "$_el_tmp/compiled.json" any "$3" "${1%/epics/*}/workflows/runs")"; then _el_host=local; fi
+        # shellcheck disable=SC2046 # Names of computers have no spaces.
+        if ! _el_host="$(workflow_plan_tool away-place "$_el_tmp/compiled.json" any "$3" "${1%/epics/*}/workflows/runs" $(epic_full_hosts "$1"))"; then _el_host=local; fi
         _el_host="$(printf '%s\n' "$_el_host" | cut -f1)"
     fi
     if [ "$_el_host" = local ] && [ "$5" -le 0 ]; then rm -rf "$_el_tmp"; return 2; fi
@@ -177,6 +178,13 @@ epic_merge() {
 epic_slots() {
     _es_limit="$(epic_scalar "$1/parallel")"
     printf '%s\n' $((${_es_limit:-2} - $(awk -F '\t' -v host="$2" '$1 == "P" && ($3 == "running" || $3 == "asking") && $10 == host { n++ } END { print n + 0 }' "$1/rows.tmp")))
+}
+
+# Usage: epic_full_hosts <epic-dir>
+# The other computers that run as many parts as the user allows on each.
+epic_full_hosts() {
+    awk -F '\t' '$1 == "P" && $10 != "-" { print $10 }' "$1/rows.tmp" | sort -u |
+        while IFS= read -r _efh_host; do [ "$(epic_slots "$1" "$_efh_host")" -gt 0 ] || printf '%s\n' "$_efh_host"; done
 }
 
 # Usage: epic_start_planned <epic-dir> <part> <worktree> <wish>

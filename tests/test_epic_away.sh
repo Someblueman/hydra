@@ -36,6 +36,29 @@ EOF
 is 'one part ran there and one here, and the last where it asked to'
 hydra epic --tui-data | grep -q '^P	whole	done	.*	far	[^	]*$'
 is 'the control centre gets where a part ran'
+# The other computer would take two parts, but the epic allows one on each.
+on_far admission configure 4 4 0 8 - > "$root/log" 2>&1
+is 'the other computer takes several plans'
+propose > "$root/log" <<EOF
+{"epic":"epic-1","id":"many","goal":"Three files","parts":[
+{"id":"one","plan":$(host_plan any 'hold go\nwrite one.txt 1' one)},
+{"id":"two","plan":$(host_plan any 'hold go\nwrite two.txt 2' two)},
+{"id":"three","plan":$(host_plan any 'hold go\nwrite three.txt 3' three)}]}
+EOF
+echo 1 > "$store/epics/many/parallel"
+accept many > "$root/log" 2>&1
+wait_part many one running
+wait_part many two running
+hydra epic status many --json > "$root/log"
+python3 - "$root/log" <<'EOF'
+import json, sys
+parts = {p["id"]: p for p in json.load(open(sys.argv[1]))["data"]["parts"]}
+assert (parts["one"]["host"], parts["two"]["host"], parts["three"]["state"]) == ("far", None, "ready"), parts
+EOF
+is 'the limit holds on the other computer too'
+: > "$root/go"
+wait_part many three 'done'
+
 hydra epic land notes > "$root/log" 2>&1
 [ -s store.txt ] && [ -s ui.txt ] && [ -s whole.txt ]
 is 'the epic lands with the work of both computers'

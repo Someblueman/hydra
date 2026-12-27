@@ -23,17 +23,22 @@ static void planning_agent(const char *profile, char *tools, size_t tools_size, 
     *step = "an agent step gives the worker agent its complete instructions; ";
 }
 
+/* Where Hydra keeps the computers that are set up. */
+static DIR *planning_remotes(void) {
+    const char *home = getenv("HYDRA_HOME"), *user = getenv("HOME");
+    bool own = home && *home;
+    char path[4096];
+    int n = snprintf(path, sizeof(path), "%s%s/fleet/remotes", own ? home : user ? user : "", own ? "" : "/.hydra");
+    return n < 0 || (size_t)n >= sizeof(path) ? NULL : opendir(path);
+}
 /* The names of the computers set up for Hydra, joined by commas; "" when there
  * are none. */
 static void planning_host_names(char *out, size_t size) {
-    const char *home = getenv("HYDRA_HOME"), *user = getenv("HOME");
-    char path[4096];
     struct dirent *entry;
     size_t used = 0;
-    DIR *all;
-    int n = home && *home ? snprintf(path, sizeof(path), "%s/fleet/remotes", home) : snprintf(path, sizeof(path), "%s/.hydra/fleet/remotes", user ? user : "");
+    DIR *all = planning_remotes();
     out[0] = '\0';
-    if (n < 0 || (size_t)n >= sizeof(path) || !(all = opendir(path))) return;
+    if (!all) return;
     while ((entry = readdir(all))) {
         size_t length = strlen(entry->d_name);
         if (length <= 5 || entry->d_name[0] == '.' || strcmp(entry->d_name + length - 5, ".json") || used + length + 3 > size) continue;

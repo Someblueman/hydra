@@ -17,6 +17,11 @@
 
 static int64_t minutes(int64_t seconds) { return (seconds + 59) / 60; }
 
+static const char *other_kind(json_object *step, const char *kind) {
+    if (f_field(f_field(step, "args"), "merge")) return "merge";
+    if (plan_away_step(step)) return "away";
+    return kind ? kind : "step";
+}
 static json_object *step_kind(json_object *step, const char **kind) {
     json_object *args = f_field(step, "args");
     const char *value = f_string(step, "kind");
@@ -30,9 +35,7 @@ static json_object *step_kind(json_object *step, const char **kind) {
     else if (plan_review_step(step)) *kind = "review";
     else if (f_string(args, "profile")) *kind = "agent";
     else if (f_field(args, "argv")) *kind = "command";
-    else if (f_field(args, "merge")) *kind = "merge";
-    else if (plan_away_step(step)) *kind = "away";
-    else *kind = value ? value : "step";
+    else *kind = other_kind(step, value);
     return args;
 }
 /* The whole command, however long: the reader approves what it says. */

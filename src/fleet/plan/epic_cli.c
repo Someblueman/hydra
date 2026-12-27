@@ -121,6 +121,11 @@ static json_object *rows_command(int argc, char **argv) {
     return NULL;
 }
 
+static void running_hint(const struct epic_part *part) {
+    if (!part->run[0]) { printf("starting"); return; }
+    if (part->host[0]) printf("on %s; ", part->host);
+    printf("follow it with hydra plan status %s", part->run);
+}
 /* What the state means and what the user can do about it. */
 static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
     const char *id = epic->id;
@@ -130,7 +135,7 @@ static void hint(const struct epic *epic, const struct epic_part *part, const ch
         case EPIC_PLANNING: printf("plan it with its agent: hydra switch %s", part->branch); break;
         case EPIC_PROPOSED: printf("its plan waits for you: hydra plan show %s, then hydra plan approve %s", part->branch, part->branch); break;
         case EPIC_STOPPED: printf("its planning head was stopped: hydra resume %s", part->branch); break;
-        case EPIC_RUNNING: if (part->run[0]) printf("%s%s%sfollow it with hydra plan status %s", part->host[0] ? "on " : "", part->host, part->host[0] ? "; " : "", part->run); else printf("starting"); break;
+        case EPIC_RUNNING: running_hint(part); break;
         case EPIC_ASKING: printf("asks you something: hydra plan status %s", part->run); break;
         case EPIC_FAILED:
             if (part->problem[0]) { line_text(part->problem, 400); printf("; "); }

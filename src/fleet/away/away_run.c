@@ -1,4 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
+#define _DARWIN_C_SOURCE
 #include "fleet/away/away.h"
 #include "fleet/plan/plan.h"
 #include "fleet/support/files.h"
@@ -11,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -334,6 +336,7 @@ static bool bring_back(const struct away *a) {
     forget(a, "result.bundle");
     if (good) {
         printf("The checks passed on %s. Its commit %.12s is here.\n", a->host, commit);
+        (void)record(a, "result", commit);
         /* The branches stay there; a host that cannot tidy up now is no failure. */
         leave(a, "done");
     }
@@ -373,16 +376,48 @@ static bool finish(struct away *a, json_object *end) {
     explain_failure(a, status);
     return false;
 }
+/* When this step is started again, the process that followed the plan before
+ * may live on without the step it belonged to. Only one follows it at a time;
+ * the system gives the lock back however a process ends. -1 when the step is
+ * over first. */
+static int take_turn(const struct away *a) {
+    char path[F_PATH];
+    int fd = f_path(path, sizeof(path), a->directory, "follower") ? -1 : open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    bool told = false;
+    while (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) {
+        if (over(a)) { close(fd); return -1; }
+        if (!told) { puts("The process that followed this plan before is still at it; waiting for it."); (void)fflush(stdout); }
+        told = true;
+        pause_for(1);
+    }
+    return fd;
+}
+/* Whether the follower before this one brought the result already. */
+static bool brought(const struct away *a) {
+    char commit[65];
+    char *here[] = {"merge-base", "--is-ancestor", commit, "HEAD", NULL};
+    if (!recorded(a->directory, "result", commit, sizeof(commit)) || task_git_ok(a->tree, here)) return false;
+    printf("The commit %.12s from %s is here already.\n", commit, a->host);
+    return true;
+}
+static bool see_through(struct away *a) {
+    json_object *end = NULL;
+    int turn = take_turn(a);
+    bool good = turn >= 0 && (brought(a) || (find_project(a) && start(a) && (end = wait_for_end(a)) && finish(a, end)));
+    json_object_put(end);
+    if (turn >= 0) close(turn);
+    return good;
+}
+
 /* away-run <run-dir> <worktree> <seconds> */
 json_object *away_run_cli(int argc, char **argv) {
     struct away a;
-    json_object *end = NULL;
     bool good;
     if (argc != 4 || !open_away(&a, argv[1], argv[2])) return plan_failure("workflow plan", "invalid_away", "the run does not say which plan another computer does", "approve the plan again");
     a.end = time(NULL) + (time_t)strtol(argv[3], NULL, 10);
-    good = find_project(&a) && start(&a) && (end = wait_for_end(&a)) && finish(&a, end);
+    good = see_through(&a);
     if (!good && abandoned(&a, argv[1])) cancel(&a);
-    json_object_put(end); json_object_put(a.compiled);
+    json_object_put(a.compiled);
     /* main reports an interruption by its signal. */
     return good || f_stopped ? NULL : plan_failure("workflow plan", "away_failed", "the plan did not succeed on the other computer", "see what this step printed");
 }

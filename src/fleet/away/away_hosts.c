@@ -40,10 +40,18 @@ json_object *away_roots(const char *source) {
     return roots;
 }
 
+static const char *lacks(json_object *missing, char *text, size_t size) {
+    size_t used = (size_t)snprintf(text, size, "lacks");
+    for (size_t i = 0; i < away_length(missing) && used < size; i++) {
+        const char *tool = f_text(json_object_array_get_idx(missing, i));
+        bool agent = !strncmp(tool, "profile:", 8);
+        used += (size_t)snprintf(text + used, size - used, "%s %s%s", i ? "," : "", agent ? "the agent " : "", agent ? tool + 8 : tool);
+    }
+    return text;
+}
 /* Why the host cannot take the plan, or NULL. */
 static const char *problem_of(json_object *reply, const char *host, char *text, size_t size) {
     json_object *data = f_field(reply, "data"), *missing = f_field(data, "missing"), *load = f_field(data, "load");
-    size_t used = 0;
     if (!reply) return "cannot be reached, or its Hydra is too old for this: see hydra fleet doctor";
     if (!json_object_get_boolean(f_field(reply, "ok"))) return f_string(f_field(reply, "error"), "message");
     if (!f_string(data, "project")) {
@@ -52,14 +60,7 @@ static const char *problem_of(json_object *reply, const char *host, char *text, 
     }
     if (placement_drained(host)) return "takes no new work: hydra fleet placement undrain";
     if (json_object_get_int64(f_field(load, "disk_free_kb")) < json_object_get_int64(f_field(load, "disk_floor_kb"))) return "has too little free disk space";
-    if (!away_length(missing)) return NULL;
-    used = (size_t)snprintf(text, size, "lacks");
-    for (size_t i = 0; i < away_length(missing) && used < size; i++) {
-        const char *tool = f_text(json_object_array_get_idx(missing, i));
-        bool agent = !strncmp(tool, "profile:", 8);
-        used += (size_t)snprintf(text + used, size - used, "%s %s%s", i ? "," : "", agent ? "the agent " : "", agent ? tool + 8 : tool);
-    }
-    return text;
+    return away_length(missing) ? lacks(missing, text, size) : NULL;
 }
 static json_object *host_row(const char *host, json_object *roots, json_object *tools) {
     json_object *args = json_object_new_object(), *row = json_object_new_object(), *reply;
@@ -165,14 +166,32 @@ static void print_why_none(json_object *rows) {
     }
     putchar('\n');
 }
+/* Hosts that are not to be chosen, whatever they could take. */
+static void leave_out(json_object *rows, char **hosts, int count) {
+    for (size_t i = 0; i < away_length(rows); i++) {
+        json_object *row = json_object_array_get_idx(rows, i);
+        for (int k = 0; k < count; k++) {
+            if (strcmp(hosts[k], f_string(row, "host"))) continue;
+            json_object_object_add(row, "usable", json_object_new_boolean(false)); f_nullable_add(row, "problem", "has as many parts of this epic as you allow");
+        }
+    }
+}
+/* The free computer that takes a plan for any, or why there is none. */
+static void place_any(json_object *rows, const char *runs, char **out, int count) {
+    json_object *chosen;
+    add_on_the_way(rows, runs);
+    leave_out(rows, out, count);
+    if ((chosen = best(rows))) puts(f_string(chosen, "host")); else print_why_none(rows);
+}
 
-/* away-place <compiled> <host> <source> <runs>: "<host>" for a computer that
- * takes the plan, or "local<TAB>why" when any was asked for and none does. */
+/* away-place <compiled> <host> <source> <runs> [<host left out>...]: "<host>"
+ * for a computer that takes the plan, or "local<TAB>why" when any was asked for
+ * and none does. */
 json_object *away_place_cli(int argc, char **argv) {
-    json_object *compiled = argc == 5 ? plan_read(argv[1]) : NULL, *plan = f_field(compiled, "plan"), *rows, *result = NULL;
+    json_object *compiled = argc >= 5 ? plan_read(argv[1]) : NULL, *plan = f_field(compiled, "plan"), *rows, *result = NULL;
     const char *bound = compiled ? away_bound(plan) : NULL;
-    bool any = argc == 5 && !strcmp(argv[2], AWAY_ANY);
-    if (!compiled || !away_host_name(argv[2])) { json_object_put(compiled); return plan_failure("workflow plan", "invalid_arguments", "use away-place <compiled> <host> <source> <runs>", "run hydra plan --help"); }
+    bool any = argc >= 5 && !strcmp(argv[2], AWAY_ANY);
+    if (!compiled || !away_host_name(argv[2])) { json_object_put(compiled); return plan_failure("workflow plan", "invalid_arguments", "use away-place <compiled> <host> <source> <runs> [<host left out>...]", "run hydra plan --help"); }
     if (bound) {
         if (any) printf("local\t%s\n", bound);
         else result = plan_failure("workflow plan", "not_movable", bound, "leave host out of the plan");
@@ -180,11 +199,8 @@ json_object *away_place_cli(int argc, char **argv) {
         return result;
     }
     rows = host_rows(argv[3], any ? NULL : argv[2], f_field(f_field(plan, "envelope"), "tools"));
-    if (any) {
-        json_object *chosen;
-        add_on_the_way(rows, argv[4]);
-        if ((chosen = best(rows))) puts(f_string(chosen, "host")); else print_why_none(rows);
-    } else if (json_object_get_boolean(f_field(json_object_array_get_idx(rows, 0), "usable"))) puts(argv[2]);
+    if (any) place_any(rows, argv[4], argv + 5, argc - 5);
+    else if (json_object_get_boolean(f_field(json_object_array_get_idx(rows, 0), "usable"))) puts(argv[2]);
     else {
         char message[1400];
         (void)f_format(message, sizeof(message), "%s %s", argv[2], f_string(json_object_array_get_idx(rows, 0), "problem"));

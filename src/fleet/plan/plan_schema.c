@@ -103,9 +103,14 @@ static bool merge_recipe(json_object *args) {
 }
 /* The step of a run that follows a plan on another computer. Hydra writes it
  * itself, when a plan that names a host is started. */
-static bool away_recipe(json_object *args) {
+static bool away_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
     const char *const keys[] = {"head", "away", "plan", "timeout", NULL};
-    return task_keys(args, keys) && away_host_name(f_string(args, "away")) && task_hex(f_string(args, "plan"), 64);
+    const char *code = NULL;
+    if (!task_keys(args, keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400) ||
+        !away_host_name(f_string(args, "away")) || !task_hex(f_string(args, "plan"), 64)) code = "invalid_step";
+    else if (!plan_has(f_field(env, "effects"), "execute")) code = "unauthorized";
+    if (code) plan_error(errors, path, code, "a step on another computer names head, away, plan and timeout, and needs the effect execute");
+    return !code;
 }
 bool plan_question(json_object *value) {
     const char *text = f_text(value);
@@ -133,13 +138,11 @@ static bool yaml_argv(json_object *argv) {
     return true;
 }
 static bool exec_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
-    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "review", "fixes", "repeats", "away", "plan", "timeout", NULL};
+    const char *const exec_keys[] = {"head", "argv", "profile", "prompt_input", "prompt", "result_file", "merge", "review", "fixes", "repeats", "timeout", NULL};
     json_object *argv = f_field(args, "argv");
     char tool[128];
     if (!task_keys(args, exec_keys) || !plan_id(f_string(args, "head")) || !plan_integer(args, "timeout", 1, 86400)) goto invalid;
-    if (f_field(args, "away") || f_field(args, "plan")) {
-        if (!away_recipe(args)) goto invalid;
-    } else if (f_field(args, "merge")) {
+    if (f_field(args, "merge")) {
         if (!merge_recipe(args)) goto invalid;
         if (!plan_has(f_field(env, "effects"), "worktree")) goto unauthorized;
     } else if (argv) {
@@ -161,6 +164,9 @@ invalid:
     plan_error(errors, path, "invalid_step", "invalid fields, recipe, dependency list, role or write scope"); return false;
 unauthorized:
     plan_error(errors, path, "unauthorized", "operation, tool or write scope is outside the declared envelope"); return false;
+}
+static bool run_recipe(json_object *args, json_object *env, json_object *errors, const char *path) {
+    return f_field(args, "away") ? away_recipe(args, env, errors, path) : exec_recipe(args, env, errors, path);
 }
 static bool step_fields(json_object *step) {
     const char *const keys[] = {"id", "role", "kind", "needs", "args", "writes", NULL};
@@ -207,7 +213,7 @@ static bool local_recipe(json_object *step, json_object *env, json_object *error
         plan_error(errors, path, "invalid_step", "a push has head, push (the branch on origin), timeout and optionally pull_request; checks has head, checks (the push step) and timeout; both have the role verify and no writes");
         return false;
     }
-    if (!exec_recipe(args, env, errors, path) || !review_recipe(args, role, writes, errors, path)) return false;
+    if (!run_recipe(args, env, errors, path) || !review_recipe(args, role, writes, errors, path)) return false;
     if (plan_rounds_recipe(args)) return true;
     plan_error(errors, path, "invalid_step", "fixes names the review whose findings an agent step fixes, and repeats the step that a command or review does again");
     return false;

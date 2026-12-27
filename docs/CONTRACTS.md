@@ -1584,7 +1584,7 @@ of short plans that name none.
 A plan's optional member `host` (short form and schema 1) is a registered alias or `any`;
 `local` means what leaving it out means. A plan with a push step, or without one result
 head, fails with `not_movable`. When the launch owner starts such a plan it chooses a host
-(`workflow-plan away-place <compiled> <host> <source> <runs>` prints the alias, or
+(`workflow-plan away-place <compiled> <host> <source> <runs> [<host left out>...]` prints the alias, or
 `local<TAB>why`) and runs a plan of its own here: a worker head with the approved plan's
 result branch, the step `elsewhere`, and the check `checked-elsewhere`, which passes when
 that head is the commit in `refs/hydra/away/<digest>`. The run records under `away/`: `host`,

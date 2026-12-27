@@ -2,7 +2,8 @@
 # Sourced by the cases about plans on another computer, with REPO set: what
 # tests/epic_fixture.sh sets up, and a second computer named far, which is a
 # clone with a HYDRA_HOME of its own behind a stand-in for ssh. Creating
-# $root/unplugged takes it off the network.
+# $root/unplugged takes it off the network, and $root/drop-start loses its answer
+# to the next plan that is started there.
 # shellcheck source=tests/epic_fixture.sh disable=SC1091
 . "$REPO/tests/epic_fixture.sh"
 
@@ -12,7 +13,14 @@ cat > "$root/bin/ssh" <<EOF
 [ "\${1:-}" != -G ] || { printf 'user test\nhostname far\nport 22\n'; exit 0; }
 [ ! -f "$root/unplugged" ] || { echo 'ssh: connect to host far port 22: No route to host' >&2; exit 255; }
 for command do :; done
-cd "$far" && HOME="$far" exec /bin/sh -c "\$command"
+cd "$far" || exit 1
+[ -f "$root/drop-start" ] || HOME="$far" exec /bin/sh -c "\$command"
+cat > "$root/request.\$\$"
+HOME="$far" /bin/sh -c "\$command" < "$root/request.\$\$" > "$root/answer.\$\$"
+status=\$?
+if grep -q '"op": *"start"' "$root/request.\$\$"; then mv "$root/drop-start" "$root/dropped"; exit 255; fi
+cat "$root/answer.\$\$"
+exit "\$status"
 EOF
 chmod +x "$root/bin/ssh"
 mkdir -p "$far"
