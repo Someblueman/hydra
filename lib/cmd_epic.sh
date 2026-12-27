@@ -14,6 +14,9 @@ Hydra epic form (epic-1). Publish it with: hydra epic propose <epic.json>
     {"id": "ui", "plan": {"plan": "simple-1", "...": "..."}},
     {"id": "search", "needs": ["store"], "objective": "Search all notes from the store"},
     {"id": "whole", "needs": ["ui", "search"], "plan": {"plan": "simple-1", "...": "..."}}
+  ],
+  "done_when": [
+    {"id": "finds", "criterion": "A search finds a note by a word in it", "run": ["make", "test-search"]}
   ]
 }
 
@@ -32,6 +35,12 @@ parts   1 to 32 parts. Each is one plan with one result. Each has a unique id
                      there, an agent plans the part with the user on the code
                      written so far, and the user approves that plan. Parts that
                      do not need it go on.
+done_when  Optional: 1 to 32 criteria of the goal itself. Each has a unique id,
+        criterion (what has to hold) and run (the command that shows it, as a
+        list of strings), and may have timeout (seconds, default 600). Hydra
+        runs every command on the epic's branch after each merge and shows
+        which pass, so write them to fail until the work is there. Their
+        tools need the plan policy's leave, like a step's.
 id      Optional name (default: from the goal; at most 24 characters).
 
 Each part's checks run on that part's own work. End with a part that needs the
@@ -50,6 +59,7 @@ cmd_epic_usage() {
         '       hydra epic status [<epic>] [--json]' \
         '       hydra epic pause|continue [<epic>]' \
         '       hydra epic retry|replan|done <part> [--epic <epic>]' \
+        '       hydra epic measure [<epic>]' \
         '       hydra epic land [<epic>] [--so-far] [--keep-head]' \
         '       hydra epic remove <epic>' \
         '       hydra epic schema' \
@@ -59,6 +69,8 @@ cmd_epic_usage() {
         'plan and starts the parts; two at a time unless --parallel says otherwise (1 to 8).' \
         'replan has an agent plan a part with you when its turn comes, instead of the plan' \
         'it carries; done takes a part as done whatever happened to its plan.' \
+        'measure runs the commands of the goal'"'"'s criteria (done_when) now; Hydra does it by' \
+        'itself after every merge, and status shows which pass.' \
         'propose exits 0 when the epic it published passes the plan policy, 3 when it is' \
         'published but fails it; any other failure published nothing.'
 }
@@ -128,6 +140,11 @@ cmd_epic_check() {
         workflow_plan_diagnostics < "$3/check.json"
         _cec_status=3
     done
+    if ! workflow_plan_tool epic-tools "$1" "$2/policy.json" > "$3/check.json" 2>&1; then
+        echo 'The criteria of the goal do not pass the project'"'"'s plan policy:'
+        workflow_plan_diagnostics < "$3/check.json"
+        _cec_status=3
+    fi
     return "$_cec_status"
 }
 
@@ -226,6 +243,16 @@ cmd_epic_review() {
         workflow_plan_tool summary "$2/compiled.json" || return 1
         workflow_plan_tool heads "$2/compiled.json" >> "$2/heads" || return 1
     done
+    workflow_plan_tool epic-criteria "$2/draft.json" > "$2/criteria" || return 1
+    if [ -s "$2/criteria" ]; then
+        if ! workflow_plan_tool epic-tools "$2/draft.json" "$2/policy.json" > "$2/check.json" 2>&1; then
+            echo 'The criteria of the goal cannot be approved:' >&2
+            workflow_plan_diagnostics < "$2/check.json" >&2
+            return 1
+        fi
+        printf '\n=== The goal is measured by these commands, on the epic'"'"'s branch after every merge\n'
+        awk -F '\t' '{ printf "  %s: %s\n      runs: %s (at most %s seconds)\n", $1, $4, $3, $2 }' "$2/criteria"
+    fi
     _cer_twice="$(LC_ALL=C sort "$2/heads" | uniq -d | tr '\n' ' ')"
     if [ -n "$_cer_twice" ]; then
         cli_error epic duplicate_branch "two parts create the same branch: $_cer_twice" 'ask the agent to give them different names'
@@ -368,7 +395,7 @@ cmd_epic_tui_data() {
         fi
         # One that cannot be read must not hide the others.
         workflow_plan_tool epic-page "${_cetd_root%/epics/x}" "${_cetd_dir##*/}" "$_cetd_document" "$_cetd_tree" \
-            "$(cmd_epic_state "$_cetd_dir")" "$_cetd_owner" "$_cetd_branch" 2>/dev/null | grep "^[EP]$(printf '\t')" || :
+            "$(cmd_epic_state "$_cetd_dir")" "$_cetd_owner" "$_cetd_branch" 2>/dev/null | grep "^[EPGC]$(printf '\t')" || :
     done
     echo END
 }
@@ -469,6 +496,38 @@ cmd_epic_together() {
     return 1
 }
 
+# Usage: cmd_epic_land_goal <epic-dir>
+# Says what the goal's criteria say about the commit that lands. Succeeds when
+# they were measured there, so that something did check the whole.
+cmd_epic_land_goal() {
+    _celg_rows="$(epic_view rows "$1")" || return 1
+    _celg_goal="$(printf '%s\n' "$_celg_rows" | awk -F '\t' '$1 == "G"')"
+    [ -n "$_celg_goal" ] || return 1
+    if [ "$(printf '%s\n' "$_celg_goal" | cut -f5)" != current ]; then
+        printf 'Note: the criteria of the goal were not measured on this commit; hydra epic measure %s does that.\n' "${1##*/}"
+        return 1
+    fi
+    _celg_failing="$(printf '%s\n' "$_celg_rows" | awk -F '\t' '$1 == "C" && $3 != "pass" { printf "%s%s", n++ ? ", " : "", $2 }')"
+    if [ -n "$_celg_failing" ]; then printf 'Note: %s of %s criteria of the goal pass on this commit. These do not: %s\n' "$(printf '%s\n' "$_celg_goal" | cut -f2)" "$(printf '%s\n' "$_celg_goal" | cut -f3)" "$_celg_failing"
+    else printf 'All %s criteria of the goal pass on this commit.\n' "$(printf '%s\n' "$_celg_goal" | cut -f3)"; fi
+}
+
+# Usage: cmd_epic_measure [<epic>]
+# Measures the goal now, and waits for it.
+cmd_epic_measure() {
+    cmd_epic_one "$@" || return 1
+    [ -f "$_ce_dir/approved.json" ] || { cli_error epic not_approved 'this epic is not approved yet' "hydra epic approve ${_ce_dir##*/}"; return 1; }
+    grep -q '"done_when":' "$_ce_dir/approved.json" || { cli_error epic no_criteria "the epic ${_ce_dir##*/} has no done_when" 'ask its agent to publish it again with criteria for the goal; see hydra epic schema'; return 1; }
+    epic_worktree "$_ce_dir" >/dev/null || { cli_error epic worktree_missing "the worktree of the epic ${_ce_dir##*/} is not available" "bring it back with hydra resume ${_ce_dir##*/}-epic"; return 1; }
+    _cem_commit="$(git -C "$(epic_worktree "$_ce_dir")" rev-parse HEAD)" || return 1
+    # A measurement under way is waited for, for as long as its checks may take.
+    if ! epic_measure "$_ce_dir" again 1728000 || epic_goal_due "$_ce_dir"; then
+        cli_error epic not_measured 'the criteria of the goal could not all be run' "see the files in $_ce_dir/goal/$_cem_commit"
+        return 1
+    fi
+    cmd_epic_status "${_ce_dir##*/}"
+}
+
 cmd_epic_land() {
     _cela_epic="" _cela_partial=0 _cela_keep=0
     while [ "$#" -gt 0 ]; do
@@ -498,7 +557,7 @@ cmd_epic_land() {
     _cela_commit="$(git -C "$_cela_tree" rev-parse HEAD)" _cela_target="$(epic_checkout)" || return 1
     _cela_into="$(git -C "$_cela_target" branch --show-current)"
     [ -n "$_cela_into" ] || { cli_error epic detached_target "your checkout at $_cela_target is not on a branch" 'switch to the branch to land into'; return 1; }
-    cmd_epic_together "$_ce_dir" "$_cela_tree" ||
+    cmd_epic_land_goal "$_ce_dir" || cmd_epic_together "$_ce_dir" "$_cela_tree" ||
         echo 'Note: the parts were checked one by one; no check ran on all of this together.'
     git_isolate_config
     parallel_head_load "$_cela_branch" || return 1
@@ -557,10 +616,13 @@ cmd_epic() {
         pause|continue) cmd_epic_pause "$_ce_action" "$@" ;;
         retry|replan|done) cmd_epic_part "$_ce_action" "$@" ;;
         land) cmd_epic_land "$@" ;;
+        measure) cmd_epic_measure "$@" ;;
         remove) cmd_epic_remove "$@" ;;
         --tui-data) cmd_epic_tui_data ;;
         # Internal: the end of a part's run takes the epic on.
         --advance) [ "$#" -eq 2 ] || return 2; epic_advance_after "$1" "$2" ;;
+        # Internal: the goal's criteria are measured apart from the command that merged.
+        --measure) [ "$#" -eq 1 ] || return 2; _ce_dir="$(epic_dir "$1")" && epic_measure "$_ce_dir" ;;
         ''|-h|--help) cmd_epic_usage; [ -n "$_ce_action" ] ;;
         *) cli_error epic invalid_arguments "unknown epic command '$_ce_action'" 'run hydra epic --help'; return 1 ;;
     esac

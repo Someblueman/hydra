@@ -226,7 +226,7 @@ complete -c hydra -f -n '__fish_seen_subcommand_from workflow; and __fish_seen_s
 complete -c hydra -f -n '__fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from plan' -l run -r -d 'Base run to expand'
 complete -c hydra -f -n '__fish_seen_subcommand_from workflow; and __fish_seen_subcommand_from plan' -l proposal -r -d 'Expansion proposal file'
 complete -c hydra -f -n '__fish_seen_subcommand_from workflow' -l json -d 'Output versioned status JSON'
-complete -c hydra -f -n '__fish_seen_subcommand_from epic; and not __fish_seen_subcommand_from new list show approve status pause continue retry replan done land remove schema propose' -a 'new list show approve status pause continue retry replan done land remove schema propose'
+complete -c hydra -f -n '__fish_seen_subcommand_from epic; and not __fish_seen_subcommand_from new list show approve status pause continue retry replan done measure land remove schema propose' -a 'new list show approve status pause continue retry replan done measure land remove schema propose'
 complete -c hydra -f -n '__fish_seen_subcommand_from epic; and __fish_seen_subcommand_from new' -l profile -r -d 'Agent that divides the goal'
 complete -c hydra -f -n '__fish_seen_subcommand_from epic; and __fish_seen_subcommand_from new propose' -l branch -r -d 'Head that proposes'
 complete -c hydra -f -n '__fish_seen_subcommand_from epic; and __fish_seen_subcommand_from approve' -l accept -r -d 'Digest to approve'

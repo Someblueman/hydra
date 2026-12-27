@@ -50,6 +50,39 @@ static json_object *normal_part(json_object *part, size_t index, json_object *er
     return out;
 }
 
+int64_t epic_criterion_seconds(json_object *criterion) {
+    json_object *timeout = f_field(criterion, "timeout");
+    return timeout ? json_object_get_int64(timeout) : EPIC_CHECK_SECONDS;
+}
+
+static bool criterion_ok(json_object *item, json_object *seen) {
+    const char *const keys[] = {"id", "criterion", "run", "timeout", NULL};
+    json_object *run = f_field(item, "run"), *timeout = f_field(item, "timeout");
+    const char *id = f_string(item, "id");
+    if (!task_keys(item, keys) || !plan_id(id) || strlen(id) > EPIC_PART_LIMIT || plan_has(seen, id)) return false;
+    if (!text_within(f_field(item, "criterion"), EPIC_CRITERION_LIMIT) || !plan_list(run, 1, 64)) return false;
+    for (size_t i = 0; i < json_object_array_length(run); i++)
+        if (!json_object_is_type(json_object_array_get_idx(run, i), json_type_string)) return false;
+    if (!f_text(json_object_array_get_idx(run, 0))[0]) return false;
+    return !timeout || (json_object_is_type(timeout, json_type_int) && json_object_get_int64(timeout) >= 1 && json_object_get_int64(timeout) <= 86400);
+}
+/* The goal's own criteria; an epic without them has no such member. */
+static void normal_criteria(json_object *draft, json_object *out, json_object *errors) {
+    json_object *list = f_field(draft, "done_when"), *seen;
+    if (!list) return;
+    if (!plan_list(list, 1, EPIC_CRITERIA)) { plan_error(errors, "done_when", "invalid_criterion", "done_when is a list of 1 to 32 criteria; leave it out when the goal has none"); return; }
+    seen = json_object_new_array();
+    for (size_t i = 0; i < json_object_array_length(list); i++) {
+        json_object *item = json_object_array_get_idx(list, i);
+        char path[80];
+        if (criterion_ok(item, seen)) { json_object_array_add(seen, json_object_new_string(f_string(item, "id"))); continue; }
+        if (!f_format(path, sizeof(path), "done_when[%zu]", i))
+            plan_error(errors, path, "invalid_criterion", "a criterion has a unique id (lowercase letters and digits separated by single - or _, at most 32 characters), criterion (what has to hold, 1 to 400 bytes), run (its command as a list of 1 to 64 strings) and optionally timeout (whole seconds from 1 to 86400)");
+    }
+    json_object_put(seen);
+    json_object_object_add(out, "done_when", plan_canonical(list));
+}
+
 static void check_graph(json_object *parts, json_object *errors) {
     bool reach[PLAN_STEPS][PLAN_STEPS];
     size_t order[PLAN_STEPS], count = json_object_array_length(parts);
@@ -74,11 +107,11 @@ static void normal_id(json_object *draft, json_object *out, json_object *errors)
 }
 
 json_object *epic_normal(json_object *draft, json_object *errors) {
-    const char *const keys[] = {"epic", "id", "goal", "parts", NULL};
+    const char *const keys[] = {"epic", "id", "goal", "parts", "done_when", NULL};
     const char *form = f_string(draft, "epic");
     json_object *parts = f_field(draft, "parts"), *out, *list;
     if (!form || strcmp(form, EPIC_FORM) || !task_keys(draft, keys)) {
-        plan_error(errors, "$", "invalid_epic", "an epic has only epic (\"epic-1\"), goal and parts, and optionally id; see hydra epic schema");
+        plan_error(errors, "$", "invalid_epic", "an epic has only epic (\"epic-1\"), goal and parts, and optionally id and done_when; see hydra epic schema");
         return NULL;
     }
     if (!text_within(f_field(draft, "goal"), EPIC_GOAL_LIMIT)) plan_error(errors, "goal", "invalid_epic", "goal must be text of 1 to 2000 bytes");
@@ -90,6 +123,7 @@ json_object *epic_normal(json_object *draft, json_object *errors) {
     f_string_add(out, "goal", f_string(draft, "goal") ? f_string(draft, "goal") : "");
     for (size_t i = 0; i < json_object_array_length(parts); i++) json_object_array_add(list, normal_part(json_object_array_get_idx(parts, i), i, errors));
     json_object_object_add(out, "parts", list);
+    normal_criteria(draft, out, errors);
     check_graph(list, errors);
     if (!json_object_array_length(errors)) return out;
     json_object_put(out);

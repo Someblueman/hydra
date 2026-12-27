@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/wakes.md`.
 - `hydra schedule install` and `uninstall`, and `add --install`: Hydra sets up the launchd,
   systemd or crontab timer of a schedule and takes it away again.
+- **An epic can measure its goal.** `done_when` in an epic lists what has to hold for the
+  goal itself, each criterion with a command. Hydra runs these commands on the epic's
+  branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
+  say which pass. `hydra epic measure` runs them at once. See
+  [Measuring the goal](docs/workflows.md#measuring-the-goal).
 
 ### Fixed
 - The approval text of a plan shows a command that runs again in a review round in full;

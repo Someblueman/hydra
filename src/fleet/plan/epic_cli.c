@@ -102,6 +102,61 @@ static bool load(struct epic *epic, int argc, char **argv) {
 }
 static const char *or_dash(const char *text) { return text[0] ? text : "-"; }
 
+static const char *verdict_name(enum epic_verdict verdict) {
+    static const char *const names[] = {"unmeasured", "pass", "fail"};
+    return names[verdict];
+}
+/* For the shell and the control centre: a row for the goal's criteria as a
+ * whole (how many pass, of how many, on which commit, and whether that is the
+ * epic's branch as it is now), then one for each. Nothing without criteria. */
+static void goal_rows(const struct epic *epic) {
+    if (!epic->criteria) return;
+    printf("G\t%zu\t%zu\t%s\t%s\n", epic->passing, epic->criteria, or_dash(epic->measured), epic->current ? "current" : epic->measured[0] ? "earlier" : "never");
+    for (size_t i = 0; i < epic->criteria; i++) {
+        const struct epic_criterion *criterion = &epic->criterion[i];
+        printf("C\t%s\t%s\t%s\t%s\t", criterion->id, verdict_name(criterion->verdict), criterion->fell ? "fell" : "-", or_dash(criterion->detail));
+        line_text(criterion->text, EPIC_CRITERION_LIMIT);
+        putchar('\n');
+    }
+}
+/* The same for a person. */
+static void criterion_status(const struct epic *epic, const struct epic_criterion *criterion, int width) {
+    static const char *const marks[] = {"-", "pass", "FAIL"};
+    printf("  %-*s  %-4s  ", width, criterion->id, marks[criterion->verdict]);
+    line_text(criterion->text, EPIC_CRITERION_LIMIT);
+    if (criterion->verdict == EPIC_FAIL)
+        printf(" (%s%s; %s/%s/%s.log)", criterion->detail[0] ? criterion->detail : "failed", criterion->fell ? ", and it passed before" : "", epic->records, epic->measured, criterion->id);
+    putchar('\n');
+}
+static void goal_status(const struct epic *epic) {
+    const char *noun = epic->criteria == 1 ? "criterion" : "criteria";
+    int width = 0;
+    if (!epic->criteria) return;
+    if (!epic->measured[0]) printf("\nGoal: %zu %s, not measured yet\n", epic->criteria, noun);
+    else printf("\nGoal: %zu of %zu %s pass on commit %.12s%s\n", epic->passing, epic->criteria, noun, epic->measured,
+                epic->current ? ", where the epic's branch is now" : "; the epic's branch has moved on since");
+    for (size_t i = 0; i < epic->criteria; i++) if ((int)strlen(epic->criterion[i].id) > width) width = (int)strlen(epic->criterion[i].id);
+    for (size_t i = 0; i < epic->criteria; i++) criterion_status(epic, &epic->criterion[i], width);
+}
+static json_object *goal_json(const struct epic *epic) {
+    json_object *goal = json_object_new_object(), *list = json_object_new_array();
+    f_nullable_add(goal, "commit", epic->measured[0] ? epic->measured : NULL);
+    json_object_object_add(goal, "current", json_object_new_boolean(epic->current));
+    f_int_add(goal, "passing", (int64_t)epic->passing); f_int_add(goal, "total", (int64_t)epic->criteria);
+    for (size_t i = 0; i < epic->criteria; i++) {
+        const struct epic_criterion *criterion = &epic->criterion[i];
+        json_object *row = json_object_new_object();
+        f_string_add(row, "id", criterion->id); f_string_add(row, "criterion", criterion->text);
+        json_object_object_add(row, "run", json_object_get(criterion->run));
+        f_string_add(row, "state", verdict_name(criterion->verdict));
+        f_nullable_add(row, "detail", criterion->detail[0] ? criterion->detail : NULL);
+        json_object_object_add(row, "passed_before", json_object_new_boolean(criterion->fell));
+        json_object_array_add(list, row);
+    }
+    json_object_object_add(goal, "criteria", list);
+    return goal;
+}
+
 /* epic-rows <project> <epic> <document> <worktree>: for the shell, one row for
  * the epic and one for each part, in an order that follows the needs. */
 static json_object *rows_command(int argc, char **argv) {
@@ -117,6 +172,7 @@ static json_object *rows_command(int argc, char **argv) {
         printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : "open",
                or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(missing), or_dash(part->wish), or_dash(part->host));
     }
+    goal_rows(&epic);
     epic_free(&epic);
     return NULL;
 }
@@ -168,6 +224,7 @@ static json_object *page_command(int argc, char **argv) {
         hint(&epic, part, missing);
         putchar('\n');
     }
+    goal_rows(&epic);
     epic_free(&epic);
     return NULL;
 }
@@ -189,6 +246,7 @@ static json_object *status_command(int argc, char **argv) {
         hint(&epic, part, missing);
         putchar('\n');
     }
+    goal_status(&epic);
     epic_free(&epic);
     return NULL;
 }
@@ -215,6 +273,7 @@ static json_object *json_command(int argc, char **argv) {
         json_object_array_add(parts, row);
     }
     json_object_object_add(data, "parts", parts);
+    if (epic.criteria) json_object_object_add(data, "done_when", goal_json(&epic));
     epic_free(&epic);
     return f_success("epic status", data);
 }
@@ -268,6 +327,7 @@ static json_object *new_prompt_command(int argc, char **argv) {
         "Read the code, discuss the parts with the user, and write the plan of as many parts as you can now. "
         "Leave the plan out of a part that cannot be planned well before the parts it needs are written, or where the user wants to stop and decide: when its turn comes, an agent plans it with the user. "
         "%sEnd with a part that needs the others and checks the whole, because the other parts are checked one by one. "
+        "Give the epic done_when too: what has to hold for the goal itself, each criterion with a command that shows it. Hydra runs these commands on the epic's branch after every merge, so the user sees how far the goal is; write them so that they fail until the work is there, and agree them with the user. "
         "Publish from this head with hydra epic propose <epic.json>. Hydra checks it at once and prints what to fix: fix it and publish again. Republish when the user asks for changes. "
         "The user reviews it with hydra epic show and approves it with hydra epic approve; never approve or start an epic yourself. "
         "Run updates arrive in this conversation as lines starting with Hydra:; report them, but do not execute or modify a run. "
@@ -283,5 +343,6 @@ json_object *epic_cli(int argc, char **argv) {
     };
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[0], commands[i].name)) return commands[i].call(argc, argv);
+    if (!strcmp(argv[0], "epic-criteria") || !strcmp(argv[0], "epic-tools") || !strcmp(argv[0], "epic-measure")) return epic_goal_cli(argc, argv);
     return plan_failure("epic", "invalid_arguments", "unknown epic command", "run hydra epic --help");
 }

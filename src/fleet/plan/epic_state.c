@@ -191,12 +191,75 @@ static bool open_part(struct epic *epic, size_t i, const char *project, const ch
     return true;
 }
 
+/* The commit the worktree is at; "" when Git does not say. */
+static void head_commit(const char *worktree, char commit[65]) {
+    char *argv[] = {"rev-parse", "--verify", "--quiet", "HEAD^{commit}", NULL};
+    struct f_capture cap;
+    commit[0] = '\0';
+    if (!task_git(worktree, argv, &cap) && !cap.status && cap.out) {
+        cap.out[strcspn(cap.out, "\r\n")] = '\0';
+        if (strspn(cap.out, "0123456789abcdef") != strlen(cap.out) || f_copy(commit, 65, cap.out)) commit[0] = '\0';
+    }
+    f_capture_free(&cap);
+}
+
+/* What a measurement recorded for a criterion: "pass", or "fail" and why. */
+static enum epic_verdict recorded(const char *records, const char *commit, const char *id, char *detail, size_t size) {
+    char directory[F_PATH], line[EPIC_TEXT] = "";
+    if (detail) detail[0] = '\0';
+    if (!commit[0] || f_path(directory, sizeof(directory), records, commit)) return EPIC_UNMEASURED;
+    scalar(directory, id, line, sizeof(line));
+    if (!strcmp(line, "pass")) return EPIC_PASS;
+    if (strncmp(line, "fail", 4)) return EPIC_UNMEASURED;
+    if (detail && line[4] == '\t' && f_copy(detail, size, line + 5)) detail[0] = '\0';
+    return EPIC_FAIL;
+}
+
+/* Whether the measurement of that commit ran these criteria: a changed
+ * command, approved since, has no result yet. */
+static bool measured_these(const char *records, const char *commit, json_object *list) {
+    char directory[F_PATH], path[F_PATH], *text;
+    bool same;
+    if (!commit[0] || f_path(directory, sizeof(directory), records, commit) || f_path(path, sizeof(path), directory, EPIC_MEASURED_CRITERIA)) return false;
+    if (!(text = f_read(path, 1024U * 1024U))) return false;
+    same = !strcmp(text, json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN));
+    free(text);
+    return same;
+}
+
+/* The goal's criteria with the results of the latest measurement that ran
+ * every one of them, which goal/latest names by its commit. */
+static bool open_criteria(struct epic *epic, const char *directory, const char *worktree) {
+    json_object *list = f_field(epic->document, "done_when");
+    char before[65], head[65];
+    if (!list) return true;
+    if (!plan_list(list, 1, EPIC_CRITERIA) || f_path(epic->records, sizeof(epic->records), directory, "goal")) return false;
+    epic->criteria = json_object_array_length(list);
+    scalar(epic->records, "latest", epic->measured, sizeof(epic->measured));
+    scalar(epic->records, "before", before, sizeof(before));
+    if (!measured_these(epic->records, epic->measured, list)) epic->measured[0] = '\0';
+    if (!measured_these(epic->records, before, list)) before[0] = '\0';
+    head_commit(worktree, head);
+    epic->current = epic->measured[0] && !strcmp(epic->measured, head);
+    for (size_t i = 0; i < epic->criteria; i++) {
+        struct epic_criterion *criterion = &epic->criterion[i];
+        json_object *item = json_object_array_get_idx(list, i);
+        criterion->id = f_string(item, "id"); criterion->text = f_string(item, "criterion"); criterion->run = f_field(item, "run");
+        if (!plan_id(criterion->id) || !criterion->text || !plan_list(criterion->run, 1, 64)) return false;
+        criterion->verdict = recorded(epic->records, epic->measured, criterion->id, criterion->detail, sizeof(criterion->detail));
+        criterion->fell = criterion->verdict == EPIC_FAIL && recorded(epic->records, before, criterion->id, NULL, 0) == EPIC_PASS;
+        epic->passing += criterion->verdict == EPIC_PASS;
+    }
+    return true;
+}
+
 bool epic_load(struct epic *epic, const char *project, const char *id, const char *name, const char *worktree) {
     char directory[F_PATH], runs[F_PATH], missing[EPIC_TEXT];
     memset(epic, 0, sizeof(*epic));
     if (!plan_id(id) || f_format(directory, sizeof(directory), "%s/epics/%s", project, id) || f_path(runs, sizeof(runs), project, "workflows/runs") ||
         !open_epic(epic, directory, name)) return false;
     for (size_t i = 0; i < epic->count; i++) if (!open_part(epic, i, project, directory)) return false;
+    if (!open_criteria(epic, directory, worktree)) return false;
     find_runs(epic, runs);
     for (size_t i = 0; i < epic->count; i++) {
         struct epic_part *part = &epic->part[i];
