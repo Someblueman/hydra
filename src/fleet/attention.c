@@ -196,6 +196,7 @@ json_object *f_attention_aggregate(json_object *aggregate) {
             json_object_put(empty); continue;
         }
         if (json_object_get_boolean(f_field(host_data, "cached"))) partial = true;
+        if (json_object_get_boolean(f_field(host_data, "tasks_truncated"))) truncated = true;
         for (j = 0; j < json_object_array_length(tasks); j++) add_task_items(items, host_name, host_data, json_object_array_get_idx(tasks, j), &truncated);
     }
     json_object_array_sort(items, item_order); data = json_object_new_object();

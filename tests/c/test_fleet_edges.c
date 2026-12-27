@@ -172,12 +172,36 @@ static void enrolled_alias_setup(void) {
     assert(!strcmp(f_string(f_field(record, "upgrade"), "hydra"), alias.hydra) && !strcmp(f_string(f_field(record, "remote"), "home"), alias.home));
     json_object_put(record); setup_state_close(&ctx);
 }
+static struct f_capture failed_ssh(int status, const char *log, const char *err) {
+    struct f_capture cap = {0};
+    cap.status = status; cap.log = strdup(log); cap.err = malloc(strlen(log) + strlen(err) + 1);
+    assert(cap.log && cap.err); strcpy(cap.err, log); strcat(cap.err, err); return cap;
+}
+/* After the login, what the host prints says nothing about the login. */
+static void login_failures(void) {
+    static const char in[] = "Authenticated to host ([::1]:22) using \"publickey\".\n", denied[] = "Permission denied (publickey).\n";
+    static const struct { int status; const char *log, *err, *code; } cases[] = {
+        {255, denied, "", "authentication_failed"}, {255, "", denied, "authentication_failed"}, {255, in, denied, "offline"},
+        {1, "", denied, "remote_failed"}, {255, "Host key verification failed.\n", "", "host_key_failed"}, {255, in, "Host key verification failed.\n", "offline"},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        struct f_capture cap = failed_ssh(cases[i].status, cases[i].log, cases[i].err);
+        assert(!strcmp(f_transport_code(&cap), cases[i].code)); f_capture_free(&cap);
+    }
+}
+/* On a disk that ignores letter case Build.json opens build.json. */
+static void stored_names(void) {
+    char directory[F_PATH], path[F_PATH];
+    under(directory, "remotes"); assert(!f_mkdirs(directory) && !f_path(path, sizeof(path), directory, "build.json") && !f_write(path, "{}", 2, false));
+    assert(f_remote_stored(directory, "build.json") && !f_remote_stored(directory, "Build.json") && !f_remote_stored(path, "build.json"));
+}
 int main(void) {
     char home[F_PATH]; const char *base = getenv("TMPDIR");
     assert(snprintf(root, sizeof(root), "%s/hydra-fleet-edges.XXXXXX", base && *base ? base : "/tmp") < (int)sizeof(root) && mkdtemp(root));
     under(home, "home"); assert(!f_mkdirs(home)); f_home = home; assert(!unsetenv("HYDRA_STATE_V2_ROOT"));
     long_agent_run(); agent_settings(); unordered_plan(); many_dependencies(); large_evidence();
     long_event_log(); interrupted_withdrawal(); enrolled_alias_setup();
+    login_failures(); stored_names();
     assert(!f_remove_tree(root));
     puts("ok fleet edges");
     return 0;

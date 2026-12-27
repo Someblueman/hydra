@@ -808,7 +808,10 @@ head and `R` recovery rows whose fields contain no tabs or newlines. The fleet
 overview adapter uses `HYDRA_FLEET_TUI<TAB>3`: `T` host rows carry connection and
 freshness fields, `F` rows heads and bounded `O` rows tasks. Two optional
 trailing fields of an `F` row say what the agent waits for, `-` or
-`<kind> <epoch> <detail>`, and how that can be answered, `-` or `<reply> <key>`. Version-1 fleet fixtures
+`<kind> <epoch> <detail>`, and how that can be answered, `-` or `<reply> <key>`. A host
+answers an overview with at most 512 tasks: the unfinished ones, then the newest.
+`tasks_truncated` says that it left some out, which `fleet attention` reports as
+`truncated`; tasks whose evidence expired are only counted (`expired_task_count`). Version-1 fleet fixtures
 remain readable. Unsupported protocol
 versions fail closed. This adapter is not a general automation API.
 

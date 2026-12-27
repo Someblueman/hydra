@@ -3,8 +3,9 @@
 #include "fleet/support/json.h"
 #include <sys/types.h>
 
-#define RT_RECORDS 1024
-#define RT_FILES 16384
+/* A host keeps a small receipt of every task and run for good. */
+#define RT_RECORDS 16384
+#define RT_FILES 262144
 struct rt_record {
     char path[F_PATH], id[128], project[128], submission_key[160];
     bool task, protected, expired, selected;
@@ -15,7 +16,7 @@ struct rt_record {
 };
 struct rt_inventory {
     struct rt_record *records;
-    size_t count, files;
+    size_t count, room, files;
     int64_t now, audit_seconds, max_bytes, max_evidence_records;
 };
 /* All input objects/paths are borrowed. Returned JSON belongs to the caller. */

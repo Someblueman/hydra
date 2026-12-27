@@ -7,6 +7,8 @@
 #include "fleet/setup/setup.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/transport/remote.h"
+#include "fleet/revocation/revocation.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -77,8 +79,13 @@ static bool upgrade_offered(struct setup_ctx *ctx) {
     return offered;
 }
 const char *setup_step_view_status(struct setup_ctx *ctx, const char *step) {
+    const char *status = setup_state_status(ctx, step);
+    struct f_remote alias;
     if (!strcmp(step, "provision") && upgrade_offered(ctx)) return "upgrade_available";
-    return setup_state_status(ctx, step);
+    /* The record outlives `remote remove`: without the alias this step is open. */
+    if (!strcmp(step, "alias") && (!strcmp(status, "done") || !strcmp(status, "skipped")) &&
+        f_remote_load(ctx->name, &alias) && !revocation_blocked("transport", ctx->name)) return "pending";
+    return status;
 }
 
 /* ---- Enrolled alias without setup state ---- */

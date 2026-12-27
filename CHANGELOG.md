@@ -68,6 +68,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A finished turn shows as `your turn` even if a permission was refused in the terminal
   before. `hydra reply` and Inbox say that an allow or refusal was sent, not that it was in time.
 - Messages sent within one second arrive in the order they were sent.
+- A task placed automatically runs once, also when the connection breaks and a login script
+  of the host printed "Permission denied".
+- `hydra remote setup` no longer calls a host's key trusted when only its jump host answered,
+  and adds a host again that was removed.
+- A host that took more than 512 tasks still shows the unfinished and newest ones, and
+  `hydra fleet retention` works with more than 1,024 records.
+- Upgrading with `install.sh` no longer breaks Hydra commands that are running.
+- On macOS a revoked host stays revoked when its name is typed in other letter case.
 - `hydra worktree doctor repair` works after heads were removed, `hydra scope check` knows file
   names outside ASCII, and two first commands in a new repository no longer give it two identities.
 

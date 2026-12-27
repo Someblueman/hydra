@@ -22,18 +22,33 @@ bool f_target(const char *s) {
     return true;
 }
 
+/* A disk that ignores letter case (the macOS default) opens build.json as
+ * Build.json too. A name is the registration's own only as it is stored: a
+ * revocation, for one, is recorded for that. */
+bool f_remote_stored(const char *directory, const char *filename) {
+    DIR *dir = opendir(directory); struct dirent *entry; bool found = false;
+    if (!dir) return false;
+    while (!found && (entry = readdir(dir))) found = !strcmp(entry->d_name, filename);
+    closedir(dir); return found;
+}
 static int remote_path(char path[F_PATH], const char *name) {
     char dir[F_PATH], filename[160];
     if (!f_name(name) || strlen(name) >= 128 || f_path(dir, sizeof(dir), f_home, "fleet/remotes")) return -1;
     snprintf(filename, sizeof(filename), "%s.json", name);
     return f_path(path, F_PATH, dir, filename);
 }
+static char *remote_text(const char *name) {
+    char path[F_PATH], directory[F_PATH], *file;
+    if (remote_path(path, name) || f_copy(directory, sizeof(directory), path) || !(file = strrchr(directory, '/'))) return NULL;
+    *file++ = '\0';
+    return f_remote_stored(directory, file) ? f_read(path, 16384) : NULL;
+}
 int f_remote_load(const char *name, struct f_remote *remote) {
-    char path[F_PATH]; char *text; json_object *obj; int status = -1;
+    char *text; json_object *obj; int status = -1;
     memset(remote, 0, sizeof(*remote));
     /* A revoked transport binding never loads: no operation, alias reuse,
      * endpoint change or source refresh can reach the host through it. */
-    if (remote_path(path, name) || revocation_blocked("transport", name) || !(text = f_read(path, 16384))) return -1;
+    if (revocation_blocked("transport", name) || !(text = remote_text(name))) return -1;
     obj = f_parse(text); free(text);
     if (!obj) return -1;
     if (!f_number_is(obj, "schema_version", 1) || !f_target(f_string(obj, "target"))) goto done;
@@ -171,11 +186,22 @@ json_object *f_remote_cli(int argc, char **argv) {
     if (remote.accepted_host_key[0]) f_string_add(data, "accepted_host_key", remote.accepted_host_key);
     return f_success("remote-add", data);
 }
-const char *f_transport_code(const struct f_capture *cap) {
-    if (f_stopped) return "cancelled";
-    if (cap->timeout || strstr(cap->err, "Connection timed out") || strstr(cap->err, "Operation timed out")) return "timeout";
+/* Whether the session got past the login: OpenSSH's exit status for its own
+ * failures is 255, and its log says when a login succeeded. After that the text
+ * on standard error is the remote command's and says nothing about the login. */
+static bool logged_in(const struct f_capture *cap) {
+    return cap->status != 255 || cap->shared_peer[0] || (cap->log && strstr(cap->log, "Authenticated to "));
+}
+static const char *login_code(const struct f_capture *cap) {
     if (strstr(cap->err, "Host key verification failed") || strstr(cap->err, "REMOTE HOST IDENTIFICATION HAS CHANGED")) return "host_key_failed";
     if (strstr(cap->err, "Permission denied") || strstr(cap->err, "Authentication failed")) return "authentication_failed";
+    return NULL;
+}
+const char *f_transport_code(const struct f_capture *cap) {
+    const char *code;
+    if (f_stopped) return "cancelled";
+    if (cap->timeout || strstr(cap->err, "Connection timed out") || strstr(cap->err, "Operation timed out")) return "timeout";
+    if (!logged_in(cap) && (code = login_code(cap))) return code;
     if (cap->status == 255) return "offline";
     if (cap->status == 125) return "output_limit";
     return "remote_failed";
@@ -266,17 +292,22 @@ static bool response_valid(json_object *result) {
 /* One answer of a completed session, from its text. status is the exit
  * status that belongs to this answer: a successful answer from a command
  * that did not exit 0 is not believed. */
-static json_object *session_answer(const struct f_remote *remote, const struct f_capture *cap, const char *text, int status) {
+static json_object *judged_answer(const struct f_remote *remote, const struct f_capture *cap, const char *text, int status, bool *lost) {
     json_object *result;
     result = f_parse(text);
     if (result && status && json_object_get_boolean(f_field(result, "ok"))) { json_object_put(result); result = NULL; }
-    if (!response_valid(result)) {
+    *lost = !response_valid(result);
+    if (*lost) {
         json_object_put(result);
         result = f_error("fleet", cap->status ? f_transport_code(cap) : "invalid_response", cap->err[0] ? cap->err : "missing or invalid fleet response");
     } else if (json_object_get_boolean(f_field(result, "ok"))) {
         response_peer(result, remote, cap);
     }
     return result;
+}
+static json_object *session_answer(const struct f_remote *remote, const struct f_capture *cap, const char *text, int status) {
+    bool lost;
+    return judged_answer(remote, cap, text, status, &lost);
 }
 /* The receiver command for one request on standard input. With a handshake
  * first, the same session answers a handshake request (given on the command
@@ -324,6 +355,16 @@ json_object *f_request_measured(const struct f_remote *remote, json_object *requ
     if (request_complete) *request_complete = cap.measurement_complete;
     result = session_answer(remote, &cap, cap.out, cap.status);
  done:
+    free(command); f_capture_free(&cap);
+    return result ? result : f_error("fleet", "transport_failed", "cannot start SSH transport");
+}
+json_object *f_request_change(const struct f_remote *remote, json_object *request, unsigned seconds, bool *lost) {
+    struct f_capture cap = {0}; json_object *result = NULL;
+    char *command = malloc(SERVE_COMMAND);
+    const char *input = json_object_to_json_string_ext(request, JSON_C_TO_STRING_PLAIN);
+    *lost = false;
+    if (command && !serve_command(remote, false, NULL, command, SERVE_COMMAND) &&
+        !f_ssh(remote, command, input, strlen(input), seconds, false, &cap)) result = judged_answer(remote, &cap, cap.out, cap.status, lost);
     free(command); f_capture_free(&cap);
     return result ? result : f_error("fleet", "transport_failed", "cannot start SSH transport");
 }

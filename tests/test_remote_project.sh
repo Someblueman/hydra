@@ -58,6 +58,11 @@ seed() {
     printf '{"schema_version":1,"kind":"remote-setup","name":"%s","destination":"%s-host","ssh_config":"","steps":{"host_key":{"status":"done"},"preflight":{"status":"done","detail":{"home":"%s"}},"provision":{"status":"done"},"agents":{"status":"done"},"verify":{"status":"done"},"alias":{"status":"%s"}},"remote":{"target":"%s-host","ssh_config":"","hydra":"/opt/hydra","home":"","principal":"","project":"","accepted_host_key":"SHA256:fixture","multiplex":false}}' \
         "$1" "$1" "$PROJECT_REMOTE_HOME" "${2:-done}" "$1" > "$(state "$1")"
     chmod 600 "$(state "$1")"
+    if [ "${2:-done}" = "done" ]; then
+        [ -d "$HYDRA_HOME/fleet/remotes" ] || mkdir -m 700 "$HYDRA_HOME/fleet/remotes"
+        printf '{"schema_version":1,"target":"%s-host","hydra":"/opt/hydra","home":"","accepted_host_key":"SHA256:fixture","multiplex":false}' "$1" > "$HYDRA_HOME/fleet/remotes/$1.json"
+        chmod 600 "$HYDRA_HOME/fleet/remotes/$1.json"
+    fi
     : > "$PROJECT_SSH_LOG"
 }
 # approve NAME ARGS...: review the plan in $out, then run exactly it.

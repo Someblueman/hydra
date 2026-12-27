@@ -104,14 +104,22 @@ ensure_writable() {
     return 1
 }
 
+# A shell reads its script piece by piece. One that runs keeps the file it
+# started with, because a new file takes the name.
+install_script() {
+    cp "$1" "$2.tmp.$$" && chmod "$3" "$2.tmp.$$" && mv -f "$2.tmp.$$" "$2" && return 0
+    rm -f "$2.tmp.$$"
+    echo "Error: cannot install $2" >&2
+    return 1
+}
+
 echo "Installing hydra to $PREFIX..."
 
 ensure_writable "$BIN_DIR"
 ensure_writable "$LIB_DIR"
 
 echo "Installing hydra binary..."
-cp "$SRC_BIN" "$BIN_DIR/hydra"
-chmod +x "$BIN_DIR/hydra"
+install_script "$SRC_BIN" "$BIN_DIR/hydra" 755
 
 if [ -f "$SCRIPT_DIR/scripts/install-fleet.sh" ]; then
     sh "$SCRIPT_DIR/scripts/install-fleet.sh" "$SCRIPT_DIR/build/hydra-fleet" "$CORE_DIR"
@@ -122,7 +130,7 @@ for lib_file in "$SRC_LIB"/*.sh; do
     if [ -f "$lib_file" ]; then
         filename="$(basename "$lib_file")"
         echo "  Installing $filename..."
-        cp "$lib_file" "$LIB_DIR/$filename"
+        install_script "$lib_file" "$LIB_DIR/$filename" 644
     fi
 done
 

@@ -226,7 +226,7 @@ static bool receiver_capable(const struct remote_options *options, json_object *
  * mutation is sent only to a receiver whose handshake has been judged. */
 static json_object *transact(struct remote_options *options, const struct f_remote *remote, const char *operation, json_object *package) {
     json_object *request = NULL, *response, *answer = NULL;
-    bool reads = !mutating(options);
+    bool reads = !mutating(options), lost = false;
     if (reads) {
         request = make_request(options, operation, package);
         answer = f_request_observed(remote, request, options->seconds, options->seconds, &response);
@@ -242,14 +242,16 @@ static json_object *transact(struct remote_options *options, const struct f_remo
     json_object_put(response);
     if (!reads) {
         request = make_request(options, operation, package);
-        answer = f_request(remote, request, options->seconds);
+        answer = f_request_change(remote, request, options->seconds, &lost);
     }
     response = answer; json_object_put(request);
     if (json_object_get_boolean(f_field(response, "ok")) && !response_binding_valid(response, options, package)) {
         json_object_put(response); response = f_error("fleet-task", "invalid_response", "the receiver returned a task handle with inconsistent bindings");
     }
     if (options->result_read && json_object_get_boolean(f_field(response, "ok"))) response = result_output(options, response);
-    if (mutating(options) && uncertain(response)) response = outcome_unknown(options, response);
+    /* Without the receiver's own answer the change may have been made, whatever
+     * SSH or the host's login scripts printed. */
+    if (mutating(options) && (lost || uncertain(response))) response = outcome_unknown(options, response);
     return response;
 }
 json_object *task_remote_submit(const char *host, json_object *package, const char *key, const char *trust, int generation, unsigned seconds) {
