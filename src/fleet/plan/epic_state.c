@@ -205,7 +205,7 @@ static void head_commit(const char *worktree, char commit[65]) {
 
 /* What a measurement recorded for a criterion: "pass", or "fail" and why. */
 static enum epic_verdict recorded(const char *records, const char *commit, const char *id, char *detail, size_t size) {
-    char directory[F_PATH], line[EPIC_TEXT];
+    char directory[F_PATH], line[EPIC_TEXT] = "";
     if (detail) detail[0] = '\0';
     if (!commit[0] || f_path(directory, sizeof(directory), records, commit)) return EPIC_UNMEASURED;
     scalar(directory, id, line, sizeof(line));

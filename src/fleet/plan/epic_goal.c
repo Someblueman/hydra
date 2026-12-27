@@ -31,21 +31,25 @@ static json_object *criteria_command(int argc, char **argv) {
     return NULL;
 }
 
+/* Says that the plan policy does not allow the tool of criterion i. */
+static void tool_refused(json_object *errors, size_t i, const char *tool) {
+    char path[80], message[400];
+    (void)f_format(path, sizeof(path), "done_when[%zu]", i);
+    (void)snprintf(message, sizeof(message), "the goal's criterion exceeds the plan policy: the tool %.64s is not allowed; use only allowed tools, "
+                   "or ask the user to allow it with hydra plan policy --allow-tool %.64s", tool, tool);
+    plan_error(errors, path, "unauthorized", message);
+}
 /* epic-tools <epic> <policy.json>: refuses criteria whose command the
  * project's plan policy does not allow, as it would for a plan's step. */
 static json_object *tools_command(int argc, char **argv) {
     json_object *epic = argc == 3 ? plan_read(argv[1]) : NULL, *policy = argc == 3 ? plan_read(argv[2]) : NULL;
     json_object *list = f_field(epic, "done_when"), *tools = f_field(f_field(policy, "envelope"), "tools"), *errors, *result, *data;
+    size_t count = json_object_is_type(list, json_type_array) ? json_object_array_length(list) : 0;
     if (!epic || !json_object_is_type(tools, json_type_array)) { json_object_put(epic); json_object_put(policy); return unreadable(); }
     errors = json_object_new_array();
-    for (size_t i = 0; json_object_is_type(list, json_type_array) && i < json_object_array_length(list); i++) {
+    for (size_t i = 0; i < count; i++) {
         const char *tool = f_text(json_object_array_get_idx(f_field(json_object_array_get_idx(list, i), "run"), 0));
-        char path[80], message[400];
-        if (tool && plan_has(tools, tool)) continue;
-        (void)f_format(path, sizeof(path), "done_when[%zu]", i);
-        (void)snprintf(message, sizeof(message), "the goal's criterion exceeds the plan policy: the tool %.64s is not allowed; use only allowed tools, "
-                       "or ask the user to allow it with hydra plan policy --allow-tool %.64s", tool ? tool : "", tool ? tool : "");
-        plan_error(errors, path, "unauthorized", message);
+        if (!tool || !plan_has(tools, tool)) tool_refused(errors, i, tool ? tool : "");
     }
     json_object_put(epic); json_object_put(policy);
     if (!json_object_array_length(errors)) { json_object_put(errors); return NULL; }
@@ -88,7 +92,7 @@ static bool measure(json_object *item, const char *records) {
 static json_object *measure_command(int argc, char **argv) {
     json_object *epic = argc == 4 ? plan_read(argv[1]) : NULL, *list = f_field(epic, "done_when");
     char criteria[F_PATH];
-    const char *text = list ? json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN) : NULL;
+    const char *text = list ? json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN) : "";
     bool complete = epic && json_object_is_type(list, json_type_array) && argv[3][0] == '/' && !chdir(argv[2]);
     /* The results are those of these criteria: other commands for the same
      * commit, approved later, are not measured by them. */

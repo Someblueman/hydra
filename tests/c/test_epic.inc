@@ -112,6 +112,7 @@ static void epic_state_cases(const char *base) {
 }
 
 #define EPIC_CRITERIA_SAMPLE "[{\"id\":\"finds\",\"criterion\":\"A search finds a note\",\"run\":[\"make\",\"test-search\"],\"timeout\":90},{\"id\":\"fast\",\"criterion\":\"It answers at once\",\"run\":[\"sh\",\"-c\",\"true\"]}]"
+static void epic_measured_cases(const char *root, json_object *list);
 /* Criteria are kept as written, and an epic without them has no such member. */
 static void epic_criteria_cases(const char *base) {
     json_object *source = f_parse(EPIC_SAMPLE), *errors = json_object_new_array(), *draft = epic_normal(source, errors), *again, *list;
@@ -129,6 +130,11 @@ static void epic_criteria_cases(const char *base) {
     /* Nothing was measured. */
     assert(epic_load(&epic, root, "e", "draft.json", root) && epic.criteria == 2 && !epic.passing && !epic.measured[0] && !epic.current);
     assert(epic.criterion[0].verdict == EPIC_UNMEASURED && !strcmp(epic.criterion[1].id, "fast")); epic_free(&epic);
+    epic_measured_cases(root, list);
+    json_object_put(draft); json_object_put(errors); json_object_put(source);
+}
+static void epic_measured_cases(const char *root, json_object *list) {
+    struct epic epic;
     /* The latest measurement that ran them all counts, on the commit it names. */
     epic_file(root, "epics/e/goal/latest", "abc1\n"); epic_file(root, "epics/e/goal/abc1/finds", "pass"); epic_file(root, "epics/e/goal/abc1/fast", "fail\texit 2");
     epic_file(root, "epics/e/goal/ffff/fast", "pass");
@@ -148,5 +154,4 @@ static void epic_criteria_cases(const char *base) {
     /* A record that says neither is no result. */
     epic_file(root, "epics/e/goal/abc1/finds", "passed, I promise");
     assert(epic_load(&epic, root, "e", "draft.json", root) && !epic.passing && epic.criterion[0].verdict == EPIC_UNMEASURED); epic_free(&epic);
-    json_object_put(draft); json_object_put(errors); json_object_put(source);
 }
