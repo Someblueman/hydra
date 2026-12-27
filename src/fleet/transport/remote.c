@@ -1,4 +1,5 @@
 #include "fleet/support/json.h"
+#include "fleet/support/shape.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/transport/remote.h"
@@ -43,42 +44,38 @@ static char *remote_text(const char *name) {
     *file++ = '\0';
     return f_remote_stored(directory, file) ? f_read(path, 16384) : NULL;
 }
+static bool alias_target(json_object *value) { return f_target(f_text(value)); }
+static bool alias_program(json_object *value) { const char *path = f_text(value); return *path == '/' || !strcmp(path, "hydra"); }
+static bool alias_home(json_object *value) { const char *path = f_text(value); return !*path || *path == '/'; }
+/* fleet/remotes/NAME.json. The name is the file's own and share is derived. */
+static const struct f_member alias_members[] = {
+    {.key = "schema_version", .kind = F_NUMBER, .least = 1, .most = 1},
+    {.key = "target", .kind = F_TEXT, .fits = alias_target, .says = "must be an SSH destination", F_AT(struct f_remote, target)},
+    {.key = "hydra", .kind = F_TEXT, .fits = alias_program, .says = "must be hydra or an absolute path", F_AT(struct f_remote, hydra)},
+    {.key = "home", .kind = F_TEXT, .may_lack = true, .keep = true, .fits = alias_home, .says = "must be an absolute path", F_AT(struct f_remote, home)},
+    {.key = "ssh_config", .kind = F_TEXT, .may_lack = true, F_AT(struct f_remote, ssh_config)},
+    {.key = "principal", .kind = F_TEXT, .may_lack = true, F_AT(struct f_remote, principal)},
+    {.key = "project", .kind = F_TEXT, .may_lack = true, F_AT(struct f_remote, project)},
+    {.key = "accepted_host_key", .kind = F_TEXT, .may_lack = true, F_AT(struct f_remote, accepted_host_key)},
+    {.key = "multiplex", .kind = F_FLAG, .may_lack = true, .keep = true, F_AT(struct f_remote, multiplex)},
+    {.key = "separate_connections", .kind = F_FLAG, .may_lack = true, F_AT(struct f_remote, separate)},
+    {.key = NULL}
+};
+static const struct f_shape alias_shape = {.members = alias_members};
 int f_remote_load(const char *name, struct f_remote *remote) {
-    char *text; json_object *obj; int status = -1;
+    char *text; json_object *obj; bool read;
     memset(remote, 0, sizeof(*remote));
     /* A revoked transport binding never loads: no operation, alias reuse,
      * endpoint change or source refresh can reach the host through it. */
     if (revocation_blocked("transport", name) || !(text = remote_text(name))) return -1;
     obj = f_parse(text); free(text);
-    if (!obj) return -1;
-    if (!f_number_is(obj, "schema_version", 1) || !f_target(f_string(obj, "target"))) goto done;
-    if (f_copy(remote->name, sizeof(remote->name), name) || f_copy(remote->target, sizeof(remote->target), f_string(obj, "target")) ||
-        f_copy(remote->hydra, sizeof(remote->hydra), f_string(obj, "hydra")) || f_copy(remote->home, sizeof(remote->home), f_string(obj, "home")) || f_copy(remote->ssh_config, sizeof(remote->ssh_config), f_string(obj, "ssh_config"))) goto done;
-    if (f_copy(remote->project, sizeof(remote->project), f_string(obj, "project")) ||
-        f_copy(remote->accepted_host_key, sizeof(remote->accepted_host_key), f_string(obj, "accepted_host_key")) ||
-        f_copy(remote->principal, sizeof(remote->principal), f_string(obj, "principal"))) goto done;
-    if (!remote->hydra[0] || (remote->hydra[0] != '/' && strcmp(remote->hydra, "hydra"))) goto done;
-    if (remote->home[0] && remote->home[0] != '/') goto done;
-    remote->multiplex = json_object_get_boolean(f_field(obj, "multiplex"));
-    remote->separate = json_object_get_boolean(f_field(obj, "separate_connections"));
-    remote->share = !remote->separate; status = 0;
-done:
-    json_object_put(obj); return status;
-}
-static json_object *remote_record(const struct f_remote *remote) {
-    json_object *obj = json_object_new_object();
-    json_object_object_add(obj, "schema_version", json_object_new_int(1));
-    f_string_add(obj, "target", remote->target); f_string_add(obj, "hydra", remote->hydra); f_string_add(obj, "home", remote->home);
-    if (remote->ssh_config[0]) f_string_add(obj, "ssh_config", remote->ssh_config);
-    if (remote->principal[0]) f_string_add(obj, "principal", remote->principal);
-    if (remote->project[0]) f_string_add(obj, "project", remote->project);
-    if (remote->accepted_host_key[0]) f_string_add(obj, "accepted_host_key", remote->accepted_host_key);
-    json_object_object_add(obj, "multiplex", json_object_new_boolean(remote->multiplex));
-    if (remote->separate) json_object_object_add(obj, "separate_connections", json_object_new_boolean(true));
-    return obj;
+    read = f_shape_read(obj, &alias_shape, remote, NULL) && !f_copy(remote->name, sizeof(remote->name), name);
+    json_object_put(obj);
+    remote->share = !remote->separate;
+    return read ? 0 : -1;
 }
 int f_remote_save(const struct f_remote *remote) {
-    char path[F_PATH], dir[F_PATH]; json_object *obj = remote_record(remote); int status = -1;
+    char path[F_PATH], dir[F_PATH]; json_object *obj = f_shape_write(remote, &alias_shape); int status = -1;
     if (remote_path(path, remote->name) || f_path(dir, sizeof(dir), f_home, "fleet/remotes") || f_mkdirs(dir)) goto done;
     const char *text = json_object_to_json_string_ext(obj, JSON_C_TO_STRING_PLAIN);
     status = f_write(path, text, strlen(text), true);
@@ -94,7 +91,7 @@ static int sync_alias_directory(void) {
     return f_path(directory, sizeof(directory), f_home, "fleet/remotes") ? -1 : f_sync_dir(directory);
 }
 int f_remote_enrolled(const struct f_remote *remote, bool publish) {
-    char path[F_PATH], dir[F_PATH]; json_object *expected = remote_record(remote), *existing = NULL; int status = -1;
+    char path[F_PATH], dir[F_PATH]; json_object *expected = f_shape_write(remote, &alias_shape), *existing = NULL; int status = -1;
     bool written = false;
     if (remote_path(path, remote->name) || revocation_blocked("transport", remote->name)) goto done;
     if (f_load_json(path, 16384, &existing) != F_MISSING) {

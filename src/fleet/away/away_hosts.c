@@ -3,6 +3,7 @@
 #include "fleet/plan/plan.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/support/parallel.h"
 #include "fleet/support/process.h"
 #include "fleet/task/task.h"
 #include "fleet/transport/remote.h"
@@ -86,13 +87,27 @@ static bool free_now(json_object *row) {
 static int by_name(const void *a, const void *b) {
     return strcmp(f_text(*(json_object *const *)a), f_text(*(json_object *const *)b));
 }
-/* Every registered host, or only the one named. */
+struct asking { json_object *names, *roots, *tools; };
+static json_object *ask_host(void *context, size_t host) {
+    const struct asking *asking = context;
+    return host_row(f_text(json_object_array_get_idx(asking->names, host)), asking->roots, asking->tools);
+}
+static json_object *unanswered(const char *host) {
+    json_object *row = json_object_new_object();
+    f_string_add(row, "host", host); json_object_object_add(row, "usable", json_object_new_boolean(false));
+    f_string_add(row, "problem", f_stopped ? "was not asked: interrupted" : "could not be asked: this computer could not start the request");
+    return row;
+}
+/* Every registered host, or only the one named. All are asked at once. */
 static json_object *host_rows(const char *source, const char *only, json_object *tools) {
-    json_object *rows = json_object_new_array(), *roots = away_roots(source), *names = only ? NULL : f_remotes();
-    if (only) json_object_array_add(rows, host_row(only, roots, tools));
-    if (names) json_object_array_sort(names, by_name);
-    for (size_t i = 0; names && i < away_length(names); i++) json_object_array_add(rows, host_row(f_text(json_object_array_get_idx(names, i)), roots, tools));
-    json_object_put(roots); json_object_put(names);
+    struct asking asking = {.names = only ? json_object_new_array() : f_remotes(), .roots = away_roots(source), .tools = tools};
+    json_object *rows;
+    if (only) json_object_array_add(asking.names, json_object_new_string(only));
+    json_object_array_sort(asking.names, by_name);
+    rows = f_parallel(away_length(asking.names), F_PARALLEL, F_LIMIT, ask_host, &asking);
+    for (size_t i = 0; i < away_length(rows); i++) if (!json_object_array_get_idx(rows, i))
+        json_object_array_put_idx(rows, i, unanswered(f_text(json_object_array_get_idx(asking.names, i))));
+    json_object_put(asking.roots); json_object_put(asking.names);
     return rows;
 }
 

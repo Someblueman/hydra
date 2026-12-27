@@ -1,0 +1,15 @@
+#ifndef HYDRA_FLEET_STATE_LOCKS_H
+#define HYDRA_FLEET_STATE_LOCKS_H
+#include "hydra_text.h"
+#include <stdbool.h>
+
+/* The named locks under HYDRA_HOME/locks, shared with lib/locks.sh: both
+ * sides use the same directories, owner records and rules for breaking the
+ * lock of a dead process, so a change here is a change there.
+ *
+ * f_lock tries for HYDRA_LOCK_RETRIES times 50 ms (100 times by default) and
+ * returns false when the lock stays held or a stop was requested. The caller
+ * releases it with f_unlock in the same process. */
+HYDRA_MUST_USE bool f_lock(const char *name, const char *operation);
+void f_unlock(const char *name);
+#endif

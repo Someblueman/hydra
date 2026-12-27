@@ -1,6 +1,8 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/placement/placement.h"
 #include "fleet/support/files.h"
+#include "fleet/support/parallel.h"
+#include "fleet/support/process.h"
 #include "fleet/transport/remote.h"
 #include "fleet/task/task.h"
 #include <fcntl.h>
@@ -150,26 +152,45 @@ static json_object *explicit_round(json_object *generation, const char *host, js
     json_object_object_add(round, "candidates", candidates); json_object_object_add(round, "decision", decision);
     return round;
 }
+/* What one round asks every host that may still take the task. */
+struct asking { json_object *excluded; const char *hosts[PLACEMENT_HOSTS], *labels; unsigned seconds; int64_t now; };
+static bool host_excluded(const struct asking *asking, const char *host) {
+    size_t i;
+    for (i = 0; i < json_object_array_length(asking->excluded); i++) if (!strcmp(f_text(json_object_array_get_idx(asking->excluded, i)), host)) return true;
+    return false;
+}
+/* The observation of a host that was not asked or gave no answer, and why. */
+static json_object *unobserved(const char *host, int64_t now, const char *error) {
+    json_object *entry = json_object_new_object(); f_string_add(entry, "host", host);
+    json_object_object_add(entry, "observed_at", json_object_new_int64(now)); json_object_object_add(entry, "drained", json_object_new_boolean(placement_drained(host)));
+    f_string_add(entry, "error", error);
+    return entry;
+}
+static json_object *ask_host(void *context, size_t host) {
+    const struct asking *asking = context; const char *name = asking->hosts[host];
+    if (host_excluded(asking, name)) return unobserved(name, asking->now, "not_observed");
+    return placement_observe(name, asking->labels, asking->seconds, asking->now, placement_drained(name));
+}
+/* All hosts are asked at once, so a slow or absent one costs its own time and
+ * not everyone's. The observations are in the order of the host names. */
+static json_object *ask_hosts(struct asking *asking, size_t count) {
+    json_object *observations = f_parallel(count, F_PARALLEL, F_LIMIT, ask_host, asking); size_t i;
+    for (i = 0; i < count; i++) if (!json_object_array_get_idx(observations, i))
+        json_object_array_put_idx(observations, i, unobserved(asking->hosts[i], asking->now, f_stopped ? "cancelled" : "worker_failed"));
+    return observations;
+}
 static json_object *auto_round(json_object *record, json_object *generation, json_object *separation, unsigned seconds, int64_t now) {
-    json_object *names = f_remotes(), *excluded = hosts_with_records(record), *observations = json_object_new_array(), *round, *decision = NULL, *candidates;
-    const char *sorted[PLACEMENT_HOSTS]; size_t i, count = json_object_array_length(names);
-    const char *labels = f_string(f_field(record, "inputs"), "required_labels_key");
-    if (count > PLACEMENT_HOSTS) { json_object_put(names); json_object_put(excluded); json_object_put(observations); return NULL; }
-    for (i = 0; i < count; i++) sorted[i] = f_text(json_object_array_get_idx(names, i));
-    qsort(sorted, count, sizeof(sorted[0]), f_string_order);
-    for (i = 0; i < count; i++) {
-        bool drained = placement_drained(sorted[i]); size_t e; bool skip = false;
-        for (e = 0; e < json_object_array_length(excluded); e++) if (!strcmp(f_text(json_object_array_get_idx(excluded, e)), sorted[i])) skip = true;
-        if (skip) {
-            json_object *entry = json_object_new_object(); f_string_add(entry, "host", sorted[i]);
-            json_object_object_add(entry, "observed_at", json_object_new_int64(now)); json_object_object_add(entry, "drained", json_object_new_boolean(drained));
-            f_string_add(entry, "error", "not_observed"); json_object_array_add(observations, entry);
-        } else json_object_array_add(observations, placement_observe(sorted[i], labels, seconds, now, drained));
-    }
-    now = (int64_t)time(NULL); round = new_round(generation, "auto", excluded, separation, now);
-    candidates = placement_decide(f_field(record, "inputs"), observations, f_field(record, "policy"), excluded, separation, now, &decision);
+    json_object *names = f_remotes(), *observations, *round, *decision = NULL, *candidates; size_t i, count = json_object_array_length(names);
+    struct asking asking = {.labels = f_string(f_field(record, "inputs"), "required_labels_key"), .seconds = seconds, .now = now};
+    if (count > PLACEMENT_HOSTS) { json_object_put(names); return NULL; }
+    asking.excluded = hosts_with_records(record);
+    for (i = 0; i < count; i++) asking.hosts[i] = f_text(json_object_array_get_idx(names, i));
+    qsort(asking.hosts, count, sizeof(asking.hosts[0]), f_string_order);
+    observations = ask_hosts(&asking, count);
+    now = (int64_t)time(NULL); round = new_round(generation, "auto", asking.excluded, separation, now);
+    candidates = placement_decide(f_field(record, "inputs"), observations, f_field(record, "policy"), asking.excluded, separation, now, &decision);
     json_object_object_add(round, "observations", observations); json_object_object_add(round, "candidates", candidates); json_object_object_add(round, "decision", decision);
-    json_object_put(names); json_object_put(excluded);
+    json_object_put(names); json_object_put(asking.excluded);
     return round;
 }
 static json_object *separation_hosts(json_object *separate_from, json_object **failure) {

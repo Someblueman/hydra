@@ -1,3 +1,4 @@
+#include "fleet/messages/messages.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
@@ -99,6 +100,7 @@ static int dispatch(int argc, char **argv) {
     signal(SIGINT, stopped); signal(SIGTERM, stopped); signal(SIGHUP, stopped); signal(SIGPIPE, SIG_IGN);
     setenv("LC_ALL", "C", 1);
     if (raw_workflow_task(argc, argv, &status)) return status;
+    if (argc >= 2 && !strcmp(argv[1], "messages")) return messages_cli(argc - 2, argv + 2);
     if (argc >= 2 && !strcmp(argv[1], "workflow-review-data")) return review_workflow_data_cli(argc - 2, argv + 2);
     result = route_command(argc, argv);
     if (!result) return f_stopped ? 128 + f_stopped : 0;

@@ -29,6 +29,7 @@ case "$request" in
       past) sed 's/"expires_at" *: *"4102444800"/"expires_at":"1"/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
       malformed) sed 's/"expires_at" *: *"4102444800"/"expires_at":"not-a-time"/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
       null) sed 's/"expires_at" *: *"4102444800"/"expires_at":null/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
+      misshapen) sed 's/"execution_state" *: *"[^"]*"/"execution_state":7/' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
       zero) sed 's/"expires_at" *: *"4102444800"/"expires_at":"0"/g' "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
       *) cat "$HYDRA_TEST_ATTENTION_FIXTURE" ;;
     esac
@@ -88,6 +89,9 @@ export HYDRA_TEST_MALFORMED=1
 "$root/bin/hydra" fleet attention --json > "$fixture/malformed-host"
 grep -q '"reason":"invalid_response"' "$fixture/malformed-host"
 unset HYDRA_TEST_MALFORMED
+# Valid JSON that is not a snapshot: the error names the wrong member.
+HYDRA_TEST_EXPIRY=misshapen "$root/bin/hydra" fleet overview --json > "$fixture/misshapen-host" || :
+grep -q 'malformed observation snapshot: tasks\[0\].execution_state must be text' "$fixture/misshapen-host"
 : > "$fixture/offline"
 export HYDRA_TEST_OFFLINE_FILE="$fixture/offline"
 "$root/bin/hydra" fleet attention --json > "$fixture/no-cache-offline"
