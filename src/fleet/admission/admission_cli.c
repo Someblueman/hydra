@@ -3,6 +3,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include <inttypes.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -164,7 +165,10 @@ static int wait_for_place(int argc, char **argv) {
     }
     if (!f_stopped && getppid() == owner) return waiting.state == ADMISSION_RESERVED ? 0 : NOT_ADMITTED;
     result = f_stopped ? 128 + f_stopped : NOT_ADMITTED;
-    f_stopped = 0; /* the lock is not taken by a process that is stopping */
+    /* A second signal must not keep the request from being given back, and a
+     * process that is stopping gets no lock. */
+    (void)signal(SIGINT, SIG_IGN); (void)signal(SIGTERM, SIG_IGN); (void)signal(SIGHUP, SIG_IGN);
+    f_stopped = 0;
     (void)locked(wait_give_back, argc, argv);
     return result;
 }
