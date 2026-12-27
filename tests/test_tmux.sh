@@ -314,6 +314,33 @@ EOF
     rm -rf "$_cse_dir"
 }
 
+# macOS refuses a terminal device for a moment when many are opened at once.
+# shellcheck disable=SC2329 # tmux is called by the library.
+test_new_session_without_device() (
+    echo "Testing a session while the system has no terminal device..."
+    tries="$(test_mktemp_file)"
+    tmux() {
+        echo "$*" >> "$tries"
+        [ "$(wc -l < "$tries")" -le "$refusals" ] || return 0
+        echo "create window failed: $reason" >&2
+        return 1
+    }
+    sleep() { :; }
+    reason="fork failed: Device not configured" refusals=2
+    _tmux_new_session -s busy -c /tmp
+    assert_success $? "a session that is refused a device is tried again"
+    : > "$tries"; refusals=9
+    refused="$(_tmux_new_session -s busy -c /tmp 2>&1)"
+    assert_failure $? "but not for ever"
+    assert_equal "3 create window failed: $reason" "$(wc -l < "$tries" | tr -d ' ') $refused" "it says why after three tries"
+    : > "$tries"; reason="duplicate session: busy"
+    _tmux_new_session -s busy -c /tmp 2>/dev/null
+    assert_equal "1 1" "$? $(wc -l < "$tries" | tr -d ' ')" "another failure is not tried again"
+    rm -f "$tries"
+    # shellcheck disable=SC2154 # Set by helpers.sh.
+    [ "$fail_count" -eq 0 ]
+)
+
 # Run all tests
 echo "Running tmux.sh unit tests (parameter validation)..."
 echo "=============================================="
@@ -324,6 +351,8 @@ test_tmux_session_exists_validation
 test_create_session_validation
 test_create_session_normalizes_pane_target
 test_create_session_environment
+test_new_session_without_device
+assert_success $? "sessions without a terminal device"
 test_write_session_launcher
 test_kill_session_validation
 test_send_keys_validation

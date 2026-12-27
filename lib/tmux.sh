@@ -302,6 +302,22 @@ EOF
     return 0
 }
 
+# tmux new-session -d, tried up to three times while the system has no terminal
+# device to give. macOS refuses one ("fork failed: Device not configured") for a
+# moment when several are opened at once; nothing is left of a refused session.
+_tmux_new_session() {
+    _tns_try=1
+    while ! _tns_error="$(tmux new-session -d "$@" 2>&1)"; do
+        case "$_tns_error" in *"fork failed: Device not configured"*) ;; *) _tns_try=3 ;; esac
+        if [ "$_tns_try" -ge 3 ]; then
+            [ -z "$_tns_error" ] || printf '%s\n' "$_tns_error" >&2
+            return 1
+        fi
+        _tns_try=$((_tns_try + 1))
+        sleep 1
+    done
+}
+
 # Create a new tmux session
 # Usage: create_session <session_name> <start_directory> [pane_command] [NAME=value ...]
 # pane_command, when non-empty, runs in the first pane instead of the login
@@ -346,9 +362,9 @@ create_session() {
     fi
     _cs_target="$(tmux_exact_target "$session")"
     if [ "$_cs_env_flags" -eq 1 ]; then
-        tmux new-session -d -s "$session" -c "$start_dir" "$@" ${_cs_command:+"$_cs_command"} || return 1
+        _tmux_new_session -s "$session" -c "$start_dir" "$@" ${_cs_command:+"$_cs_command"} || return 1
     else
-        tmux new-session -d -s "$session" -c "$start_dir" ${_cs_command:+"$_cs_command"} || return 1
+        _tmux_new_session -s "$session" -c "$start_dir" ${_cs_command:+"$_cs_command"} || return 1
         for _cs_pair in "$@"; do
             tmux set-environment -t "$_cs_target" "${_cs_pair%%=*}" "${_cs_pair#*=}" || {
                 tmux kill-session -t "$_cs_target" 2>/dev/null || true

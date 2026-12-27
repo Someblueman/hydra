@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skip agents, so the head came up without one and the run still reported success.
 - Timer entries carry your `PATH`, so a firing finds tmux and agents outside the system
   directories, such as those of Homebrew.
+- Starting a head no longer fails when macOS has no terminal device to give for a moment
+  ("fork failed: Device not configured"); Hydra tries again.
 - What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
 
