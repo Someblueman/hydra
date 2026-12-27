@@ -66,7 +66,7 @@ static bool zombie(const char *pid) {
     return ended;
 }
 static bool number(const char *text) { return *text && strspn(text, "0123456789") == strlen(text); }
-static bool process_ended(const char *pid) {
+bool f_process_ended(const char *pid) {
     long value;
     if (!number(pid)) return false;
     errno = 0; value = strtol(pid, NULL, 10);
@@ -77,7 +77,7 @@ static bool process_ended(const char *pid) {
 /* Only a lock whose owner is a dead process of this host. */
 static bool stale(const char *path) {
     char host[256], *pid = f_read_line(path, "pid", 64), *owner = f_read_line(path, "host", 256);
-    bool dead = pid && owner && this_host(host) && !strcmp(owner, host) && process_ended(pid);
+    bool dead = pid && owner && this_host(host) && !strcmp(owner, host) && f_process_ended(pid);
     free(pid); free(owner);
     return dead;
 }
@@ -90,7 +90,7 @@ static bool breaker_active(const char *path, const char *own) {
     length = strlen(prefix);
     while (!active && (entry = readdir(dir))) {
         const char *pid = entry->d_name + length;
-        active = !strncmp(entry->d_name, prefix, length) && strcmp(entry->d_name, own) && number(pid) && !process_ended(pid);
+        active = !strncmp(entry->d_name, prefix, length) && strcmp(entry->d_name, own) && number(pid) && !f_process_ended(pid);
     }
     closedir(dir);
     return active;

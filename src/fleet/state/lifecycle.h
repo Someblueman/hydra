@@ -1,0 +1,24 @@
+#ifndef HYDRA_FLEET_STATE_LIFECYCLE_H
+#define HYDRA_FLEET_STATE_LIFECYCLE_H
+#include "fleet/state/heads.h"
+#include "fleet/state/sessions.h"
+
+/* What a head's agent waits for, as lib/agent_hooks.sh recorded it. kind is
+ * "permission", "question", "turn" or "" for nothing; reply is how
+ * `hydra reply` can answer it. */
+struct f_waiting { const char *kind, *reply; char *since, *key, *detail; };
+/* The state of a head's current instance. instance is "" when the record has
+ * none; the other fields then say "unavailable". */
+struct f_lifecycle {
+    char *instance, *outcome, *observed, *confidence;
+    const char *liveness; /* live, stopped or unavailable */
+    struct f_waiting waiting;
+    bool complete;        /* meets the head's completion policy */
+};
+/* head may be NULL. False only without memory; free it in every case. */
+HYDRA_MUST_USE bool f_lifecycle_load(struct f_lifecycle *state, const struct f_head *head, const struct f_sessions *sessions);
+void f_lifecycle_free(struct f_lifecycle *state);
+/* Whether a dependency's condition holds: complete, outcome=X, observed=X or
+ * liveness=X; outcome=terminal is any declared outcome. */
+bool f_lifecycle_meets(const struct f_lifecycle *state, const char *condition);
+#endif

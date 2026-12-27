@@ -13,6 +13,13 @@ fleet_binary() {
     fi
     printf '%s\n' "$_fd_binary"
 }
+# Runs a hydra-fleet command on this process's state.
+fleet_native() {
+    _fn_binary="$(fleet_binary)" || return 1
+    HYDRA_STATE_V2_ROOT="${HYDRA_STATE_V2_ROOT:-$HYDRA_HOME/state/v2}"
+    export HYDRA_HOME HYDRA_STATE_V2_ROOT
+    "$_fn_binary" "$@"
+}
 cmd_fleet_dispatch() {
     _fd_binary="$(fleet_binary)" || return 1
     exec "$_fd_binary" "$@"

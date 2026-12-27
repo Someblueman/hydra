@@ -8,13 +8,12 @@
 
 #define FIELD_LIMIT 65536U
 
-static bool valid_id(const char *id, const char *kind) {
+bool f_valid_id(const char *id, const char *kind) {
     size_t length = strlen(kind), rest = strlen(id);
     if (rest <= length || rest >= 64 || strncmp(id, kind, length)) return false;
     return strspn(id + length, "0123456789abcdef") == rest - length;
 }
-/* The first line of what a command prints, to free; NULL when it failed. */
-static char *asked(char *const argv[]) {
+char *f_answer_line(char *const argv[]) {
     struct f_capture cap = {0}; char *answer = NULL;
     if (!f_run(argv, NULL, 0, 5, &cap) && !cap.status && cap.out) {
         cap.out[strcspn(cap.out, "\r\n")] = '\0';
@@ -25,8 +24,8 @@ static char *asked(char *const argv[]) {
 }
 bool f_project_id(char id[64]) {
     char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL};
-    char *common = asked(argv), *recorded = common ? f_read_line(common, "hydra/project-id", 128) : NULL;
-    bool known = recorded && valid_id(recorded, "project_") && !f_copy(id, 64, recorded);
+    char *common = f_answer_line(argv), *recorded = common ? f_read_line(common, "hydra/project-id", 128) : NULL;
+    bool known = recorded && f_valid_id(recorded, "project_") && !f_copy(id, 64, recorded);
     free(common); free(recorded);
     return known;
 }
@@ -35,41 +34,63 @@ char *f_head_field(const struct f_head *head, const char *name) {
     return value ? value : calloc(1, 1);
 }
 
-typedef bool (*head_test)(const struct f_head *head, const char *wanted);
 static bool field_is(const struct f_head *head, const char *name, const char *wanted) {
     char *value = f_head_field(head, name); bool same = value && !strcmp(value, wanted);
     free(value);
     return same;
 }
-static bool has_branch(const struct f_head *head, const char *branch) { return field_is(head, "branch", branch); }
-static bool runs_session(const struct f_head *head, const char *session) {
-    const char *const active[] = {"running", "headless", "stopping", NULL};
-    char *state = f_head_field(head, "desired-state"); bool runs = state && f_listed(active, state);
-    free(state);
-    return runs && !field_is(head, "branch", "") && field_is(head, "session", session);
-}
-static int only_heads(const struct dirent *entry) { return valid_id(entry->d_name, "head_"); }
+static int only_heads(const struct dirent *entry) { return f_valid_id(entry->d_name, "head_"); }
 static int by_name(const struct dirent **left, const struct dirent **right) { return strcmp((*left)->d_name, (*right)->d_name); }
-static bool find(struct f_head *head, head_test test, const char *wanted) {
-    char heads[F_PATH]; struct dirent **entries; int count; bool found = false;
-    if (!f_project_id(head->project) || f_format(heads, sizeof(heads), "%s/projects/%s/heads", f_state_root(), head->project) ||
-        (count = scandir(heads, &entries, only_heads, by_name)) < 0) return false;
+static bool row_load(struct f_head_row *row, const char *project, const char *directory, const char *id) {
+    return !f_copy(row->head.project, sizeof(row->head.project), project) && !f_copy(row->head.id, sizeof(row->head.id), id) &&
+        !f_path(row->head.directory, sizeof(row->head.directory), directory, id) && (row->branch = f_head_field(&row->head, "branch"));
+}
+bool f_heads_load(struct f_heads *heads) {
+    char directory[F_PATH]; struct dirent **entries; int count;
+    *heads = (struct f_heads){0};
+    if (!f_project_id(heads->project) || f_format(directory, sizeof(directory), "%s/projects/%s/heads", f_state_root(), heads->project)) return false;
+    if ((count = scandir(directory, &entries, only_heads, by_name)) < 0) return false;
+    heads->rows = calloc(count ? (size_t)count : 1U, sizeof(*heads->rows));
     for (int i = 0; i < count; i++) {
-        found = found || (!f_copy(head->id, sizeof(head->id), entries[i]->d_name) &&
-            !f_path(head->directory, sizeof(head->directory), heads, head->id) && test(head, wanted));
+        if (heads->rows && row_load(&heads->rows[heads->count], heads->project, directory, entries[i]->d_name)) heads->count++;
         free(entries[i]);
     }
     free(entries);
-    return found;
+    return heads->rows != NULL;
 }
-bool f_head_of_branch(const char *branch, struct f_head *head) { return *branch && find(head, has_branch, branch); }
+void f_heads_free(struct f_heads *heads) {
+    for (size_t i = 0; i < heads->count; i++) free(heads->rows[i].branch);
+    free(heads->rows);
+    *heads = (struct f_heads){0};
+}
+const struct f_head *f_heads_find(const struct f_heads *heads, const char *branch) {
+    for (size_t i = 0; *branch && i < heads->count; i++) if (!strcmp(heads->rows[i].branch, branch)) return &heads->rows[i].head;
+    return NULL;
+}
+bool f_head_listed(const struct f_head_row *row) {
+    static const char *const active[] = {"running", "headless", "stopping", NULL};
+    char *state = f_head_field(&row->head, "desired-state"); bool listed = state && row->branch && *row->branch && f_listed(active, state);
+    free(state);
+    return listed && !field_is(&row->head, "session", "");
+}
+bool f_head_of_branch(const char *branch, struct f_head *head) {
+    struct f_heads heads; const struct f_head *found = f_heads_load(&heads) ? f_heads_find(&heads, branch) : NULL; bool known = found != NULL;
+    if (known) *head = *found;
+    f_heads_free(&heads);
+    return known;
+}
 char *f_branch_of_session(const char *session) {
-    struct f_head head;
-    return *session && find(&head, runs_session, session) ? f_head_field(&head, "branch") : NULL;
+    struct f_heads heads; char *branch = NULL;
+    if (*session && f_heads_load(&heads)) {
+        for (size_t i = 0; i < heads.count && !branch; i++)
+            if (f_head_listed(&heads.rows[i]) && field_is(&heads.rows[i].head, "session", session)) { branch = heads.rows[i].branch; heads.rows[i].branch = NULL; }
+        f_heads_free(&heads);
+    }
+    return branch;
 }
 char *f_own_branch(void) {
     char *argv[] = {(char *)"tmux", (char *)"display-message", (char *)"-p", (char *)"#{session_name}", NULL};
-    const char *inside = getenv("TMUX"); char *session = inside && *inside ? asked(argv) : NULL, *branch;
+    const char *inside = getenv("TMUX"); char *session = inside && *inside ? f_answer_line(argv) : NULL, *branch;
     branch = session ? f_branch_of_session(session) : NULL;
     free(session);
     return branch;

@@ -12,4 +12,8 @@
  * releases it with f_unlock in the same process. */
 HYDRA_MUST_USE bool f_lock(const char *name, const char *operation);
 void f_unlock(const char *name);
+/* Whether pid, a decimal number, is a process that is gone for sure. One that
+ * ended but was never reaped counts as gone; one that cannot be asked about
+ * does not. */
+bool f_process_ended(const char *pid);
 #endif
