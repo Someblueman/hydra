@@ -45,7 +45,15 @@ cmd_init() {
         fi
     fi
     _ci_project="$(hydra_ensure_project_id)" || return 1
-    _ci_profile="$(profile_resolve "$_ci_profile")" || return 1
+    # Only a named agent becomes the project's default. Without one the project
+    # follows the default for every project, so nothing is recorded, and it does
+    # not have to be decided now.
+    _ci_named="$_ci_profile"
+    if [ -n "$_ci_named" ]; then
+        _ci_profile="$(profile_resolve "$_ci_named")" || return 1
+    else
+        _ci_profile="$(profile_resolve "" 2>/dev/null)" || _ci_profile=""
+    fi
     if [ -z "$_ci_worktree_root" ]; then
         _ci_worktree_root="$(project_default_worktree_root "$_ci_project")" || return 1
     fi
@@ -56,7 +64,7 @@ cmd_init() {
     validate_worktree_path "$_ci_worktree_root" || return 1
 
     project_activate_state_v2 "$_ci_project" || return 1
-    project_write_host_value default-profile "$_ci_profile" || return 1
+    [ -z "$_ci_named" ] || project_write_host_value default-profile "$_ci_profile" || return 1
     project_write_host_value worktree-root "$_ci_worktree_root" || return 1
 
     # Registration is complete and lives under the Git common directory. Nothing
@@ -76,7 +84,7 @@ cmd_init() {
     fi
 
     if [ "$_ci_json" -eq 1 ]; then
-        json_success init "{\"project_id\":\"$(json_escape "$_ci_project")\",\"profile\":\"$(json_escape "$_ci_profile")\",\"worktree_root\":\"$(json_escape "$_ci_worktree_root")\",\"trusted\":$_ci_trusted}"
+        json_success init "{\"project_id\":\"$(json_escape "$_ci_project")\",\"profile\":$(if [ -n "$_ci_profile" ]; then printf '"%s"' "$(json_escape "$_ci_profile")"; else printf null; fi),\"worktree_root\":\"$(json_escape "$_ci_worktree_root")\",\"trusted\":$_ci_trusted}"
         return 0
     fi
     # Report the standing approval, not only this invocation's --trust.
@@ -87,7 +95,7 @@ cmd_init() {
     else
         _ci_config_state="Repository config not trusted."
     fi
-    echo "Ready: $(basename "$_ci_root") (agent: $_ci_profile). Worktrees go in $_ci_worktree_root. $_ci_config_state"
+    echo "Ready: $(basename "$_ci_root") (agent: ${_ci_profile:-none chosen; set one with hydra agent default <name>}). Worktrees go in $_ci_worktree_root. $_ci_config_state"
     echo "  project id: $_ci_project"
     [ "$_ci_config_state" != "Repository config not trusted." ] || echo "  Next: review .hydra/, then run 'hydra init --trust'"
 }
@@ -126,6 +134,66 @@ init_write_shared_config() {
     init_shared_config_template > "$_iwsc_tmp" || { rm -f "$_iwsc_tmp"; return 1; }
     chmod 644 "$_iwsc_tmp" 2>/dev/null || true
     mv "$_iwsc_tmp" "$_iwsc_config" || { rm -f "$_iwsc_tmp"; return 1; }
+}
+
+# Usage: cmd_agent_default_set <default-profile|default-step-profile> <name|off> <project: 0|1>
+cmd_agent_default_set() {
+    if [ "$2" = off ]; then
+        if [ "$3" -eq 1 ]; then _cads_file="$(project_host_dir)/$1" || return 1; else _cads_file="$(profile_default_file "$1")"; fi
+        rm -f "$_cads_file"
+        return
+    fi
+    if [ "$1" = default-profile ]; then
+        profile_resolve "$2" >/dev/null || return 1
+    else
+        _load_lib cmd_fleet
+        _cads_native="$(fleet_binary)" || return 1
+        if ! profile_validate_name "$2" || ! "$_cads_native" agent-profile contract "$2" >/dev/null 2>&1; then
+            cli_error agent unsupported_profile "'$2' cannot run a plan's steps: they are headless" "use claude, codex, cursor, agy, opencode, pi or an imported profile"
+            return 1
+        fi
+        # An imported profile may have a name that a plan cannot write.
+        case "$2" in [!a-z]*|*[-_][-_]*|*[-_])
+            cli_error agent unsupported_profile "a plan cannot name '$2'" "import it under a name that starts with a letter and has single - or _ between letters and digits"
+            return 1 ;;
+        esac
+    fi
+    if [ "$3" -eq 1 ]; then project_write_host_value "$1" "$2"; return; fi
+    hydra_private_mkdir "$HYDRA_HOME/agents" && state_v2_write_scalar "$(profile_default_file "$1")" "$2"
+}
+
+# Usage: cmd_agent_default_line <label> <default-profile|default-step-profile> <text without one>
+cmd_agent_default_line() {
+    _cadl_all="$(sed -n '1p' "$(profile_default_file "$2")" 2>/dev/null || true)"
+    _cadl_project="$(project_host_value "$2" 2>/dev/null || true)"
+    if [ -n "$_cadl_project" ]; then
+        printf '%s: %s (this project; %s)\n' "$1" "$_cadl_project" "$(if [ -n "$_cadl_all" ]; then echo "all others: $_cadl_all"; else echo 'no default for the others'; fi)"
+    elif [ -n "$_cadl_all" ]; then printf '%s: %s (every project)\n' "$1" "$_cadl_all"
+    else printf '%s: %s\n' "$1" "$3"; fi
+}
+
+cmd_agent_default() {
+    _cad_key=default-profile _cad_name="" _cad_project=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --steps) _cad_key=default-step-profile ;;
+            --project) _cad_project=1 ;;
+            -*) cli_error agent invalid_input "unknown option '$1'" "run hydra agent default [<name>|off] [--steps] [--project]"; return 1 ;;
+            *) [ -z "$_cad_name" ] || { cli_error agent invalid_input "name one agent" "run hydra agent default [<name>|off] [--steps] [--project]"; return 1; }; _cad_name="$1" ;;
+        esac
+        shift
+    done
+    if [ "$_cad_project" -eq 1 ] && ! hydra_get_project_id >/dev/null 2>&1; then
+        cli_error agent not_initialized "--project needs a registered project" "run hydra init in the repository"
+        return 1
+    fi
+    if [ -n "$_cad_name" ]; then
+        _load_lib workflow_plan
+        workflow_plan_agent_guard agent 'change the default agent' 'change it from your own terminal' || return 1
+        cmd_agent_default_set "$_cad_key" "$_cad_name" "$_cad_project" || return 1
+    fi
+    cmd_agent_default_line 'New heads' default-profile 'no default; Hydra uses the only agent it finds'
+    cmd_agent_default_line 'Plan steps' default-step-profile 'the agent that wrote the plan'
 }
 
 cmd_agent() {
@@ -188,7 +256,8 @@ cmd_agent() {
             echo "Created agent profile '$_ca_name'"
             ;;
         locate) cmd_agent_locate "$@" ;;
-        *) echo "Usage: hydra agent <list|show|doctor|init|locate|contract|probe|import>" >&2; return 1 ;;
+        default) cmd_agent_default "$@" ;;
+        *) echo "Usage: hydra agent <list|show|default|doctor|init|locate|contract|probe|import>" >&2; return 1 ;;
     esac
 }
 

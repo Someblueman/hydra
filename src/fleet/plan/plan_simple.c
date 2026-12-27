@@ -101,12 +101,14 @@ static bool simple_header(struct simple *s) {
     return true;
 }
 
-/* The single agent profile the policy authorizes, unless the step names one. */
+/* The agent of the steps that name none: the policy's, or the only one it
+ * authorizes. */
 static void policy_profile(struct simple *s) {
     json_object *tools = f_field(f_field(s->policy, "envelope"), "tools");
     const char *reviewer = f_string(s->policy, "review");
     size_t found = 0;
     if (!s->policy) { (void)f_copy(s->profile, sizeof(s->profile), "agent"); return; }
+    if (plan_id(f_string(s->policy, "agent"))) { (void)f_copy(s->profile, sizeof(s->profile), f_string(s->policy, "agent")); return; }
     /* Validation reports a policy without a tools list. */
     for (size_t i = 0; json_object_is_type(tools, json_type_array) && i < json_object_array_length(tools); i++) {
         const char *tool = f_text(json_object_array_get_idx(tools, i));

@@ -23,8 +23,7 @@ void new_task_attach(struct app *app) {
     }
 }
 
-/* The agents `hydra agent list` reports available, after the project's
- * default; "none" (a plain shell) is always last. */
+/* The agents `hydra agent list` reports available, after the default one; "none" (a plain shell) is always last. */
 #define TASK_AGENTS 16
 struct task_agents { char names[TASK_AGENTS][65]; const char *options[TASK_AGENTS]; size_t count; };
 
@@ -45,7 +44,7 @@ static bool task_agents(struct app *app, struct task_agents *a) {
         show_result(app, "Agent selection unavailable", output);
         return false;
     }
-    agents_add(a, "project default");
+    agents_add(a, "default agent");
     for (line = strtok_r(output, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         char name[65], available[16];
         if (sscanf(line, "%64s %15s", name, available) == 2 && !strcmp(available, "yes") && strcmp(name, "none")) agents_add(a, name);
@@ -134,13 +133,12 @@ static void task_started(struct app *app, const char *name, const char *branch) 
 
 void new_task_action(struct app *app) {
     char name[TEXT] = "", branch[TEXT] = "", profile[TEXT] = "", objective[4096] = "", output[8192], planning[16384];
-    char *init[] = {(char *)app->hydra, "init", NULL, NULL, NULL};
+    char *init[] = {(char *)app->hydra, "init", NULL};
     char *argv[10];
     size_t count = 0;
     bool direct = false;
     if (!task_form(app, name, profile, objective, sizeof(objective), &direct)) return;
     if (!task_branch_name(name, branch, sizeof(branch))) return;
-    if (profile[0]) { init[2] = "--profile"; init[3] = profile; }
     if (run_captured(app, init, output, sizeof(output), 15000L)) {
         action_failed(app, "Registering this project did not finish", output);
         show_result(app, "Could not register this project", output);

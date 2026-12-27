@@ -1580,7 +1580,8 @@ plan gets the last step `protected-paths`, and any other plan fails with
 `protection_required` unless a gate on the result's head lists them all after its last
 commit. `--push <pattern>|off` edits the optional member `push`, a branch name or one that
 ends in `*`; a plan that pushes anywhere else, or at all without it, fails with
-`push_not_allowed`.
+`push_not_allowed`. The optional member `agent` names the profile that does the agent steps
+of short plans that name none.
 
 `hydra plan show [<head>] [--technical | --json]`, `approve [<head>] [--accept
 <sha256>] [--allow-agent-environment]`, `status [<run-id>]` and `review

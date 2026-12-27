@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The control centre draws the graph of the parts on Work's new Epic page, and Inbox says
   when an epic needs you.
   See [Epics](docs/workflows.md#epics).
+- **One default agent for every project, and another for plan steps.** `hydra agent default
+  claude` sets the agent of new tasks in every project on this computer, and
+  `hydra agent default --steps codex` the one that does the steps of plans. Add `--project`
+  to set it for one project. See [Default agents](docs/USAGE.md#default-agents).
 - **Read what an agent changed, and answer on the line.** `d` in Work opens a page with the
   files and coloured changes of a head since its branch began, new files included. `c`
   writes a note on a line and `S` sends the notes to the agent. `Space` marks a file seen,
@@ -158,6 +162,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that panned the old graph (`h`, `l`, `J`, `K`) are gone from the Run page.
 
 ### Fixed
+- **Choosing an agent for one task no longer changes the default.** New task in the control
+  centre recorded the chosen agent as the project's default. Projects now keep a default only
+  when you set one, and `hydra init` no longer needs an agent when several are installed.
+- `HYDRA_AI_COMMAND` had no effect any more; the help and messages no longer name it.
 - **Agents in plan steps can do their work.** Steps run headless, where Codex is read-only
   and Claude Code refuses to write unless your own settings say otherwise. Hydra now starts
   them with permission to edit and run commands, with each agent's own guard on: Codex's

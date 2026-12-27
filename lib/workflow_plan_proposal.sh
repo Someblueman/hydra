@@ -38,11 +38,12 @@ workflow_plan_project_policy() {
 
 # Usage: workflow_plan_head_policy <head-dir> <planning-dir>
 # Writes <planning-dir>/policy.json: the project's plan policy, which also
-# authorizes the head's own agent profile when it has one.
+# authorizes the head's own agent profile when it has one, and names the
+# user's default agent for steps.
 workflow_plan_head_policy() {
     _wphp_project_policy="$(workflow_plan_project_policy)" || return 1
     _wphp_profile="$(workflow_plan_local_profile "$1")"
-    _wphp_policy="$(workflow_plan_tool policy-for "$_wphp_project_policy" "${_wphp_profile:--}")" || {
+    _wphp_policy="$(workflow_plan_tool policy-for "$_wphp_project_policy" "${_wphp_profile:--}" "$(profile_default default-step-profile || echo -)")" || {
         echo 'The project plan policy is unreadable; reset it with hydra plan policy --reset.' >&2
         return 1
     }

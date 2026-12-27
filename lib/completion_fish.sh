@@ -170,7 +170,9 @@ complete -c hydra -f -n '__fish_seen_subcommand_from diff review provenance' -l 
 
 # Complete template command
 complete -c hydra -f -n '__fish_seen_subcommand_from template' -a 'list create show edit delete'
-complete -c hydra -f -n '__fish_seen_subcommand_from agent' -a 'list show doctor init locate contract probe import'
+complete -c hydra -f -n '__fish_seen_subcommand_from agent' -a 'list show default doctor init locate contract probe import'
+complete -c hydra -f -n '__fish_seen_subcommand_from agent; and __fish_seen_subcommand_from default' -l steps -d 'The agent steps of plans'
+complete -c hydra -f -n '__fish_seen_subcommand_from agent; and __fish_seen_subcommand_from default' -l project -d 'Only this project'
 complete -c hydra -f -n '__fish_seen_subcommand_from agent; and __fish_seen_subcommand_from locate' -l json -d 'Versioned agent-inventory JSON'
 complete -c hydra -f -n '__fish_seen_subcommand_from agent; and __fish_seen_subcommand_from locate' -l record -r -d 'Record EXECUTABLE at an absolute path'
 complete -c hydra -f -n '__fish_seen_subcommand_from agent; and __fish_seen_subcommand_from locate' -l forget -r -a 'claude codex cursor-agent agy opencode pi copilot aider gemini' -d 'Forget a recorded location'
