@@ -62,6 +62,7 @@ test-workflow-metrics: $(BUILD_DIR)/native-tests/test-statistics-export
 test-plan-inspection: $(BUILD_DIR)/native-tests/test-plan-inspection $(BUILD_DIR)/native-tests/test-plan-evaluate
 test-plan-reuse: $(BUILD_DIR)/native-tests/test-plan-reuse-invalidation $(BUILD_DIR)/native-tests/test-retention-accepted
 
+$(BUILD_DIR)/native-tests/test-retention: tests/native/retention_scale.inc
 $(BUILD_DIR)/native-tests/test-discovery: tests/native/discovery_progress.c tests/native/discovery_live.c
 $(BUILD_DIR)/native-tests/test-enrollment: tests/native/enrollment_batch.c tests/native/enrollment_packages.c tests/native/enrollment_revocation.c
 NATIVE_FIXTURES = $(addprefix $(BUILD_DIR)/native-tests/,discovery-ssh-fixture enrollment-ssh-fixture enrollment-loopback-fixture)

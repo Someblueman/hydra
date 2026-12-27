@@ -79,21 +79,48 @@ static struct rt_record *record_new(struct rt_inventory *inventory) {
     }
     return &inventory->records[inventory->count++];
 }
-static int record_add(struct rt_inventory *inventory, const char *root, const char *project,
-                      bool tasks, const char *id) {
-    struct rt_record *record = record_new(inventory);
-    if (!record) return -1;
-    record->owner = -1; record->task = tasks;
+/* Reads the record named by path, id, project and task, holding its owner lock
+ * in record->owner when it is free. counts bounds the files looked at. */
+static int record_read(struct rt_inventory *counts, struct rt_record *record) {
+    record->owner = -1;
     record->files = json_object_new_array(); record->refs = json_object_new_object();
-    if (f_copy(record->id, sizeof(record->id), id) || f_copy(record->project, sizeof(record->project), project) ||
-        f_path(record->path, sizeof(record->path), root, id) || inspect_record(record) || rt_record_files(inventory, record)) return -1;
+    if (inspect_record(record) || rt_record_files(counts, record)) return -1;
     int64_t audit_until = retention_audit_until(record->path);
-    if (!record->expired && audit_until > inventory->now) {
+    if (!record->expired && audit_until > counts->now) {
         record->protected = true; record->reason = "declared_audit_window";
-    } else if (!record->expired && (record->newest <= 0 || record->newest > inventory->now || inventory->now - record->newest < inventory->audit_seconds)) {
+    } else if (!record->expired && (record->newest <= 0 || record->newest > counts->now || counts->now - record->newest < counts->audit_seconds)) {
         record->protected = true; record->reason = "audit_window";
     }
     return 0;
+}
+void rt_unlock(struct rt_record *record) {
+    if (record->owner >= 0) close(record->owner);
+    record->owner = -1;
+    json_object_put(record->files); record->files = NULL;
+}
+/* The lock is not kept: an inventory of thousands would need as many open
+ * files. rt_apply takes it again and reads the record anew before it expires
+ * anything. */
+static int record_add(struct rt_inventory *inventory, const char *root, const char *project,
+                      bool tasks, const char *id) {
+    struct rt_record *record = record_new(inventory); int status;
+    if (!record) return -1;
+    record->owner = -1; record->task = tasks;
+    if (f_copy(record->id, sizeof(record->id), id) || f_copy(record->project, sizeof(record->project), project) ||
+        f_path(record->path, sizeof(record->path), root, id)) return -1;
+    status = record_read(inventory, record); rt_unlock(record); return status;
+}
+int rt_reread(const struct rt_inventory *inventory, struct rt_record *record, json_object **scanned) {
+    struct rt_inventory counts = {.now = inventory->now, .audit_seconds = inventory->audit_seconds};
+    struct rt_record now = {.task = record->task}; int status;
+    memcpy(now.path, record->path, sizeof(now.path)); memcpy(now.id, record->id, sizeof(now.id));
+    memcpy(now.project, record->project, sizeof(now.project));
+    status = record_read(&counts, &now);
+    *scanned = record->refs;
+    record->owner = now.owner; record->files = now.files; record->refs = now.refs;
+    record->payload_bytes = now.payload_bytes; record->newest = now.newest;
+    if (now.protected) { record->protected = true; record->reason = now.reason; }
+    return status;
 }
 static DIR *private_directory(const char *root) {
     int fd = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW); DIR *dir;
@@ -153,28 +180,6 @@ static int scan_projects(struct rt_inventory *inventory, const char *home, bool 
 done:
     closedir(dir); return -1;
 }
-static bool protect_from_record(struct rt_inventory *inventory, struct rt_record *from) {
-    bool changed = false;
-    if (!from->protected) return false;
-    for (size_t j = 0; j < inventory->count; j++) {
-        struct rt_record *to = &inventory->records[j];
-        if (!to->protected && (f_field(from->refs, to->id) || (*to->submission_key && f_field(from->refs, to->submission_key)))) {
-            to->protected = true; to->reason = "referenced_evidence"; changed = true;
-        }
-    }
-    return changed;
-}
-static void protect_references(struct rt_inventory *inventory) {
-    /* All still-retained roots preserve their complete local reference closure.
-     * Ambiguous run IDs protect every matching record, never the first match. */
-    for (size_t pass = 0; pass < inventory->count; pass++) {
-        bool changed = false;
-        for (size_t i = 0; i < inventory->count; i++) {
-            if (protect_from_record(inventory, &inventory->records[i])) changed = true;
-        }
-        if (!changed) break;
-    }
-}
 int rt_scan(struct rt_inventory *inventory) {
     char home[F_PATH], tasks[F_PATH], projects[F_PATH]; const char *root = getenv("HYDRA_STATE_V2_ROOT");
     bool moved = root && *root;
@@ -182,13 +187,13 @@ int rt_scan(struct rt_inventory *inventory) {
     if (!realpath(moved ? root : f_home, home)) { if (!moved || errno != ENOENT) return -1; }
     else if (snprintf(projects, sizeof(projects), "%s%s/projects", home, moved ? "" : "/state/v2") >= (int)sizeof(projects) ||
              scan_projects(inventory, home, moved, projects)) return -1;
-    protect_references(inventory); return 0;
+    return rt_links_init(inventory);
 }
 void rt_release(struct rt_inventory *inventory) {
     for (size_t i = 0; i < inventory->count; i++) {
         struct rt_record *record = &inventory->records[i];
-        if (record->owner >= 0) close(record->owner);
-        json_object_put(record->files); json_object_put(record->refs);
+        rt_unlock(record);
+        json_object_put(record->refs);
     }
-    free(inventory->records);
+    free(inventory->records); free(inventory->links);
 }

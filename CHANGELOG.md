@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("fork failed: Device not configured"); Hydra tries again.
 - An agent step no longer fails because its agent printed more than 8 MB. Hydra reads the
   output as it comes and keeps only what the receipt needs.
+- `hydra fleet retention` works with thousands of runs and tasks. Above about 1,000 it
+  answered `incomplete_inventory` and could clean up nothing.
 - What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
 
