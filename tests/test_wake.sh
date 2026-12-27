@@ -230,6 +230,7 @@ assert_equal "wake hourly" "$(value "$out" "d['submission']['kind']+' '+d['submi
 "$HYDRA_BIN" schedule run-now wake-hourly --token one >/dev/null 2>&1
 assert_success $? "the timer's command runs the wake"
 assert_equal 1 "$(value "$(wake status hourly --json)" "d['started']")" "and an agent starts"
+sleep 1 # two checks within one second are the same event
 "$HYDRA_BIN" schedule run-now wake-hourly --token two >/dev/null 2>&1
 assert_equal "1 1" "$(value "$(wake status hourly --json)" "'%d %d' % (d['started'], d['ready'])")" "not a second one while the first is open"
 wake remove hourly >/dev/null
