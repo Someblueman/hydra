@@ -63,6 +63,7 @@ struct app {
     struct native_settings *settings;   /* the Settings screen (settings.h) */
     long pulls_seconds;         /* how often pull requests are read; 0: PULLS_SECONDS, -1: never */
     struct native_epics *epics; /* the project's epics (epics.h) */
+    struct native_wakes *wakes; /* wakes that need the user (wakes.h) */
     struct native_pulls *pulls; /* the heads' pull requests (pull_requests.h) */
     /* In-app remote setup (U10) and the Hosts screen; allocated when Hosts
      * is first used. */
@@ -173,7 +174,7 @@ struct app {
     size_t tab_count;
     /* Captured output of the last in-app action; shown on demand or on failure. */
     char result_title[TEXT];
-    char result_text[8192];
+    char result_text[32768];
     size_t result_scroll;
     /* Rows of the help text scrolled off its top (render.c). */
     int help_scroll;

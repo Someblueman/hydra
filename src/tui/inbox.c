@@ -175,6 +175,12 @@ static void add_epics(struct native_inbox *in, const struct app *app, enum epic_
         if (epic_asks(&app->epics->list[i]) == ask) add(in, INBOX_EPIC, section, i);
 }
 
+/* Agents that a wake could not start, and wakes that cannot look. */
+static void add_wakes(struct native_inbox *in, const struct app *app) {
+    size_t i;
+    for (i = 0; !app->fleet && app->wakes && i < app->wakes->count; i++) add(in, INBOX_WAKE, INBOX_FAILED, i);
+}
+
 /* A head that needs the user because of its terminal: stopped, or a state
  * Hydra cannot read. Heads of a run report through the run. */
 static bool agent_listed(const struct app *app, const struct head *h) {
@@ -230,6 +236,7 @@ static void add_sources(struct native_inbox *in, struct app *app) {
     add_attention(in, app, INBOX_FAILED);
     add_epics(in, app, EPIC_ASKS_HELP, INBOX_FAILED);
     add_pulls(in, app, INBOX_FAILED);
+    add_wakes(in, app);
     for (i = 0; app->workflows && i < app->workflows->run_count; i++)
         if ((worker = land_worker(app, i)) != SIZE_MAX) add(in, INBOX_LAND, INBOX_RESULTS, worker);
     add_epics(in, app, EPIC_ASKS_LANDING, INBOX_RESULTS);
@@ -279,6 +286,7 @@ static void entry_key(const struct app *app, const struct native_inbox *in, size
     case INBOX_WAIT: text_set(out, size, "w:%.200s", app->model.heads[e->index].branch); break;
     case INBOX_PULL: text_set(out, size, "q:%zu:%.200s", e->index % PULL_GROUPS, pull_of_entry(app, e->index)->branch); break;
     case INBOX_EPIC: text_set(out, size, "e:%s:%s", app->epics->list[e->index].id, app->epics->list[e->index].state); break;
+    case INBOX_WAKE: text_set(out, size, "v:%s:%s", app->wakes->list[e->index].wake, app->wakes->list[e->index].id); break;
     case INBOX_RECOVERY: text_set(out, size, "r:%.60s:%.200s", app->model.recovery[e->index].kind, app->model.recovery[e->index].label); break;
     case INBOX_LAND: text_set(out, size, "l:%.200s", app->workflows->heads[e->index].branch); break;
     default: text_set(out, size, "f:%lld:%.200s", (long long)app->failed[e->index].at, app->failed[e->index].title); break;
@@ -501,6 +509,7 @@ static bool entry_applies(struct app *app, const struct inbox_entry *e, enum key
     case INBOX_WAIT: return action == KEY_INBOX_GOTO || action == KEY_INBOX_SEEN || inbox_reply_applies(&app->model.heads[e->index], action);
     case INBOX_PULL: return pull_applies(e, action);
     case INBOX_EPIC: return epic_applies(&app->epics->list[e->index], action);
+    case INBOX_WAKE: return wake_applies(&app->wakes->list[e->index], action);
     case INBOX_LAND: return action == KEY_INBOX_LAND || action == KEY_INBOX_GOTO;
     default: return action == KEY_INBOX_SEEN;
     }
@@ -571,6 +580,7 @@ static void open_entry(struct app *app, struct native_inbox *in) {
     if (!e) return;
     if (e->kind == INBOX_FAILED_ACTION) { show_result(app, app->failed[e->index].title, app->failed[e->index].output); return; }
     if (e->kind == INBOX_WAIT && (app->cols >= 100 || in->detail_open) && show_request(app, &app->model.heads[e->index])) return;
+    if (e->kind == INBOX_WAKE && app->wakes->list[e->index].id[0] && (app->cols >= 100 || in->detail_open)) { wake_read(app, &app->wakes->list[e->index]); return; }
     show_detail(app, in);
 }
 
@@ -587,6 +597,7 @@ static void review_entry(struct app *app, struct native_inbox *in) {
     const struct inbox_entry *e = inbox_selected(app);
     struct native_review_identity id;
     if (e && e->kind == INBOX_PULL) { pull_review(app, e->index); return; }
+    if (e && e->kind == INBOX_WAKE) { wake_read(app, &app->wakes->list[e->index]); return; }
     if (!item || refuse_stale(app)) return;
     attention_review_identity(item, &id);
     native_review_open(app, &id);
@@ -601,6 +612,7 @@ static void seen_entry(struct app *app) {
         attention_toggle_seen(app, e->index);
         if (app->attention->feedback[0]) toast(app, KT_TOAST_SUCCESS, app->attention->feedback);
     } else if (e->kind == INBOX_WAIT) toggle_wait(app->inbox, &app->model.heads[e->index]);
+    else if (e->kind == INBOX_WAKE) wake_perform(app, &app->wakes->list[e->index], KEY_INBOX_SEEN);
     else if (e->kind == INBOX_PULL) pull_toggle_seen(app, e->index);
     else if (e->kind == INBOX_FAILED_ACTION) app->failed[e->index].dismissed = !app->failed[e->index].dismissed;
     inbox_build(app);
@@ -836,6 +848,7 @@ static void entry_perform(struct app *app, struct native_inbox *in, const struct
         inbox_reply_perform(app, &app->model.heads[e->index], action);
         return;
     }
+    if (e->kind == INBOX_WAKE) { wake_perform(app, &app->wakes->list[e->index], action); return; }
     switch (action) {
     case KEY_INBOX_APPROVE: case KEY_INBOX_REJECT: approve_entry(app, e, action == KEY_INBOX_APPROVE); break;
     case KEY_INBOX_RESUME: resume_entry(app, e); break;

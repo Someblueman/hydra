@@ -234,7 +234,7 @@ Commands:
                     Usage: hydra schedule add|install|uninstall|list|remove|run-now|status
                            hydra schedule --help
   wake              Start agents on outside events, or now and then (needs hydra-fleet)
-                    Usage: hydra wake add|send|run|list|status|allow|dismiss|remove
+                    Usage: hydra wake add|send|run|list|status|retry|dismiss|remove
                            hydra wake --help
   completion        Generate shell completion scripts
   version           Show version information

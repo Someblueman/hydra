@@ -570,9 +570,9 @@ something. [Wakes](wakes.md) describes the sources, the event format and the lim
 hydra wake add triage --github all --every 10m --install --do 'Review it.'
 hydra wake add jira --check './jira-events.sh' --every 15m --install --do 'Propose a plan.'
 hydra wake add stale --every 1d --install --do 'Look for branches nobody works on.'
-hydra wake send alerts --id 4711 --title 'Error rate above 5%' --from member
-hydra wake status triage                 # events that wait, started and failed
-hydra wake allow triage issue-12         # let an outsider's event start an agent
+hydra wake send alerts --id 4711 --title 'Error rate above 5%'
+hydra wake status triage                 # events that started an agent, wait for a place or failed
+hydra wake retry triage issue-12         # try a failed one again
 hydra wake remove triage
 ```
 
@@ -1190,7 +1190,7 @@ Heads on other hosts have no diff page yet; `a` attaches to them.
 
 Inbox (`2`) lists what needs you, in sections: Decisions (agents that ask for
 permission or have a question, comments on a pull request, approval requests and gates, remote task decisions naming their host, plans and epics ready to approve),
-Failed (also an epic with a part that could not go on), Ready for review (results, plan workers and epics ready to land), Agents (stopped
+Failed (also an epic with a part that could not go on, and a [wake](wakes.md) that cannot check or start its agent), Ready for review (results, plan workers and epics ready to land), Agents (stopped
 terminals, unknown states, agents that finished their turn), Repairs (leftover locks and worktrees, removals that
 did not finish, hosts that did not answer), Your actions (what only you can
 fix, such as building `hydra-fleet`, and actions that failed in this session)

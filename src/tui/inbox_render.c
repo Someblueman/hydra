@@ -177,6 +177,7 @@ void inbox_entry_title(struct app *app, const struct inbox_entry *e, char *title
     case INBOX_WAIT: wait_lines(app, &app->model.heads[e->index], title, size, line, line_size); return;
     case INBOX_PULL: pull_lines(app, e->index, title, size, line, line_size); return;
     case INBOX_EPIC: epic_lines(app, &app->epics->list[e->index], title, size, line, line_size); return;
+    case INBOX_WAKE: wake_lines(app, &app->wakes->list[e->index], title, size, line, line_size); return;
     case INBOX_LAND: land_lines(app, e, title, size, line, line_size); return;
     case INBOX_RECOVERY:
         recovery_explain(&app->model.recovery[e->index], title, size, detail, sizeof(detail));
@@ -437,6 +438,7 @@ static void summary_page(struct app *app, const struct inbox_entry *e) {
     else if (e->kind == INBOX_RECOVERY) recovery_summary(app, &app->model.recovery[e->index]);
     else if (e->kind == INBOX_HEAD) head_summary(app, &app->model.heads[e->index]);
     else if (e->kind == INBOX_LAND) land_summary(app, e);
+    else if (e->kind == INBOX_WAKE) wake_summary(app, &app->wakes->list[e->index]);
     else if (e->kind == INBOX_EPIC) epic_summary(app, &app->epics->list[e->index]);
     /* Its keys come first: comments can be longer than the page. */
     else if (e->kind == INBOX_PULL) { inbox_choices(app); if (app->line < app->limit) app->line++; pull_summary(app, e->index); return; }
@@ -525,6 +527,7 @@ static void technical_page(struct app *app, const struct inbox_entry *e) {
         labelled(app, "Proposed by", app->epics->list[e->index].owner[0] ? app->epics->list[e->index].owner : "unknown", KT_BASE);
         labelled(app, "Branch", app->epics->list[e->index].branch[0] ? app->epics->list[e->index].branch : "not made yet", KT_BASE);
         break;
+    case INBOX_WAKE: technical_heading(app, "WAKE"); wake_technical(app, &app->wakes->list[e->index]); break;
     case INBOX_PULL: technical_heading(app, "PULL REQUEST"); pull_technical(app, e->index); break;
     default: paragraph(app, app->failed[e->index].output, KT_BASE); break;
     }

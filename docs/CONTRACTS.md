@@ -798,13 +798,13 @@ quotes, `%`, `\`, `<`, `>`, `&`, `$`, backquotes or whitespace are refused
 
 A wake is `.../wakes/<wake>/` with `wake.json` (`schema_version` (`1`), `wake`,
 `created_at`, `source` of `github`, `command`, `time` or `sent`, `argument`, `do`,
-`profile`, `every`, `per_day`, `at_once`, `trust`), `status.json` (the last check),
+`profile`, `every`, `per_day`, `at_once`, `from` of `members`, `everyone` or null), `status.json` (the last check),
 `lock` and `events/<sha256 of the event ID>.json` (`event`, `state`, `recorded_at`,
-`started_at`, `branch`, `problem`). States are `known` (existed when the wake was added),
-`waiting` (for the user), `ready` (for a free place), `started`, `failed`, `dismissed`
+`started_at`, `tries`, `branch`, `problem`). States are `known` (existed when the wake was added),
+`ready` (for a free place), `started`, `failed`, `dismissed`
 and `replaced`. An event is marked `started` before its agent starts, so it starts at
 most one. The [event format](wakes.md#events) is a public interface. `wake
-add|run|send|allow|dismiss --json` return `wake`, `new`, `started[]`, `waiting`, `ready`
+add|run|send|retry|dismiss --json` return `wake`, `new`, `started[]`, `ready`
 and `failed`; `wake status --json` returns `wake`, `config`, `last_check`, the counts and
 `events[]`; `wake list --json` returns `wakes[]`.
 

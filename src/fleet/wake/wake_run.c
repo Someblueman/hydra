@@ -55,14 +55,15 @@ static json_object *check_time(struct wake_error *error) {
         return NULL;
     }
     events = json_object_new_array(); event = json_object_new_object();
-    f_string_add(event, "id", id); f_string_add(event, "from", "member"); f_string_add(event, "title", "Time to check");
+    f_string_add(event, "id", id); f_string_add(event, "title", "Time to check");
     f_string_add(event, "url", ""); f_string_add(event, "text", ""); f_string_add(event, "about", "time");
     json_object_array_add(events, event);
     return events;
 }
 json_object *wake_check(struct wake *wake, json_object *heads, json_object *problems, struct wake_error *error) {
-    const char *source = f_string(wake->config, "source"), *argument = f_string(wake->config, "argument");
-    if (!strcmp(source, "github")) return wake_github(argument ? argument : "all", heads, problems, error);
+    const char *source = f_string(wake->config, "source"), *argument = f_string(wake->config, "argument"),
+        *from = f_string(wake->config, "from");
+    if (!strcmp(source, "github")) return wake_github(argument ? argument : "all", from && !strcmp(from, "everyone"), heads, problems, error);
     if (!strcmp(source, "command") && argument) return check_command(argument, problems, error);
     return !strcmp(source, "time") ? check_time(error) : json_object_new_array();
 }
@@ -77,15 +78,10 @@ static int replace_older(const struct wake *wake, json_object *records, const ch
     size_t i, count = json_object_array_length(records);
     for (i = 0; *about && i < count; i++) {
         json_object *record = json_object_array_get_idx(records, i);
-        if ((in_state(record, WAKE_READY) || in_state(record, WAKE_WAITING)) && !strcmp(f_string(f_field(record, "event"), "about"), about) &&
+        if (in_state(record, WAKE_READY) && !strcmp(f_string(f_field(record, "event"), "about"), about) &&
             set_state(wake, record, WAKE_REPLACED, NULL)) return -1;
     }
     return 0;
-}
-static const char *first_state(const struct wake *wake, json_object *event, bool known) {
-    const char *trust = f_string(wake->config, "trust");
-    if (known) return WAKE_KNOWN;
-    return !strcmp(f_string(event, "from"), "member") || (trust && !strcmp(trust, "everyone")) ? WAKE_READY : WAKE_WAITING;
 }
 /* Records the events that are new; their number, or -1. */
 static int take_in(const struct wake *wake, json_object *events, json_object *records, bool known) {
@@ -100,7 +96,7 @@ static int take_in(const struct wake *wake, json_object *events, json_object *re
         f_int_add(record, "recorded_at", (int64_t)time(NULL)); f_int_add(record, "order", (int64_t)i);
         f_nullable_int_add(record, "started_at", -1); f_nullable_add(record, "branch", NULL);
         json_object_array_add(records, record);
-        if (set_state(wake, record, first_state(wake, event, known), NULL)) return -1;
+        if (set_state(wake, record, known ? WAKE_KNOWN : WAKE_READY, NULL)) return -1;
         added++;
     }
     return added;
@@ -140,13 +136,21 @@ static int spawn(const struct wake *wake, const char *branch, const char *prompt
         return wake_fail(error, "write_failed", "the instructions for the agent could not be saved", NULL);
     return wake_hydra(argv, NULL, error);
 }
+/* A later try gets a branch of its own: the first may have left a head. */
+static int name_branch(const struct wake *wake, json_object *record, char branch[WAKE_BRANCH]) {
+    int tries = json_object_get_int(f_field(record, "tries")) + 1;
+    char digest[9];
+    wake_digest(f_string(f_field(record, "event"), "id"), digest, 8);
+    f_int_add(record, "tries", tries);
+    if (tries == 1) return f_format(branch, WAKE_BRANCH, "wake-%s-%s", wake->name, digest);
+    return f_format(branch, WAKE_BRANCH, "wake-%s-%s-%d", wake->name, digest, tries);
+}
 /* Marked as started first: whatever happens next, an event starts one agent. */
 static int start(const struct wake *wake, json_object *record) {
     struct wake_error error = {0};
-    char digest[9], branch[WAKE_BRANCH], *prompt = wake_prompt(wake->config, record);
+    char branch[WAKE_BRANCH], *prompt = wake_prompt(wake->config, record);
     int result = -1;
-    wake_digest(f_string(f_field(record, "event"), "id"), digest, 8);
-    if (prompt && !f_format(branch, sizeof(branch), "wake-%s-%s", wake->name, digest)) {
+    if (prompt && !name_branch(wake, record, branch)) {
         f_string_add(record, "branch", branch);
         f_int_add(record, "started_at", (int64_t)time(NULL));
         if (!set_state(wake, record, WAKE_STARTED, NULL)) result = spawn(wake, branch, prompt, &error);
@@ -202,7 +206,6 @@ json_object *wake_take(struct wake *wake, json_object *events, json_object *head
     f_string_add(result, "wake", wake->name);
     f_int_add(result, "new", added);
     json_object_object_add(result, "started", known ? json_object_new_array() : start_ready(wake, records, heads));
-    f_int_add(result, "waiting", count_state(records, WAKE_WAITING));
     f_int_add(result, "ready", count_state(records, WAKE_READY));
     f_int_add(result, "failed", count_state(records, WAKE_FAILED));
     json_object_put(records);
