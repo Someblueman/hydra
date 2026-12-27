@@ -147,7 +147,13 @@ cmd_plan_compile() {
         _load_lib epic
         _cpc_root="$(epic_head_root "$_cpc_head_dir")" || { cli_error plan epic_unavailable "the worktree of the epic that $1 plans a part of is not available" 'see hydra epic status'; return 1; }
     fi
-    if ! (cd "$_cpc_root" && workflow_plan_tool compile "$_cpc_dir/draft.json" "$_cpc_dir/policy.json" "$_cpc_root" "$2/compiled.json" \
+    _cpc_plan="$_cpc_dir/draft.json"
+    if [ -f "$_cpc_head_dir/epic" ]; then
+        # The agents of a part planned later hear what those of the others do.
+        _cpc_epic="$(sed -n '1p' "$_cpc_head_dir/epic")"
+        if workflow_plan_tool epic-brief "$_cpc_plan" "$(epic_dir "${_cpc_epic%%	*}")" "${_cpc_epic#*	}" > "$2/briefed.json" 2>/dev/null; then _cpc_plan="$2/briefed.json"; fi
+    fi
+    if ! (cd "$_cpc_root" && workflow_plan_tool compile "$_cpc_plan" "$_cpc_dir/policy.json" "$_cpc_root" "$2/compiled.json" \
         --assets-dir "$_cpc_dir/assets") > "$2/compile.json" 2>&1; then
         printf 'Revision %s of the plan from %s cannot be approved:\n' "$_cpc_revision" "$1" >&2
         workflow_plan_diagnostics < "$2/compile.json" >&2

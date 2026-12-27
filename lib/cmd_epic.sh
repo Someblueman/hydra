@@ -60,6 +60,8 @@ cmd_epic_usage() {
         '       hydra epic pause|continue [<epic>]' \
         '       hydra epic retry|replan|done <part> [--epic <epic>]' \
         '       hydra epic measure [<epic>]' \
+        '       hydra epic notes [<epic>]' \
+        '       hydra epic decide <text> [--epic <epic>]' \
         '       hydra epic land [<epic>] [--so-far] [--keep-head]' \
         '       hydra epic remove <epic>' \
         '       hydra epic schema' \
@@ -71,6 +73,8 @@ cmd_epic_usage() {
         'it carries; done takes a part as done whatever happened to its plan.' \
         'measure runs the commands of the goal'"'"'s criteria (done_when) now; Hydra does it by' \
         'itself after every merge, and status shows which pass.' \
+        'Every agent of a part hears the goal, its criteria, what the parts it needs left for' \
+        'it and the decisions so far: notes shows those, and decide adds one of your own.' \
         'propose exits 0 when the epic it published passes the plan policy, 3 when it is' \
         'published but fails it; any other failure published nothing.'
 }
@@ -222,6 +226,7 @@ cmd_epic_review() {
     _cer_root="$(epic_worktree "$1")" || _cer_root="$(epic_checkout)" || return 1
     cp "$1/draft.json" "$2/draft.json" || return 1
     printf 'Epic %s: %s\n' "${1##*/}" "$(workflow_plan_tool epic-goal "$2/draft.json")"
+    echo 'Besides its own instructions, every agent of a part hears this goal, what measures it, what the parts it needs left for it and the decisions so far (hydra epic notes).'
     : > "$2/heads"
     for _cer_part in $(workflow_plan_tool epic-parts "$2/draft.json"); do
         printf '\n=== '
@@ -528,6 +533,38 @@ cmd_epic_measure() {
     cmd_epic_status "${_ce_dir##*/}"
 }
 
+# hydra epic notes [<epic>]: the decisions, and what each merged part left.
+cmd_epic_notes() {
+    cmd_epic_one "$@" || return 1
+    workflow_plan_tool epic-notes "$_ce_dir" "$_ce_dir/$([ -f "$_ce_dir/approved.json" ] && echo approved.json || echo draft.json)"
+}
+
+# hydra epic decide <text> [--epic <epic>]: every part that starts later hears it.
+cmd_epic_decide() {
+    _ced_text="" _ced_epic=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --epic) [ "$#" -ge 2 ] || { cli_invalid epic '--epic needs an epic' || return 1; }; _ced_epic="$2"; shift ;;
+            -*) cli_invalid epic "unknown option '$1'" || return 1 ;;
+            *) [ -z "$_ced_text" ] || { cli_invalid epic 'give the decision as one argument, in quotes' || return 1; }; _ced_text="$1" ;;
+        esac
+        shift
+    done
+    [ -n "$_ced_text" ] || { cli_invalid epic 'decide needs the decision, in quotes' || return 1; }
+    workflow_plan_agent_guard epic 'decide for an epic' 'do it from your own terminal' || return 1
+    cmd_epic_dir "$_ced_epic" || return 1
+    _ced_lock="epic_$(hydra_get_project_id)_${_ce_dir##*/}"
+    HYDRA_LOCK_RETRIES=200 acquire_lock "$_ced_lock" 'note a decision' 4800 || { cli_error epic busy "the epic ${_ce_dir##*/} is being worked on by another process" 'try again in a moment'; return 1; }
+    _ced_out="$(workflow_plan_tool epic-decide "$_ce_dir" "$_ced_text" 2>&1)" && _ced_status=0 || _ced_status=1
+    release_lock "$_ced_lock"
+    if [ "$_ced_status" -ne 0 ]; then
+        _load_lib workflow_plan_proposal
+        cli_error epic invalid_decision "$(printf '%s\n' "$_ced_out" | workflow_plan_diagnostics)" 'a decision is one line of at most 300 bytes; see hydra epic notes'
+        return 1
+    fi
+    printf 'Noted for the epic %s. The parts that start from now on hear it.\n' "${_ce_dir##*/}"
+}
+
 cmd_epic_land() {
     _cela_epic="" _cela_partial=0 _cela_keep=0
     while [ "$#" -gt 0 ]; do
@@ -617,6 +654,8 @@ cmd_epic() {
         retry|replan|done) cmd_epic_part "$_ce_action" "$@" ;;
         land) cmd_epic_land "$@" ;;
         measure) cmd_epic_measure "$@" ;;
+        notes) cmd_epic_notes "$@" ;;
+        decide) cmd_epic_decide "$@" ;;
         remove) cmd_epic_remove "$@" ;;
         --tui-data) cmd_epic_tui_data ;;
         # Internal: the end of a part's run takes the epic on.

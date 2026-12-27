@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- **The parts of an epic tell each other what they did.** Every agent of a part hears
+  the goal of the epic, its criteria, what the parts it needs left for it and the
+  decisions so far. `hydra epic notes` shows them and `hydra epic decide` adds one of
+  yours. See [What the parts tell each other](docs/workflows.md#what-the-parts-tell-each-other).
 
 ### Fixed
 - The approval text of a plan shows a command that runs again in a review round in full;

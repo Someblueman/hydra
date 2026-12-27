@@ -60,11 +60,12 @@ epic_policy() {
     workflow_plan_head_policy "${1%/epics/*}/heads/$(epic_scalar "$1/owner")" "$2"
 }
 
-# Usage: epic_compile <document> <part> <attempt> <policy> <root> <output-dir>
+# Usage: epic_compile <document> <part> <attempt> <policy> <root> <output-dir> [<epic-dir>]
 # Compiles the plan a part carries into <output-dir>/compiled.json and sets
-# _epc_digest. Diagnostics are left in <output-dir>/compile.json.
+# _epc_digest. Diagnostics are left in <output-dir>/compile.json. With the
+# epic's records, its agents also hear the goal and what other parts left.
 epic_compile() {
-    workflow_plan_tool epic-plan "$1" "$2" "$3" > "$6/plan.json" || return 1
+    workflow_plan_tool epic-plan "$1" "$2" "$3" ${7:+"$7"} > "$6/plan.json" || return 1
     rm -f "$6/compiled.json"
     (cd "$5" && workflow_plan_tool compile "$6/plan.json" "$4" "$5" "$6/compiled.json") > "$6/compile.json" 2>&1 || return 1
     _epc_digest="$(sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p' "$6/compile.json")"
@@ -90,7 +91,7 @@ epic_launch() {
     hydra_private_mkdir "$_el_part" || return 1
     _el_attempt="$(epic_scalar "$_el_part/attempt")"
     _el_tmp="$(mktemp -d "$1/.launch.XXXXXX")" || return 1
-    if ! epic_compile "$1/approved.json" "$2" "${_el_attempt:-1}" "$1/policy.json" "$3" "$_el_tmp"; then
+    if ! epic_compile "$1/approved.json" "$2" "${_el_attempt:-1}" "$1/policy.json" "$3" "$_el_tmp" "$1"; then
         _load_lib workflow_plan_proposal
         epic_problem "$_el_part" "its plan cannot start: $(workflow_plan_diagnostics < "$_el_tmp/compile.json")"
         rm -rf "$_el_tmp"
@@ -156,14 +157,17 @@ epic_plan_part() {
 }
 
 # Usage: epic_merge <epic-dir> <part> <worker> <worktree>
-# Merges a part's verified result into the epic's branch.
+# Merges a part's verified result into the epic's branch, and keeps what the
+# part leaves for the others.
 epic_merge() {
     _em_part="$1/parts/$2"
     hydra_private_mkdir "$_em_part" || return 1
+    _em_before="$(git -C "$4" rev-parse --verify --quiet 'HEAD^{commit}')" || _em_before=""
     _load_libs hooks integration integration_plan kill
     _em_log="$(mktemp "$1/.merge.XXXXXX")" || return 1
     if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; cd "$4" && integration_land_verified "$3" "" 0 0 "$4") > "$_em_log" 2>&1 < /dev/null; then
         rm -f "$_em_part/problem" "$_em_log"
+        workflow_plan_tool epic-handoff "${1%/epics/*}" "${1##*/}" "$4" "$2" "${_em_before:--}" > /dev/null 2>&1 || true
         printf 'Merged %s into the epic'"'"'s branch.\n' "$2"
         return 0
     fi
