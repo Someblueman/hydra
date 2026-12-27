@@ -12,6 +12,10 @@
  * releases it with f_unlock in the same process. */
 HYDRA_MUST_USE bool f_lock(const char *name, const char *operation);
 void f_unlock(const char *name);
+/* The same for a lock directory elsewhere, whose parent exists. attempts are
+ * 50 ms apart. */
+HYDRA_MUST_USE bool f_lock_at(const char *path, const char *operation, long attempts);
+void f_unlock_at(const char *path);
 /* Whether pid, a decimal number, is a process that is gone for sure. One that
  * ended but was never reaped counts as gone; one that cannot be asked about
  * does not. */
