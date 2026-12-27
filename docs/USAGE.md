@@ -772,7 +772,7 @@ agent input; the other commands follow `Ctrl-\`:
 | `terminal.live` | `ctrl+\ ]` | Back to live output |
 | `terminal.literal` | `ctrl+\ ctrl+\`, `ctrl+\ ctrl+]` | Send the chord's last key to the agent |
 | `app.quit` | `ctrl+\ q` | Quit Hydra; agents keep running |
-| `screen.work` ... `screen.settings` | `ctrl+\ 1` ... `ctrl+\ 5` | Work, Inbox, Hosts, Stats, Settings |
+| `screen.work` ... `screen.stats` | `ctrl+\ 1` ... `ctrl+\ 4` | Work, Inbox, Hosts, Stats |
 | `view.statistics` | `ctrl+\ D` | Stats |
 | `workspace.layout.conversation` | `ctrl+\ A` | Work's Details page |
 | `workspace.layout.plan` | `ctrl+\ B` | Work's Plan page |
@@ -863,7 +863,6 @@ screen.work = ctrl+b 1
 screen.inbox = ctrl+b 2
 screen.hosts = ctrl+b 3
 screen.stats = ctrl+b 4
-screen.settings = ctrl+b 5
 ```
 
 With it `Ctrl-B` is Hydra's again: the agent's tmux receives its prefix only through
@@ -1012,7 +1011,7 @@ One interaction model applies everywhere Hydra has the keys:
 
 | Key | Action |
 |-----|--------|
-| `1`-`5` | Work, Inbox, Hosts, Stats, Settings (`ctrl+\ 1`-`5` while typing to an agent) |
+| `1`-`5` | Work, Inbox, Hosts, Stats, Settings (`ctrl+\ 1`-`4` for the first four while typing to an agent) |
 | `Tab` / `Shift-Tab` | Next / previous pane of this screen |
 | `[` / `]` | Previous / next page of the focused pane (Work's side pane, Inbox's detail, Hosts and Onboarding, Stats' pages) |
 | `Up` / `Down`, `j` / `k` | Select, or scroll a pane that scrolls; PgUp/PgDn page |

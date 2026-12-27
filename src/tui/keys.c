@@ -44,7 +44,6 @@ static const struct kt_binding key_rows[KEY_ACTIONS] = {
     ROW(KEY_SCREEN_INBOX, T, "screen.inbox", "Inbox", G_AGENT, -1),
     ROW(KEY_SCREEN_HOSTS, T, "screen.hosts", "Hosts", G_AGENT, -1),
     ROW(KEY_SCREEN_STATS, T, "screen.stats", "Stats", G_AGENT, -1),
-    ROW(KEY_SCREEN_SETTINGS, T, "screen.settings", "Settings", G_AGENT, -1),
 
     ROW(KEY_RESULT_UP, KEY_SCOPE_RESULT, "output.up", "scroll", "Output", 5),
     ROW(KEY_RESULT_DOWN, KEY_SCOPE_RESULT, "output.down", "scroll", "Output", 5),
@@ -328,7 +327,7 @@ static const char default_keys[] =
     "workspace.zoom = ctrl+\\ z\n"
     "workspace.split = ctrl+\\ S\n"
     "terminal.literal = ctrl+\\ ctrl+\\, ctrl+\\ ctrl+]\n"
-    "screen.work = ctrl+\\ 1\nscreen.inbox = ctrl+\\ 2\nscreen.hosts = ctrl+\\ 3\nscreen.stats = ctrl+\\ 4\nscreen.settings = ctrl+\\ 5\n"
+    "screen.work = ctrl+\\ 1\nscreen.inbox = ctrl+\\ 2\nscreen.hosts = ctrl+\\ 3\nscreen.stats = ctrl+\\ 4\n"
     "output.up = up, k\noutput.down = down, j\noutput.page-up = pgup\noutput.page-down = pgdn\n"
     "output.close = enter, esc\noutput.quit = q\n"
     "help.up = up, k\nhelp.down = down, j\nhelp.page-up = pgup, b\nhelp.page-down = pgdn, space\nhelp.close = ?, esc\n"
