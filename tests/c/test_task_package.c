@@ -43,6 +43,25 @@ static char *run(char *const argv[]) {
     assert(!f_run(argv, NULL, 0, 30, &cap) && cap.status == 0);
     out = cap.out; cap.out = NULL; f_capture_free(&cap); return out;
 }
+/* The specification is read without the bundle beside it: text in its place
+ * that is not even JSON does not matter. Any other layout, a cut file or
+ * another specification is left to the reader of the whole file. */
+static void specification_alone(const char *dir) {
+    char path[F_PATH], digest[65], other[65]; json_object *input = draft(), *spec, *read; struct hydra_text package = {0}; char *whole; const char *text;
+    json_object_array_add(f_field(f_field(input, "work"), "argv"), json_object_new_string("}{\"\\ \xc3\xa9 ],"));
+    f_string_add(f_field(input, "source"), "bundle_sha256", "0123456789012345678901234567890123456789012345678901234567890123");
+    spec = task_spec(input, true); assert(spec && !task_json_hash(spec, digest) && !f_path(path, sizeof(path), dir, "package.json"));
+    text = json_object_to_json_string_ext(spec, JSON_C_TO_STRING_PLAIN);
+    hydra_text_format(&package, "{\"schema_version\":1,\"spec\":%s,\"bundle_hex\":not json,\"spec_sha256\":\"%s\"}", text, digest);
+    whole = hydra_text_take(&package); assert(whole && !f_write(path, whole, strlen(whole), false));
+    read = task_package_spec(path, digest); assert(read && json_object_equal(read, spec)); json_object_put(read);
+    memset(other, 'a', 64); other[64] = '\0'; assert(!task_package_spec(path, other) && !task_package_spec(path, NULL) && !task_package_spec(path, ""));
+    assert(!f_write(path, whole, strlen(whole) - 1, true) && !task_package_spec(path, digest));
+    *strstr(whole, "4096") = '5'; assert(!f_write(path, whole, strlen(whole), true) && !task_package_spec(path, digest));
+    assert(!f_write(path, whole, 40, true) && !task_package_spec(path, digest)); assert(!f_write(path, whole + 1, strlen(whole) - 1, true) && !task_package_spec(path, digest));
+    assert(!unlink(path) && !task_package_spec(path, digest));
+    free(whole); json_object_put(spec); json_object_put(input);
+}
 static void exact_source(const char *dir) {
     char code[F_PATH], bundle[F_PATH], *out, commit[65]; json_object *spec = draft(), *response, *package, *inspected;
     char *init[] = {"git", "-C", (char *)dir, "init", "--template=", NULL};
@@ -118,6 +137,6 @@ static void ending_task(void) {
 int main(void) {
     char dir[] = "/tmp/hydra-task-unit.XXXXXX";
     assert(mkdtemp(dir)); f_home = dir; f_hydra = "hydra";
-    validation(); exact_source(dir); ending_task(); assert(!f_remove_tree(dir));
+    validation(); specification_alone(dir); exact_source(dir); ending_task(); assert(!f_remove_tree(dir));
     puts("Task specification bounds and independently fetched exact-source bundle passed; a task that ends under a status read is not reported lost"); return 0;
 }

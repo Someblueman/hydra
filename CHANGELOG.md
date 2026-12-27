@@ -110,6 +110,8 @@ If you installed a timer entry before, install it again to get these fixes.
 - One host that is off no longer slows the control centre down. Every refresh waited three
   seconds for it; now only the first one does, and the host is asked again in the
   background. A host that is back shows within 30 seconds, or at once with `r`.
+- The list, details and logs of tasks on a host no longer read each task's whole source
+  package. With 25 tasks of 1.5 MB the list took 64 ms on the host and now takes 4.
 
 ## [5.2.0] - 2026-12-27
 

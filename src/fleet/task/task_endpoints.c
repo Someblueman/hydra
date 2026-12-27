@@ -137,11 +137,11 @@ json_object *task_logs(const char *id, json_object *request) {
     }
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) goto bad;
     {
-        char root[F_PATH], directory[F_PATH]; json_object *package;
+        char root[F_PATH], directory[F_PATH]; json_object *package = NULL, *spec;
         if (task_store_root(root) || f_path(directory, sizeof(directory), root, id) || f_path(root, sizeof(root), directory, "package.json")) goto bad;
-        package = f_read_json(root, TASK_PACKAGE_LIMIT);
-        int budget = json_object_get_int(f_field(f_field(f_field(package, "spec"), "limits"), "log_bytes"));
-        json_object_put(package); if (budget < 1 || budget > (int)TASK_FILE_LIMIT) goto bad;
+        if (!(spec = task_package_spec(root, f_string(data, "spec_sha256")))) spec = json_object_get(f_field(package = f_read_json(root, TASK_PACKAGE_LIMIT), "spec"));
+        int budget = json_object_get_int(f_field(f_field(spec, "limits"), "log_bytes"));
+        json_object_put(spec); json_object_put(package); if (budget < 1 || budget > (int)TASK_FILE_LIMIT) goto bad;
         json_object_object_add(log, "limit_reached", json_object_new_boolean(st.st_size >= budget));
         if (st.st_size > budget) { st.st_size = budget; json_object_object_add(log, "truncated", json_object_new_boolean(true)); }
     }
