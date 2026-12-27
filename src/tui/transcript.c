@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "transcript.h"
 #include <ctype.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 /* See transcript.h. The model is two rows of 512 columns without history:
@@ -15,7 +16,11 @@ struct transcript *transcript_new(void) {
     return t;
 }
 
-void transcript_free(struct transcript *t) { free(t); }
+void transcript_free(struct transcript *t) {
+    if (!t) return;
+    free(t->document.text); free(t->document.lines); free(t->document.cells);
+    free(t);
+}
 
 void transcript_reset(struct transcript *t) {
     kt_term_reset(&t->model);
@@ -117,11 +122,16 @@ size_t transcript_parse(struct transcript *t, const char *text, size_t length) {
     return t->count;
 }
 
+/* The cells of one interpreted line: the last parsed one or a kept one. */
+struct cells { const struct kt_cell *at; size_t count; bool truncated; };
+
+static struct cells parsed(const struct transcript *t) { return (struct cells){t->line, t->count, t->truncated}; }
+
 /* End of the row that starts at start: at most room cells, never splitting a
  * wide cell from its continuation. */
-static size_t segment_end(const struct transcript *t, size_t start, size_t room) {
-    size_t end = start + room < t->count ? start + room : t->count;
-    if (end < t->count && end > start + 1 && !t->line[end].width) end--;
+static size_t segment_end(const struct cells *l, size_t start, size_t room) {
+    size_t end = start + room < l->count ? start + room : l->count;
+    if (end < l->count && end > start + 1 && !l->at[end].width) end--;
     return end;
 }
 
@@ -130,10 +140,15 @@ static size_t row_room(int width, bool continuation) {
     return continuation ? room - 1 : room;
 }
 
-size_t transcript_rows(const struct transcript *t, int width) {
-    size_t rows = 1, start = segment_end(t, 0, row_room(width, false));
-    while (start < t->count) { rows++; start = segment_end(t, start, row_room(width, true)); }
+static size_t cells_rows(const struct cells *l, int width) {
+    size_t rows = 1, start = segment_end(l, 0, row_room(width, false));
+    while (start < l->count) { rows++; start = segment_end(l, start, row_room(width, true)); }
     return rows;
+}
+
+size_t transcript_rows(const struct transcript *t, int width) {
+    struct cells line = parsed(t);
+    return cells_rows(&line, width);
 }
 
 /* Captured rendition is kept (colors only when enabled); unstyled cells take
@@ -151,35 +166,41 @@ static struct kt_cell styled_cell(const struct kt_cell *source, struct kt_style 
     return cell;
 }
 
-static void draw_segment(const struct transcript *t, struct kt_canvas *c, int x, int y, size_t start, size_t end,
+static void draw_segment(const struct cells *l, struct kt_canvas *c, int x, int y, size_t start, size_t end,
                          struct kt_style tone, bool color) {
     size_t i;
     for (i = start; i < end && x + (int)(i - start) < c->width; i++)
-        c->cells[(size_t)y * (size_t)c->stride + (size_t)x + (i - start)] = styled_cell(&t->line[i], tone, color, c->unicode);
+        c->cells[(size_t)y * (size_t)c->stride + (size_t)x + (i - start)] = styled_cell(&l->at[i], tone, color, c->unicode);
 }
 
 /* One wrapped row: continuation marker, cells, and a truncation marker on
  * the last row of a line longer than TRANSCRIPT_COLUMNS. */
-static void draw_row(const struct transcript *t, struct kt_canvas *c, struct kt_rect row, size_t start, size_t end,
+static void draw_row(const struct cells *l, struct kt_canvas *c, struct kt_rect row, size_t start, size_t end,
                      bool continuation, struct kt_style tone, bool color) {
     struct kt_canvas line;
     if (kt_canvas_view(&line, c, row)) kt_clear(&line, KT_BASE);
     if (continuation) kt_put(c, row.x, row.y, c->unicode ? 0x21aaU : '>', KT_MUTED);
-    draw_segment(t, c, row.x + (continuation ? 1 : 0), row.y, start, end, tone, color);
-    if (end >= t->count && t->truncated) kt_put(c, row.x + row.width - 1, row.y, c->unicode ? 0x2026U : '~', KT_MUTED);
+    draw_segment(l, c, row.x + (continuation ? 1 : 0), row.y, start, end, tone, color);
+    if (end >= l->count && l->truncated) kt_put(c, row.x + row.width - 1, row.y, c->unicode ? 0x2026U : '~', KT_MUTED);
 }
 
-int transcript_draw(const struct transcript *t, struct kt_canvas *c, struct kt_rect area,
-                    size_t first, struct kt_style tone, bool color) {
+static int cells_draw(const struct cells *l, struct kt_canvas *c, struct kt_rect area,
+                      size_t first, struct kt_style tone, bool color) {
     size_t row = 0, start = 0;
     int y = area.y, bottom = area.y + area.height < c->height ? area.y + area.height : c->height;
     if (area.width < 2 || area.x < 0 || area.x + area.width > c->width) return 0;
     do {
-        size_t end = segment_end(t, start, row_room(area.width, row > 0));
-        if (row >= first && y < bottom) draw_row(t, c, (struct kt_rect){area.x, y++, area.width, 1}, start, end, row > 0, tone, color);
+        size_t end = segment_end(l, start, row_room(area.width, row > 0));
+        if (row >= first && y < bottom) draw_row(l, c, (struct kt_rect){area.x, y++, area.width, 1}, start, end, row > 0, tone, color);
         start = end; row++;
-    } while (start < t->count);
+    } while (start < l->count);
     return y - area.y;
+}
+
+int transcript_draw(const struct transcript *t, struct kt_canvas *c, struct kt_rect area,
+                    size_t first, struct kt_style tone, bool color) {
+    struct cells line = parsed(t);
+    return cells_draw(&line, c, area, first, tone, color);
 }
 
 /* ASCII text of the line from column first, for prefix classification. */
@@ -256,51 +277,101 @@ static size_t line_length(const char *text, size_t length) {
     return end ? (size_t)(end - text) : length;
 }
 
-/* Bytes up to the end of the last line with visible content. */
-static size_t visible_length(struct transcript *t, const char *text, size_t length) {
-    size_t at = 0, keep = 0;
+/* ---- the kept document ---------------------------------------------------- */
+
+/* Makes room for needed elements of size bytes in a buffer that grows by half. */
+static bool reserve(void **buffer, size_t *room, size_t needed, size_t size) {
+    size_t next = needed + needed / 2U;
+    void *grown;
+    if (needed <= *room) return true;
+    if (next < needed || next > SIZE_MAX / size || !(grown = realloc(*buffer, next * size))) return false;
+    *buffer = grown; *room = next;
+    return true;
+}
+
+/* Keeps the last parsed line and its tone. */
+static bool keep_line(struct transcript *t) {
+    struct transcript_document *d = &t->document;
+    void *lines = d->lines, *cells = d->cells;
+    bool room = reserve(&lines, &d->line_room, d->line_count + 1U, sizeof(*d->lines));
+    d->lines = lines;
+    room = room && reserve(&cells, &d->cell_room, d->cell_count + t->count, sizeof(*d->cells));
+    d->cells = cells;
+    if (!room) return false;
+    d->lines[d->line_count++] = (struct transcript_line){d->cell_count, t->count, diff_tone(t, KT_BASE), t->truncated};
+    if (t->count) memcpy(d->cells + d->cell_count, t->line, t->count * sizeof(*d->cells));
+    d->cell_count += t->count;
+    if (!d->hints && hint_line(t)) d->hints = true;
+    return true;
+}
+
+static bool keep_text(struct transcript_document *d, const char *text, size_t length) {
+    void *bytes = d->text;
+    bool room = reserve(&bytes, &d->text_room, length + 1U, 1U);
+    d->text = bytes;
+    if (!room) return false;
+    if (length) memcpy(d->text, text, length);
+    d->length = length;
+    return true;
+}
+
+/* Interprets the document unless it is the one kept: every line up to the
+ * last with visible content, or one empty line when there is none. */
+static bool document_read(struct transcript *t, const char *text, size_t length) {
+    struct transcript_document *d = &t->document;
+    size_t at = 0, visible = 0;
+    if (d->valid && d->length == length && !memcmp(d->text, text, length)) return true;
+    d->valid = d->hints = false; d->line_count = d->cell_count = 0;
+    if (!keep_text(d, text, length)) return false;
     transcript_reset(t);
     while (at < length) {
         size_t n = line_length(text + at, length - at);
-        if (transcript_parse(t, text + at, n)) keep = at + n;
+        bool shown = transcript_parse(t, text + at, n) != 0;
+        if (!keep_line(t)) return false;
+        if (shown) visible = d->line_count;
         at += n + 1;
     }
-    return keep;
+    d->line_count = visible;
+    if (!visible) {
+        transcript_reset(t);
+        if (!keep_line(t)) return false;
+    }
+    d->valid = true;
+    return true;
 }
 
-/* Walks the document once; draws rows from first when drawing is requested. */
-static size_t transcript_walk(struct transcript *t, struct kt_canvas *c, struct kt_rect area, const char *text,
-                              size_t length, size_t first, struct transcript_layout *layout) {
-    size_t at = 0, row = 0;
-    int y = area.y;
-    transcript_reset(t);
-    while (at < length || (!length && !row)) {
-        size_t n = line_length(text + at, length - at), rows;
-        struct kt_style tone;
-        transcript_parse(t, text + at, n);
-        tone = diff_tone(t, KT_BASE);
-        rows = transcript_rows(t, area.width);
-        if (!layout->hints && hint_line(t)) layout->hints = true;
-        if (c && row + rows > first && y < area.y + area.height) {
-            size_t skip = first > row ? first - row : 0;
-            y += transcript_draw(t, c, (struct kt_rect){area.x, y, area.width, area.y + area.height - y}, skip, tone, layout->color);
-        }
-        row += rows; at += n + 1;
+static struct cells kept(const struct transcript_document *d, size_t line) {
+    const struct transcript_line *l = &d->lines[line];
+    return (struct cells){d->cells ? d->cells + l->first : NULL, l->count, l->truncated};
+}
+
+/* Draws the document's rows from first on; returns how many. */
+static size_t document_draw(const struct transcript_document *d, struct kt_canvas *c, struct kt_rect area, size_t first, bool color) {
+    size_t row = 0, line;
+    int y = area.y, bottom = area.y + area.height;
+    for (line = 0; line < d->line_count && y < bottom; line++) {
+        struct cells l = kept(d, line);
+        size_t rows = cells_rows(&l, area.width);
+        if (row + rows > first)
+            y += cells_draw(&l, c, (struct kt_rect){area.x, y, area.width, bottom - y}, first > row ? first - row : 0, d->lines[line].tone, color);
+        row += rows;
     }
-    layout->drawn = (size_t)(y - area.y);
-    return row;
+    return (size_t)(y - area.y);
 }
 
 void transcript_render(struct transcript *t, struct kt_canvas *c, struct kt_rect area,
                        const char *text, size_t length, struct transcript_layout *layout) {
-    size_t room = area.height > 0 ? (size_t)area.height : 0, last;
-    layout->hints = false; layout->drawn = 0;
-    if (!room || area.width < 2) { layout->rows = 0; return; }
-    length = visible_length(t, text, length);
-    layout->rows = transcript_walk(t, NULL, area, text, length, 0, layout);
+    size_t room = area.height > 0 ? (size_t)area.height : 0, last, line;
+    layout->hints = false; layout->drawn = layout->rows = 0;
+    if (!room || area.width < 2 || !document_read(t, text, length)) return;
+    layout->hints = t->document.hints;
+    for (line = 0; line < t->document.line_count; line++) {
+        struct cells l = kept(&t->document, line);
+        layout->rows += cells_rows(&l, area.width);
+    }
     last = layout->rows > room ? layout->rows - room : 0;
     if (layout->back > last) layout->back = last;
     if (layout->follow) layout->scroll = last - layout->back;
     else if (layout->scroll > last) layout->scroll = last;
-    (void)transcript_walk(t, c, area, text, length, layout->scroll, layout);
+    layout->drawn = document_draw(&t->document, c, area, layout->scroll, layout->color);
 }

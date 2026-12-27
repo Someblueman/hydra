@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- `hydra tui` reads the agent's output shown in Work once and not again for every frame.
 - `--placement auto`, `hydra plan hosts` and plans for `"any"` host ask all computers at
   once. They asked one after another, so eight that each took a second took eight.
 - `hydra send` and `hydra recv` run in `hydra-fleet` and need it. A message is taken from

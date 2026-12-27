@@ -365,6 +365,78 @@ static void hostile(struct transcript *t) {
     assert(!strcmp(row, "+? >x"));
 }
 
+/* What a transcript that has kept another document or layout draws is what a
+ * new one draws, cell for cell. */
+static void same_as_new(struct transcript *t, const char *text, size_t length, struct kt_rect area, bool unicode,
+                        const struct transcript_layout *wanted) {
+    struct transcript *fresh = transcript_new();
+    struct transcript_layout got = *wanted, want = *wanted;
+    struct kt_canvas c, reference;
+    size_t cells = (size_t)(area.x + area.width) * (size_t)(area.y + area.height);
+    assert(fresh);
+    assert(kt_init(&c, frame, sizeof(frame) / sizeof(*frame), area.x + area.width, area.y + area.height, unicode));
+    assert(kt_init(&reference, tall_cells, sizeof(tall_cells) / sizeof(*tall_cells), area.x + area.width, area.y + area.height, unicode));
+    transcript_render(t, &c, area, text, length, &got);
+    transcript_render(fresh, &reference, area, text, length, &want);
+    assert(!memcmp(frame, tall_cells, cells * sizeof(*frame)));
+    assert(got.rows == want.rows && got.drawn == want.drawn && got.scroll == want.scroll && got.back == want.back && got.hints == want.hints);
+    transcript_free(fresh);
+}
+
+/* The same document at other sizes, scroll positions, colours and glyph sets
+ * is laid out from the kept lines: the line buffer of the interpreter, which
+ * every interpreted line passes through, is not touched. */
+static void read_once(struct transcript *t, const struct document *d) {
+    static const int sizes[][2] = {{80, 24}, {140, 40}, {9, 30}, {2, 5}, {80, 24}};
+    struct transcript_layout layout;
+    size_t i;
+    memset(&layout, 0, sizeof(layout));
+    same_as_new(t, d->data, d->length, (struct kt_rect){0, 0, 80, 24}, true, &layout);
+    memset(t->line, 0x5a, sizeof(t->line));
+    for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        layout.follow = i % 2 == 0; layout.back = i * 3; layout.scroll = i * 5; layout.color = i % 3 != 0;
+        same_as_new(t, d->data, d->length, (struct kt_rect){(int)i, 1, sizes[i][0], sizes[i][1]}, i != 1, &layout);
+    }
+    for (i = 0; i < sizeof(t->line); i++) assert(((const unsigned char *)t->line)[i] == 0x5a);
+}
+
+/* Any other text is read again: one byte changed in place, one more, one
+ * less, none, only blank lines, and a line longer than a transcript keeps. */
+static void read_again(struct transcript *t, struct document *d) {
+    struct transcript_layout layout;
+    struct kt_rect area = {0, 0, 80, 40};
+    char *blank = malloc(TRANSCRIPT_COLUMNS + 200U);
+    char *letter = strstr(d->data, "LONGLINE:");
+    assert(blank && letter);
+    memset(&layout, 0, sizeof(layout)); layout.follow = layout.color = true;
+    same_as_new(t, d->data, d->length, area, true, &layout);
+    *letter = 'l';
+    same_as_new(t, d->data, d->length, area, true, &layout);
+    *letter = 'L';
+    same_as_new(t, d->data, (size_t)(letter - d->data) + 1U, area, true, &layout);
+    same_as_new(t, d->data, (size_t)(letter - d->data), area, true, &layout);
+    same_as_new(t, "", 0, area, true, &layout);
+    same_as_new(t, "\033[41m\n\n", 7, area, true, &layout);
+    memset(blank, ' ', TRANSCRIPT_COLUMNS + 200U);
+    same_as_new(t, blank, TRANSCRIPT_COLUMNS + 200U, area, true, &layout);
+    assert(t->document.line_count == 1U && !t->document.lines[0].truncated);
+    blank[TRANSCRIPT_COLUMNS + 199U] = 'x';
+    same_as_new(t, blank, TRANSCRIPT_COLUMNS + 200U, area, true, &layout);
+    free(blank);
+}
+
+static void kept_document(struct transcript *t) {
+    static const char *const names[] = {FIXTURES "claude-capture.ansi", FIXTURES "codex-capture.ansi"};
+    struct document d;
+    size_t i;
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        load(&d, names[i]);
+        read_once(t, &d);
+        read_again(t, &d);
+        unload(&d);
+    }
+}
+
 int main(void) {
     struct transcript *t = transcript_new();
     assert(t);
@@ -372,7 +444,8 @@ int main(void) {
     codex_capture(t);
     claude_raw_screen();
     hostile(t);
+    kept_document(t);
     transcript_free(t);
-    puts("transcript: real Claude/Codex output at 80x24 and 140x40, colors, diffs, wrapping, tmux-equal raw screen passed");
+    puts("transcript: real Claude/Codex output at 80x24 and 140x40, colors, diffs, wrapping, tmux-equal raw screen, one reading per document passed");
     return 0;
 }
