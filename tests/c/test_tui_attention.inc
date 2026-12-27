@@ -504,18 +504,21 @@ cleanup:
 }
 
 /* Moves down the list until the selected item's detail shows the text. Each
- * move waits for its frame however slow it is: a second key sent meanwhile
- * would go past the item. */
+ * move waits until another item is selected, however slow the frame is: a
+ * second key sent meanwhile would go past the item. The selected row's place
+ * does not tell, because a notice above the list moves every row. */
 static bool inbox_move_to(struct session *session, const char *text) {
     for (int i = 0; i < 8; i++) {
         long long deadline = monotonic_ms() + 10000;
-        int row = inbox_selected_row(session);
+        char before[256], now[256];
         if (wait_for_marker(session, text, 300)) return true;
+        inbox_selected_text(session, before, sizeof(before));
         write_input(session->master, "j", 1U);
-        while (inbox_selected_row(session) == row && monotonic_ms() < deadline) {
+        do {
             char bytes[4096];
             if (read_marker_output(session, bytes, sizeof(bytes)) <= 0) sleep_ms(10);
-        }
+            inbox_selected_text(session, now, sizeof(now));
+        } while (!strcmp(now, before) && monotonic_ms() < deadline);
     }
     return wait_for_marker(session, text, 300);
 }
