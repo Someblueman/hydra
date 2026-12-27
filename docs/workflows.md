@@ -542,6 +542,38 @@ least 1024, and no retries or repairs. Hydra writes it once per project;
 `hydra workflow plan proposal <head> --local-policy` prints the policy a head
 plans under.
 
+### Getting back the commit from before a land or sync
+
+Before `hydra land` and `hydra sync` merge, they save the commit that is checked
+out, the target of a land or the head of a sync, in an archive under
+`$HYDRA_HOME/state/v2/projects/<project>/heads/<head>/archives/land/<run>/` (or
+`archives/sync/<run>/`). An error of either command names the directory; otherwise
+`grep -l <commit> "$HYDRA_HOME"/state/v2/projects/*/heads/*/archives/*/*/pre-head`
+finds the archive of a commit. To get it back as a new branch, run this in the
+same repository; it changes no other branch and no file:
+
+```sh
+git bundle verify <archive>/pre-operation.bundle
+git fetch <archive>/pre-operation.bundle HEAD:refs/heads/before-land
+```
+
+The bundle holds only the commits since the one shared with the merged work, or the
+last commit when there are none. What it builds on stays in your repository: the ref
+`refs/hydra/archive/<run>` keeps it, even when a branch is rewritten or force-pushed
+and Git collects garbage. So this bundle **does not restore into another or an empty
+repository**, unlike those of Hydra 5.2.0 and earlier, which held the whole history
+and still restore with the same command. It is not a backup of the repository.
+Hydra still saves every commit the repository has where there is no shared commit to
+build on or Git could lose it: with unrelated histories, in a shallow or partial clone,
+in a clone that borrows objects from another repository (`git clone --shared` or
+`--reference`), and when the ref cannot be written. Such a bundle also restores into an
+empty repository, except one from a shallow clone, which never had the older commits.
+
+`hydra gc --policy archives --older-than <days> --apply` removes old archives with
+their refs. Do that before you remove something from the history for good, such as a
+leaked password: until then the refs keep the old commits, `git push --mirror` sends
+them, and a tool that rewrites every ref leaves bundles that no longer restore.
+
 ## Epics
 
 Some goals are too big for one plan: a new app has a store, a user interface

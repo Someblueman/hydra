@@ -155,6 +155,61 @@ integration_release_locks() {
     done
 }
 
+# True when Git may hold only a part of the history here, or borrows it from a
+# repository or server that can drop it: a shallow or partial clone, or one with
+# alternates. A bundle that builds on commits kept here is not safe there.
+# Usage: integration_history_borrowed <worktree>
+integration_history_borrowed() {
+    # Two lines: whether it is shallow, and its objects as a path from there.
+    _ihb_facts="$(git -C "$1" rev-parse --is-shallow-repository --git-path objects 2>/dev/null)" || return 0
+    case "$_ihb_facts" in 'false
+'?*) ;; *) return 0 ;; esac
+    _ihb_objects="${_ihb_facts#*
+}"
+    case "$_ihb_objects" in /*) ;; *) _ihb_objects="$1/$_ihb_objects" ;; esac
+    [ -d "$_ihb_objects" ] && [ ! -s "$_ihb_objects/info/alternates" ] || return 0
+    # Git marks the packs that a partial clone receives.
+    for _ihb_pack in "$_ihb_objects"/pack/*.promisor; do
+        [ ! -e "$_ihb_pack" ] || return 0
+    done
+    return 1
+}
+
+# Usage: integration_bundle_write <worktree> <commit> <file> [<commit to leave out>]
+# True when the file is a valid bundle here whose HEAD is that commit.
+integration_bundle_write() {
+    if [ -n "${4:-}" ]; then
+        (umask 077; git --no-replace-objects -C "$1" bundle create "$3" HEAD --not "$4") >/dev/null 2>&1 || return 1
+    else
+        (umask 077; git -C "$1" bundle create "$3" HEAD) >/dev/null 2>&1 || return 1
+    fi
+    _ibw_text="$(git -C "$1" bundle verify "$3" 2>/dev/null)" || return 1
+    printf '%s\n' "$_ibw_text" | grep -Fqx "$2 HEAD"
+}
+
+# The ref that keeps what the bundle of one archive builds on.
+# Usage: integration_archive_ref <run-id>
+integration_archive_ref() { printf 'refs/hydra/archive/%s\n' "$1"; }
+
+# Save the checked-out commit before a merge, to be fetched back into this
+# repository. The bundle holds the commits since the one shared with the merged
+# work, at least the last one, and a ref keeps the older ones it builds on, even
+# when every branch is rewritten and Git collects garbage. Where that is not
+# safe or not possible, the bundle holds the whole history.
+# Usage: integration_bundle <worktree> <commit> <merged commit> <file> <ref>
+integration_bundle() {
+    if ! integration_history_borrowed "$1" && \
+       _ib_base="$(git --no-replace-objects -C "$1" merge-base "$2" "$3" 2>/dev/null)"; then
+        # Git refuses an empty bundle, so nothing new still saves one commit.
+        [ "$_ib_base" != "$2" ] || _ib_base="$2^@"
+        if git -C "$1" update-ref "$5" "$2" 2>/dev/null; then
+            ! integration_bundle_write "$1" "$2" "$4" "$_ib_base" || return 0
+            git -C "$1" update-ref -d "$5" 2>/dev/null || true
+        fi
+    fi
+    integration_bundle_write "$1" "$2" "$4"
+}
+
 # Caller holds the per-head integration lock.
 integration_archive_locked() {
     _ia_branch="$1"
@@ -165,13 +220,14 @@ integration_archive_locked() {
     _ia_run="$(hydra_new_id run "$PARALLEL_HEAD_ID|$_ia_kind")" || return 1
     _ia_root="$PARALLEL_HEAD_DIR/archives/$_ia_kind/$_ia_run"
     hydra_private_mkdir "$_ia_root" || return 1
+    _ia_pre="$(git -C "$_ia_worktree" rev-parse HEAD)" || return 1
     # The bundle and merge transcripts are archive evidence, not worktree files.
     if ! state_v2_write_scalar "$_ia_root/run-id" "$_ia_run" || \
-       ! state_v2_write_scalar "$_ia_root/pre-head" "$(git -C "$_ia_worktree" rev-parse HEAD)" || \
+       ! state_v2_write_scalar "$_ia_root/pre-head" "$_ia_pre" || \
        ! state_v2_write_scalar "$_ia_root/source" "$_ia_source" || \
        ! state_v2_write_scalar "$_ia_root/created-at" "$(date +%s)" || \
        ! hydra_private_touch "$_ia_root/merge.stdout" "$_ia_root/merge.stderr" || \
-       ! (umask 077; git -C "$_ia_worktree" bundle create "$_ia_root/pre-operation.bundle" HEAD) >/dev/null 2>&1; then
+       ! integration_bundle "$_ia_worktree" "$_ia_pre" "$_ia_source" "$_ia_root/pre-operation.bundle" "$(integration_archive_ref "$_ia_run")"; then
         return 1
     fi
     INTEGRATION_ARCHIVE_DIR="$_ia_root"

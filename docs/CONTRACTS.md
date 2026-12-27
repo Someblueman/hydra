@@ -1723,6 +1723,17 @@ current branch. The result review's `next.land` is `hydra land <worker>`, and
 `next.cleanup` lists the plan's other spawned heads; `next.lands_merged_heads` is
 true when landing removes merged heads, which are then not listed.
 
+The archive of a land or sync, `archives/{land,sync}/<run>/` of the head, has
+`pre-head`, the commit checked out before the merge, and `pre-operation.bundle`,
+whose one ref `HEAD` is that commit. The bundle leaves out the merge base with the
+merged commit, or the parents of `pre-head` when that is the merge base, and
+`refs/hydra/archive/<run>` then points at `pre-head`. It is a complete bundle, without
+such a ref, when there is no merge base, the ref cannot be written, or the repository
+is shallow, partial or has alternates. `git bundle verify` passes on it and names
+`pre-head` before the merge starts; otherwise nothing is merged. `hydra gc --policy
+archives` removes both. See
+[workflows](workflows.md#getting-back-the-commit-from-before-a-land-or-sync).
+
 `hydra plan approve` starts the owner through `workflow-plan detach
 <stdin-file> <program> [<argument>...]`, which runs it in a session of its own
 with hangups ignored and prints its PID.

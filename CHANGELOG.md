@@ -101,6 +101,10 @@ If you installed a timer entry before, install it again to get these fixes.
   how old they are.
 - The end of a Codex turn reads only the end of the session files of other heads, where the
   account's limits are. With 25 sessions of 10 MB it took 84 ms and now takes 7.
+- `hydra land` and `hydra sync` save only the new commits before they merge. They saved the
+  whole history, 34 MB each time in Hydra's own repository. The saved commits restore in the
+  same repository, where a ref keeps what they build on, but no longer into an empty one. See
+  [getting back the commit](docs/workflows.md#getting-back-the-commit-from-before-a-land-or-sync).
 
 ## [5.2.0] - 2026-12-27
 

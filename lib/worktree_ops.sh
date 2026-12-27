@@ -265,6 +265,9 @@ worktree_gc_archive_rows() {
                     printf 'would-remove-archive\t%s\n' "$_wgar_dir"
                 else
                     rm -rf "$_wgar_dir"
+                    # Its bundle is gone, so what that builds on need not stay.
+                    [ -d "$_wgar_dir" ] || [ "$_wgar_parent" = "$_wgar_head/context-packs" ] ||
+                        git update-ref -d "$(integration_archive_ref "$(basename "$_wgar_dir")")" 2>/dev/null || true
                     printf 'removed-archive\t%s\n' "$_wgar_dir"
                 fi
             done
