@@ -166,12 +166,13 @@ _load_libs_for_cmd() {
             ;;
         spawn)
             _load_runtime_libs layout
-            _load_libs notify operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_list \
-                cmd_session
+            _load_libs notify operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_session
             ;;
-        list|switch|status|cycle-layout)
-            _load_libs output locks state tmux core identity state_v2 lifecycle operations layout github cmd_list \
-                cmd_session
+        list|status)
+            _load_libs output cmd_fleet cmd_list
+            ;;
+        switch|cycle-layout)
+            _load_libs output locks state tmux core identity state_v2 lifecycle operations layout github cmd_session
             ;;
         kill)
             _load_libs output paths locks git tmux state identity state_v2 events project lifecycle parallel notify \

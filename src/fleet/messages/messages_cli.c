@@ -1,25 +1,10 @@
 #include "fleet/messages/messages.h"
 #include "fleet/support/files.h"
-#include "fleet/support/json.h"
+#include "fleet/support/answer.h"
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* The exact bytes of these answers are public (docs/CONTRACTS.md), so they are
- * printed here and not by the JSON library. */
-static void put_json(const char *text) {
-    json_object *value = json_object_new_string(text);
-    fputs(json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE), stdout);
-    json_object_put(value);
-}
-static void put_json_or_null(const char *text) { if (*text) put_json(text); else fputs("null", stdout); }
-static int refuse(bool json, const char *command, const char *code, const char *message, const char *recovery) {
-    if (!json) { fprintf(stderr, "Error: %s\nNext: %s\n", message, recovery); return 1; }
-    printf("{\"schema_version\":1,\"ok\":false,\"command\":\"%s\",\"error\":{\"code\":\"%s\",\"message\":", command, code);
-    put_json(message); fputs(",\"recovery\":", stdout); put_json(recovery); fputs("}}\n", stdout);
-    return 1;
-}
 
 static void warn_without_session(const char *branch) {
     struct f_head head; char *session = f_head_of_branch(branch, &head) ? f_head_field(&head, "session") : NULL;
@@ -44,7 +29,7 @@ static char *joined(int argc, char **argv) {
 static int send_command(int argc, char **argv) {
     struct message_draft draft = {.type = "note", .delivery = "inbox"};
     const char *problem; char id[MESSAGE_ID], *text, *sender; int at = send_options(&draft, argc, argv);
-    if (at < 0) return refuse(false, "send", "invalid_input", "the option needs a value", "run hydra help");
+    if (at < 0) return f_refuse(false, "send", "invalid_input", "the option needs a value", "run hydra help");
     if (argc - at < 2) { fputs("Error: Target branch and message required\nUsage: hydra send <branch> <message>\n", stderr); return 1; }
     draft.target = argv[at];
     warn_without_session(draft.target);
@@ -62,12 +47,12 @@ static bool print_message(void *context, const struct message *message) {
     struct printing *printing = context;
     printing->count++;
     if (printing->json) {
-        printf("%s{\"message_id\":", printing->count > 1 ? "," : ""); put_json(message->id);
-        fputs(",\"from\": ", stdout); put_json(message->sender);
-        printf(", \"timestamp\": %lld, \"type\":", message->sent_at); put_json(message->type);
-        fputs(",\"delivery\":", stdout); put_json(message->delivery);
-        fputs(",\"target_instance\":", stdout); put_json_or_null(message->instance);
-        fputs(",\"message\": ", stdout); put_json(message->text); putchar('}');
+        printf("%s{\"message_id\":", printing->count > 1 ? "," : ""); f_print_json(message->id);
+        fputs(",\"from\": ", stdout); f_print_json(message->sender);
+        printf(", \"timestamp\": %lld, \"type\":", message->sent_at); f_print_json(message->type);
+        fputs(",\"delivery\":", stdout); f_print_json(message->delivery);
+        fputs(",\"target_instance\":", stdout); f_print_json_or_null(message->instance);
+        fputs(",\"message\": ", stdout); f_print_json(message->text); putchar('}');
     } else if (message->described) printf("FROM %s [%s/%s]: %s\n", message->sender, message->type, message->delivery, message->text);
     else printf("FROM %s: %s\n", message->sender, message->text);
     /* A message is taken only once it is out of this process. */
@@ -75,7 +60,7 @@ static bool print_message(void *context, const struct message *message) {
 }
 static int receive(const char *branch, bool peek, bool json) {
     struct printing printing = {.json = json}; const char *problem;
-    if (json) { fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"recv\",\"data\":{\"branch\":", stdout); put_json(branch); fputs(",\"messages\":[", stdout); }
+    if (json) { fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"recv\",\"data\":{\"branch\":", stdout); f_print_json(branch); fputs(",\"messages\":[", stdout); }
     problem = message_receive(branch, peek, print_message, &printing);
     if (problem) { fprintf(stderr, "Error: the messages of '%s' could not all be received: %s\n", branch, problem); return 1; }
     if (json) puts("]}}");
@@ -98,17 +83,17 @@ static void print_receipt(const char *directory, const char *id, bool json, size
     if (!text) return;
     receipt = receipt_read(text);
     if (json) {
-        printf("%s{\"message_id\":", (*count)++ ? "," : ""); put_json(id);
-        fputs(",\"status\":", stdout); put_json(receipt.status);
-        printf(",\"updated_at\":%lld,\"target_instance\":", strtoll(receipt.updated_at, NULL, 10)); put_json_or_null(receipt.instance); putchar('}');
+        printf("%s{\"message_id\":", (*count)++ ? "," : ""); f_print_json(id);
+        fputs(",\"status\":", stdout); f_print_json(receipt.status);
+        printf(",\"updated_at\":%lld,\"target_instance\":", strtoll(receipt.updated_at, NULL, 10)); f_print_json_or_null(receipt.instance); putchar('}');
     } else printf("%s %s instance=%s updated=%s\n", id, receipt.status, *receipt.instance ? receipt.instance : "unknown", *receipt.updated_at ? receipt.updated_at : "unknown");
     free(text);
 }
 static int receipts(const char *branch, bool json) {
     struct f_head head; char directory[F_PATH]; struct dirent **entries; int found; size_t count = 0;
     if (!f_head_of_branch(branch, &head) || f_path(directory, sizeof(directory), head.directory, "messages/receipts"))
-        return refuse(json, "receipts", "state_unavailable", "no head of this project has that branch", "run hydra list");
-    if (json) { fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"receipts\",\"data\":{\"branch\":", stdout); put_json(branch); fputs(",\"receipts\":[", stdout); }
+        return f_refuse(json, "receipts", "state_unavailable", "no head of this project has that branch", "run hydra list");
+    if (json) { fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"receipts\",\"data\":{\"branch\":", stdout); f_print_json(branch); fputs(",\"receipts\":[", stdout); }
     found = scandir(directory, &entries, only_receipts, by_name);
     for (int i = 0; i < found; i++) { print_receipt(directory, entries[i]->d_name, json, &count); free(entries[i]); }
     if (found >= 0) free(entries);
@@ -132,18 +117,13 @@ static struct recv_options recv_options(int argc, char **argv) {
 }
 /* recv [--peek] [--json], or recv --receipts [BRANCH] [--json] */
 static int recv_command(int argc, char **argv) {
-    struct recv_options options = recv_options(argc, argv); const char *tmux = getenv("TMUX"); char *own, message[256]; int status;
-    if (options.wrong) {
-        char wrong[128];
-        (void)hydra_text_show(wrong, sizeof(wrong), options.wrong);
-        if (f_format(message, sizeof(message), "%s '%s'", options.wrong[0] == '-' ? "Unknown option" : "Unexpected argument", wrong)) return 1;
-        return refuse(options.json, "recv", "invalid_input", message, "run hydra recv --json");
-    }
+    struct recv_options options = recv_options(argc, argv); const char *tmux = getenv("TMUX"); char *own; int status;
+    if (options.wrong) return f_refuse_argument(options.json, "recv", options.wrong, "run hydra recv --json");
     if (options.receipts && options.branch) return receipts(options.branch, options.json);
     if (!(own = f_own_branch())) {
-        if (options.receipts) return refuse(options.json, "receipts", "invalid_input", "receipt branch required outside a Hydra session", "pass hydra recv --receipts <branch> --json");
-        if (!tmux || !*tmux) return refuse(options.json, "recv", "not_in_session", "Not in a Hydra session", "run inside a Hydra tmux session");
-        return refuse(options.json, "recv", "state_unavailable", "Cannot determine branch for current session", "run hydra state verify");
+        if (options.receipts) return f_refuse(options.json, "receipts", "invalid_input", "receipt branch required outside a Hydra session", "pass hydra recv --receipts <branch> --json");
+        if (!tmux || !*tmux) return f_refuse(options.json, "recv", "not_in_session", "Not in a Hydra session", "run inside a Hydra tmux session");
+        return f_refuse(options.json, "recv", "state_unavailable", "Cannot determine branch for current session", "run hydra state verify");
     }
     status = options.receipts ? receipts(own, options.json) : receive(own, options.peek, options.json);
     free(own);

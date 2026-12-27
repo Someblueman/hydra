@@ -119,12 +119,11 @@ Add `$HOME/.local/bin` to your shell's `PATH` to keep the command available in n
 terminals. You can also run `bin/hydra` directly from a checkout without installing.
 
 To install only the shell commands, skip `make build-fleet` and set `HYDRA_INSTALL_TUI=never` when
-running the installer. `hydra tui` is then unavailable; `hydra list` and
-`hydra switch` work without the native helper. Workflows are unavailable too:
+running the installer. `hydra tui` is then unavailable. Workflows are unavailable too:
 `hydra workflow run` and plans need the `hydra-fleet` helper that
 `make build-fleet` builds (there is no shell fallback), so the installer says
 so when it installs none, and `hydra doctor` reports "workflows unavailable".
-`hydra send` and `hydra recv` need it too. Every other command works without it.
+`hydra list`, `status`, `send` and `recv` need it too. Every other command works without it.
 
 ## Start a task
 

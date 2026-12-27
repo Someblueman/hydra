@@ -59,8 +59,6 @@ assert_success $? "PR mutation succeeds"
 assert_equal frontend "$(get_group_for_branch feature-two)" "group mutation persists"
 assert_equal 12 "$(get_pr_for_branch feature-two)" "PR mutation persists"
 
-assert_equal backend "$(list_groups | sed -n '1p')" "groups are sorted"
-assert_equal frontend "$(list_groups | sed -n '2p')" "all groups are returned"
 assert_equal feature-two "$(state_list_heads_for_group frontend | awk '{print $1}')" "group filtering is exact"
 
 head_one="$(state_v2_find_head_by_branch "$project_id" feature-one)"
