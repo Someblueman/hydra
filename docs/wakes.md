@@ -68,7 +68,8 @@ in one request and is a start for other trackers.
 ## Who can start an agent
 
 Anyone can open an issue in a public repository, and its text ends up in front of an agent.
-An event by an outsider therefore waits until you let it in:
+An event by an outsider therefore waits until you let it in. Inbox in `hydra tui` lists it
+under Decisions with its text: `Y` starts an agent, `N` puts it away. Or on the command line:
 
 ```sh
 hydra wake status triage               # what waits, what started, what failed
@@ -88,5 +89,6 @@ events), and `--per-day` the number of agents it starts in 24 hours (10). Other 
 wait and start at a later check, oldest first. Close a head with `hydra kill` when you are
 done with it, or the wake stops at `--at-once`.
 
-An agent that could not start is not tried again by itself; `hydra wake allow` does that.
+An agent that could not start is not tried again by itself; `Y` in Inbox, where it is
+under Failed, or `hydra wake allow` does that. A wake whose check fails is listed there too.
 `hydra wake remove <name>` removes the wake, its timer and its list of events. Heads stay.

@@ -1,5 +1,6 @@
 #include "internal.h"
 #include "epics.h"
+#include "wakes.h"
 #include "fleet_budget.h"
 #include "snapshot.h"
 #include "store.h"
@@ -24,6 +25,7 @@ void native_observations_destroy(struct app *app) {
     inbox_destroy(app);
     pulls_destroy(app);
     epics_destroy(app);
+    wakes_destroy(app);
     diff_destroy(app);
     settings_destroy(app);
     free(app->links); app->links=NULL;
@@ -276,6 +278,7 @@ void native_observations_tick(struct app *app, bool request) {
     native_attention_tick(app,request);
     pulls_tick(app,request);
     epics_tick(app,request);
+    wakes_tick(app,request);
     diff_tick(app,request);
     settings_tick(app);
     if (request) inbox_refresh(app);

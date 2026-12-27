@@ -273,6 +273,9 @@ $(BUILD_DIR)/test-tui-input: tests/c/test_tui_input.c tests/c/tui_no_snapshot.c 
 $(BUILD_DIR)/test-tui-epics: tests/c/test_tui_epics.c tests/c/tui_no_snapshot.c src/tui/epics.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o epics.o),$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
 
+$(BUILD_DIR)/test-tui-wakes: tests/c/test_tui_wakes.c tests/c/tui_no_snapshot.c src/tui/wakes.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o wakes.o),$(TUI_OBJECTS))
+	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
+
 # Includes the sources whose dialogs and commands it stands in for.
 TUI_HELD = actions inbox commands task_start plan_decide
 $(BUILD_DIR)/test-tui-held: tests/c/test_tui_held.c tests/c/tui_no_snapshot.c $(TUI_HELD:%=src/tui/%.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o $(TUI_HELD:%=%.o)),$(TUI_OBJECTS))
@@ -296,11 +299,12 @@ $(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui
 $(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
 	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
 
-TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics actions held planning step-graph diff settings transcript setup setup-upgrade onboarding)
+TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics wakes actions held planning step-graph diff settings transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
 	$(BUILD_DIR)/test-tui-input
 	$(BUILD_DIR)/test-tui-keymap
 	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-epics $(BUILD_DIR)/test-tui-epics
+	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-wakes $(BUILD_DIR)/test-tui-wakes
 	$(BUILD_DIR)/test-tui-actions
 	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-held $(BUILD_DIR)/test-tui-held
 	$(BUILD_DIR)/test-tui-planning

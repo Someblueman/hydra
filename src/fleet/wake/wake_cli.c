@@ -284,12 +284,12 @@ static int status_command(struct call *c, json_object **data) {
     return *data ? 0 : -1;
 }
 /* One that cannot be read must not hide the others. */
-static int list_command(struct call *c, json_object **data) {
+static int list(struct call *c, json_object **data, bool events) {
     json_object *names = wake_names(c->project), *wakes = json_object_new_array();
     size_t i, count = json_object_array_length(names);
     for (i = 0; i < count; i++) {
         const char *name = json_object_get_string(json_object_array_get_idx(names, i));
-        json_object *wake = describe(c, name, false);
+        json_object *wake = describe(c, name, events);
         if (!wake) { wake = json_object_new_object(); f_string_add(wake, "wake", name); f_string_add(wake, "problem", c->error.message); }
         json_object_array_add(wakes, wake);
     }
@@ -298,6 +298,8 @@ static int list_command(struct call *c, json_object **data) {
     json_object_object_add(*data, "wakes", wakes);
     return 0;
 }
+static int list_command(struct call *c, json_object **data) { return list(c, data, false); }
+static int tui_command(struct call *c, json_object **data) { return list(c, data, true); }
 static int remove_command(struct call *c, json_object **data) {
     struct wake wake = {.lock = -1};
     char name[WAKE_NAME + 8];
@@ -328,7 +330,7 @@ static void print_taken(json_object *data) {
         const char *branch = f_string(record, "branch"), *problem = f_string(record, "problem");
         printf("%s %s: %s\n", problem ? "Failed" : "Started", branch, problem ? problem : f_string(f_field(record, "event"), "title"));
     }
-    if (!count) printf("Nothing to start; %ld new event(s).\n", amount(data, "new"));
+    if (!count && !amount(data, "ready")) printf("Nothing to start; %ld new event(s).\n", amount(data, "new"));
     if (amount(data, "waiting")) printf("%ld event(s) by people outside the project wait for you: hydra wake status %s\n", amount(data, "waiting"), name);
     if (amount(data, "ready")) printf("%ld event(s) wait for a free place (--at-once, --per-day); a later run starts them.\n", amount(data, "ready"));
     if (amount(data, "failed")) printf("%ld event(s) could not start an agent: hydra wake status %s\n", amount(data, "failed"), name);
@@ -378,12 +380,62 @@ static void print_list(json_object *data) {
     if (!count) puts("No wakes");
     for (i = 0; i < count; i++) print_wake(json_object_array_get_idx(wakes, i));
 }
+static void print_dismissed(json_object *data) {
+    puts("Dismissed; no agent starts for it.");
+    if (json_object_array_length(f_field(data, "started"))) print_taken(data);
+}
+/* What the control centre lists (src/tui/wakes.c), a row a line with tabs
+ * between the fields: a wake whose check fails, and events that wait for the
+ * user or could not start an agent, each followed by its text. */
+#define ROW_TEXT 4000
+static void field(const char *text) {
+    putchar('\t');
+    for (; text && *text; text++) putchar((unsigned char)*text < 0x20 || *text == 0x7F ? ' ' : *text);
+}
+static void print_text_rows(const char *text) {
+    char shown[ROW_TEXT], *line = shown;
+    (void)hydra_text_show(shown, sizeof(shown), text);
+    while (line && *line) {
+        char *end = strchr(line, '\n');
+        if (end) *end = '\0';
+        putchar('T'); field(line); putchar('\n');
+        line = end ? end + 1 : NULL;
+    }
+}
+static void print_event_row(json_object *wake, json_object *record) {
+    json_object *event = f_field(record, "event");
+    const char *state = f_string(record, "state");
+    if (strcmp(state, WAKE_WAITING) && strcmp(state, WAKE_FAILED)) return;
+    putchar('V');
+    field(f_string(wake, "wake")); field(f_string(event, "id")); field(state); field(f_string(event, "from"));
+    printf("\t%lld", (long long)json_object_get_int64(f_field(record, "recorded_at")));
+    field(f_string(event, "title")); field(f_string(event, "url")); field(f_string(record, "problem"));
+    field(f_string(f_field(wake, "config"), "do"));
+    putchar('\n');
+    print_text_rows(f_string(event, "text"));
+}
+static void print_tui(json_object *data) {
+    json_object *wakes = f_field(data, "wakes");
+    size_t i, j, count = json_object_array_length(wakes);
+    puts("HYDRA_WAKES\t1");
+    for (i = 0; i < count; i++) {
+        json_object *wake = json_object_array_get_idx(wakes, i), *events = f_field(wake, "events"), *last = f_field(wake, "last_check");
+        const char *problem = f_string(wake, "problem") ? f_string(wake, "problem") : f_string(last, "error");
+        if (problem) {
+            putchar('B'); field(f_string(wake, "wake"));
+            printf("\t%lld", (long long)json_object_get_int64(f_field(last, "checked_at")));
+            field(problem); putchar('\n');
+        }
+        for (j = 0; events && j < json_object_array_length(events); j++) print_event_row(wake, json_object_array_get_idx(events, j));
+    }
+    puts("END");
+}
 static void print_removed(json_object *data) { printf("Removed wake %s. The heads it started stay.\n", f_string(data, "wake")); }
 
 /* user: refused inside an agent's head. */
 static const struct command { const char *label; int (*run)(struct call *c, json_object **data); void (*print)(json_object *data); bool user; } commands[] = {
     {"wake add", add_command, print_added, true}, {"wake send", send_command, print_taken, false}, {"wake run", run_command, print_taken, false},
-    {"wake allow", allow_command, print_taken, true}, {"wake dismiss", dismiss_command, print_taken, true}, {"wake list", list_command, print_list, false},
+    {"wake allow", allow_command, print_taken, true}, {"wake dismiss", dismiss_command, print_dismissed, true}, {"wake list", list_command, print_list, false}, {"wake tui-data", tui_command, print_tui, false},
     {"wake status", status_command, print_wake, false}, {"wake remove", remove_command, print_removed, true},
 };
 static const struct command *command_of(const char *name) {

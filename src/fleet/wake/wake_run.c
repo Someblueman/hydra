@@ -140,13 +140,21 @@ static int spawn(const struct wake *wake, const char *branch, const char *prompt
         return wake_fail(error, "write_failed", "the instructions for the agent could not be saved", NULL);
     return wake_hydra(argv, NULL, error);
 }
+/* A later try gets a branch of its own: the first may have left a head. */
+static int name_branch(const struct wake *wake, json_object *record, char branch[WAKE_BRANCH]) {
+    int tries = json_object_get_int(f_field(record, "tries")) + 1;
+    char digest[9];
+    wake_digest(f_string(f_field(record, "event"), "id"), digest, 8);
+    f_int_add(record, "tries", tries);
+    if (tries == 1) return f_format(branch, WAKE_BRANCH, "wake-%s-%s", wake->name, digest);
+    return f_format(branch, WAKE_BRANCH, "wake-%s-%s-%d", wake->name, digest, tries);
+}
 /* Marked as started first: whatever happens next, an event starts one agent. */
 static int start(const struct wake *wake, json_object *record) {
     struct wake_error error = {0};
-    char digest[9], branch[WAKE_BRANCH], *prompt = wake_prompt(wake->config, record);
+    char branch[WAKE_BRANCH], *prompt = wake_prompt(wake->config, record);
     int result = -1;
-    wake_digest(f_string(f_field(record, "event"), "id"), digest, 8);
-    if (prompt && !f_format(branch, sizeof(branch), "wake-%s-%s", wake->name, digest)) {
+    if (prompt && !name_branch(wake, record, branch)) {
         f_string_add(record, "branch", branch);
         f_int_add(record, "started_at", (int64_t)time(NULL));
         if (!set_state(wake, record, WAKE_STARTED, NULL)) result = spawn(wake, branch, prompt, &error);

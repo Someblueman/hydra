@@ -1186,8 +1186,9 @@ Heads on other hosts have no diff page yet; `a` attaches to them.
 ### Inbox
 
 Inbox (`2`) lists what needs you, in sections: Decisions (agents that ask for
-permission or have a question, comments on a pull request, approval requests and gates, remote task decisions naming their host, plans and epics ready to approve),
-Failed (also an epic with a part that could not go on), Ready for review (results, plan workers and epics ready to land), Agents (stopped
+permission or have a question, comments on a pull request, approval requests and gates, remote task decisions naming their host, plans and epics ready to approve,
+events of a [wake](wakes.md) by people outside the project),
+Failed (also an epic with a part that could not go on, and a wake that cannot check or start its agent), Ready for review (results, plan workers and epics ready to land), Agents (stopped
 terminals, unknown states, agents that finished their turn), Repairs (leftover locks and worktrees, removals that
 did not finish, hosts that did not answer), Your actions (what only you can
 fix, such as building `hydra-fleet`, and actions that failed in this session)

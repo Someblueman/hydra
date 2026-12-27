@@ -9,15 +9,16 @@
 #include "keys.h"
 #include "pull_requests.h"
 #include "epics.h"
+#include "wakes.h"
 
 enum inbox_section {
     INBOX_DECISIONS, INBOX_FAILED, INBOX_RESULTS, INBOX_AGENTS, INBOX_REPAIRS, INBOX_ACTIONS, INBOX_SEEN,
     INBOX_SECTIONS
 };
-enum inbox_kind { INBOX_ATTENTION, INBOX_GATE, INBOX_PLAN, INBOX_HEAD, INBOX_RECOVERY, INBOX_FAILED_ACTION, INBOX_LAND, INBOX_WAIT, INBOX_PULL, INBOX_EPIC };
+enum inbox_kind { INBOX_ATTENTION, INBOX_GATE, INBOX_PLAN, INBOX_HEAD, INBOX_RECOVERY, INBOX_FAILED_ACTION, INBOX_LAND, INBOX_WAIT, INBOX_PULL, INBOX_EPIC, INBOX_WAKE };
 enum inbox_page { INBOX_SUMMARY, INBOX_REVIEW, INBOX_REFERENCES, INBOX_TECHNICAL, INBOX_PAGES };
 /* One listed item: what it is and where its data lives (index into the
- * attention items, heads, gates, plans, recovery findings, failed actions or,
+ * attention items, heads, gates, plans, recovery findings, failed actions, wake items or,
  * for a result ready to land, the run's worker head, or a PULL_ENTRY). */
 struct inbox_entry { enum inbox_kind kind; enum inbox_section section; size_t index; };
 /* Waits of agents put away with s this session, the newest kept. */
@@ -29,7 +30,7 @@ struct inbox_entry { enum inbox_kind kind; enum inbox_section section; size_t in
 struct inbox_gate { char branch[TEXT], name[64]; };
 struct inbox_plan { char branch[TEXT], draft[512]; };
 #define INBOX_EPICS 64
-#define INBOX_ENTRIES (INBOX_EPICS + PULL_REQUESTS * PULL_GROUPS + NATIVE_ATTENTION_ITEMS + 3 * MAX_HEADS + MAX_RECOVERY + FAILED_ACTIONS + INBOX_GATES + INBOX_PLANS + WF_RUNS)
+#define INBOX_ENTRIES (INBOX_EPICS + WAKE_ITEMS + PULL_REQUESTS * PULL_GROUPS + NATIVE_ATTENTION_ITEMS + 3 * MAX_HEADS + MAX_RECOVERY + FAILED_ACTIONS + INBOX_GATES + INBOX_PLANS + WF_RUNS)
 /* A row of the list: an entry, a section heading, or the Seen group. */
 #define INBOX_ROW_GROUP ((size_t)-1)
 #define INBOX_ROW_HEADING(section) ((size_t)-2 - (size_t)(section))

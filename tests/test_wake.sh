@@ -120,6 +120,7 @@ wake status tasks | grep -q 'waiting *T-3  From outside'
 assert_success $? "status shows what waits"
 HYDRA_HEAD_ID=x wake allow tasks T-3 >/dev/null 2>&1
 assert_failure $? "an agent in a head cannot allow it"
+assert_equal "V|tasks|T-3|waiting|outsider|From outside" "$(wake tui-data | awk -F '\t' '$1 == "V" { print $1 "|" $2 "|" $3 "|" $4 "|" $5 "|" $7 }')" "the control centre is told what waits"
 wake allow tasks missing >/dev/null 2>&1
 assert_failure $? "allow names an event that exists"
 out="$(wake allow tasks T-3 --json)"
@@ -151,6 +152,8 @@ wake run tasks >/dev/null 2>&1
 assert_failure $? "a check that fails makes the run fail"
 wake status tasks | grep -q 'The last check failed: cat:'
 assert_success $? "status says why"
+wake tui-data | grep -q "^B$(printf '\t')tasks$(printf '\t')[0-9]*$(printf '\t')cat:"
+assert_success $? "and so is the control centre"
 mv "$base/tasks.away" "$base/tasks"
 printf 'not an event\n' >> "$base/tasks"
 out="$(wake run tasks --json)"
@@ -172,6 +175,8 @@ assert_failure $? "control characters do not reach the terminal"
 wake add nobody --do x --profile none >/dev/null
 wake send nobody --id a --from member >/dev/null
 assert_equal failed "$(state_of nobody a)" "a head without an agent counts as a failure"
+wake allow nobody a >/dev/null
+assert_equal 2 "$(heads wake-nobody- | grep -c .)" "allow tries again, in a head of its own"
 
 echo "Testing GitHub..."
 pull() { printf '{"number":%s,"title":"%s","body":"b","draft":%s,"html_url":"https://github.com/o/r/pull/%s","author_association":"%s","user":{"login":"u","type":"User"},"head":{"ref":"%s","sha":"%s","repo":{"full_name":"%s"}},"base":{"repo":{"full_name":"o/r"}}}' "$1" "$2" "$3" "$1" "$4" "$5" "$6" "${7:-o/r}"; }
