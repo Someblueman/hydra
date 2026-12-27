@@ -45,6 +45,9 @@ workflow_attempt_result() {
     case "$_war_state" in succeeded|failed)
         state_v2_write_scalar "$_war_sd/authoritative-attempt" "$_war_attempt" || return 1 ;;
     esac
+    # The driver may end the run as soon as it reads the state.
+    _war_event=0
+    workflow_event "$_war_dir" "$_war_id" "step.$_war_state" "attempt=$_war_attempt class=$_war_class" || _war_event=1
     state_v2_write_scalar "$_war_sd/state" "$_war_state" || return 1
-    workflow_event "$_war_dir" "$_war_id" "step.$_war_state" "attempt=$_war_attempt class=$_war_class"
+    return "$_war_event"
 }
