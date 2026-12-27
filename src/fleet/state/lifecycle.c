@@ -140,3 +140,9 @@ bool f_lifecycle_meets(const struct f_lifecycle *state, const char *condition) {
     if (!strncmp(condition, "liveness=", 9)) return is(state->liveness, condition + 9);
     return false;
 }
+bool f_lifecycle_condition(const char *condition) {
+    static const char *const prefixes[] = {"outcome=", "observed=", "liveness="};
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++)
+        if (!strncmp(condition, prefixes[i], strlen(prefixes[i]))) return condition[strlen(prefixes[i])] != '\0';
+    return is(condition, "complete");
+}

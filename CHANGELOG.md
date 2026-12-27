@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skip agents, so the head came up without one and the run still reported success.
 - Timer entries carry your `PATH`, so a firing finds tmux and agents outside the system
   directories, such as those of Homebrew.
+- Starting a head no longer fails when macOS has no terminal device to give for a moment
+  ("fork failed: Device not configured"); Hydra tries again.
 - What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
 
@@ -52,6 +54,8 @@ If you installed a timer entry before, install it again to get these fixes.
   stopped ones the list took 4.8 seconds and now takes 0.03. Git and GitHub are asked about
   all heads at once. When GitHub cannot be
   asked, the last known state of a pull request is shown.
+- `hydra lifecycle` and `hydra wait` run in `hydra-fleet` and need it. A wait notices an outcome
+  within a fifth of a second instead of one, and refuses an unknown condition as JSON too.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

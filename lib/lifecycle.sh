@@ -241,13 +241,14 @@ lifecycle_liveness() {
 }
 
 # Sets what the loaded head's agent waits for: LIFECYCLE_WAITING_KIND
-# (permission, question, turn, or empty), _SINCE, _KEY, _DETAIL and _JSON (an object
-# or null). The oldest question comes before a finished turn. Nothing waits in a
+# (permission, question, turn, or empty), _SINCE, _KEY and _DETAIL.
+# The oldest question comes before a finished turn. Nothing waits in a
 # terminal that is gone or whose agent has exited, and a finished turn is not a
 # wait once the agent declared an outcome. lib/agent_hooks.sh writes the record.
 # Usage: lifecycle_load_waiting <liveness>
+# shellcheck disable=SC2034 # read by hydra reply
 lifecycle_load_waiting() {
-    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_SINCE="" LIFECYCLE_WAITING_KEY="" LIFECYCLE_WAITING_DETAIL="" LIFECYCLE_WAITING_JSON=null
+    LIFECYCLE_WAITING_KIND="" LIFECYCLE_WAITING_SINCE="" LIFECYCLE_WAITING_KEY="" LIFECYCLE_WAITING_DETAIL=""
     [ "$1" = live ] && [ -s "$LIFECYCLE_INSTANCE_DIR/waiting" ] && [ ! -f "$LIFECYCLE_INSTANCE_DIR/agent-exit" ] || return 0
     _llw_tab="$(printf '\t')"
     while IFS="$_llw_tab" read -r _llw_since _llw_kind _llw_key _llw_detail; do
@@ -264,8 +265,6 @@ lifecycle_load_waiting() {
     done < "$LIFECYCLE_INSTANCE_DIR/waiting"
     [ -n "$LIFECYCLE_WAITING_KIND" ] || return 0
     lifecycle_waiting_reply "$LIFECYCLE_WAITING_KIND" "$LIFECYCLE_WAITING_SINCE" "$LIFECYCLE_WAITING_KEY"
-    # shellcheck disable=SC2034 # read by hydra lifecycle
-    LIFECYCLE_WAITING_JSON="{\"kind\":\"$LIFECYCLE_WAITING_KIND\",\"since\":$LIFECYCLE_WAITING_SINCE,\"detail\":$(json_string_or_null "$LIFECYCLE_WAITING_DETAIL"),\"id\":\"$LIFECYCLE_INSTANCE_ID:$LIFECYCLE_WAITING_SINCE:$LIFECYCLE_WAITING_KEY\",\"reply\":\"$LIFECYCLE_WAITING_REPLY\"}"
 }
 
 # Sets LIFECYCLE_WAITING_REPLY, how `hydra reply` can answer a wait of the
@@ -273,6 +272,7 @@ lifecycle_load_waiting() {
 # an answer (lib/agent_reply.sh), `prompt` for a turn Claude Code's hooks ended,
 # else `terminal`. src/tui/store_rows.c decides it the same way.
 # Usage: lifecycle_waiting_reply <kind> <since> <key>
+# shellcheck disable=SC2034 # read by hydra reply
 lifecycle_waiting_reply() {
     LIFECYCLE_WAITING_REPLY=terminal
     if [ "$1" = turn ]; then

@@ -123,7 +123,7 @@ running the installer. `hydra tui` is then unavailable. Workflows are unavailabl
 `hydra workflow run` and plans need the `hydra-fleet` helper that
 `make build-fleet` builds (there is no shell fallback), so the installer says
 so when it installs none, and `hydra doctor` reports "workflows unavailable".
-`hydra list`, `status`, `send` and `recv` need it too. Every other command works without it.
+`hydra list`, `status`, `lifecycle`, `wait`, `send` and `recv` need it too. Every other command works without it.
 
 ## Start a task
 

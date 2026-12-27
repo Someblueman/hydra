@@ -140,7 +140,7 @@ _load_libs_for_cmd() {
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_retry workflow_task workflow_runtime cmd_plan epic cmd_epic
             ;;
-        lifecycle|outcome|wait|adapter|resume|notify)
+        outcome|adapter|resume|notify)
             _load_runtime_libs
             _load_libs notify operations cmd_evidence
             ;;
@@ -168,7 +168,7 @@ _load_libs_for_cmd() {
             _load_runtime_libs layout
             _load_libs notify operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_session
             ;;
-        list|status)
+        list|status|lifecycle|wait)
             _load_libs output cmd_fleet cmd_list
             ;;
         switch|cycle-layout)

@@ -91,6 +91,7 @@ release_lock "state_${project_id}"
 assert_equal "done" "$(sed -n '1p' "$head_dir/instances/$old_instance/declared-outcome")" "refused outcome preserves the recorded declaration"
 notify_repeat="$("$HYDRA_BIN" outcome lifecycle-test "done" --actor agent 2>&1)"
 assert_not_contains "$notify_repeat" '[notify]' "notification sink is rate limited"
+assert_contains "$("$HYDRA_BIN" wait lifecycle-test --for never --json)" '"code":"invalid_input"' "a condition that does not exist is refused at once"
 "$HYDRA_BIN" wait lifecycle-test --for outcome=done --timeout 1 >/dev/null
 assert_success $? "durable wait observes declared outcome"
 
@@ -117,15 +118,16 @@ wait_code_file="$test_root/wait-instance-change.code"
     printf '%s\n' "$?" > "$wait_code_file"
 ) &
 wait_pid=$!
-# The waiter records the current instance before its first poll sleep; resume
-# only once it is sleeping, so it is guaranteed to observe the replacement.
+# The waiter asks Git and records the current instance before its first pause.
+# Resume only once it sleeps without a child, so that it is certain to see the
+# replacement.
 # shellcheck disable=SC2329,SC2317 # Invoked through wait_for.
 waiter_is_polling() {
-    ps -eo pid=,ppid=,comm= | awk -v root="$wait_pid" '
-        { parent[$1] = $2; name[$1] = $3 }
+    ps -eo pid=,ppid=,stat=,comm= | awk -v root="$wait_pid" '
+        { parent[$1] = $2; state[$1] = $3; name[$1] = $4; busy[$2] = 1 }
         END {
             for (pid in name) {
-                if (name[pid] !~ /(^|\/)sleep$/) continue
+                if (name[pid] !~ /(^|\/)hydra-fleet$/ || state[pid] !~ /^S/ || busy[pid]) continue
                 for (p = parent[pid]; p != "" && p > 1; p = parent[p]) if (p == root) exit 0
             }
             exit 1
