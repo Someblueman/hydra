@@ -288,7 +288,7 @@ echo "$tool \$*" >> "$base/host.log"
 [ ! -f "$base/$tool-fails" ] || exit 1
 [ "$tool" = crontab ] || exit 0
 case "\$1" in
-    -l) [ -f "$base/crontab" ] || { echo "no crontab for you" >&2; exit 1; }; cat "$base/crontab" ;;
+    -l) [ -f "$base/crontab" ] || { echo "no crontab for you" >&2; exit 1; }; cat "$base/crontab"; [ ! -f "$base/crontab-slow" ] || sleep 0.5 ;;
     -) cat > "$base/crontab" ;;
 esac
 EOF
@@ -306,6 +306,15 @@ assert_equal "# mine
 */15 * * * *" "$(sed 's/ cd .*//' "$base/crontab")" "installing twice leaves one entry and the user's own"
 "$HYDRA_BIN" schedule status nightly --json | grep -q '"timer_installed":"crontab"'
 assert_success $? "status says which timer is installed"
+: > "$base/crontab-slow"
+"$HYDRA_BIN" schedule install daily --format crontab >/dev/null 2>&1 &
+"$HYDRA_BIN" schedule install rebooting --format crontab >/dev/null 2>&1 &
+wait
+rm "$base/crontab-slow"
+assert_equal '1 1 1' "$(for name in nightly daily rebooting; do grep -c "^[0-9*].* schedule run-now '$name'\$" "$base/crontab"; done | tr '\n' ' ' | sed 's/ $//')" \
+    "two installs at the same time keep both entries"
+"$HYDRA_BIN" schedule uninstall daily >/dev/null
+"$HYDRA_BIN" schedule uninstall rebooting >/dev/null
 : > "$base/crontab-fails"
 "$HYDRA_BIN" schedule uninstall nightly >/dev/null 2>&1
 assert_failure $? "an unreadable crontab is not replaced"

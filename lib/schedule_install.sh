@@ -66,6 +66,22 @@ _schedule_install_crontab() {
     return "$_sic_status"
 }
 
+# Reads and replaces the crontab under one lock for the whole user, because
+# every project and every HYDRA_HOME shares it.
+# Usage: _schedule_install_crontab_change <add|remove>
+_schedule_install_crontab_change() (
+    HYDRA_HOME="$HOME/.hydra"
+    hydra_private_mkdir "$HYDRA_HOME/locks" && acquire_lock crontab "change the crontab" 200 || exit 1
+    trap 'release_lock crontab' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    _sicc_rest="$(_schedule_install_crontab)" || exit 1
+    {
+        [ -z "$_sicc_rest" ] || printf '%s\n' "$_sicc_rest"
+        [ "$1" = remove ] || schedule_timer_crontab | sed '1s/ (install with crontab -e)$//'
+    } | crontab -
+)
+
 _schedule_install_launchd() {
     _sil_file="$(schedule_install_file "$1" launchd)"
     schedule_timer_launchd | _schedule_install_write "$_sil_file" || return 1
@@ -105,8 +121,7 @@ schedule_install() {
     case "$2" in
         launchd) _schedule_install_launchd "$1" ;;
         systemd) _schedule_install_systemd "$1" ;;
-        crontab) _si_rest="$(_schedule_install_crontab)" &&
-            { [ -z "$_si_rest" ] || printf '%s\n' "$_si_rest"; schedule_timer_crontab | sed '1s/ (install with crontab -e)$//'; } | crontab - ;;
+        crontab) _schedule_install_crontab_change add ;;
     esac || {
         [ "$2" = crontab ] || state_v2_write_scalar "$1/timer-installed" "" || true
         schedule_install_failed "the $2 timer could not be installed; no timer was added" "install the entry yourself: hydra schedule status $SCHEDULE_TIMER_NAME --format $2"
@@ -124,11 +139,10 @@ schedule_uninstall() {
     schedule_timer_load "$1" || return 1
     _su_file="$(schedule_install_file "$1" "$_su_format")"
     if [ "$_su_format" = crontab ]; then
-        if ! _su_rest="$(_schedule_install_crontab)" ||
-            ! { [ -z "$_su_rest" ] || printf '%s\n' "$_su_rest"; } | crontab -; then
+        _schedule_install_crontab_change remove || {
             schedule_install_failed "the crontab could not be changed" "remove the entry with crontab -e"
             return 1
-        fi
+        }
     elif _schedule_install_owned "$_su_file"; then
         case "$_su_format" in
             launchd) launchctl bootout "gui/$(id -u)/com.hydra.schedule.$SCHEDULE_TIMER_NAME" >/dev/null 2>&1 || true ;;
