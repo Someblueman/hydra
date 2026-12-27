@@ -55,7 +55,7 @@ static ssize_t read_marker_output(struct session *, char *, size_t);
 static void session_feed(struct session *, const char *, size_t);
 static void session_drain(struct session *);
 static bool session_visible(struct session *, const char *);
-static int inbox_selected_row(struct session *);
+static void inbox_selected_text(struct session *, char *, size_t);
 static bool inbox_argv(struct session *, const char *, const char *, long);
 static bool measure_unsigned(const char *value, unsigned *result) {
     char *end; unsigned long parsed;
@@ -1193,18 +1193,25 @@ static bool screen_loses(struct session *session, const char *text, long timeout
     return false;
 }
 
-/* Both texts are on the emulated screen, the first on an earlier row. */
-/* The row of Inbox's list with the bar of the selection, or -1. */
-static int inbox_selected_row(struct session *session) {
+/* What the selected row of Inbox's list says; empty without one. */
+static void inbox_selected_text(struct session *session, char *out, size_t size) {
     const struct measure_screen *screen = session->screen;
     const struct kt_canvas *canvas;
-    if (!screen) return -1;
+    size_t used = 0U;
+    out[0] = '\0';
+    if (!screen) return;
     canvas = screen->terminal.alternate_active ? &screen->terminal.alternate.canvas : &screen->terminal.primary.canvas;
-    for (int y = 0; y < canvas->height; y++)
-        if (canvas->cells[(size_t)y * (size_t)canvas->stride + 1U].glyph == 0x258c) return y;
-    return -1;
+    for (int y = 0; y < canvas->height; y++) {
+        const struct kt_cell *row = &canvas->cells[(size_t)y * (size_t)canvas->stride];
+        if (row[1].glyph != 0x258c && row[1].glyph != '>') continue;
+        for (int x = 2; x < canvas->width / 3 && used + 1U < size; x++)
+            out[used++] = row[x].glyph >= 32 && row[x].glyph <= 126 ? (char)row[x].glyph : ' ';
+        out[used] = '\0';
+        return;
+    }
 }
 
+/* Both texts are on the emulated screen, the first on an earlier row. */
 static bool screen_row_order(struct session *session, const char *first, const char *second) {
     long long deadline = monotonic_ms() + 1000;
     while (monotonic_ms() < deadline) {
