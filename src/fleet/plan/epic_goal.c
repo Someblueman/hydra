@@ -2,6 +2,7 @@
 #include "fleet/plan/epic.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "hydra_text.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -33,11 +34,13 @@ static json_object *criteria_command(int argc, char **argv) {
 
 /* Says that the plan policy does not allow the tool of criterion i. */
 static void tool_refused(json_object *errors, size_t i, const char *tool) {
-    char path[80], message[400];
-    (void)f_format(path, sizeof(path), "done_when[%zu]", i);
-    (void)snprintf(message, sizeof(message), "the goal's criterion exceeds the plan policy: the tool %.64s is not allowed; use only allowed tools, "
-                   "or ask the user to allow it with hydra plan policy --allow-tool %.64s", tool, tool);
-    plan_error(errors, path, "unauthorized", message);
+    struct hydra_text text = {0};
+    char path[80], *message;
+    hydra_text_format(&text, "the goal's criterion exceeds the plan policy: the tool %.64s is not allowed; use only allowed tools, "
+                      "or ask the user to allow it with hydra plan policy --allow-tool %.64s", tool, tool);
+    message = hydra_text_take(&text);
+    if (!f_format(path, sizeof(path), "done_when[%zu]", i)) plan_error(errors, path, "unauthorized", message ? message : "the tool of this criterion is not allowed");
+    free(message);
 }
 /* epic-tools <epic> <policy.json>: refuses criteria whose command the
  * project's plan policy does not allow, as it would for a plan's step. */
@@ -70,16 +73,18 @@ static bool measure(json_object *item, const char *records) {
     struct f_capture cap;
     unsigned seconds = (unsigned)epic_criterion_seconds(item);
     bool started;
+    int cut = 0;
     if (f_format(name, sizeof(name), "%s.log", f_string(item, "id")) || f_path(log, sizeof(log), records, name) || f_path(record, sizeof(record), records, f_string(item, "id"))) return false;
     for (size_t i = 0; i < count; i++) argv[4 + i] = (char *)(uintptr_t)f_text(json_object_array_get_idx(run, i));
     argv[4 + count] = NULL;
     started = !f_run(argv, NULL, 0, seconds, &cap);
     if (f_stopped || cap.cancelled) { f_capture_free(&cap); return false; }
-    if (!started) (void)f_copy(verdict, sizeof(verdict), "fail\tits command could not be started");
-    else if (cap.timeout) (void)f_format(verdict, sizeof(verdict), "fail\tno answer within %u seconds", seconds);
-    else if (cap.status == 127 || cap.status == 126) (void)f_copy(verdict, sizeof(verdict), "fail\tits command could not be run");
-    else if (cap.status) (void)f_format(verdict, sizeof(verdict), "fail\texit %d", cap.status);
+    if (!started) cut = f_copy(verdict, sizeof(verdict), "fail\tits command could not be started");
+    else if (cap.timeout) cut = f_format(verdict, sizeof(verdict), "fail\tno answer within %u seconds", seconds);
+    else if (cap.status == 127 || cap.status == 126) cut = f_copy(verdict, sizeof(verdict), "fail\tits command could not be run");
+    else if (cap.status) cut = f_format(verdict, sizeof(verdict), "fail\texit %d", cap.status);
     f_capture_free(&cap);
+    if (cut) return false;
     printf("%s\t%s\n", f_string(item, "id"), verdict);
     fflush(stdout);
     return !f_write(record, verdict, strlen(verdict), true);

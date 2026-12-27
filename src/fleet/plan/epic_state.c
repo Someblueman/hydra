@@ -198,7 +198,7 @@ static void head_commit(const char *worktree, char commit[65]) {
     commit[0] = '\0';
     if (!task_git(worktree, argv, &cap) && !cap.status && cap.out) {
         cap.out[strcspn(cap.out, "\r\n")] = '\0';
-        if (strlen(cap.out) <= 64 && strspn(cap.out, "0123456789abcdef") == strlen(cap.out)) (void)f_copy(commit, 65, cap.out);
+        if (strspn(cap.out, "0123456789abcdef") != strlen(cap.out) || f_copy(commit, 65, cap.out)) commit[0] = '\0';
     }
     f_capture_free(&cap);
 }
@@ -211,7 +211,7 @@ static enum epic_verdict recorded(const char *records, const char *commit, const
     scalar(directory, id, line, sizeof(line));
     if (!strcmp(line, "pass")) return EPIC_PASS;
     if (strncmp(line, "fail", 4)) return EPIC_UNMEASURED;
-    if (detail && line[4] == '\t') (void)f_copy(detail, size, line + 5);
+    if (detail && line[4] == '\t' && f_copy(detail, size, line + 5)) detail[0] = '\0';
     return EPIC_FAIL;
 }
 

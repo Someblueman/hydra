@@ -75,10 +75,9 @@ static void normal_criteria(json_object *draft, json_object *out, json_object *e
     for (size_t i = 0; i < json_object_array_length(list); i++) {
         json_object *item = json_object_array_get_idx(list, i);
         char path[80];
-        (void)f_format(path, sizeof(path), "done_when[%zu]", i);
-        if (!criterion_ok(item, seen))
+        if (criterion_ok(item, seen)) { json_object_array_add(seen, json_object_new_string(f_string(item, "id"))); continue; }
+        if (!f_format(path, sizeof(path), "done_when[%zu]", i))
             plan_error(errors, path, "invalid_criterion", "a criterion has a unique id (lowercase letters and digits separated by single - or _, at most 32 characters), criterion (what has to hold, 1 to 400 bytes), run (its command as a list of 1 to 64 strings) and optionally timeout (whole seconds from 1 to 86400)");
-        else json_object_array_add(seen, json_object_new_string(f_string(item, "id")));
     }
     json_object_put(seen);
     json_object_object_add(out, "done_when", plan_canonical(list));
