@@ -3,7 +3,6 @@
 #include "fleet/task/task.h"
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 /* Policy version 1 knobs, all documented in docs/FLEET.md. Defaults are
  * conservative: no validator headroom is reserved and queues stay bounded. */
@@ -22,8 +21,7 @@ json_object *placement_policy_load(void) {
     const char *const keys[] = {"policy_version", "max_observation_age_seconds", "max_queued", "validator_reserve_slots", NULL};
     char path[F_PATH]; json_object *file, *policy = placement_policy_defaults(); size_t i;
     if (f_path(path, sizeof(path), f_home, "fleet/placement-policy.json")) { json_object_put(policy); return NULL; }
-    if (access(path, F_OK)) return policy;
-    file = f_read_json(path, 16384);
+    if (f_load_json(path, 16384, &file) == F_MISSING) return policy;
     if (!task_keys(file, keys) || (f_field(file, "policy_version") && !f_number_is(file, "policy_version", PLACEMENT_POLICY_VERSION))) goto bad;
     for (i = 0; i < sizeof(knobs) / sizeof(knobs[0]); i++) {
         json_object *value = f_field(file, knobs[i].key);

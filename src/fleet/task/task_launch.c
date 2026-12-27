@@ -76,9 +76,9 @@ static bool queue_expired(json_object *data, json_object *checked, json_object *
  * was recorded before its state update. */
 static json_object *earlier_claim(const char *directory) {
     char path[F_PATH];
-    if (f_path(path, sizeof(path), directory, "withdrawal.json") || !access(path, F_OK))
+    if (f_path(path, sizeof(path), directory, "withdrawal.json") || f_present(path) != F_MISSING)
         return f_error("fleet-task-start", "withdrawn", "a withdrawal of this task was started; withdraw it again to confirm, nothing was launched");
-    if (f_path(path, sizeof(path), directory, "launch.json") || !access(path, F_OK))
+    if (f_path(path, sizeof(path), directory, "launch.json") || f_present(path) != F_MISSING)
         return f_error("fleet-task-start", "outcome_unknown", "a previous launch claim exists; inspect its recorded evidence without replaying work");
     return NULL;
 }

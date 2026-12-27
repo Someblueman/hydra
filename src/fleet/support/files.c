@@ -75,6 +75,11 @@ int f_path(char *dst, size_t size, const char *a, const char *b) {
     int n = snprintf(dst, size, "%s/%s", a, b);
     return n >= 0 && (size_t)n < size ? 0 : -1;
 }
+enum f_presence f_present(const char *path) {
+    struct stat st;
+    if (!lstat(path, &st)) return F_FOUND;
+    return errno == ENOENT ? F_MISSING : F_BROKEN;
+}
 int f_mkdirs(const char *path) {
     char copy[F_PATH]; char *p;
     if (f_copy(copy, sizeof(copy), path)) return -1;

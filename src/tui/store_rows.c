@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "store.h"
+#include "hydra_text.h"
 #include "text.h"
 #include <dirent.h>
 #include <errno.h>
@@ -391,27 +392,6 @@ struct reader {
 };
 
 #define NO_HEAD ((size_t)-1)
-
-struct text { char *bytes; size_t length, capacity; bool failed; };
-
-static void text_add(struct text *t, const char *format, ...) {
-    va_list arguments;
-    int length;
-    va_start(arguments, format);
-    length = vsnprintf(NULL, 0, format, arguments);
-    va_end(arguments);
-    if (length < 0) { t->failed = true; return; }
-    if (t->length + (size_t)length + 1U > t->capacity) {
-        size_t next = (t->length + (size_t)length + 1U) * 2U;
-        char *grown = realloc(t->bytes, next);
-        if (!grown) { t->failed = true; return; }
-        t->bytes = grown; t->capacity = next;
-    }
-    va_start(arguments, format);
-    (void)vsnprintf(t->bytes + t->length, t->capacity - t->length, format, arguments);
-    va_end(arguments);
-    t->length += (size_t)length;
-}
 
 static int by_name(const void *a, const void *b) {
     return strcmp(*(char *const *)a, *(char *const *)b);
@@ -866,7 +846,7 @@ static bool instance_fields_valid(struct head_files *f, const char *directory, c
 }
 
 /* Head directories whose records do not form a valid head. */
-static void invalid_heads(const struct reader *r, struct text *out) {
+static void invalid_heads(const struct reader *r, struct hydra_text *out) {
     size_t i;
     for (i = 0; r->project_dir[0] && i < r->count; i++) {
         char directory[STORE_PATH], branch[STORE_TEXT], instance[STORE_TEXT], mode[STORE_TEXT];
@@ -878,7 +858,7 @@ static void invalid_heads(const struct reader *r, struct text *out) {
         if (head_fields_valid(f, directory, r->names[i], branch, mode) && instance_fields_valid(f, directory, instance, mode)) continue;
         if (!branch[0]) copy_text(branch, sizeof(branch), r->names[i]);
         make_safe(branch); make_safe(directory);
-        text_add(out, "R\tmalformed-state\t%s\t%s\texact\thydra state verify\n", branch, directory);
+        hydra_text_format(out, "R\tmalformed-state\t%s\t%s\texact\thydra state verify\n", branch, directory);
     }
 }
 
@@ -900,7 +880,7 @@ static bool lock_stale(const struct store_location *where, const char *directory
     return !process_exists(pid);
 }
 
-struct lock_walk { const struct store_location *where; struct text *out; };
+struct lock_walk { const struct store_location *where; struct hydra_text *out; };
 
 static void lock_visit(const char *path, const char *name, const struct stat *info, void *context) {
     struct lock_walk *w = context;
@@ -909,10 +889,10 @@ static void lock_visit(const char *path, const char *name, const struct stat *in
     if (!S_ISDIR(info->st_mode) || length < 5U || strcmp(name + length - 5U, ".lock") || !lock_stale(w->where, path)) return;
     copy_text(safe, sizeof(safe), path);
     make_safe(safe);
-    text_add(w->out, "R\tstale-lock\t%s\t%s\texact\thydra doctor\n", name, safe);
+    hydra_text_format(w->out, "R\tstale-lock\t%s\t%s\texact\thydra doctor\n", name, safe);
 }
 
-static void stale_locks(const struct store_location *where, struct text *out) {
+static void stale_locks(const struct store_location *where, struct hydra_text *out) {
     struct lock_walk w = {where, out};
     char directory[STORE_PATH];
     path_join(directory, sizeof(directory), where->home, "/locks");
@@ -1074,7 +1054,7 @@ static bool read_heads(const struct reader *r, struct store_snapshot *s) {
 
 bool store_read(const struct store_location *where, struct store_cache *cache, struct store_snapshot *snapshot) {
     struct reader r;
-    struct text findings = {NULL, 0, 0, false};
+    struct hydra_text findings = {0};
     bool ok;
     memset(&r, 0, sizeof(r));
     memset(snapshot, 0, sizeof(*snapshot));

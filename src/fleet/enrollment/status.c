@@ -51,8 +51,7 @@ json_object *enrollment_status(const struct enrollment_options *options) {
     if (f_path(directory, sizeof(directory), f_home, "fleet/enrollment") || snprintf(path, sizeof(path), "%s/%s.json", directory, digest) >= (int)sizeof(path)) {
         json_object_put(intent); return f_error("fleet-enrollment-status", "state_unavailable", "enrollment progress path exceeds limits");
     }
-    if (!access(path, F_OK)) {
-        progress = f_read_json(path, F_LIMIT);
+    if (f_load_json(path, F_LIMIT, &progress) != F_MISSING) {
         if (!f_number_is(progress, "schema_version", 1) || !f_string(progress, "intent_sha256") || strcmp(f_string(progress, "intent_sha256"), digest)) {
             json_object_put(progress); json_object_put(intent);
             return f_error("fleet-enrollment-status", "state_unavailable", "recorded enrollment progress is unreadable or belongs to another intent; preserve it for inspection");
