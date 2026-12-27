@@ -27,9 +27,10 @@ throwaway repository: real heads, plan and workflow runs, a scripted stand-in fo
 the agent and a recorded remote-host observation.
 [What it shows and how to re-record it](assets/demos/README.md)
 
-**v5.1.0** fixes security, workflow and data-loss defects. Existing gate approvals must
-be run again, and templates that set `ai_tool:` now start that agent; see the
-[upgrade notes](CHANGELOG.md#510---2026-12-25).
+**v5.2.0** installs with one command, lets plans ask you, be reviewed, push and run on your
+other computers, adds epics, and lets you answer waiting agents from Inbox. Some plans that
+passed before are refused, and some keys changed; see the
+[upgrade notes](CHANGELOG.md#520---2026-12-27).
 
 **v5.0.0** makes Hydra faster and harder to break: `hydra list` and `status`
 answer in milliseconds, the control centre stays light at dozens of heads, state
@@ -78,8 +79,8 @@ curl -fsSL https://github.com/Someblueman/hydra/releases/latest/download/get-hyd
 
 This downloads a ready-built Hydra for macOS or Linux (Intel or ARM), checks it against
 the release's checksums and installs it in `~/.local`. It needs no compiler and no
-root, and tells you if Git, tmux or a `PATH` entry is missing. Works with releases after
-v5.1.0; for v5.1.0 itself, [build from source](#build-from-source).
+root, and tells you if Git, tmux or a `PATH` entry is missing. Works with v5.2.0 and
+later; [build](#build-from-source) older versions from source.
 
 - **Upgrade:** run the same command again.
 - **Choose a version or place:** end the command with `| sh -s -- --version X.Y.Z --prefix DIR`.

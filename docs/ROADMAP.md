@@ -2,7 +2,7 @@
 
 > - **Status:** canonical outstanding-work backlog
 > - **Snapshot:** 24 November 2026
-> - **Release:** `v5.1.0` (25 December 2026), a fix release with changed gate approvals and template agents
+> - **Release:** `v5.2.0` (27 December 2026), one-command install, plan gates, epics and answers to waiting agents
 > - **Release planning:** versions are assigned from compatibility impact when backlog work is ready
 > - **Related:** [README](../README.md) · [CHANGELOG](../CHANGELOG.md) ·
 >   [Contracts](CONTRACTS.md) · [Release definition of done](#release-definition-of-done)
