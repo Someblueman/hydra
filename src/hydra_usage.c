@@ -123,14 +123,15 @@ static void add(struct tally *t, uint64_t at, struct counts used) {
     t->hours[i - 1].used.in += used.in; t->hours[i - 1].used.cached += used.cached; t->hours[i - 1].used.out += used.out;
 }
 
-/* Keeps the newest state of each window. */
-static void limit_seen(struct tally *t, uint64_t at, uint64_t minutes, const char *percent, const char *resets) {
+/* Keeps the newest state of each window; whether this is the state of one. */
+static bool limit_seen(struct tally *t, uint64_t at, uint64_t minutes, const char *percent, const char *resets) {
     struct limit l = {at, minutes, 0, 0};
     size_t i;
-    if (!at || !minutes || !number(percent, &l.percent) || !number(resets, &l.resets)) return;
+    if (!at || !minutes || !number(percent, &l.percent) || !number(resets, &l.resets)) return false;
     if (l.percent > 100) l.percent = 100;
     for (i = 0; i < LIMITS && t->limits[i].minutes && t->limits[i].minutes != minutes; i++) { }
     if (i < LIMITS && t->limits[i].observed <= at) t->limits[i] = l;
+    return true;
 }
 
 /* Agents that sit idle report again what they knew when their last answer came.
@@ -205,7 +206,7 @@ int hydra_usage_status(FILE *in, unsigned long long now, FILE *out) {
     limits = member(space(text), "rate_limits");
     for (i = 0; i < sizeof(windows) / sizeof(windows[0]); i++) {
         const char *window = member(limits, windows[i].name);
-        limit_seen(&t, now, windows[i].minutes, member(window, "used_percentage"), member(window, "resets_at"));
+        (void)limit_seen(&t, now, windows[i].minutes, member(window, "used_percentage"), member(window, "resets_at"));
     }
     free(text);
     return report(&t, out);
@@ -225,7 +226,8 @@ int hydra_usage_merge(FILE *in, FILE *out) {
 
 /* ---- Codex ----------------------------------------------------------------------- */
 
-struct rollout { bool known, here; struct counts total; };
+/* limits: a line read so far told the state of a window. */
+struct rollout { bool known, here, limits; struct counts total; };
 
 /* The first line names the directory the session runs in. */
 static bool rollout_here(const char *line, const char *cwd) {
@@ -248,7 +250,7 @@ static void codex_line(struct tally *t, struct rollout *r, const char *line) {
     limits = member(payload, "rate_limits");
     for (i = 0; i < 2; i++) {
         window = member(limits, names[i]);
-        limit_seen(t, at, count_of(window, "window_minutes"), member(window, "used_percent"), member(window, "resets_at"));
+        if (limit_seen(t, at, count_of(window, "window_minutes"), member(window, "used_percent"), member(window, "resets_at"))) r->limits = true;
     }
     total = member(member(payload, "info"), "total_token_usage");
     if (!total || !r->here) return;
@@ -260,20 +262,39 @@ static void codex_line(struct tally *t, struct rollout *r, const char *line) {
 
 /* ---- files ------------------------------------------------------------------------ */
 
+#define ROLLOUT_END 262144L
+/* A session of another directory only tells the limits of the account, and
+ * the newest of them are at its end: reads the last part of the file, and a
+ * larger one while that has none. False, and back after the first line, when
+ * all of the file has to be read. */
+static bool limits_at_end(struct tally *t, struct rollout *r, FILE *in, char **line, size_t *room) {
+    long after = ftell(in), size = after < 0 || fseek(in, 0, SEEK_END) ? -1 : ftell(in), part;
+    for (part = ROLLOUT_END; part < size - after; part *= 8) {
+        /* The part begins in the middle of a line. */
+        if (fseek(in, size - part, SEEK_SET) || getline(line, room, in) < 0) break;
+        while (getline(line, room, in) >= 0) codex_line(t, r, space(*line));
+        if (r->limits) return true;
+    }
+    (void)fseek(in, after, SEEK_SET);
+    return false;
+}
+
 static bool read_file(struct tally *t, bool codex, const char *path, const char *cwd) {
     struct answer answer;
     struct rollout rollout;
     char *line = NULL;
     size_t room = 0;
     FILE *in = fopen(path, "r");
-    bool ok;
+    bool ok, first;
     if (!in) return false;
     memset(&answer, 0, sizeof(answer)); memset(&rollout, 0, sizeof(rollout));
     while (getline(&line, &room, in) >= 0) {
         const char *text = space(line);
         if (!codex) { claude_line(t, &answer, text); continue; }
-        if (!rollout.known) { rollout.known = true; rollout.here = rollout_here(text, cwd); }
+        first = !rollout.known;
+        if (first) { rollout.known = true; rollout.here = rollout_here(text, cwd); }
         codex_line(t, &rollout, text);
+        if (first && !rollout.here && limits_at_end(t, &rollout, in, &line, &room)) break;
     }
     answer_end(t, &answer);
     ok = !ferror(in);

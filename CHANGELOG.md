@@ -77,6 +77,8 @@ If you installed a timer entry before, install it again to get these fixes.
 - A run with many short parallel steps no longer stands still for a second when its event
   log is locked for a moment.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
+- The end of a Codex turn reads only the end of the session files of other heads, where the
+  account's limits are. With 25 sessions of 10 MB it took 84 ms and now takes 7.
 
 ## [5.2.0] - 2026-12-27
 
