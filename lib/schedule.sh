@@ -2,9 +2,9 @@
 # Host-timer schedules: durable records, slot-based dedup tokens, bounded
 # missed-run policies and firing through the public submission commands.
 #
-# Hydra installs no daemon. The user installs the printed crontab, systemd or
-# launchd entry; each firing runs `hydra schedule run-now <name>`, whose
-# dedup token is the schedule's current slot, so a double timer fire or a
+# Hydra has no daemon. The user installs the printed crontab, systemd or launchd
+# entry, or has Hydra install it; each firing runs
+# `hydra schedule run-now <name>`, whose dedup token is the schedule's current slot, so a double timer fire or a
 # manual run-now in the same slot submits exactly once.
 #
 # Results are handed to callers through SCHEDULE_* variables.
