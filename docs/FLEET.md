@@ -34,7 +34,9 @@ host resolution, SSH credentials, host keys, and connection sharing. Head and wo
 mutations invoke the existing shell CLI with argv; they do not write live Hydra
 state from C. There is no fleet daemon, database, scheduler, or mutation replay loop.
 
-Build from source with a C99 compiler, `pkg-config`, and JSON-C development files:
+The release packages that `get-hydra.sh` installs include this executable (see
+[Installation](../README.md#installation)). To build it from source you need a
+C99 compiler, `pkg-config`, and JSON-C development files:
 
 ```sh
 # macOS: brew install json-c pkg-config

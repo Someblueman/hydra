@@ -468,7 +468,7 @@ help:
 	@echo "  make test-native-install - Offline native install, handshake, and rollback tests"
 	@echo "  make package-core - Create a checksummed platform-qualified core artifact"
 	@echo "  make package-tui - Create a checksummed platform-qualified native TUI artifact"
-	@echo "  make build-fleet-static [ARCH=x86_64|aarch64] - Reproducible static Linux fleet helper (Docker)"
+	@echo "  make build-fleet-static [ARCH=x86_64|aarch64] - Reproducible static Linux helpers (Docker)"
 	@echo "  make smoke-onboarding - Throwaway-repo no-agent first-head smoke"
 	@echo "  make visual-review [VISUAL_REVIEW_FULL=1] [VISUAL_BASELINE=dir] - Capture, render and lint the native TUI screens into one contact sheet (focused: Work, Inbox, Hosts in dark and light; FULL adds every flow and no-colour)"
 	@echo "  make test-visual-lint - Run the bounded layout lint over the visual-review captures"

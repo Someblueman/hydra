@@ -53,6 +53,20 @@ BIN_DIR="${DESTDIR}${PREFIX}/bin"
 LIB_DIR="${DESTDIR}${PREFIX}/lib/hydra"
 CORE_DIR="${DESTDIR}${PREFIX}/libexec/hydra"
 SHARE_DIR="${DESTDIR}${PREFIX}/share"
+
+# A release package (scripts/package-release.sh) carries its helpers ready
+# built in native/: use those instead of building.
+FLEET_SOURCE="$SCRIPT_DIR/build/hydra-fleet"
+if [ -d "$SCRIPT_DIR/native" ]; then
+    package_platform="$(sed -n '1p' "$SCRIPT_DIR/native/hydra-core.platform")"
+    if [ "$package_platform" != "$(uname -s) $(uname -m)" ]; then
+        echo "Error: this package is for $package_platform, and this computer is $(uname -s) $(uname -m)" >&2
+        exit 1
+    fi
+    FLEET_SOURCE="$SCRIPT_DIR/native/hydra-fleet"
+    HYDRA_CORE_ARTIFACT="${HYDRA_CORE_ARTIFACT:-$SCRIPT_DIR/native/hydra-core}"
+    HYDRA_TUI_ARTIFACT="${HYDRA_TUI_ARTIFACT:-$SCRIPT_DIR/native/hydra-tui}"
+fi
 CORE_MODE="${HYDRA_INSTALL_CORE:-auto}"
 TUI_MODE="${HYDRA_INSTALL_TUI:-auto}"
 
@@ -114,7 +128,7 @@ cp "$SRC_BIN" "$BIN_DIR/hydra"
 chmod +x "$BIN_DIR/hydra"
 
 if [ -f "$SCRIPT_DIR/scripts/install-fleet.sh" ]; then
-    sh "$SCRIPT_DIR/scripts/install-fleet.sh" "$SCRIPT_DIR/build/hydra-fleet" "$CORE_DIR"
+    sh "$SCRIPT_DIR/scripts/install-fleet.sh" "$FLEET_SOURCE" "$CORE_DIR"
 fi
 
 echo "Installing library files..."
@@ -140,6 +154,7 @@ echo "Installing licenses and fleet asset digests..."
 install_shared "$SCRIPT_DIR/LICENSE" "$SHARE_DIR/licenses/hydra/LICENSE"
 install_shared "$SCRIPT_DIR/docs/licenses/json-c.txt" "$SHARE_DIR/licenses/hydra/json-c.txt"
 install_shared "$SCRIPT_DIR/release/fleet-assets.tsv" "$SHARE_DIR/hydra/fleet-assets.tsv"
+install_shared "$SCRIPT_DIR/uninstall.sh" "$SHARE_DIR/hydra/uninstall.sh"
 
 core_hash() {
     if command -v sha256sum >/dev/null 2>&1; then

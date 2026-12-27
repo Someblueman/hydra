@@ -86,7 +86,7 @@ tui_native_emit_orphans() {
 # commands work without it.
 tui_native_report_unavailable() {
     echo "Error: native TUI is unavailable: the control centre needs the hydra-tui helper built for Hydra $HYDRA_VERSION" >&2
-    echo "Next: run 'make build-tui' in a source checkout, or rerun install.sh with HYDRA_BUILD_TUI=1 or HYDRA_TUI_ARTIFACT=/path/to/hydra-tui" >&2
+    echo "Next: install the latest release (see Installation in the README), run 'make build-tui' in a source checkout, or rerun install.sh with HYDRA_BUILD_TUI=1 or HYDRA_TUI_ARTIFACT=/path/to/hydra-tui" >&2
     echo "Meanwhile: 'hydra list' and 'hydra switch' work without it" >&2
 }
 

@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the command line any more; the commands still work. Colours and the other
   settings of the control centre are now kept (`hydra tui --set`), where before only an
   environment variable or option could do that. See [Settings](docs/USAGE.md#settings).
+- **Install with one command, without a compiler.**
+  `curl -fsSL https://github.com/Someblueman/hydra/releases/latest/download/get-hydra.sh | sh`
+  downloads a ready-built Hydra for macOS or Linux (Intel or ARM), checks it and installs it
+  in `~/.local`, with the control centre and workflows. Run it again to upgrade. Each
+  installation now carries its own `share/hydra/uninstall.sh`. See
+  [Installation](README.md#installation).
 - **Plans can run on your other computers.** Write `"host": "any"` in a plan, or in the plan
   of an epic's part, and it goes to a computer that is free: Hydra sends the commits it
   lacks, runs the whole plan there and brings back the commit its checks passed on. You

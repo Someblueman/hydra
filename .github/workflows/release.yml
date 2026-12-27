@@ -2,7 +2,8 @@ name: Release
 
 # A pushed vX.Y.Z tag rebuilds the static fleet helpers, requires them to match
 # the digests pinned in release/fleet-assets.tsv, and creates a DRAFT GitHub
-# release with the source archives, both helpers and SHA256SUMS. Publishing
+# release with the source archives, both helpers, a ready-to-install package for
+# each platform, get-hydra.sh and SHA256SUMS. Publishing
 # the draft stays a manual, reviewed step.
 on:
   push:
@@ -45,17 +46,44 @@ jobs:
         sh scripts/check-fleet-assets.sh --verify release/fleet-assets.tsv "$version" linux-${{ matrix.arch }} "$binary"
         mkdir -p dist
         cp "$binary" "dist/hydra-fleet-$version-linux-${{ matrix.arch }}"
+        sh scripts/package-release.sh linux-${{ matrix.arch }} "$RUNNER_TEMP/static" dist
+        sh scripts/check-release-package.sh linux-${{ matrix.arch }} dist
 
-    - name: Upload the verified helper
+    - name: Upload the verified helper and package
       uses: actions/upload-artifact@v4
       with:
         name: release-fleet-linux-${{ matrix.arch }}
         path: dist/
         if-no-files-found: error
 
+  macos-packages:
+    name: Build the macOS packages
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install build and runtime dependencies
+      run: brew install tmux pkg-config
+
+    - name: Build and install the packages for both architectures
+      run: |
+        for arch in arm64 x86_64; do
+          sh scripts/build-fleet-static.sh "macos-$arch" "$RUNNER_TEMP/macos"
+          sh scripts/package-release.sh "macos-$arch" "$RUNNER_TEMP/macos" dist
+          sh scripts/check-release-package.sh "macos-$arch" dist
+        done
+
+    - name: Upload the packages
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-macos
+        path: dist/
+        if-no-files-found: error
+
   draft-release:
     name: Draft GitHub release
-    needs: fleet-static
+    needs: [fleet-static, macos-packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The only job in this repository with write access to contents.
@@ -67,10 +95,10 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: Collect the verified helpers
+    - name: Collect the verified helpers and packages
       uses: actions/download-artifact@v4
       with:
-        pattern: release-fleet-linux-*
+        pattern: release-*
         path: dist
         merge-multiple: true
 
@@ -80,9 +108,13 @@ jobs:
         version="${tag#v}"
         git archive --format=tar --prefix="hydra-$version/" "$tag" | gzip -n > "dist/hydra-$version.tar.gz"
         git archive --format=zip --prefix="hydra-$version/" "$tag" > "dist/hydra-$version.zip"
+        cp get-hydra.sh dist/
         cd dist
         sha256sum "hydra-$version.tar.gz" "hydra-$version.zip" \
-          "hydra-fleet-$version-linux-x86_64" "hydra-fleet-$version-linux-aarch64" > SHA256SUMS
+          "hydra-fleet-$version-linux-x86_64" "hydra-fleet-$version-linux-aarch64" \
+          "hydra-$version-linux-x86_64.tar.gz" "hydra-$version-linux-aarch64.tar.gz" \
+          "hydra-$version-macos-arm64.tar.gz" "hydra-$version-macos-x86_64.tar.gz" \
+          get-hydra.sh > SHA256SUMS
         sha256sum -c SHA256SUMS
         cat SHA256SUMS
 
@@ -105,4 +137,6 @@ jobs:
         gh release create "$tag" --draft --verify-tag --title "$tag" --notes-file dist/NOTES.md \
           "dist/hydra-$version.tar.gz" "dist/hydra-$version.zip" \
           "dist/hydra-fleet-$version-linux-x86_64" "dist/hydra-fleet-$version-linux-aarch64" \
-          dist/SHA256SUMS
+          "dist/hydra-$version-linux-x86_64.tar.gz" "dist/hydra-$version-linux-aarch64.tar.gz" \
+          "dist/hydra-$version-macos-arm64.tar.gz" "dist/hydra-$version-macos-x86_64.tar.gz" \
+          dist/get-hydra.sh dist/SHA256SUMS
