@@ -153,6 +153,26 @@ static bool reload(struct app *app, const char *text) {
     return ok;
 }
 
+/* A line longer than the page: it wraps, the next line comes after its last
+ * row, and its width is measured once however often it is drawn. */
+static void test_long_line(const char *document) {
+    static char text[8192];
+    struct fixture f;
+    struct diff_line *l;
+    size_t used = (size_t)snprintf(text, sizeof(text), "%s", HEAD "diff --git a/x.c b/x.c\n--- a/x.c\n+++ b/x.c\n@@ -1 +1,2 @@\n-a\n+");
+    size_t i;
+    bool ok;
+    for (i = 0; i < 1000U; i++) used += (size_t)snprintf(text + used, sizeof(text) - used, "%s", i % 10U ? "x" : "\xe4\xb8\xad");
+    snprintf(text + used, sizeof(text) - used, "\n+end\n");
+    ok = open_page(&f, document) && reload(f.app, text);
+    if (ok) render(f.app, 0U, true);
+    l = ok ? &f.app->diff->diff->lines[1] : NULL;
+    check(ok && l->columns == 1101U && f.app->diff->diff->lines[2].columns == 4U, "a long line's columns are kept, wide characters counted as two");
+    if (ok) { l->columns = 11U; render(f.app, 0U, true); }
+    check(ok && l->columns == 11U, "and not counted again for the next frame");
+    close_page(&f);
+}
+
 static void test_moving(const char *document) {
     struct fixture f;
     struct native_diff *p;
@@ -253,6 +273,6 @@ static void test_seen_again(const char *document) {
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     test_lines(); test_files(); test_empty_files(); test_quoted_names(); test_bounds(); test_marks(); test_locate();
-    test_moving(argv[1]); test_notes(argv[1]); test_leaving(argv[1]); test_seen_again(argv[1]);
+    test_long_line(argv[1]); test_moving(argv[1]); test_notes(argv[1]); test_leaving(argv[1]); test_seen_again(argv[1]);
     return failures ? 1 : 0;
 }
