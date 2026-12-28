@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 /* The files of a run: one value in each, private to the user, and replaced
- * by a rename. The commands that are still shell read them. */
+ * by a rename. */
 
 int wdr_join(char *out, const char *dir, const char *name) { return f_path(out, F_PATH, dir, name); }
 
@@ -174,8 +174,8 @@ static long next_sequence(const char *path, struct wdr_events *seen) {
     return seen->lines + (seen->last != '\n') + 1;
 }
 
-/* The lock is the directory and its claim file, as hydra_exclusive_mkdir
- * (lib/locks.sh) takes it in a release whose steps were shell: a writer whose
+/* The lock is the directory and its claim file, as
+ * hydra_exclusive_mkdir took it in a release whose steps were shell: a writer whose
  * mkdir(1) reported success for a directory this process had just created
  * holds the claim, and then the lock is that writer's. */
 static bool event_lock_claimed(const char *lock) {
@@ -277,7 +277,7 @@ static bool still_stale(struct wdr_run *run, const char *lock, const struct lock
  * and then deleting is not enough: of two waiting writers that both saw the
  * stale lock, the slower would delete the lock the faster had taken in
  * between, and both would append with the same sequence number. So, as
- * remove_stale_lock_dir (lib/locks.sh) does:
+ * f_lock_break does:
  *   1. announce, in <lock>.breaking.<pid> beside the lock;
  *   2. give way to any other live announcement: of two breakers at least one
  *      sees the other, because each announces before it looks;

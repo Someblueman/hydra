@@ -119,8 +119,8 @@ main() {
         die "$file does not match the release's checksum; nothing was installed" 'run this again'
     tar -xzf "$work/$file" -C "$work"
 
-    if ! (unset DESTDIR HYDRA_ROOT HYDRA_BUILD_CORE HYDRA_BUILD_TUI HYDRA_CORE_ARTIFACT HYDRA_TUI_ARTIFACT
-        PREFIX="$prefix" HYDRA_INSTALL_CORE=required HYDRA_INSTALL_TUI=required HYDRA_INSTALL_FLEET=required \
+    if ! (unset DESTDIR HYDRA_BUILD_CORE HYDRA_BUILD_TUI HYDRA_CORE_ARTIFACT HYDRA_TUI_ARTIFACT
+        PREFIX="$prefix" HYDRA_INSTALL_CORE=required HYDRA_INSTALL_TUI=required \
             sh "$work/$name/install.sh") > "$work/install.log" 2>&1; then
         cat "$work/install.log" >&2
         die 'Hydra was not installed'

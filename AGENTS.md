@@ -2,17 +2,16 @@
 
 ## Working in this repository
 
-Hydra has a POSIX shell CLI (`bin/hydra`) that orchestrates one tmux
-session + one git worktree per branch ("head"). Library code lives in `lib/*.sh`;
-tests are POSIX shell scripts in `tests/*.sh` plus C tests in `tests/c/`.
-Optional native helpers are built with `make build-core build-tui build-fleet`;
-fleet additionally needs JSON-C development files and pkg-config at build time.
-`hydra workflow run` is driven only by the native driver in `hydra-fleet`
-(`src/fleet/workflow/workflow_drive*.c`); without a qualifying helper it refuses
-before creating a run record, so every workflow, plan and DAG case needs the
-helper that `make test` builds. The shell driver and its lanes were removed.
-`hydra tui` has no shell fallback: without the `build-tui` helper it prints how to
-get one and exits 1 (`hydra list` and `hydra switch` work without it).
+Hydra is a C99 program that orchestrates one tmux session + one git worktree per
+branch ("head"). Every command runs in `hydra-fleet` (`src/fleet`); `bin/hydra` is
+a short POSIX shell script that finds that program and becomes it, and there are no
+shell libraries. The user's words arrive in `src/fleet/front.c`; the tables in
+`src/fleet/main.c` name the function of each command.
+Tests are POSIX shell scripts in `tests/*.sh` plus C tests in `tests/c/`.
+Build with `make build-fleet`, which needs JSON-C development files and pkg-config,
+and `make build-core build-tui` for the token usage helper and the control centre.
+Without the `build-tui` program `hydra tui` prints how to get it and exits 1
+(`hydra list` and `hydra switch` work without it).
 
 ### Toolchain
 - Required to run/lint/test: `git`, `tmux` (>= 3.0), `dash`, `shellcheck`, GNU `make`,
@@ -83,9 +82,9 @@ get one and exits 1 (`hydra list` and `hydra switch` work without it).
   as your other make runs. `make clean` removes `$BUILD_DIR`.
 
 ### Running the app from source (non-obvious caveats)
-- Run it directly as `bin/hydra <command>`; it auto-detects `lib/` relative to the
-  binary, so no install is needed. `HYDRA_ROOT=<path to this checkout>` forces library
-  discovery if you invoke it from elsewhere.
+- Run it directly as `bin/hydra <command>`; it finds
+  `build/hydra-fleet` beside itself, so no install is needed. `HYDRA_FLEET_BIN=<path>`
+  names another one.
 - `hydra spawn` creates a real tmux session and an identity-scoped git worktree.
   Use `hydra path <branch>` to locate it.
   To avoid creating worktrees/branches inside this repo, run spawn/kill demos inside a

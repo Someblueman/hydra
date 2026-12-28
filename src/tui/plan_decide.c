@@ -1,7 +1,7 @@
 #include "internal.h"
 #include "plan_summary.h"
 /* The two review decisions on a validated or failed proposal: execute the exact
- * revision shown, or send it back with requested changes. The shell CLI records
+ * revision shown, or send it back with requested changes. The hydra command records
  * both; this view only presents them and passes exact bindings. */
 
 static size_t plan_spawns(const struct native_plan *p) {

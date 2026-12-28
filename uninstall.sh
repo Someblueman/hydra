@@ -1,6 +1,7 @@
 #!/bin/sh
 # Uninstall script for hydra
-# Removes $PREFIX/bin/hydra and $PREFIX/lib/hydra (default PREFIX=/usr/local).
+# Removes $PREFIX/bin/hydra and $PREFIX/libexec/hydra (default PREFIX=/usr/local),
+# and $PREFIX/lib/hydra of a release up to 5.2.
 
 set -e
 
@@ -72,7 +73,7 @@ else
 fi
 
 if [ -d "$CORE_DIR" ]; then
-    echo "Removing native helper files..."
+    echo "Removing programs..."
     rm -rf "$CORE_DIR"
 fi
 
@@ -90,10 +91,8 @@ if [ -d "$LIB_DIR" ]; then
         echo "Next: PREFIX=\$HOME/.local $0   or   sudo env PREFIX=$PREFIX $0" >&2
         exit 1
     fi
-    echo "Removing library files..."
+    echo "Removing old library files..."
     rm -rf "$LIB_DIR"
-else
-    echo "Library directory not found at $LIB_DIR"
 fi
 
 # Resolve the invoking user's home directory (not root's) when run via sudo
@@ -146,6 +145,5 @@ fi
 echo ""
 echo "Hydra has been uninstalled."
 echo "Binary removed from: $BIN_DIR/hydra"
-echo "Libraries removed from: $LIB_DIR"
-echo "Native helper removed from: $CORE_DIR"
+echo "Programs removed from: $CORE_DIR"
 echo "Shared files removed from: $SHARE_DIR/hydra and $SHARE_DIR/licenses/hydra"

@@ -17,13 +17,10 @@ setup_test_env() {
     export HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
     mkdir -p "$HYDRA_HOME"
 
-    # Source required libraries
+    # shellcheck source=state_fixture.sh
     SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-    . "$SCRIPT_DIR/../lib/locks.sh"
-    . "$SCRIPT_DIR/../lib/output.sh"
-    . "$SCRIPT_DIR/../lib/identity.sh"
-    . "$SCRIPT_DIR/../lib/state_v2.sh"
-    . "$SCRIPT_DIR/../lib/cmd_fleet.sh"
+    # shellcheck disable=SC1091
+    . "$SCRIPT_DIR/state_fixture.sh"
     cmd_send() { fleet_native messages send "$@"; }
     cmd_recv() { fleet_native messages recv "$@"; }
     send_message() { fleet_native messages queue "$1" "$2" "$3" "${4:-note}" "${5:-inbox}"; }

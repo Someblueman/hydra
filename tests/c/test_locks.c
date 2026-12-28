@@ -6,11 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 const char *f_home, *f_hydra;
 
-/* What a held lock says about its holder, as lib/locks.sh reads it. */
+/* What a held lock says about its holder. */
 static void names_its_holder(const char *lock) {
     char own[32], host[256], *pid, *owner;
     assert(!gethostname(host, sizeof(host)) && !f_format(own, sizeof(own), "%ld", (long)getpid()));
@@ -42,6 +44,74 @@ static void killed_holder(const char *lock) {
     assert(f_lock_at(lock, "after it", 2));
     names_its_holder(lock);
 }
+static void put(const char *lock, const char *name, const char *value) {
+    char path[F_PATH];
+    assert(!f_path(path, sizeof(path), lock, name) && !f_write(path, value, strlen(value), true));
+}
+/* The lock of an owner chosen by the test, "" for a record that is missing. */
+static void plant(const char *lock, const char *pid, const char *host) {
+    assert((f_present(lock) == F_MISSING || !f_remove_tree(lock)) && !f_mkdirs(lock));
+    put(lock, ".claim", "");
+    if (*pid) put(lock, "pid", pid);
+    if (*host) put(lock, "host", host);
+}
+static void ended(char pid[32]) {
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) _exit(0);
+    assert(waitpid(child, NULL, 0) == child && !f_format(pid, 32, "%ld", (long)child));
+}
+/* Without evidence that the owner is gone a lock is kept. */
+static void doubtful_owner(const char *lock) {
+    char host[256], dead[32], own[32], breaker[F_PATH];
+    ended(dead);
+    assert(!gethostname(host, sizeof(host)) && !f_format(own, sizeof(own), "%ld", (long)getppid()));
+    plant(lock, own, host); assert(!f_lock_at(lock, "live owner", 2));
+    plant(lock, dead, "different-host"); assert(!f_lock_at(lock, "other host", 2));
+    plant(lock, "", host); assert(!f_lock_at(lock, "no owner", 2));
+    plant(lock, dead, ""); assert(!f_lock_at(lock, "no host", 2));
+    /* Another live process is about to remove the lock. */
+    plant(lock, dead, host);
+    assert(!f_format(breaker, sizeof(breaker), "%s.breaking.%s", lock, own) && !f_write(breaker, "", 0, true));
+    assert(!f_lock_at(lock, "being broken", 2) && !unlink(breaker));
+    /* One that died no longer counts. */
+    assert(!f_format(breaker, sizeof(breaker), "%s.breaking.%s", lock, dead) && !f_write(breaker, "", 0, true));
+    assert(f_lock_at(lock, "a dead breaker", 2) && !unlink(breaker));
+    f_unlock_at(lock);
+}
+/* A process that ended but was never reaped is gone. */
+static void unreaped(void) {
+    pid_t child = fork(); char pid[32]; siginfo_t info;
+    assert(child >= 0);
+    if (!child) _exit(0);
+    assert(!waitid(P_PID, (id_t)child, &info, WEXITED | WNOWAIT) && !f_format(pid, sizeof(pid), "%ld", (long)child));
+    assert(f_process_ended(pid) && waitpid(child, NULL, 0) == child && f_process_ended(pid));
+    assert(!f_format(pid, sizeof(pid), "%ld", (long)getpid()) && !f_process_ended(pid) && !f_process_ended("") && !f_process_ended("1x"));
+}
+/* Takes the lock and is alone while it has it. */
+static bool alone(const char *lock) {
+    char inside[F_PATH];
+    if (f_format(inside, sizeof(inside), "%s.inside", lock) || !f_lock_at(lock, "contention", 600)) return false;
+    if (mkdir(inside, 0700)) return false;
+    nanosleep(&(struct timespec){0, 10000000L}, NULL);
+    if (rmdir(inside)) return false;
+    f_unlock_at(lock);
+    return true;
+}
+/* Several find the same dead owner at once. One that removed the lock that
+ * another had just taken over would let two in. */
+static void contended(const char *lock) {
+    enum { WAITERS = 8 };
+    char host[256], dead[32]; pid_t waiters[WAITERS]; int status;
+    ended(dead); assert(!gethostname(host, sizeof(host)));
+    plant(lock, dead, host);
+    for (int i = 0; i < WAITERS; i++) {
+        assert((waiters[i] = fork()) >= 0);
+        if (!waiters[i]) _exit(alone(lock) ? 0 : 1);
+    }
+    for (int i = 0; i < WAITERS; i++) assert(waitpid(waiters[i], &status, 0) == waiters[i] && WIFEXITED(status) && !WEXITSTATUS(status));
+    assert(f_present(lock) == F_MISSING);
+}
 int main(void) {
     char directory[] = "/tmp/hydra-test-locks.XXXXXX", lock[64];
     assert(mkdtemp(directory) && !f_format(lock, sizeof(lock), "%s/lock", directory));
@@ -54,6 +124,10 @@ int main(void) {
     assert(f_present(lock) == F_MISSING);
     killed_holder(lock);
     f_unlock_at(lock);
+    doubtful_owner(lock);
+    unreaped();
+    contended(lock);
+    /* Nothing is left beside the lock either. */
     assert(!rmdir(directory));
     puts("Locks passed");
     return 0;

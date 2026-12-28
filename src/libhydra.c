@@ -107,8 +107,8 @@ int hydra_valid_id(const char *value) {
 }
 
 /* Reads a scalar record: a regular file that holds exactly one line with no
- * carriage return and no NUL, the rule of state_v2_scalar_valid in
- * lib/state_v2.sh. The line may be empty and may lack its newline. */
+ * carriage return and no NUL, the rule of `hydra state
+ * verify`. The line may be empty and may lack its newline. */
 int hydra_read_scalar(const char *path, char *out, size_t out_size) {
     struct stat status;
     FILE *file;
@@ -184,11 +184,9 @@ int hydra_validate_events(const char *path, FILE *err) {
 }
 
 /* ---- state v2 ------------------------------------------------------------
- * A snapshot is written only for a store that state_v2_verify in
- * lib/state_v2.sh accepts: the CLI falls back to the shell implementation when
- * this one refuses, so every rule here is that verifier's rule or a stricter
- * one, never a looser one. Event logs are not read: `hydra snapshot` does not
- * verify them either. */
+ * A snapshot is written only for a store that `hydra state verify`
+ * (src/fleet/state/verify.c) accepts: every rule here is that verifier's rule
+ * or a stricter one, never a looser one. Event logs are not read. */
 
 static int hydra_scalar_at(const char *directory, const char *name, char *out, size_t out_size) {
     char path[PATH_MAX];
@@ -367,8 +365,11 @@ static int hydra_load_project_heads(const char *project_path, const char *projec
     DIR *directory;
     struct dirent *entry;
     size_t first = heads->count;
-    if (hydra_path(heads_path, sizeof(heads_path), project_path, "heads") != 0 ||
-        (directory = opendir(heads_path)) == NULL) {
+    if (hydra_path(heads_path, sizeof(heads_path), project_path, "heads") != 0) return -1;
+    directory = opendir(heads_path);
+    /* A project that never had a head. */
+    if (directory == NULL && errno == ENOENT) return 0;
+    if (directory == NULL) {
         fprintf(err, "invalid project record: %s\n", project_id);
         return -1;
     }

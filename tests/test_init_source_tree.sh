@@ -15,7 +15,6 @@ test_exit_on_signals
 export HOME="$fixture"
 export HYDRA_HOME="$fixture/home"
 export HYDRA_NONINTERACTIVE=1
-unset HYDRA_ROOT
 (umask 077; mkdir -p "$HYDRA_HOME")
 
 # Usage: assert_cond <message> <command...>

@@ -4,11 +4,9 @@
 #include "hydra_text.h"
 #include <stdint.h>
 
-/* Records that are directories with one value per file, as lib/state_v2.sh
- * keeps them, and the log beside them. */
+/* Records that are directories with one value per file, and the log beside them. */
 
-/* Whether text is an ID of any kind, as hydra_valid_id in lib/identity.sh
- * says: head_, run_ and so on, then hexadecimal digits. */
+/* Whether text is an ID of any kind: head_, run_ and so on, then hexadecimal digits. */
 bool f_id(const char *text);
 /* The value, to free; "" when the record has none. NULL only without memory. */
 char *f_record_text(const char *directory, const char *name);

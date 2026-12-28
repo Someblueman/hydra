@@ -56,8 +56,8 @@ HYDRA_MUST_USE bool approval_answer(struct approval_run *run, const char *reques
  * other workflows wait for one. */
 bool approval_wake(struct approval_run *run);
 
-/* What the commands that are still shell ask for:
- * workflow-approval answer|take-up|wake <run-dir> ... */
+/* workflow-approval take-up <run-dir>, as the driver does between two steps;
+ * tests ask for it alone. */
 int approval_command(int argc, char **argv);
 /* hydra workflow <requests|decide> */
 int workflow_answers_command(int argc, char **argv);

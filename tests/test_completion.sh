@@ -78,16 +78,16 @@ test_scripts_parse() {
 # What the dispatcher runs, the table names, and the other way round.
 test_table_is_complete() {
     echo "Testing that the table and the dispatcher agree..."
-    awk '/^    case "\$\{1:-\}" in/ { inside++ } inside == 2 && /^        [a-z][a-z|-]*\)/ { sub(/\).*/, ""); gsub(/[ ]/, ""); gsub(/\|/, "\n"); print }' "$root/lib/cli.sh" |
-        grep -v -e '^fleet-local$' -e '^-' > "$work/run"
-    printf 'completion\nhelp\n' >> "$work/run"
+    awk '/names\[\] = \{/ { inside = 1; next } inside { print } /\};/ { inside = 0 }' "$root/src/fleet/front.c" |
+        grep -o '"[^"]*"' | tr -d '"' | grep -v '^fleet-local$' > "$work/run"
+    printf 'completion\nhelp\nversion\n' >> "$work/run"
     "$hydra" help | awk '/^Commands:/ { inside = 1; next } /^Options:/ { inside = 0 } inside && /^  [^ ]/ { print $1 }' > "$work/named"
     sort -o "$work/run" "$work/run"; sort -o "$work/named" "$work/named"
     assert_test "the dispatcher's commands were read" "$(wc -l < "$work/run")" -gt 50
     assert_equal "" "$(comm -3 "$work/run" "$work/named")" "the same commands are run and named"
     # An option that no code reads is a leftover.
     sed -n "s/.* options='\([^']*\)'.*/\1/p" "$work/bash" | tr ' ' '\n' | grep '^--' | sort -u > "$work/options"
-    find "$root/lib" "$root/src" -type f ! -path '*/src/fleet/commands/*' -exec cat {} + | grep -oE -e '--[a-z][a-z0-9-]*' | sort -u > "$work/read"
+    find "$root/src" -type f ! -path '*/src/fleet/commands/*' -exec cat {} + | grep -oE -e '--[a-z][a-z0-9-]*' | sort -u > "$work/read"
     assert_equal "" "$(comm -23 "$work/options" "$work/read")" "every option of the table is one that the code reads"
 }
 

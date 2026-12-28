@@ -26,7 +26,7 @@ version="$(sed -n 's/^#define F_VERSION "\(.*\)"$/\1/p' "$root/src/fleet/fleet.h
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 case "$(uname -m)" in arm64|aarch64) arch=aarch64 ;; *) arch=x86_64 ;; esac
 asset="hydra-fleet-$version-$os-$arch"
-unset CI HYDRA_NONINTERACTIVE HYDRA_ROOT
+unset CI HYDRA_NONINTERACTIVE
 RECORD_ROOT="$work"
 export RECORD_ROOT HYDRA_FLEET_BIN="$fleet"
 
@@ -38,7 +38,7 @@ cat > "$work/bin/ssh" <<'SSH'
 #!/bin/sh
 for arg do [ "$arg" = -G ] && exec "$RECORD_REAL_SSH" "$@"; done
 while [ $# -gt 1 ]; do shift; done
-unset HYDRA_HOME HYDRA_FLEET_BIN HYDRA_ROOT HYDRA_BIN_DIR HYDRA_LIB_DIR HYDRA_BIN_CMD HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASSET_BASE
+unset HYDRA_HOME HYDRA_FLEET_BIN HYDRA_BIN_DIR HYDRA_BIN_CMD HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASSET_BASE
 HOME="$RECORD_REMOTE_HOME"
 PATH="${RECORD_REMOTE_PATH:-$RECORD_ROOT/remote-bin:/usr/bin:/bin}"
 export HOME PATH

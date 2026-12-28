@@ -39,7 +39,7 @@ def run(argv: list[str], cwd: Path, env: dict[str, str]) -> str:
 
 def install(source: Path, output: Path, prefix: Path) -> None:
     env = {**os.environ, "PREFIX": str(prefix), "HYDRA_INSTALL_CORE": "required",
-           "HYDRA_INSTALL_TUI": "required", "HYDRA_INSTALL_FLEET": "required", "DESTDIR": ""}
+           "HYDRA_INSTALL_TUI": "required", "DESTDIR": ""}
     (output / "install.log").write_text(run(["sh", "install.sh"], source, env))
 
 

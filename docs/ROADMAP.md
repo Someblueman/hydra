@@ -58,8 +58,8 @@ determines the next version.
 
 ## Product and engineering guardrails
 
-- The POSIX shell CLI remains the authoritative mutation path.
-- C remains optional and must not be required for core session management.
+- The `hydra` command remains the authoritative mutation path. It is one C program;
+  only `bin/hydra`, which starts it, is shell.
 - Hydra requires no cloud account, database, model router, provider-specific
   runtime, or always-on daemon. An active run may have a host-owned supervisor;
   unattended schedules and reboot recovery need an explicit execution owner.
@@ -68,7 +68,7 @@ determines the next version.
   current interactive head contract while separating terminal attachment from
   headless execution. The tmux-optional milestones below extend the existing task
   owner; they do not introduce another scheduler or remove interactive sessions.
-- Native frontends delegate mutations to the shell CLI instead of duplicating policy.
+- Native frontends delegate mutations to the CLI instead of duplicating policy.
   Spawn queues, workflow scheduling and task pools stay on one admission and
   execution path.
 - Public changes follow the compatibility and deprecation policy in
@@ -736,8 +736,7 @@ Kettle is dependency-free C terminal infrastructure with Hydra as its first
 consumer. It owns reusable rendering, layout, input routing and terminal screen
 interpretation; Hydra owns agent and workflow semantics and authoritative actions.
 Keep OS-specific terminal lifecycle and PTY handling in small adapters, add no
-third-party dependencies, and preserve the shell-only path, the CLI and state
-contracts, and tmux authority for Hydra heads. The standalone shell example does not
+third-party dependencies, and preserve the CLI and state contracts, and tmux authority for Hydra heads. The standalone shell example does not
 introduce a competing Hydra execution owner. See the
 [kettle module guide](../src/kettle/README.md), the
 [terminal contract](../src/kettle/TERMINAL.md) and the

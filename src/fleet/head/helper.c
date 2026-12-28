@@ -9,7 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* bin/hydra finds them the same way: a checkout has them in build, an
+/* bin/hydra finds hydra-fleet the same way: a checkout has them in build, an
  * installation in ../libexec/hydra. */
 bool helper_find(const char *program, const char *variable, char path[F_PATH]) {
     static const char *const places[] = {"build", "libexec/hydra"}; const char *set = getenv(variable); char root[F_PATH], *name;

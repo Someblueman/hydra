@@ -5,7 +5,6 @@
 #include "fleet/transport/bundle.h"
 #include "fleet/transport/platform.h"
 #include "fleet/fleet.h"
-#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -15,6 +14,7 @@ bool f_package_path(const char *path) {
     const char *file;
     if (!path) return false;
     if (!strcmp(path, "bin/hydra") || !strcmp(path, "libexec/hydra/hydra-fleet") || !strcmp(path, "share/licenses/hydra/LICENSE") || !strcmp(path, "share/licenses/hydra/json-c.txt")) return true;
+    /* Packages of releases up to 5.2 carry shell libraries. */
     if (strncmp(path, "lib/hydra/", 10)) return false;
     file = path + 10;
     return f_name(file) && strlen(file) > 3 && !strcmp(file + strlen(file) - 3, ".sh");
@@ -36,43 +36,11 @@ static int package_first(json_object *files, const char *path, const char *root,
         if (!f_path(source, sizeof(source), root, *candidates) && regular_file(source)) return package_file(files, path, source);
     return -1;
 }
-static bool shell_library(const char *name) {
-    size_t n = strlen(name);
-    return n > 3 && !strcmp(name + n - 3, ".sh") && f_name(name);
-}
-/* Sorted *.sh names of libdir; the caller frees each name and the array. */
-static char **library_names(const char *libdir, size_t *count) {
-    DIR *dir = opendir(libdir); struct dirent *entry; char **names = NULL, **grown; size_t used = 0;
-    if (!dir) return NULL;
-    while ((entry = readdir(dir))) {
-        if (!shell_library(entry->d_name)) continue;
-        grown = realloc(names, (used + 1) * sizeof(*names));
-        if (!grown || !(grown[used] = strdup(entry->d_name))) { names = grown ? grown : names; break; }
-        names = grown; used++;
-    }
-    closedir(dir);
-    if (entry || !used) { while (used) free(names[--used]); free(names); return NULL; }
-    qsort(names, used, sizeof(*names), f_string_order);
-    *count = used; return names;
-}
-/* Installed prefixes keep libraries in lib/hydra; source trees in lib. */
-static int package_libraries(json_object *files, const char *root) {
-    char libdir[F_PATH], installed[F_PATH], path[F_PATH], rel[F_PATH]; struct stat st; char **names; size_t count = 0, i; int status = 0;
-    if (f_path(installed, sizeof(installed), root, "lib/hydra") || f_path(libdir, sizeof(libdir), root, "lib")) return -1;
-    if (!lstat(installed, &st) && S_ISDIR(st.st_mode)) memcpy(libdir, installed, sizeof(libdir));
-    if (!(names = library_names(libdir, &count))) return -1;
-    for (i = 0; i < count; i++) {
-        if (!status && (f_path(path, sizeof(path), libdir, names[i]) || f_path(rel, sizeof(rel), "lib/hydra", names[i]) || package_file(files, rel, path))) status = -1;
-        free(names[i]);
-    }
-    free(names); return status;
-}
 static int package_contents(json_object *files, const char *root, const char *binary) {
     static const char *const shell[] = {"bin/hydra", NULL};
     static const char *const license[] = {"LICENSE", "share/licenses/hydra/LICENSE", NULL};
     static const char *const jsonc[] = {"docs/licenses/json-c.txt", "share/licenses/hydra/json-c.txt", "libexec/hydra/hydra-fleet.LICENSE", NULL};
-    if (package_first(files, "bin/hydra", root, shell) || !regular_file(binary) || package_file(files, "libexec/hydra/hydra-fleet", binary) ||
-        package_libraries(files, root)) return -1;
+    if (package_first(files, "bin/hydra", root, shell) || !regular_file(binary) || package_file(files, "libexec/hydra/hydra-fleet", binary)) return -1;
     return package_first(files, "share/licenses/hydra/LICENSE", root, license) || package_first(files, "share/licenses/hydra/json-c.txt", root, jsonc) ? -1 : 0;
 }
 static bool binary_matches(const char *binary, const struct f_platform *platform) {

@@ -41,8 +41,7 @@ static bool owner_written(const char *path, const char *operation) {
         put(path, "pid", pid) && put(path, "host", owner) && put(path, "created_at", created) && put(path, "operation", what);
 }
 /* The directory is the lock. The claim file decides between this process and
- * a shell whose mkdir wrongly reported success (hydra_exclusive_mkdir says
- * when); without it the directory is left to its owner. No signal comes
+ * the shell of an earlier release whose mkdir wrongly reported success; without it the directory is left to its owner. No signal comes
  * between the two and the owner record: a lock without an owner is never
  * broken. */
 static bool take(const char *path, const char *operation) {
@@ -106,7 +105,10 @@ static bool bury(const char *path) {
     return true;
 }
 /* Announce, look for others who did, look at the owner again, and only then
- * remove. remove_stale_lock_dir in lib/locks.sh explains why each is needed. */
+ * remove. Of two processes that both saw the dead owner, the slower would
+ * otherwise delete the lock that the faster had taken in between: each
+ * announces before it looks, so at least one sees the other, and a lock taken
+ * since the first look has a live owner. */
 bool f_lock_break(const char *path) {
     char claim[F_PATH]; int fd; bool broken;
     if (!f_lock_stale(path) || f_format(claim, sizeof(claim), "%s.breaking.%ld", path, (long)getpid())) return false;

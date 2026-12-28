@@ -40,7 +40,6 @@ void definition_free(struct definition *definition);
 /* What can be printed of one: "normalized" (resolved.yml), "runtime"
  * (graph.tsv), "data", "identity", "terminal" (the steps that need tmux),
  * "validate" (nothing) and "dry-run". */
-bool definition_mode(const char *mode);
 /* The view, to free; NULL when the file is refused, which is said on standard
  * error unless quiet. */
 char *definition_view(const char *file, const char *mode, bool quiet);
@@ -54,8 +53,7 @@ HYDRA_MUST_USE bool definition_find(const struct f_caller *caller, const char *r
 /* Whether the project trusts it; a file outside .hydra needs no trust. */
 HYDRA_MUST_USE bool definition_trusted(const struct f_caller *caller, const char *file);
 
-/* hydra workflow <list|show|validate|dry-run>, and "parse FILE MODE" for the
- * parts of a run that are still shell. */
+/* hydra workflow <list|show|validate|dry-run>. */
 int definition_command(int argc, char **argv);
 
 /* --- for the reader's own files --- */

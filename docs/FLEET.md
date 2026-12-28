@@ -31,8 +31,7 @@ real hosts remains on the [roadmap](ROADMAP.md).
 The `hydra-fleet` executable is C. It owns JSON validation, SSH transport,
 bounded child processes, aggregation, and fleet configuration/bundles. OpenSSH owns
 host resolution, SSH credentials, host keys, and connection sharing. Head and workflow
-mutations invoke the existing shell CLI with argv; they do not write live Hydra
-state from C. There is no fleet daemon, database, scheduler, or mutation replay loop.
+mutations invoke the public CLI with argv. There is no fleet daemon, database, scheduler, or mutation replay loop.
 
 The release packages that `get-hydra.sh` installs include this executable (see
 [Installation](../README.md#installation)). To build it from source you need a
@@ -48,11 +47,8 @@ make test-fleet
 JSON-C is linked statically into the fleet executable. Deployed hosts do not need
 `jq`, Python, Go, or a JSON-C shared library. Heads, workflows and
 plans need this executable, also on one computer.
-`install.sh` copies a prebuilt fleet executable when present; without one (or
-with `HYDRA_INSTALL_FLEET=never`) it finishes and warns that workflows are
-unavailable, `required` refuses an absent executable, and `hydra doctor` reports
-a missing helper as "workflows unavailable". Uninstall removes it with the
-other native helpers. JSON-C's [license](licenses/json-c.txt) travels with packages.
+`install.sh` builds the executable when it finds a compiler, and refuses to install
+without it. Uninstall removes it with the other programs. JSON-C's [license](licenses/json-c.txt) travels with packages.
 
 ## Guided remote setup
 
@@ -623,10 +619,10 @@ blanks, quotes, `%`, `$` or a backslash, every call logs in by itself.
 - Hydra neither starts nor reuses connections from `ControlMaster` settings in your
   own SSH configuration.
 
-A package contains the shell CLI/libraries, a target-platform fleet executable,
+A package contains `bin/hydra`, a target-platform fleet executable,
 and licenses. It excludes repository configuration, credentials, and live state.
 Build the executable on the intended platform, then package and pin the exact
-bytes. The executable must match the packaged shell source. Package output names
+bytes. The executable must be of the same version as the packaged `bin/hydra`. Package output names
 must be new files.
 
 ```sh
@@ -1035,7 +1031,7 @@ heads, and the handshake always advertises `execution-headless`. It advertises
 `tmux` only when `tmux -V` on the receiver reports 3.x or newer
 (`src/fleet/transport/server.c`). Plan recipes admit only the `exec` and
 `execution-headless` capabilities (`src/fleet/plan/plan_tasks.c`). Git and the
-shell CLI are the hard dependencies; interactive `hydra spawn`, attach and the
+CLI are the hard dependencies; interactive `hydra spawn`, attach and the
 dashboard still need tmux 3.0 or newer. `hydra doctor` treats a missing tmux as an
 error only when interactive heads exist, and remote preflight reports it as a
 warning.

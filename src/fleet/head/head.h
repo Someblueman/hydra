@@ -68,9 +68,8 @@ bool head_lost(const char *branch);
 /* Marks such a head as stopped, unless another command brings it back. */
 HYDRA_MUST_USE bool head_end_lost(const char *branch);
 
-/* hydra kill; head-remove for what is still shell. */
+/* hydra kill. */
 int kill_command(int argc, char **argv);
-int head_remove_command(int argc, char **argv);
 /* kill --dry-run: what would be removed, for each head. */
 void removal_preview(const struct f_heads *heads, const bool *chosen);
 #endif

@@ -89,7 +89,6 @@ static const struct view *view_of(const char *mode) {
     for (size_t i = 0; i < sizeof(views) / sizeof(views[0]); i++) if (is(views[i].mode, mode)) return &views[i];
     return NULL;
 }
-bool definition_mode(const char *mode) { return view_of(mode) != NULL; }
 char *definition_print(const struct definition *definition, const char *mode) {
     const struct view *view = view_of(mode); struct hydra_text out = {0};
     if (!view) return NULL;

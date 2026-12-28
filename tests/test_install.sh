@@ -37,7 +37,6 @@ echo "Testing install.sh to a writable PREFIX..."
 home1="$(test_mktemp_dir)"
 prefix1="$(test_mktemp_dir)"
 export HOME="$home1"
-unset HYDRA_ROOT
 unset HYDRA_HOME
 
 output="$(
@@ -48,18 +47,18 @@ exit_code=$?
 assert_success "$exit_code" "install.sh should succeed on a writable PREFIX"
 assert_contains "$output" "Hydra version" "install.sh should run hydra version"
 assert_contains "$output" "Binary: $prefix1/bin/hydra" "install.sh should report binary path"
-assert_contains "$output" "Libraries: $prefix1/lib/hydra" "install.sh should report library path"
+assert_contains "$output" "Program: $prefix1/libexec/hydra/hydra-fleet" "install.sh should report the program's path"
 assert_file "$prefix1/bin/hydra" "install.sh installs the binary"
-assert_file "$prefix1/lib/hydra/git.sh" "install.sh installs libraries"
+assert_file "$prefix1/libexec/hydra/hydra-fleet" "install.sh installs the program"
 
-ver_out="$(HOME="$home1" HYDRA_ROOT='' HYDRA_HOME='' "$prefix1/bin/hydra" version 2>&1)"
+ver_out="$(HOME="$home1" HYDRA_HOME='' "$prefix1/bin/hydra" version 2>&1)"
 assert_success $? "installed hydra version should succeed"
 assert_contains "$ver_out" "Hydra version 5.2.0" "installed hydra reports 5.2.0"
 
-doc_out="$(cd "$home1" && HOME="$home1" HYDRA_HOME="$home1/.hydra" HYDRA_ROOT='' "$prefix1/bin/hydra" doctor 2>&1)"
+doc_out="$(unset HYDRA_FLEET_BIN; cd "$home1" && HOME="$home1" HYDRA_HOME="$home1/.hydra" "$prefix1/bin/hydra" doctor 2>&1)"
 assert_success $? "installed hydra doctor should succeed"
 assert_contains "$doc_out" "PREFIX install" "doctor should detect PREFIX layout"
-assert_contains "$doc_out" "$prefix1/lib/hydra" "doctor should name installed libraries"
+assert_contains "$doc_out" "Program: $prefix1/libexec/hydra/hydra-fleet" "doctor should name the installed program"
 
 # Replace the installed binary with an older version marker, then reinstall into
 # the same prefix. User state lives outside PREFIX and must survive the upgrade.
@@ -67,8 +66,10 @@ sed 's/HYDRA_VERSION="5.2.0"/HYDRA_VERSION="2.4.0"/' "$prefix1/bin/hydra" > "$pr
 mv "$prefix1/bin/hydra.upgrade" "$prefix1/bin/hydra"
 chmod +x "$prefix1/bin/hydra"
 # A command that runs during the upgrade goes on reading the file it started with.
-exec 8< "$prefix1/bin/hydra" 9< "$prefix1/lib/hydra/git.sh"
-printf '# older\n' >> "$prefix1/lib/hydra/git.sh"
+exec 8< "$prefix1/bin/hydra"
+# A release before 5.3 had its shell libraries here.
+mkdir -p "$prefix1/lib/hydra"
+printf '# older\n' > "$prefix1/lib/hydra/git.sh"
 mkdir -p "$home1/.hydra"
 printf '%s\n' 'preserve-upgrade-state' > "$home1/.hydra/upgrade-marker"
 (
@@ -76,11 +77,12 @@ printf '%s\n' 'preserve-upgrade-state' > "$home1/.hydra/upgrade-marker"
     PREFIX="$prefix1" HYDRA_INSTALL_CORE=never sh ./install.sh 2>&1
 ) >/dev/null
 assert_success $? "install.sh should upgrade an existing PREFIX"
-upgrade_ver="$(HOME="$home1" HYDRA_ROOT='' HYDRA_HOME='' "$prefix1/bin/hydra" version 2>&1)"
+upgrade_ver="$(HOME="$home1" HYDRA_HOME='' "$prefix1/bin/hydra" version 2>&1)"
 assert_contains "$upgrade_ver" "Hydra version 5.2.0" "upgrade replaces the older binary"
-grep -q 'HYDRA_VERSION="2.4.0"' <&8 && [ "$(tail -n 1 <&9)" = '# older' ]
+grep -q 'HYDRA_VERSION="2.4.0"' <&8
 assert_success $? "a running command keeps the program it started with"
-exec 8<&- 9<&-
+exec 8<&-
+assert_no_file "$prefix1/lib/hydra" "upgrade removes the libraries of an older release"
 assert_equal "preserve-upgrade-state" "$(sed -n '1p' "$home1/.hydra/upgrade-marker")" "upgrade preserves HYDRA_HOME state"
 
 un_out="$(
@@ -89,9 +91,9 @@ un_out="$(
 )"
 assert_success $? "uninstall.sh should succeed for the same PREFIX"
 assert_contains "$un_out" "Binary removed from: $prefix1/bin/hydra" "uninstall reports binary path"
-assert_contains "$un_out" "Libraries removed from: $prefix1/lib/hydra" "uninstall reports library path"
+assert_contains "$un_out" "Programs removed from: $prefix1/libexec/hydra" "uninstall reports the programs' path"
 assert_no_file "$prefix1/bin/hydra" "uninstall.sh removes the binary"
-assert_no_file "$prefix1/lib/hydra" "uninstall.sh removes the library directory"
+assert_no_file "$prefix1/libexec/hydra" "uninstall.sh removes the programs"
 
 rm -rf "$home1" "$prefix1"
 
@@ -118,7 +120,6 @@ echo "Testing make install to a writable PREFIX..."
 home2="$(test_mktemp_dir)"
 prefix2="$(test_mktemp_dir)"
 export HOME="$home2"
-unset HYDRA_ROOT
 unset HYDRA_HOME
 
 output="$(
@@ -134,19 +135,19 @@ rm -rf "$home2" "$prefix2"
 echo "Testing make install DESTDIR staging..."
 stage="$(test_mktemp_dir)"
 home3="$(test_mktemp_dir)"
-output="$(cd "$REPO_ROOT" && HOME="$home3" HYDRA_HOME='' HYDRA_ROOT='' make install PREFIX=/usr/local DESTDIR="$stage" 2>&1)"
+output="$(cd "$REPO_ROOT" && HOME="$home3" HYDRA_HOME='' make install PREFIX=/usr/local DESTDIR="$stage" 2>&1)"
 assert_success $? "make install DESTDIR should succeed"
 assert_file "$stage/usr/local/bin/hydra" "DESTDIR stages the binary"
-assert_file "$stage/usr/local/lib/hydra/git.sh" "DESTDIR stages libraries"
-ver_out="$(HOME="$home3" HYDRA_ROOT='' HYDRA_HOME='' "$stage/usr/local/bin/hydra" version 2>&1)"
-assert_success $? "DESTDIR-staged hydra should discover sibling libraries"
+assert_file "$stage/usr/local/libexec/hydra/hydra-fleet" "DESTDIR stages the program"
+ver_out="$(HOME="$home3" HYDRA_HOME='' "$stage/usr/local/bin/hydra" version 2>&1)"
+assert_success $? "DESTDIR-staged hydra should run"
 
 # The default prefix is found from the binary, like any other prefix.
-doc_out="$(cd "$home3" && HOME="$home3" HYDRA_HOME="$home3/.hydra" HYDRA_ROOT='' "$stage/usr/local/bin/hydra" doctor 2>&1)"
+doc_out="$(unset HYDRA_FLEET_BIN; cd "$home3" && HOME="$home3" HYDRA_HOME="$home3/.hydra" "$stage/usr/local/bin/hydra" doctor 2>&1)"
 assert_contains "$doc_out" "Layout: PREFIX install" "doctor finds the default prefix by the PREFIX rule"
-assert_contains "$doc_out" "Libraries: $stage/usr/local/lib/hydra" "doctor names the staged default-prefix libraries"
+assert_contains "$doc_out" "/usr/local/libexec/hydra/hydra-fleet" "doctor names the staged default-prefix program"
 
-# A link to the installed binary leads to the same libraries, whether the
+# A link to the installed binary leads to the same program, whether the
 # link is absolute or relative and whether or not readlink knows -f.
 mkdir "$stage/links" "$stage/shim"
 ln -s "$stage/usr/local/bin/hydra" "$stage/links/hydra-absolute"
@@ -160,20 +161,20 @@ exec "$real_readlink" "\$@"
 EOF
 chmod +x "$stage/shim/readlink"
 for link in hydra-absolute hydra-relative; do
-    ver_out="$(cd "$home3" && HOME="$home3" HYDRA_ROOT='' HYDRA_HOME='' "$stage/links/$link" version 2>&1)"
-    assert_success $? "$link finds the libraries of the binary it points to"
-    ver_out="$(cd "$home3" && HOME="$home3" HYDRA_ROOT='' HYDRA_HOME='' PATH="$stage/shim:$PATH" "$stage/links/$link" version 2>&1)"
+    ver_out="$(cd "$home3" && HOME="$home3" HYDRA_HOME='' "$stage/links/$link" help 2>&1)"
+    assert_success $? "$link finds the program beside the command it points to"
+    ver_out="$(cd "$home3" && HOME="$home3" HYDRA_HOME='' PATH="$stage/shim:$PATH" "$stage/links/$link" help 2>&1)"
     assert_success $? "$link finds them without readlink -f"
-    assert_contains "$ver_out" "Hydra version" "$link without readlink -f prints the version"
+    assert_contains "$ver_out" "Usage: hydra" "$link without readlink -f answers"
 done
 
-# A binary away from its libraries stops and names where it looked; no other
-# installation on the machine is used in their place.
+# A command away from its program stops and says so; no other installation on
+# the machine is used in its place.
 cp "$stage/usr/local/bin/hydra" "$stage/links/hydra-copy"
-copy_out="$(cd "$home3" && HOME="$home3" HYDRA_ROOT='' HYDRA_HOME='' "$stage/links/hydra-copy" version 2>&1)"
-assert_equal 1 "$?" "a binary without libraries beside it exits 1"
-assert_contains "$copy_out" "Error: Cannot find hydra library directory" "the missing libraries are reported"
-assert_contains "$copy_out" "$stage/links/../lib/hydra (PREFIX install)" "the report names the PREFIX location it tried"
+copy_out="$(unset HYDRA_FLEET_BIN; cd "$home3" && HOME="$home3" HYDRA_HOME='' "$stage/links/hydra-copy" list 2>&1)"
+assert_equal 1 "$?" "a command without its program beside it exits 1"
+assert_contains "$copy_out" "Error: the hydra-fleet executable is unavailable" "the missing program is reported"
+assert_contains "$copy_out" "Next: install the latest release" "with a way out"
 HOME="$home3" PREFIX=/usr/local DESTDIR="$stage" sh "$REPO_ROOT/uninstall.sh" --purge >/dev/null 2>&1 || true
 rm -rf "$stage" "$home3"
 

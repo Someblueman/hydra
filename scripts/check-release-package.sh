@@ -30,13 +30,13 @@ cat > "$work/use.sh" <<'EOF'
 set -eu
 HOME="$(mktemp -d)"
 export HOME
-unset HYDRA_ROOT HYDRA_HOME HYDRA_FLEET_BIN HYDRA_TUI_BIN HYDRA_CORE 2>/dev/null || true
+unset HYDRA_HOME HYDRA_FLEET_BIN HYDRA_TUI_BIN HYDRA_CORE 2>/dev/null || true
 HYDRA_RELEASES_URL="file://$1/releases" sh < "$1/get-hydra.sh"
 hydra="$HOME/.local/bin/hydra"
 "$hydra" version
 "$hydra" tui --capabilities --json | grep '"native":true'
 "$hydra" doctor > "$HOME/doctor.log" 2>&1 || true
-grep 'workflows available' "$HOME/doctor.log"
+grep 'Layout: PREFIX install' "$HOME/doctor.log"
 "$HOME/.local/libexec/hydra/hydra-core" --version
 sh "$HOME/.local/share/hydra/uninstall.sh" < /dev/null > /dev/null
 test ! -e "$hydra"

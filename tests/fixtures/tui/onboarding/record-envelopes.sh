@@ -28,7 +28,7 @@ fixed=/tmp/hydra-onboarding-fixture
 trap 'rm -rf "$work" "$fixed"' 0
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
-unset CI HYDRA_NONINTERACTIVE HYDRA_ROOT
+unset CI HYDRA_NONINTERACTIVE
 rm -rf "$fixed"
 mkdir -p "$work/bin" "$work/receivers" "$fixed/home"
 chmod 700 "$fixed"

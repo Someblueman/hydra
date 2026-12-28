@@ -64,10 +64,10 @@ grep -Fq '"native":true' "$test_root/tui-capabilities.json"
 assert_success $? "installed CLI discovers adjacent native TUI"
 mkdir -p "$home/.hydra/state/v2/projects"
 printf '2\n' > "$home/.hydra/state/v2/schema-version"
-HOME="$home" HYDRA_HOME="$home/.hydra" "$prefix/bin/hydra" snapshot --native \
+HOME="$home" HYDRA_HOME="$home/.hydra" "$prefix/bin/hydra" snapshot \
     > "$test_root/installed-snapshot.out" 2> "$test_root/installed-snapshot.err"
-assert_success $? "installed CLI discovers adjacent native helper"
-assert_equal "" "$(sed -n '1p' "$test_root/installed-snapshot.err")" "installed native helper needs no fallback"
+assert_success $? "installed CLI answers a snapshot"
+assert_equal "" "$(sed -n '1p' "$test_root/installed-snapshot.err")" "and has no diagnostic"
 installed_hash="$(file_hash "$prefix/libexec/hydra/hydra-core")"
 installed_tui_hash="$(file_hash "$prefix/libexec/hydra/hydra-tui")"
 
@@ -178,7 +178,7 @@ archive_prefix="$test_root/archive-prefix"
 archive_home="$test_root/archive-home"
 mkdir -p "$archive_checkout/scripts" "$archive_home"
 cp "$repo_root/Makefile" "$repo_root/install.sh" "$archive_checkout/"
-cp -R "$repo_root/bin" "$repo_root/lib" "$repo_root/src" "$archive_checkout/"
+cp -R "$repo_root/bin" "$repo_root/src" "$archive_checkout/"
 cp "$repo_root/scripts/"*.mk "$archive_checkout/scripts/"
 archive_status=0
 HOME="$archive_home" PREFIX="$archive_prefix" HYDRA_INSTALL_CORE=required HYDRA_BUILD_CORE=1 \

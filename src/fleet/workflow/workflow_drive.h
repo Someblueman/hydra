@@ -87,7 +87,7 @@ int wdr_fork_approval(struct wdr_run *run, const char *step);
 void wdr_reap(struct wdr_run *run);
 bool wdr_pid_alive(struct wdr_run *run, const char *pid_text);
 /* "<pid> <when it started>", which tells a process from a later one with its
- * number; empty when the system does not say (process_start in lib/locks.sh). */
+ * number; empty when the system does not say. */
 #define WDR_START 128
 void wdr_process_start(pid_t pid, char out[WDR_START]);
 /* wdr_pid_alive, and the process is the one start_file was written about. */

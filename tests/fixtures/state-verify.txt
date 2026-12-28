@@ -1,0 +1,190 @@
+== a sound store
+State is valid
+= 0
+== 182 damaged heads
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_
+state v2: duplicate branch identity 'first' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: duplicate branch identity 'first' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: duplicate branch identity 'branch 1' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0002
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0003
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0004
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0005
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0006
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0007
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0008
+state v2: duplicate branch identity '' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0009
+state v2: duplicate branch identity '' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_000a
+state v2: duplicate branch identity '' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_000b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_000c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_000d
+state v2: duplicate branch identity '' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_000e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_000f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0010
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0011
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0012
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0013
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0014
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0015
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0017
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0018
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0019
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_001a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_001b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_001d
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_001e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_001f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0020
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0021
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0023
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0024
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0025
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0026
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0027
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0029
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_002a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_002b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_002c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_002d
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_002f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0030
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0031
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0032
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0033
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0034
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0035
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0036
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0037
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0038
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0039
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_003a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_003b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_003c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_003d
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_003e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_003f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0040
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0041
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0042
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0043
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0044
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0045
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0047
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0048
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0049
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_004a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_004b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_004d
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_004e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_004f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0051
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0052
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0053
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0054
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0056
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0057
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0058
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0059
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_005a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_005b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_005c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_005d
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_005e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_005f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0060
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0062
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0063
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0064
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0066
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0067
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0068
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_006a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_006b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_006c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_006e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_006f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0070
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0072
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0073
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0074
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0076
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0077
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0078
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_007b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_007c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_007d
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0082
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0083
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0084
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0085
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0086
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0087
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0088
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_008a
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_008b
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_008c
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_008e
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_008f
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0090
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0091
+state v2: duplicate branch identity 'branch 1' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: duplicate branch identity 'a*[b' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: duplicate branch identity 'a*[b' in ROOT/home/state/v2/projects/project_0123456789abcdef
+events: cannot read ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0096/events/events.jsonl
+events: cannot read ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_0097/events/events.jsonl
+events: malformed record at line 4
+events: malformed record at line 4
+events: malformed record at line 4
+events: unexpected sequence at line 4
+events: unexpected sequence at line 2
+events: malformed record at line 3
+events: malformed record at line 1
+events: malformed record at line 2
+events: malformed record at line 1
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 2
+events: malformed record at line 1
+events: malformed record at line 1
+events: malformed record at line 1
+events: malformed record at line 1
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_00b4
+events: cannot read ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_00b4/events/events.jsonl
+events: malformed record at line 1
+state v2: duplicate branch identity 'branch 1' in ROOT/home/state/v2/projects/project_0123456789abcdef
+state v2: invalid head record ROOT/home/state/v2/projects/project_0123456789abcdef/heads/head_odd
+state v2: duplicate branch identity 'first' in ROOT/home/state/v2/projects/project_0123456789abcdef
+= 1
+== projects without heads, one of them with a wrong name
+state v2: invalid project record ROOT/home/state/v2/projects/project_odd
+= 1
+== a project with two roots
+state v2: invalid project record ROOT/home/state/v2/projects/project_ab
+state v2: invalid project record ROOT/home/state/v2/projects/project_odd
+= 1
+== a project without its root
+state v2: invalid project record ROOT/home/state/v2/projects/project_ab
+state v2: invalid project record ROOT/home/state/v2/projects/project_odd
+= 1
+== no projects
+State is valid
+= 0
+== another schema version
+state v2: unsupported schema version
+= 1
+== two schema versions
+state v2: unsupported schema version
+= 1
+== no schema version
+state v2: schema-version is missing
+= 1

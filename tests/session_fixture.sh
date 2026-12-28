@@ -16,10 +16,9 @@ export TMUX_TMPDIR
 mkdir -p "$TMUX_TMPDIR"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-for library in output locks identity state_v2 events cmd_fleet; do
-    # shellcheck source=/dev/null
-    . "$root/lib/$library.sh"
-done
+# shellcheck source=state_fixture.sh
+# shellcheck disable=SC1091
+. "$root/tests/state_fixture.sh"
 
 cleanup() {
     tmux kill-server 2>/dev/null || true

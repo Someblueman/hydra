@@ -86,7 +86,7 @@ def main() -> int:
         result["installed_hashes"] = usability.tree(prefix)
         result["source_files"] = {
             str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for root in ("src", "lib", "scripts/acceptance")
+            for root in ("src", "bin", "scripts/acceptance")
             for p in (source / root).rglob("*") if p.is_file()}
         for columns in [c for c in flicker.COLUMNS if not args.columns or c in args.columns] or flicker.COLUMNS[:1]:
             record = run_case(source, prefix, output, columns)

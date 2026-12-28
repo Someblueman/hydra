@@ -112,9 +112,7 @@ instead of polling once a second.
 **Workflows need the `hydra-fleet` helper**, as nearly every command does.
 Without the one that Hydra finds (`HYDRA_FLEET_BIN`, then `build/hydra-fleet`
 and `libexec/hydra/hydra-fleet` beside the installed `bin/`), `hydra workflow
-run` exits 1 before it creates any run record. `hydra doctor` reports a missing
-helper as `workflows unavailable`, and `install.sh` prints the same when it
-installs no helper (see [fleet setup](FLEET.md)); neither fails.
+run` exits 1 before it creates any run record (see [fleet setup](FLEET.md)).
 
 **Runs that the shell driver started** stay readable. Each drive appends one
 `run.running` event whose `detail` is `driver=native` (or `driver=shell`, from

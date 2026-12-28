@@ -20,7 +20,7 @@ fleet="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-fleet o
 package_fleet="${HYDRA_TEST_PACKAGE_BINARY:-$fleet}"
 version="$(sed -n 's/^#define F_VERSION "\(.*\)"$/\1/p' "$root/src/fleet/fleet.h")"
 [ -n "$version" ]
-unset CI HYDRA_NONINTERACTIVE HYDRA_ROOT HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASSET_BASE PROVISION_REMOTE_PATH PROVISION_UNAME
+unset CI HYDRA_NONINTERACTIVE HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASSET_BASE PROVISION_REMOTE_PATH PROVISION_UNAME
 local_os="$(uname -s)" local_arch="$(uname -m)"
 platform="$(printf '%s' "$local_os" | tr '[:upper:]' '[:lower:]')"
 case "$local_arch" in arm64|aarch64) platform="$platform-aarch64" other="linux-x86_64" ;; *) platform="$platform-x86_64" other="linux-aarch64" ;; esac
@@ -35,7 +35,7 @@ cat > "$fixture/bin/ssh" <<'SSH'
 for arg do [ "$arg" = -G ] && exec "$PROVISION_REAL_SSH" "$@"; done
 while [ $# -gt 1 ]; do shift; done
 printf '%s\n' "$1" >> "$PROVISION_SSH_LOG"
-unset HYDRA_HOME HYDRA_FLEET_BIN HYDRA_ROOT HYDRA_BIN_DIR HYDRA_LIB_DIR HYDRA_BIN_CMD HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASSET_BASE
+unset HYDRA_HOME HYDRA_FLEET_BIN HYDRA_BIN_DIR HYDRA_BIN_CMD HYDRA_FLEET_ASSETS_FILE HYDRA_FLEET_ASSET_BASE
 HOME="$PROVISION_REMOTE_HOME"; export HOME
 if [ -n "${PROVISION_REMOTE_PATH:-}" ]; then PATH="$PROVISION_REMOTE_PATH"; export PATH; fi
 if [ -n "${PROVISION_UNAME:-}" ]; then PATH="$PROVISION_UNAME:$PATH"; export PATH; fi

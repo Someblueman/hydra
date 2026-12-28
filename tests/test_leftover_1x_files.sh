@@ -19,7 +19,6 @@ test_exit_on_signals
 export HOME="$fixture"
 export HYDRA_HOME="$fixture/home"
 export HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
-unset HYDRA_ROOT
 (umask 077; mkdir -p "$HYDRA_HOME")
 mkdir -p "$fixture/repo" "$fixture/clean" "$fixture/leftover"
 cd "$fixture/repo" || exit 1
@@ -39,8 +38,7 @@ old_row='old-branch old-session claude group 123 dep 9'
 # status, one file per command. A head's age counts seconds, so the age
 # column and the JSON durations are replaced by a fixed word.
 observe() {
-    for _ob_command in "list" "list --json" "status" "status --json" "snapshot" "snapshot --native" \
-        "snapshot --shell" "state verify"; do
+    for _ob_command in "list" "list --json" "status" "status --json" "snapshot" "state verify"; do
         _ob_file="$1/$(printf '%s' "$_ob_command" | tr ' ' '_')"
         # shellcheck disable=SC2086 # the command and its arguments are separate words
         "$HYDRA_BIN" $_ob_command > "$_ob_file.out" 2> "$_ob_file.err"
@@ -73,7 +71,7 @@ spawn_and_kill() {
 observe "$fixture/clean"
 assert_equal 0 "$(cat "$fixture/clean/state_verify.status")" "state verify accepts the store before any leftover is added"
 assert_equal "State is valid" "$(cat "$fixture/clean/state_verify.out")" "state verify reports a valid store"
-assert_equal "" "$(cat "$fixture/clean/snapshot_--native.err")" "the native helper answers the snapshot of the clean store"
+assert_equal "" "$(cat "$fixture/clean/snapshot.err")" "a snapshot of the clean store has no diagnostic"
 assert_contains "$(cat "$fixture/clean/list.out")" standing "the standing head is listed"
 
 printf '%s\n' "$old_row" > "$HYDRA_HOME/map"

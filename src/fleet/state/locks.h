@@ -3,9 +3,9 @@
 #include "hydra_text.h"
 #include <stdbool.h>
 
-/* The named locks under HYDRA_HOME/locks, shared with lib/locks.sh: both
- * sides use the same directories, owner records and rules for breaking the
- * lock of a dead process, so a change here is a change there.
+/* The named locks under HYDRA_HOME/locks. A Hydra of an earlier release may
+ * run beside this one, so the directories, owner records and rules for breaking
+ * the lock of a dead process stay as they are.
  *
  * f_lock tries for HYDRA_LOCK_RETRIES times 50 ms (100 times by default) and
  * returns false when the lock stays held or a stop was requested. The caller

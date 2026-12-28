@@ -3,8 +3,7 @@
 #include "fleet/fleet.h"
 #include "hydra_text.h"
 
-/* The heads of the project of the working directory, read from state v2 as
- * lib/state_v2.sh does. */
+/* The heads of the project of the working directory, read from state v2. */
 struct f_head { char project[64], id[64], directory[F_PATH]; };
 /* Every record of the project, stopped heads too, in name order. */
 struct f_heads { char project[64]; struct f_head_row { struct f_head head; char *branch; } *rows; size_t count; };
