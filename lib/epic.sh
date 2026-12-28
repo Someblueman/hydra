@@ -180,7 +180,7 @@ epic_start_proposed() {
     case "$_esd_answer" in
         start*)
             # No more parts run on a computer than the user allows there.
-            epic_view rows "$1" > "$1/rows.tmp2" && mv "$1/rows.tmp2" "$1/rows.tmp" || { rm -rf "$_esd_tmp"; return 1; }
+            if ! epic_view rows "$1" > "$1/rows.tmp2" || ! mv "$1/rows.tmp2" "$1/rows.tmp"; then rm -rf "$_esd_tmp"; return 1; fi
             _esd_host="$(printf '%s\n' "$_esd_answer" | cut -f2)"
             # What was checked is what starts, whatever was published meanwhile.
             # shellcheck disable=SC2154

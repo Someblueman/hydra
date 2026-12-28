@@ -187,23 +187,25 @@ static void running_hint(const struct epic_part *part) {
     printf("follow it with hydra plan status %s", part->run);
 }
 /* What the state means and what the user can do about it. */
+/* What to do about a plan that its agent published. */
+static void proposed_hint(const struct epic *epic, const struct epic_part *part) {
+    if (epic->plans_left && !part->held[0]) printf("its plan starts without you when a part that runs ends; or");
+    else printf("its plan waits for you%s%s:", part->held[0] ? ", because " : "", part->held);
+    printf(" hydra plan show %s, then hydra plan approve %s", part->branch, part->branch);
+}
+
 /* What to do about a part before its plan runs. */
 static void planning_hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
     const char *alone = epic->plans_left ? ", and its plan can start without you" : " with you";
-    if (part->state == EPIC_WAITING) {
-        printf("waits for %s", missing);
-        if (!part->planned) printf("; then an agent plans it%s", alone);
-    } else if (part->state == EPIC_READY) {
-        printf("can start");
-        if (!part->planned) printf("; an agent then plans it%s", alone);
-    } else if (part->state == EPIC_PLANNING) {
+    if (part->state == EPIC_PROPOSED) { proposed_hint(epic, part); return; }
+    if (part->state == EPIC_PLANNING) {
         if (epic->plans_left) printf("its agent plans it%s: hydra switch %s", alone, part->branch);
         else printf("plan it with its agent: hydra switch %s", part->branch);
-    } else {
-        if (epic->plans_left && !part->held[0]) printf("its plan starts without you when a part that runs ends; or");
-        else printf("its plan waits for you%s%s:", part->held[0] ? ", because " : "", part->held);
-        printf(" hydra plan show %s, then hydra plan approve %s", part->branch, part->branch);
+        return;
     }
+    if (part->state == EPIC_WAITING) printf("waits for %s", missing);
+    else printf("can start");
+    if (!part->planned) printf(part->state == EPIC_WAITING ? "; then an agent plans it%s" : "; an agent then plans it%s", alone);
 }
 
 static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
