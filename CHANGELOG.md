@@ -71,6 +71,9 @@ If you installed a timer entry before, install it again to get these fixes.
   nothing: four of them used 11 seconds of processor time in a minute, now 0.03.
 - A workflow run that ends right after its last steps no longer leaves their
   `step.succeeded` out of its events.
+- Hydra checks files against their digests more than twice as fast, and nine times with the SHA
+  instructions of recent Intel, AMD and Apple processors. Inbox gains most in projects
+  whose steps write large outputs; every output is still checked in full at each read.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "fleet/support/sha256_blocks.h"
 #include "fleet/transport/remote.h"
 #include "fleet/transport/server.h"
 #include "fleet/transport/bundle.h"

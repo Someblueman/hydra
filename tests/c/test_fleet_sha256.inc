@@ -64,6 +64,75 @@ static void sha256_refusals(const char *dir) {
     assert(f_hash(missing, digest) == -1);
     assert(!f_hash("/dev/null", digest) && !strcmp(digest, SHA256_EMPTY));
 }
+/* Bytes without a pattern, the same in every run. */
+static unsigned char *sha256_noise(size_t size) {
+    unsigned char *bytes = malloc(size);
+    uint32_t x = 2463534242U;
+    assert(bytes);
+    for (size_t i = 0; i < size; i++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; bytes[i] = (unsigned char)(x >> 11); }
+    return bytes;
+}
+/* The processor's instructions and the portable code give the same state, for
+ * any number of blocks at any alignment. */
+static void sha256_same_blocks(const unsigned char *noise) {
+    uint32_t portable[8] = {1, 2, 3, 4, 5, 6, 7, 0xffffffffU}, hardware[8];
+    if (!f_sha256_has_hardware()) { puts("SHA-256: no instructions for it here, only the portable code was tested"); return; }
+    memcpy(hardware, portable, sizeof(hardware));
+    for (size_t i = 0; i < 400; i++) {
+        f_sha256_portable(portable, noise + i, i % 9);
+        f_sha256_hardware(hardware, noise + i, i % 9);
+        assert(!memcmp(portable, hardware, sizeof(portable)));
+    }
+}
+/* Every length up to two blocks and some longer ones. */
+static size_t sha256_length(size_t i) { return i <= 130 ? i : (i - 130) * 1021; }
+#define SHA256_LENGTHS 150U
+/* A message in two or three parts, cut everywhere, gives its one-shot digest. */
+static void sha256_splits(const unsigned char *noise) {
+    char whole[65], parts[65];
+    struct f_sha256 s;
+    for (size_t size = 0; size <= 200; size++) {
+        f_sha256_text(noise, size, whole);
+        for (size_t cut = 0; cut <= size; cut++) {
+            size_t second = (size - cut) / 2;
+            f_sha256_init(&s);
+            f_sha256_update(&s, noise, cut); f_sha256_update(&s, noise + cut, second); f_sha256_update(&s, noise + cut + second, size - cut - second);
+            f_sha256_final(&s, parts);
+            assert(!strcmp(whole, parts));
+        }
+    }
+}
+static void sha256_noise_path(const char *dir, size_t i, char path[F_PATH]) {
+    char name[32];
+    assert(snprintf(name, sizeof(name), "noise-%03zu", i) > 0 && !f_path(path, F_PATH, dir, name));
+}
+/* The system's own tool gives the same digests. */
+static void sha256_system(const char *dir, const unsigned char *noise) {
+    char script[2 * F_PATH], path[F_PATH], digest[65], *line;
+    char *command[] = {(char *)"sh", (char *)"-c", script, NULL};
+    struct f_capture cap;
+    for (size_t i = 0; i < SHA256_LENGTHS; i++) {
+        sha256_noise_path(dir, i, path);
+        assert(!f_write(path, (const char *)noise, sha256_length(i), true));
+    }
+    assert(snprintf(script, sizeof(script), "cd '%s' && if command -v sha256sum >/dev/null 2>&1; then sha256sum noise-*; else shasum -a 256 noise-*; fi", dir) < (int)sizeof(script));
+    assert(!f_run(command, NULL, 0, 30, &cap) && !cap.status);
+    line = strtok(cap.out, "\n");
+    for (size_t i = 0; i < SHA256_LENGTHS; i++, line = strtok(NULL, "\n")) {
+        f_sha256_text(noise, sha256_length(i), digest);
+        assert(line && !strncmp(line, digest, 64));
+        sha256_noise_path(dir, i, path);
+        assert(!unlink(path));
+    }
+    f_capture_free(&cap);
+}
+static void sha256_compared(const char *dir) {
+    unsigned char *noise = sha256_noise(32768);
+    sha256_same_blocks(noise);
+    sha256_splits(noise);
+    sha256_system(dir, noise);
+    free(noise);
+}
 static void sha256_vectors(const char *dir) {
     char *as = malloc(1000000);
     assert(as);
@@ -74,4 +143,5 @@ static void sha256_vectors(const char *dir) {
     sha256_files(dir, as);
     sha256_refusals(dir);
     free(as);
+    sha256_compared(dir);
 }
