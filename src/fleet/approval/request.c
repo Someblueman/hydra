@@ -5,7 +5,6 @@
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
-#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>

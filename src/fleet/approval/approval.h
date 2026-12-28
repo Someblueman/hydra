@@ -4,6 +4,7 @@
 #include "fleet/workflow/workflow_bindings.h"
 #include "fleet/workflow/workflow_drive.h"
 #include "hydra_text.h"
+#include <stdint.h>
 
 /* The questions of a run to its user. A step of the kind approval-wait makes a
  * request, a directory in <run>/approvals: what is asked, about which commit,
