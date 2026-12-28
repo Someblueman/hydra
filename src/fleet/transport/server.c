@@ -3,6 +3,7 @@
 #include "fleet/support/process.h"
 #include "fleet/transport/server.h"
 #include "fleet/transport/bundle.h"
+#include "fleet/transport/refresh.h"
 #include "fleet/transport/reply.h"
 #include "fleet/transport/waiting.h"
 #include "fleet/fleet.h"
@@ -11,6 +12,7 @@
 #include "fleet/enrollment/receiver.h"
 #include "fleet/agent/agent.h"
 #include "fleet/away/away.h"
+#include "libhydra.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <stdlib.h>
@@ -19,7 +21,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "reply", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", AWAY_CAPABILITY, NULL};
+static const char *capabilities[] = {"list", "overview", "doctor", "admission", "init", "enrollment-init", "enrollment-preflight", "spawn", "signal", "cancel", "send", "tail", "reply", "workflow", "attach", "export", "import", "task-accept", "task-status", "task-observe", "task-start", "task-resume", "task-requests", "task-decide", "task-cancel", "task-logs", "task-result", "task-withdraw", "agent-headless", "workflow-data", "workflow-approval-wait", "agent-auth", "execution-headless", "agent-inventory", "agent-locate-record", AWAY_CAPABILITY, "refresh", NULL};
 /* Additive handshake member: lower-case uname -s and a normalized uname -m
  * (arm64 -> aarch64, amd64 -> x86_64), matching release asset names. */
 static json_object *host_platform(void) {
@@ -39,28 +41,37 @@ bool f_terminal_available(void) {
         sscanf(cap.out, "tmux %u.%u", &major, &minor) == 2 && major >= 3;
     f_capture_free(&cap); return ok;
 }
-static json_object *host_capabilities(void) {
+static json_object *host_capabilities(bool terminal) {
     json_object *caps = json_object_new_array();
     for (size_t i = 0; capabilities[i]; i++) json_object_array_add(caps, json_object_new_string(capabilities[i]));
-    if (f_terminal_available()) json_object_array_add(caps, json_object_new_string("tmux"));
+    if (terminal) json_object_array_add(caps, json_object_new_string("tmux"));
     return caps;
 }
-json_object *f_handshake(void) {
-    json_object *data = json_object_new_object(), *projects = json_object_new_array(), *native = json_object_new_object();
-    char root[F_PATH]; DIR *dir; struct dirent *entry;
+static json_object *versions(void) {
+    json_object *data = json_object_new_object();
     f_string_add(data, "hydra_version", F_VERSION);
     json_object_object_add(data, "fleet_protocol", json_object_new_int(F_PROTOCOL));
     json_object_object_add(data, "task_protocol", json_object_new_int(1));
     json_object_object_add(data, "state_schema", json_object_new_int(2));
     json_object_object_add(data, "event_schema", json_object_new_int(1));
     json_object_object_add(data, "json_schema", json_object_new_int(1));
+    return data;
+}
+json_object *f_handshake_brief(void) {
+    json_object *data = versions();
+    json_object_object_add(data, "capabilities", host_capabilities(false));
+    return f_success("fleet-handshake", data);
+}
+json_object *f_handshake(void) {
+    json_object *data = versions(), *projects = json_object_new_array(), *native = json_object_new_object();
+    char root[F_PATH]; DIR *dir; struct dirent *entry;
     {
         json_object *protocols = json_object_new_object(), *signals = json_object_new_array();
         json_object_object_add(protocols, "core", json_object_new_int(1)); json_object_object_add(protocols, "tui", json_object_new_int(2));
         json_object_object_add(data, "native_protocols", protocols);
         json_object_array_add(signals, json_object_new_string("INT")); json_object_object_add(data, "signals", signals);
     }
-    json_object_object_add(data, "capabilities", host_capabilities());
+    json_object_object_add(data, "capabilities", host_capabilities(f_terminal_available()));
     json_object_object_add(data, "platform", host_platform());
     if (!f_path(root, sizeof(root), f_state_root(), "projects") && (dir = opendir(root))) {
         while ((entry = readdir(dir))) {
@@ -102,26 +113,41 @@ json_object *f_run_hydra(char **argv, unsigned seconds) {
     }
     f_capture_free(&cap); return result;
 }
-static json_object *snapshot(void) {
-    char *argv[] = {(char *)f_hydra, (char *)"snapshot", (char *)"--json", NULL};
-    char path[F_PATH];
+/* What a listing says of a head beyond the canonical snapshot. */
+static void describe_heads(json_object *heads) {
+    char path[F_PATH]; size_t i;
+    for (i = 0; json_object_is_type(heads, json_type_array) && i < json_object_array_length(heads); i++) {
+        json_object *head = json_object_array_get_idx(heads, i), *waiting = f_head_waiting(head); const char *project = f_string(head, "project_id"); char *value;
+        if (waiting) json_object_object_add(head, "waiting", waiting);
+        if (!project || !f_name(project) || snprintf(path, sizeof(path), "%s/projects/%s/repo-root", f_state_root(), project) >= (int)sizeof(path)) continue;
+        value = f_read(path, F_PATH - 1); if (!value) continue;
+        value[strcspn(value, "\r\n")] = '\0'; f_string_add(head, "project_path", value); free(value);
+    }
+}
+/* The canonical snapshot by the library hydra-core uses, without a process;
+ * NULL when it finds the store invalid. */
+static json_object *own_snapshot(void) {
+    char *text = NULL, *reason = NULL; size_t length = 0, reasons = 0; json_object *result = NULL;
+    FILE *out = open_memstream(&text, &length), *err = open_memstream(&reason, &reasons);
+    bool written = out && err && !hydra_write_snapshot(f_state_root(), out, err);
+    if (out && fclose(out)) written = false;
+    if (err) fclose(err);
+    if (written) result = f_parse(text);
+    free(text); free(reason);
+    return result;
+}
+json_object *f_listing(bool brief) {
+    char *argv[] = {(char *)f_hydra, (char *)"snapshot", (char *)"--json", NULL}, *capacity[] = {(char *)f_hydra, "admission", "status", "--summary", NULL};
+    char path[F_PATH]; json_object *result;
     if (!f_path(path, sizeof(path), f_state_root(), "schema-version") && access(path, F_OK)) {
         json_object *data = json_object_new_object(); json_object_object_add(data, "heads", json_object_new_array());
         json_object_object_add(data, "projects", json_object_new_int(0)); return f_success("snapshot", data);
     }
-    {
-        json_object *result = f_run_hydra(argv, 15), *heads = f_field(f_field(result, "data"), "heads"); size_t i;
-        char *capacity[] = {(char *)f_hydra, "admission", "status", "--summary", NULL};
-        if (f_field(result, "data")) json_object_object_add(f_field(result, "data"), "admission", f_run_hydra(capacity, 5));
-        for (i = 0; json_object_is_type(heads, json_type_array) && i < json_object_array_length(heads); i++) {
-            json_object *head = json_object_array_get_idx(heads, i), *waiting = f_head_waiting(head); const char *project = f_string(head, "project_id"); char *value;
-            if (waiting) json_object_object_add(head, "waiting", waiting);
-            if (!project || !f_name(project) || snprintf(path, sizeof(path), "%s/projects/%s/repo-root", f_state_root(), project) >= (int)sizeof(path)) continue;
-            value = f_read(path, F_PATH - 1); if (!value) continue;
-            value[strcspn(value, "\r\n")] = '\0'; f_string_add(head, "project_path", value); free(value);
-        }
-        return result;
-    }
+    result = brief ? own_snapshot() : NULL;
+    if (!result) result = f_run_hydra(argv, 15);
+    if (!brief && f_field(result, "data")) json_object_object_add(f_field(result, "data"), "admission", f_run_hydra(capacity, 5));
+    describe_heads(f_field(f_field(result, "data"), "heads"));
+    return result;
 }
 static json_object *workflow_runs(void) {
     struct f_capture cap = {0}; char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL};
@@ -203,8 +229,9 @@ static json_object *inspect_request(const char *action, json_object *args, size_
 static json_object *builtin_request(const char *action, json_object *request) {
     if (!strcmp(action, "handshake")) return f_handshake();
     if (!strcmp(action, "enrollment-preflight")) return enrollment_preflight(request);
-    if (!strcmp(action, "list")) return snapshot();
+    if (!strcmp(action, "list")) return f_listing(false);
     if (!strcmp(action, "overview")) return task_overview();
+    if (!strcmp(action, "refresh")) return f_refresh_serve(request);
     if (!strcmp(action, "auth")) return auth_serve(request);
     if (!strcmp(action, "task")) return task_serve(request);
     if (!strcmp(action, "away")) return away_serve(request);

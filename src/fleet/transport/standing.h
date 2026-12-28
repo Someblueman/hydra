@@ -1,5 +1,6 @@
 #ifndef HYDRA_FLEET_TRANSPORT_STANDING_H
 #define HYDRA_FLEET_TRANSPORT_STANDING_H
+#include "fleet/support/shape.h"
 #include "fleet/transport/remote.h"
 
 /* How the control centre asks its hosts. It asks every two seconds, so one
@@ -20,4 +21,14 @@ json_object *f_standing_rows(const struct f_remote *remote, unsigned seconds, bo
 void f_standing_ask_later(json_object *names, unsigned seconds);
 /* Forgets how a host did, for an alias that is replaced or removed. */
 void f_standing_forget(const char *name);
+
+/* One private file of a host in fleet/standing, NAME and a suffix. */
+/* The last answer of a host that can say "unchanged" (transport/refresh.h). */
+#define F_ANSWER ".answer"
+/* The record when it fits, was written by f_standing_save, and is for the same
+ * destination under this name; else NULL. */
+json_object *f_standing_load(const struct f_remote *remote, const char *suffix, const struct f_shape *shape);
+/* Adds schema_version and alias to record, which stays the caller's. */
+void f_standing_save(const struct f_remote *remote, const char *suffix, json_object *record);
+void f_standing_drop(const char *name, const char *suffix);
 #endif

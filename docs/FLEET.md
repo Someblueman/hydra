@@ -750,8 +750,15 @@ answer, the refresh that finds out waits for it; the next ones show the row as
 background: at once, then after as long as it has been away, at most 20 seconds later. A
 host that is back is therefore seen within 30 seconds, or at once with `r` or `ctrl+r`. A
 host that took more than a second is also asked in the background while its last answer
-is shown, for at most 10 seconds. What the control centre remembers of such a host is in
-`$HYDRA_HOME/fleet/standing/`. Commands you type, such as `fleet list`, always ask.
+is shown, for at most 10 seconds.
+
+Every two seconds the control centre asks each host for its heads and tasks. When both
+sides have this version of Hydra, one request asks for both and names the answer the
+control centre already has; a host where nothing is different answers only that. The host
+works out its whole answer each time and keeps nothing between two requests: no process,
+no file, no open session. An older host is asked with the separate requests it knows.
+
+What the control centre remembers of its hosts is in `$HYDRA_HOME/fleet/standing/`. Commands you type, such as `fleet list`, always ask.
 
 Errors distinguish `host_key_failed`, `authentication_failed`, `offline`, `timeout`,
 `version_mismatch`, `capability_unavailable`, malformed responses, command failures,

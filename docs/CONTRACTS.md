@@ -896,6 +896,16 @@ host that was off or slow the last time is asked by a detached process bounded b
 request deadline, and its row comes from the private record
 `$HYDRA_HOME/fleet/standing/ALIAS.json` (schema 1). That record is only a cache: it
 is bound to the alias's destination, and it may be deleted at any time.
+A receiver that advertises the capability `refresh` answers the read-only request
+`{"protocol":1,"action":"refresh","known":DIGEST?}` with `fleet-refresh` data
+`{handshake, listed, observed, digest, receiver_observed_at, changed:true}`: its versions
+and capabilities (without `tmux`), the answer to `list` without `admission`, and the answer
+to `overview`. `digest` is the SHA-256 of the first three with every
+`receiver_observed_at` at 0; when it equals `known` the data is only
+`{digest, receiver_observed_at, changed:false}`. The requester judges `handshake` like any
+other, takes the host key from its own SSH client only, and keeps the answer in the private
+`$HYDRA_HOME/fleet/standing/ALIAS.answer` (schema 1). Any other answer, as from an older
+Hydra put in place there, makes it ask `list` and `overview` again in the same refresh.
 The composed model keeps a host that stops answering (`T` state `failed`, or
 connection `unreachable`)
 with the heads and tasks of its previous observation marked retained, with the

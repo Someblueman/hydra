@@ -1,9 +1,9 @@
 #include "fleet/transport/standing.h"
+#include "fleet/transport/refresh.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/parallel.h"
 #include "fleet/support/process.h"
-#include "fleet/support/shape.h"
 #include <fcntl.h>
 #include <string.h>
 #include <sys/file.h>
@@ -44,27 +44,35 @@ static void alias_digest(const struct f_remote *remote, char digest[65]) {
     for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) f_sha256_update(&hash, parts[i], strlen(parts[i]) + 1);
     f_sha256_final(&hash, digest);
 }
-static json_object *standing_read(const struct f_remote *remote) {
-    char path[F_PATH], directory[F_PATH], digest[65]; json_object *record = NULL; bool usable;
-    if (beside(path, remote->name, ".json") || f_path(directory, sizeof(directory), f_home, "fleet/standing") ||
+json_object *f_standing_load(const struct f_remote *remote, const char *suffix, const struct f_shape *shape) {
+    char path[F_PATH], directory[F_PATH], digest[65]; json_object *record = NULL;
+    if (beside(path, remote->name, suffix) || f_path(directory, sizeof(directory), f_home, "fleet/standing") ||
         !f_private_entry(directory, true) || !f_private_entry(path, false) ||
         f_load_json(path, F_LIMIT, &record) != F_FOUND) return NULL;
     alias_digest(remote, digest);
-    usable = f_shape_fits(record, &standing_shape, NULL) && !strcmp(f_string(record, "alias"), digest) &&
-        (f_field(record, "failure") || (f_field(record, "listed") && f_field(record, "observed")));
-    if (usable) return record;
+    if (f_shape_fits(record, shape, NULL) && !strcmp(f_string(record, "alias"), digest)) return record;
     json_object_put(record); return NULL;
 }
-static void standing_write(const struct f_remote *remote, json_object *record) {
-    char path[F_PATH], directory[F_PATH]; const char *text = json_object_to_json_string_ext(record, JSON_C_TO_STRING_PLAIN);
-    if (beside(path, remote->name, ".json") || f_path(directory, sizeof(directory), f_home, "fleet/standing") ||
+void f_standing_save(const struct f_remote *remote, const char *suffix, json_object *record) {
+    char path[F_PATH], directory[F_PATH], digest[65]; const char *text;
+    alias_digest(remote, digest);
+    json_object_object_add(record, "schema_version", json_object_new_int(1)); f_string_add(record, "alias", digest);
+    text = json_object_to_json_string_ext(record, JSON_C_TO_STRING_PLAIN);
+    if (beside(path, remote->name, suffix) || f_path(directory, sizeof(directory), f_home, "fleet/standing") ||
         f_mkdirs(directory) || !f_private_entry(directory, true)) return;
     (void)f_write(path, text, strlen(text), true);
 }
-void f_standing_forget(const char *name) {
+void f_standing_drop(const char *name, const char *suffix) {
     char path[F_PATH];
-    if (!beside(path, name, ".json")) unlink(path);
-    if (!beside(path, name, ".lock")) unlink(path);
+    if (!beside(path, name, suffix)) unlink(path);
+}
+void f_standing_forget(const char *name) {
+    f_standing_drop(name, ".json"); f_standing_drop(name, ".lock"); f_standing_drop(name, F_ANSWER);
+}
+static json_object *standing_read(const struct f_remote *remote) {
+    json_object *record = f_standing_load(remote, ".json", &standing_shape);
+    if (f_field(record, "failure") || (f_field(record, "listed") && f_field(record, "observed"))) return record;
+    json_object_put(record); return NULL;
 }
 /* Held by the process that asks a host nobody waits for. */
 static int take_turn(const char *name) {
@@ -88,20 +96,19 @@ static int64_t number(json_object *record, const char *key) { return json_object
 
 /* Records the answer in rows, to a question that took so many milliseconds. */
 static void standing_note(const struct f_remote *remote, json_object *rows, long took) {
-    json_object *listed = f_field(rows, "listed"), *previous, *record; char digest[65];
+    json_object *listed = f_field(rows, "listed"), *previous, *record;
     int64_t now = (int64_t)time(NULL); bool failed = unreached(listed);
     /* An interrupted question says nothing about the host. */
     if (f_stopped) return;
-    if (!failed && took <= SLOW_MS) { f_standing_forget(remote->name); return; }
-    previous = failed ? standing_read(remote) : NULL; alias_digest(remote, digest);
+    if (!failed && took <= SLOW_MS) { f_standing_drop(remote->name, ".json"); f_standing_drop(remote->name, ".lock"); return; }
+    previous = failed ? standing_read(remote) : NULL;
     record = json_object_new_object();
-    json_object_object_add(record, "schema_version", json_object_new_int(1)); f_string_add(record, "alias", digest);
     f_int_add(record, "asked_at", now);
     f_int_add(record, "failing_since", !failed ? 0 : f_field(previous, "failure") ? number(previous, "failing_since") : now);
     f_int_add(record, "confirmed_at", now);
     if (failed) f_copy_field(record, "failure", rows, "listed");
     else { f_copy_field(record, "listed", rows, "listed"); f_copy_field(record, "observed", rows, "observed"); }
-    standing_write(remote, record);
+    f_standing_save(remote, ".json", record);
     json_object_put(record); json_object_put(previous);
 }
 static json_object *rows_of(json_object *listed, json_object *observed, int64_t confirmed) {
@@ -112,7 +119,7 @@ static json_object *rows_of(json_object *listed, json_object *observed, int64_t 
 }
 static json_object *ask(const struct f_remote *remote, unsigned seconds) {
     long started = f_milliseconds(); json_object *listed = NULL, *rows;
-    json_object *observed = f_observe_pair(remote, "list", "overview", seconds, &listed);
+    json_object *observed = f_refresh_ask(remote, seconds, &listed);
     rows = rows_of(listed, observed, (int64_t)time(NULL));
     standing_note(remote, rows, f_milliseconds() - started);
     return rows;

@@ -112,6 +112,9 @@ If you installed a timer entry before, install it again to get these fixes.
   background. A host that is back shows within 30 seconds, or at once with `r`.
 - The list, details and logs of tasks on a host no longer read each task's whole source
   package. With 25 tasks of 1.5 MB the list took 64 ms on the host and now takes 4.
+- The control centre asks each host one question every two seconds instead of three, and a
+  host where nothing changed answers only that: a seventeenth of the work on the host. Over a
+  line of 25 ms a refresh takes 80 ms instead of 135. An older Hydra is asked as before.
 
 ## [5.2.0] - 2026-12-27
 
