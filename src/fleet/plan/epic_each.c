@@ -109,6 +109,8 @@ static void written_out(json_object *part, size_t i, json_object *out, json_obje
     copies = json_object_new_array();
     if (!fan_out(part, out, copies) && !f_format(path, sizeof(path), "parts[%zu]", i))
         plan_error(errors, path, "invalid_part", "each is a list of 1 to 32 items, each an id or {\"id\", \"value\"}, on a part with an id that is no milestone; the copies are named <part>-<item>");
+    /* Two such parts under one name would leave what needs it with the copies of one. */
+    if (f_field(groups, f_string(part, "id") ? f_string(part, "id") : "")) plan_error(errors, "parts", "duplicate_part", "two parts with each have the same id");
     json_object_object_add(groups, f_string(part, "id") ? f_string(part, "id") : "", copies);
 }
 

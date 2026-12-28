@@ -98,6 +98,12 @@ static void epic_each_cases(void) {
     assert(!strcmp(json_object_to_json_string_ext(f_field(json_object_array_get_idx(parts, 5), "needs"), JSON_C_TO_STRING_PLAIN), "[\"port-auth\",\"port-pay\",\"base\"]"));
     again = epic_normal(epic, errors); assert(again && json_object_equal(again, epic));
     json_object_put(again); json_object_put(epic); json_object_put(draft); json_object_put(errors);
+    /* Two parts with each under one name are refused, also when their copies differ. */
+    draft = f_parse("{\"epic\":\"epic-1\",\"id\":\"twice\",\"goal\":\"g\",\"parts\":[{\"id\":\"prep\",\"each\":[\"a\"],\"objective\":\"A\"},"
+                    "{\"id\":\"prep\",\"each\":[\"b\"],\"objective\":\"B\"},{\"id\":\"after\",\"needs\":[\"prep\"],\"objective\":\"C\"}]}");
+    errors = json_object_new_array();
+    assert(draft && !epic_normal(draft, errors) && strstr(json_object_to_json_string(errors), "duplicate_part"));
+    json_object_put(draft); json_object_put(errors);
     expect_epic(0, "each", "[]", "invalid_part");
     expect_epic(0, "each", "[\"Not An Id\"]", "invalid_part");
     expect_epic(0, "each", "[{\"id\":\"a\"}]", "invalid_part");
