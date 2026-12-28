@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* Markdown laid out into rows, and source lines coloured by language. */
 
@@ -114,12 +115,61 @@ static void code_lines(void) {
     CHECK(row_is(0, "our\" x") && cell(0, 0)->foreground == KT_COLOR_WARNING && cell(5, 0)->foreground == KT_COLOR_TEXT);
 }
 
+/* A wrapped line shows what kt_code_line shows on each row alone, moved left
+ * by the rows before it: the pieces keep their tones, and a wide character, a
+ * tab, a joined emoji or a combining mark at an edge stays where it is. */
+static void code_wrapped(void) {
+    static const char *const texts[] = {"", "short", "\tint x = 41; /* a\tb */ return \"four\\\"\" // no",
+        "\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\t\xe4\xb8\xad\xe4\xb8\xad",
+        "e\xcc\x81" "e\xcc\x81" "e\xcc\x81" "e\xcc\x81" "e\xcc\x81" "e\xcc\x81\001\002 \xff\xe2\x82 12.5",
+        "ab \xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9 \xf0\x9f\x87\xa9\xf0\x9f\x87\xaa \xe2\x9d\xa4\xef\xb8\x8f after it, \xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9 more"};
+    static struct kt_cell wanted[WIDTH * HEIGHT];
+    size_t i;
+    int width, y;
+    for (i = 0; i < 2U * sizeof(texts) / sizeof(texts[0]); i++) for (width = 1; width <= WIDTH - 3; width++) {
+        const char *text = texts[i / 2U];
+        struct kt_rect area = {2, 1, width, HEIGHT - 2};
+        CHECK(kt_init(&canvas, cells, WIDTH * HEIGHT, WIDTH, HEIGHT, i % 2U == 0));
+        kt_clear(&canvas, KT_BASE);
+        for (y = 0; y < HEIGHT; y++) kt_text(&canvas, (struct kt_rect){0, y, WIDTH, 1}, "\xe4\xb8\xad under it \xe4\xb8\xad\xe4\xb8\xad", KT_DANGER);
+        memcpy(wanted, cells, sizeof(cells));
+        kt_code_rows(&canvas, area, text, strlen(text), "c");
+        for (y = 0; y < area.height; y++) {
+            struct kt_canvas all = canvas, row;
+            all.cells = wanted;
+            CHECK(kt_canvas_view(&row, &all, (struct kt_rect){area.x, area.y + y, width, 1}));
+            kt_code_line(&row, (struct kt_rect){-y * width, 0, (y + 1) * width, 1}, text, strlen(text), "c");
+        }
+        CHECK(!memcmp(wanted, cells, sizeof(cells)));
+    }
+}
+
+/* The time of a wrapped line grows with its length and not with its square:
+ * this one takes some milliseconds, and seven seconds when every row begins
+ * at the first character. The bound is far from both. */
+static void code_long(void) {
+    enum { ROWS = 4096, ACROSS = 256 };
+    struct kt_cell *many = calloc((size_t)ROWS * ACROSS, sizeof(*many));
+    char *text = malloc((size_t)ROWS * ACROSS);
+    struct kt_canvas tall;
+    clock_t began;
+    CHECK(many && text && kt_init(&tall, many, (size_t)ROWS * ACROSS, ACROSS, ROWS, true));
+    memset(text, 'x', (size_t)ROWS * ACROSS);
+    began = clock();
+    kt_code_rows(&tall, (struct kt_rect){0, 0, ACROSS, ROWS}, text, (size_t)ROWS * ACROSS, NULL);
+    CHECK(clock() - began < 2 * CLOCKS_PER_SEC);
+    CHECK(many[0].glyph == 'x' && many[(size_t)ROWS * ACROSS - 1U].glyph == 'x');
+    free(many); free(text);
+}
+
 int main(void) {
     inline_text();
     wrapping();
     blocks();
     code_blocks();
     code_lines();
+    code_wrapped();
+    code_long();
     puts("markdown: inline text, wrapping, blocks and code passed");
     return 0;
 }

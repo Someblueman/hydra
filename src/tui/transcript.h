@@ -9,9 +9,30 @@
  * OSC/DCS payloads and other control sequences never reach the outer terminal.
  * Lines wrap at the view width; each continuation row starts with a marker.
  * Unified diffs without their own colors get theme tones; with color disabled
- * their +/- markers remain the distinction. */
+ * their +/- markers remain the distinction. A document is interpreted once
+ * and its lines are kept, so drawing the same text again, scrolled, wider or
+ * in other colours, only lays them out. */
 #define TRANSCRIPT_COLUMNS 4096
 #define TRANSCRIPT_MODEL_COLUMNS 512
+
+/* One interpreted line of the kept document; first counts cells. */
+struct transcript_line {
+    size_t first, count;
+    struct kt_style tone;
+    bool truncated;
+};
+
+/* The last document transcript_render was given, up to its last line with
+ * visible content. A line's cells depend on the text alone. */
+struct transcript_document {
+    char *text;
+    size_t length, text_room;
+    struct transcript_line *lines;
+    size_t line_count, line_room;
+    struct kt_cell *cells;
+    size_t cell_count, cell_room;
+    bool valid, hints;
+};
 
 struct transcript {
     struct kt_terminal_model model;
@@ -20,6 +41,7 @@ struct transcript {
     size_t count;
     bool truncated, diff;
     size_t diff_indent;
+    struct transcript_document document;
 };
 
 struct transcript_layout {
@@ -46,7 +68,8 @@ size_t transcript_rows(const struct transcript *t, int width);
 int transcript_draw(const struct transcript *t, struct kt_canvas *c, struct kt_rect area,
                     size_t first, struct kt_style tone, bool color);
 /* Lays out a whole document into area: trailing blank lines are omitted,
- * unified diffs are toned and provider hints are detected. */
+ * unified diffs are toned and provider hints are detected. Nothing is drawn
+ * when memory ran out. */
 void transcript_render(struct transcript *t, struct kt_canvas *c, struct kt_rect area,
                        const char *text, size_t length, struct transcript_layout *layout);
 #endif

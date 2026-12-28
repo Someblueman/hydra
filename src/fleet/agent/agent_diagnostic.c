@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-json_object *agent_excerpt(const char *text, size_t size) {
+json_object *agent_excerpt_of(const char *text, size_t size, size_t dropped) {
     json_object *excerpt; char *copy; size_t at = 0;
     if (!text || !size || !(copy = malloc(AGENT_DIAGNOSTIC_LIMIT + 1))) return NULL;
     while (at < size) {
@@ -17,10 +17,11 @@ json_object *agent_excerpt(const char *text, size_t size) {
     }
     excerpt = json_object_new_object();
     json_object_object_add(excerpt, "text", json_object_new_string_len(copy, (int)at));
-    json_object_object_add(excerpt, "bytes", json_object_new_int64((int64_t)size));
-    json_object_object_add(excerpt, "truncated", json_object_new_boolean(at < size));
+    json_object_object_add(excerpt, "bytes", json_object_new_int64((int64_t)(size + dropped)));
+    json_object_object_add(excerpt, "truncated", json_object_new_boolean(at < size || dropped));
     free(copy); return excerpt;
 }
+json_object *agent_excerpt(const char *text, size_t size) { return agent_excerpt_of(text, size, 0); }
 
 /* Why status observations were lost: how many, the last failed ingest, and the
  * latest provider status that never reached lifecycle state, if any. */
@@ -45,8 +46,8 @@ void agent_diagnose(json_object *record, const struct agent_stream *stream, cons
     bool unfinished;
     size_t from = stream->malformed ? stream->line_start : stream->consumed;
     if (status) {
-        if (strcmp(stream->adapter, "none") && from < cap->out_bytes) out = agent_excerpt(cap->out + from, cap->out_bytes - from);
-        err = agent_excerpt(cap->err, cap->err_bytes);
+        if (strcmp(stream->adapter, "none") && from < cap->out_bytes) out = agent_excerpt_of(cap->out + from, cap->out_bytes - from, stream->undecoded);
+        err = agent_excerpt_of(cap->err, cap->err_bytes, stream->dropped[1]);
     }
     /* It ended by itself without an error, but never said that it was done. */
     unfinished = status == 1 && !cap->status && agent_unfinished(stream);

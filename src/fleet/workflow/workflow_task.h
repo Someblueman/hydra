@@ -2,6 +2,7 @@
 #define HYDRA_WORKFLOW_TASK_H
 #include "fleet/support/json.h"
 #include "fleet/fleet.h"
+#include "hydra_text.h"
 /* Arguments are borrowed; returned JSON is owned by the caller. */
 json_object *wt_cli(int argc, char **argv);
 struct wt_transfer { int64_t calls, requests, responses; bool complete; };
@@ -17,7 +18,11 @@ bool wt_observation_verified(json_object *observation, json_object *receipt);
 bool wt_nonnegative(json_object *object, const char *key, int64_t *out);
 bool wt_transfer_read(const char *directory, struct wt_transfer *transfer);
 int wt_metrics_tsv(const char *run);
+/* The sums of the three metrics; -1 where the records do not establish one. */
+struct wt_known { int64_t unknown_outcomes, operator_actions, transfer_bytes; };
+struct wt_known wt_metrics_known(const char *run);
 /* Statistics schema 5 remote rows: one per dispatched task step. */
+void wt_remote_rows(const char *run, struct hydra_text *out);
 int wt_remote_tsv(const char *run);
 /* Adds the SHA-256 of run/file to record under the file name. */
 int wt_digest_field(json_object *record, const char *run, const char *file);

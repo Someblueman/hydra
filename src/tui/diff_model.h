@@ -17,6 +17,7 @@ struct diff_line {
     uint32_t length;
     uint32_t mark, marked;  /* the changed part of a changed line: offset and bytes; 0 bytes: all of it */
     int before, after;      /* line numbers; 0 where the line does not exist */
+    uint32_t columns;       /* one more than the columns the text takes; 0 until it is drawn */
     unsigned char kind;
 };
 struct diff_file {

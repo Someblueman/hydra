@@ -497,15 +497,14 @@ static json_object *build_observation(const char *id, const char *directory, int
         !json_object_is_type(f_field(accepted, "accepted_at"), json_type_int) ||
         !(digest = f_string(accepted, "spec_sha256")) || !task_hex(digest, 64) ||
         !task_runtime_valid(state) || f_path(path, sizeof(path), directory, "package.json") || !private_regular(path) ||
-        !(package = f_read_json(path, TASK_PACKAGE_LIMIT)) ||
-        !f_string(package, "spec_sha256") || strcmp(f_string(package, "spec_sha256"), digest)) goto bad;
+        (!(spec = task_package_spec(path, digest)) && (!(package = f_read_json(path, TASK_PACKAGE_LIMIT)) ||
+        !f_string(package, "spec_sha256") || strcmp(f_string(package, "spec_sha256"), digest)))) goto bad;
     if (abandoned && (!strcmp(f_string(state, "state"), "starting") || !strcmp(f_string(state, "state"), "running"))) {
         f_string_add(state, "recorded_state", f_string(state, "state")); f_string_add(state, "state", "outcome_unknown");
         f_string_add(state, "failure", "owner_unavailable");
     }
     task_cancel_view(directory, digest, state);
-    spec = task_spec(f_field(package, "spec"), true);
-    if (!spec) goto bad;
+    if (!spec && !(spec = task_spec(f_field(package, "spec"), true))) goto bad;
     task = json_object_new_object(); f_string_add(task, "task_id", id);
     f_string_add(task, "spec_sha256", digest);
     f_nullable_add(task, "cancellation", f_string(state, "cancellation"));

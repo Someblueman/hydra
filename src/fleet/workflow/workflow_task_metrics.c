@@ -168,3 +168,8 @@ int wt_metrics_tsv(const char *run) {
     metric_tsv("recorded_operator_actions", &metrics.manual);
     metric_tsv("transport_stdio_bytes", &metrics.transfer); return ferror(stdout) ? 1 : 0;
 }
+static int64_t known_sum(const struct metric *metric) { return !strcmp(metric_state(metric), "known") ? metric->sum : -1; }
+struct wt_known wt_metrics_known(const char *run) {
+    struct metrics metrics = collect(run);
+    return (struct wt_known){known_sum(&metrics.receiver), known_sum(&metrics.manual), known_sum(&metrics.transfer)};
+}

@@ -8,7 +8,7 @@
 
 struct native_snapshot *snapshot_new(const char *hydra) { (void)hydra; return NULL; }
 void snapshot_free(struct native_snapshot *s) { (void)s; }
-void snapshot_begin(struct native_snapshot *s, const char *selected, long budget_ms) { (void)s; (void)selected; (void)budget_ms; }
+void snapshot_begin(struct native_snapshot *s, const char *shown, bool fresh, long budget_ms) { (void)s; (void)shown; (void)fresh; (void)budget_ms; }
 bool snapshot_active(const struct native_snapshot *s) { (void)s; return false; }
 bool snapshot_step(struct native_snapshot *s, FILE **rows, bool *timed_out) {
     (void)s; *rows = NULL; *timed_out = false;

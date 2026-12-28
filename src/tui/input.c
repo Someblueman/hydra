@@ -60,6 +60,7 @@ static void jump_return(struct app *app) {
     if (app->view == 7 && app->statistics && (app->statistics->graph_open || app->statistics->head_open)) {
         app->statistics->graph_open = app->statistics->head_open = false;
         app->view = 8;
+        statistics_request(app);
         return;
     }
     app->jump_back = 0;

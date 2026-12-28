@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- `hydra tui` no longer reads the project's ended runs again at every refresh. It compared
+  their state with a word no run has, so one successful run cost a CLI start every two
+  seconds for as long as the control centre was open. They are read again when their
+  records change, and every 30 seconds.
 - The approval text of a plan shows a command that runs again in a review round in full;
   one longer than about 1,000 characters was cut without a word.
 - The approval dialog counts tools and declared writes that do not fit. It could say
@@ -50,12 +54,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directories, such as those of Homebrew.
 - Starting a head no longer fails when macOS has no terminal device to give for a moment
   ("fork failed: Device not configured"); Hydra tries again.
+- An agent step no longer fails because its agent printed more than 8 MB. Hydra reads the
+  output as it comes and keeps only what the receipt needs.
+- `hydra fleet retention` works with thousands of runs and tasks. Above about 1,000 it
+  answered `incomplete_inventory` and could clean up nothing.
 - What a firing starts, such as a tmux server, is no longer stopped with it by systemd or launchd.
 - The printed launchd entry is valid XML: its comment came before the XML declaration.
+- A host that is off keeps its heads in the control centre and reads `disconnected`. Its
+  heads disappeared and it still counted as connected.
 
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- Inbox no longer starts programs at every refresh when every workflow run has
+  ended and nothing was recorded since; a mark made in another window can take 30
+  seconds to show there. Runs that have not ended are still read every time.
+- The control centre counts uncommitted files only in the worktree of the head
+  Work shows, at once when it is selected, instead of in up to five worktrees at
+  every refresh. A worktree in which neither the agent nor Hydra did anything is
+  read at every third refresh, so a file changed from outside while the agent is
+  silent can take about six seconds to show; `ctrl+r` counts now.
+- Landed epics no longer cost `hydra tui` time every four seconds.
+- A very long line in the diff page (a minified or lock file) no longer slows down every key.
+- `hydra tui` reads the agent's output shown in Work once and not again for every frame.
 - `--placement auto`, `hydra plan hosts` and plans for `"any"` host ask all computers at
   once. They asked one after another, so eight that each took a second took eight.
 - `hydra send` and `hydra recv` run in `hydra-fleet` and need it. A message is taken from
@@ -82,7 +103,33 @@ If you installed a timer entry before, install it again to get these fixes.
   says so instead of printing nothing.
 - A workflow run that ends right after its last steps no longer leaves their
   `step.succeeded` out of its events.
+- Hydra checks files against their digests more than twice as fast, and nine times with the SHA
+  instructions of recent Intel, AMD and Apple processors. Inbox gains most in projects
+  whose steps write large outputs; every output is still checked in full at each read.
+- A run with many short parallel steps no longer stands still for a second when its event
+  log is locked for a moment.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
+- Stats loads however many runs a project has: `hydra-fleet` reads their records in one
+  process. From about 24 runs on the page gave up before the read was done; 50 runs took 7.9
+  seconds and now take 0.06. One unreadable file in a run no longer stops the whole page.
+  Without `hydra-fleet` the feed says that it cannot show runs.
+- Stats reads its figures again every 30 seconds instead of every two, and at once when you
+  open it, change a filter or the range, or a run starts, waits or ends. The status line says
+  how old they are.
+- The end of a Codex turn reads only the end of the session files of other heads, where the
+  account's limits are. With 25 sessions of 10 MB it took 84 ms and now takes 7.
+- `hydra land` and `hydra sync` save only the new commits before they merge. They saved the
+  whole history, 34 MB each time in Hydra's own repository. The saved commits restore in the
+  same repository, where a ref keeps what they build on, but no longer into an empty one. See
+  [getting back the commit](docs/workflows.md#getting-back-the-commit-from-before-a-land-or-sync).
+- One host that is off no longer slows the control centre down. Every refresh waited three
+  seconds for it; now only the first one does, and the host is asked again in the
+  background. A host that is back shows within 30 seconds, or at once with `r`.
+- The list, details and logs of tasks on a host no longer read each task's whole source
+  package. With 25 tasks of 1.5 MB the list took 64 ms on the host and now takes 4.
+- The control centre asks each host one question every two seconds instead of three, and a
+  host where nothing changed answers only that: a seventeenth of the work on the host. Over a
+  line of 25 ms a refresh takes 80 ms instead of 135. An older Hydra is asked as before.
 
 ## [5.2.0] - 2026-12-27
 

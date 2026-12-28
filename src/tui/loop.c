@@ -25,7 +25,9 @@ enum { TIMER_REFRESH = 1, TIMER_CLOCK, TIMER_MOTION };
 static void poll_work(struct app *app, bool request) {
     size_t i;
     if (!app->action_depth) {
+        app->periodic = request;
         native_observations_tick(app, request);
+        app->periodic = false;
         bool wanted = work_preview_wanted(app);
         if (wanted && (request || !app->preview_wanted || preview_unread(app))) capture_preview(app);
         app->preview_wanted = wanted;

@@ -187,6 +187,14 @@ static void test_remote_stale_and_disconnected(const char *tui, const char *hydr
     write_input(session.master, "jr", 2U);
     result(wait_for_marker(&session, "Reconnecting to builder", 2000), "r on a host row retries that host");
     if (!result(wait_for_marker(&session, " is connected", 12000), "a host that answers again is connected with a fresh observation")) session_dump(&session);
+    /* A host that is off as the fleet helper reports it: its tasks come from
+     * the helper's record, its heads only from what was shown before. */
+    fixture_path(switched, sizeof(switched), "remote-v3-unreachable.tsv");
+    result(copy_file(switched, switch_path), "switch the host off");
+    write_input(session.master, "r", 1U);
+    if (!result(wait_for_markers(&session, "does not answer", "last seen 45s ago", 12000), "a host that is off says so, with the age of its data")) session_dump(&session);
+    write_input(session.master, "1", 1U);
+    if (!result(wait_for_marker(&session, "builder/feature-", 3000), "a host that is off keeps its heads in the list")) session_dump(&session);
     write_input(session.master, "q", 1U);
     result(wait_for_exit(&session) == 0 && terminal_restored(&session), "stale remote terminal exits and restores the terminal");
     close_session(&session);

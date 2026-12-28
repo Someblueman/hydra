@@ -14,6 +14,11 @@ struct f_capture { char *out, *err, *log; size_t in_bytes, out_bytes, err_bytes;
 struct f_control {
     bool (*stop)(void *context);
     void (*observe)(void *context, const char *stdout_text, size_t size);
+    /* Optional, for a child whose output may be longer than a capture holds.
+     * Called after each read of a stream (0 stdout, 1 stderr) that has used
+     * bytes captured: answers how many of them, starting at *from, are no
+     * longer needed. They leave the capture, so the context counts them. */
+    size_t (*release)(void *context, int stream, size_t used, size_t *from);
     void *context;
     unsigned grace_seconds;
     int log_fd[2];

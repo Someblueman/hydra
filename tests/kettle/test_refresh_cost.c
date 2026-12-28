@@ -11,11 +11,12 @@
  * store itself (as `hydra tui` starts it). git, tmux and the CLI are wrappers
  * that log every start, so the log is the count: the same handful of
  * processes per refresh for 4 heads and for 24, none of them the CLI. The
- * rationing of git is observed too: the selected head and a worktree whose
- * index changed are read at the next refresh, every worktree is read within a
- * bounded number of refreshes, and a read that runs out of time leaves the
- * last good snapshot on screen, marked stale; one worktree git is slow in
- * does not. Workflow runs are asked of the
+ * rationing of git is observed too: only the worktree whose count is on
+ * screen is read, at the next refresh when its index, its head's records or
+ * terminal, or a `hydra exec` run show that something was done, and every few
+ * seconds when nothing does. A read that runs out of time leaves the last
+ * good snapshot on screen, marked stale; one worktree git is slow in does
+ * not. Workflow runs are asked of the
  * CLI only when their records changed or one has not ended. Observing head
  * activity rides on the refresh's one tmux command: the CLI is started once
  * per change of a head's activity and once in a while to say that someone is
@@ -237,7 +238,7 @@ static void cost_bounded(const struct cost *c) {
     CHECK(c->tmux - c->captures == c->refreshes, "one tmux command per refresh, for every session at once");
     CHECK(c->captures <= c->refreshes, "one capture of the selected head per refresh at most");
     CHECK(c->hydra == 0, "the CLI is not started for a refresh");
-    CHECK(c->git <= 5 * c->refreshes, "git reads at most the selected worktree and four others per refresh");
+    CHECK(c->git <= c->refreshes, "git reads at most the worktree on screen per refresh");
 }
 
 /* Moving through the list reads the newly selected head's output, not that
@@ -253,6 +254,7 @@ static void preview_follows(struct kt_session *s) {
     captures = logged("tmux ", "capture-pane");
     printf("20 moves and %d refreshes: %d captures\n", moved, captures);
     CHECK(captures >= 1 && captures <= moved + 3, "the preview follows the selection without a capture per row");
+    CHECK(moved <= 5, "a held key does not start a refresh per row");
 }
 
 static struct cost steady_cost(const char *name, int heads) {
@@ -284,39 +286,130 @@ static int tree_reads(const char *project, int tree) {
     return logged("git ", needle);
 }
 
-/* Every worktree comes round: 23 unselected ones, four per refresh. */
-static void every_worktree_in_turn(struct kt_session *s, const char *project) {
-    struct cost c = watch(s, 14.0);
-    int tree, unread = 0;
-    for (tree = 1; tree <= 24; tree++) unread += tree_reads(project, tree) == 0;
-    printf("24 heads over %d refreshes: %d git processes, %d worktrees never read\n", c.refreshes, c.git, unread);
-    CHECK(c.refreshes >= 6 && unread == 0, "every worktree is read again within six refreshes");
-    CHECK(tree_reads(project, 1) == c.refreshes, "the selected head's worktree is read at every refresh");
-    cost_bounded(&c);
+static int all_reads(void) { return logged("git ", " status --short"); }
+
+/* Seconds until the screen shows a text. */
+static double shown_after(struct kt_session *s, const char *marker, double limit) {
+    double start = kt_now();
+    kt_until(s, marker, limit);
+    return kt_now() - start;
 }
 
-/* The rules git is rationed by, at 24 heads. */
+static void untracked(const char *project, int tree, const char *name) {
+    char path[8192];
+    kt_format(path, sizeof(path), "%s/trees/%d/%s", project, tree, name);
+    kt_write(path, "new\n");
+}
+
+/* The other 23 worktrees are not read, whatever happens in them, until their
+ * head is selected; then at once. */
+static void hidden_worktrees(struct kt_session *s, const char *project) {
+    int tree, hidden = 0;
+    double waited;
+    kt_write(calls, "");
+    changed_index(project, 2);
+    changed_index(project, 20);
+    kt_pump(s, 6.5);
+    for (tree = 2; tree <= 24; tree++) hidden += tree_reads(project, tree);
+    CHECK(hidden == 0, "a worktree that is not on screen is not read, changed or not");
+    kt_send(s, "j");
+    waited = shown_after(s, "1 file changed", 1.9);
+    printf("a head selected: its count after %.2f s\n", waited);
+    CHECK(tree_reads(project, 2) >= 1 && tree_reads(project, 20) == 0, "the head that came on screen is read, and only it");
+    kt_send(s, "k");
+    kt_until(s, "0 files in the worktree", 4);
+}
+
+/* The rules git is rationed by, at 24 heads. tmux says nothing of window
+ * activity here, so the worktree on screen is read at every refresh. */
 static void rationing(void) {
     struct kt_session s;
-    char project[4096], path[8192];
+    struct cost c;
+    char project[4096];
     open_project(&s, "rationed", 24, project, sizeof(project));
-    every_worktree_in_turn(&s, project);
+    c = watch(&s, 6.0);
+    CHECK(tree_reads(project, 1) == c.refreshes, "without word of its terminal the worktree on screen is read at every refresh");
+    cost_bounded(&c);
+    hidden_worktrees(&s, project);
     /* An uncommitted file in the selected worktree shows at the next refresh. */
-    kt_format(path, sizeof(path), "%s/trees/1/untracked.txt", project);
-    kt_write(path, "new\n");
+    untracked(project, 1, "untracked.txt");
     U("1 file changed", 4);
-    /* Three worktrees whose index changed are all read at the next refresh. */
-    kt_pump(&s, 1.0);
-    changed_index(project, 20);
-    changed_index(project, 21);
-    changed_index(project, 22);
-    kt_write(calls, "");
-    kt_pump(&s, 2.6);
-    CHECK(tree_reads(project, 20) && tree_reads(project, 21) && tree_reads(project, 22),
-          "a worktree whose index changed is read at the next refresh");
     preview_follows(&s);
+    kt_pump(&s, 1.0);
+    S("2");
+    kt_pump(&s, 1.0);
+    kt_write(calls, "");
+    kt_pump(&s, 4.6);
+    CHECK(logged("tmux ", "list-sessions") >= 2 && all_reads() == 0, "a screen that shows no count reads no worktree");
     kt_close(&s, "q", 0, 0);
-    puts("PASS rationing: selected head every refresh, changed index next refresh, every worktree in turn");
+    puts("PASS rationing: only the worktree on screen, at once when it comes there");
+}
+
+/* When each session's window last produced output, as the fake tmux says it. */
+static void window_activity(const char *first, long long others) {
+    char text[512];
+    kt_format(text, sizeof(text), "session-1 %s\nsession-2 %lld\nsession-3 %lld\n", first, others, others - 1);
+    kt_write(activity, text);
+}
+
+/* One `hydra exec` run of the project at work, or ended. */
+static void exec_run(const char *project, bool working) {
+    char run[8192], path[8300], pid[32];
+    kt_format(path, sizeof(path), "%s/home/state/v2/projects/project_00000000000000c0/exec", project);
+    kt_mkdir(path);
+    kt_format(run, sizeof(run), "%s/run_00000000000000e1", path);
+    if (working) kt_mkdir(run);
+    kt_format(path, sizeof(path), "%s/worker-pids", run);
+    kt_format(pid, sizeof(pid), "%ld\n", (long)getpid());
+    if (working) kt_write(path, pid);
+    else CHECK(!unlink(path), "the run has ended");
+}
+
+/* A head that prints nothing: its worktree is read every third refresh, and
+ * at the next one when something shows that work was done in it. */
+static void quiet_worktree(void) {
+    struct kt_session s;
+    struct cost c;
+    char project[4096], events[8192];
+    long long silent_since = (long long)time(NULL) - 300;
+    int reads;
+    window_activity("100", silent_since);
+    kt_environment("FAKE_TMUX_ACTIVITY", activity);
+    open_project(&s, "quiet", 3, project, sizeof(project));
+    U("0 files in the worktree", 8);
+    c = watch(&s, 12.0);
+    reads = tree_reads(project, 1);
+    printf("a quiet head: %d reads in %d refreshes\n", reads, c.refreshes);
+    CHECK(reads >= 1 && reads * 2 <= c.refreshes, "a quiet worktree is read every third refresh");
+    /* From outside, without a trace: a bounded time later. */
+    untracked(project, 1, "a.txt");
+    printf("a silent change shows after %.1f s\n", shown_after(&s, "1 file changed", 9));
+    /* What follows shows before the worktree's turn would come: 4 s after a
+     * read at the latest, where the turn comes at 6 s. */
+    untracked(project, 1, "b.txt");
+    window_activity("now", silent_since);
+    U("2 files changed", 4);
+    window_activity("100", silent_since);
+    U("2 files changed", 1);
+    kt_format(events, sizeof(events), "%s/home/state/v2/projects/project_00000000000000c0/heads/head_%016x/events/events.jsonl", project, 1U);
+    untracked(project, 1, "c.txt");
+    kt_write(events, "{\"type\":\"gate.passed\"}\n");
+    U("3 files changed", 4);
+    exec_run(project, true);
+    kt_pump(&s, 2.5);
+    c = watch(&s, 4.0);
+    CHECK(tree_reads(project, 1) == c.refreshes, "while hydra exec works the worktree is read at every refresh");
+    untracked(project, 1, "d.txt");
+    exec_run(project, false);
+    U("4 files changed", 4);
+    kt_pump(&s, 2.5);
+    untracked(project, 1, "e.txt");
+    S("\022");
+    U("5 files changed", 1.5);
+    kt_close(&s, "q", 0, 0);
+    CHECK(!unlink(activity), "activity fixture removed");
+    unsetenv("FAKE_TMUX_ACTIVITY");
+    puts("PASS quiet: a silent worktree every third refresh, at the next one after output, a record, hydra exec, or ctrl+r");
 }
 
 /* tmux does not answer: the refresh gives up after its budget, and says so. */
@@ -347,12 +440,15 @@ static void slow_worktree(void) {
     open_project(&s, "slow-git", 3, project, sizeof(project));
     U("work-3", 9);
     CHECK(HAS("work-1") && HAS("work-2") && !HAS("last good snapshot"), "every head is listed");
+    CHECK(tree_reads(project, 2) == 0, "a worktree that is not on screen is not asked");
+    S("j");
+    U("not counted yet", 4);
+    kt_pump(&s, 7.0);
     asked = tree_reads(project, 2);
-    CHECK(asked == 1, "the slow worktree was asked");
-    kt_pump(&s, 5.0);
-    CHECK(tree_reads(project, 2) == asked && tree_reads(project, 1) > 2, "it is left alone while the others are read");
-    while (!HAS("not counted yet") && asked++ < 5) { S("j"); kt_pump(&s, 0.6); }
-    CHECK(HAS("not counted yet"), "its changes are not said to be none");
+    CHECK(asked == 1, "the slow worktree is asked once and then left alone");
+    CHECK(HAS("not counted yet") && !HAS("last good snapshot"), "its changes are not said to be none");
+    S("k");
+    U("0 files in the worktree", 4);
     CHECK(!unlink(slow_git), "git answers again");
     kt_close(&s, "q", 0, 0);
     puts("PASS slow git: heads listed, the slow worktree named and left alone");
@@ -364,7 +460,7 @@ static void workflow_reads(void) {
     struct kt_session s;
     char project[4096];
     build_project("runs", 2, project, sizeof(project));
-    record_run(project, "finished");
+    record_run(project, "succeeded");
     open_session(&s, project);
     kt_pump(&s, 3.0);
     kt_write(calls, "");
@@ -372,7 +468,7 @@ static void workflow_reads(void) {
     CHECK(logged("hydra ", "") == 0, "an ended, unchanged run and unchanged workspace links are not asked of the CLI again");
     /* The run is a row after the two heads; its Run page names its state. */
     S("jj");
-    U("finished \xc2\xb7 2 of 2 done", 4);
+    U("succeeded \xc2\xb7 2 of 2 done", 4);
     record_run(project, "failed");
     U("failed \xc2\xb7 2 of 2 done", 5);
     /* The CLI calls a run without a live owner stale: only it can tell. */
@@ -385,6 +481,39 @@ static void workflow_reads(void) {
     CHECK(logged("hydra ", "workflow tui-data") >= 2, "a run that has not ended is read at every refresh");
     kt_close(&s, "q", 0, 0);
     puts("PASS workflow reads: ended runs once, again when a record changes; unended runs every refresh");
+}
+
+/* Inbox: a project whose runs have all ended has nothing new to answer until
+ * a record changes, and its requests are not read again before that. The
+ * marks another window makes are looked at every 30 seconds with them. */
+static void inbox_reads(void) {
+    struct kt_session s;
+    char project[4096];
+    build_project("inbox", 2, project, sizeof(project));
+    record_run(project, "succeeded");
+    open_session(&s, project);
+    S("2");
+    kt_pump(&s, 5.0);
+    kt_write(calls, "");
+    kt_pump(&s, 9.0);
+    printf("Inbox, runs ended: %d CLI processes in 9 s\n", logged("hydra ", "attention"));
+    CHECK(logged("tmux ", "list-sessions") >= 3 && logged("hydra ", "attention") <= 2, "ended, unchanged runs are not read again for Inbox");
+    kt_write(calls, "");
+    S("\022");
+    kt_pump(&s, 1.0);
+    CHECK(logged("hydra ", "tui --attention-data") >= 1, "ctrl+r reads them");
+    kt_pump(&s, 2.0);
+    kt_write(calls, "");
+    record_run(project, "failed");
+    kt_pump(&s, 2.6);
+    CHECK(logged("hydra ", "tui --attention-data") >= 1, "runs whose records changed are read at the next refresh");
+    record_run(project, "running");
+    kt_pump(&s, 2.5);
+    kt_write(calls, "");
+    kt_pump(&s, 4.6);
+    CHECK(logged("hydra ", "tui --attention-data") >= 2, "a run that has not ended can ask at any time: it is read at every refresh");
+    kt_close(&s, "q", 0, 0);
+    puts("PASS inbox: read at every refresh only while a run can ask something");
 }
 
 /* The activity.changed events in one head instance's activity log that
@@ -404,13 +533,6 @@ static int recorded_events(const char *project, int head, const char *text) {
         if (found && (!end || found < end)) count++;
     }
     return count;
-}
-
-/* When each session's window last produced output, as the fake tmux says it. */
-static void window_activity(const char *first, long long others) {
-    char text[512];
-    kt_format(text, sizeof(text), "session-1 %s\nsession-2 %lld\nsession-3 %lld\n", first, others, others - 1);
-    kt_write(activity, text);
 }
 
 static void activity_opening(struct kt_session *s, double *waited) {
@@ -530,8 +652,8 @@ static void refresh_cost(void) {
  * its own, so make test-tui-pty runs the cases side by side. */
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*run)(void); } cases[] = {
-        {"cost", refresh_cost}, {"rationing", rationing}, {"workflow-reads", workflow_reads},
-        {"activity", activity_observed}, {"slow-read", slow_read}, {"slow-git", slow_worktree},
+        {"cost", refresh_cost}, {"rationing", rationing}, {"quiet", quiet_worktree}, {"workflow-reads", workflow_reads},
+        {"inbox", inbox_reads}, {"activity", activity_observed}, {"slow-read", slow_read}, {"slow-git", slow_worktree},
     };
     size_t i;
     int ran = 0;

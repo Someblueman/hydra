@@ -64,6 +64,31 @@ assert_equal "D $start 1000 400 30/D $((start + 3600)) 500 400 10/L $((start + 6
 assert_equal "D $((start + 3600)) 500 400 10" "$("$core" agent-usage codex $((start + 1800)) /w "$test_root/x.jsonl" | rows | sed 's|/L.*||')" \
     "Codex: what a resumed session used before is left out"
 assert_equal "" "$("$core" agent-usage codex $start /other "$test_root/x.jsonl" | grep '^D')" "Codex: a session of another directory does not count"
+# Of a long session of another directory only the end is read, for the limits.
+# A window that only the middle names shows whether the middle was read.
+long() { # Usage: long <directory> <limits at the beginning> <limits at the end>
+    printf '{"timestamp":"2026-12-26T09:10:00.000Z","type":"session_meta","payload":{"id":"a","cwd":"%s"}}\n' "$1"
+    count 2026-12-26T09:20:00.000Z 1000 400 30 "$2"
+    awk 'BEGIN { for (i = 0; i < 6000; i++) printf "{\"type\":\"response_item\",\"payload\":{\"text\":\"%0100d\"}}\n", i }'
+    count 2026-12-26T10:20:00.000Z 1500 800 40 "$3"
+}
+hour='{"primary":{"used_percent":50,"window_minutes":60,"resets_at":1798293600},"secondary":null}'
+week='{"primary":{"used_percent":7,"window_minutes":10080,"resets_at":1798693600},"secondary":null}'
+long /other "$hour" "$week" > "$test_root/other.jsonl"
+long /other "$hour" null > "$test_root/early.jsonl"
+long /w "$hour" "$week" > "$test_root/own.jsonl"
+assert_equal "L $((start + 4800)) 10080 7 1798693600" "$("$core" agent-usage codex $start /w "$test_root/other.jsonl" | rows)" \
+    "Codex: of a long session of another directory only the end is read"
+assert_equal "L $((start + 1200)) 60 50 1798293600" "$("$core" agent-usage codex $start /w "$test_root/early.jsonl" | rows)" \
+    "Codex: all of it is read when its end names no limits"
+for order in "other own x" "x other own" "own x other"; do
+    set --
+    for name in $order; do set -- "$@" "$test_root/$name.jsonl"; done
+    assert_equal "D $start 2000 800 60/D $((start + 3600)) 1000 800 20/L $((start + 4800)) 10080 7 1798693600" \
+        "$("$core" agent-usage codex $start /w "$@" | rows | sed 's|/L [0-9]* 300 [^/]*||; s|/L [0-9]* 60 [^/]*||')" \
+        "Codex: every session of this directory counts in full, whichever comes first ($order)"
+done
+
 "$core" agent-usage claude $start / "$test_root/none.jsonl" >/dev/null 2>&1
 assert_failure $? "a file that is missing is an error"
 "$core" agent-usage other $start / "$test_root/c.jsonl" >/dev/null 2>&1

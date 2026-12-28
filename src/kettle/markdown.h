@@ -21,8 +21,13 @@ int kt_markdown(struct kt_canvas *canvas, struct kt_rect area, const char *text,
  * "py", "sh", ...); NULL or one that is not known colours nothing. Each line
  * stands alone, so a block comment or a string is only recognised on the line
  * where it opens. Tabs go to the next multiple of 4. An area that begins left
- * of the canvas shows the line's later columns: draw it once more for each
- * row, a canvas's width further left, to wrap a line and keep its tones. */
+ * of the canvas shows the line's later columns. */
 void kt_code_line(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language);
+
+/* The line wrapped at the width of `area`, over as many of its rows as it
+ * needs. Tones go on from row to row, and a wide character or a tab that the
+ * edge cuts is not moved: each row shows the columns kt_code_line would show
+ * there. The time it takes grows with the text shown, not with the rows. */
+void kt_code_rows(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language);
 
 #endif

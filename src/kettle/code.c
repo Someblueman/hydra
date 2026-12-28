@@ -85,7 +85,8 @@ static size_t block_comment_end(const struct language *l, const char *text, size
     return length;
 }
 
-/* The piece of the line that starts at `at`: its end, and its look. */
+/* The piece of the line that starts at `at`: its end, and its look but for a
+ * keyword's (keyword_tone). */
 static size_t piece(const struct language *l, const char *text, size_t length, size_t at, struct kt_style *style) {
     size_t end;
     *style = KT_INK(KT_COLOR_TEXT, 0);
@@ -97,7 +98,6 @@ static size_t piece(const struct language *l, const char *text, size_t length, s
     if (!word_byte(text[at])) return end;
     while (end < length && (word_byte(text[end]) || (digit(text[at]) && text[end] == '.'))) end++;
     if (digit(text[at])) *style = KT_INK(KT_COLOR_INFO, 0);
-    else if (listed(l->keywords, text + at, end - at)) *style = KT_INK(KT_COLOR_ACCENT, 0);
     return end;
 }
 
@@ -114,24 +114,80 @@ static int hidden_width(uint32_t cp) {
     return width < 0 ? 1 : width;
 }
 
-void kt_code_line(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language) {
-    const struct language *l = language_of(language);
-    struct kt_rect row = {area.x, area.y, area.width, 1};
+/* A place in a line: the next byte and its column, and the piece it is in. */
+struct place {
+    const struct language *language;
+    const char *text;
+    size_t length, at, start, end;
+    int column;
     struct kt_style style;
-    size_t at = 0, end = 0;
-    int column = 0;
-    if (area.height < 1) return;
-    while (at < length) {
-        uint32_t cp;
-        size_t used;
+};
+
+static struct place line_start(const char *text, size_t length, const char *language) {
+    return (struct place){language_of(language), text, length, 0, 0, 0, 0, KT_INK(KT_COLOR_TEXT, 0)};
+}
+
+/* Looking a word up is most of the work, so it waits until one is drawn. */
+static void keyword_tone(struct place *p) {
+    const char *word = p->text + p->start;
+    if (p->language && p->at < p->end && word_byte(*word) && !digit(*word) &&
+        listed(p->language->keywords, word, p->end - p->start)) p->style = KT_INK(KT_COLOR_ACCENT, 0);
+}
+
+/* Takes the next character, to draw it or to pass over it; false at the end
+ * of the line. */
+static bool take(struct place *p, uint32_t *cp, bool drawn) {
+    size_t used;
+    if (p->at >= p->length) return false;
+    if (p->at >= p->end) {
+        p->start = p->at;
+        p->end = piece(p->language, p->text, p->length, p->at, &p->style);
+        if (drawn) keyword_tone(p);
+    }
+    used = kt_utf8_decode(p->text + p->at, p->length - p->at, cp);
+    p->at += used;
+    return used != 0;
+}
+
+/* Draws what is left of the line from p on. Nothing beyond the column after
+ * the canvas's last can change a cell. */
+static void draw_from(struct kt_canvas *canvas, struct kt_rect area, struct place p) {
+    struct kt_rect row = {area.x, area.y, area.width, 1};
+    uint32_t cp;
+    keyword_tone(&p);
+    while (area.x + p.column <= canvas->width && take(&p, &cp, true)) {
         int width;
-        if (at >= end) end = piece(l, text, length, at, &style);
-        used = kt_utf8_decode(text + at, length - at, &cp);
-        if (!used) return;
-        at += used;
-        if (cp == '\t') { column = draw_tab(canvas, area, column, style); continue; }
-        width = area.x + column < 0 ? hidden_width(cp) : kt_put_scalar(canvas, row, area.x + column, cp, style);
+        if (cp == '\t') { p.column = draw_tab(canvas, area, p.column, p.style); continue; }
+        width = area.x + p.column < 0 ? hidden_width(cp) : kt_put_scalar(canvas, row, area.x + p.column, cp, p.style);
         if (width < 0) return;
-        column += width;
+        p.column += width;
+    }
+}
+
+/* Moves to the first character that shows at `column` or later; a tab that
+ * ends after it does. */
+static void skip_to(struct place *p, int column) {
+    while (p->column < column) {
+        struct place next = *p;
+        uint32_t cp;
+        if (!take(&next, &cp, false)) return;
+        next.column = cp == '\t' ? p->column + 4 - p->column % 4 : p->column + hidden_width(cp);
+        if (cp == '\t' && next.column > column) return;
+        *p = next;
+    }
+}
+
+void kt_code_line(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language) {
+    if (area.height > 0) draw_from(canvas, area, line_start(text, length, language));
+}
+
+void kt_code_rows(struct kt_canvas *canvas, struct kt_rect area, const char *text, size_t length, const char *language) {
+    struct place p = line_start(text, length, language);
+    int row;
+    for (row = 0; row < area.height; row++) {
+        struct kt_canvas view;
+        if (!kt_canvas_view(&view, canvas, (struct kt_rect){area.x, area.y + row, area.width, 1})) return;
+        skip_to(&p, row * area.width);
+        draw_from(&view, (struct kt_rect){-row * area.width, 0, (row + 1) * area.width, 1}, p);
     }
 }

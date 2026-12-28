@@ -58,6 +58,14 @@ static void close_stream(struct capture_stream *stream) {
     close(stream->pipe[0]);
     stream->pipe[0] = -1;
 }
+/* Forgets what the context no longer needs, so that long output is no fault. */
+static void release_captured(struct capture_stream *stream, int index, struct f_control *control) {
+    size_t from = 0, size = control->release(control->context, index, stream->used, &from);
+    if (!size) return;
+    memmove(stream->buffer + from, stream->buffer + from + size, stream->used - from - size);
+    stream->used -= size;
+    stream->buffer[stream->used] = '\0';
+}
 /* Drain one stream and report whether its capture limit was reached. */
 static bool drain_stream(struct capture_stream *stream, int index, struct f_control *control) {
     if (stream->pipe[0] < 0) return false;
@@ -69,6 +77,7 @@ static bool drain_stream(struct capture_stream *stream, int index, struct f_cont
         stream->buffer[stream->used] = '\0';
         if (control && control->observe && index == 0)
             control->observe(control->context, stream->buffer, stream->used);
+        if (control && control->release) release_captured(stream, index, control);
     }
     bool full = stream->full || stream->used == F_LIMIT;
     stream->full = full;

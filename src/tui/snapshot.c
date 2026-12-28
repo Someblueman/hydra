@@ -7,38 +7,43 @@
 #include "snapshot.h"
 #include "store.h"
 #include "wake.h"
+#include "worktree_look.h"
 #include <sys/utsname.h>
 /* A refresh of the local head snapshot (snapshot.h). In order: the project is
  * located once (one git command for the life of the process), the store is
  * read in this process, and then, side by side, tmux lists the live sessions,
- * git counts uncommitted files in the worktrees that need it, and the shell
+ * git counts the uncommitted files that are on screen, and the shell
  * CLI describes leftover worktrees if the store shows any could exist. The
  * rows are written when the last of them has ended.
  *
- * git is the only cost that could grow with the number of heads, so it is
- * rationed. A worktree is asked again when its index or HEAD changed, when it
- * is the selected head's, or when its turn comes: a fixed number of unchanged
- * worktrees per refresh, least recently read first. A count can therefore lag
- * an edit that touched neither index nor HEAD by a few refreshes; it cannot
- * lag the selected head, a commit or a staged change. A worktree that takes
- * git too long keeps the count it had and is left alone for a while, so one
- * huge checkout never keeps the heads off the screen. */
+ * git reads a whole worktree to count its uncommitted files, so it is asked
+ * only for the count that is on screen: the one of the head Work shows. The
+ * other worktrees keep the count they had; when one comes on screen it is
+ * read at once. The worktree on screen is read again at the refresh that
+ * finds anything done in it through Hydra or any output of its agent
+ * (worktree_look.c), and otherwise after QUIET_READ_MS, so only a change made
+ * silently from outside can take that long, and a refresh, to show. A
+ * worktree that takes git too long keeps the count it had and is left alone
+ * for a while, so one huge checkout never keeps the heads off the screen. */
 
 #define SNAPSHOT_PROBES 4U
-#define SNAPSHOT_ROTATION 4U
+/* With a refresh every two seconds: every third. */
+#define QUIET_READ_MS 5000L
 
-enum { DIFF_IDLE, DIFF_QUEUED, DIFF_RUNNING, DIFF_RESTING };
+/* DIFF_ASKING waits for what tmux says about the head's terminal. */
+enum { DIFF_IDLE, DIFF_ASKING, DIFF_QUEUED, DIFF_RUNNING, DIFF_RESTING };
 
-/* The uncommitted files of one worktree, and what its index and HEAD looked
- * like when they were counted. */
+/* The uncommitted files of one worktree, and what it looked like when they
+ * were counted. */
 struct diff_entry {
     char worktree[STORE_PATH];
-    struct store_stamp index, head;
+    struct worktree_look look, now;
+    char session[STORE_TEXT];
     unsigned count;
     bool counted;
-    /* The refresh that asked last, and the one before which git, having
-     * taken too long, is not asked again. */
-    unsigned long long read_at, rests_until;
+    /* The refresh before which git, having taken too long, is not asked
+     * again. */
+    unsigned long long rests_until;
     bool wanted;
     int state;
 };
@@ -46,7 +51,6 @@ struct diff_entry {
 struct diff_probe {
     struct native_capture job;
     size_t entry;
-    struct store_stamp index, head;
 };
 
 struct native_snapshot {
@@ -61,7 +65,8 @@ struct native_snapshot {
     bool active, read, failed, timed_out;
     struct timespec started;
     long budget_ms;
-    char selected[TEXT];
+    char shown[TEXT];
+    bool every, fresh;
     struct store_snapshot store;
     struct native_capture locate, sessions, leftovers;
     char *session_text, *leftover_rows;
@@ -146,23 +151,6 @@ static void locate_start(struct native_snapshot *s) {
 
 /* ---- uncommitted files ---------------------------------------------------- */
 
-/* The index and HEAD of a worktree: a linked worktree's .git is a file that
- * names its directory. Stamps of what cannot be found are all zero. */
-static void worktree_stamps(const char *worktree, struct store_stamp *index, struct store_stamp *head) {
-    char dotgit[STORE_PATH], line[STORE_PATH], directory[STORE_PATH] = "", path[STORE_PATH];
-    struct stat info;
-    store_path(dotgit, sizeof(dotgit), "%s/.git", worktree);
-    if (stat(dotgit, &info) == 0 && S_ISDIR(info.st_mode)) copy_text(directory, sizeof(directory), dotgit);
-    else if (store_first_line(dotgit, line, sizeof(line)) && !strncmp(line, "gitdir: ", 8)) {
-        if (line[8] == '/') copy_text(directory, sizeof(directory), line + 8);
-        else store_path(directory, sizeof(directory), "%s/%s", worktree, line + 8);
-    }
-    store_path(path, sizeof(path), "%s/index", directory);
-    (void)store_stamp(directory[0] ? path : "", index);
-    store_path(path, sizeof(path), "%s/HEAD", directory);
-    (void)store_stamp(directory[0] ? path : "", head);
-}
-
 static struct diff_entry *diff_find(struct native_snapshot *s, const char *worktree) {
     size_t i;
     for (i = 0; i < s->diff_count; i++) if (!strcmp(s->diffs[i].worktree, worktree)) return &s->diffs[i];
@@ -191,42 +179,40 @@ static void diffs_compact(struct native_snapshot *s) {
     s->diff_count = to;
 }
 
-/* Queues the worktrees that must be read: never read, changed, or selected. */
-static void diffs_queue_changed(struct native_snapshot *s) {
-    size_t i;
-    for (i = 0; i < s->store.head_count; i++) {
-        const struct store_head *h = &s->store.heads[i];
-        struct diff_entry *entry = h->worktree[0] ? diff_add(s, h->worktree) : NULL;
-        struct store_stamp index, head;
-        if (!entry) continue;
-        entry->wanted = true;
-        if (s->refresh < entry->rests_until) { entry->state = DIFF_RESTING; continue; }
-        worktree_stamps(entry->worktree, &index, &head);
-        if (!entry->read_at || !strcmp(h->branch, s->selected) ||
-            !store_stamp_equal(&index, &entry->index) || !store_stamp_equal(&head, &entry->head)) entry->state = DIFF_QUEUED;
-    }
-}
-
-/* Queues the unchanged worktrees whose turn it is: the least recently read. */
-static void diffs_queue_rotation(struct native_snapshot *s) {
-    size_t turn, i;
-    for (turn = 0; turn < SNAPSHOT_ROTATION; turn++) {
-        struct diff_entry *oldest = NULL;
-        for (i = 0; i < s->diff_count; i++) {
-            struct diff_entry *entry = &s->diffs[i];
-            if (entry->state == DIFF_IDLE && (!oldest || entry->read_at < oldest->read_at)) oldest = entry;
-        }
-        if (!oldest) return;
-        oldest->state = DIFF_QUEUED;
-    }
+/* Whether the count on screen is read at this refresh; DIFF_ASKING while only
+ * the head's terminal can still say so. A headless agent has no terminal
+ * that would show it at work. */
+static int diff_due(const struct native_snapshot *s, const struct store_head *h, struct diff_entry *entry) {
+    if (s->refresh < entry->rests_until) return DIFF_RESTING;
+    worktree_look(h, &entry->look, &entry->now);
+    copy_text(entry->session, sizeof(entry->session), h->live_key);
+    if (s->fresh || !entry->counted || !strcmp(h->mode, "headless") || elapsed_ms(&entry->look.taken) >= QUIET_READ_MS ||
+        !worktree_look_same(&entry->look, &entry->now)) return DIFF_QUEUED;
+    return DIFF_ASKING;
 }
 
 static void diffs_plan(struct native_snapshot *s) {
     size_t i;
     for (i = 0; i < s->diff_count; i++) { s->diffs[i].wanted = false; s->diffs[i].state = DIFF_IDLE; }
-    diffs_queue_changed(s);
+    for (i = 0; i < s->store.head_count; i++) {
+        const struct store_head *h = &s->store.heads[i];
+        struct diff_entry *entry = h->worktree[0] ? diff_add(s, h->worktree) : NULL;
+        if (!entry) continue;
+        entry->wanted = true;
+        if (s->every || !strcmp(h->branch, s->shown)) entry->state = diff_due(s, h, entry);
+    }
     diffs_compact(s);
-    diffs_queue_rotation(s);
+}
+
+/* tmux has answered (or could not): a worktree that looks untouched is left
+ * out when its head's terminal was silent too. */
+static void diffs_resolve(struct native_snapshot *s) {
+    size_t i;
+    for (i = 0; i < s->diff_count; i++) {
+        struct diff_entry *e = &s->diffs[i];
+        if (e->state == DIFF_ASKING)
+            e->state = worktree_terminal_silent(s->activity_text, e->session, e->look.wall) ? DIFF_IDLE : DIFF_QUEUED;
+    }
 }
 
 static void probe_start(struct native_snapshot *s, struct diff_probe *probe, size_t entry) {
@@ -235,11 +221,10 @@ static void probe_start(struct native_snapshot *s, struct diff_probe *probe, siz
     char *argv[] = {(char *)"git", (char *)"--no-optional-locks", (char *)"-C", e->worktree, (char *)"status", (char *)"--short", NULL};
     long budget = remaining_ms(s);
     probe->entry = entry;
-    worktree_stamps(e->worktree, &probe->index, &probe->head);
     e->state = DIFF_RUNNING;
     if (native_capture_start(&probe->job, argv, budget < HYDRA_TUI_DIFF_BUDGET_MS ? budget : HYDRA_TUI_DIFF_BUDGET_MS)) return;
     /* A command that cannot start says nothing, which counts as no files. */
-    e->count = 0; e->counted = true; e->read_at = s->refresh; e->state = DIFF_IDLE;
+    e->count = 0; e->counted = true; e->look = e->now; e->state = DIFF_IDLE;
 }
 
 static void probe_accept(struct native_snapshot *s, struct diff_probe *probe) {
@@ -249,14 +234,13 @@ static void probe_accept(struct native_snapshot *s, struct diff_probe *probe) {
     if (timed_out) {
         free(text);
         e->rests_until = s->refresh + HYDRA_TUI_DIFF_REST;
-        e->read_at = s->refresh; e->state = DIFF_IDLE;
+        e->state = DIFF_IDLE;
         return;
     }
     e->count = 0; e->counted = true;
     for (line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : line + strlen(line)) e->count++;
     free(text);
-    e->index = probe->index; e->head = probe->head;
-    e->read_at = s->refresh; e->state = DIFF_IDLE;
+    e->look = e->now; e->state = DIFF_IDLE;
 }
 
 /* Finished reads are taken and waiting ones started, a few at a time. True
@@ -347,6 +331,7 @@ static bool refresh_advance(struct native_snapshot *s) {
     if (s->failed) return false;
     if (s->sessions.pid && native_capture_step(&s->sessions)) sessions_accept(s, command_text(s, &s->sessions));
     if (s->leftovers.pid && native_capture_step(&s->leftovers)) s->leftover_rows = command_text(s, &s->leftovers);
+    if (!s->sessions.pid) diffs_resolve(s);
     busy = probes_step(s);
     return busy || s->sessions.pid || s->leftovers.pid;
 }
@@ -366,13 +351,14 @@ static void refresh_end(struct native_snapshot *s) {
     s->active = false;
 }
 
-void snapshot_begin(struct native_snapshot *s, const char *selected, long budget_ms) {
+void snapshot_begin(struct native_snapshot *s, const char *shown, bool fresh, long budget_ms) {
     if (s->active) return;
     s->active = true; s->read = s->failed = s->timed_out = false;
     s->refresh++;
     s->budget_ms = budget_ms;
     (void)clock_gettime(CLOCK_MONOTONIC, &s->started);
-    copy_text(s->selected, sizeof(s->selected), selected);
+    s->every = shown == NULL; s->fresh = fresh;
+    copy_text(s->shown, sizeof(s->shown), shown ? shown : "");
     if (!s->located) locate_start(s);
 }
 
@@ -439,7 +425,7 @@ int snapshot_print(const char *hydra, FILE *out) {
     char bytes[8192];
     size_t length;
     if (!s) return 1;
-    snapshot_begin(s, "", HYDRA_TUI_LOCAL_CAPTURE_BUDGET_MS);
+    snapshot_begin(s, NULL, true, HYDRA_TUI_LOCAL_CAPTURE_BUDGET_MS);
     while (!snapshot_step(s, &rows, &timed_out)) { wake_reset(); (void)nanosleep(&pause, NULL); }
     snapshot_free(s);
     if (!rows) { fputs(timed_out ? "hydra-tui: reading the head snapshot timed out\n" : "hydra-tui: the head snapshot could not be read\n", stderr); return 1; }

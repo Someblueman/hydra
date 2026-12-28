@@ -102,7 +102,7 @@ bool store_write(const struct store_snapshot *snapshot, const char *sessions, st
 struct store_runs {
     char project[STORE_TEXT];  /* the project's ID; empty when it has none */
     size_t count;              /* run_* entries */
-    /* Every run has ended (finished, failed or cancelled): what the CLI
+    /* Every run has ended (succeeded, failed or cancelled): what the CLI
      * prints for it no longer depends on the clock or on a live owner. */
     bool settled;
     /* Changes when a run is added or removed or a recorded graph changes. */
@@ -110,6 +110,9 @@ struct store_runs {
     /* Changes when the records a settled run is shown from change: its
      * state, its step directories and its spawned heads' retirement. */
     unsigned long long records;
+    /* Changes when a run is added or removed or its state is written, and not
+     * while one merely goes on: a run started, waits or has ended. */
+    unsigned long long states;
 };
 void store_runs(const struct store_location *where, struct store_runs *runs);
 
