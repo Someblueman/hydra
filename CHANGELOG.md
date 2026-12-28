@@ -90,6 +90,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- `hydra help`, `hydra COMMAND --help` and the completions of bash, zsh and fish are written
+  from one table, so they no longer differ from each other. Help lists every option of a
+  command, the completions know the subcommands and options of every command, the values an
+  option can take, and offer files where a file is meant. Generate your completion script
+  again to get this. `hydra dashboard-exit --help` no longer closes the dashboard, and
+  `hydra integrate --help` shows its full usage.
 - Inbox no longer starts programs at every refresh when every workflow run has
   ended and nothing was recorded since; a mark made in another window can take 30
   seconds to show there. Runs that have not ended are still read every time.

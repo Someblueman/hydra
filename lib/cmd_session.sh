@@ -93,11 +93,6 @@ EOF
     fi
 }
 
-cmd_kill() {
-    _load_lib cmd_fleet
-    cmd_fleet_dispatch kill "$@"
-}
-
 cmd_cycle_layout() {
     cycle_layout
 }

@@ -26,7 +26,8 @@ setup_test_env() {
     . "$SCRIPT_DIR/../lib/state.sh"
     . "$SCRIPT_DIR/../lib/messages.sh"
     . "$SCRIPT_DIR/../lib/cmd_fleet.sh"
-    . "$SCRIPT_DIR/../lib/cmd_messages.sh"
+    cmd_send() { _messages_native send "$@"; }
+    cmd_recv() { _messages_native recv "$@"; }
     TEST_PROJECT_ID=project_0123456789abcdefabcd
     git init -q "$TEST_HOME/repo"
     mkdir -p "$TEST_HOME/repo/.git/hydra"
