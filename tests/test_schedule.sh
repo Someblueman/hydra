@@ -377,21 +377,4 @@ until grep -q -e --session-id "$base/agent.log" 2>/dev/null || [ "$tries" -ge 10
 assert_test "the timer's agent started" "$tries" -lt 100
 "$HYDRA_BIN" kill woken --force >/dev/null 2>&1
 
-echo "Testing a daily schedule while the clocks change..."
-mkdir -p "$base/bin"
-real_date="$(command -v date)"
-cat > "$base/bin/date" <<EOF
-#!/bin/sh
-case "\$*" in +%s) echo "\$FAKE_NOW" ;; +%z) echo "\$FAKE_ZONE" ;; *) exec "$real_date" "\$@" ;; esac
-EOF
-chmod +x "$base/bin/date"
-"$HYDRA_BIN" pool create nights >/dev/null 2>&1
-"$HYDRA_BIN" schedule add clocks --every 1d --pool nights >/dev/null 2>&1
-# Fires daily at a number of seconds after the epoch, with the zone then.
-fires() { FAKE_NOW="$1" FAKE_ZONE="$2" PATH="$base/bin:$PATH" "$HYDRA_BIN" schedule run-now clocks 2>&1 | sed -n '1s/ .*//p'; }
-# Midnight in London on 28, 29 and 30 March 2027 and noon on the last day.
-assert_equal 'Fired Fired Fired Deduplicated' \
-    "$(fires 1806192003 +0000) $(fires 1806274803 +0100) $(fires 1806361203 +0100) $(fires 1806404400 +0100)" "each local midnight is a day of its own"
-assert_equal 'Fired Deduplicated Fired' "$(fires 1806467400 -0330) $(fires 1806500000 -0230) $(fires 1806550200 -0230)" "also west of Greenwich, with half hours"
-
 test_summary

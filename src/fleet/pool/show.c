@@ -111,30 +111,30 @@ void pool_show_status(const struct pool *pool) {
     for (size_t i = 0; i < pool->count; i++) show_task(&pool->tasks[i]);
 }
 
-static int only_pools(const struct dirent *entry) { return pool_name_valid(entry->d_name); }
+static int only_pools(const struct dirent *entry) { return f_record_name(entry->d_name); }
 static int by_name(const struct dirent **left, const struct dirent **right) { return strcmp((*left)->d_name, (*right)->d_name); }
 static void list_one(const struct pool *pool, bool first) {
     char state[16]; int64_t tasks = f_record_number(pool->directory, "task-count");
     size_t claimed = pool_count(pool, POOL_CLAIMED), ready = pool_count(pool, POOL_READY), recovery = pool_count(pool, POOL_RECOVERY);
     f_record_copy(pool->directory, "state", state, sizeof(state));
-    if (pool->json) printf("%s{\"pool\":\"%s\",\"state\":\"%s\",\"tasks\":%" PRId64 ",\"claimed\":%zu,\"ready\":%zu,\"recovery_required\":%zu}", first ? "" : ",", pool->name, state, tasks, claimed, ready, recovery);
+    if (pool->by.json) printf("%s{\"pool\":\"%s\",\"state\":\"%s\",\"tasks\":%" PRId64 ",\"claimed\":%zu,\"ready\":%zu,\"recovery_required\":%zu}", first ? "" : ",", pool->name, state, tasks, claimed, ready, recovery);
     else printf("%s\t%s\ttasks=%" PRId64 "\tclaimed=%zu\tready=%zu\trecovery-required=%zu\n", pool->name, state, tasks, claimed, ready, recovery);
 }
 /* A pool that cannot be read is named on standard error; the others are
  * listed all the same. */
 int pool_list(struct pool *pool) {
     struct dirent **entries = NULL; int count = scandir(pool->root, &entries, only_pools, by_name), status = 0; bool first = true;
-    if (pool->json) fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"pool list\",\"data\":{\"pools\":[", stdout);
+    if (pool->by.json) fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"pool list\",\"data\":{\"pools\":[", stdout);
     for (int i = 0; i < count; i++) {
         const char *name = entries[i]->d_name;
         if (!f_copy(pool->name, sizeof(pool->name), name) && !f_path(pool->directory, F_PATH, pool->root, name) && f_record_has(pool->directory, "pool-id")) {
-            pool->quiet = true;
+            pool->by.quiet = true;
             if (pool_load(pool)) { list_one(pool, first); first = false; }
             else { fprintf(stderr, "Error: pool '%s' has a damaged record; see hydra pool status %s\n", name, name); status = 1; }
         }
         free(entries[i]);
     }
     free(entries);
-    if (pool->json) puts("]}}"); else if (first && !status) puts("No pools");
+    if (pool->by.json) puts("]}}"); else if (first && !status) puts("No pools");
     return status;
 }

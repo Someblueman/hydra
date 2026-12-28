@@ -1,4 +1,5 @@
 #include "fleet/state/records.h"
+#include "fleet/state/heads.h"
 #include "fleet/support/files.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -51,6 +52,16 @@ bool f_record_put_number(const char *directory, const char *name, int64_t value)
 bool f_record_make(const char *directory, const char *name) {
     char path[F_PATH];
     return !f_path(path, sizeof(path), directory, name) && !f_mkdirs(path);
+}
+
+bool f_record_digest(const char *directory, const char *name, char digest[72]) {
+    char path[F_PATH], *argv[] = {(char *)"git", (char *)"hash-object", (char *)"--no-filters", (char *)"--", path, NULL}, *line;
+    bool done;
+    if (f_path(path, sizeof(path), directory, name)) return false;
+    line = f_answer_line(argv);
+    done = line && *line && !f_copy(digest, 72, line);
+    free(line);
+    return done;
 }
 
 void f_add_json(struct hydra_text *text, const char *value) {

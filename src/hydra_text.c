@@ -27,18 +27,23 @@ void hydra_text_add(struct hydra_text *text, const char *part) {
     text->length += length;
 }
 
-void hydra_text_format(struct hydra_text *text, const char *format, ...) {
-    va_list arguments;
+void hydra_text_values(struct hydra_text *text, const char *format, va_list arguments) {
+    va_list again;
     int length;
-    va_start(arguments, format);
-    length = vsnprintf(NULL, 0, format, arguments);
-    va_end(arguments);
+    va_copy(again, arguments);
+    length = vsnprintf(NULL, 0, format, again);
+    va_end(again);
     if (length < 0) { text->failed = true; return; }
     if (!reserve(text, (size_t)length)) return;
-    va_start(arguments, format);
     if (vsnprintf(text->bytes + text->length, (size_t)length + 1U, format, arguments) != length) text->failed = true;
-    va_end(arguments);
     text->length += (size_t)length;
+}
+
+void hydra_text_format(struct hydra_text *text, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    hydra_text_values(text, format, arguments);
+    va_end(arguments);
 }
 
 char *hydra_text_take(struct hydra_text *text) {

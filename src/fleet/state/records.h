@@ -21,6 +21,9 @@ HYDRA_MUST_USE bool f_record_put_number(const char *directory, const char *name,
 /* A new, private directory. */
 HYDRA_MUST_USE bool f_record_make(const char *directory, const char *name);
 
+/* The digest that git gives a file of the record. */
+HYDRA_MUST_USE bool f_record_digest(const char *directory, const char *name, char digest[72]);
+
 /* Adds a line to directory/events.jsonl: its number, the time, subject (the
  * JSON members that name the record), the type and the detail. The caller
  * holds the record's lock. */

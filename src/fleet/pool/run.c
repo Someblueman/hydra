@@ -3,7 +3,6 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,24 +48,8 @@ static bool command_of(const struct job *job, struct command *command) {
     return true;
 }
 
-static int output(const char *directory, const char *name) {
-    char path[F_PATH];
-    return f_path(path, sizeof(path), directory, name) ? -1 : open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-}
-static void become_command(const struct job *job, char *const argv[], const int streams[2]) {
-    signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); signal(SIGHUP, SIG_DFL); signal(SIGPIPE, SIG_DFL);
-    if (chdir(job->pool->repository) || dup2(streams[0], STDOUT_FILENO) < 0 || dup2(streams[1], STDERR_FILENO) < 0) _exit(126);
-    execvp(argv[0], argv);
-    _exit(127);
-}
 static pid_t start(const struct job *job) {
-    struct command command = {0}; int streams[2] = {output(job->attempt, "stdout"), output(job->attempt, "stderr")}; pid_t child = -1;
-    if (streams[0] >= 0 && streams[1] >= 0 && command_of(job, &command)) {
-        (void)fflush(stdout);
-        child = fork();
-        if (!child) become_command(job, command.argv, streams);
-    }
-    for (int i = 0; i < 2; i++) if (streams[i] >= 0) close(streams[i]);
+    struct command command = {0}; pid_t child = command_of(job, &command) ? f_caller_start(&job->pool->by, command.argv, job->attempt) : -1;
     command_free(&command);
     return child;
 }
@@ -75,12 +58,12 @@ static pid_t start(const struct job *job) {
  * now is tried again at the next turn. */
 static bool renewed(const struct job *job) {
     struct pool *pool = job->pool; struct pool_task *task; bool ours = true;
-    pool->quiet = true;
+    pool->by.quiet = true;
     if (pool_lock(pool)) {
         ours = pool_load(pool) && (task = pool_task(pool, job->id)) && pool_renew(pool, task, job->token, job->lease);
         pool_unlock(pool);
     }
-    pool->quiet = false;
+    pool->by.quiet = false;
     return ours;
 }
 static bool must_stop(const struct job *job, long *renew_at) {
@@ -99,8 +82,7 @@ static int follow(const struct job *job, pid_t child) {
         if (!told && must_stop(job, &renew_at)) told = !kill(child, SIGTERM);
         f_pause(POLL_MS);
     }
-    if (ended < 0) return 127;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    return ended < 0 ? 127 : f_exit_code(status);
 }
 /* Runs the task; its output and exit status stay with the attempt. */
 static bool execute(const struct job *job) {
@@ -118,9 +100,9 @@ static bool report(const struct job *job, bool good, struct report *report) {
     if (!pool_lock(pool)) return false;
     if (pool_load(pool) && (task = pool_task(pool, job->id))) {
         if (f_record_is(task->directory, "kind", "workflow")) pool_run_of(task, report->run);
-        pool->quiet = true;
+        pool->by.quiet = true;
         if (pool_complete(pool, task, job->token, report->outcome, report->run)) report->state = pool_state_names[task->state];
-        pool->quiet = false;
+        pool->by.quiet = false;
     }
     pool_unlock(pool);
     return true;
@@ -134,23 +116,23 @@ static void add_result(struct hydra_text *results, const char *id, const struct 
 /* One task. False when the worker cannot go on; *reason is set when it is
  * done. */
 static bool work_on(struct pool *pool, struct pool_claim *claim, struct hydra_text *results, const char **reason) {
-    struct job job = {.pool = pool, .token = claim->token, .lease = claim->lease}; struct report done; char id[POOL_NAME]; bool claimed, good;
+    struct job job = {.pool = pool, .token = claim->token, .lease = claim->lease}; struct report done; char id[F_RECORD_NAME]; bool claimed, good;
     if (!pool_lock(pool)) return false;
     claimed = pool_load(pool) && pool_claim(pool, claim);
     pool_unlock(pool);
     if (!claimed) return false;
     if (!claim->task) { *reason = claim->reason; return true; }
-    if (f_copy(id, sizeof(id), claim->task->id) || f_copy(job.directory, F_PATH, claim->task->directory) || !pool_attempt(claim->task, job.attempt)) return pool_failed(pool);
+    if (f_copy(id, sizeof(id), claim->task->id) || f_copy(job.directory, F_PATH, claim->task->directory) || !pool_attempt(claim->task, job.attempt)) return f_say_failed(&pool->by);
     job.id = id;
-    if (!pool->json) printf("Task %s: claimed by %s\n", id, claim->worker);
+    if (!pool->by.json) printf("Task %s: claimed by %s\n", id, claim->worker);
     good = execute(&job);
     if (!report(&job, good, &done)) return false;
-    if (!pool->json) printf("Task %s: %s (reported %s)\n", id, done.state, done.outcome);
+    if (!pool->by.json) printf("Task %s: %s (reported %s)\n", id, done.state, done.outcome);
     add_result(results, id, &done);
     return true;
 }
 static void show_work(const struct pool *pool, const char *worker, int64_t count, const char *reason, const char *results) {
-    if (!pool->json) { printf("Worker %s executed %lld task(s); stopped: %s\n", worker, (long long)count, reason); return; }
+    if (!pool->by.json) { printf("Worker %s executed %lld task(s); stopped: %s\n", worker, (long long)count, reason); return; }
     printf("{\"schema_version\":1,\"ok\":true,\"command\":\"pool run\",\"data\":{\"pool\":\"%s\",\"worker\":", pool->name);
     f_print_json(worker);
     printf(",\"executed\":%lld,\"stopped\":\"%s\",\"results\":[%s]}}\n", (long long)count, reason, results);

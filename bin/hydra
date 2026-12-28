@@ -206,8 +206,7 @@ _load_libs_for_cmd() {
             _load_libs output paths cmd_fleet cmd_pool
             ;;
         schedule)
-            _load_runtime_libs
-            _load_libs operations workflow schedule cmd_schedule
+            _load_libs output paths cmd_fleet cmd_schedule
             ;;
         completion)
             _load_libs completion_bash completion_zsh completion_fish completion

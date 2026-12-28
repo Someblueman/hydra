@@ -2,6 +2,7 @@
 #define HYDRA_FLEET_POOL_POOL_H
 #include "fleet/fleet.h"
 #include "fleet/state/records.h"
+#include "fleet/support/caller.h"
 #include "hydra_text.h"
 #include <stdint.h>
 
@@ -14,28 +15,21 @@
  *
  * Every change is made under the pool's lock. Nothing is run here: a claimed
  * task goes through `hydra workflow run` or `hydra exec` (run.c). */
-#define POOL_NAME 65
 enum pool_state { POOL_PENDING, POOL_READY, POOL_CLAIMED, POOL_SUCCEEDED, POOL_FAILED, POOL_CANCELLED, POOL_RECOVERY, POOL_STATES };
 extern const char *const pool_state_names[POOL_STATES];
 /* The bounds in the order of the manifest. */
 enum pool_bound { POOL_MAX_TASKS, POOL_MAX_OUTSTANDING, POOL_MAX_EXPANSIONS, POOL_MAX_BYTES, POOL_MAX_REPAIRS, POOL_LEASE, POOL_RETRY, POOL_BOUNDS };
 extern const struct pool_bound_rule { const char *option, *file, *key; int64_t least, most, usual; } pool_bound_rules[POOL_BOUNDS];
 
-struct pool_task { char id[POOL_NAME], directory[F_PATH]; enum pool_state state; };
+struct pool_task { char id[F_RECORD_NAME], directory[F_PATH]; enum pool_state state; };
 struct pool {
-    bool json, quiet;                  /* how to refuse; quiet says nothing */
-    char project[64], records[F_PATH], root[F_PATH], repository[F_PATH];
-    char name[POOL_NAME], directory[F_PATH];
+    struct f_caller by;
+    char root[F_PATH];                 /* where the project's pools are */
+    char name[F_RECORD_NAME], directory[F_PATH];
     struct pool_task *tasks; size_t count;
 };
 
 /* store.c */
-bool pool_name_valid(const char *name);
-/* Says why nothing was done; always false. */
-bool pool_refuse(const struct pool *pool, const char *code, const char *recovery, const char *format, ...) HYDRA_PRINTF(4, 5);
-bool pool_failed(const struct pool *pool);
-/* The project of the working directory; refuses outside one. */
-HYDRA_MUST_USE bool pool_project(struct pool *pool);
 /* Which pool; refuses when there is none of that name. */
 HYDRA_MUST_USE bool pool_find(struct pool *pool, const char *name);
 HYDRA_MUST_USE bool pool_lock(const struct pool *pool);
@@ -53,16 +47,11 @@ void pool_run_of(const struct pool_task *task, char run[64]);
 HYDRA_MUST_USE bool pool_event(const struct pool *pool, const struct pool_task *task, const char *type, const char *format, ...) HYDRA_PRINTF(4, 5);
 /* A claim without a claim record, past its lease or of a process that is gone. */
 bool pool_claim_stale(const struct pool_task *task);
-/* The digest that git gives a file's content. */
-HYDRA_MUST_USE bool pool_digest(const char *directory, const char *name, char digest[72]);
-/* Runs hydra in the repository; its output is in *answer, to free, when it
- * succeeded, and is passed on when it failed. */
-HYDRA_MUST_USE bool pool_hydra(const struct pool *pool, const char *const arguments[], char **answer);
 
 /* change.c; all but pool_create need the lock. They say why they refuse. */
 struct pool_definition { const char *id, *kind, *text; bool idempotent; int64_t retry; char **argv; int argc; };
 HYDRA_MUST_USE bool pool_create(struct pool *pool, const char *name, const int64_t bounds[POOL_BOUNDS]);
-HYDRA_MUST_USE bool pool_add(struct pool *pool, const struct pool_definition *definition, char id[POOL_NAME]);
+HYDRA_MUST_USE bool pool_add(struct pool *pool, const struct pool_definition *definition, char id[F_RECORD_NAME]);
 HYDRA_MUST_USE bool pool_seal(struct pool *pool, int64_t *expansion);
 HYDRA_MUST_USE bool pool_cancel_task(struct pool *pool, struct pool_task *task, const char **result);
 HYDRA_MUST_USE bool pool_cancel(struct pool *pool, size_t *cancelled, size_t *signalled);
