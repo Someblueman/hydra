@@ -57,6 +57,64 @@ if [ -d "$pack_path" ]; then assert_success 0 "archive dry-run preserves data"; 
 assert_success $? "archive GC applies only with explicit policy"
 if [ ! -d "$pack_path" ]; then assert_success 0 "applied archive GC removes only the selected archive"; else assert_success 1 "applied archive GC removes only the selected archive"; fi
 
+# The scan takes no lock; a deletion takes both locks of the head and looks
+# again. gc-a and gc-b have a pack that expired, and this test holds a lock of
+# gc-b. Once the pack of gc-a is gone the scan is over; then the pack of gc-b
+# is made new again before gc gets the lock.
+heads_dir="$(dirname "$(dirname "$(dirname "$pack_path")")")"
+# shellcheck source=/dev/null
+. "$(dirname "$HYDRA_BIN")/../lib/locks.sh"
+for letter in a b; do
+    mkdir -p "$heads_dir/head_gc$letter/context-packs/pack_old" "$heads_dir/head_gc$letter/archives/kind/old"
+    echo 1 | tee "$heads_dir/head_gc$letter/context-packs/pack_old/created-at" > "$heads_dir/head_gc$letter/archives/kind/old/created-at"
+done
+mkdir "$heads_dir/head_gcb/context-packs/pack_new" "$heads_dir/head_gcb/context-packs/pack_odd"
+date +%s > "$heads_dir/head_gcb/context-packs/pack_new/created-at"
+for name in context_head_gcb integration_head_gcb; do
+    acquire_lock "$name" test
+    HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply > "$test_root/gc.out"
+    assert_failure $? "archive GC fails while $name is held"
+    if [ -d "$heads_dir/head_gcb/context-packs/pack_old" ]; then assert_success 0 "and deletes nothing of that head"; else assert_success 1 "and deletes nothing of that head"; fi
+    [ "$(HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 | grep -c head_gcb)" -eq 2 ]
+    assert_success $? "a dry run needs no lock"
+    release_lock "$name"
+done
+mkdir -p "$heads_dir/head_gca/context-packs/pack_old"
+echo 1 > "$heads_dir/head_gca/context-packs/pack_old/created-at"
+acquire_lock context_head_gcb test
+HYDRA_LOCK_RETRIES=2000 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply > "$test_root/gc.out" &
+gc_pid=$!
+wait_for 'the pack of gc-a to go' test ! -d "$heads_dir/head_gca/context-packs/pack_old"
+date +%s > "$heads_dir/head_gcb/context-packs/pack_old/created-at"
+release_lock context_head_gcb
+wait "$gc_pid"
+assert_success $? "archive GC goes on once the lock is free"
+if [ -d "$heads_dir/head_gcb/context-packs/pack_old" ]; then assert_success 0 "a pack that is new again is kept"; else assert_success 1 "a pack that is new again is kept"; fi
+if [ ! -d "$heads_dir/head_gcb/archives/kind/old" ]; then assert_success 0 "and the archive that is still old goes"; else assert_success 1 "and the archive that is still old goes"; fi
+
+# The same for the stopped policy: gc waits for the lock of a stopped head and
+# leaves the worktree alone when the head runs again. A stopped head without a
+# worktree needs no lock.
+worktree="$("$HYDRA_BIN" path storage-head)"
+head_dir="$(dirname "$(dirname "$pack_path")")"
+head_id="$(basename "$head_dir")"
+cp "$head_dir/desired-state" "$test_root/desired"
+echo stopped > "$head_dir/desired-state"
+echo stopped > "$heads_dir/head_gca/desired-state"; echo "$test_root/gone" > "$heads_dir/head_gca/worktree"
+acquire_lock head_head_gca test
+assert_equal "would-remove-stopped	$worktree" "$(HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy stopped)" "only a head with a worktree is locked"
+release_lock head_head_gca
+acquire_lock "head_$head_id" test
+HYDRA_LOCK_RETRIES=2000 "$HYDRA_BIN" gc --policy stopped --apply > "$test_root/gc.out" &
+gc_pid=$!
+sleep 0.5
+cp "$test_root/desired" "$head_dir/desired-state"
+release_lock "head_$head_id"
+wait "$gc_pid"
+assert_success $? "stopped GC goes on once the lock is free"
+if [ -d "$worktree" ] && [ ! -s "$test_root/gc.out" ]; then assert_success 0 "a head that came back keeps its worktree"; else assert_success 1 "a head that came back keeps its worktree"; fi
+rm -rf "$heads_dir/head_gca" "$heads_dir/head_gcb"
+
 worktree_root="$(sed -n '1p' .git/hydra/worktree-root)"
 orphan_path="$worktree_root/head_0123456789abcdef0123"
 mkdir -p "$worktree_root"

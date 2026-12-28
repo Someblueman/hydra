@@ -171,7 +171,7 @@ _load_libs_for_cmd() {
             ;;
         du|gc|worktree)
             _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
-                integration worktree_ops cmd_worktree_ops
+                integration worktree_ops cmd_fleet cmd_worktree_ops
             ;;
         spawn)
             _load_runtime_libs layout

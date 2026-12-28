@@ -85,7 +85,7 @@ cmd_gc() {
     case "$_cgc_policy" in
         orphaned) worktree_gc_orphaned_rows "$_cgc_apply" "$_cgc_include_dirty" "$_cgc_path" ;;
         stopped) worktree_gc_stopped_rows "$_cgc_apply" "$_cgc_include_dirty" ;;
-        archives) worktree_gc_archive_rows "$_cgc_apply" "$_cgc_days" ;;
+        archives) fleet_native gc-archives "$_cgc_apply" "$_cgc_days" ;;
         *) cli_error gc invalid_input "a known policy is required" "choose orphaned, stopped, or archives"; return 1 ;;
     esac
 }
