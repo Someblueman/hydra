@@ -961,7 +961,10 @@ attention consumes `hydra tui --attention-data` (internal), which merges `workfl
 attention-data` with `fleet attention-data` (when remote aliases are registered)
 into one `HYDRA_ATTENTION<TAB>3` stream whose `END` counts the merged items and
 whose partial flag is set when either producer failed; `hydra fleet tui` consumes
-`fleet attention-data` alone. Reading Inbox (screen 2) and its `r` exact review
+`fleet attention-data` alone. While Inbox is shown the stream is read at every
+refresh, except that a project whose workflow runs have all ended, on a machine
+without remote aliases, is read again when a run's records change, on `ctrl+r`, and
+every 30 seconds: a mark made in another window can take that long to show. Reading Inbox (screen 2) and its `r` exact review
 is read-only client interaction; Inbox's decisions and repairs run the public CLI
 with explicit argv after a confirmation dialog, like every native mutation.
 Review selection carries the complete attention identity, requested revision, and

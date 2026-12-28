@@ -483,6 +483,39 @@ static void workflow_reads(void) {
     puts("PASS workflow reads: ended runs once, again when a record changes; unended runs every refresh");
 }
 
+/* Inbox: a project whose runs have all ended has nothing new to answer until
+ * a record changes, and its requests are not read again before that. The
+ * marks another window makes are looked at every 30 seconds with them. */
+static void inbox_reads(void) {
+    struct kt_session s;
+    char project[4096];
+    build_project("inbox", 2, project, sizeof(project));
+    record_run(project, "succeeded");
+    open_session(&s, project);
+    S("2");
+    kt_pump(&s, 5.0);
+    kt_write(calls, "");
+    kt_pump(&s, 9.0);
+    printf("Inbox, runs ended: %d CLI processes in 9 s\n", logged("hydra ", "attention"));
+    CHECK(logged("tmux ", "list-sessions") >= 3 && logged("hydra ", "attention") <= 2, "ended, unchanged runs are not read again for Inbox");
+    kt_write(calls, "");
+    S("\022");
+    kt_pump(&s, 1.0);
+    CHECK(logged("hydra ", "tui --attention-data") >= 1, "ctrl+r reads them");
+    kt_pump(&s, 2.0);
+    kt_write(calls, "");
+    record_run(project, "failed");
+    kt_pump(&s, 2.6);
+    CHECK(logged("hydra ", "tui --attention-data") >= 1, "runs whose records changed are read at the next refresh");
+    record_run(project, "running");
+    kt_pump(&s, 2.5);
+    kt_write(calls, "");
+    kt_pump(&s, 4.6);
+    CHECK(logged("hydra ", "tui --attention-data") >= 2, "a run that has not ended can ask at any time: it is read at every refresh");
+    kt_close(&s, "q", 0, 0);
+    puts("PASS inbox: read at every refresh only while a run can ask something");
+}
+
 /* The activity.changed events in one head instance's activity log that
  * carry text. */
 static int recorded_events(const char *project, int head, const char *text) {
@@ -620,7 +653,7 @@ static void refresh_cost(void) {
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*run)(void); } cases[] = {
         {"cost", refresh_cost}, {"rationing", rationing}, {"quiet", quiet_worktree}, {"workflow-reads", workflow_reads},
-        {"activity", activity_observed}, {"slow-read", slow_read}, {"slow-git", slow_worktree},
+        {"inbox", inbox_reads}, {"activity", activity_observed}, {"slow-read", slow_read}, {"slow-git", slow_worktree},
     };
     size_t i;
     int ran = 0;

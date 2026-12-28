@@ -292,26 +292,38 @@ static void remote_source_tick(struct app *app, bool request) {
     }
 }
 
-/* Inbox's badge: attention is read at every refresh while Inbox is shown and
- * every ATTENTION_BADGE_SECONDS otherwise, once a head snapshot arrived, so
- * other screens do not start a CLI read per refresh. A project without runs
- * is not asked at all off Inbox, nor one whose runs have all ended and whose
- * records did not change since the last read. */
+/* What waits for the user in workflow runs: the stream Inbox and its badge
+ * show. A run that has not ended can ask something at any time, so while one
+ * exists it is read at every refresh while Inbox is shown and every
+ * ATTENTION_BADGE_SECONDS otherwise, once a head snapshot arrived, so other
+ * screens do not start a CLI read per refresh. Runs that have all ended ask
+ * nothing new before their records change: until then they are not read off
+ * Inbox, and on it every ATTENTION_REUSE_SECONDS, together with the marks
+ * other windows made. A failed read is repeated at the next refresh. */
 #define ATTENTION_BADGE_SECONDS 15
+#define ATTENTION_REUSE_SECONDS 30
 static unsigned long long attention_stamp;
+/* Whether the last read said what the runs ask: one whose producer failed is
+ * partial and has no item. */
+static bool attention_answered(const struct native_attention *a) {
+    return a->have_good && !a->stale && (!a->partial || a->count);
+}
+
 bool native_observations_attention_due(struct app *app, time_t last) {
-    const struct store_location *where;
+    const struct store_location *where=snapshot_where(app->snapshot);
     struct store_runs runs;
-    if (app->view==9) return true;
-    if (!app->snapshot_at || (last && time(NULL)-last<ATTENTION_BADGE_SECONDS)) return false;
-    if (attention_no_runs(app)) return false;
+    bool shown=app->view==9, current;
+    if (!shown && (!app->snapshot_at || (last && time(NULL)-last<ATTENTION_BADGE_SECONDS))) return false;
+    if (!shown && attention_no_runs(app)) return false;
     /* Remote items come with the same stream; the local store says nothing about them. */
-    if (app->model.host_count) return true;
-    where=snapshot_where(app->snapshot);
-    if (!where) return true;
+    if (app->fleet || app->model.host_count || app->remote_stale || !where) return true;
     store_runs(where,&runs);
-    if (!runs.count || (runs.settled && last && runs.records==attention_stamp)) return false;
-    attention_stamp=runs.records;
+    current=runs.settled && last && runs.records==attention_stamp;
+    if (!shown && (!runs.count || current)) return false;
+    if (shown && current && app->periodic && attention_answered(app->attention) &&
+        time(NULL)-last<ATTENTION_REUSE_SECONDS) return false;
+    /* A read in flight may have begun before the records it is asked for. */
+    if (!app->observations->jobs[OBSERVE_ATTENTION].pid) attention_stamp=runs.records;
     return true;
 }
 

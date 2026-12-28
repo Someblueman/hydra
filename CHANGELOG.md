@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- Inbox no longer starts programs at every refresh when every workflow run has
+  ended and nothing was recorded since; a mark made in another window can take 30
+  seconds to show there. Runs that have not ended are still read every time.
 - The control centre counts uncommitted files only in the worktree of the head
   Work shows, at once when it is selected, instead of in up to five worktrees at
   every refresh. A worktree in which neither the agent nor Hydra did anything is
