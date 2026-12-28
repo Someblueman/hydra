@@ -100,11 +100,14 @@ static int release(struct admission *a, struct admission_request *r) {
 static const struct action { const char *name; int (*run)(struct admission *a, struct admission_request *r); } actions[] = {
     {"inspect", inspect}, {"claim", claim}, {"cancel", cancel}, {"unknown", unknown}, {"release", release}};
 
-static int act(struct admission *a, const struct action *action, const char *id) {
-    struct admission_request r, *found; int result;
+static int run_action(struct admission *a, const struct action *action, const char *id, struct admission_request **found) {
+    struct admission_request r;
     if (!admission_read(a, id, &r)) return refuse("not_found", "Admission request unavailable");
-    if (!admission_scan(a, id) || !(found = admission_find(a, id))) return refuse("recovery_required", "Invalid admission record");
-    result = action->run(a, found);
+    if (!admission_scan(a, id) || !(*found = admission_find(a, id))) return refuse("recovery_required", "Invalid admission record");
+    return action->run(a, *found);
+}
+static int act(struct admission *a, const struct action *action, const char *id) {
+    struct admission_request *found; int result = run_action(a, action, id, &found);
     return result ? result : answer(a, found);
 }
 static int on_request(struct admission *a, int argc, char **argv) {
@@ -132,6 +135,16 @@ static int locked(int (*step)(struct admission *a, int argc, char **argv), int a
     struct admission a; const char *problem; int result = admission_open(&a, &problem) ? step(&a, argc, argv) : unavailable(problem);
     admission_close(&a);
     return result;
+}
+
+static int give_back(struct admission *a, int argc, char **argv) {
+    static const struct action ended = {"release", release}; struct admission_request *found;
+    (void)argc;
+    return run_action(a, &ended, argv[0], &found);
+}
+bool admission_give_back(const char *id) {
+    char *argv[] = {(char *)id};
+    return admission_token(id) && !locked(give_back, 1, argv);
 }
 
 /* wait ID PROJECT SECONDS LABELS: asks and stays until the place is given. The

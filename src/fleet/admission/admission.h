@@ -52,6 +52,10 @@ struct admission_request *admission_find(struct admission *a, const char *id);
 /* Gives a queued request its place, or the reason why it still waits. */
 HYDRA_MUST_USE bool admission_claim(struct admission *a, struct admission_request *request);
 
+/* Gives back the place of an execution that is known to have ended. Says why
+ * not when there is no such request. */
+HYDRA_MUST_USE bool admission_give_back(const char *id);
+
 /* hydra admission; also `wait ID PROJECT SECONDS LABELS` for the shell. */
 int admission_command(int argc, char **argv);
 #endif

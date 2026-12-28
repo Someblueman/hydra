@@ -6,6 +6,7 @@
 #include "fleet/definition/definition.h"
 #include "fleet/events/events.h"
 #include "fleet/reports/reports.h"
+#include "fleet/head/head.h"
 #include "fleet/launch/launch.h"
 #include "fleet/list/list.h"
 #include "fleet/claims/claims.h"
@@ -67,18 +68,16 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
     return true;
 }
 /* Commands that need none of the process settings below. The run driver, pool
- * workers, schedules and wakes keep the caller's locale and signal dispositions for the workers and
- * agents they start. */
+ * workers, schedules, wakes and hooks keep the caller's locale and signal
+ * dispositions. */
 static bool early_command(int argc, char **argv, int *status) {
+    static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
+        {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
+        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"head-remove", head_remove_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
-    if (argc >= 2 && !strcmp(argv[1], "wake")) { *status = wake_main(argc - 2, argv + 2); return true; }
-    if (argc >= 2 && !strcmp(argv[1], "pool")) { *status = pool_command(argc - 2, argv + 2); return true; }
-    if (argc >= 2 && !strcmp(argv[1], "schedule")) { *status = schedule_command(argc - 2, argv + 2); return true; }
-    if (argc >= 2 && !strcmp(argv[1], "plan-launch")) { *status = launch_command(argc - 2, argv + 2); return true; }
-    if (argc >= 2 && !strcmp(argv[1], "workflow-run")) { *status = run_command(argc - 2, argv + 2); return true; }
-    if (argc < 2 || strcmp(argv[1], "workflow-drive")) return false;
-    *status = wdr_main(argc - 2, argv + 2);
-    return true;
+    for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
+        if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }
+    return false;
 }
 static bool init_home(void) {
     static char home[F_PATH];
@@ -102,7 +101,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"group-status", group_status_command}, {"claim-list", claim_list_command},
         {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan-status", plan_status_command},
-        {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"du", du_command},
+        {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"head-unkept", head_unkept_command}, {"du", du_command},
         {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

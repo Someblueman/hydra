@@ -68,8 +68,8 @@ integration_plan_retire() {
         printf 'They are in %s. Remove the head with hydra kill %s once you do not need them.\n' "$_iprt_tree" "$1"
         return 0
     fi
-    _iprt_session="$(sed -n '1p' "$PARALLEL_HEAD_DIR/session" 2>/dev/null || true)"
-    if kill_protect_untracked=true kill_single_head "$1" "${_iprt_session:--}" >/dev/null 2>&1; then
+    command -v fleet_native >/dev/null 2>&1 || _load_lib cmd_fleet
+    if fleet_native head-remove "$1" --protect-untracked >/dev/null 2>&1; then
         printf 'The worker head %s was removed; branch %s is kept.\n' "$1" "$1"
     else
         printf 'The worker head %s could not be removed; remove it with hydra kill %s.\n' "$1" "$1"
