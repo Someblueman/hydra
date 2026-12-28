@@ -57,8 +57,7 @@ int plan_proposal(int argc, char **argv);
 /* Each diagnostic of an answer, "  <path>: <message>" and its recovery on a
  * line of its own; its error when it has none. */
 void plan_diagnostics_print(json_object *answer, FILE *out);
-/* plan-proposal <propose|proposal|guided-policy> of hydra-fleet; the last is
- * for the settings page, which is still shell. */
+/* plan-proposal <propose|proposal> of hydra-fleet. */
 int plan_proposal_command(int argc, char **argv);
 
 /* --- record.c: a launch as others see it --- */

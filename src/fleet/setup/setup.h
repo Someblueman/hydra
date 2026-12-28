@@ -212,14 +212,14 @@ json_object *setup_key_revoked(struct setup_ctx *ctx, const char *fingerprint);
 json_object *setup_step_trust_key(struct setup_ctx *ctx, const char *fingerprint);                /* hostkey.c */
 /* Directories searched for agents beyond PATH (design §6), NULL-terminated,
  * in order; a leading "~/" means the remote HOME and "*" matches every nvm
- * Node version. The single native list: the preflight scan and its fallback
- * inventory use it, and it must equal the shell's agent_locate_search_dirs
- * (tests/test_remote_setup.sh compares them). */
+ * Node version. The preflight scan, its fallback inventory and hydra agent
+ * locate use it. */
 extern const char *const setup_agent_search_dirs[];
 /* setup_agent_search_dirs as a caller-owned JSON array of strings. */
 json_object *setup_search_dirs_json(void);
 /* The executable of the known agent at index, or NULL past the last one. */
 const char *setup_agent_executable(size_t index);                                                /* agents.c */
+const char *setup_agent_profile(size_t index);
 json_object *setup_step_preflight(struct setup_ctx *ctx);                                         /* preflight.c */
 json_object *setup_step_provision(struct setup_ctx *ctx, const char *binary, const char *approve); /* provision.c */
 json_object *setup_step_agents(struct setup_ctx *ctx, const char *record);                        /* agents.c */

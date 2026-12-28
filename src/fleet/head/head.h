@@ -21,6 +21,8 @@ HYDRA_MUST_USE bool tree_unkept(const char *tree, struct hydra_text *lines);
  * PROTECT refuses them; ANSWERED means the question was answered before. */
 enum tree_untracked { TREE_ASK, TREE_PROTECT, TREE_ANSWERED };
 HYDRA_MUST_USE bool tree_removable(const char *tree, enum tree_untracked untracked);
+/* Why Hydra puts and removes no worktree at a path, or NULL. */
+const char *tree_path_wrong(const char *path);
 /* Removes it with all that is in it. The branch stays. */
 HYDRA_MUST_USE bool tree_remove(const char *tree);
 /* Whether git and Hydra take the name; says why not. */

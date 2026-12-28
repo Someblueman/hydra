@@ -55,7 +55,7 @@ static void finish(struct pool *pool, struct worker *worker, bool complete) {
     close(worker->from);
     do reaped = waitpid(worker->pid, &status, 0); while (reaped < 0 && errno == EINTR);
     if (complete && worker->text && reaped == worker->pid && WIFEXITED(status) && !WEXITSTATUS(status))
-        json_object_array_put_idx(pool->results, worker->item, f_parse(worker->text));
+        json_object_array_put_idx(pool->results, worker->item, f_parse_value(worker->text));
     free(worker->text);
     *worker = (struct worker){0};
     pool->running--;

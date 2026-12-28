@@ -92,7 +92,7 @@ else
     assert_success 1 "shell-only hydra tui says what is missing and what still works"
 fi
 if find "$shell_only_prefix/lib/hydra" -name 'tui_*.sh' ! -name tui_native.sh ! -name tui_attach.sh \
-    ! -name tui_head_output.sh ! -name tui_diff.sh ! -name tui_settings.sh -print | grep . >/dev/null; then
+    ! -name tui_head_output.sh ! -name tui_diff.sh -print | grep . >/dev/null; then
     assert_success 1 "installation ships only the native TUI's shell libraries"
 else
     assert_success 0 "installation ships only the native TUI's shell libraries"

@@ -332,7 +332,7 @@ static json_object *compile_dispatch(int argc, char **argv, bool *matched) {
 typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
-        {"check", plan_check_cli}, {"policy-rows", plan_policy_rows_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
+        {"check", plan_check_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
         {"away-hosts", away_hosts_cli},
         {"verified-commit", plan_verified_commit_cli},
     };

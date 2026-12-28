@@ -16,8 +16,7 @@ bool plan_project_policy(char file[F_PATH]) {
     return f_project_directory(directory, project) && !f_path(file, F_PATH, directory, "plan-policy.json") &&
         (f_record_file(directory, "plan-policy.json") || f_record_put(directory, "plan-policy.json", PLAN_POLICY_GUIDED("")));
 }
-/* The project's own default, then the one for every project, as
- * profile_default in lib/profiles.sh has it. */
+/* The project's own default, then the one for every project. */
 void plan_steps_profile(char profile[65]) {
     char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv), agents[F_PATH];
     *profile = '\0';

@@ -1,41 +1,29 @@
 #!/bin/sh
-# Simple unit tests for lib/git.sh
-# POSIX-compliant test framework
-
-# Source the library under test
-# shellcheck source=../lib/git.sh
+# Which branch names and worktree directories Hydra takes.
+root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/git.sh"
+. "$root/tests/helpers.sh"
+fixture="$(test_mktemp_dir)"
+trap 'rm -rf "$fixture"' EXIT
+test_exit_on_signals
+export HYDRA_HOME="$fixture/home"
+mkdir "$fixture/repo" && cd "$fixture/repo" || exit 1
+git init -q && git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgSign=false commit -q --allow-empty -m base
+hydra() { "$root/bin/hydra" "$@" > "$fixture/out" 2>&1; }
 
-# Common test helpers
-# shellcheck source=./helpers.sh
-# shellcheck disable=SC1091
-. "$(dirname "$0")/helpers.sh"
-
-# Advanced refs support (safe charset relaxed, core safety retained)
-test_advanced_refs_mode() {
-    echo "Testing advanced refs mode..."
-    
-    # Allow '+' in branch names when advanced refs enabled
-    export HYDRA_ALLOW_ADVANCED_REFS=1
-    validate_branch_name "feature+plus" 2>/dev/null
-    assert_success $? "validate_branch_name should allow '+' when HYDRA_ALLOW_ADVANCED_REFS=1"
-    
-    # Still reject whitespace even in advanced mode
-    validate_branch_name "feature bad" 2>/dev/null
-    assert_failure $? "validate_branch_name should still reject whitespace in advanced mode"
-    
-    # Allow '+' in worktree path check when advanced refs enabled
-    validate_worktree_path "/tmp/hydra-feature+plus" 2>/dev/null
-    assert_success $? "validate_worktree_path should allow '+' when HYDRA_ALLOW_ADVANCED_REFS=1"
-    
-    unset HYDRA_ALLOW_ADVANCED_REFS
-}
-
-# Run all tests
-echo "Running git.sh unit tests (edge cases and validation)..."
-echo "================================================"
-
-test_advanced_refs_mode
-
+hydra init --no-agent --worktree-root "$fixture/trees+plus"
+assert_success $? "worktrees can go into a directory with a + in its name"
+for wrong in / /etc/trees ../trees; do
+    hydra init --no-agent --worktree-root "$wrong"
+    assert_failure $? "but not into $wrong"
+done
+grep -q '^Next: ' "$fixture/out"
+assert_success $? "and the refusal says what to do"
+hydra spawn feature+plus --no-agent --dry-run
+assert_failure $? "a branch name with a + is refused"
+HYDRA_ALLOW_ADVANCED_REFS=1 hydra spawn feature+plus --no-agent --dry-run
+assert_success $? "unless HYDRA_ALLOW_ADVANCED_REFS=1 allows it"
+HYDRA_ALLOW_ADVANCED_REFS=1 hydra spawn "feature bad" --no-agent --dry-run
+assert_failure $? "which still refuses a space"
+cd "$root" || exit 1
 test_summary

@@ -166,11 +166,9 @@ json_object *plan_policy_text(const char *file) {
 static void policy_rows(const char *key, json_object *items) {
     for (size_t i = 0; items && i < json_object_array_length(items); i++) printf("L\t%s\t%s\n", key, f_text(json_object_array_get_idx(items, i)));
 }
-/* policy-rows <policy.json>: the policy as the rows the control centre's
- * Settings screen reads, "V<TAB>name<TAB>value" and "L<TAB>list<TAB>entry". */
-json_object *plan_policy_rows_cli(int argc, char **argv) {
-    json_object *policy = argc == 2 ? plan_read(argv[1]) : NULL, *env = f_field(policy, "envelope");
-    if (!policy_shape(policy)) { json_object_put(policy); return plan_failure("workflow plan policy", "invalid_policy", "the plan policy is not a schema 1 policy with an envelope", "reset it with hydra plan policy --reset"); }
+void plan_policy_rows(json_object *policy) {
+    json_object *env = f_field(policy, "envelope");
+    if (!policy_shape(policy)) return;
     printf("V\tplan.steps\t%lld\n", (long long)json_object_get_int64(f_field(env, "parallelism")));
     printf("V\tplan.minutes\t%lld\n", (long long)((json_object_get_int64(f_field(env, "timeout_seconds")) + 59) / 60));
     printf("V\tplan.heads\t%lld\n", (long long)json_object_get_int64(f_field(env, "max_heads")));
@@ -179,6 +177,4 @@ json_object *plan_policy_rows_cli(int argc, char **argv) {
     printf("V\tplan.push\t%s\n", f_string(policy, "push") ? f_string(policy, "push") : "");
     policy_rows("plan.tools", f_field(env, "tools"));
     policy_rows("plan.protected", f_field(policy, "protected"));
-    json_object_put(policy);
-    return NULL;
 }

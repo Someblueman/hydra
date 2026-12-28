@@ -12,8 +12,8 @@
 /* --- profile.c: how an agent is started in a terminal --- */
 
 /* A profile is one that Hydra knows, or one that the user registered in
- * HYDRA_HOME/profiles/<name>. hydra agent, still in lib/profiles.sh, reads the
- * same ones; the headless profiles of hydra exec are another kind. */
+ * HYDRA_HOME/profiles/<name>; the headless profiles of hydra exec are another
+ * kind. */
 enum profile_resume { RESUME_NONE, RESUME_SESSION, RESUME_LAST };
 struct profile {
     char name[65], command[F_PATH];
@@ -30,8 +30,16 @@ HYDRA_MUST_USE bool profile_locate(struct profile *profile);
 /* The profile called wanted, or without one the default of the project or of
  * the user, or the only agent there is; says why there is none. */
 HYDRA_MUST_USE bool profile_choose(struct profile *profile, const char *wanted);
+/* The default, or the only agent there is; says nothing when there is none. */
+HYDRA_MUST_USE bool profile_usual(struct profile *profile);
+/* Whether Hydra knows an agent of this name. */
+bool profile_known(const char *name);
+/* Shows every profile to visit: those Hydra knows, then the user's own. */
+void profile_each(void (*visit)(const struct profile *profile, void *context), void *context);
 /* Asks a known agent for its version. */
 void profile_ask_version(struct profile *profile);
+/* What a program answers to --version within five seconds, or "". */
+void profile_version(const char *program, char version[201]);
 /* Whether the version is at least the one in minimum. */
 bool profile_at_least(const struct profile *profile, const int minimum[3]);
 /* An ID for a conversation, in the form of a UUID. */

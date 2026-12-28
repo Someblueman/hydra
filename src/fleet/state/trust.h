@@ -4,8 +4,8 @@
 #include "hydra_text.h"
 
 /* A user trusts a repository's .hydra as it is: a digest of all its files is
- * kept outside the work tree (project_set_trusted in lib/project.sh, whose
- * project_config_hash gives the same digest). Any change ends the trust. */
+ * kept outside the work tree, as the project's setting trusted-config-hash.
+ * Any change ends the trust. */
 #define F_CONFIG_DIGEST 80
 /* That digest now, "none" without a .hydra; false when it cannot be made, as
  * with a link in there. */

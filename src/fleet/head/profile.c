@@ -71,11 +71,15 @@ static char *configured(void) {
     free(set);
     return f_path(agents, sizeof(agents), f_home, "agents") ? NULL : f_record_text(agents, "default-profile");
 }
-static bool choose_only(struct profile *profile) {
+/* The only agent on this computer, or none; false when there are several. */
+static bool find_only(struct profile *profile) {
     struct profile one; size_t count = 0;
     *profile = PROFILE_NONE;
     for (size_t i = 1; i < KNOWN; i++) if (profile_find(&one, known[i].name) && profile_locate(&one)) { *profile = one; count++; }
-    if (count < 2) return true;
+    return count < 2;
+}
+static bool choose_only(struct profile *profile) {
+    if (find_only(profile)) return true;
     fputs("Error: multiple agent profiles are available; selection must be explicit\n"
         "Next: pass --profile <name>, set one with hydra agent default <name>, or use --no-agent\n", stderr);
     return false;
@@ -88,16 +92,34 @@ bool profile_choose(struct profile *profile, const char *wanted) {
     free(set);
     return chosen;
 }
+bool profile_usual(struct profile *profile) {
+    char *set = configured(); bool found = set && *set ? profile_find(profile, set) && profile_locate(profile) : find_only(profile);
+    free(set);
+    return found;
+}
+
+/* --- all of them --- */
+
+bool profile_known(const char *name) { return find_known(name) != NULL; }
+void profile_each(void (*visit)(const struct profile *profile, void *context), void *context) {
+    struct profile one; struct f_names own; char directory[F_PATH];
+    for (size_t i = 0; i < KNOWN; i++) if (profile_find(&one, known[i].name)) visit(&one, context);
+    if (f_path(directory, sizeof(directory), f_home, "profiles") || !f_names_load(&own, directory, "")) return;
+    for (size_t i = 0; i < own.count; i++) if (!find_known(own.names[i]) && profile_find(&one, own.names[i])) visit(&one, context);
+    f_names_free(&own);
+}
 
 /* --- its version --- */
 
-void profile_ask_version(struct profile *profile) {
-    char *argv[] = {profile->command, (char *)"--version", NULL}; struct f_capture cap = {0}; size_t used = 0;
-    if (!profile->agent || profile->own || *profile->version) return;
+void profile_version(const char *program, char version[201]) {
+    char *argv[] = {(char *)program, (char *)"--version", NULL}; struct f_capture cap = {0}; size_t used = 0;
     if (!f_run(argv, NULL, 0, 5, &cap) && !cap.status && cap.out)
-        for (const char *at = cap.out; *at && *at != '\n' && used + 1 < sizeof(profile->version); at++) if (*at >= ' ' && *at <= '~') profile->version[used++] = *at;
-    profile->version[used] = '\0';
+        for (const char *at = cap.out; *at && *at != '\n' && used < 200; at++) if (*at >= ' ' && *at <= '~') version[used++] = *at;
+    version[used] = '\0';
     f_capture_free(&cap);
+}
+void profile_ask_version(struct profile *profile) {
+    if (profile->agent && !profile->own && !*profile->version) profile_version(profile->command, profile->version);
 }
 /* The first "1.2.3" in it. */
 static bool read_version(const char *text, int have[3]) {

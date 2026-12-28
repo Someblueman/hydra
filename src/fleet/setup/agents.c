@@ -34,9 +34,9 @@ static json_object *stopped(struct setup_ctx *ctx, const char *step, const char 
     return setup_error(ctx, code, message, recovery, data);
 }
 
-const char *setup_agent_executable(size_t index) {
-    return index < sizeof(known_agents) / sizeof(known_agents[0]) ? known_agents[index].executable : NULL;
-}
+#define KNOWN (sizeof(known_agents) / sizeof(known_agents[0]))
+const char *setup_agent_executable(size_t index) { return index < KNOWN ? known_agents[index].executable : NULL; }
+const char *setup_agent_profile(size_t index) { return index < KNOWN ? known_agents[index].profile : NULL; }
 
 /* ---- Inventory ---- */
 static const char *candidate_path(json_object *item) {

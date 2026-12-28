@@ -104,6 +104,10 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra plan` and `hydra workflow plan` run in `hydra-fleet`. Refusals that printed nothing,
   such as a tool name with a space for `hydra plan policy --allow-tool` or a plan that
   another command is changing, now say what was wrong and what to do.
+- `hydra init`, `agent`, `capabilities` and `path` run in `hydra-fleet`. `hydra agent locate
+  --json` and `hydra agent doctor` ask all agents for their version at once and not one after
+  the other. An option that lacks its value is refused: `hydra init --worktree-root --json`
+  put worktrees into a directory called `--json`.
 - `hydra doctor`, `cleanup`, `gc`, `du` and `worktree` run in `hydra-fleet`. `hydra doctor`
   fails when the helper is missing, because next to nothing works without it, and says how to
   get it. Refusals say what to do next. A stopped head whose worktree Git cannot read counts

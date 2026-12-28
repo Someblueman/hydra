@@ -230,6 +230,9 @@ const struct command_entry command_table[] = {
     {.name = "agent", .about = "Inspect, probe, or import agent profiles", .first = "list show default doctor init locate contract probe import", .commands = agent_commands,
      .more = "Headless: agy (Antigravity), cursor (Cursor Agent), opencode,\n"
              "          claude, codex, pi; inspect with agent contract NAME\n"
+             "show NAME: what Hydra knows of it; doctor: the version of each\n"
+             "init NAME --executable PATH [--prompt-mode none|task-file]: a\n"
+             "profile of your own\n"
              "default [<name>|off] [--steps] [--project]: the agent for new\n"
              "heads or for plan steps, in every project or this one\n"
              "locate [--json] [--record EXECUTABLE PATH] [--forget EXECUTABLE]\n"

@@ -70,7 +70,5 @@ int plan_proposal(int argc, char **argv) {
 int plan_proposal_command(int argc, char **argv) {
     if (argc && !strcmp(argv[0], "propose")) return plan_propose(argc - 1, argv + 1);
     if (argc && !strcmp(argv[0], "proposal")) return plan_proposal(argc - 1, argv + 1);
-    if (argc != 1 || strcmp(argv[0], "guided-policy")) return 2;
-    fputs(PLAN_POLICY_GUIDED(""), stdout);
-    return 0;
+    return 2;
 }

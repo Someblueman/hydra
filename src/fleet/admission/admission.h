@@ -47,6 +47,8 @@ HYDRA_MUST_USE bool admission_scan(struct admission *a, const char *keep);
 HYDRA_MUST_USE bool admission_read(const struct admission *a, const char *id, struct admission_request *request);
 bool admission_exists(const struct admission *a, const char *id);
 HYDRA_MUST_USE bool admission_write(const struct admission *a, const struct admission_request *request);
+/* The policy without the lock, only to show it. */
+void admission_policy_now(struct admission_policy *policy);
 HYDRA_MUST_USE bool admission_configure(const struct admission *a, const struct admission_policy *policy);
 struct admission_request *admission_find(struct admission *a, const char *id);
 /* Gives a queued request its place, or the reason why it still waits. */

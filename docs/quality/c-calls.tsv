@@ -62,6 +62,8 @@ src/fleet/plan/plan_rounds.c	cut	5
 src/fleet/plan/plan_run.c	cut	6
 src/fleet/plan/plan_schema.c	cut	4
 src/fleet/plan/plan_simple.c	cut	29
+src/fleet/profiles/locate.c	cut	1
+src/fleet/profiles/profile_cli.c	cut	2
 src/fleet/retention/retention_expire.c	reason	1
 src/fleet/retention/retention_files.c	cut	1
 src/fleet/review.c	cut	2

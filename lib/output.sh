@@ -57,16 +57,6 @@ json_string_or_null() {
     fi
 }
 
-# Print the lines of a file as the elements of a JSON array.
-# Usage: json_join_lines <file>
-json_join_lines() {
-    _jjl_separator=""
-    while IFS= read -r _jjl_line; do
-        printf '%s%s' "$_jjl_separator" "$_jjl_line"
-        _jjl_separator=,
-    done < "$1"
-}
-
 # Stable automation envelope for successful commands.
 # Usage: json_success <command> <data-json>
 json_success() {

@@ -19,6 +19,9 @@
 #include "fleet/integrate/integrate.h"
 #include "fleet/land/land.h"
 #include "fleet/planning/planning.h"
+#include "fleet/profiles/profiles.h"
+#include "fleet/project/project.h"
+#include "fleet/settings/settings.h"
 #include "fleet/state/verify.h"
 #include "fleet/workflow/run_status.h"
 #include "fleet/upkeep/upkeep.h"
@@ -111,6 +114,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"group-status", group_status_command}, {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
         {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"epic", epic_command}, {"goal", goal_command},
         {"state-verify", state_verify_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"leftover-rows", leftover_rows_command}, {"du", du_command},
+        {"init", init_command}, {"path", path_command}, {"agent", agent_command}, {"capabilities", capabilities_command}, {"settings-rows", settings_rows_command}, {"settings-set", settings_set_command},
         {"messages", messages_cli}, {"diff", diff_command}, {"review", review_command}, {"provenance", provenance_command}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

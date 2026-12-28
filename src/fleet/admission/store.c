@@ -74,6 +74,11 @@ static bool policy_read(struct admission *a) {
     free(text);
     return good && p->host_limit >= 0 && p->project_limit >= 0 && p->disk_floor_kb >= 0 && p->queue_limit >= 0 && *p->labels;
 }
+void admission_policy_now(struct admission_policy *policy) {
+    struct admission a;
+    if (f_path(a.directory, sizeof(a.directory), f_home, "admission") || !policy_read(&a)) a.policy = (struct admission_policy){0, 0, 0, 128, "-"};
+    *policy = a.policy;
+}
 bool admission_configure(const struct admission *a, const struct admission_policy *p) {
     struct hydra_text text = {0}; char path[F_PATH], *bytes; bool done;
     hydra_text_format(&text, "host_limit=%" PRId64 "\nproject_limit=%" PRId64 "\ndisk_floor_kb=%" PRId64 "\nqueue_limit=%" PRId64 "\nlabels=%s\n",
