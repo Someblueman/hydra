@@ -204,8 +204,8 @@ static void put_lists(struct f_stage *stage, const struct request *request, cons
 }
 static bool report_make(struct integration *integration, const struct request *request, const struct bound *bound, const struct candidates *found) {
     char root[F_PATH], leaf[80], pid[32]; struct f_stage stage;
-    if (f_path(root, sizeof(root), integration->by.records, "integrations") || f_mkdirs(root) || !f_id_new("run_", request->selector, integration->run) || f_path(integration->report, F_PATH, root, integration->run) ||
-        f_format(leaf, sizeof(leaf), "integration-%s", integration->run) || !f_project_tree(integration->by.project, leaf, integration->worktree) || f_format(pid, sizeof(pid), "%ld", (long)getpid())) return false;
+    if (f_path(root, sizeof(root), integration->by.records, "integrations") || f_mkdirs(root) || !f_id_new("run_", request->selector, integration->run) || f_path(integration->report, F_PATH, root, integration->run) || f_format(leaf, sizeof(leaf), "integration-%s", integration->run) ||
+        !f_project_tree(integration->by.project, leaf, integration->worktree) || f_format(pid, sizeof(pid), "%ld", (long)getpid())) return false;
     stage = f_stage_open(root, "run");
     {
         const char *const values[][2] = {{"run-id", integration->run}, {"mode", request->train ? "train" : "integration"}, {"selector", request->selector}, {"base-ref", request->base}, {"base-commit", bound->base}, {"target-ref", bound->target_ref},

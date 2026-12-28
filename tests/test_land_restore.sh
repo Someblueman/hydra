@@ -16,7 +16,7 @@ export HYDRA_NO_SWITCH=1
 . "$(dirname "$0")/helpers.sh"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/fixture-tools.sh"
-HYDRA_TEST_ROOT="$root_dir"
+export HYDRA_TEST_ROOT="$root_dir"
 
 cleanup() {
     for tlr_session in work stale foreign; do
