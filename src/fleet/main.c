@@ -1,6 +1,7 @@
 #include "fleet/pool/pool.h"
 #include "fleet/schedule/schedule.h"
 #include "fleet/messages/messages.h"
+#include "fleet/commands/commands.h"
 #include "fleet/admission/admission.h"
 #include "fleet/approval/approval.h"
 #include "fleet/definition/definition.h"
@@ -130,6 +131,8 @@ static json_object *route_command(int argc, char **argv) {
 }
 static int dispatch(int argc, char **argv) {
     json_object *result; int status;
+    if (argc >= 2 && !strcmp(argv[1], "help")) return help_command(argc - 2, argv + 2);
+    if (argc >= 2 && !strcmp(argv[1], "completion")) return completion_command(argc - 2, argv + 2);
     if (!init_home()) return 1;
     if (early_command(argc, argv, &status)) return status;
     signal(SIGINT, stopped); signal(SIGTERM, stopped); signal(SIGHUP, stopped); signal(SIGPIPE, SIG_IGN);

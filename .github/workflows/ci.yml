@@ -134,7 +134,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Check help and syntax with sh, dash and bash
+    - name: Check startup and syntax with sh, dash and bash
       run: |
         sudo apt-get install -y dash
         sh scripts/check-shell-compat.sh sh dash bash

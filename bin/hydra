@@ -106,7 +106,7 @@ _load_runtime_libs() {
 _load_libs_for_cmd() {
     # Subcommands that are a call of hydra-fleet and need nothing else.
     case "$1:${2:-}" in
-        group:status|plan:status|pool:status|pool:list|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
+        group:status|plan:status|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
         workflow:run|workflow:resume|workflow:cancel|workflow:replay|workflow:list|workflow:show|workflow:validate|workflow:dry-run)
             _load_libs output cmd_fleet cmd_workflow; return ;;
         workflow:requests|workflow:decide) _load_libs output cmd_fleet workflow_approval cmd_workflow; return ;;
@@ -117,13 +117,13 @@ _load_libs_for_cmd() {
         admission)
             _load_libs output cmd_fleet admission
             ;;
-        version|help|-v|--version|-h|--help)
+        version|-v|--version)
+            ;;
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|remote|fleet|pool|schedule|wake|send|recv)
+            _load_libs output cmd_fleet
             ;;
         fleet-local)
             _load_libs output paths locks git tmux state identity state_v2 lifecycle messages cmd_fleet_local
-            ;;
-        remote|fleet|wake)
-            _load_libs output cmd_fleet cmd_wake
             ;;
         state|events)
             _load_libs output locks identity state_v2 events cmd_foundation
@@ -154,7 +154,7 @@ _load_libs_for_cmd() {
             _load_libs operations parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime cmd_plan epic cmd_goal
             ;;
-        outcome|adapter|notify|resume|regenerate)
+        adapter)
             _load_libs output cmd_fleet cmd_evidence
             ;;
         reply)
@@ -177,20 +177,11 @@ _load_libs_for_cmd() {
             _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
                 integration worktree_ops cmd_fleet cmd_worktree_ops
             ;;
-        spawn)
-            _load_libs output cmd_fleet cmd_spawn
-            ;;
-        list|status|lifecycle|wait)
-            _load_libs output cmd_fleet cmd_list
-            ;;
         switch|cycle-layout)
             _load_libs output locks state tmux core identity state_v2 lifecycle operations layout cmd_session
             ;;
-        kill)
-            _load_libs output cmd_fleet cmd_session
-            ;;
-        group|send|recv)
-            _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group cmd_messages
+        group)
+            _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group
             ;;
         pr|template)
             _load_libs output locks core state identity state_v2 cmd_fleet pull_requests template cmd_github
@@ -208,15 +199,6 @@ _load_libs_for_cmd() {
         tui)
             _load_libs output paths locks identity git tmux core state state_v2 project profiles \
                 parallel worktree_ops maintenance tui_native tui
-            ;;
-        pool)
-            _load_libs output paths cmd_fleet cmd_pool
-            ;;
-        schedule)
-            _load_libs output paths cmd_fleet cmd_schedule
-            ;;
-        completion)
-            _load_libs completion_bash completion_zsh completion_fish completion
             ;;
         *)
             # An unknown command needs no library: main reports it and exits 1.

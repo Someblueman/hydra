@@ -1,0 +1,374 @@
+#include "fleet/commands/commands.h"
+
+#define AGENTS "claude codex cursor agy opencode pi copilot aider gemini"
+#define JSON OPTION("-j --json", "Output in JSON format")
+#define DRY_RUN OPTION("--dry-run", "Show what would happen, and change nothing")
+
+static const struct command_option json_only[] = {JSON, OPTIONS_END};
+
+static const struct command_option spawn_options[] = {
+    OPTION_TAKES("-l --layout", "layout", "default dev full", "Apply tmux layout"),
+    OPTION_TAKES("-n --count", "number", "1 2 3 4 5 6 7 8 9 10", "Spawn multiple sessions (1-10)"),
+    OPTION_TAKES("--profile", "name", "none " AGENTS, "Select an agent profile"),
+    OPTION_TAKES("--ai", "tool", AGENTS, "Override the AI executable"),
+    OPTION("--no-agent", "Create a first-class plain shell head"),
+    OPTION("--headless", "Create a terminal-free execution head"),
+    OPTION("--dry-run", "Print the resolved plan without mutation"),
+    OPTION("--attach", "Attach to the new session (default: stay here)"),
+    OPTION("--resume", "Resume a stopped head of the same branch"),
+    OPTION_TAKES("--prompt", "text", NULL, "Record and inject task text at launch"),
+    OPTION_TAKES("--prompt-file", "path", "@files", "Read task text from a file"),
+    OPTION("--issue-body", "Use --issue body as task text"),
+    OPTION_TAKES("--completion-policy", "p", "declared-done observed-exit-zero either", "What counts as done: declared-done, observed-exit-zero, or either"),
+    OPTION_MANY("--scope-read", "pattern", NULL, "Inject and record a read-only path scope"),
+    OPTION_MANY("--scope-write", "pattern", NULL, "Inject and record a writable path scope"),
+    OPTION_TAKES("--agents", "spec", "claude:2,aider:1", "Mixed agents (e.g., \"claude:2,aider:1\")"),
+    OPTION_TAKES("-g --group", "name", NULL, "Assign to a group for bulk operations"),
+    OPTION_TAKES("--after", "heads", "@heads", "Wait for sessions to complete (e.g., \"branch1,branch2\")"),
+    OPTION_TAKES("-i --issue", "number", NULL, "Create a head from a GitHub issue"),
+    OPTION_TAKES("--pr", "number", NULL, "Create a head from an existing GitHub PR"),
+    OPTION("--pr-new", "Create a draft PR after spawning"),
+    OPTION_TAKES("-t --template", "name", "@templates", "Apply session template"),
+    OPTIONS_END};
+static const struct command_option init_options[] = {
+    OPTION_TAKES("--profile", "name", AGENTS, "Default agent profile for new heads"),
+    OPTION("--no-agent", "Default to plain shell heads"),
+    OPTION("--trust", "Approve the exact current .hydra/ content"),
+    OPTION_TAKES("--worktree-root", "path", "@directories", "Where this host creates worktrees"),
+    OPTION("--write-shared-config", "Preview and write a committed .hydra/config.yml"),
+    OPTION("--force", "Replace an existing .hydra/config.yml"),
+    JSON, OPTIONS_END};
+
+static const struct command_option agent_default_options[] = {
+    OPTION("--steps", "The agent for plan steps"), OPTION("--project", "Only in this project"), OPTIONS_END};
+static const struct command_option agent_locate_options[] = {
+    JSON, OPTION_TAKES("--record", "executable", NULL, "Record EXECUTABLE at the absolute path that follows"),
+    OPTION_TAKES("--forget", "executable", NULL, "Forget a recorded location"), OPTIONS_END};
+static const struct command_option agent_init_options[] = {
+    OPTION_TAKES("--executable", "path", "@files", "Absolute path of the agent"),
+    OPTION_TAKES("--prompt-mode", "mode", "none task-file", "How the task reaches the agent"), OPTIONS_END};
+static const struct command_entry agent_commands[] = {
+    {.name = "default", .first = AGENTS " off", .options = agent_default_options},
+    {.name = "locate", .options = agent_locate_options},
+    {.name = "init", .options = agent_init_options},
+    {.name = "import", .first = "@files"},
+    {.name = "show", .first = AGENTS}, {.name = "contract", .first = AGENTS}, {.name = "probe", .first = AGENTS},
+    {.name = NULL}};
+
+static const struct command_option admission_options[] = {
+    OPTION("--json", "Versioned status JSON"), OPTION("--summary", "Leave out the single records"),
+    OPTION("--confirmed", "Confirm that the execution ended"), OPTIONS_END};
+
+static const struct command_option outcome_options[] = {
+    OPTION_TAKES("--actor", "kind", "human agent", "Who declares it"),
+    OPTION_TAKES("--summary", "text", NULL, "What to remember about it"), OPTIONS_END};
+static const struct command_option wait_options[] = {
+    OPTION_TAKES("--for", "condition", "complete outcome= observed= liveness=", "complete, outcome=<outcome>, observed=<status> or liveness=<state>"),
+    OPTION_TAKES("--timeout", "seconds", NULL, "How long to wait (default 300)"), JSON, OPTIONS_END};
+static const struct command_option resume_options[] = {
+    OPTION("--terminal", "Restart only a stopped interactive terminal"), OPTIONS_END};
+static const struct command_option notify_enable_options[] = {
+    OPTION_TAKES("--sink", "sink", "terminal desktop", "Where it is shown"),
+    OPTION_TAKES("--interval", "seconds", NULL, "Shortest time between two of them"), OPTIONS_END};
+static const struct command_entry notify_commands[] = {
+    {.name = "enable", .options = notify_enable_options}, {.name = "test", .first = "terminal desktop"}, {.name = NULL}};
+
+static const struct command_option exec_options[] = {
+    OPTION_MANY("--branch", "head", "@heads", "Select one head (repeatable)"),
+    OPTION_TAKES("--group", "name", NULL, "Select one group"),
+    OPTION("--all", "Select all active project heads"),
+    OPTION("--exit-code", "Return command status (one head only)"),
+    OPTION_TAKES("--profile", "name", AGENTS, "Run a declared headless agent"),
+    OPTION_TAKES("--prompt-file", "file", "@files", "Deliver a bounded task prompt"),
+    OPTION_TAKES("--resume-run", "run", NULL, "Resume its exact recorded session"),
+    OPTION_TAKES("--result-file", "file", "@files", "Capture a new answer artifact"),
+    OPTION_TAKES("--require", "caps", NULL, "Required comma-separated capabilities"),
+    OPTION("--unattended", "Let the agent edit and run commands without asking, with its own guard on"),
+    OPTION("--retain-raw", "Retain bounded provider stdout/stderr"),
+    OPTION_TAKES("--jobs", "1-16", "1 2 4 8 16", "Bounded parallelism (default 4)"),
+    OPTION_TAKES("--timeout", "seconds", NULL, "Per-command timeout (default 300)"),
+    OPTION("--json", "Versioned results"),
+    OPTION_TAKES("--shell", "text", NULL, "Trusted shell-string mode"),
+    OPTION("--allow-shell", "Explicit shell execution acknowledgement"), OPTIONS_END};
+static const struct command_option diff_options[] = {
+    OPTION("--stat", "Show diff statistics"), OPTION("--name-only", "Show changed paths"), JSON, OPTIONS_END};
+
+static const struct command_option claim_options[] = {
+    OPTION_TAKES("--path", "pattern", NULL, "Path pattern"), OPTION_TAKES("--access", "mode", "read write", "Access mode"),
+    OPTION_TAKES("--reason", "text", NULL, "Why the paths are claimed"), OPTION_TAKES("--expires-at", "epoch", NULL, "When the claim ends"),
+    OPTION("--json", "Output versioned JSON"), OPTIONS_END};
+static const struct command_entry claim_commands[] = {{.name = "add", .first = "@heads"}, {.name = NULL}};
+static const struct command_option scope_options[] = {
+    OPTION_MANY("--read", "pattern", NULL, "Read-only path pattern"), OPTION_MANY("--write", "pattern", NULL, "Writable path pattern"),
+    OPTION("--json", "Output versioned JSON"), OPTIONS_END};
+static const struct command_entry head_scope_commands[] = {
+    {.name = "set", .first = "@heads"}, {.name = "show", .first = "@heads"}, {.name = "check", .first = "@heads"}, {.name = NULL}};
+static const struct command_option resource_options[] = {
+    OPTION_MANY("--port", "NAME=START-END", NULL, "Port allocation"), OPTION_TAKES("--compose-project", "name", NULL, "Compose project name"),
+    OPTION_TAKES("--database", "name", NULL, "Database name"), OPTION("--json", "Output versioned JSON"), OPTIONS_END};
+static const struct command_entry resource_commands[] = {
+    {.name = "allocate", .first = "@heads"}, {.name = "status", .first = "@heads"}, {.name = "env", .first = "@heads"},
+    {.name = "release", .first = "@heads"}, {.name = NULL}};
+static const struct command_option gate_options[] = {
+    OPTION_TAKES("--name", "name", NULL, "Gate name"), OPTION_TAKES("--by", "actor", NULL, "Who approves"),
+    OPTION_TAKES("--reason", "text", NULL, "Why it is approved"), OPTION("--json", "Output versioned JSON"), OPTIONS_END};
+static const struct command_entry gate_commands[] = {
+    {.name = "run", .first = "@heads"}, {.name = "approve", .first = "@heads"}, {.name = "status", .first = "@heads"}, {.name = NULL}};
+static const struct command_option context_options[] = {
+    OPTION("--diff", "Include the head's diff"), OPTION_MANY("--file", "path", "@files", "Add a file"),
+    OPTION_TAKES("--note", "text", NULL, "Add a note"), OPTION_TAKES("--history", "count", NULL, "Include this many earlier entries"),
+    OPTION_MANY("--artifact", "path", "@files", "Add an artifact reference"), OPTION("--json", "Output versioned JSON"), OPTIONS_END};
+static const struct command_entry context_commands[] = {{.name = "create", .first = "@heads"}, {.name = NULL}};
+static const struct command_option sync_options[] = {
+    OPTION_TAKES("--from", "ref", "@branches", "Source ref"), OPTION_TAKES("--gate", "name", NULL, "Approved gate"), DRY_RUN, OPTIONS_END};
+static const struct command_option land_options[] = {
+    OPTION_TAKES("--into", "branch", "@branches", "Current target branch"), OPTION_TAKES("--gate", "name", NULL, "Approved gate"), DRY_RUN,
+    OPTION("--keep-head", "Keep the head after landing"), OPTIONS_END};
+
+static const struct command_option integrate_options[] = {
+    OPTION_TAKES("--base", "ref", "@branches", "Explicit base ref"), OPTION_TAKES("--target", "ref", "@branches", "Local target ref"),
+    OPTION_TAKES("--into", "ref", "@branches", "Local target ref"), DRY_RUN,
+    OPTION("--execute", "Create and verify an isolated integration"), OPTION_MANY("--gate", "command", NULL, "Verification command"), OPTIONS_END};
+static const struct command_option integrate_approve_options[] = {OPTION_TAKES("--by", "actor", NULL, "Who approves"), OPTIONS_END};
+static const struct command_option integrate_cleanup_options[] = {OPTION("--apply", "Remove it, instead of showing it"), OPTIONS_END};
+static const struct command_entry integrate_commands[] = {
+    {.name = "train"}, {.name = "approve", .options = integrate_approve_options}, {.name = "cleanup", .options = integrate_cleanup_options}, {.name = NULL}};
+
+static const struct command_option gc_options[] = {
+    OPTION_TAKES("--policy", "policy", "orphaned stopped archives", "What to clean up"), OPTION("--apply", "Remove what the policy selects"), DRY_RUN,
+    OPTION("--include-dirty", "Also worktrees with uncommitted changes"), OPTION_TAKES("--older-than", "days", NULL, "Age of the archives"),
+    OPTION_TAKES("--path", "worktree", "@directories", "Only this orphaned worktree"), OPTIONS_END};
+static const struct command_option worktree_options[] = {
+    OPTION_TAKES("--reason", "text", NULL, "Why it is locked"), DRY_RUN, OPTION("--apply", "Repair or prune"), OPTIONS_END};
+static const struct command_entry worktree_commands[] = {{.name = "doctor", .first = "status lock unlock move repair prune", .rest = "@heads"}, {.name = NULL}};
+static const struct command_option snapshot_options[] = {
+    OPTION("--native", "Say on stderr why the core was not used"), OPTION("--shell", "Never run the core"), OPTION("--json", "Output canonical JSON"), OPTIONS_END};
+
+static const struct command_option list_options[] = {
+    OPTION_TAKES("-g --group", "name", NULL, "Filter by group"),
+    OPTION("--groups", "List all groups with session counts"), JSON,
+    OPTION("--verbose", "Show session names and full lifecycle fields"),
+    OPTION("--deps", "Show dependency tree"),
+    OPTION("--git", "Show recorded-base Git evidence"),
+    OPTION("--no-pr-status", "Skip fetching PR status (faster)"),
+    OPTION("--refresh-pr-status", "Force refresh PR status cache"), OPTIONS_END};
+static const struct command_option kill_options[] = {
+    OPTION("--all", "Kill all hydra sessions"), OPTION_TAKES("-g --group", "name", NULL, "Kill all sessions in a group"),
+    OPTION("--dry-run", "Preview selected heads without changes"), OPTION("--force", "Skip confirmation prompt"),
+    OPTION("--protect-untracked", "Refuse ordinary untracked worktree files"),
+    OPTION_TAKES("--transcript", "policy", "none redacted full", "How much of the terminal's text is kept"), OPTIONS_END};
+static const struct command_option group_wait_options[] = {
+    OPTION_TAKES("-t --timeout", "seconds", NULL, "How long to wait"), OPTION_TAKES("-p --poll", "seconds", NULL, "How often to look"), OPTIONS_END};
+static const struct command_entry group_commands[] = {
+    {.name = "create", .rest = "@heads"}, {.name = "wait", .options = group_wait_options}, {.name = "status", .options = json_only}, {.name = NULL}};
+static const struct command_option group_options[] = {OPTION("--clear", "Remove from group"), OPTIONS_END};
+
+static const struct command_option send_options[] = {
+    OPTION_TAKES("--type", "type", NULL, "Kind of message (default note)"),
+    OPTION_TAKES("--delivery", "delivery", "inbox safe-point", "Where it arrives"), OPTIONS_END};
+static const struct command_option reply_options[] = {
+    OPTION("--allow", "Allow what it asks permission for"),
+    OPTION("--deny", "Refuse it; a reason after -- goes to the agent"),
+    OPTION_MANY("--answer", "answer", NULL, "Answer a question: an option's number or your own words; once for each question"),
+    OPTION("--stdin", "Write to an agent that finished its turn, as with -- <text>"),
+    OPTION_TAKES("--wait", "id", NULL, "Answer only this wait"),
+    OPTION_TAKES("--kind", "kind", "permission question turn", "Only a permission, question or turn"), JSON, OPTIONS_END};
+static const struct command_option recv_options[] = {
+    OPTION("--peek", "Don't remove messages"), OPTION("--receipts", "Show what became of the messages to a head"), JSON, OPTIONS_END};
+static const struct command_option pr_options[] = {
+    OPTION("--refresh", "Read its checks and comments from GitHub"), OPTION("--all", "With --refresh: every head"),
+    OPTION("--status", "Show what was read last"), OPTION("--feedback", "Print what --send would send"),
+    OPTION("--send", "Send what is new to the waiting agent"), OPTION("--seen", "Put it away"), OPTION("--unseen", "Make it new again"),
+    OPTION_TAKES("--group", "group", "checks review outside", "Which feedback"),
+    OPTION_TAKES("--revision", "revision", NULL, "Only if this is still what is new"), JSON, OPTIONS_END};
+static const struct command_option template_delete_options[] = {OPTION("-f --force", "Do not ask"), OPTIONS_END};
+static const struct command_entry template_commands[] = {
+    {.name = "show", .first = "@templates"}, {.name = "edit", .first = "@templates"},
+    {.name = "delete", .first = "@templates", .options = template_delete_options}, {.name = NULL}};
+static const struct command_option tail_options[] = {
+    OPTION_TAKES("-n --lines", "count", NULL, "Number of lines (default: 50)"), OPTION("-f --follow", "Continuously watch output"), OPTIONS_END};
+static const struct command_option broadcast_options[] = {
+    OPTION_TAKES("-g --group", "name", NULL, "Target specific group"),
+    OPTION_TAKES("--pane", "target", NULL, "Explicit tmux pane (window.pane or session:window.pane)"),
+    OPTION("--force", "Send to :0.0 even if that pane is the agent"), OPTIONS_END};
+static const struct command_option wait_idle_options[] = {
+    OPTION_TAKES("-g --group", "name", NULL, "Wait for specific group"),
+    OPTION_TAKES("-s --seconds", "count", NULL, "Idle threshold (default: 10)"),
+    OPTION_TAKES("-t --timeout", "seconds", NULL, "Max wait time (default: 300)"), OPTIONS_END};
+
+static const struct command_option events_options[] = {
+    OPTION_TAKES("--project", "id", NULL, "Another project"), OPTION_TAKES("--head", "id", NULL, "Another head than the one checked out here"), OPTIONS_END};
+static const struct command_option events_filter_options[] = {
+    OPTION_TAKES("--project", "id", NULL, "Another project"), OPTION_TAKES("--head", "id", NULL, "Another head than the one checked out here"),
+    OPTION_TAKES("--type", "type", NULL, "Only events of this type"), OPTIONS_END};
+static const struct command_option events_tail_options[] = {
+    OPTION_TAKES("--project", "id", NULL, "Another project"), OPTION_TAKES("--head", "id", NULL, "Another head than the one checked out here"),
+    OPTION_TAKES("--max-events", "count", NULL, "How many events"), OPTIONS_END};
+static const struct command_option events_retain_options[] = {
+    OPTION_TAKES("--project", "id", NULL, "Another project"), OPTION_TAKES("--head", "id", NULL, "Another head than the one checked out here"),
+    OPTION_TAKES("--max-events", "count", NULL, "How many events stay"),
+    OPTION_TAKES("--archive-max-count", "count", NULL, "How many archives stay"),
+    OPTION_TAKES("--archive-max-bytes", "bytes", NULL, "How large the archives may be together"),
+    OPTION_TAKES("--archive-keep-seconds", "seconds", NULL, "How long archives stay"), DRY_RUN, OPTION("--apply", "Do it"), OPTIONS_END};
+static const struct command_entry events_commands[] = {
+    {.name = "filter", .options = events_filter_options}, {.name = "tail", .options = events_tail_options},
+    {.name = "retain", .options = events_retain_options}, {.name = NULL}};
+static const struct command_entry state_commands[] = {{.name = "rollback", .first = "@directories"}, {.name = NULL}};
+
+static const struct command_option doctor_options[] = {
+    OPTION("-f --fix", "Auto-fix detected issues"), OPTION("--fix-permissions", "Remove group/other write from your own Hydra state"), OPTIONS_END};
+static const struct command_option cleanup_options[] = {OPTION("--include-dirty", "Also remove leftover worktrees with uncommitted changes"), OPTIONS_END};
+static const struct command_option dashboard_options[] = {
+    OPTION_TAKES("-p --panes-per-session", "N|all", "1 2 3 4 5 6 7 8 9 10 all", "Collect multiple panes per session"), OPTIONS_END};
+static const struct command_option tui_options[] = {
+    OPTION("--capabilities", "Show TUI availability and dispatch policy"), OPTION("--json", "With --capabilities: in JSON format"), OPTIONS_END};
+
+const struct command_entry command_table[] = {
+    {.name = "spawn", .argument = "<branch>", .about = "Create a new worktree (tmux session unless --headless)", .first = "@branches", .options = spawn_options},
+    {.name = "init", .about = "Register this repository on this host (identity, profile, worktree root, trust)", .options = init_options,
+     .more = "Writes nothing into the source tree unless --write-shared-config is given\n"},
+    {.name = "agent", .about = "Inspect, probe, or import agent profiles", .first = "list show default doctor init locate contract probe import", .commands = agent_commands,
+     .more = "Headless: agy (Antigravity), cursor (Cursor Agent), opencode,\n"
+             "          claude, codex, pi; inspect with agent contract NAME\n"
+             "default [<name>|off] [--steps] [--project]: the agent for new\n"
+             "heads or for plan steps, in every project or this one\n"
+             "locate [--json] [--record EXECUTABLE PATH] [--forget EXECUTABLE]\n"
+             "          find agents outside PATH (~/.local/bin, ...) and\n"
+             "          record where one lives; PATH still wins\n"},
+    {.name = "remote", .about = "Manage OpenSSH aliases: add NAME [USER@]SSH_ALIAS, remove NAME, list",
+     .first = "add remove list setup trust-key preflight provision agents install-agent sign-in project", .commands = remote_commands,
+     .more = "Guided setup: setup [NAME] [USER@]HOST [--ssh-config FILE] [--binary FILE]\n"
+             "              [--project DIR]\n"
+             "              setup status NAME, setup list, setup remove NAME;\n"
+             "              resumes from saved state\n"
+             "Steps: trust-key NAME [--fingerprint SHA256:...], preflight NAME,\n"
+             "       provision NAME [--approve SHA256] [--binary FILE],\n"
+             "       agents NAME [--record EXE=/path], install-agent NAME --agent A\n"
+             "       [--approve SHA256], sign-in NAME --agent A,\n"
+             "       project NAME [--from DIR] [--to PATH] [--approve SHA256] | --skip\n"
+             "       (all accept --json)\n"},
+    {.name = "admission", .about = "Inspect or configure host-wide execution reservations and FIFO admission", .own_help = true,
+     .first = "status configure request inspect claim cancel unknown release", .options = admission_options,
+     .more = "Usage: hydra admission --help\n"},
+    {.name = "fleet", .about = "Bootstrap, inspect, attach, and operate trusted remote Hydra hosts", .options_in_more = true,
+     .first = "handshake discover qualify enroll revoke list overview doctor admission bootstrap package task auth placement init spawn signal cancel send tail reply workflow attach export import reconcile watch tui help",
+     .commands = fleet_commands,
+     .more = "Commands: list, doctor, admission, handshake, bootstrap, package, init, spawn,\n"
+             "          signal, cancel, send, tail, reply, workflow, attach, export, import,\n"
+             "          overview, reconcile, watch, tui, task, placement (see fleet help)\n"
+             "Placement: fleet task submit --placement auto|HOST --input PACKAGE --key KEY\n"
+             "           [--separate-from TASK_ID]; fleet placement explain|replay|withdraw\n"
+             "           TASK_ID; fleet placement drain|undrain HOST; fleet placement policy\n"
+             "Options: --project PATH, --instance ID, --jobs 1-16, --timeout 1-300\n"
+             "Onboarding: discover|qualify --ssh ALIAS | --inventory FILE --select NAME\n"
+             "            | --source ssh-config[:FILE]|ansible-inventory:FILE|dns-sd[:DOMAIN]\n"
+             "              [--select NAME] [--diff]; enroll review|apply|status (see fleet help)\n"
+             "Revocation: revoke candidate|source|transport|package|project ID --reason TEXT\n"
+             "            revoke list [--scope SCOPE]; final, local, never edits known_hosts\n"},
+    {.name = "capabilities", .about = "Print machine-readable Hydra and agent capabilities"},
+    {.name = "plan", .about = "Review, approve and follow a plan an agent proposed", .own_help = true,
+     .first = "show approve status decide review hosts policy schema propose", .commands = plan_commands,
+     .more = "Usage: hydra plan --help (the short plan format: hydra plan schema)\n"},
+    {.name = "epic", .about = "Work towards a bigger goal with several plans that build on each other", .own_help = true,
+     .first = "new list show approve status pause continue retry replan done measure notes decide steer land remove schema propose", .commands = epic_commands,
+     .more = "Usage: hydra epic --help (the format of an epic: hydra epic schema)\n"},
+    {.name = "goal", .about = "Keep something true: measure it on a timer, and start an agent when it fails", .own_help = true,
+     .first = "add list status check remove", .commands = goal_commands, .more = "Usage: hydra goal --help\n"},
+    {.name = "workflow", .about = "Run or inspect finite, recoverable workflow definitions", .own_help = true,
+     .first = "list show validate dry-run run status cancel resume replay requests decide statistics-data statistics-json statistics-compare plan", .commands = workflow_commands,
+     .more = "Usage: hydra workflow list\n"
+             "       hydra workflow <show|validate|dry-run|run> <id|path>\n"
+             "       hydra workflow <status|cancel|resume> <run-id>\n"
+             "       hydra workflow plan --help\n"},
+    {.name = "path", .argument = "[<branch>]", .about = "Print the stored worktree path for a head", .first = "@heads"},
+    {.name = "lifecycle", .argument = "<head>", .about = "Show declared outcome, observed status, and liveness", .first = "@heads", .options = json_only},
+    {.name = "outcome", .argument = "<head>", .about = "Declare an instance-scoped outcome", .first = "@heads", .rest = "done failed blocked abandoned canceled", .options = outcome_options},
+    {.name = "wait", .argument = "<head>", .about = "Wait for durable lifecycle evidence", .first = "@heads", .options = wait_options},
+    {.name = "adapter", .about = "Ingest canonical provider-neutral lifecycle events", .first = "ingest activity watch",
+     .more = "ingest: a canonical provider-neutral adapter event\n"
+             "activity: an observer's inferred activity change (JSON on stdin)\n"
+             "watch: an observer is watching this project's heads\n"},
+    {.name = "resume", .argument = "<head>", .about = "Create a new instance using durable resume metadata", .first = "@heads", .options = resume_options,
+     .more = "--terminal requires the existing worktree and never recreates it\n"},
+    {.name = "notify", .about = "Configure rate-limited local lifecycle notifications", .first = "enable disable list test", .commands = notify_commands,
+     .more = "such as notify enable lifecycle.waiting (an agent needs you)\n"
+             "or lifecycle.turn-ended (an agent finished its turn)\n"},
+    {.name = "exec", .about = "Run an out-of-band command in selected worktrees", .options = exec_options},
+    {.name = "diff", .argument = "<head>", .about = "Show changes from the recorded base reference", .first = "@heads", .options = diff_options},
+    {.name = "review", .argument = "<head>", .about = "Summarize Git review evidence from the recorded base", .first = "@heads", .options = json_only},
+    {.name = "provenance", .argument = "<head>", .about = "Show recorded task, profile, version, and trust provenance", .first = "@heads", .options = json_only},
+    {.name = "claim", .about = "Add, list, or remove expiring path intent claims", .own_help = true, .first = "add list remove", .options = claim_options, .commands = claim_commands},
+    {.name = "scope", .about = "Set, show, or check read/write head scopes", .own_help = true, .first = "set show check", .options = scope_options, .commands = head_scope_commands},
+    {.name = "collision", .about = "Classify claim, overlap, predicted, and observed conflicts", .own_help = true, .first = "@heads", .rest = "@heads", .options = json_only},
+    {.name = "resource", .about = "Allocate, inspect, export, or release per-head resources", .own_help = true, .first = "allocate status env release", .options = resource_options, .commands = resource_commands},
+    {.name = "gate", .about = "Run verification gates and record explicit approvals", .own_help = true, .first = "run approve status", .options = gate_options, .commands = gate_commands},
+    {.name = "context", .about = "Create typed, explicit context packs without implicit files", .own_help = true, .first = "create", .options = context_options, .commands = context_commands},
+    {.name = "sync", .argument = "<head>", .about = "Safely merge a named ref into a clean, approved head", .own_help = true, .first = "@heads", .options = sync_options},
+    {.name = "land", .argument = "<worker>", .about = "Merge a plan's verified result (or a gated head) into your current branch", .own_help = true, .first = "@heads", .options = land_options},
+    {.name = "integrate", .about = "Assemble, verify, approve, and promote completed heads", .own_help = true,
+     .first = "train status report cancel resume approve promote cleanup", .options = integrate_options, .commands = integrate_commands,
+     .more = "Use \"integrate train\" for per-candidate guarded gates\n"},
+    {.name = "du", .about = "Report per-head worktree and durable-state disk usage", .own_help = true, .options = json_only},
+    {.name = "gc", .about = "Apply explicit orphaned, stopped, or archive cleanup policies", .own_help = true, .options = gc_options},
+    {.name = "worktree", .argument = "doctor", .about = "Inspect, lock, unlock, move, repair, or prune Git worktrees", .own_help = true, .first = "doctor", .options = worktree_options, .commands = worktree_commands},
+    {.name = "snapshot", .about = "Emit canonical state JSON", .own_help = true, .options = snapshot_options,
+     .more = "--native says why the core was not used, --shell never runs it\n"},
+    {.name = "list", .about = "List all active Hydra heads (branch, agent, session state, reported outcome, age)", .options = list_options},
+    {.name = "switch", .argument = "[branch]", .about = "Switch to a head directly, or choose interactively", .first = "@heads"},
+    {.name = "kill", .argument = "<branch>", .about = "Remove a worktree and its tmux session", .first = "@heads", .options = kill_options},
+    {.name = "group", .argument = "<branch>", .about = "Show or set group for a session", .first = "create wait status @heads", .options = group_options, .commands = group_commands,
+     .more = "Usage:\n"
+             "  group <branch>           Show current group\n"
+             "  group <branch> <name>    Set group\n"
+             "  group <branch> --clear   Remove from group\n"
+             "  group create <name> <branch> [branch...]\n"
+             "                           Create group with sessions\n"
+             "  group wait <name> [-t <seconds>] [-p <seconds>]\n"
+             "                           Wait for group to complete\n"
+             "  group status <name> [--json]\n"
+             "                           Show group health status\n",
+     .options_in_more = true},
+    {.name = "send", .argument = "<branch> <msg>", .about = "Queue a message to another session's inbox", .first = "@heads", .options = send_options},
+    {.name = "reply", .argument = "<branch>", .about = "Show what a waiting agent asks, or answer it without its terminal", .first = "@heads", .options = reply_options},
+    {.name = "recv", .about = "Read and clear messages for current session", .options = recv_options},
+    {.name = "pr", .argument = "[<branch>]", .about = "Create or show GitHub PR for a session", .first = "@heads", .options = pr_options, .options_in_more = true,
+     .more = "If no branch specified, uses current session\n"
+             "Following it (reads GitHub through gh; never merges):\n"
+             "  <branch> --refresh        Read its checks and comments from GitHub\n"
+             "  --refresh --all           The same for every head\n"
+             "  <branch> --status [--json] Show what was read last\n"
+             "  <branch> --feedback --group checks|review|outside\n"
+             "                            Print what --send would send\n"
+             "  <branch> --send --group G [--revision R]\n"
+             "                            Send what is new to the waiting agent\n"
+             "  <branch> --seen|--unseen --group G  Put it away, or back\n"},
+    {.name = "template", .about = "Manage session templates", .own_help = true, .first = "list create show edit delete", .commands = template_commands},
+    {.name = "tail", .argument = "<branch>", .about = "View output from a session", .first = "@heads", .options = tail_options},
+    {.name = "broadcast", .about = "Expert utility: type text into tmux panes", .options = broadcast_options},
+    {.name = "wait-idle", .about = "Expert utility: wait for terminal inactivity", .options = wait_idle_options},
+    {.name = "regenerate", .about = "Restore tmux sessions for existing worktrees"},
+    {.name = "state", .about = "Verify, back up, or roll back durable state", .first = "verify backup rollback", .commands = state_commands},
+    {.name = "events", .about = "Verify, tail, filter, retain, or repair head events", .first = "verify tail filter retain repair", .options = events_options, .commands = events_commands},
+    {.name = "status", .about = "Show health status of all heads", .options = json_only},
+    {.name = "doctor", .about = "Check install, dependencies, and first-run readiness", .options = doctor_options},
+    {.name = "cleanup", .about = "Stop dead heads, remove stale locks, offer to remove leftover worktrees", .options = cleanup_options},
+    {.name = "dashboard", .about = "View all sessions in a single dashboard", .options = dashboard_options},
+    {.name = "dashboard-exit", .about = "Close the dashboard and put its panes back"},
+    {.name = "tui", .about = "Native mission control (needs the hydra-tui helper)", .options = tui_options},
+    {.name = "cycle-layout", .about = "Cycle through tmux pane layouts"},
+    {.name = "pool", .about = "File-backed task pools with sealed bounded expansions", .own_help = true,
+     .first = "create add seal claim complete cancel status list run", .options = json_only, .commands = pool_commands,
+     .more = "Usage: hydra pool create|add|seal|claim|complete|cancel|status|list|run\n"
+             "       hydra pool --help\n"},
+    {.name = "schedule", .about = "Host-timer schedules that submit work with a dedup token", .own_help = true,
+     .first = "add install uninstall list remove run-now status", .options = json_only, .commands = schedule_commands,
+     .more = "Usage: hydra schedule add|install|uninstall|list|remove|run-now|status\n"
+             "       hydra schedule --help\n"},
+    {.name = "wake", .about = "Start agents on outside events, or now and then (needs hydra-fleet)", .own_help = true,
+     .first = "add send run list status retry dismiss remove", .options = json_only, .commands = wake_commands,
+     .more = "Usage: hydra wake add|send|run|list|status|retry|dismiss|remove\n"
+             "       hydra wake --help\n"},
+    {.name = "completion", .argument = "<shell>", .about = "Generate the completion script of bash, zsh or fish", .first = "bash zsh fish"},
+    {.name = "version", .about = "Show version information", .own_help = true},
+    {.name = "help", .about = "Show this help message", .own_help = true},
+    {.name = NULL}};
