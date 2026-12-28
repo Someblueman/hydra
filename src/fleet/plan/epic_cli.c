@@ -420,5 +420,6 @@ json_object *epic_cli(int argc, char **argv) {
     if (!strcmp(argv[0], "epic-alone") || !strcmp(argv[0], "epic-alone-took")) return epic_envelope_cli(argc, argv);
     if (!strcmp(argv[0], "epic-brief") || !strcmp(argv[0], "epic-handoff") || !strcmp(argv[0], "epic-decide") || !strcmp(argv[0], "epic-notes")) return epic_notes_cli(argc, argv);
     if (!strcmp(argv[0], "epic-criteria") || !strcmp(argv[0], "epic-tools") || !strcmp(argv[0], "epic-measure")) return epic_goal_cli(argc, argv);
+    if (!strncmp(argv[0], "epic-standing-", 14)) return epic_standing_cli(argc, argv);
     return plan_failure("epic", "invalid_arguments", "unknown epic command", "run hydra epic --help");
 }

@@ -854,6 +854,50 @@ Things to know:
 - Agents may publish an epic. Approving, pausing, retrying, landing and removing it
   are refused from inside an agent's head, like approving a plan.
 
+## Standing goals
+
+An epic ends when it lands. Some things have to stay true afterwards: the tests
+pass, the build stays under a size, the documentation still matches the
+commands. A standing goal is such a thing, with the commands that show it, in
+the form an epic's `done_when` has:
+
+```json
+{"goal": "The app builds and its tests pass",
+ "done_when": [
+   {"id": "tests", "criterion": "The tests pass", "run": ["make", "test"], "timeout": 1800},
+   {"id": "size", "criterion": "The binary stays under 5 MB", "run": ["sh", "scripts/size.sh"]}
+ ]}
+```
+
+```sh
+hydra goal add health health.json --every 1h --install
+hydra goal status health      # what holds, measured when and where
+hydra goal check health       # measure now, and wait for it
+hydra goal list
+hydra goal remove health
+```
+
+At that interval Hydra runs each command on the commit your checkout is at, in
+a checkout of its own, so changes you have not committed do not count. A
+criterion holds when its command exits 0 there. The tools need the plan
+policy's leave, as for an epic, and only you add or remove a goal.
+
+When a criterion fails, an agent starts in a head of its own. It is told the
+goal, which criteria fail with their commands, and which hold. It finds out
+why and publishes a plan, or an epic when it takes several plans, that makes
+the goal hold again. You approve it as any other; nothing changes before that.
+
+- The same criteria failing on the same commit start one agent, and one works
+  at a time. A new commit that still fails starts another when that one's head
+  is closed, at most ten in a day.
+- A goal is measured one interval after a commit at the latest. The agent
+  starts at the check after the measurement that failed.
+- The timer and the agents are a [wake](wakes.md) named `goal-<name>`:
+  `hydra wake status goal-health` lists what it started, and Inbox shows a
+  start that failed. Without `--install`, set the timer up with
+  `hydra schedule install wake-goal-health`.
+- Only the latest measurement is kept, with what its commands printed.
+
 ## Advanced plans
 
 `hydra workflow plan` keeps the full planning surface for experts: the schema 1

@@ -95,6 +95,12 @@ void epic_free(struct epic *epic);
 const char *epic_state_name(enum epic_state state);
 /* The seconds a criterion's command may take. */
 int64_t epic_criterion_seconds(json_object *criterion);
+/* Checks draft's done_when and adds it to out in its kept form; nothing when
+ * the draft has none. */
+void epic_criteria_normal(json_object *draft, json_object *out, json_object *errors);
+/* The commands of a standing goal (hydra goal): epic-standing-read, -event,
+ * -rows and -json. */
+json_object *epic_standing_cli(int argc, char **argv);
 /* The needs of part i that are not done, joined by commas; "" when none. */
 void epic_missing(const struct epic *epic, size_t i, char *out, size_t size);
 /* epic-<name> commands of hydra-fleet workflow-plan. */

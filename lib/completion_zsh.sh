@@ -156,6 +156,9 @@ _hydra() {
                 epic)
                     _arguments '1:subcommand:(new list show approve status pause continue retry replan done measure notes decide steer land remove schema propose)' '2:epic, part, goal or file:_files' '--profile[Agent that divides the goal]:profile:' '--branch[Head that proposes]:head:_hydra_sessions' '--accept[Digest to approve]:SHA256:' '--parallel[Parts at a time]:count:' '--retries[Tries again for a failed part]:count:' '--plans[Plans that may start without you]:count:' '--epic[Epic of the part]:epic:' '--so-far[Land the parts that are done]' '--keep-head[Keep the epic head]' '--json[Output versioned JSON]'
                     ;;
+                goal)
+                    _arguments '1:subcommand:(add list status check remove)' '2:goal:' '3:file:_files' '--every[How often it is measured: Nm, Nh or Nd]:every:' '--install[Install the host timer too]' '--profile[Agent that starts when it fails]:profile:' '--json[Output versioned JSON]'
+                    ;;
                 pool)
                     _arguments '1:subcommand:(create add seal claim complete cancel status list run)' '2:pool:' '--max-tasks[Sealed task bound]:count:' '--max-outstanding[Claimed tasks at once]:count:' '--max-expansions[Sealed expansion bound]:count:' '--max-artifact-bytes[Task definition byte bound]:bytes:' '--max-repair-rounds[Operator retry bound]:count:' '--lease[Claim lease seconds]:seconds:' '--retry[Retries for idempotent tasks]:count:' '--workflow[Workflow ID or path]:workflow:' '--exec[Head that runs the argv]:head:_hydra_sessions' '--id[Task ID]:task:' '--idempotent[Task may retry]' '--seal[Seal the expansion after adding]' '--worker[Worker label]:label:' '--owner-pid[Worker process ID]:pid:' '--token[Claim token]:token:' '--by[Operator label]:label:' '--outcome[Reported outcome]:outcome:(succeeded failed retry)' '--run[Workflow run ID]:run:' '--max[Tasks to execute]:count:' '--json[Output versioned JSON]'
                     ;;
@@ -247,6 +250,7 @@ _hydra_commands() {
         'workflow:Run or inspect a finite trusted workflow DAG'
         'plan:Review, approve and follow a plan an agent proposed'
         'epic:Work towards a bigger goal with several plans'
+        'goal:Keep something true, and start an agent when it fails'
         'path:Print a stored worktree path'
         'lifecycle:Show declared, observed, and live head state'
         'outcome:Declare an instance-scoped outcome'

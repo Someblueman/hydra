@@ -80,7 +80,7 @@ static bool criterion_ok(json_object *item, json_object *seen) {
     return !timeout || (json_object_is_type(timeout, json_type_int) && json_object_get_int64(timeout) >= 1 && json_object_get_int64(timeout) <= 86400);
 }
 /* The goal's own criteria; an epic without them has no such member. */
-static void normal_criteria(json_object *draft, json_object *out, json_object *errors) {
+void epic_criteria_normal(json_object *draft, json_object *out, json_object *errors) {
     json_object *list = f_field(draft, "done_when"), *seen;
     if (!list) return;
     if (!plan_list(list, 1, EPIC_CRITERIA)) { plan_error(errors, "done_when", "invalid_criterion", "done_when is a list of 1 to 32 criteria; leave it out when the goal has none"); return; }
@@ -138,7 +138,7 @@ json_object *epic_normal(json_object *draft, json_object *errors) {
     f_string_add(out, "goal", f_string(draft, "goal") ? f_string(draft, "goal") : "");
     for (size_t i = 0; i < json_object_array_length(parts); i++) json_object_array_add(list, normal_part(json_object_array_get_idx(parts, i), i, errors));
     json_object_object_add(out, "parts", list);
-    normal_criteria(draft, out, errors);
+    epic_criteria_normal(draft, out, errors);
     check_graph(list, errors);
     json_object_put(parts);
     if (!json_object_array_length(errors)) return out;

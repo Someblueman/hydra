@@ -82,6 +82,8 @@ Commands:
                     Usage: hydra plan --help (the short plan format: hydra plan schema)
   epic              Work towards a bigger goal with several plans that build on each other
                     Usage: hydra epic --help (the format of an epic: hydra epic schema)
+  goal              Keep something true: measure it on a timer, and start an agent when it fails
+                    Usage: hydra goal --help
   workflow          Run or inspect finite, recoverable workflow definitions
                     Usage: hydra workflow list
                            hydra workflow <show|validate|dry-run|run> <id|path>
@@ -374,6 +376,7 @@ main() {
         workflow) shift; cmd_workflow "$@" ;;
         plan) shift; cmd_plan "$@" ;;
         epic) shift; cmd_epic "$@" ;;
+        goal) shift; cmd_goal "$@" ;;
         lifecycle) shift; cmd_lifecycle "$@" ;;
         outcome) shift; cmd_outcome "$@" ;;
         wait) shift; cmd_wait "$@" ;;
