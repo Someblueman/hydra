@@ -465,7 +465,7 @@ static bool selected(int argc, char **argv, const char *name) {
 /* With arguments, only the named cases run. */
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*run)(void); } cases[] = {
-        {"sequences", sequences}, {"torn-append", torn_append}, {"dead-owner", dead_owner}, {"live-owner", live_owner},
+        {"sequences", sequences}, {"torn-append", torn_append}, {"dead-owner", dead_owner}, {"live-owner", live_owner}, {"prompt-after-release", prompt_after_release},
         {"ownerless-claimed", run_ownerless_claimed}, {"ownerless-unclaimed", run_ownerless_unclaimed},
         {"ownerless-empty-record", run_ownerless_empty}, {"late-owner", late_owner}, {"announced-breaker", announced_breaker}, {"stale-view", stale_view},
         {"contention-dead-owner", run_contention_dead}, {"contention-ownerless", run_contention_ownerless},

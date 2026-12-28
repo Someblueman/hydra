@@ -74,6 +74,8 @@ If you installed a timer entry before, install it again to get these fixes.
 - Hydra checks files against their digests more than twice as fast, and nine times with the SHA
   instructions of recent Intel, AMD and Apple processors. Inbox gains most in projects
   whose steps write large outputs; every output is still checked in full at each read.
+- A run with many short parallel steps no longer stands still for a second when its event
+  log is locked for a moment.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

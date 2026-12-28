@@ -137,3 +137,29 @@ static void reused_number(void) {
     (void)snprintf(other, sizeof(other), "%s 1", pid);
     CHECK(!wdr_scalar(file, other) && !wdr_same_process(&run, pid, file), "a later process with its number is another one");
 }
+
+/* A lock is held for one append, a few milliseconds: the driver goes on soon
+ * after its release, not at the end of a second. The fastest of several tries
+ * counts, so a busy machine, which only adds time, does not fail the case; a
+ * whole second of waiting would be in every try. */
+static void prompt_after_release(void) {
+    struct wdr_run run; char dir[F_PATH], owner[32], lock[F_PATH]; double best = 60; int i;
+    snprintf(owner, sizeof(owner), "%ld\n", (long)getpid());
+    for (i = 0; i < 6; i++) {
+        double started, waited; pid_t helper; char name[32];
+        snprintf(name, sizeof(name), "prompt-%d", i);
+        new_run(&run, dir, name);
+        hold_lock(dir, true, owner);
+        CHECK(!f_path(lock, sizeof(lock), dir, ".events.lock"), "lock path");
+        started = seconds();
+        CHECK((helper = fork()) >= 0, "fork");
+        if (helper == 0) { pause_ms(60); _exit(f_remove_tree(lock) ? 1 : 0); }
+        CHECK(!wdr_event(&run, NULL, "run.after_append", ""), "event after a short append");
+        waited = seconds() - started;
+        CHECK(finished(helper) && waited >= 0.05, "the lock is waited for (%.2fs)", waited);
+        expect_trace(dir, "1 run.after_append ", name);
+        expect_released(dir, name, NULL);
+        if (waited < best) best = waited;
+    }
+    CHECK(best < 0.8, "a lock held for 60 ms is not waited for a whole second (%.2fs)", best);
+}
