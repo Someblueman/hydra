@@ -53,39 +53,50 @@ static void output_end(struct hydra_text *why, const char *attempt) {
     if (!stream_end(why, attempt, "stderr")) (void)stream_end(why, attempt, "stdout");
 }
 
-/* Whether the step failed in a way another attempt may mend, and why it
- * failed. A step the user rejected has no failure class. */
-static bool step_failure(const char *run, const char *step, struct hydra_text *why) {
+static void say_why(struct hydra_text *why, const char *step, const char *class, const char *code, const char *attempt) {
+    if (!strcmp(class, "timeout")) hydra_text_format(why, "its step %s ran out of time", step);
+    else hydra_text_format(why, "its step %s failed (exit %s)", step, code && code[0] ? code : "unknown");
+    output_end(why, attempt);
+}
+
+enum step_end { STEP_FINE, STEP_MENDABLE, STEP_FINAL };
+/* How the step ended: failed in a way another attempt may mend, with why;
+ * failed for good, as when the user rejected it, which leaves no failure
+ * class; or not failed at all. */
+static enum step_end step_failure(const char *run, const char *step, struct hydra_text *why) {
     char steps[F_PATH], attempt[F_PATH], *state, *class = NULL, *code = NULL;
-    bool mendable = false;
-    if (f_format(steps, sizeof(steps), "%s/steps/%s", run, step)) return false;
+    enum step_end end = STEP_FINE;
+    if (f_format(steps, sizeof(steps), "%s/steps/%s", run, step)) return STEP_FINAL;
     state = line_of(steps, "state");
-    if (state && !strcmp(state, "failed") && !plan_attempt_directory(run, step, attempt)) {
-        class = line_of(attempt, "failure-class"); code = line_of(attempt, "exit-code");
-        mendable = class && (!strcmp(class, "failure") || !strcmp(class, "timeout"));
+    if (state && !strcmp(state, "failed")) {
+        end = STEP_FINAL;
+        if (!plan_attempt_directory(run, step, attempt)) { class = line_of(attempt, "failure-class"); code = line_of(attempt, "exit-code"); }
+        if (class && (!strcmp(class, "failure") || !strcmp(class, "timeout"))) end = STEP_MENDABLE;
     }
-    if (mendable) {
-        if (!strcmp(class, "timeout")) hydra_text_format(why, "its step %s ran out of time", step);
-        else hydra_text_format(why, "its step %s failed (exit %s)", step, code && code[0] ? code : "unknown");
-        output_end(why, attempt);
-    }
+    if (end == STEP_MENDABLE && !why->length) say_why(why, step, class, code, attempt);
     free(state); free(class); free(code);
-    return mendable;
+    return end;
+}
+
+static bool there(const char *directory, const char *name) {
+    char path[F_PATH];
+    return !f_path(path, sizeof(path), directory, name) && !access(path, F_OK);
 }
 
 /* Why the run failed, caller-owned; NULL when another attempt would not help
- * or the user ended it. */
+ * or the user ended it. Steps that run side by side can end differently: one
+ * that the user rejected, or a cancellation, settles it for the whole run. */
 static char *run_failure(const char *run) {
     char steps[F_PATH], *state = line_of(run, "state");
     struct hydra_text why = {0};
-    bool failed = state && !strcmp(state, "failed"), found = false;
+    bool failed = state && !strcmp(state, "failed") && !there(run, "cancel-requested") && !there(run, "cancel-started-at"), final = false;
     DIR *directory = failed && !f_path(steps, sizeof(steps), run, "steps") ? opendir(steps) : NULL;
     struct dirent *entry;
     free(state);
-    while (directory && !found && (entry = readdir(directory)))
-        found = plan_id(entry->d_name) && step_failure(run, entry->d_name, &why);
+    while (directory && !final && (entry = readdir(directory)))
+        final = plan_id(entry->d_name) && step_failure(run, entry->d_name, &why) == STEP_FINAL;
     if (directory) closedir(directory);
-    if (!found) { hydra_text_free(&why); return NULL; }
+    if (final || !why.length) { hydra_text_free(&why); return NULL; }
     return hydra_text_take(&why);
 }
 
@@ -116,7 +127,7 @@ static void recover_part(const struct epic_part *part, const char *project, cons
     long tried;
     if (part->state != EPIC_FAILED || !part->planned || !part->run[0] || part->problem[0]) return;
     if (f_format(own, sizeof(own), "%s/parts/%s", directory, part->id) || f_format(run, sizeof(run), "%s/workflows/runs/%s", project, part->run)) return;
-    if (!(why = run_failure(run))) return;
+    if (f_mkdirs(own) || !(why = run_failure(run))) return;
     tried = number_in(own, "auto", 0);
     if (tried < retries) {
         if (start_over(own, part, why) && write_number(own, "attempt", number_in(own, "attempt", 1) + 1) && write_number(own, "auto", tried + 1))

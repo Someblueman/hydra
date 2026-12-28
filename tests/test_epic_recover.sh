@@ -55,12 +55,14 @@ wait_part notes store 'done'
 assert_equal 1 "$(cat "$store/epics/notes/parts/store/auto")" 'a part that failed is tried again by itself'
 grep -q 'An earlier attempt at this part failed: its step check failed (exit 2)' "$root/told/store.txt.2"
 assert_success $? 'and the new attempt hears which step failed' || cat "$root/told/store.txt.2"
-! grep -q 'An earlier attempt' "$root/told/store.txt.1"
-assert_success $? 'the first attempt hears of no failure'
+grep -q 'An earlier attempt' "$root/told/store.txt.1"
+assert_failure $? 'the first attempt hears of no failure'
 grep -q 'the part store failed and is tried again, attempt 2 of 2' "$store/epics/notes/advance.log"
 assert_success $? 'what Hydra did is written down' || cat "$store/epics/notes/advance.log"
-test -s "$(hydra path notes-epic)/store.txt" && test ! -e "$(hydra path notes-epic)/wrong-store.txt"
-assert_success $? 'the second attempt starts from the epic.s branch, without the first one.s changes'
+grep -q . "$(hydra path notes-epic)/store.txt"
+assert_success $? 'the second attempt.s work is on the epic.s branch'
+git -C "$(hydra path notes-epic)" ls-files | grep -q wrong-store
+assert_failure $? 'without the changes of the first, which started from the same commit'
 
 wait_part notes never 'planning'
 assert_equal 1 "$(cat "$store/epics/notes/parts/never/auto")" 'a part that keeps failing is tried again only as often as allowed'
@@ -81,7 +83,32 @@ assert_success $? 'the user cancels a part' || cat "$root/out"
 wait_part notes ui 'failed'
 hydra epic status notes > "$root/out" 2>&1
 assert_equal failed "$(state notes ui)" 'and Hydra does not start it again'
-test -e "$store/epics/notes/parts/ui/auto" || test -e "$store/epics/notes/parts/ui/replan"
+find "$store/epics/notes/parts/ui" -name auto -o -name replan | grep -q .
 assert_failure $? 'nor hands it to an agent'
+
+# Steps of one plan can end differently. Records made by hand: one step failed
+# and another was rejected by the user, which leaves no failure class.
+made="$root/made"
+mkdir -p "$made/epics/e/parts" "$made/workflows/runs/run_1/steps/a/attempt-1" "$made/workflows/runs/run_1/steps/b/attempt-1"
+printf '{"epic":"epic-1","id":"e","goal":"g","parts":[{"id":"ui","objective":"o","needs":[],"plan":%s}]}' "$(plan 'write ui.txt x' ui)" > "$made/epics/e/approved.json"
+printf 'e\tui\n' > "$made/workflows/runs/run_1/epic"
+echo failed > "$made/workflows/runs/run_1/state"
+for step in a b; do echo failed > "$made/workflows/runs/run_1/steps/$step/state"; echo 1 > "$made/workflows/runs/run_1/steps/$step/attempts"; done
+echo failure > "$made/workflows/runs/run_1/steps/a/attempt-1/failure-class"
+echo 2 > "$made/workflows/runs/run_1/steps/a/attempt-1/exit-code"
+echo 'no such file' > "$made/workflows/runs/run_1/steps/a/attempt-1/stderr"
+recover() { "$HYDRA_FLEET_BIN" workflow-plan epic-recover "$made" e "$root/repo" "$1"; }
+recover 1 | grep -q .
+assert_failure $? 'a plan with a step the user rejected is not tried again, whatever else failed'
+rm -rf "$made/workflows/runs/run_1/steps/b"
+: > "$made/workflows/runs/run_1/cancel-requested"
+recover 1 | grep -q .
+assert_failure $? 'nor one the user cancelled while a step failed'
+rm "$made/workflows/runs/run_1/cancel-requested"
+recover 0 | grep -q .
+assert_failure $? 'nor anything when the user allows no tries'
+recover 1 > "$root/out"
+grep -q "^retry	ui	1	1	its step a failed (exit 2); it ended with: no such file$" "$root/out"
+assert_success $? 'without those, the failed step is the reason for another attempt' || cat "$root/out"
 
 test_summary
