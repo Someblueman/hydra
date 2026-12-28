@@ -46,7 +46,8 @@ cat <<JSON | inner app-screens-plan > "$root/out" 2>&1
 {"epic":"epic-1","id":"views","goal":"Every screen","parts":[
 {"id":"list","plan":$(plan 'write list.txt list' list)},
 {"id":"detail","plan":$(plan 'write detail.txt detail' detail)},
-{"id":"more","needs":["list"],"objective":"Write what is still missing"}]}
+{"id":"more","needs":["list"],"objective":"Write what is still missing"}],
+"done_when":[{"id":"lists","criterion":"The list is there","run":["make","check-list"]}]}
 JSON
 assert_success $? 'and its agent publishes another' || cat "$root/out"
 grep -q 'It stands for the part screens of the epic app' "$root/out"
@@ -112,6 +113,9 @@ grep -q 'list aside' "$tree/list.txt" && grep -q detail "$tree/detail.txt" && gr
 assert_success $? 'when its parts are done, the inner epic is merged onto the outer one'"'"'s branch'
 git -C "$tree" log --format=%s | grep -q 'Merge the epic views as the part screens of app'
 assert_success $? 'with a merge commit that says so'
+inner_measured() { [ "$(cat "$store/epics/views/goal/latest" 2>/dev/null)" = "$(cut -f1 "$store/epics/views/landed")" ]; }
+WAIT_FOR_TIMEOUT=60 wait_for 'the goal of the inner epic to be measured on what was merged' inner_measured
+assert_success $? 'the goal of the inner epic is still measured on its last commit'
 hydra epic notes app > "$root/out" 2>&1
 grep -q '=== screens left for the others' "$root/out" && grep -q 'list.txt' "$root/out"
 assert_success $? 'and the other parts hear what it changed' || cat "$root/out"

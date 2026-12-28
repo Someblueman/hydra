@@ -698,7 +698,10 @@ run and merge like those of any epic, with their own `--parallel`, `--retries`
 and `--plans`. Meanwhile `hydra epic status` of the outer epic shows the part
 as running and points to the inner one. When every part of the inner epic is
 done, Hydra merges its branch onto the outer epic's branch as the result of the
-part, and the parts that need it start. You land only the outer epic.
+part, and the parts that need it start. You land only the outer epic. An inner
+epic with `done_when` is measured like any other; when its last measurement is
+still open at the merge, its worktree is kept for it, and `hydra kill` on its
+branch removes it afterwards.
 
 If the inner epic does not merge because another part changed the same files,
 status says so: merge the outer epic's branch into the inner epic's worktree,

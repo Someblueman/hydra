@@ -300,8 +300,10 @@ epic_merge_inner() {
         rm -f "$_emi_part/problem" "$_emi_log"
         workflow_plan_tool epic-handoff "${1%/epics/*}" "${1##*/}" "$4" "$2" "$_emi_before" > /dev/null 2>&1 || true
         printf 'Merged the epic %s into the epic'"'"'s branch as its part %s.\n' "$3" "$2"
-        # Its branch has nothing left that the outer epic lacks.
-        (parallel_head_load "$3-epic" && integration_plan_retire "$3-epic" 0) > /dev/null 2>&1 || true
+        # Its branch has nothing left that the outer epic lacks. A goal that
+        # is still to be measured there keeps the worktree it is measured from.
+        if epic_goal_due "$_emi_dir"; then epic_measure_detached "$_emi_dir"
+        else (parallel_head_load "$3-epic" && integration_plan_retire "$3-epic" 0) > /dev/null 2>&1 || true; fi
         return 0
     fi
     epic_problem "$_emi_part" "the epic $3 does not merge in the epic's worktree $4: $(epic_error_text "$_emi_log")"
