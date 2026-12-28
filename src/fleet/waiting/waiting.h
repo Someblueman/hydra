@@ -91,10 +91,10 @@ void instance_unlock(const struct instance *instance);
 /* Which waits are over: that with the key, those whose key starts with prefix,
  * finished turns, notices, or all. */
 struct over { const char *key, *prefix; bool turn, notice, all; };
-struct wait { const char *kind, *key, *detail; int64_t since; };
+struct waiting { const char *kind, *key, *detail; int64_t since; };
 /* Takes out the waits that are over and adds one, unless wait is NULL, whose
  * since it sets. The caller holds the lock. */
-HYDRA_MUST_USE bool record_change(const struct instance *instance, const struct over *over, struct wait *wait);
+HYDRA_MUST_USE bool record_change(const struct instance *instance, const struct over *over, struct waiting *wait);
 /* Whether the record still holds this wait. */
 bool record_open(const struct instance *instance, const char *since, const char *key);
 /* Ends one wait, under the lock. */

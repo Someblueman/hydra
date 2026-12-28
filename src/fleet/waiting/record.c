@@ -56,7 +56,7 @@ static int64_t begins(const struct instance *instance) {
     int64_t now = (int64_t)time(NULL), last = f_record_number(instance->directory, "last-wait");
     return last >= now && last - now < 60 ? last + 1 : now;
 }
-static void add_wait(struct hydra_text *text, const struct instance *instance, struct wait *wait) {
+static void add_wait(struct hydra_text *text, const struct instance *instance, struct waiting *wait) {
     wait->since = begins(instance);
     hydra_text_format(text, "%" PRId64 "\t%s\t%s\t%s\n", wait->since, wait->kind, wait->key, wait->detail);
 }
@@ -65,7 +65,7 @@ static bool save(const struct instance *instance, const char *whole) {
     if (f_path(path, sizeof(path), instance->directory, "waiting")) return false;
     return *whole ? !f_write(path, whole, strlen(whole), true) : !unlink(path) || f_present(path) == F_MISSING;
 }
-bool record_change(const struct instance *instance, const struct over *over, struct wait *wait) {
+bool record_change(const struct instance *instance, const struct over *over, struct waiting *wait) {
     struct hydra_text text = {0}; char *known = lines_of(instance), *whole; bool done;
     for (const char *line = known; line && *line; line += strcspn(line, "\n") + (line[strcspn(line, "\n")] == '\n'))
         if (!is_over(line, over)) hydra_text_format(&text, "%.*s\n", (int)strcspn(line, "\n"), line);
