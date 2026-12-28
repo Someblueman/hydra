@@ -219,36 +219,30 @@ static json_object *run_compiled(const char *run) {
     return f_path(path, sizeof(path), run, "compiled.json") ? NULL : plan_read(path);
 }
 static json_object *refused(const char *command, const char *code, const char *message, const char *recovery) { return plan_failure(command, code, message, recovery); }
-json_object *plan_push_target_cli(int argc, char **argv) {
-    json_object *compiled = argc == 4 ? run_compiled(argv[1]) : NULL, *step = compiled ? plan_find(f_field(f_field(compiled, "plan"), "steps"), argv[2]) : NULL;
-    char url[1024], host[256] = "-", name[256] = "-";
-    bool same = plan_push_step(step) && remote_url(argv[3], url, sizeof(url)) && is(f_string(f_field(compiled, "remote"), "url"), url);
+bool plan_push_target(const char *run, const char *id, const char *worktree, struct plan_push_target *target) {
+    json_object *compiled = run_compiled(run), *step = plan_find(f_field(f_field(compiled, "plan"), "steps"), id);
+    char url[1024];
+    bool same = plan_push_step(step) && remote_url(worktree, url, sizeof(url)) && is(f_string(f_field(compiled, "remote"), "url"), url) &&
+        !f_copy(target->branch, sizeof(target->branch), f_string(args_of(step), "push"));
     if (same) {
-        if (!plan_push_repository(url, host, sizeof(host), name, sizeof(name))) { (void)f_copy(host, sizeof(host), "-"); (void)f_copy(name, sizeof(name), "-"); }
-        printf("%s\t%s\t%s\t%s\n", f_string(args_of(step), "push"), json_object_get_boolean(f_field(args_of(step), "pull_request")) ? "draft" : "-", host, name);
+        target->request = json_object_get_boolean(f_field(args_of(step), "pull_request"));
+        if (!plan_push_repository(url, target->host, sizeof(target->host), target->name, sizeof(target->name))) *target->host = *target->name = '\0';
     }
     json_object_put(compiled);
-    return same ? NULL : refused("workflow plan push-target", "remote_changed", "the address of origin is not the one in the approved plan; nothing was pushed", "check git remote get-url --push origin, then approve the plan again");
+    return same;
 }
-static json_object *print_record(json_object *record) {
-    puts(json_object_to_json_string_ext(record, JSON_C_TO_STRING_PLAIN));
-    json_object_put(record);
-    return NULL;
-}
-json_object *plan_push_record_cli(int argc, char **argv) {
-    json_object *compiled = argc == 6 ? run_compiled(argv[1]) : NULL, *step = compiled ? plan_find(f_field(f_field(compiled, "plan"), "steps"), argv[2]) : NULL, *out;
-    char *end = NULL;
-    long number = argc == 6 ? strtol(argv[4], &end, 10) : 0;
-    if (!plan_push_step(step)) { json_object_put(compiled); return refused("workflow plan push-record", "invalid_step", "the run has no such push", "inspect the run directory"); }
-    out = json_object_new_object();
-    f_int_add(out, "schema_version", 1); f_string_add(out, "commit", argv[3]);
-    f_string_add(out, "remote", PLAN_PUSH_REMOTE); f_string_add(out, "url", f_string(f_field(compiled, "remote"), "url"));
-    f_string_add(out, "branch", f_string(args_of(step), "push"));
-    json_object_object_add(out, "pull_request", number > 0 && end && !*end ? json_object_new_int64(number) : NULL);
-    plan_clean(argv[5], false);
-    json_object_object_add(out, "pull_request_url", strncmp(argv[5], "https://", 8) ? NULL : json_object_new_string(argv[5]));
+json_object *plan_push_record(const char *run, const char *id, const struct plan_pushed *pushed) {
+    json_object *compiled = run_compiled(run), *step = plan_find(f_field(f_field(compiled, "plan"), "steps"), id), *out = NULL;
+    if (plan_push_step(step)) {
+        out = json_object_new_object();
+        f_int_add(out, "schema_version", 1); f_string_add(out, "commit", pushed->commit);
+        f_string_add(out, "remote", PLAN_PUSH_REMOTE); f_string_add(out, "url", f_string(f_field(compiled, "remote"), "url"));
+        f_string_add(out, "branch", f_string(args_of(step), "push"));
+        json_object_object_add(out, "pull_request", pushed->number > 0 ? json_object_new_int64(pushed->number) : NULL);
+        json_object_object_add(out, "pull_request_url", strncmp(pushed->url, "https://", 8) ? NULL : json_object_new_string(pushed->url));
+    }
     json_object_put(compiled);
-    return print_record(out);
+    return out;
 }
 json_object *plan_push_read(const char *run, const char *step) {
     char attempt[F_PATH], path[F_PATH];
@@ -275,22 +269,22 @@ static char *request_body(json_object *plan, const char *run) {
     plan_clean(body, true);
     return body;
 }
-json_object *plan_pull_request_text_cli(int argc, char **argv) {
-    json_object *compiled = argc == 3 ? run_compiled(argv[1]) : NULL;
-    char path[F_PATH], *body = compiled ? request_body(f_field(compiled, "plan"), argv[1]) : NULL;
-    bool written = body && !f_path(path, sizeof(path), argv[2], "title") && !f_write(path, body, title_length(body, 160), true) &&
-        !f_path(path, sizeof(path), argv[2], "body") && !f_write(path, body, strlen(body), true);
+bool plan_pull_request_text(const char *run, const char *directory) {
+    json_object *compiled = run_compiled(run);
+    char path[F_PATH], *body = compiled ? request_body(f_field(compiled, "plan"), run) : NULL;
+    bool written = body && !f_path(path, sizeof(path), directory, "title") && !f_write(path, body, title_length(body, 160), true) &&
+        !f_path(path, sizeof(path), directory, "body") && !f_write(path, body, strlen(body), true);
     free(body); json_object_put(compiled);
-    return written ? NULL : refused("workflow plan pull-request-text", "not_written", "the pull request's text could not be written", "inspect the run directory");
+    return written;
 }
-json_object *plan_checks_target_cli(int argc, char **argv) {
-    json_object *pushed = argc == 2 ? f_read_json(argv[1], 16U * 1024U) : NULL;
-    const char *url = f_string(pushed, "url"), *commit = f_string(pushed, "commit");
-    char host[256], name[256];
-    bool found = url && commit && plan_push_repository(url, host, sizeof(host), name, sizeof(name));
-    if (found) printf("%s\t%s\t%s\n", host, name, commit);
+bool plan_checks_target(const char *file, struct plan_push_target *target, char commit[65]) {
+    json_object *pushed = f_read_json(file, 16U * 1024U);
+    const char *url = f_string(pushed, "url"), *id = f_string(pushed, "commit");
+    bool found = id && !f_copy(commit, 65, id);
+    if (!found) *commit = '\0';
+    found = found && url && plan_push_repository(url, target->host, sizeof(target->host), target->name, sizeof(target->name));
     json_object_put(pushed);
-    return found ? NULL : refused("workflow plan checks-target", "no_repository", "the pushed address names no repository whose checks can be read", "read the checks where you pushed to");
+    return found;
 }
 
 struct tally { int64_t passed, failed, unfinished; json_object *failing; };
@@ -346,41 +340,14 @@ json_object *plan_checks_verdict(const char *commit, json_object *suites, json_o
     json_object_object_add(out, "failing", t.failing);
     return out;
 }
-static enum f_presence answer_page(const char *directory, const char *name, json_object **value) {
-    char path[F_PATH];
-    enum f_presence presence;
-    *value = NULL;
-    if (f_path(path, sizeof(path), directory, name)) return F_BROKEN;
-    presence = f_load_json(path, CHECKS_LIMIT, value);
-    if (presence != F_FOUND || json_object_is_type(f_field(*value, "rows"), json_type_array)) return presence;
-    json_object_put(*value);
-    *value = NULL;
-    return F_BROKEN;
-}
-/* GitHub's answer; the pages after the first are in NAME-2, NAME-3 and so on.
- * NULL when any page cannot be read: a part is not the answer. */
-static json_object *answer(const char *directory, const char *name) {
-    json_object *value, *more;
-    char page[32];
-    enum f_presence presence = answer_page(directory, name, &value);
-    for (int number = 2; presence == F_FOUND; number++) {
-        if (snprintf(page, sizeof(page), "%.16s-%d", name, number) >= (int)sizeof(page)) presence = F_BROKEN;
-        else presence = answer_page(directory, page, &more);
-        if (presence == F_BROKEN) { json_object_put(value); return NULL; }
-        if (presence == F_MISSING) break;
-        for (size_t i = 0; more && i < json_object_array_length(f_field(more, "rows")); i++)
-            json_object_array_add(f_field(value, "rows"), json_object_get(json_object_array_get_idx(f_field(more, "rows"), i)));
-        json_object_put(more);
-    }
-    return value;
-}
-json_object *plan_checks_verdict_cli(int argc, char **argv) {
-    json_object *suites, *runs, *statuses, *out;
-    if (argc != 3 || (!task_hex(argv[1], 40) && !task_hex(argv[1], 64))) return refused("workflow plan checks-verdict", "invalid_arguments", "use checks-verdict <commit> <directory>", PLAN_RECOVERY);
-    suites = answer(argv[2], "suites"); runs = answer(argv[2], "runs"); statuses = answer(argv[2], "statuses");
-    out = plan_checks_verdict(argv[1], suites, runs, statuses);
-    json_object_put(suites); json_object_put(runs); json_object_put(statuses);
-    return print_record(out);
+bool plan_checks_page(json_object **answer, const char *text) {
+    json_object *page = text && strlen(text) <= CHECKS_LIMIT ? f_parse(text) : NULL, *rows = f_field(page, "rows"), *all = f_field(*answer, "rows");
+    bool good = json_object_is_type(rows, json_type_array);
+    if (good && !*answer) { *answer = page; return true; }
+    for (size_t i = 0; good && i < json_object_array_length(rows); i++) json_object_array_add(all, json_object_get(json_object_array_get_idx(rows, i)));
+    json_object_put(page);
+    if (!good) { json_object_put(*answer); *answer = NULL; }
+    return good;
 }
 
 static void failing_text(json_object *failing, int64_t failed, char *out, size_t size) {
@@ -426,7 +393,9 @@ json_object *plan_policy_push_cli(int argc, char **argv) {
     if (valid) {
         json_object_object_del(policy, "push");
         if (!off) f_string_add(policy, "push", argv[2]);
-        return print_record(policy);
+        puts(json_object_to_json_string_ext(policy, JSON_C_TO_STRING_PLAIN));
+        json_object_put(policy);
+        return NULL;
     }
     json_object_put(policy);
     return refused("workflow plan policy", "invalid_arguments", "name a branch, or a pattern that ends in *, such as 'hydra/*', or off", "run hydra plan policy --push <branch>");

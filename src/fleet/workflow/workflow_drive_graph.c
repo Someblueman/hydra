@@ -5,8 +5,7 @@
 #include <string.h>
 
 /* graph.tsv is fixed for the life of a run and read once. Step states are
- * not: workers, approvals and other shell writers change them, so every scan
- * reads them again, as the shell's one-pass awk scans do. */
+ * not: the workers and approvals change them, so every scan reads them again. */
 
 #define GRAPH_LIMIT (1U << 20)
 #define FIELDS 24
@@ -127,7 +126,7 @@ static bool listed(const char *states, const char *state) {
     return false;
 }
 
-/* workflow_count_states: steps (of a kind, if given) in one of the states. */
+/* Steps (of a kind, if given) in one of the states. */
 long wdr_count(struct wdr_run *run, const char *states, const char *kind) {
     size_t i; long count = 0;
     wdr_read_states(run);

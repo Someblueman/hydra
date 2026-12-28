@@ -100,8 +100,7 @@ int approval_command(int argc, char **argv) {
     struct approval_run run; bool done = false;
     if (argc < 2) return 2;
     approval_open(&run, argv[1]);
-    if (argc == 3 && !strcmp(argv[0], "guard")) done = approval_guard(&run, argv[2]);
-    else if (argc == 5 && !strcmp(argv[0], "answer")) done = approval_answer(&run, argv[2], argv[3], argv[4]);
+    if (argc == 5 && !strcmp(argv[0], "answer")) done = approval_answer(&run, argv[2], argv[3], argv[4]);
     else if (argc == 2 && !strcmp(argv[0], "take-up")) done = approval_take_up(&run);
     else if (argc == 2 && !strcmp(argv[0], "wake")) done = approval_wake(&run);
     else return 2;

@@ -7,10 +7,10 @@
  * definition, the graph that definition gives, and its data, plan and remote
  * tasks unchanged. */
 HYDRA_MUST_USE bool wb_match(const char *run);
+/* Whether the run's description of its data is the one it was started with. */
+HYDRA_MUST_USE bool wb_same_definition_of_data(const char *run);
 /* Whether steps of the run are tasks on other computers. */
 bool wb_has_tasks(const char *run);
-/* wb_match for the shell: workflow-bindings <run-dir>. */
-int bindings_command(int argc, char **argv);
 /* The names git gives to files, in their order, or to a text. filters: as they
  * would be committed, with line ends converted where git is told to. */
 #define WB_DIGEST 72

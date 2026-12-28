@@ -31,12 +31,15 @@ json_object *away_serve(json_object *request);
 json_object *away_request(const char *host, const char *op, json_object *args, unsigned seconds);
 /* The root commits of the project at source, by which a host knows it. */
 json_object *away_roots(const char *source);
-/* away-hosts, away-place, away-plan, away-run and plan-host of hydra-fleet
+/* The work of an away step, for at most that long: follows the plan on the
+ * other computer and brings its result to the worktree. Says on standard error
+ * why not. A stop (f_stopped) ends it early. */
+bool away_run(const char *run, const char *tree, long seconds);
+/* away-hosts, away-place, away-plan and plan-host of hydra-fleet
  * workflow-plan. */
 json_object *away_hosts_cli(int argc, char **argv);
 json_object *away_place_cli(int argc, char **argv);
 json_object *away_plan_cli(int argc, char **argv);
-json_object *away_run_cli(int argc, char **argv);
 json_object *away_wish_cli(int argc, char **argv);
 json_object *away_rebind_cli(int argc, char **argv);
 #endif

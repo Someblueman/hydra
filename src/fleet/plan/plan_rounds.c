@@ -213,27 +213,23 @@ static json_object *run_step(const char *run, const char *id, json_object **comp
     if (f_path(path, sizeof(path), run, "compiled.json") || !(*compiled = plan_read(path))) return NULL;
     return plan_find(f_field(f_field(*compiled, "plan"), "steps"), id);
 }
-json_object *plan_again_cli(int argc, char **argv) {
-    char why[128];
-    json_object *compiled = NULL, *step = argc == 4 ? run_step(argv[1], argv[2], &compiled) : NULL, *args = args_of(step);
-    const char *fixes = f_string(args, "fixes"), *source = fixes ? fixes : f_string(args, "repeats");
-    if (step && source && not_needed(argv[1], args, source, argv[3], why, sizeof(why)))
-        printf("skip\t%s\t%s\t%s\n", why, source, f_string(args, "result_file") ? f_string(args, "result_file") : "-");
-    else if (step) puts(!source ? "run" : fixes ? "fix" : "again");
+bool plan_round(const char *run, const char *id, const char *commit, struct plan_round *round) {
+    json_object *compiled = NULL, *step = run_step(run, id, &compiled), *args = args_of(step);
+    const char *fixes = f_string(args, "fixes"), *source = fixes ? fixes : f_string(args, "repeats"), *result = f_string(args, "result_file");
+    bool known = step != NULL;
+    *round = (struct plan_round){.turn = !source ? PLAN_ROUND_RUN : fixes ? PLAN_ROUND_FIX : PLAN_ROUND_AGAIN};
+    if (source && not_needed(run, args, source, commit, round->why, sizeof(round->why))) {
+        round->turn = PLAN_ROUND_SKIP;
+        known = !f_copy(round->source, sizeof(round->source), source) && !f_copy(round->result, sizeof(round->result), result ? result : "");
+    }
     json_object_put(compiled);
-    return step ? NULL : plan_failure("workflow plan again", "invalid_step", "the run has no such step", "inspect the run directory");
+    return known;
 }
 char *plan_judged_review(const char *run, const char *gate) {
     json_object *compiled = NULL, *step = run_step(run, gate, &compiled); const char *review = plan_review_gate(step) ? f_string(args_of(step), "review") : NULL;
     char *copy = review ? strdup(review) : NULL;
     json_object_put(compiled);
     return copy;
-}
-json_object *plan_judges_cli(int argc, char **argv) {
-    json_object *compiled = NULL, *step = argc == 3 ? run_step(argv[1], argv[2], &compiled) : NULL;
-    if (plan_review_gate(step)) puts(f_string(args_of(step), "review"));
-    json_object_put(compiled);
-    return step ? NULL : plan_failure("workflow plan judges", "invalid_step", "the run has no such step", "inspect the run directory");
 }
 json_object *plan_policy_rounds_cli(int argc, char **argv) {
     json_object *policy = argc == 3 ? plan_read(argv[1]) : NULL;

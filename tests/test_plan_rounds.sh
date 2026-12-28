@@ -67,15 +67,6 @@ assert_success $? 'the fixed work lands'
 if [ -d "$(attempt lint-2)" ] && ! skipped lint-2; then check=0; else check=1; fi
 assert_success "$check" 'both checks ran again'
 
-# A schema 1 plan may name the input that holds a step's prompt.
-mkdir -p "$root/named/inputs"
-printf 'profile_args\tfix\t-\tinstructions\tsummary\n' > "$root/named/graph.tsv"
-echo 'fix it' > "$root/named/inputs/instructions"
-echo 'it is bad' > "$root/named/inputs/review"
-# shellcheck source=/dev/null
-(. "$REPO/lib/locks.sh" && . "$REPO/lib/workflow_plan.sh" && workflow_plan_fix_start "$root/named" fix "$root/named")
-assert_equal 'fix it||The review:|it is bad||' "$(tr '\n' '|' < "$root/named/fix-prompt")" 'a fix starts from the prompt the plan names'
-
 # The cap: after the last round the user is asked. Two rounds take more time
 # than the policy allows by default.
 reviewed capped 2

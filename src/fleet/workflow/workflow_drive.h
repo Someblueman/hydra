@@ -7,9 +7,9 @@
  * It is the only run driver. It drives a run whose drive lock run_drive
  * (fleet/runs/drive.c) already holds: files written by
  * atomic rename with private modes, and events under the .events.lock
- * protocol that shell writers share. It also drives runs that the shell driver
- * of earlier releases started, which left the same files. Step workers and
- * the rarer parts of a drive stay shell processes ("hooks"). */
+ * protocol that earlier releases share. It also drives runs that the shell driver
+ * of earlier releases started, which left the same files. Each step has a
+ * worker (fleet/steps/steps.h), a child of this process that never execs. */
 
 #define WDR_VALUE 4096
 /* When a plan run last began to wait for its user, in seconds. */
@@ -68,14 +68,18 @@ void wdr_run_line(const struct wdr_run *run, const char *name, char *out, size_t
 bool wdr_run_has(const struct wdr_run *run, const char *name);
 int wdr_event(struct wdr_run *run, const char *step, const char *type, const char *detail);
 bool wdr_number(const char *text, long *value);
-long wdr_shell_number(const char *text);
+long wdr_count_number(const char *text);
 
-/* workflow_drive_proc.c: signals, children, hooks and process liveness. */
+/* workflow_drive_proc.c: signals, children and process liveness. */
 int wdr_signals_init(void);
 void wdr_cancel_traps(void);
 bool wdr_take_cancel_signal(void);
-pid_t wdr_spawn(struct wdr_run *run, char *const argv[]);
-int wdr_hook(struct wdr_run *run, char *out, size_t size, bool quiet, const char *operation, const char *a, const char *b);
+/* Does work in a process of its own, as this one goes on with its signals and
+ * environment untouched, and answers its exit status. */
+int wdr_aside(int (*work)(const void *context), const void *context);
+/* The same without waiting: the PID of a child that wdr_reap looks after. */
+pid_t wdr_worker(struct wdr_run *run, int (*work)(const void *context), const void *context);
+/* What argv prints, without what it complains about; its exit status. */
 int wdr_capture(char *const argv[], char *out, size_t size);
 int wdr_fork_next(struct wdr_run *run, char *out, size_t size);
 /* Makes step ask its question, or, with NULL, takes up the answers to all. */
@@ -100,7 +104,7 @@ long wdr_count(struct wdr_run *run, const char *states, const char *kind);
 const struct wdr_policy *wdr_policy(const struct wdr_run *run, const char *id);
 long wdr_find(const struct wdr_run *run, const char *id);
 
-/* workflow_drive_steps.c: transitions of steps, as the shell records them. */
+/* workflow_drive_steps.c: transitions of steps. */
 int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code);
 void wdr_recover(struct wdr_run *run);
 void wdr_reopen(struct wdr_run *run);

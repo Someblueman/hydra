@@ -88,12 +88,6 @@ cmd_workflow() {
             git_isolate_config
             workflow_review "$@"
             ;;
-        --driver-hook)
-            # Internal: the shell parts of a native drive (see workflow_driver_hook).
-            [ "$#" -ge 3 ] || return 2
-            shift
-            workflow_driver_hook "$@"
-            ;;
         review-data)
             shift
             [ "$#" -eq 13 ] || [ "$#" -eq 14 ] || return 2

@@ -1,6 +1,10 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_drive.h"
+#include "fleet/plan/plan.h"
+#include "fleet/steps/steps.h"
 #include "fleet/support/files.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -23,14 +27,30 @@ static void release(const struct wdr_run *run) {
     if (!wdr_join(path, run->dir, ".drive.lock")) (void)f_remove_tree(path);
 }
 
-/* workflow_plan_repair: runs that may not repair never call it. */
-static int repair(struct wdr_run *run, const char *mode, char *out, size_t size) {
-    char budget[64];
-    wdr_run_line(run, "plan-repair-budget", budget, sizeof(budget));
-    if (out) f_copy(out, size, "0");
-    if (!wdr_run_has(run, "compiled.json") || !strcmp(budget, "0")) return 0;
-    return wdr_hook(run, out, size, out == NULL, "repair", mode, NULL) ? 1 : 0;
+/* Exit statuses of the repair in its own process. */
+enum { REPAIR_NONE = 0, REPAIR_FAILED = 1, REPAIR_READY = 2 };
+struct repair { const char *run; bool resume; };
+static int repair_plan(const void *context) {
+    const struct repair *wanted = context; int status = setenv("LC_ALL", "C", 1) ? -1 : plan_repair(wanted->run, wanted->resume);
+    if (status < 0) fputs("Error: recorded repair state is invalid; do not start replacement work. Inspect the run's repair records with hydra workflow status before resuming or abandoning the run.\n", stderr);
+    return status < 0 ? REPAIR_FAILED : status ? REPAIR_READY : REPAIR_NONE;
 }
+/* Whether another round of work was prepared. Runs that may not repair never
+ * ask; those admitted before the budget was recorded do. After a failure the
+ * run has to be recovered. */
+static int repair(struct wdr_run *run, bool resume) {
+    char budget[64]; struct repair wanted = {run->dir, resume}; int status;
+    wdr_run_line(run, "plan-repair-budget", budget, sizeof(budget));
+    if (!wdr_run_has(run, "compiled.json") || !strcmp(budget, "0")) return REPAIR_NONE;
+    status = wdr_aside(repair_plan, &wanted);
+    if (status == REPAIR_NONE || status == REPAIR_READY) return status;
+    (void)wdr_run_scalar(run, "state", "recovery-required");
+    release(run);
+    return REPAIR_FAILED;
+}
+
+static int accept_plan(const void *run) { return setenv("LC_ALL", "C", 1) ? 1 : run_accept(run); }
+static int retire(const void *run) { return run_retire(run); }
 
 /* Taking up answers changes nothing unless a step waits for approval. */
 static bool approval_waiting(struct wdr_run *run) {
@@ -77,7 +97,7 @@ static int prologue(struct wdr_run *run) {
     (void)wdr_event(run, NULL, "run.running", "driver=native");
     resume_clock(run);
     if (apply_decisions(run)) return 1;
-    if (repair(run, "repair-resume", NULL, 0)) return 1;
+    if (repair(run, true) == REPAIR_FAILED) return 1;
     wdr_recover(run);
     wdr_reopen(run);
     if (wdr_task_resume(run)) return 1;
@@ -90,7 +110,7 @@ static void fail_step(struct wdr_run *run, const char *id, const char *reason) {
     (void)wdr_event(run, id, "step.failed", reason);
 }
 
-/* workflow_next_step: the first ready step in graph order, or the bound
+/* The first ready step in graph order, or the bound
  * coordinator's decision for a run of remote tasks. */
 static int next_step(struct wdr_run *run, char *id, size_t size) {
     size_t i;
@@ -141,12 +161,12 @@ static const char *final_state(struct wdr_run *run) {
 /* The terminal state: published first, then its event; retiring verifier
  * heads is reported in the run record and never changes it. */
 static int finish(struct wdr_run *run) {
-    char repaired[64], event[96]; const char *state; bool ended;
-    if (repair(run, "repair", repaired, sizeof(repaired))) return 1;
-    if (!strcmp(repaired, "1")) { (void)wdr_event(run, NULL, "run.repair", "new_candidate_round"); return CONTINUE; }
+    char event[96]; const char *state; bool ended; int repaired = repair(run, false);
+    if (repaired == REPAIR_FAILED) return 1;
+    if (repaired == REPAIR_READY) { (void)wdr_event(run, NULL, "run.repair", "new_candidate_round"); return CONTINUE; }
     if (wdr_cancel_requested(run)) (void)wdr_cancel_steps(run);
     state = final_state(run);
-    if (!strcmp(state, "succeeded") && wdr_run_has(run, "compiled.json") && wdr_hook(run, NULL, 0, false, "finish", NULL, NULL)) {
+    if (!strcmp(state, "succeeded") && wdr_run_has(run, "compiled.json") && wdr_aside(accept_plan, run->dir)) {
         state = "failed";
         (void)wdr_event(run, NULL, "run.delivery_rejected", "missing_or_negative_verification");
     }
@@ -158,7 +178,7 @@ static int finish(struct wdr_run *run) {
     (void)wdr_run_scalar(run, "state", state);
     snprintf(event, sizeof(event), "run.%s", state);
     (void)wdr_event(run, NULL, event, "");
-    if (ended && wdr_run_has(run, "compiled.json")) (void)wdr_hook(run, NULL, 0, false, "retire", NULL, NULL);
+    if (ended && wdr_run_has(run, "compiled.json")) (void)wdr_aside(retire, run->dir);
     release(run);
     return strcmp(state, "succeeded") ? 1 : 0;
 }
@@ -169,7 +189,7 @@ static bool residual_expired(struct wdr_run *run) {
     if (!wdr_cancel_requested(run) || wdr_join(path, run->dir, "residual-children.tsv") || stat(path, &st) || st.st_size == 0)
         return false;
     wdr_run_line(run, "cancel-started-at", started, sizeof(started));
-    return now() - wdr_shell_number(started) >= 5;
+    return now() - wdr_count_number(started) >= 5;
 }
 
 static void request_cancel_on_deadline(struct wdr_run *run) {
@@ -227,7 +247,7 @@ static int drive(struct wdr_run *run) {
     if (prologue(run)) return 1;
     wdr_cancel_traps();
     wdr_run_line(run, "parallelism", parallelism, sizeof(parallelism));
-    run->parallelism = wdr_shell_number(parallelism);
+    run->parallelism = wdr_count_number(parallelism);
     while ((status = poll_once(run)) == CONTINUE) {}
     return status;
 }

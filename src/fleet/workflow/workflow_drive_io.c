@@ -3,6 +3,7 @@
 #include "fleet/support/process.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
+#include "fleet/steps/steps.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -12,9 +13,8 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Each helper writes what the shell function of the same purpose writes:
- * state_v2_write_scalar, hydra_private_mkdir, hydra_private_touch,
- * `sed -n 1p` reads and workflow_event. */
+/* The files of a run: one value in each, private to the user, and replaced
+ * by a rename. The commands that are still shell read them. */
 
 int wdr_join(char *out, const char *dir, const char *name) { return f_path(out, F_PATH, dir, name); }
 
@@ -104,16 +104,15 @@ bool wdr_run_has(const struct wdr_run *run, const char *name) {
 }
 
 
-/* Digits only, as the shell's `''|*[!0-9]*` guards accept. */
+/* Digits only, and no more than a long holds. */
 bool wdr_number(const char *text, long *value) {
     if (!text[0] || strspn(text, "0123456789") != strlen(text) || strlen(text) > 18) return false;
     *value = strtol(text, NULL, 10);
     return true;
 }
 
-/* A recorded counter in shell arithmetic: digits read as a number, an empty
- * or unreadable value as 0. */
-long wdr_shell_number(const char *text) {
+/* A recorded counter: 0 when it is empty or cannot be read. */
+long wdr_count_number(const char *text) {
     long value;
     return wdr_number(text, &value) ? value : 0;
 }
@@ -133,9 +132,8 @@ static size_t escape(char *out, size_t size, const char *text) {
     return used;
 }
 
-/* awk 'END { print NR + 1 }', as workflow_event numbers an event: the lines
- * of the file, a last line without a newline included, plus one. The driver
- * remembers how far it has counted, so each event reads only what other
+/* The number of the next event: the lines of the file, a last line
+ * without a newline included, plus one. The driver remembers how far it has counted, so each event reads only what other
  * writers appended since its previous one instead of the whole file. What was
  * counted is trusted while the file is the same one, is no shorter, and still
  * ends a line where the count stopped; otherwise it is counted from the
@@ -176,10 +174,10 @@ static long next_sequence(const char *path, struct wdr_events *seen) {
     return seen->lines + (seen->last != '\n') + 1;
 }
 
-/* The lock is the directory and its claim file, as the shell's
- * hydra_exclusive_mkdir takes it: a shell writer whose mkdir(1) reported
- * success for a directory this process had just created holds the claim,
- * and then the lock is that writer's. */
+/* The lock is the directory and its claim file, as hydra_exclusive_mkdir
+ * (lib/locks.sh) takes it in a release whose steps were shell: a writer whose
+ * mkdir(1) reported success for a directory this process had just created
+ * holds the claim, and then the lock is that writer's. */
 static bool event_lock_claimed(const char *lock) {
     char claim[F_PATH]; int fd;
     if (wdr_join(claim, lock, ".claim")) return false;
@@ -203,7 +201,7 @@ static void view_lock(const char *lock, struct lock_view *view) {
 }
 
 /* One-second polls for which an unchanged lock without an owner record is
- * waited for; workflow_event (lib/workflow_runtime.sh) waits as long. */
+ * waited for. */
 #define OWNERLESS_POLLS 5
 
 /* Seconds that a held lock is waited for, in all. */
@@ -279,8 +277,7 @@ static bool still_stale(struct wdr_run *run, const char *lock, const struct lock
  * and then deleting is not enough: of two waiting writers that both saw the
  * stale lock, the slower would delete the lock the faster had taken in
  * between, and both would append with the same sequence number. So, as
- * remove_stale_lock_dir (lib/locks.sh) does, and as workflow_event does for
- * this lock:
+ * remove_stale_lock_dir (lib/locks.sh) does:
  *   1. announce, in <lock>.breaking.<pid> beside the lock;
  *   2. give way to any other live announcement: of two breakers at least one
  *      sees the other, because each announces before it looks;
@@ -371,8 +368,9 @@ static size_t format_event(char *line, size_t size, const struct wdr_run *run, l
         sequence, now, run_id, step_json, type_json, detail_json);
 }
 
-/* One event appended under .events.lock, as workflow_event appends it, and
- * the planning conversation's notice for it. */
+struct notice { const char *run, *step, *type; };
+static int tell(const void *context) { const struct notice *notice = context; return run_notify(notice->run, notice->step, notice->type); }
+/* One event appended under .events.lock, and the planning conversation's notice for it. */
 int wdr_event(struct wdr_run *run, const char *step, const char *type, const char *detail) {
     char file[F_PATH], lock[F_PATH], line[4 * WDR_VALUE]; size_t size; int fd, status = 1;
     if (wdr_join(file, run->dir, "events.jsonl") || wdr_join(lock, run->dir, ".events.lock") ||
@@ -389,7 +387,9 @@ int wdr_event(struct wdr_run *run, const char *step, const char *type, const cha
     if (status == 0 && run->events.counted) { run->events.size += (off_t)size; run->events.lines++; run->events.last = '\n'; }
     else run->events.counted = false;
     (void)f_remove_tree(lock);
-    if (status == 0 && noticed(run, type))
-        (void)wdr_hook(run, NULL, 0, false, "notify", step ? step : "", type);
+    if (status == 0 && noticed(run, type)) {
+        struct notice notice = {run->dir, step ? step : "", type};
+        (void)wdr_aside(tell, &notice);
+    }
     return status;
 }

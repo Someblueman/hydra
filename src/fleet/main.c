@@ -53,11 +53,6 @@ static int command_status(int argc, char **argv, json_object *result, int status
     if (setup_invocation(argc, argv)) return setup_exit_status(result, status);
     if (argc >= 3 && !strcmp(argv[1], "agent-run") && !strcmp(argv[2], "run") && json_object_get_boolean(f_field(result, "ok")))
         status = json_object_get_int(f_field(f_field(result, "data"), "exit_status"));
-    if (argc >= 2 && !strcmp(argv[1], "workflow-task")) {
-        const char *code = f_string(f_field(result, "error"), "code");
-        if (code && !strcmp(code, "waiting_remote")) status = 75;
-        else if (code && (!strcmp(code, "binding_invalid") || !strcmp(code, "invalid_binding") || !strcmp(code, "result_unavailable"))) status = 76;
-    }
     return status;
 }
 /* Workflow-task exports that write TSV directly instead of a JSON envelope. */
@@ -101,7 +96,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
         {"admission", admission_command}, {"events", events_command}, {"event", event_command},
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command}, {"head-report", head_report_command},
-        {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-bindings", bindings_command}, {"workflow-definition", definition_command},
+        {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"group-status", group_status_command}, {"claim-list", claim_list_command},
         {"workflow-status", run_status_command}, {"plan-status", plan_status_command},
         {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"du", du_command},

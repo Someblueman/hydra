@@ -196,7 +196,7 @@ spawn_single() {
     head_id="$(hydra_new_id head "$project_id|$branch")" || return 1
     instance_id="$(hydra_new_id instance "$head_id|$branch")" || return 1
     worktree_path="$(project_worktree_path "$project_id" "$head_id")" || return 1
-    # Set only by a plan run's spawn step (workflow_step_command); the setup
+    # Set only by a plan run's spawn step (command.c in src/fleet/steps); the setup
     # commands, hooks and agent of this head must not inherit it.
     spawn_bound_base="${HYDRA_WORKFLOW_SPAWN_BASE:-}"
     unset HYDRA_WORKFLOW_SPAWN_BASE

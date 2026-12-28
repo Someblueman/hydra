@@ -25,13 +25,14 @@ bool plan_rounds_number(json_object *value);
 /* Checks the arguments fixes and repeats of a plan's exec steps. */
 bool plan_rounds_recipe(json_object *args);
 void plan_rounds_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], json_object *errors);
-/* again <run> <step> <commit>: "skip<TAB>why<TAB>earlier step<TAB>result file"
- * when a fix or a repeated step has nothing to do for the commit, otherwise
- * "fix" or "again" for such a step and "run" for any other. */
-json_object *plan_again_cli(int argc, char **argv);
-/* judges <run> <step>: the review whose verdict a gate reads, or nothing. */
-json_object *plan_judges_cli(int argc, char **argv);
-/* The same for a caller in this process, to free; NULL when it reads none. */
+/* What a step has to do about the commit: PLAN_ROUND_SKIP with why, the earlier
+ * step and its result file when a fix or a repeated step has nothing to do;
+ * RUN for a step that is neither. */
+enum plan_turn { PLAN_ROUND_RUN, PLAN_ROUND_FIX, PLAN_ROUND_AGAIN, PLAN_ROUND_SKIP };
+struct plan_round { enum plan_turn turn; char why[128], source[80], result[256]; };
+/* False when the run has no such step. */
+bool plan_round(const char *run, const char *step, const char *commit, struct plan_round *round);
+/* The review whose verdict a gate reads, to free; NULL when it reads none. */
 char *plan_judged_review(const char *run, const char *gate);
 /* policy-rounds <policy.json> <0 to 5>: the edited policy. */
 json_object *plan_policy_rounds_cli(int argc, char **argv);

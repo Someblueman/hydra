@@ -185,34 +185,33 @@ static char *review_text(const char *outputs) {
     text = kept;
     return text;
 }
-/* review-record <run> <project> <step> <attempt> <exit>: turns what the
- * reviewer wrote into the step's review and verdict outputs. */
-json_object *plan_review_record_cli(int argc, char **argv) {
+bool plan_review_record(const char *run, const char *project, const char *id, const char *attempt, int status) {
     char path[F_PATH], outputs[F_PATH], commit[65], reason[REASON_LIMIT], *text = NULL, *subject = NULL, *model = NULL;
-    json_object *compiled = NULL, *plan, *step, *out = NULL, *result = NULL;
+    json_object *compiled = NULL, *plan, *step, *out = NULL;
+    bool recorded = false;
     const char *verdict;
-    if (argc != 6 || f_path(path, sizeof(path), argv[1], "compiled.json") || !(compiled = plan_read(path))) goto done;
-    plan = f_field(compiled, "plan"); step = plan_find(f_field(plan, "steps"), argv[3]);
-    if (!plan_review_step(step) || f_path(outputs, sizeof(outputs), argv[4], "outputs") || f_path(path, sizeof(path), argv[4], "inputs") ||
+    if (f_path(path, sizeof(path), run, "compiled.json") || !(compiled = plan_read(path))) goto done;
+    plan = f_field(compiled, "plan"); step = plan_find(f_field(plan, "steps"), id);
+    if (!plan_review_step(step) || f_path(outputs, sizeof(outputs), attempt, "outputs") || f_path(path, sizeof(path), attempt, "inputs") ||
         !(subject = f_read_line(path, "subject", 128)) || f_copy(commit, sizeof(commit), subject) || !(text = review_text(outputs))) goto done;
     verdict = plan_review_verdict(text, reason, sizeof(reason));
     /* An agent that failed did not finish its review, whatever it wrote. */
-    if (strcmp(argv[5], "0")) verdict = "none";
+    if (status) verdict = "none";
     if (!*text) (void)snprintf(text, PLAN_REVIEW_TEXT, "The reviewer left no review.\n");
-    model = attempt_model(argv[2], argv[4]);
+    model = attempt_model(project, attempt);
     out = json_object_new_object();
     f_int_add(out, "schema_version", 1); f_string_add(out, "reviewer", f_string(args_of(step), "profile"));
     json_object_object_add(out, "model", model ? json_object_new_string(model) : NULL);
     f_string_add(out, "commit", commit); f_string_add(out, "subject", f_string(args_of(step), "review")); f_string_add(out, "verdict", verdict);
-    json_object_object_add(out, "independent", independence(argv[1], argv[2], plan, argv[3], model));
+    json_object_object_add(out, "independent", independence(run, project, plan, id, model));
     f_string_add(out, "reason", reason);
     if (f_path(path, sizeof(path), outputs, "review") || f_write(path, text, strlen(text), true)) goto done;
     if (f_path(path, sizeof(path), outputs, "verdict") ||
         f_write(path, json_object_to_json_string_ext(out, JSON_C_TO_STRING_PLAIN), strlen(json_object_to_json_string_ext(out, JSON_C_TO_STRING_PLAIN)), true)) goto done;
-    result = f_success("workflow plan review-record", json_object_get(out));
+    recorded = true;
 done:
     json_object_put(out); json_object_put(compiled); free(text); free(subject); free(model);
-    return result ? result : plan_failure("workflow plan review-record", "review_unrecorded", "the review could not be recorded", "inspect the review step's attempt directory");
+    return recorded;
 }
 
 json_object *plan_review_read(const char *run, const char *step) {

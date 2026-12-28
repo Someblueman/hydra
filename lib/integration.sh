@@ -30,11 +30,15 @@ integration_gate_approved() {
     [ -n "$(sed -n '1p' "$_iga_dir/approved-by" 2>/dev/null || true)" ] && parallel_gate_current "$_iga_dir"
 }
 
-# Broader than workflow_plan_secret_path, which it includes: a refused file
-# can be renamed, but a leaked one cannot be taken back.
+# Broader than what Hydra leaves out of its own commits (secret in
+# src/fleet/steps/commit.c), which it includes: a refused file can be renamed,
+# but a leaked one cannot be taken back.
 integration_sensitive_path() {
-    if workflow_plan_secret_path "$1"; then return 0; fi
     _isp_path="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+    case "${_isp_path##*/}" in
+        *.example|*.sample|*.template|*.dist) ;;
+        *.jks|*.keystore|id_dsa*|id_ecdsa*|id_ed25519*|.netrc|.npmrc|.pypirc) return 0 ;;
+    esac
     case "$_isp_path" in
         .env|*/.env|.env.*|*/.env.*|*.pem|*.key|*credentials*|*secret*|*token*|*id_rsa*|*.p12|*.pfx) return 0 ;;
         *) return 1 ;;
