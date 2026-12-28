@@ -47,19 +47,24 @@ static int64_t time_of(const char *text) {
 static bool matters(const char *line, bool activity) {
     return strstr(line, "\"type\":\"activity.changed\"") || (!activity && strstr(line, "\"type\":\"lifecycle."));
 }
+static bool line_add(struct session_line **lines, size_t *count, size_t *room, struct session_line one) {
+    if (*count == *room) {
+        struct session_line *grown = realloc(*lines, (*room = *room * 2 + 64) * sizeof(*grown));
+        if (!grown) return false;
+        *lines = grown;
+    }
+    (*lines)[(*count)++] = one;
+    return true;
+}
 bool session_lines(char *text, bool activity, struct session_line **lines, size_t *count, int64_t *last) {
     size_t room = *count;
     for (char *line = text, *end; *line; line = end) {
-        struct session_line one = {.text = line}; struct session_line *grown;
+        struct session_line one = {.text = line};
         end = line + strcspn(line, "\n"); if (*end) *end++ = '\0';
         if ((one.sequence = number_of(line, "\"sequence\":")) < 0) continue;
         if (one.sequence > *last) *last = one.sequence;
         if (!matters(line, activity) || (activity && (one.before = number_of(line, "\"head_next_sequence\":")) < 0)) continue;
-        if (*count == room) {
-            if (!(grown = realloc(*lines, (room = room * 2 + 64) * sizeof(*grown)))) return false;
-            *lines = grown;
-        }
-        (*lines)[(*count)++] = one;
+        if (!line_add(lines, count, &room, one)) return false;
     }
     return true;
 }

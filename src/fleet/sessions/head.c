@@ -41,8 +41,7 @@ static bool instance_logs(struct session_head *head, const char *directory) {
     done = (head->logs = calloc(names.count, sizeof(*head->logs))) != NULL;
     for (size_t i = 0; done && i < names.count; i++) {
         struct session_activity_log *log = &head->logs[head->log_count]; char instance[F_PATH];
-        if (!f_valid_id(names.names[i], "instance_") || f_path(instance, sizeof(instance), directory, names.names[i]) || !session_real_directory(instance) ||
-            f_copy(log->id, sizeof(log->id), names.names[i])) continue;
+        if (!f_valid_id(names.names[i], "instance_") || f_path(instance, sizeof(instance), directory, names.names[i]) || !session_real_directory(instance) || f_copy(log->id, sizeof(log->id), names.names[i])) continue;
         head->log_count++;
         if ((log->text = session_file(head->reading, instance, "activity.jsonl"))) done = session_lines(log->text, true, &log->lines, &log->count, &(int64_t){0});
     }
@@ -122,12 +121,21 @@ static void keep(struct session_head *head, int64_t sequence) {
 static bool timed(const struct session_event *event) {
     return event->kind != SESSION_NO_EVENT && event->kind != SESSION_SPAWN_FAILED && event->kind != SESSION_DECLARED;
 }
+/* The next line in the order that things happened, out of log when *activity is
+ * true and else of the head's events. */
+static const struct session_line *line_next(struct session_activity_log *log, const struct events *events, size_t *at, bool *activity) {
+    *activity = log && (*at == events->count || log->lines[log->front].before <= events->lines[*at].sequence);
+    return *activity ? &log->lines[log->front++] : &events->lines[(*at)++];
+}
+static struct session_event event_of(const struct session_line *line, const struct session_activity_log *log) {
+    struct session_event event = session_event(line->text);
+    if (log && (event.kind != SESSION_CHANGED || strcmp(event.id, log->id))) event.kind = SESSION_NO_EVENT;
+    return event;
+}
 static void count_all(struct session_head *head, const struct events *events) {
     bool kept = head->reading->horizon < 0; size_t at = 0; int64_t sequence = 0; struct session_activity_log *log;
     while ((log = next_log(head)) || at < events->count) {
-        bool activity = log && (at == events->count || log->lines[log->front].before <= events->lines[at].sequence);
-        const struct session_line *line = activity ? &log->lines[log->front++] : &events->lines[at++]; struct session_event event = session_event(line->text);
-        if (activity && (event.kind != SESSION_CHANGED || strcmp(event.id, log->id))) event.kind = SESSION_NO_EVENT;
+        bool activity; const struct session_line *line = line_next(log, events, &at, &activity); struct session_event event = event_of(line, activity ? log : NULL);
         if (!kept && timed(&event) && event.at >= head->reading->horizon) { keep(head, sequence); kept = true; }
         if (activity) log->passed = line->sequence; else sequence = line->sequence;
         if (event.kind != SESSION_NO_EVENT) session_count(head, &event, activity, line->sequence);

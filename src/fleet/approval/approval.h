@@ -33,7 +33,7 @@ struct approval_binding { char *text, digest[WB_DIGEST]; };
 HYDRA_MUST_USE bool approval_bind(const struct approval_run *run, const char *step, const char *head, const char *gate, struct approval_binding *binding);
 
 /* What the graph says of a step: its fields by number, "" for none. */
-enum { GRAPH_KIND = 2, GRAPH_NEEDS = 3, GRAPH_HEAD = 6, GRAPH_PROFILE = 9, GRAPH_MESSAGE = 11, GRAPH_NAME = 12, GRAPH_TIMEOUT = 16, GRAPH_FIELDS = 17 };
+enum { GRAPH_ID = 1, GRAPH_KIND = 2, GRAPH_NEEDS = 3, GRAPH_HEAD = 6, GRAPH_BRANCH = 7, GRAPH_PROFILE = 9, GRAPH_MESSAGE = 11, GRAPH_NAME = 12, GRAPH_TIMEOUT = 16, GRAPH_FIELDS = 17 };
 struct graph_step { char *field[GRAPH_FIELDS]; };
 struct graph { char *text; struct graph_step *steps; size_t count; };
 HYDRA_MUST_USE bool graph_load(struct graph *graph, const char *run);

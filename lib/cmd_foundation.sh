@@ -1,5 +1,5 @@
 #!/bin/sh
-# State v2 and event command handlers.
+# hydra state.
 
 cmd_state() {
     _cs_action="${1:-verify}"
@@ -21,8 +21,4 @@ cmd_state() {
             return 1
             ;;
     esac
-}
-
-cmd_events() {
-    _event_native events "$@"
 }

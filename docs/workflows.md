@@ -109,30 +109,12 @@ the driver; a plan run drives in a child that outlives the CLI process, and
 resumes at once, one drives and the others refuse. The driver wakes as soon as a worker exits
 instead of polling once a second.
 
-**Workflows need the `hydra-fleet` helper.** `hydra workflow run` (plan runs
-included) needs the `hydra-fleet` that Hydra finds (`HYDRA_FLEET_BIN`, then
-`build/hydra-fleet` and `libexec/hydra/hydra-fleet` beside the installed
-`bin/`) to answer `hydra-fleet workflow-drive --capability` with
-`workflow-drive 1`, the run layout of this release. Without one, or with a
-helper built before the native driver or for another run layout, it exits 1
-before it creates any run record, with one error:
-
-```text
-Error: workflows need the hydra-fleet helper, which was not found: workflows are unavailable and nothing was started
-Next: build it with make build-fleet (it needs JSON-C development files and pkg-config) and install it with ./install.sh, which puts it at <prefix>/libexec/hydra/hydra-fleet, or point HYDRA_FLEET_BIN at one
-```
-
-The other workflow commands need the helper as well. `hydra doctor` reports a missing helper
-as `workflows unavailable`, and `install.sh` prints the same when it installs
-no helper (see [fleet setup](FLEET.md)); neither fails.
-
-**The shell driver was removed.** Earlier releases drove plain YAML workflows
-with a shell loop when no capable `hydra-fleet` was installed, or when
-`HYDRA_NATIVE_DRIVER=0` asked for it. Those installations can no longer run
-workflows until they build the helper. `HYDRA_NATIVE_DRIVER=0` is refused with
-the error above preceded by a note that the shell driver was removed and so
-`HYDRA_NATIVE_DRIVER=0` no longer selects it; any other value, including the
-`1` that earlier releases needed to opt in, is ignored.
+**Workflows need the `hydra-fleet` helper**, as nearly every command does.
+Without the one that Hydra finds (`HYDRA_FLEET_BIN`, then `build/hydra-fleet`
+and `libexec/hydra/hydra-fleet` beside the installed `bin/`), `hydra workflow
+run` exits 1 before it creates any run record. `hydra doctor` reports a missing
+helper as `workflows unavailable`, and `install.sh` prints the same when it
+installs no helper (see [fleet setup](FLEET.md)); neither fails.
 
 **Runs that the shell driver started** stay readable. Each drive appends one
 `run.running` event whose `detail` is `driver=native` (or `driver=shell`, from
@@ -151,13 +133,13 @@ driver wrote the same files, so with `hydra-fleet` installed:
   `run.running` event says `driver=native`;
 - `cancel` cancels it natively (a live owner of any release records the
   cancellation itself, as before);
-- without a capable `hydra-fleet`, `resume` and `cancel` print the error above
+- without `hydra-fleet`, `resume` and `cancel` say that it is missing
   and leave the run exactly as it was: no state change, no event, no
   cancellation request. Build the helper and repeat the command.
 
 `make test` and `make test-fleet` drive their runs with the native driver;
 `tests/test_workflow_driver.sh` covers the refusal and runs that the shell
-driver started.
+driver of earlier releases started.
 
 ## Verified integration and merge trains
 

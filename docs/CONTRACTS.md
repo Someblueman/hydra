@@ -188,14 +188,9 @@ cannot be combined.
   an owner record keeps `.events.lock.watch.<pid>` meanwhile. A writer that is
   killed can leave one of these entries behind; the announcement of a dead
   process does not count and other writers never delete it.
-- A run is driven only by the native driver, `hydra-fleet workflow-drive`,
-  which follows this lock protocol and writes the run files. `hydra workflow
-  run` needs the `hydra-fleet` that Hydra finds to answer
-  `workflow-drive --capability` with `workflow-drive 1`; otherwise, and under
-  `HYDRA_NATIVE_DRIVER=0` (the switch that once selected the removed shell
-  driver; no other value has an effect), it exits 1 with one error before any
-  run record exists, and `resume` and `cancel` of a run that needs a driver
-  refuse the same way and change nothing. The driver's own PID is the run's
+- A run is driven only by `hydra-fleet`, which follows this lock protocol and
+  writes the run files; without it `hydra workflow run`, `resume` and `cancel`
+  exit 1 and change nothing. The driver's own PID is the run's
   `owner-pid`. Each drive appends one `run.running` event whose `detail` is
   `driver=native`; a run that a release with the shell driver started carries
   `driver=shell` events, which stay readable: `hydra workflow status` reports
@@ -1121,10 +1116,7 @@ finished session is read from its summary; any other is derived from its
 head's `events/events.jsonl`, unexpired archives and instance activity logs,
 starting from its session checkpoint, for at most 512 heads. Symbolic links are
 not followed, torn and malformed lines are discarded, and an event file over
-8 MiB is skipped with an `X` row. The feed only reads Hydra state. What a head's
-events older than 120 seconds add up to is also kept as a disposable checkpoint
-under `$HYDRA_HOME/cache/sessions/<project>/` (private, replaced atomically,
-ignored when it does not validate), so polling interprets only newer events.
+8 MiB is skipped with an `X` row. The feed only reads Hydra state.
 
 A session summary, `projects/<project>/sessions/<instance>` (private, written
 beside and renamed over), is `HYDRA_SESSION_SUMMARY<TAB>1` followed by one
@@ -1157,8 +1149,8 @@ lock, so no recorder or event writer appends meanwhile. It runs after
 `lifecycle.torn-down` (teardown and `hydra cleanup`), after a resume, after
 `hydra events retain` (not `--dry-run`), and from the observer's recorder as
 described for `activity.changed`. It never runs on the control centre's refresh
-path. A head with an event file over 8 MiB is not summarised. A realistic
-observed head therefore keeps about an hour of activity (35 events, 15 KB) in
+path. It reads files of any size, so a head whose log grew past the 8 MiB of
+the feed is brought back within them. A realistic observed head therefore keeps about an hour of activity (35 events, 15 KB) in
 its live log instead of 14 KB per hour of its life, and its event log holds
 only lifecycle events.
 

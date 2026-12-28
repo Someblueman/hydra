@@ -1,5 +1,5 @@
 #!/bin/sh
-# The observer's maintenance pass (session_maintain_due) over a project's heads:
+# The observer's maintenance pass over a project's heads:
 # which heads it works on, what it writes and removes for each, and that a head
 # with nothing to decide is left byte for byte as it was and is not locked.
 # Three heads in three states: one whose session ended while an observer could
@@ -12,28 +12,31 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck source=/dev/null
 . "$root/tests/session_fixture.sh"
 : "${test_root:?}" "${hydra:?}" "${project:?}" "${project_dir:?}" "${summaries:?}" "${tab:?}"
-# The pass's lock acquisitions are recorded: the library's acquire_lock is
-# loaded under another name and wrapped.
-sed 's/^acquire_lock() {$/real_acquire_lock() {/' "$root/lib/locks.sh" > "$test_root/locks_recording.sh"
-unset _LOCKS_MODULE_LOADED
-# shellcheck source=/dev/null
-. "$test_root/locks_recording.sh"
-acquire_lock() {
-    printf '%s\n' "$1" >> "$test_root/acquired"
-    real_acquire_lock "$@"
-}
 stamp="$project_dir/activity/maintained"
-feed_row() { HYDRA_SESSIONS_NO_CACHE=1 "$hydra" workflow statistics-data 2>/dev/null | awk -F '\t' -v id="$1" '$1 == "H" && $3 == id'; }
+feed_row() { "$hydra" workflow statistics-data 2>/dev/null | awk -F '\t' -v id="$1" '$1 == "H" && $3 == id'; }
 sum_of() { cksum < "$1" | awk '{ print $1 }'; }
 events_in() { if [ -f "$1" ]; then grep -c activity.changed "$1" || true; else echo 0; fi; }
 # A pass at the given number of seconds from now, with the interval open.
 pass() {
     rm -f "$stamp"
-    : > "$test_root/acquired"
     pass_now=$(($(date +%s) + $1))
-    session_maintain_due "$project" "$pass_now"
+    fleet_native sessions maintain "$pass_now"
 }
-locked() { sort "$test_root/acquired" | tr '\n' ' '; }
+# Holds a head's activity lock, or lets go of it, as another process would.
+hold() {
+    lock_dir="$HYDRA_HOME/locks/activity_${project}_$(head_of "$1").lock"
+    mkdir -p "$lock_dir"
+    lock_load_host_name
+    printf '%s\n' "$$" > "$lock_dir/pid"
+    printf '%s\n' "$_LOCK_HOST_NAME" > "$lock_dir/host"
+    date +%s > "$lock_dir/created_at"
+    printf 'other\n' > "$lock_dir/operation"
+}
+let_go() {
+    lock_dir="$HYDRA_HOME/locks/activity_${project}_$(head_of "$1").lock"
+    rm -f "$lock_dir"/*
+    rmdir "$lock_dir"
+}
 files_under() { (cd "$1" && find . -type f | LC_ALL=C sort); }
 
 echo "Running maintenance pass tests..."
@@ -74,8 +77,6 @@ recent_sum="$(sum_of "$recent_log")"
 # sessions' activity is far younger than the horizon.
 pass 120
 assert_success $? "the first pass runs"
-locked_first="$(locked)"
-assert_equal "activity_${project}_$(head_of ended-soon) events_${project}_$(head_of ended-soon) " "$locked_first" "only the head with a decision is locked, activity lock then events lock"
 assert_equal "$ended_i" "$(ls "$summaries")" "the ended session is summarised"
 assert_equal "ended" "$(awk -F '\t' '$1 == "state" { print $2 }' "$summaries/$ended_i")" "as ended"
 assert_equal 600 "$(test_file_mode "$summaries/$ended_i")" "privately"
@@ -91,9 +92,6 @@ assert_equal 3 "$(sed -n '2p' "$stamp")" "and that it went through the three hea
 # horizon, which is folded into a checkpoint and removed from the log.
 pass 7200
 assert_success $? "the second pass runs"
-expected_locks="$(printf 'activity_%s_%s\nevents_%s_%s\nactivity_%s_%s\nevents_%s_%s\n' "$project" "$(head_of aging)" "$project" "$(head_of aging)" \
-    "$project" "$(head_of recent)" "$project" "$(head_of recent)" | sort | tr '\n' ' ')"
-assert_equal "$expected_locks" "$(locked)" "only the two open sessions' heads are locked, each by its two locks"
 for pair in "aging:$aging_dir:$aging_i" "recent:$recent_dir:$recent_i"; do
     name="${pair%%:*}"
     rest="${pair#*:}"
@@ -109,9 +107,15 @@ assert_equal "$ended_row" "$(feed_row "$ended_i")" "the ended session's row is u
 # nothing changes.
 files_before="$(files_under "$project_dir/heads")"
 sums_before="$(cd "$project_dir/heads" && find . -type f -print | LC_ALL=C sort | while read -r f; do printf '%s %s\n' "$(sum_of "$f")" "$f"; done)"
+hold aging
+hold recent
+began="$(date +%s)"
 pass 7200
 assert_success $? "a pass with nothing to decide runs"
-assert_equal "" "$(locked)" "no head is locked"
+if [ $(($(date +%s) - began)) -lt 4 ]; then status=0; else status=1; fi
+assert_success "$status" "and waits for no head's lock"
+let_go aging
+let_go recent
 assert_equal "$files_before" "$(files_under "$project_dir/heads")" "the same files remain"
 assert_equal "$sums_before" "$(cd "$project_dir/heads" && find . -type f -print | LC_ALL=C sort | while read -r f; do printf '%s %s\n' "$(sum_of "$f")" "$f"; done)" "with the same content"
 assert_equal 2 "$(sed -n '2p' "$stamp")" "the pass still goes through the two heads that keep a checkpoint"
@@ -121,13 +125,7 @@ assert_equal "" "$(find "$HYDRA_HOME/locks" -name 'activity_*' -o -name 'events_
 # pass: the head is left for the next one.
 checkpoint_sum="$(sum_of "$aging_dir/instances/$aging_i/session-checkpoint")"
 activity aging active 1
-lock_name="activity_${project}_$(head_of aging)"
-mkdir -p "$HYDRA_HOME/locks/$lock_name.lock"
-printf '%s\n' "$$" > "$HYDRA_HOME/locks/$lock_name.lock/pid"
-lock_load_host_name
-printf '%s\n' "$_LOCK_HOST_NAME" > "$HYDRA_HOME/locks/$lock_name.lock/host"
-date +%s > "$HYDRA_HOME/locks/$lock_name.lock/created_at"
-printf 'other\n' > "$HYDRA_HOME/locks/$lock_name.lock/operation"
+hold aging
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
 pass 14400
@@ -135,8 +133,7 @@ assert_success $? "a pass runs while another process holds a head's lock"
 unset HYDRA_LOCK_RETRIES
 assert_equal "$checkpoint_sum" "$(sum_of "$aging_dir/instances/$aging_i/session-checkpoint")" "the head whose lock is held is not decided"
 assert_equal 1 "$(events_in "$aging_log")" "and its activity stays"
-rm -f "$HYDRA_HOME/locks/$lock_name.lock"/*
-rmdir "$HYDRA_HOME/locks/$lock_name.lock"
+let_go aging
 pass 14400
 if [ "$checkpoint_sum" != "$(sum_of "$aging_dir/instances/$aging_i/session-checkpoint")" ]; then status=0; else status=1; fi
 assert_success "$status" "the next pass decides it"

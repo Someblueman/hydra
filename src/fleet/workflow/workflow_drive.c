@@ -252,10 +252,9 @@ static int drive(struct wdr_run *run) {
     return status;
 }
 
-/* hydra-fleet workflow-drive <run-dir> | --capability */
+/* hydra-fleet workflow-drive <run-dir> */
 int wdr_main(int argc, char **argv) {
     struct wdr_run run; int status;
-    if (argc == 1 && !strcmp(argv[0], "--capability")) { puts("workflow-drive 1"); return 0; }
     if (argc != 1 || !argv[0][0]) { fputs("usage: hydra-fleet workflow-drive <run-dir>\n", stderr); return 2; }
     if (wdr_signals_init()) return 1;
     if (wdr_load(&run, argv[0])) {

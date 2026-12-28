@@ -1,7 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/workflow/workflow_data.h"
-#include "fleet/attention_tui.h"
 #include "fleet/task/task.h"
 #include <string.h>
 #include <stdlib.h>
@@ -12,17 +11,6 @@ static int attempt_command(const char *action, json_object *manifest, const char
     if (!strcmp(action, "verify-output")) return wd_verify_output(manifest, step, attempt);
     if (!strcmp(action, "seal")) return wd_seal(manifest, step, attempt);
     return -1;
-}
-static json_object *attention_data(const char *project)
-{
-    json_object *result = wd_attention(project);
-    if (!json_object_get_boolean(f_field(result, "ok"))) return result;
-    if (f_attention_tui_data(result)) {
-        json_object_put(result);
-        return f_error("workflow-attention", "projection_failed", "attention snapshot could not be encoded for the native TUI");
-    }
-    json_object_put(result);
-    return NULL;
 }
 /* Bundle inputs sit in bundle/ beside the definition, as written by plan admission. */
 static int initialize(json_object *manifest, const char *source, const char *definition, const char *run) {
@@ -37,7 +25,6 @@ json_object *wd_cli(int argc, char **argv) {
         puts(digest); return NULL;
     }
     if (argc == 2 && !strcmp(argv[0], "attention")) return wd_attention(argv[1]);
-    if (argc == 2 && !strcmp(argv[0], "attention-data")) return attention_data(argv[1]);
     if (argc == 4 && !strcmp(argv[0], "validate")) {
         char scratch[] = "/tmp/hydra-workflow-data.XXXXXX";
         if (mkdtemp(scratch)) {

@@ -28,7 +28,7 @@ bool graph_load(struct graph *graph, const char *run) {
 }
 void graph_free(struct graph *graph) { free(graph->text); free(graph->steps); *graph = (struct graph){0}; }
 const struct graph_step *graph_find(const struct graph *graph, const char *id) {
-    for (size_t i = 0; i < graph->count; i++) if (!strcmp(graph->steps[i].field[1], id)) return &graph->steps[i];
+    for (size_t i = 0; i < graph->count; i++) if (!strcmp(graph->steps[i].field[GRAPH_ID], id)) return &graph->steps[i];
     return NULL;
 }
 

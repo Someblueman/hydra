@@ -1,7 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_statistics.h"
 #include "fleet/support/files.h"
-#include "fleet/workflow/workflow_drive.h"
+#include "fleet/workflow/run_status.h"
 #include "fleet/workflow/workflow_task.h"
 #include "fleet/workflow/workflow_usage.h"
 #include <dirent.h>
@@ -15,8 +15,6 @@
 #define MAX_RUNS 128U
 #define MAX_RUN_STEPS 128U
 #define MAX_STEPS 1024U
-/* A running run whose owner last reported longer ago is stale. */
-#define OWNER_FRESH_SECONDS 15
 #define SCALAR 256U
 
 /* ---- one field ----------------------------------------------------------- */
@@ -53,17 +51,6 @@ static struct scalar scalar(const char *directory, const char *name) {
 
 /* ---- the run row --------------------------------------------------------- */
 
-/* workflow_run_owner_fresh: the process that drives the run lives and has
- * reported lately. */
-static bool owner_fresh(const char *run) {
-    struct wdr_run none; char path[F_PATH], pid[64], start[F_PATH], beat[64]; long reported;
-    memset(&none, 0, sizeof(none));
-    return !f_path(path, sizeof(path), run, "owner-pid") && !wdr_first_line(path, pid, sizeof(pid)) &&
-        !f_path(start, sizeof(start), run, "owner-start") && wdr_same_process(&none, pid, start) &&
-        !f_path(path, sizeof(path), run, "heartbeat-at") && !wdr_first_line(path, beat, sizeof(beat)) &&
-        wdr_number(beat, &reported) && (long)time(NULL) - reported <= OWNER_FRESH_SECONDS;
-}
-
 /* When the run was verified, which counts only for a succeeded run that was
  * verified against the plan it was accepted with. */
 static struct scalar verified_at(const char *run, const struct scalar *state) {
@@ -85,7 +72,7 @@ static void sum(struct hydra_text *out, int64_t value) {
 static void run_row(struct hydra_text *out, const char *run, const char *id, bool complete) {
     struct scalar shown = scalar(run, "state"), name = scalar(run, "workflow-id"), project = scalar(run, "project-id"), created = scalar(run, "created-at");
     struct scalar state, recoveries, started, completed, verified = unknown, state_after, recoveries_after; struct wt_known known; bool plan;
-    if (!strcmp(shown.text, "running") && !owner_fresh(run)) shown = (struct scalar){"stale"};
+    if (!strcmp(shown.text, "running") && !run_owner_fresh(run)) shown = (struct scalar){"stale"};
     state = scalar(run, "state"); recoveries = scalar(run, "recovery-count");
     started = scalar(run, "started-at"); completed = scalar(run, "completed-at");
     known = wt_metrics_known(run);
@@ -220,24 +207,13 @@ static bool entry_rows(struct hydra_text *out, const char *runs, const char *id,
 static int name_order(const struct dirent **a, const struct dirent **b) { return strcmp((*a)->d_name, (*b)->d_name); }
 static int is_run(const struct dirent *entry) { return !strncmp(entry->d_name, "run_", 4); }
 
-/* Passes the sessions' rows through and counts the H rows among them. */
-static size_t session_rows(void) {
-    char *line = NULL; size_t room = 0, sessions = 0;
-    while (getline(&line, &room, stdin) > 0) { fputs(line, stdout); if (!strncmp(line, "H\t", 2)) sessions++; }
-    free(line); return sessions;
-}
-
-int ws_statistics_tsv(const char *runs) {
-    struct dirent **entries = NULL; int found = scandir(runs, &entries, is_run, name_order), status = 0; size_t count = 0, total = 0, sessions; bool more = true;
+bool ws_statistics_rows(const char *runs, struct hydra_text *out, size_t *count, size_t *steps) {
+    struct dirent **entries = NULL; int found = scandir(runs, &entries, is_run, name_order); bool more = true;
+    *count = *steps = 0;
     for (int i = 0; i < found; i++) {
-        struct hydra_text rows = {0};
-        if (more && !status) { more = entry_rows(&rows, runs, entries[i]->d_name, &count, &total); status = wu_print(&rows); }
+        if (more && !out->failed) more = entry_rows(out, runs, entries[i]->d_name, count, steps);
         free(entries[i]);
     }
     free(entries);
-    /* Without a Z row the reader knows that the feed is not whole. */
-    if (status) return status;
-    sessions = session_rows();
-    printf("Z\t%zu\t%zu\t%zu\n", count, total, sessions);
-    return ferror(stdout) ? 1 : 0;
+    return !out->failed;
 }

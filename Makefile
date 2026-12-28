@@ -538,7 +538,7 @@ $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.
 
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
-FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(BUILD_DIR)/libhydra.o $(BUILD_DIR)/hydra_usage.o
+FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(BUILD_DIR)/libhydra.o $(CORE_STATS_OBJECTS)
 FLEET_TEST_NAMES = fleet task-package task-result workflow-data workflow-schedule workflow-drive workflow-steps agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets fleet-edges placement parallel shape locks schedule-slots activity-coverage
 FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 

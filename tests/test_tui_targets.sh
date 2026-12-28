@@ -36,7 +36,14 @@ assert_contains "$screen" '32 of 41 runs shown' 'and says that runs were left ou
 assert_contains "$(show "j${tab}d")" 'Reading the changes of second-run-worker' 'd opens the changes of its own worker'
 
 # 40 finished runs whose IDs sort first, one that still runs and one that failed last.
-runs="$root/runs"
+repo="$root/repo" HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1
+export HYDRA_HOME HYDRA_NONINTERACTIVE
+mkdir "$repo"
+test_git_repo "$repo"
+git -C "$repo" commit --allow-empty -qm fixture
+cd "$repo" || exit 1
+"$REPO/bin/hydra" init --no-agent > /dev/null || exit 1
+runs="$(echo "$HYDRA_HOME"/state/v2/projects/project_*)/workflows/runs"
 run() { # <id> <state> <created-at>
     mkdir -p "$runs/run_$1"
     printf '%s\n' "$2" > "$runs/run_$1/state"
@@ -44,17 +51,11 @@ run() { # <id> <state> <created-at>
 }
 n=10
 while [ "$n" -lt 50 ]; do run "00000000000000000$n" succeeded "2026-12-20T10:00:${n}Z"; n=$((n + 1)); done
-run ffffffffffffffffffe1 running 2026-12-01T10:00:00Z
+run ffffffffffffffffffe1 waiting-approval 2026-12-01T10:00:00Z
 run ffffffffffffffffffe2 failed 2026-12-26T10:00:00Z
-listed="$(
-    # shellcheck source=/dev/null
-    . "$REPO/lib/identity.sh"
-    # shellcheck source=/dev/null
-    . "$REPO/lib/workflow_tui.sh"
-    workflow_tui_runs "$runs"
-)"
+listed="$("$REPO/bin/hydra" workflow tui-data)"
 assert_equal 'run_ffffffffffffffffffe1 run_ffffffffffffffffffe2 run_0000000000000000049 ' \
-    "$(printf '%s\n' "$listed" | sed -n '1,3p' | tr '\n' ' ')" 'a run that has not ended comes first, then the newest'
-assert_equal "33 X${tab}32 of 42 runs shown: unfinished, then newest" \
-    "$(printf '%s\n' "$listed" | wc -l | tr -d ' ') $(printf '%s\n' "$listed" | tail -n 1)" 'the rest is counted'
+    "$(printf '%s\n' "$listed" | awk -F '\t' '$1 == "W" { print $2 }' | sed -n '1,3p' | tr '\n' ' ')" 'a run that has not ended comes first, then the newest'
+assert_equal "32 X${tab}32 of 42 runs shown: unfinished, then newest" \
+    "$(printf '%s\n' "$listed" | grep -c "^W$tab") $(printf '%s\n' "$listed" | tail -n 1)" 'the rest is counted'
 test_summary

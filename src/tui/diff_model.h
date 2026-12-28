@@ -42,7 +42,7 @@ struct diff {
     char left_name[128];
 };
 
-/* Reads what `hydra tui --diff-data` prints (lib/tui_diff.sh). Takes over
+/* Reads what `hydra tui --diff-data` prints (src/fleet/centre/diff.c). Takes over
  * text, a malloc'd buffer of length bytes and a terminator; it is freed when
  * NULL is returned, for text that is something else or for want of memory. */
 struct diff *diff_parse(char *text, size_t length);

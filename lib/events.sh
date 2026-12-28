@@ -35,15 +35,3 @@ event_emit() {
     [ -n "$_ee_payload" ] || _ee_payload='{}'
     _event_native event emit "$1" "$2" "$3" "$4" "${5:-hydra}" "${6:-local}" "$_ee_payload"
 }
-
-# Removes the events numbered up to <through> from the start of a log whose
-# earlier events another record represents. The caller holds the event lock.
-# Usage: event_drop_prefix_locked <file> <through-sequence>
-event_drop_prefix_locked() {
-    _event_native event drop "$1" "$2"
-}
-
-_event_uint() {
-    case "$1" in ''|*[!0-9]*|0[0-9]*) return 1 ;; esac
-    [ "${#1}" -le 10 ] && [ "$1" -le "$2" ]
-}

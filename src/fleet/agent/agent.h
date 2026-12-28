@@ -115,7 +115,15 @@ json_object *agent_configuration(json_object *profile, json_object *args);
 /* The "model" or "reasoning_effort" of an agent receipt: what the provider
  * reported, or else what was configured; NULL when neither is recorded. */
 const char *agent_receipt_setting(json_object *receipt, const char *configured);
-/* Read-only views: one receipt summary row, and readable provider events. */
+/* A summary of the receipt agent.json as tab separated fields without a line
+ * end: profile, state, exit status, started, finished, version, model and
+ * effort (each with observed or configured), tokens in, cached and out, cost,
+ * and where the configuration came from. False for no receipt. */
+HYDRA_MUST_USE bool agent_receipt_row(const char *path, struct hydra_text *row);
+/* The last events of a provider's output, readable, a line each. source is a
+ * profile or an adapter, such as codex-jsonl. */
+HYDRA_MUST_USE bool agent_stream_lines(const char *source, const char *path, size_t limit, struct hydra_text *out);
+/* agent-view stream-view PROFILE FILE LINES */
 json_object *agent_view_cli(int argc, char **argv);
 int agent_retain(const char *head, const char *run, const struct f_capture *capture);
 /* Bounded UTF-8-safe excerpt {text,bytes,truncated} of size bytes, or NULL when

@@ -121,6 +121,11 @@ If you installed a timer entry before, install it again to get these fixes.
   says what to do next. A sync takes 0.2 seconds instead of 0.4. When an `integrate train`
   is interrupted right after a merge, `integrate resume` runs the checks of that merge first;
   they could be left out. The approver of an integration can no longer hold a tab or line break.
+- `hydra workflow`, `hydra tui`, `hydra events` and `hydra adapter` go straight to
+  `hydra-fleet`, and the control centre reads its runs, attention items, evidence and session
+  statistics there. The list of runs takes 0.01 seconds instead of 0.17. The output of a head
+  used by two steps that started in the same second is that of the later step of the run. A
+  run with one damaged step no longer hides its other steps.
 - `hydra claim`, `scope`, `collision`, `resource`, `gate` and `admission` run in `hydra-fleet`
   and need it. A refusal says what was wrong, such as the option, the port range or the head,
   where one message stood for all of them. `collision` no longer deletes expired claims; it
