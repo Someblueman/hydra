@@ -88,6 +88,13 @@ assert_equal keep "$(cat "$dirty_path/untracked")" "untracked refusal preserves 
 assert_equal running "$(sed -n '1p' "$(head_dir kill-dirty)/desired-state")" "untracked refusal preserves running state"
 "$HYDRA_BIN" kill kill-dirty >/dev/null
 
+# A record that lost its current instance can still be removed for good.
+"$HYDRA_BIN" spawn kill-damaged --headless --no-agent >/dev/null
+printf 'nonsense\n' > "$(head_dir kill-damaged)/current-instance"
+"$HYDRA_BIN" kill kill-damaged >/dev/null 2>&1
+assert_success $? "a head without a valid instance can be removed"
+assert_equal stopped "$(sed -n '1p' "$(head_dir kill-damaged)/desired-state")" "and is not listed any more"
+
 "$HYDRA_BIN" spawn kill-locked --no-agent >/dev/null
 locked_path="$("$HYDRA_BIN" path kill-locked)"
 mkdir "$HYDRA_HOME/locks/state_${project_id}.lock"

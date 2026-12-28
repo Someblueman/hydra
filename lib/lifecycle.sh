@@ -88,23 +88,14 @@ _lifecycle_release_head_lock() {
     [ "$LIFECYCLE_STATE_LOCK_OWNED" -eq 0 ] || release_lock "$LIFECYCLE_STATE_LOCK"
 }
 
-# Usage: _lifecycle_write_scalar <head|instance> <branch> <name> <value>
-_lifecycle_write_scalar() {
-    case "$3" in ''|*[!a-z0-9-]*) return 1 ;; esac
-    _lifecycle_load_head_locked "$2" "update lifecycle $1" || return 1
-    if [ "$1" = head ]; then _lws_dir="$LIFECYCLE_HEAD_DIR"; else _lws_dir="$LIFECYCLE_INSTANCE_DIR"; fi
+# Usage: lifecycle_write_head_scalar <branch> <name> <value>
+lifecycle_write_head_scalar() {
+    case "$2" in ''|*[!a-z0-9-]*) return 1 ;; esac
+    _lifecycle_load_head_locked "$1" "update lifecycle head" || return 1
     _lws_status=0
-    state_v2_write_scalar "$_lws_dir/$3" "$4" || _lws_status=1
+    state_v2_write_scalar "$LIFECYCLE_HEAD_DIR/$2" "$3" || _lws_status=1
     _lifecycle_release_head_lock
     return "$_lws_status"
-}
-
-lifecycle_write_head_scalar() {
-    _lifecycle_write_scalar head "$@"
-}
-
-lifecycle_write_instance_scalar() {
-    _lifecycle_write_scalar instance "$@"
 }
 
 # Session summaries live with the statistics feed; the CLI loads them on use.
@@ -379,65 +370,6 @@ lifecycle_new_instance() {
     export LIFECYCLE_PREVIOUS_INSTANCE LIFECYCLE_INSTANCE_ID LIFECYCLE_INSTANCE_DIR LIFECYCLE_ROLLBACK_DIR
 }
 
-lifecycle_archive_transcript() {
-    _lat_branch="$1"
-    _lat_session="$2"
-    _lat_policy="${3:-none}"
-    case "$_lat_policy" in none) return 0 ;; redacted|full) ;; *) return 1 ;; esac
-    lifecycle_load_head "$_lat_branch" || return 1
-    _lat_mode="$( [ -s "$LIFECYCLE_HEAD_DIR/terminal-mode" ] && sed -n '1p' "$LIFECYCLE_HEAD_DIR/terminal-mode" || echo interactive )"
-    if [ "$_lat_mode" = headless ] || [ "$_lat_session" = - ]; then
-        # There is no pane to capture. Keep teardown successful and make the
-        # absence explicit in lifecycle metadata.
-        lifecycle_write_instance_scalar "$_lat_branch" transcript-policy none || return 1
-        return 0
-    fi
-    _lat_max=1048576
-    _lat_keep=10
-    _lat_dir="$LIFECYCLE_HEAD_DIR/transcripts"
-    hydra_private_mkdir "$_lat_dir" || return 1
-    chmod 700 "$_lat_dir" 2>/dev/null || true
-    _lat_tmp="$(mktemp_adjacent "$_lat_dir/$LIFECYCLE_INSTANCE_ID.txt")" || return 1
-    if [ "$_lat_policy" = redacted ]; then
-        tmux capture-pane -p -S -2000 -t "=$_lat_session:0.0" 2>/dev/null | \
-            sed -e 's/\([A-Za-z_][A-Za-z0-9_]*TOKEN=\)[^ ]*/\1[REDACTED]/g' \
-                -e 's/\([A-Za-z_][A-Za-z0-9_]*SECRET=\)[^ ]*/\1[REDACTED]/g' \
-                -e 's/\([A-Za-z_][A-Za-z0-9_]*PASSWORD=\)[^ ]*/\1[REDACTED]/g' \
-                -e 's/\([A-Za-z_][A-Za-z0-9_]*KEY=\)[^ ]*/\1[REDACTED]/g' \
-                -e 's/sk-[A-Za-z0-9_-][A-Za-z0-9_-]*/[REDACTED]/g' | tail -c "$_lat_max" > "$_lat_tmp"
-    else
-        tmux capture-pane -p -S -2000 -t "=$_lat_session:0.0" 2>/dev/null | tail -c "$_lat_max" > "$_lat_tmp"
-    fi
-    atomic_replace "$_lat_dir/$LIFECYCLE_INSTANCE_ID.txt" "$_lat_tmp" || return 1
-    lifecycle_write_instance_scalar "$_lat_branch" transcript-policy "$_lat_policy" || return 1
-    lifecycle_write_instance_scalar "$_lat_branch" transcript-path "$LIFECYCLE_HEAD_DIR/transcripts/$LIFECYCLE_INSTANCE_ID.txt" || return 1
-    _lat_count="$(find "$_lat_dir" -type f -name 'instance_*.txt' | wc -l | tr -d ' ')"
-    while [ "$_lat_count" -gt "$_lat_keep" ]; do
-        # Filenames are validated opaque instance IDs; mtime ordering implements retention.
-        # shellcheck disable=SC2012
-        _lat_oldest="$(ls -1t "$_lat_dir"/instance_*.txt 2>/dev/null | tail -n 1)"
-        [ -n "$_lat_oldest" ] || break
-        rm -f "$_lat_oldest"
-        _lat_count=$((_lat_count - 1))
-    done
-}
-
-lifecycle_prepare_teardown() {
-    _lpt_branch="$1"
-    _lpt_session="$2"
-    _lpt_policy="${3:-none}"
-    lifecycle_load_head "$_lpt_branch" || return 0
-    state_v2_read_scalar "$HYDRA_STATE_V2_ROOT/projects/$LIFECYCLE_PROJECT_ID/repo-root"
-    _lpt_repo="$STATE_V2_SCALAR"
-    state_v2_read_scalar "$LIFECYCLE_HEAD_DIR/worktree"
-    _lpt_worktree="$STATE_V2_SCALAR"
-    run_hook pre-teardown "$_lpt_worktree" "$_lpt_repo" "$_lpt_session" "$_lpt_branch"
-    lifecycle_archive_transcript "$_lpt_branch" "$_lpt_session" "$_lpt_policy" || return 1
-    lifecycle_write_head_scalar "$_lpt_branch" desired-state stopping || return 1
-    event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.teardown-requested hydra local \
-        "{\"transcript_policy\":\"$(json_escape "$_lpt_policy")\"}" >/dev/null
-}
-
 # Gives back the place in the host's limit that an instance holds. Only for an
 # instance whose agent is known to have ended.
 # Usage: lifecycle_release_admission <instance-dir>
@@ -445,20 +377,6 @@ lifecycle_release_admission() {
     [ -f "$1/admission-id" ] || return 0
     state_v2_read_scalar "$1/admission-id"
     "$HYDRA_BIN_PATH" admission release "$STATE_V2_SCALAR" --confirmed >/dev/null
-}
-
-lifecycle_finish_teardown() {
-    _lft_branch="$1"
-    _lft_session="$2"
-    lifecycle_load_head "$_lft_branch" || return 0
-    state_v2_read_scalar "$HYDRA_STATE_V2_ROOT/projects/$LIFECYCLE_PROJECT_ID/repo-root"
-    _lft_repo="$STATE_V2_SCALAR"
-    lifecycle_write_head_scalar "$_lft_branch" desired-state stopped || return 1
-    lifecycle_set_observed "$_lft_branch" exited hydra exact || return 1
-    lifecycle_release_admission "$LIFECYCLE_INSTANCE_DIR" || return 1
-    event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" lifecycle.torn-down hydra local '{}' >/dev/null || return 1
-    lifecycle_summarise_sessions "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID"
-    run_hook post-teardown "" "$_lft_repo" "$_lft_session" "$_lft_branch"
 }
 
 # Arguments of the commands that show one head: <head> [--json].

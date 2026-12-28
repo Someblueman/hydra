@@ -64,6 +64,10 @@ struct event_limits { int64_t keep_events, archives, archive_bytes, archive_seco
  * archives that expired. Prints what it did. The caller holds the lock. */
 HYDRA_MUST_USE bool event_retain(const struct event_stream *stream, const struct event_limits *limits);
 
+/* Brings the summaries of the head's finished sessions up to date, which is
+ * still the shell's work. False when that failed. */
+bool event_sessions_summarise(const char *project, const char *head);
+
 /* hydra events, and what lib/events.sh asks for. */
 int events_command(int argc, char **argv);
 int event_command(int argc, char **argv);

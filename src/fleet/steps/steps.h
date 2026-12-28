@@ -1,6 +1,7 @@
 #ifndef HYDRA_FLEET_STEPS_H
 #define HYDRA_FLEET_STEPS_H
 #include "fleet/plan/plan_rounds.h"
+#include "fleet/support/git.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/workflow/workflow_drive.h"
@@ -74,16 +75,6 @@ int step_hydra(const struct step *step, char *const argv[]);
 
 /* --- git.c --- */
 
-/* Git in a worktree, whatever repository the environment names. */
-struct git { pid_t pid; FILE *out; };
-/* Its output is read from out; what it complains about goes to errors, a
- * descriptor, or nowhere (-1). */
-HYDRA_MUST_USE bool git_open(struct git *git, const char *tree, int errors, const char *const args[]);
-/* Its exit status. */
-int git_close(struct git *git);
-int git_run(const char *tree, int errors, const char *const args[]);
-/* The first line of its output, to free, or NULL when it failed. */
-char *git_answer(const char *tree, const char *const args[]);
 /* The commit the worktree is on, saved in directory/name. */
 HYDRA_MUST_USE bool git_record_head(const char *tree, const char *directory, const char *name);
 /* The options of a command that commits: Hydra's name where git knows none for

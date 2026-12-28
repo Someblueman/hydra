@@ -113,12 +113,11 @@ static int repair_command(const struct event_stream *stream, const struct option
     if (!done) fputs("Error: the events could not be repaired\n", stderr);
     return done ? 0 : 1;
 }
-/* Activity events are in the instances' own logs. They are removed once the
- * summary of their session covers them, which is still the shell's work. */
-static void summarise(const struct event_stream *stream) {
-    char *argv[] = {(char *)f_hydra, (char *)"adapter", (char *)"sessions", (char *)stream->project, (char *)stream->head, NULL}; struct f_capture cap = {0};
-    if (f_run(argv, NULL, 0, 300, &cap) || cap.status) fputs("Warning: session summaries were not brought up to date\n", stderr);
+bool event_sessions_summarise(const char *project, const char *head) {
+    char *argv[] = {(char *)f_hydra, (char *)"adapter", (char *)"sessions", (char *)project, (char *)head, NULL}; struct f_capture cap = {0};
+    bool done = !f_run(argv, NULL, 0, 300, &cap) && !cap.status;
     f_capture_free(&cap);
+    return done;
 }
 static int retain_command(const struct event_stream *stream, const struct options *o) {
     struct event_limits limits = {event_number(o->max_events, EVENT_SEQUENCE_MAX), event_number(o->archives, 256), event_number(o->archive_bytes, 67108864), event_number(o->archive_seconds, 31536000), o->dry_run};
@@ -130,7 +129,9 @@ static int retain_command(const struct event_stream *stream, const struct option
     if (!event_lock(stream, "event retention")) return 1;
     done = event_retain(stream, &limits);
     event_unlock(stream);
-    if (done && !limits.dry_run) summarise(stream);
+    /* Activity events are in the instances' own logs. They are removed once the
+     * summary of their session covers them. */
+    if (done && !limits.dry_run && !event_sessions_summarise(stream->project, stream->head)) fputs("Warning: session summaries were not brought up to date\n", stderr);
     return done ? 0 : 1;
 }
 int events_command(int argc, char **argv) {

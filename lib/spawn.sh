@@ -27,7 +27,7 @@ spawn_rollback_session() {
     fi
     if [ -n "$_worktree_path" ]; then
         # Force: this is abort of a spawn we just created.
-        ! delete_worktree "$_worktree_path" "force" 2>/dev/null || spawn_drop_branch
+        ! delete_worktree "$_worktree_path" 2>/dev/null || spawn_drop_branch
     fi
     return 0
 }
@@ -289,7 +289,7 @@ spawn_admitted() {
             # started, so the place in the host's limit is free again.
             # shellcheck disable=SC2034
             HEAD_ADMISSION_EFFECTS=0
-            ! delete_worktree "$worktree_path" force || spawn_drop_branch
+            ! delete_worktree "$worktree_path" || spawn_drop_branch
             release_lock "$project_worktree_lock"
             return 1
         fi

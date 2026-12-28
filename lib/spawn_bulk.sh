@@ -33,7 +33,7 @@ spawn_bulk_one() {
     echo "Rolling back created heads..."
     for b in $created_branches; do
         echo "Removing $b..."
-        cmd_kill "$b" >/dev/null 2>&1 || true
+        fleet_native kill --force "$b" >/dev/null 2>&1 || true
     done
     return 1
 }

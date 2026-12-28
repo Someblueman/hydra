@@ -353,8 +353,8 @@ integration_land() {
     integration_release_locks "$_il_gate_lock" "$_il_target_lock" "$_il_integration_lock"
     if [ "$_il_status" -ne 0 ] || [ "$_il_dry" -eq 1 ]; then return "$_il_status"; fi
     if [ "$_il_keep" -eq 0 ]; then
-        _il_session="$(sed -n '1p' "$PARALLEL_HEAD_DIR/session")"
-        kill_single_head "$_il_branch" "$_il_session" || {
+        command -v fleet_native >/dev/null 2>&1 || _load_lib cmd_fleet
+        fleet_native head-remove "$_il_branch" || {
             echo "Error: land succeeded but head teardown requires recovery" >&2
             return 1
         }

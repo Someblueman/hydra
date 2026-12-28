@@ -419,29 +419,6 @@ parallel_resource_release() {
     release_lock "$_prr_lock"
 }
 
-parallel_release_head_records() {
-    _prhr_branch="$1"
-    # A branch without a head record owns no resources or claims: teardown
-    # is then a no-op, as in lifecycle_prepare_teardown and
-    # lifecycle_finish_teardown.
-    parallel_head_load "$_prhr_branch" >/dev/null 2>&1 || return 0
-    _prhr_head="$PARALLEL_HEAD_ID"
-    parallel_project_load || return 1
-
-    _prhr_resource_lock="resources_${PARALLEL_PROJECT_ID}"
-    acquire_lock "$_prhr_resource_lock" "parallel teardown resources" || return 1
-    rm -rf "$PARALLEL_PROJECT_DIR/resources/$_prhr_head"
-    release_lock "$_prhr_resource_lock"
-
-    _prhr_claim_lock="claims_${PARALLEL_PROJECT_ID}"
-    acquire_lock "$_prhr_claim_lock" "parallel teardown claims" || return 1
-    for _prhr_claim in "$PARALLEL_PROJECT_DIR"/claims/claim_*; do
-        [ -d "$_prhr_claim" ] || continue
-        [ "$(sed -n '1p' "$_prhr_claim/owner-head" 2>/dev/null || true)" != "$_prhr_head" ] || rm -rf "$_prhr_claim"
-    done
-    release_lock "$_prhr_claim_lock"
-}
-
 parallel_resource_rows() {
     _prrows_branch="$1"
     parallel_head_load "$_prrows_branch" || return 1

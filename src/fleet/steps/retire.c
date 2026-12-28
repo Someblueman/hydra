@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "fleet/head/head.h"
 #include "fleet/state/heads.h"
 #include "fleet/state/records.h"
 #include "fleet/steps/steps.h"
@@ -19,29 +20,16 @@
  * retirement/<spawn step> and as an event of the run; a failure is told there
  * and never changes the run's result. */
 
-/* --- what removing a worktree would lose --- */
-
-static bool half_done(const char *tree) {
-    static const char *const args[] = {"rev-parse", "--absolute-git-dir", NULL}, *const states[] = {"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"};
-    char *directory = git_answer(tree, args); bool found = false;
-    for (size_t i = 0; directory && !found && i < sizeof(states) / sizeof(*states); i++) found = f_record_has(directory, states[i]);
-    free(directory);
-    return found;
-}
-static bool prints(const char *tree, const char *const args[]) {
-    char *line = git_answer(tree, args); bool said = line && *line;
-    free(line);
-    return said;
-}
-/* Changes, a rebase or merge in progress, commits of a detached HEAD that no
- * ref reaches, and commits or changes in a submodule, whose repository goes
- * with the worktree. */
+/* Changes, or work that git status does not show. What cannot be told counts. */
 static bool work_left(const char *tree) {
-    static const char *const status[] = {"status", "--porcelain", NULL}, *const branch[] = {"symbolic-ref", "-q", "HEAD", NULL},
-        *const loose[] = {"rev-list", "--max-count=1", "HEAD", "--not", "--branches", "--tags", "--remotes", NULL},
-        *const inside[] = {"submodule", "--quiet", "foreach", "--recursive",
-            "git rev-list --max-count=1 HEAD --branches --not --remotes 2>/dev/null; git status --porcelain --untracked-files=no 2>/dev/null; :", NULL};
-    return prints(tree, status) || half_done(tree) || (git_run(tree, -1, branch) && prints(tree, loose)) || prints(tree, inside);
+    static const char *const status[] = {"status", "--porcelain", NULL};
+    char *change = git_answer(tree, status), *text; struct hydra_text lines = {0}; bool changed = change && *change, known;
+    free(change);
+    if (changed) return true;
+    known = tree_unkept(tree, &lines); text = hydra_text_take(&lines);
+    changed = !known || !text || *text;
+    free(text);
+    return changed;
 }
 
 /* --- one head --- */

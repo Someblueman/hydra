@@ -170,7 +170,7 @@ _load_libs_for_cmd() {
         context|sync|land|integrate)
             _load_runtime_libs
             _load_libs hooks messages operations parallel integration integration_verified cmd_fleet workflow_plan integration_plan \
-                integration_verified_actions kill spawn cmd_integration
+                integration_verified_actions spawn cmd_integration
             ;;
         du|gc|worktree)
             _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
@@ -178,7 +178,7 @@ _load_libs_for_cmd() {
             ;;
         spawn)
             _load_runtime_libs layout
-            _load_libs operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_session
+            _load_libs operations parallel hooks yaml spawn spawn_bulk github messages cmd_fleet cmd_spawn cmd_session
             ;;
         list|status|lifecycle|wait)
             _load_libs output cmd_fleet cmd_list
@@ -187,8 +187,7 @@ _load_libs_for_cmd() {
             _load_libs output locks state tmux core identity state_v2 lifecycle operations layout github cmd_session
             ;;
         kill)
-            _load_libs output paths locks git tmux state identity state_v2 events project lifecycle parallel \
-                hooks messages kill spawn cmd_session
+            _load_libs output cmd_fleet cmd_session
             ;;
         group|send|recv)
             _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group cmd_messages

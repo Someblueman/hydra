@@ -247,7 +247,7 @@ epic_merge() {
     _em_part="$1/parts/$2"
     hydra_private_mkdir "$_em_part" || return 1
     _em_before="$(git -C "$4" rev-parse --verify --quiet 'HEAD^{commit}')" || _em_before=""
-    _load_libs hooks integration integration_plan kill
+    _load_libs hooks integration integration_plan
     _em_log="$(mktemp "$1/.merge.XXXXXX")" || return 1
     if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; cd "$4" && integration_land_verified "$3" "" 0 0 "$4") > "$_em_log" 2>&1 < /dev/null; then
         rm -f "$_em_part/problem" "$_em_log"
@@ -282,7 +282,7 @@ epic_merge_branch() {
 epic_merge_inner() {
     _emi_part="$1/parts/$2" _emi_dir="${1%/*}/$3"
     hydra_private_mkdir "$_emi_part" || return 1
-    _load_libs hooks integration integration_plan kill
+    _load_libs hooks integration integration_plan
     if ! _emi_tree="$(epic_worktree "$_emi_dir")"; then
         epic_problem "$_emi_part" "the worktree of the epic $3 is not available; bring it back with hydra resume $3-epic"
         return 1

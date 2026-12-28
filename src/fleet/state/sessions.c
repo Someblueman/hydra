@@ -38,3 +38,19 @@ bool f_sessions_has(const struct f_sessions *sessions, const char *name) {
         if (at[-1] == '\n' && at[length] == '\n') return true;
     return false;
 }
+bool f_session_target(const char *name, char target[F_TMUX_TARGET]) { return *name && !f_format(target, F_TMUX_TARGET, "=%s:", name); }
+bool f_session_there(const char *name, const char *project) {
+    char target[F_TMUX_TARGET], *has[] = {(char *)"tmux", (char *)"has-session", (char *)"-t", target, NULL};
+    char *owner[] = {(char *)"tmux", (char *)"show-environment", (char *)"-t", target, (char *)"HYDRA_HEAD_ID", NULL}, *head;
+    struct f_capture cap = {0}; bool there, mine;
+    if (!f_session_target(name, target)) return false;
+    there = !f_run(has, NULL, 0, 10, &cap) && (!cap.status || cap.timeout);
+    f_capture_free(&cap);
+    if (!there) return false;
+    /* One without the variable is taken: a dashboard, or one that a plugin of
+     * tmux restored. */
+    head = f_answer_line(owner);
+    mine = !head || strncmp(head, "HYDRA_HEAD_ID=", 14) || !head[14] || ours(project, head + 14);
+    free(head);
+    return mine;
+}
