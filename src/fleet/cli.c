@@ -70,6 +70,13 @@ static json_object *bootstrap_alias(struct f_remote *remote, const struct fleet_
     }
     return result;
 }
+/* An option without a value. */
+static bool parse_flag(const char *action, const char *word, struct fleet_options *options) {
+    if (!strcmp(word, "--json")) { options->json = true; return true; }
+    if (strcmp(word, "--now") || strcmp(action, "tui-visual-data")) return false;
+    options->ask_now = true;
+    return true;
+}
 static json_object *parse_options(int argc, char **argv, struct fleet_options *options) {
     const struct { const char *name; const char **value; } fields[] = {
         {"--project", &options->project},
@@ -85,8 +92,7 @@ static json_object *parse_options(int argc, char **argv, struct fleet_options *o
     int i;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--")) { options->rest = i + 1; break; }
-        if (!strcmp(argv[i], "--json")) { options->json = true; continue; }
-        if (!strcmp(argv[i], "--now") && !strcmp(argv[0], "tui-visual-data")) { options->ask_now = true; continue; }
+        if (parse_flag(argv[0], argv[i], options)) continue;
         if (argv[i][0] != '-' && !options->name) { options->name = argv[i]; continue; }
         if (i + 1 >= argc) return f_error("fleet", "invalid_input", "missing option value");
         const char **destination = NULL;

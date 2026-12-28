@@ -74,11 +74,16 @@ static void usage_row(struct hydra_text *out, const char *remote, const char *st
     }
     json_object_put(agent); json_object_put(envelope);
 }
+static void processor(struct hydra_text *out, json_object *telemetry) {
+    int64_t user = 0, sys = 0;
+    bool known = wt_nonnegative(telemetry, "cpu_user_microseconds", &user) && wt_nonnegative(telemetry, "cpu_system_microseconds", &sys) && user <= INT64_MAX - sys;
+    number(out, known, known ? user + sys : 0);
+}
 static void remote_row(struct hydra_text *out, const char *remote, const char *step, json_object *destination) {
     json_object *observation = wt_metric_record(remote, "observation.json", 131072), *receipt = wt_metric_record(remote, "receipt.json", 131072);
     json_object *runtime = f_field(observation, "runtime"), *telemetry = f_field(runtime, "telemetry");
     const char *kind = f_string(destination, "kind"), *alias = f_string(destination, "alias");
-    bool valid = wt_observation_verified(observation, receipt), generation_known, wall_known, cpu_known, rss_known; int64_t generation = 0, wall = 0, user = 0, sys = 0, rss = 0; char mode[8], why[COHORT_FIELD + 1];
+    bool valid = wt_observation_verified(observation, receipt), generation_known, wall_known, rss_known; int64_t generation = 0, wall = 0, rss = 0; char mode[8], why[COHORT_FIELD + 1];
     struct wt_transfer transfer = {0};
     const char *host = kind && !strcmp(kind, "local") ? "local" : alias;
     if (telemetry && !f_number_is(telemetry, "schema_version", 1)) telemetry = NULL;
@@ -87,9 +92,8 @@ static void remote_row(struct hydra_text *out, const char *remote, const char *s
     hydra_text_add(out, "remote"); wu_text(out, step); wu_text(out, host); wu_text(out, kind); wu_text(out, mode); number(out, generation_known, generation);
     wu_text(out, valid ? f_string(runtime, "state") : NULL);
     wall_known = wt_nonnegative(telemetry, "wall_seconds", &wall);
-    cpu_known = wt_nonnegative(telemetry, "cpu_user_microseconds", &user) && wt_nonnegative(telemetry, "cpu_system_microseconds", &sys) && user <= INT64_MAX - sys;
     rss_known = wt_nonnegative(telemetry, "peak_rss_bytes", &rss);
-    number(out, wall_known, wall); number(out, cpu_known, cpu_known ? user + sys : 0); number(out, rss_known, rss);
+    number(out, wall_known, wall); processor(out, telemetry); number(out, rss_known, rss);
     if (wt_transfer_read(remote, &transfer) && transfer.complete && transfer.requests <= INT64_MAX - transfer.responses) {
         number(out, true, transfer.calls); number(out, true, transfer.requests + transfer.responses);
     } else { hydra_text_add(out, "\t-\t-"); }

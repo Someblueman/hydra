@@ -104,27 +104,34 @@ static bool unreached(json_object *listed) {
 }
 static int64_t number(json_object *record, const char *key) { return json_object_get_int64(f_field(record, key)); }
 
+/* A quick answer: the host is waited for again. The lock goes first, see
+ * f_standing_forget. */
+static void in_good_standing(const char *name) { f_standing_drop(name, ".lock"); f_standing_drop(name, ".json"); }
+static int64_t failing_since(const struct f_remote *remote, int64_t now) {
+    json_object *previous = standing_read(remote); int64_t since = f_field(previous, "failure") ? number(previous, "failing_since") : now;
+    json_object_put(previous);
+    return since;
+}
 /* Records the answer in rows, to a question that took so many milliseconds.
  * turn is that of a question in the background, or -1. */
 static void standing_note(const struct f_remote *remote, json_object *rows, long took, int turn) {
-    json_object *listed = f_field(rows, "listed"), *previous, *record;
+    json_object *listed = f_field(rows, "listed"), *record;
     int64_t now = (int64_t)time(NULL); bool failed = unreached(listed);
     /* An interrupted question says nothing about the host. */
     if (f_stopped) return;
     if (turn >= 0 && !still_counts(remote->name, turn)) return;
-    if (!failed && (turn < 0 || took <= SLOW_MS)) f_standing_drop(remote->name, ".lock");
-    if (!failed && took <= SLOW_MS) { f_standing_drop(remote->name, ".json"); return; }
-    previous = failed ? standing_read(remote) : NULL;
+    if (!failed && took <= SLOW_MS) { in_good_standing(remote->name); return; }
+    if (!failed && turn < 0) f_standing_drop(remote->name, ".lock");
     record = json_object_new_object();
     f_int_add(record, "asked_at", now);
-    f_int_add(record, "failing_since", !failed ? 0 : f_field(previous, "failure") ? number(previous, "failing_since") : now);
+    f_int_add(record, "failing_since", failed ? failing_since(remote, now) : 0);
     f_int_add(record, "confirmed_at", now);
     if (failed) f_copy_field(record, "failure", rows, "listed");
     else { f_copy_field(record, "listed", rows, "listed"); f_copy_field(record, "observed", rows, "observed"); }
     f_standing_save(remote, ".json", record);
     /* An answer that came while this was written has removed the lock first. */
     if (turn >= 0 && !still_counts(remote->name, turn)) f_standing_drop(remote->name, ".json");
-    json_object_put(record); json_object_put(previous);
+    json_object_put(record);
 }
 static json_object *rows_of(json_object *listed, json_object *observed, int64_t confirmed) {
     json_object *rows = json_object_new_object();

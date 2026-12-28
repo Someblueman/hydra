@@ -118,6 +118,15 @@ static json_object *logs_receipt(const char *id) {
     if (!f_field(f_field(response, "data"), "retention")) return response;
     json_object_put(response); return f_error("fleet-task-logs", "evidence_expired", "this task's retained log evidence expired; an empty log is not being reported");
 }
+/* The most bytes the task may log, or 0. */
+static int log_budget(const char *id, const char *digest) {
+    char root[F_PATH], directory[F_PATH]; json_object *package = NULL, *spec; int budget;
+    if (task_store_root(root) || f_path(directory, sizeof(directory), root, id) || f_path(root, sizeof(root), directory, "package.json")) return 0;
+    if (!(spec = task_package_spec(root, digest))) spec = json_object_get(f_field(package = f_read_json(root, TASK_PACKAGE_LIMIT), "spec"));
+    budget = json_object_get_int(f_field(f_field(spec, "limits"), "log_bytes"));
+    json_object_put(spec); json_object_put(package);
+    return budget > 0 && budget <= (int)TASK_FILE_LIMIT ? budget : 0;
+}
 json_object *task_logs(const char *id, json_object *request) {
     json_object *response = logs_receipt(id), *data = f_field(response, "data"), *log = NULL;
     const char *stream = f_field(request, "stream") ? f_string(request, "stream") : "stdout";
@@ -137,11 +146,8 @@ json_object *task_logs(const char *id, json_object *request) {
     }
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) goto bad;
     {
-        char root[F_PATH], directory[F_PATH]; json_object *package = NULL, *spec;
-        if (task_store_root(root) || f_path(directory, sizeof(directory), root, id) || f_path(root, sizeof(root), directory, "package.json")) goto bad;
-        if (!(spec = task_package_spec(root, f_string(data, "spec_sha256")))) spec = json_object_get(f_field(package = f_read_json(root, TASK_PACKAGE_LIMIT), "spec"));
-        int budget = json_object_get_int(f_field(f_field(spec, "limits"), "log_bytes"));
-        json_object_put(spec); json_object_put(package); if (budget < 1 || budget > (int)TASK_FILE_LIMIT) goto bad;
+        int budget = log_budget(id, f_string(data, "spec_sha256"));
+        if (!budget) goto bad;
         json_object_object_add(log, "limit_reached", json_object_new_boolean(st.st_size >= budget));
         if (st.st_size > budget) { st.st_size = budget; json_object_object_add(log, "truncated", json_object_new_boolean(true)); }
     }

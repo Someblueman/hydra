@@ -46,6 +46,13 @@ static char *run(char *const argv[]) {
 /* The specification is read without the bundle beside it: text in its place
  * that is not even JSON does not matter. Any other layout, a cut file or
  * another specification is left to the reader of the whole file. */
+/* No specification from a package that is cut, changed or gone. */
+static void damaged_packages(const char *path, char *whole, const char *digest) {
+    assert(!f_write(path, whole, strlen(whole) - 1, true) && !task_package_spec(path, digest));
+    *strstr(whole, "4096") = '5'; assert(!f_write(path, whole, strlen(whole), true) && !task_package_spec(path, digest));
+    assert(!f_write(path, whole, 40, true) && !task_package_spec(path, digest)); assert(!f_write(path, whole + 1, strlen(whole) - 1, true) && !task_package_spec(path, digest));
+    assert(!unlink(path) && !task_package_spec(path, digest));
+}
 static void specification_alone(const char *dir) {
     char path[F_PATH], digest[65], other[65]; json_object *input = draft(), *spec, *read; struct hydra_text package = {0}; char *whole; const char *text;
     json_object_array_add(f_field(f_field(input, "work"), "argv"), json_object_new_string("}{\"\\ \xc3\xa9 ],"));
@@ -56,10 +63,7 @@ static void specification_alone(const char *dir) {
     whole = hydra_text_take(&package); assert(whole && !f_write(path, whole, strlen(whole), false));
     read = task_package_spec(path, digest); assert(read && json_object_equal(read, spec)); json_object_put(read);
     memset(other, 'a', 64); other[64] = '\0'; assert(!task_package_spec(path, other) && !task_package_spec(path, NULL) && !task_package_spec(path, ""));
-    assert(!f_write(path, whole, strlen(whole) - 1, true) && !task_package_spec(path, digest));
-    *strstr(whole, "4096") = '5'; assert(!f_write(path, whole, strlen(whole), true) && !task_package_spec(path, digest));
-    assert(!f_write(path, whole, 40, true) && !task_package_spec(path, digest)); assert(!f_write(path, whole + 1, strlen(whole) - 1, true) && !task_package_spec(path, digest));
-    assert(!unlink(path) && !task_package_spec(path, digest));
+    damaged_packages(path, whole, digest);
     free(whole); json_object_put(spec); json_object_put(input);
 }
 static void exact_source(const char *dir) {
