@@ -1,24 +1,6 @@
 #!/bin/sh
 # Output formatting functions for Hydra
 
-# Print success message with [OK] prefix
-# Usage: print_success <message>
-print_success() {
-    echo "  [OK] $1"
-}
-
-# Print warning message with [WARN] prefix
-# Usage: print_warning <message>
-print_warning() {
-    echo "  [WARN] $1"
-}
-
-# Print info message with [INFO] prefix
-# Usage: print_info <message>
-print_info() {
-    echo "  [INFO] $1"
-}
-
 # Ask a yes/no question. No answer, as at the end of input, means no.
 # Usage: confirm <question>
 confirm() {

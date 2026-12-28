@@ -321,25 +321,6 @@ CONTENDER
     assert_equal "" "$(lock_entries contended)" "contention leaves no lock, claim or leftover behind"
 }
 
-test_cleanup_dead_local_lock() {
-    echo "Testing evidence-based stale lock cleanup..."
-
-    dead_lock="$HYDRA_HOME/locks/dead-local.lock"
-    foreign_lock="$HYDRA_HOME/locks/foreign.lock"
-    mkdir -p "$dead_lock" "$foreign_lock"
-    printf '99999999\n' > "$dead_lock/pid"
-    hostname > "$dead_lock/host"
-    printf '99999999\n' > "$foreign_lock/pid"
-    printf 'different-host\n' > "$foreign_lock/host"
-
-    clean_stale_locks >/dev/null
-    [ ! -d "$dead_lock" ]
-    assert_success $? "dead same-host lock is removed"
-    [ -d "$foreign_lock" ]
-    assert_success $? "foreign-host lock is preserved"
-    rm -rf "$foreign_lock"
-}
-
 # Test lock behavior without HYDRA_HOME
 test_lock_without_home() {
     echo "Testing lock behavior without HYDRA_HOME..."
@@ -350,10 +331,6 @@ test_lock_without_home() {
     # One try should succeed (no-op) when HYDRA_HOME not set
     acquire_lock "no_home_lock" "no_home_lock" 1
     assert_success $? "one try should succeed when HYDRA_HOME not set"
-
-    # clean_stale_locks should succeed when HYDRA_HOME not set
-    clean_stale_locks >/dev/null
-    assert_success $? "clean_stale_locks should succeed when HYDRA_HOME not set"
 
     HYDRA_HOME="$saved_home"
     export HYDRA_HOME
@@ -437,7 +414,6 @@ _LOCK_PROC_SELF="$lock_proc_self"
 test_subshell_lock_survives_its_command
 test_remove_stale_lock_dir_paths
 test_acquire_lock_breaks_once_under_contention
-test_cleanup_dead_local_lock
 test_lock_without_home
 test_private_mkdir
 test_lock_with_lenient_mkdir

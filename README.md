@@ -119,9 +119,9 @@ Add `$HOME/.local/bin` to your shell's `PATH` to keep the command available in n
 terminals. You can also run `bin/hydra` directly from a checkout without installing.
 
 Hydra needs the `hydra-fleet` helper that `make build-fleet` builds: without it you cannot
-start, list or message heads, run workflows and plans, or use `hydra state verify`,
-`hydra gc --policy archives` and `hydra du`. The installer says so when it
-installs none, and so does `hydra doctor`. The control centre is optional: set
+start, list, message or clean up heads, run workflows and plans, or use `hydra state verify`.
+The installer says so when it installs none, and so does `hydra doctor`, which then fails.
+The control centre is optional: set
 `HYDRA_INSTALL_TUI=never` when running the installer to leave out `hydra tui`.
 
 ## Start a task

@@ -97,13 +97,10 @@ static int apply(const struct policy *policy, const char *directory, const struc
     free(old);
     return f_stopped ? 128 + (int)f_stopped : good ? 0 : 1;
 }
-int gc_archives_command(int argc, char **argv) {
-    char project[64], directory[F_PATH], heads[F_PATH]; struct f_names names; struct policy policy; long long days; int status;
-    if (argc != 2 || !number(argv[1])) return 1;
-    days = strlen(argv[1]) > 9 ? 999999999LL : strtoll(argv[1], NULL, 10);
-    policy = (struct policy){(long long)time(NULL) - days * 86400LL};
+int gc_archives(bool delete_them, long long days) {
+    const struct policy policy = {(long long)time(NULL) - days * 86400LL}; char project[64], directory[F_PATH], heads[F_PATH]; struct f_names names; int status;
     if (!f_project_directory(directory, project) || f_path(heads, sizeof(heads), directory, "heads") || !f_names_load(&names, heads, "head_")) return 1;
-    status = strcmp(argv[0], "1") ? print_expired(&policy, heads, &names) : apply(&policy, heads, &names);
+    status = delete_them ? apply(&policy, heads, &names) : print_expired(&policy, heads, &names);
     f_names_free(&names);
     return status;
 }

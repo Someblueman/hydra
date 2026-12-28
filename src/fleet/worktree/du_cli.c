@@ -1,5 +1,6 @@
 #include "fleet/worktree/worktree.h"
 #include "fleet/worktree/disk_usage.h"
+#include "fleet/worktree/leftover.h"
 #include "fleet/state/heads.h"
 #include "fleet/state/records.h"
 #include "fleet/support/answer.h"
@@ -33,35 +34,24 @@ static bool print_heads(const char *directory, const struct f_names *heads, bool
     return good;
 }
 
-/* How long the walk of one leftover worktree may take, as for doctor. */
-static unsigned size_seconds(void) {
-    const char *text = getenv("HYDRA_WORKTREE_SIZE_TIMEOUT"); unsigned long seconds;
-    if (!text || !*text || strspn(text, "0123456789") != strlen(text)) return 5;
-    seconds = strtoul(text, NULL, 10);
-    return !seconds ? 2 : seconds > 86400 ? 86400 : (unsigned)seconds;
-}
-static void print_leftover_json(const char *branch, const char *size, bool dirty, const char *path, bool first) {
+static void print_leftover_json(const struct leftover *row, bool first) {
     fputs(first ? "{\"branch\":" : ",{\"branch\":", stdout);
-    if (!strcmp(branch, "-")) fputs("null", stdout); else f_print_json(branch);
-    printf(",\"worktree_kib\":%s,\"uncommitted_changes\":%s,\"path\":", *size ? size : "null", dirty ? "true" : "false");
-    f_print_json(path); putchar('}');
+    if (!strcmp(row->branch, "-")) fputs("null", stdout); else f_print_json(row->branch);
+    if (row->sized) printf(",\"worktree_kib\":%llu", row->kib); else fputs(",\"worktree_kib\":null", stdout);
+    printf(",\"uncommitted_changes\":%s,\"path\":", row->dirty ? "true" : "false");
+    f_print_json(row->path); putchar('}');
 }
-static void print_leftover(const char *state, const char *branch, const char *path, bool json, bool first) {
-    unsigned long long kib = 0; char size[32] = ""; bool dirty = strcmp(state, "clean") != 0;
-    if (disk_usage(path, size_seconds(), &kib) && f_format(size, sizeof(size), "%llu", kib)) *size = '\0';
-    if (json) print_leftover_json(branch, size, dirty, path, first);
-    else printf("-\t%s\t%s\t-\t%s\t%s\n", branch, *size ? size : "unknown", path, dirty ? "leftover-dirty" : "leftover");
+static void print_leftover(const struct leftover *row) {
+    char size[32] = "unknown";
+    if (row->sized && f_format(size, sizeof(size), "%llu", row->kib)) *size = '\0';
+    printf("-\t%s\t%s\t-\t%s\t%s\n", row->branch, size, row->path, row->dirty ? "leftover-dirty" : "leftover");
 }
-/* The rows of worktree_orphan_rows: state, branch and path between tabs. */
-static void print_leftovers(bool json) {
-    char *line = NULL, *branch, *path; size_t size = 0; ssize_t length; bool first = true;
-    while ((length = getline(&line, &size, stdin)) > 0) {
-        if (line[length - 1] == '\n') line[length - 1] = '\0';
-        if (!(branch = strchr(line, '\t')) || !(path = strchr(branch + 1, '\t')) || !path[1]) continue;
-        *branch++ = '\0'; *path++ = '\0';
-        print_leftover(line, branch, path, json, first); first = false;
-    }
-    free(line);
+static bool print_leftovers(bool json) {
+    struct leftovers left; const bool good = leftovers_load(&left);
+    leftovers_measure(&left);
+    for (size_t i = 0; i < left.count; i++) if (json) print_leftover_json(&left.rows[i], !i); else print_leftover(&left.rows[i]);
+    leftovers_free(&left);
+    return good;
 }
 
 static int refuse_arguments(int argc, char **argv) {
@@ -80,7 +70,7 @@ int du_command(int argc, char **argv) {
     fputs(json ? "{\"schema_version\":1,\"ok\":true,\"command\":\"du\",\"data\":{\"heads\":[" : "HEAD\tBRANCH\tWORKTREE_KIB\tSTATE_KIB\tPATH\tKIND\n", stdout);
     good = print_heads(heads, &names, json);
     if (json) fputs("],\"leftover\":[", stdout);
-    print_leftovers(json);
+    good = print_leftovers(json) && good;
     if (json) puts("]}}");
     f_names_free(&names);
     return f_stopped ? 128 + (int)f_stopped : good ? 0 : 1;

@@ -64,24 +64,6 @@ tui_native_safe_field() {
     printf '%s' "${1:-}" | tr '\t\r\n' '   '
 }
 
-# R rows for leftover worktrees, the one part of the head snapshot the control
-# centre asks the CLI for (hydra tui --orphan-rows), and only while a worktree
-# directory without a head record exists. Same authority as 'hydra gc --policy
-# orphaned'; the label is "<branch> (<path>), <size>" with a cached, bounded
-# size, and the source is the exact path an in-app removal passes to gc --path.
-# Fields never contain tabs or newlines.
-tui_native_emit_orphans() {
-    list_orphan_worktree_rows cached | while IFS="$(printf '\t')" read -r _tned_state _tned_obranch _tned_okib _tned_opath; do
-        [ -n "$_tned_opath" ] || continue
-        _tned_okind=orphan-worktree
-        [ "$_tned_state" = clean ] || _tned_okind=orphan-worktree-dirty
-        [ "$_tned_obranch" != - ] || _tned_obranch="detached HEAD"
-        printf 'R\t%s\t%s\t%s\texact\thydra gc --policy orphaned --dry-run\n' "$_tned_okind" \
-            "$(tui_native_safe_field "$_tned_obranch ($_tned_opath), $(worktree_format_kib "$_tned_okib")")" \
-            "$(tui_native_safe_field "$_tned_opath")"
-    done
-}
-
 # Say why the control centre cannot start, how to get the helper, and which
 # commands work without it.
 tui_native_report_unavailable() {

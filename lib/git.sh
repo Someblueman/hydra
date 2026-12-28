@@ -144,12 +144,3 @@ git_isolate_config() {
     done
     unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 }
-
-# Usage: worktree_unkept_work <path>
-# Says which committed or half-done work removing the worktree would lose,
-# although git status shows a clean tree (tree_unkept in src/fleet/head/tree.c).
-# Prints nothing when there is none, and something when it cannot be told.
-worktree_unkept_work() {
-    command -v fleet_native >/dev/null 2>&1 || _load_lib cmd_fleet
-    fleet_native head-unkept "$1" || echo "its commits could not be checked"
-}

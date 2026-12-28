@@ -50,7 +50,7 @@ main() {
 
     case "${1:-}" in
         # All of it is native.
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup)
             cmd_fleet_dispatch "$@" ;;
         send|recv) cmd_fleet_dispatch messages "$@" ;;
         init) shift; cmd_init "$@" ;;
@@ -60,9 +60,6 @@ main() {
         path) shift; cmd_path "$@" ;;
         workflow) shift; cmd_workflow "$@" ;;
         adapter) shift; cmd_adapter "$@" ;;
-        du) shift; cmd_du "$@" ;;
-        gc) shift; cmd_gc "$@" ;;
-        worktree) shift; cmd_worktree "$@" ;;
         snapshot) shift; cmd_snapshot "$@" ;;
         switch) shift; cmd_switch "$@" ;;
         group) shift; cmd_group "$@" ;;
@@ -74,8 +71,6 @@ main() {
         wait-idle) shift; cmd_wait_idle "$@" ;;
         state) shift; cmd_state "$@" ;;
         events) shift; cmd_events "$@" ;;
-        doctor) shift; cmd_doctor "$@" ;;
-        cleanup) shift; cmd_cleanup "$@" ;;
         dashboard) shift; cmd_dashboard "$@" ;;
         dashboard-exit) shift; cmd_dashboard_exit "$@" ;;
         tui) shift; cmd_tui "$@" ;;

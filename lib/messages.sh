@@ -19,13 +19,3 @@ send_message() {
 messages_safe_point() {
     _messages_native safe-point "$1" "$2" "$3"
 }
-
-# Archive what is still queued for a head that ends. Without the native
-# helper there is nothing to do: no message was queued without it.
-# Usage: cleanup_messages_for_branch <branch>
-cleanup_messages_for_branch() {
-    [ -n "$1" ] || return 0
-    command -v fleet_binary >/dev/null 2>&1 || _load_lib cmd_fleet
-    fleet_binary >/dev/null 2>&1 || return 0
-    _messages_native archive "$1"
-}

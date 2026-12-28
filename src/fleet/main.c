@@ -21,6 +21,7 @@
 #include "fleet/planning/planning.h"
 #include "fleet/state/verify.h"
 #include "fleet/workflow/run_status.h"
+#include "fleet/upkeep/upkeep.h"
 #include "fleet/worktree/worktree.h"
 #include "fleet/support/json.h"
 #include "fleet/support/locale.h"
@@ -81,7 +82,7 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
 static bool early_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
-        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr-create", pull_create_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command}};
+        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"doctor", doctor_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr-create", pull_create_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }
@@ -109,7 +110,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"group-status", group_status_command}, {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
         {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"epic", epic_command}, {"goal", goal_command},
-        {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"head-unkept", head_unkept_command}, {"du", du_command},
+        {"state-verify", state_verify_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"leftover-rows", leftover_rows_command}, {"du", du_command},
         {"messages", messages_cli}, {"diff", diff_command}, {"review", review_command}, {"provenance", provenance_command}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

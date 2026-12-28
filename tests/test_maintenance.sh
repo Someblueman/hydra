@@ -1,126 +1,78 @@
 #!/bin/sh
-# Unit tests for lib/maintenance.sh
-# POSIX-compliant test framework
+# hydra cleanup and hydra doctor: what killed commands and closed terminals
+# leave behind. Leftover worktrees are in test_orphan_worktrees.sh.
 
-HYDRA_HOME="${TMPDIR:-/tmp}/hydra-maintenance-unused"
+HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
+root="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")" && pwd -P)"
+export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_SKIP_AI=1 HYDRA_NO_SWITCH=1
+# A tmux server of its own; macOS rejects long socket paths.
+TMUX_TMPDIR="$(mktemp -d /tmp/hydra-care.XXXXXX)" || exit 1
+export TMUX_TMPDIR
+unset TMUX
 
-HYDRA_LIB_DIR="$(cd "$(dirname "$0")/../lib" && pwd)"
-for library in locks output identity state_v2 tmux state cmd_fleet messages maintenance worktree_ops; do
-    # shellcheck source=/dev/null
-    . "$HYDRA_LIB_DIR/$library.sh"
-done
+# shellcheck source=./helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Stub tmux for maintenance tests
-# shellcheck disable=SC2317
-# shellcheck disable=SC2329
-tmux_session_exists() {
-    case "$1" in
-        alive-session) return 0 ;;
-        *) return 1 ;;
-    esac
+finish() {
+    tmux kill-server 2>/dev/null || :
+    rm -rf "$root" "$TMUX_TMPDIR"
 }
+trap finish EXIT
+test_exit_on_signals
+hydra() { "$HYDRA_BIN" "$@"; }
 
-setup_env() {
-    TEST_DIR="$(test_mktemp_dir)"
-    HYDRA_HOME="$TEST_DIR"
-    HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
-    TEST_PROJECT_ID=project_0123456789abcdefabcd
-    export HYDRA_HOME HYDRA_STATE_V2_ROOT TEST_PROJECT_ID
-    mkdir -p "$HYDRA_HOME/locks"
-    state_v2_init_project "$TEST_PROJECT_ID" "$TEST_DIR/repo"
-}
+mkdir -p "$root/repo"
+cd "$root/repo" || exit 1
+test_git_repo .
+git commit -q --allow-empty -m init
+hydra init --no-agent --trust >/dev/null || exit 1
+heads="$HYDRA_HOME/state/v2/projects/$(cat .git/hydra/project-id)/heads"
 
-# shellcheck disable=SC2317,SC2329
-hydra_get_project_id() { printf '%s\n' "$TEST_PROJECT_ID"; }
-# The libraries resolve the project through this loader.
-# shellcheck disable=SC2034,SC2317,SC2329
-hydra_load_project_id() { HYDRA_LOADED_PROJECT_ID="$TEST_PROJECT_ID"; }
+echo "Testing cleanup of locks..."
+locks="$HYDRA_HOME/locks"
+mkdir -p "$locks/fresh.lock" "$locks/old.lock" "$locks/dead.lock" "$locks/foreign.lock"
+test_dead_pid | tee "$locks/dead.lock/pid" > "$locks/foreign.lock/pid"
+hostname > "$locks/dead.lock/host"
+echo different-host > "$locks/foreign.lock/host"
+touch -t 202001010000 "$locks/old.lock"
+hydra doctor > "$root/doctor"
+grep -q 'Stale locks: 1 ' "$root/doctor"
+assert_success $? "doctor counts the lock of a dead process of this computer" || cat "$root/doctor"
+grep -q 'Locks without an owner: 1\.' "$root/doctor" && grep -Fq -- "- $locks/old.lock" "$root/doctor"
+assert_success $? "and names one that lost its owner, but not one that was just taken"
+hydra cleanup > "$root/cleanup"
+grep -q 'Cleaned 1 stale lock' "$root/cleanup"
+assert_success $? "cleanup removes that lock" || cat "$root/cleanup"
+assert_equal "foreign.lock fresh.lock old.lock" "$(cd "$locks" && echo *)" "and no other, of another computer or without an owner"
+rm -rf "$locks/foreign.lock" "$locks/fresh.lock" "$locks/old.lock"
 
-add_test_head() {
-    state_v2_create_head "$TEST_PROJECT_ID" "$1" "$2" - - 100 - - "$TEST_DIR/repo" >/dev/null
-}
+echo "Testing cleanup of heads without a terminal..."
+for branch in gone alive; do
+    hydra spawn "$branch" --no-agent >/dev/null || exit 1
+done
+hydra spawn quiet --no-agent --headless >/dev/null || exit 1
+hydra send gone 'read me' >/dev/null
+tmux kill-session -t '=gone'
+hydra doctor > "$root/doctor"
+grep -q 'Dead sessions: 1 ' "$root/doctor"
+assert_success $? "doctor counts the head whose terminal is gone" || cat "$root/doctor"
+hydra cleanup > "$root/cleanup"
+grep -q 'Marked 1 dead head(s) stopped' "$root/cleanup" && grep -q 'Total items cleaned: 1$' "$root/cleanup"
+assert_success $? "cleanup marks it stopped" || cat "$root/cleanup"
+assert_equal "alive quiet" "$(hydra list --json | grep -o '"branch": *"[a-z]*"' | cut -d'"' -f4 | sort | tr '\n' ' ' | sed 's/ $//')" "and leaves the others as they are"
+for head in "$heads"/head_*; do [ "$(cat "$head/branch")" != gone ] || gone="$head"; done
+assert_equal "0 1" "$(find "$gone/messages/queue" -type f | wc -l | tr -d ' ') $(find "$gone/messages/archive" -type f | wc -l | tr -d ' ')" "its messages are archived"
+grep -q '"type":"lifecycle.torn-down".*"payload":{"reconciled":true}' "$gone/events/events.jsonl"
+assert_success $? "and that it ended is on record"
+hydra cleanup | grep -q 'Total items cleaned: 0$'
+assert_success $? "a second cleanup finds nothing"
 
-cleanup_env() {
-    rm -rf "$TEST_DIR"
-}
+echo "Testing doctor --fix..."
+tmux kill-session -t '=alive'
+hydra doctor --fix > "$root/doctor" 2>&1
+assert_success $? "doctor --fix succeeds" || cat "$root/doctor"
+tmux has-session -t '=alive' 2>/dev/null
+assert_success $? "and brings a head back whose terminal is gone"
 
-test_stale_locks_require_owner_evidence() {
-    echo "Testing stale locks require dead same-host owner evidence..."
-    setup_env
-
-    mkdir -p "$HYDRA_HOME/locks/fresh.lock"
-    mkdir -p "$HYDRA_HOME/locks/old.lock"
-    mkdir -p "$HYDRA_HOME/locks/dead.lock"
-    touch -t 202001010000 "$HYDRA_HOME/locks/old.lock"
-    printf '99999999\n' > "$HYDRA_HOME/locks/dead.lock/pid"
-    hostname > "$HYDRA_HOME/locks/dead.lock/host"
-
-    result="$(count_stale_locks)"
-    assert_equal "1" "$result" "only dead same-host lock is stale"
-
-    cleaned="$(clean_stale_locks)"
-    assert_equal "1" "$cleaned" "clean_stale_locks removes only evidenced stale lock"
-
-    [ -d "$HYDRA_HOME/locks/fresh.lock" ]
-    assert_success $? "Fresh lock directory preserved"
-
-    [ -d "$HYDRA_HOME/locks/old.lock" ]
-    assert_success $? "Aged metadata-free lock preserved"
-
-    [ ! -d "$HYDRA_HOME/locks/dead.lock" ]
-    assert_success $? "Dead same-host lock removed"
-
-    cleanup_env
-}
-
-test_clean_dead_heads_cleans_messages() {
-    echo "Testing clean_dead_heads removes message dirs..."
-    setup_env
-
-    add_test_head dead-branch dead-session
-    add_test_head live-branch alive-session
-    dead_messages="$(state_v2_head_dir "$TEST_PROJECT_ID" "$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" dead-branch)")/messages"
-    mkdir -p "$dead_messages/queue"
-    echo "msg" > "$dead_messages/queue/1"
-
-    # The native helper finds the project through the repository.
-    git init -q "$TEST_DIR/repo"
-    mkdir -p "$TEST_DIR/repo/.git/hydra"
-    printf '%s\n' "$TEST_PROJECT_ID" > "$TEST_DIR/repo/.git/hydra/project-id"
-    result="$(cd "$TEST_DIR/repo" && clean_dead_heads)"
-    assert_equal "1" "$result" "One dead head stopped"
-
-    [ ! -f "$dead_messages/queue/1" ] && [ -f "$dead_messages/archive/1" ]
-    assert_success $? "Dead-head messages archived"
-
-    state_list_heads | grep -q '^live-branch '
-    assert_success $? "Live head preserved"
-
-    cleanup_env
-}
-
-test_describe_orphan_worktree_is_plain_language() {
-    echo "Testing leftover worktree descriptions..."
-    assert_equal "feature/x (/w/head_ab); 1.5 MiB; no uncommitted changes" \
-        "$(describe_orphan_worktree clean feature/x 1536 /w/head_ab)" "clean leftover worktree names branch, path and size"
-    assert_equal "detached HEAD (/w/head_cd); size unknown; has uncommitted changes" \
-        "$(describe_orphan_worktree dirty - unknown /w/head_cd)" "dirty detached leftover worktree with an unknown size says so"
-    rows="$(printf 'clean\ta\t1048576\t/w/head_ab\nclean\tb\t314573\t/w/head_cd\n')"
-    assert_equal "2 leftover worktrees from removed tasks, 1.3 GiB; no uncommitted changes in 2" \
-        "$(summarize_orphan_worktrees "$rows")" "summary totals reclaimable size"
-    rows="$(printf 'clean\ta\t512\t/w/head_ab\ndirty\tb\tunknown\t/w/head_cd\n')"
-    assert_equal "2 leftover worktrees from removed tasks, at least 512 KiB (1 size unknown); no uncommitted changes in 1, uncommitted changes in 1" \
-        "$(summarize_orphan_worktrees "$rows")" "summary never counts an unknown size as zero"
-    rows="$(printf 'dirty\ta\tunknown\t/w/head_ab\n')"
-    assert_equal "1 leftover worktree from removed tasks, size unknown; uncommitted changes in 1" \
-        "$(summarize_orphan_worktrees "$rows")" "summary reports an entirely unknown size"
-}
-
-echo "Running maintenance.sh unit tests..."
-echo "================================"
-test_stale_locks_require_owner_evidence
-test_clean_dead_heads_cleans_messages
-test_describe_orphan_worktree_is_plain_language
 test_summary

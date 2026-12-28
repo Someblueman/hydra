@@ -1,3 +1,4 @@
+#include "fleet/worktree/leftover.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
@@ -124,6 +125,18 @@ static void handshake_versions(void) {
         json_object_put(data);
     }
 }
+static void leftover_word_cases(void) {
+    struct leftover rows[2] = {{.branch = "feature/x", .path = "/w/head_ab", .sized = true, .kib = 1536}, {.branch = "-", .path = "/w/head_cd", .dirty = true}};
+    struct leftovers left = {rows, 2}; char size[32], *text;
+    leftover_size(&rows[0], size); assert(!strcmp(size, "1.5 MiB"));
+    leftover_size(&rows[1], size); assert(!strcmp(size, "size unknown"));
+    text = leftovers_summary(&left);
+    assert(!strcmp(text, "2 leftover worktrees from removed tasks, at least 1.5 MiB (1 size unknown); no uncommitted changes in 1, uncommitted changes in 1")); free(text);
+    left.rows = &rows[1]; left.count = 1; text = leftovers_summary(&left);
+    assert(!strcmp(text, "1 leftover worktree from removed tasks, size unknown; uncommitted changes in 1")); free(text);
+    rows[1] = (struct leftover){.branch = "b", .path = "/w/head_ef", .sized = true, .kib = 314573}; rows[0].kib = 1048576; left.rows = rows; left.count = 2;
+    text = leftovers_summary(&left); assert(!strcmp(text, "2 leftover worktrees from removed tasks, 1.3 GiB; no uncommitted changes in 2")); free(text);
+}
 int main(void) {
     char dir[] = "/tmp/hydra-fleet-unit.XXXXXX", path[F_PATH]; json_object *obj, *bundle, *files, *file, *result;
     struct f_capture cap = {0}; char *quoted, *text;
@@ -179,6 +192,7 @@ int main(void) {
     test_attention_failures();
     test_attention_cap();
     test_discovery_units();
+    leftover_word_cases();
     obj = f_parse("{\"protocol\":\"1\",\"action\":\"handshake\"}");
     result = f_serve(obj); assert(!json_object_get_boolean(f_field(result, "ok"))); json_object_put(result); json_object_put(obj);
     obj = f_parse("{\"protocol\":1,\"action\":\"doctor\",\"args\":{}}");
