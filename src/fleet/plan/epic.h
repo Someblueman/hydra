@@ -8,7 +8,7 @@
  * say which parts have to be on the epic's branch before a part starts; the
  * others run side by side. */
 #define EPIC_FORM "epic-1"
-#define EPIC_PARTS 32U
+#define EPIC_PARTS 63U
 #define EPIC_GOAL_LIMIT 2000U
 #define EPIC_OBJECTIVE_LIMIT 4000U
 /* Together they name a part's worker branch, which is a plan ID. */
@@ -80,6 +80,9 @@ struct epic {
 /* The epic a draft stands for with every optional member written out,
  * caller-owned, or NULL with diagnostics. */
 json_object *epic_normal(json_object *draft, json_object *errors);
+/* The parts with each one that has "each" written out as its copies,
+ * caller-owned. */
+json_object *epic_fan_out(json_object *parts, json_object *errors);
 /* The plan of a part as it is compiled: named after the epic and the part, and
  * from the second attempt on with new branches. Caller-owned; NULL without one. */
 json_object *epic_part_plan(json_object *epic, const char *part, int64_t attempt);

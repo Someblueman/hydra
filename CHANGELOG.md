@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- **One part of an epic can stand for many.** `"each": [...]` on a part makes a copy of it
+  for every item of the list, with `{each}` in its plan naming the item, and a part that
+  needs it waits for all the copies. An epic now holds up to 63 parts instead of 32. See
+  [The same work for many things](docs/workflows.md#the-same-work-for-many-things).
 - **An epic can have milestones.** A part with `milestone` is a point where an agent
   reviews, on the epic's branch, whether the work so far leads to the goal and whether the
   parts that remain still fit. On course, the parts that need the milestone start and hear

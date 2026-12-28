@@ -62,6 +62,48 @@ static void epic_cases(void) {
     expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"make\"],\"check\":\"b\"}]", "invalid_criterion");
     expect_epic(-1, "done_when", "[{\"id\":\"a\",\"criterion\":\"x\",\"run\":[\"make\"]},{\"id\":\"a\",\"criterion\":\"y\",\"run\":[\"make\"]}]", "invalid_criterion");
 }
+/* A part with "each" stands for one part for every item. */
+static void epic_each_many(void) {
+    struct hydra_text text = {0};
+    json_object *errors = json_object_new_array(), *draft, *epic;
+    char *made;
+    /* 21 parts of three copies each are 63 parts, and one more is too many. */
+    hydra_text_add(&text, "{\"epic\":\"epic-1\",\"id\":\"many\",\"goal\":\"g\",\"parts\":[");
+    for (int i = 0; i < 21; i++) hydra_text_format(&text, "%s{\"id\":\"p%d\",\"each\":[\"a\",\"b\",\"c\"],\"objective\":\"o\"}", i ? "," : "", i);
+    made = hydra_text_take(&text);
+    assert(made);
+    hydra_text_format(&text, "%s]}", made);
+    draft = f_parse(text.bytes); epic = epic_normal(draft, errors);
+    assert(epic && json_object_array_length(f_field(epic, "parts")) == 63);
+    json_object_put(epic); json_object_put(draft); hydra_text_free(&text);
+    hydra_text_format(&text, "%s,{\"id\":\"last\",\"objective\":\"o\"}]}", made);
+    draft = f_parse(text.bytes);
+    assert(!epic_normal(draft, errors) && json_object_array_length(errors));
+    json_object_put(draft); json_object_put(errors); hydra_text_free(&text); free(made);
+}
+static void epic_each_cases(void) {
+    json_object *errors = json_object_new_array(), *epic, *parts, *again, *draft = f_parse(
+        "{\"epic\":\"epic-1\",\"id\":\"ports\",\"goal\":\"Port it\",\"parts\":["
+        "{\"id\":\"base\",\"objective\":\"Base\"},"
+        "{\"id\":\"prep\",\"each\":[\"auth\",{\"id\":\"pay\",\"value\":\"src/billing\"}],\"needs\":[\"base\"],\"objective\":\"Prepare {each}\"},"
+        "{\"id\":\"port\",\"each\":[\"auth\",{\"id\":\"pay\",\"value\":\"src/billing\"}],\"needs\":[\"prep-{each}\"],"
+        "\"plan\":{\"plan\":\"simple-1\",\"objective\":\"Port {each}\",\"steps\":[{\"id\":\"a\",\"agent\":\"port {each} now\"},{\"id\":\"c\",\"run\":[\"make\",\"check\"]}],\"done_when\":[{\"criterion\":\"ok\",\"check\":\"c\"}]}},"
+        "{\"id\":\"whole\",\"needs\":[\"port\",\"base\"],\"objective\":\"All\"}]}");
+    assert((epic = epic_normal(draft, errors)) && (parts = f_field(epic, "parts")) && json_object_array_length(parts) == 6);
+    assert(!strcmp(f_string(json_object_array_get_idx(parts, 1), "id"), "prep-auth") && !strcmp(f_string(json_object_array_get_idx(parts, 2), "objective"), "Prepare src/billing"));
+    /* A copy needs the copy for the same item, and the plan names the value. */
+    assert(!strcmp(json_object_to_json_string_ext(f_field(json_object_array_get_idx(parts, 4), "needs"), JSON_C_TO_STRING_PLAIN), "[\"prep-pay\"]"));
+    assert(strstr(json_object_to_json_string(f_field(json_object_array_get_idx(parts, 4), "plan")), "port src\\/billing now"));
+    /* What needs the part needs every copy. */
+    assert(!strcmp(json_object_to_json_string_ext(f_field(json_object_array_get_idx(parts, 5), "needs"), JSON_C_TO_STRING_PLAIN), "[\"port-auth\",\"port-pay\",\"base\"]"));
+    again = epic_normal(epic, errors); assert(again && json_object_equal(again, epic));
+    json_object_put(again); json_object_put(epic); json_object_put(draft); json_object_put(errors);
+    expect_epic(0, "each", "[]", "invalid_part");
+    expect_epic(0, "each", "[\"Not An Id\"]", "invalid_part");
+    expect_epic(0, "each", "[{\"id\":\"a\"}]", "invalid_part");
+    epic_each_many();
+}
+
 static void epic_file(const char *root, const char *name, const char *text) {
     char path[F_PATH], *slash;
     FILE *out;
