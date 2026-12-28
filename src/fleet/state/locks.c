@@ -75,7 +75,7 @@ bool f_process_ended(const char *pid) {
     return zombie(pid);
 }
 /* Only a lock whose owner is a dead process of this host. */
-static bool stale(const char *path) {
+bool f_lock_stale(const char *path) {
     char host[256], *pid = f_read_line(path, "pid", 64), *owner = f_read_line(path, "host", 256);
     bool dead = pid && owner && this_host(host) && !strcmp(owner, host) && f_process_ended(pid);
     free(pid); free(owner);
@@ -109,10 +109,10 @@ static bool bury(const char *path) {
  * remove. remove_stale_lock_dir in lib/locks.sh explains why each is needed. */
 static bool break_stale(const char *path) {
     char claim[F_PATH]; int fd; bool broken;
-    if (!stale(path) || f_format(claim, sizeof(claim), "%s.breaking.%ld", path, (long)getpid())) return false;
+    if (!f_lock_stale(path) || f_format(claim, sizeof(claim), "%s.breaking.%ld", path, (long)getpid())) return false;
     if ((fd = open(claim, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)) < 0) return false;
     close(fd);
-    broken = !breaker_active(path, strrchr(claim, '/') + 1) && stale(path) && bury(path);
+    broken = !breaker_active(path, strrchr(claim, '/') + 1) && f_lock_stale(path) && bury(path);
     (void)unlink(claim);
     return broken;
 }
