@@ -223,7 +223,7 @@ git pack-refs --all
 touch "$repo/.git/packed-refs.lock"
 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null 2>&1
 assert_failure $? "archive GC fails when Git cannot delete the ref"
-[ -d "$land_archive" ]
+test -d "$land_archive"
 assert_success $? "archive GC keeps an archive whose ref it cannot delete"
 rm -f "$repo/.git/packed-refs.lock"
 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null
