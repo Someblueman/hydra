@@ -1,5 +1,29 @@
 #!/bin/sh
 
+# Usage: workflow_native_driver
+# Prints the hydra-fleet that drives runs. Every run is driven by
+# `hydra-fleet workflow-drive`; there is no shell driver. Without a hydra-fleet
+# that answers the capability probe (none installed, or one built before the
+# native driver or for another run layout), or with HYDRA_NATIVE_DRIVER=0, which
+# once selected the removed shell driver, it prints one error and returns 1.
+# No other value of HYDRA_NATIVE_DRIVER has an effect.
+workflow_native_driver() {
+    _wnd_next="build it with make build-fleet (it needs JSON-C development files and pkg-config) and install it with ./install.sh, which puts it at <prefix>/libexec/hydra/hydra-fleet, or point HYDRA_FLEET_BIN at one"
+    if [ "${HYDRA_NATIVE_DRIVER:-}" = 0 ]; then
+        cli_error workflow helper_missing "workflows need the hydra-fleet helper: the shell workflow driver was removed, so HYDRA_NATIVE_DRIVER=0 no longer selects it, and nothing was started" "unset HYDRA_NATIVE_DRIVER; $_wnd_next"
+        return 1
+    fi
+    if ! _wnd_binary="$(fleet_binary 2>/dev/null)"; then
+        cli_error workflow helper_missing "workflows need the hydra-fleet helper, which was not found: workflows are unavailable and nothing was started" "$_wnd_next"
+        return 1
+    fi
+    if [ "$("$_wnd_binary" workflow-drive --capability 2>/dev/null)" != 'workflow-drive 1' ]; then
+        cli_error workflow helper_unsupported "workflows need the hydra-fleet helper, and $_wnd_binary is too old or for another run layout (it does not answer workflow-drive 1): workflows are unavailable and nothing was started" "$_wnd_next"
+        return 1
+    fi
+    printf '%s\n' "$_wnd_binary"
+}
+
 cmd_workflow() {
     _cw_action="${1:-}"
     case "$_cw_action" in
@@ -103,131 +127,17 @@ cmd_workflow() {
         list|show|validate|dry-run)
             cmd_fleet_dispatch workflow-definition "$@"
             ;;
-        run)
-            [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "run requires exactly one workflow ID or path" "run hydra workflow --help"; return 1; }
-            # Every run is driven by hydra-fleet: refuse before a record exists.
+        run|cancel|resume|replay)
+            # The process becomes the driver of the run (src/fleet/runs/runs.h).
             workflow_native_driver > /dev/null || return 1
-            _cw_file="$(workflow_path "$2")" || return 1
-            workflow_parse "$_cw_file" validate || return 1
-            workflow_data_validate "$_cw_file" || { cli_error workflow invalid_data "invalid workflow data manifest" "check declared paths, types, bounds, references and dependencies"; return 1; }
-            _cw_terminal="$(workflow_parse "$_cw_file" terminal)" || return 1
-            [ -z "$_cw_terminal" ] || check_tmux_version || return 1
-            _cw_runs="$(workflow_runs_dir)" || return 1; hydra_private_mkdir "$_cw_runs" || return 1
-            _cw_project="$(hydra_get_project_id)" _cw_base="$(git rev-parse HEAD)"
-            _cw_run="$(hydra_new_id run "$_cw_project|workflow|$_cw_file")" || return 1
-            _cw_tmp="$(mktemp -d "$_cw_runs/.run.XXXXXX")" || return 1
-            _cw_dir="$_cw_runs/$_cw_run"
-            hydra_private_mkdir "$_cw_tmp/steps" || { rm -rf "$_cw_tmp"; return 1; }
-            # Run records are private whatever the caller's umask.
-            hydra_private_touch "$_cw_tmp/resolved.yml" "$_cw_tmp/graph.tsv" "$_cw_tmp/manifest.tsv" \
-                "$_cw_tmp/events.jsonl" || { rm -rf "$_cw_tmp"; return 1; }
-            workflow_parse "$_cw_file" normalized > "$_cw_tmp/resolved.yml" || { rm -rf "$_cw_tmp"; return 1; }
-            workflow_parse "$_cw_file" runtime > "$_cw_tmp/graph.tsv" || { rm -rf "$_cw_tmp"; return 1; }
-            workflow_data_initialize "$_cw_file" "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
-            _cw_hash="$(git hash-object "$_cw_tmp/resolved.yml")" _cw_created="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            state_v2_write_scalar "$_cw_tmp/run-id" "$_cw_run"
-            state_v2_write_scalar "$_cw_tmp/schema-version" 1
-            state_v2_write_scalar "$_cw_tmp/recovery-count" 0
-            state_v2_write_scalar "$_cw_tmp/project-id" "$_cw_project"
-            state_v2_write_scalar "$_cw_tmp/definition-path" "$_cw_file"
-            state_v2_write_scalar "$_cw_tmp/definition-hash" "$_cw_hash"
-            state_v2_write_scalar "$_cw_tmp/base-commit" "$_cw_base"
-            state_v2_write_scalar "$_cw_tmp/owner" "${USER:-unknown}"
-            state_v2_write_scalar "$_cw_tmp/created-at" "$_cw_created"
-            IFS="$(printf '\t')" read -r _cw_header _cw_workflow _cw_parallelism _cw_disk _cw_heads < "$_cw_tmp/graph.tsv"
-            state_v2_write_scalar "$_cw_tmp/workflow-id" "$_cw_workflow"
-            state_v2_write_scalar "$_cw_tmp/parallelism" "$_cw_parallelism"
-            state_v2_write_scalar "$_cw_tmp/disk-mb" "$_cw_disk"
-            state_v2_write_scalar "$_cw_tmp/max-heads" "$_cw_heads"
-            while IFS="$(printf '\t')" read -r _cw_tag _cw_id _cw_rest; do
-                [ "$_cw_tag" = step ] || continue
-                hydra_private_mkdir "$_cw_tmp/steps/$_cw_id"
-                state_v2_write_scalar "$_cw_tmp/steps/$_cw_id/state" queued
-                state_v2_write_scalar "$_cw_tmp/steps/$_cw_id/attempts" 0
-            done < "$_cw_tmp/graph.tsv"
-            {
-                printf 'run_id\t%s\n' "$_cw_run"
-                printf 'project_id\t%s\n' "$_cw_project"
-                printf 'workflow_id\t%s\n' "$_cw_workflow"
-                printf 'definition_hash\t%s\n' "$_cw_hash"
-                printf 'base_commit\t%s\n' "$_cw_base"
-                printf 'parallelism\t%s\n' "$_cw_parallelism"
-                printf 'disk_mb\t%s\n' "$_cw_disk"
-                printf 'max_heads\t%s\n' "$_cw_heads"
-            } > "$_cw_tmp/manifest.tsv"
-            workflow_plan_initialize "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
-            workflow_task_initialize "$_cw_tmp" || { rm -rf "$_cw_tmp"; return 1; }
-            state_v2_write_scalar "$_cw_tmp/state" queued
-            mv "$_cw_tmp" "$_cw_dir" || { rm -rf "$_cw_tmp"; return 1; }
-            workflow_event "$_cw_dir" "" run.created
-            if [ -n "${_workflow_plan_launch:-}" ]; then
-                state_v2_write_scalar "$_workflow_plan_launch/run-id" "$_cw_run" || return 1
-            fi
-            printf '%s\n' "$_cw_run"
-            workflow_drive "$_cw_dir" tail
+            cmd_fleet_dispatch workflow-run "$@"
             ;;
         status)
             shift
             fleet_native workflow-status "$@" # src/fleet/workflow/run_status.c
             ;;
-        replay)
-            if [ "$#" -ne 2 ] || ! hydra_valid_id "$2"; then
-                cli_error workflow invalid_arguments "replay requires a valid run ID" "run hydra workflow --help"
-                return 1
-            fi
-            _cw_runs="$(workflow_runs_dir)" || return 1
-            workflow_task_tool replay "$_cw_runs/$2"
-            ;;
-        cancel)
-            [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "cancel requires a run ID" "run hydra workflow --help"; return 1; }
-            hydra_valid_id "$2" || { cli_error workflow invalid_run_id "invalid workflow run ID: $2" "use a run ID reported by hydra workflow run"; return 1; }
-            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"
-            [ -d "$_cw_dir" ] || { cli_error workflow run_not_found "workflow run not found: $2" "use a recorded run ID"; return 1; }
-            _cw_state="$(sed -n '1p' "$_cw_dir/state")"
-            case "$_cw_state" in running|waiting-approval|waiting-remote) ;; *) cli_error workflow not_running "workflow run is already terminal: $_cw_state" "inspect it with hydra workflow status $2"; return 1 ;; esac
-            _cw_owner="$(sed -n '1p' "$_cw_dir/owner-pid" 2>/dev/null || true)"
-            # A live owner, whichever release started it, records the
-            # cancellation itself. Otherwise hydra-fleet drives it: without one
-            # the run is left exactly as it is.
-            if ! { [ "$_cw_state" = running ] && workflow_run_owner_active "$_cw_dir"; } &&
-                ! workflow_task_needs_owner "$_cw_dir"; then
-                workflow_native_driver > /dev/null || return 1
-            fi
-            state_v2_write_scalar "$_cw_dir/cancel-requested" "$(date +%s)"; workflow_event "$_cw_dir" "" run.cancel_requested
-            if [ "$_cw_state" = running ] && workflow_run_owner_active "$_cw_dir"; then
-                kill -TERM "$_cw_owner" 2>/dev/null || true
-            else
-                workflow_drive "$_cw_dir" || true
-            fi
-            _cw_wait=0
-            while [ "$(sed -n '1p' "$_cw_dir/state")" = running ] && [ "$_cw_wait" -lt 7 ]; do sleep 1; _cw_wait=$((_cw_wait + 1)); done
-            _cw_state="$(sed -n '1p' "$_cw_dir/state")"
-            printf 'Workflow %s: %s\n' "$2" "$_cw_state"
-            if [ -s "$_cw_dir/residual-children.tsv" ]; then
-                sed 's/^/  remaining child: /' "$_cw_dir/residual-children.tsv"
-                return 1
-            fi
-            [ "$_cw_state" = cancelled ]
-            ;;
         requests|decide)
             workflow_answers_dispatch "$@"
-            ;;
-        resume)
-            [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "resume requires a run ID" "run hydra workflow --help"; return 1; }
-            hydra_valid_id "$2" || { cli_error workflow invalid_run_id "invalid workflow run ID: $2" "use a run ID reported by hydra workflow run"; return 1; }
-            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"
-            [ -d "$_cw_dir" ] || { cli_error workflow run_not_found "workflow run not found: $2" "use a recorded run ID"; return 1; }
-            _cw_owner="$(sed -n '1p' "$_cw_dir/owner-pid" 2>/dev/null || true)"; _cw_state="$(sed -n '1p' "$_cw_dir/state")"
-            case "$_cw_state" in succeeded|failed|cancelled) return 0 ;; esac
-            if [ "$_cw_state" = running ] && workflow_run_owner_active "$_cw_dir"; then cli_error workflow already_running "workflow owner is still active" "wait or cancel the run"; return 1; fi
-            # A run left by the removed shell driver resumes under hydra-fleet;
-            # without one it stays as it is.
-            if ! workflow_task_needs_owner "$_cw_dir"; then workflow_native_driver > /dev/null || return 1; fi
-            workflow_bindings_match "$_cw_dir" || { state_v2_write_scalar "$_cw_dir/state" recovery-required; cli_error workflow binding_mismatch "recorded workflow bindings do not match this checkout" "restore the recorded project and base commit"; return 1; }
-            if [ "${HYDRA_WORKFLOW_LOCKED_RUN:-}" != "$_cw_dir" ]; then
-                workflow_event "$_cw_dir" "" run.resume_requested source=local-cli
-            fi
-            workflow_event "$_cw_dir" "" run.recovered "previous_owner=$_cw_owner"; workflow_drive "$_cw_dir" tail
             ;;
         *)
             cli_error workflow invalid_arguments "unknown workflow command '$_cw_action'" "run hydra workflow --help"

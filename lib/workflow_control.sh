@@ -20,7 +20,7 @@ workflow_control() (
     # the command.
     trap 'printf "Control finished: exit %s\n" "$?"' EXIT
     case "$_wct_action" in
-        resume|cancel) cmd_workflow "$_wct_action" "$_wct_run" ;;
+        resume|cancel) (cmd_workflow "$_wct_action" "$_wct_run") ;;
         continue)
             # The previous owner may still be letting go of the run. Whoever
             # takes up the decision removes the file.
@@ -28,10 +28,10 @@ workflow_control() (
             while [ -f "$_wct_dir/approval-wake" ] && [ "$(sed -n '1p' "$_wct_dir/state")" = waiting-approval ]; do
                 [ "$_wct_tries" -lt 30 ] || exit 1
                 _wct_tries=$((_wct_tries + 1))
-                workflow_run_owner_active "$_wct_dir" || cmd_workflow resume "$_wct_run" || true
+                workflow_run_owner_active "$_wct_dir" || (cmd_workflow resume "$_wct_run") || true
                 [ ! -f "$_wct_dir/approval-wake" ] || sleep 1
             done
             ;;
-        approve|reject) cmd_workflow decide "$_wct_run" "$_wct_request" "$_wct_action" --by workspace ;;
+        approve|reject) (cmd_workflow decide "$_wct_run" "$_wct_request" "$_wct_action" --by workspace) ;;
     esac
 )

@@ -27,10 +27,14 @@ static bool data_good(const struct f_caller *caller, const char *file, const str
     free(graph);
     return good || f_say_no(caller, "invalid_data", "check declared paths, types, bounds, references and dependencies", "invalid workflow data manifest");
 }
+bool definition_ready(const struct f_caller *caller, const char *file, struct definition *definition) {
+    if (definition_load(definition, file)) return data_good(caller, file, definition);
+    fprintf(stderr, "%s\n", definition->error);
+    return false;
+}
 static bool show(const struct f_caller *caller, const char *action, const char *file) {
-    struct definition definition; char *text = NULL; bool good = definition_load(&definition, file);
-    if (!good) fprintf(stderr, "%s\n", definition.error);
-    good = good && data_good(caller, file, &definition) && (text = definition_print(&definition, !strcmp(action, "show") ? "normalized" : action));
+    struct definition definition; char *text = NULL; bool good;
+    good = definition_ready(caller, file, &definition) && (text = definition_print(&definition, !strcmp(action, "show") ? "normalized" : action));
     if (good && !strcmp(action, "validate")) printf("Valid workflow: %s\n", file);
     else if (good) fputs(text, stdout);
     free(text); definition_free(&definition);

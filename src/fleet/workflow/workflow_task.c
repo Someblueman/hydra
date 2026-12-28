@@ -8,10 +8,6 @@ static json_object *runtime_command(const char *operation, const char *run) {
         if (!ws_next(run)) return NULL;
         return f_error("workflow next", "invalid_journal", "cannot record a decision under the bound coordinator; reconcile this run");
     }
-    if (!strcmp(operation, "drive")) {
-        wt_drive(run);
-        return f_error("workflow task", "coordinator_busy", "cannot acquire exclusive coordinator ownership");
-    }
     if (!strcmp(operation, "verify")) {
         json_object *record = wt_bindings(run);
         if (record) { json_object_put(record); return f_success("workflow task", json_object_new_object()); }

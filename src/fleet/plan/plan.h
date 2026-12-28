@@ -155,6 +155,12 @@ enum plan_verdict plan_report(json_object *compiled, json_object *check,
 enum plan_verdict plan_report_bound(json_object *compiled, const char *plan_sha256, json_object *check,
                                     json_object *report, const char *subject);
 int plan_materialize(json_object *compiled, const char *directory);
+/* Admits an accepted artifact, NULL when it could not be read, to a run in
+ * source: its workflow.yml, data and inputs are put into the directory stage.
+ * The answer, to free, says "ok" or why not. */
+json_object *plan_admit(json_object *compiled, const char *source, const char *accepted, const char *stage);
+/* Prints a "step<TAB>role<TAB>kind<TAB>head" line per step, "-" for no head. */
+int plan_roles(json_object *compiled, FILE *out);
 /* Why an accepted artifact may not run. STALE fills errors with the diagnostics
  * of recompiling it against source; CHANGED recompiled to another digest. When
  * fresh is not NULL it receives the caller-owned recompiled artifact, if any. */

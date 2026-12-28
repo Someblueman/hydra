@@ -78,7 +78,7 @@ static bool same_data(const char *run) {
     if (declared && !digest_recorded(run, "data.json", "data-hash")) return false;
     return !f_record_has(run, "data.json") || holds(wd_cli, "verify", run);
 }
-static bool has_tasks(const char *run) {
+bool wb_has_tasks(const char *run) {
     char path[F_PATH], *graph = f_path(path, sizeof(path), run, "graph.tsv") ? NULL : f_read(path, F_LIMIT); bool found;
     found = graph && (!strncmp(graph, "task_args", 9) || strstr(graph, "\ntask_args"));
     free(graph);
@@ -86,6 +86,6 @@ static bool has_tasks(const char *run) {
 }
 bool wb_match(const char *run) {
     return same_start(run) && same_definition(run) && same_data(run) && (!f_record_has(run, "compiled.json") || holds(plan_cli, "guard", run)) &&
-        (!has_tasks(run) || holds(wt_cli, "verify", run));
+        (!wb_has_tasks(run) || holds(wt_cli, "verify", run));
 }
 int bindings_command(int argc, char **argv) { return argc != 1 ? 2 : wb_match(argv[0]) ? 0 : 1; }

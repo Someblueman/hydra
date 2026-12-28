@@ -152,7 +152,7 @@ plan_away_decide() {
 plan_away_cancel() {
     _pac_run="$(plan_away_run "$1")" || return 0
     case "$(sed -n '1p' "$_pac_run/state")" in succeeded|failed|cancelled|recovery-required) return 0 ;; esac
-    cmd_workflow cancel "${_pac_run##*/}" >/dev/null || true
+    (cmd_workflow cancel "${_pac_run##*/}") >/dev/null || true
     [ "$(sed -n '1p' "$_pac_run/state")" != running ]
 }
 
@@ -225,17 +225,6 @@ plan_away_place() {
         state_v2_write_scalar "$1/away/plan" "$2" || return 1
     _pap_digest="$(workflow_plan_tool away-plan "$_pap_plan" "$_pap_place" "$_pap_root" "$1/away/run.json")" || { printf '%s\n' "$_pap_digest"; return 1; }
     _pap_plan="$1/away/run.json"
-}
-
-# Usage: plan_away_record <launch-dir> <run-dir>
-# The run keeps the approved plan, whose digest names it to the user, and why
-# a plan for any computer stayed here.
-plan_away_record() {
-    [ ! -f "$1/placed" ] || cp "$1/placed" "$2/placed" || return 1
-    [ -d "$1/away" ] || return 0
-    hydra_private_mkdir "$2/away" &&
-        cp "$1/compiled.json" "$2/away/compiled.json" &&
-        cp "$1/away/host" "$1/away/plan" "$2/away/"
 }
 
 # Usage: plan_away_question <run-dir>

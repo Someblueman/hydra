@@ -45,8 +45,11 @@ bool definition_mode(const char *mode);
  * error unless quiet. */
 char *definition_view(const char *file, const char *mode, bool quiet);
 
-/* The file that a workflow ID or path names, whole. */
 struct f_caller;
+/* Loads a file that can be run: the data it names fits it too. Says why not.
+ * Free either way. */
+HYDRA_MUST_USE bool definition_ready(const struct f_caller *caller, const char *file, struct definition *definition);
+/* The file that a workflow ID or path names, whole. */
 HYDRA_MUST_USE bool definition_find(const struct f_caller *caller, const char *reference, char file[F_PATH]);
 /* Whether the project trusts it; a file outside .hydra needs no trust. */
 HYDRA_MUST_USE bool definition_trusted(const struct f_caller *caller, const char *file);

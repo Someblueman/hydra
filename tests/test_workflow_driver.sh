@@ -466,4 +466,35 @@ assert_equal 'shell native ' "$(run_drivers "$shell_run_dir")" "the recovery rec
 "$HYDRA_BIN" workflow cancel "$shell_run_id" > /dev/null 2>&1
 assert_success $? "the recovered run can be cancelled"
 
+# Several resumes of a run whose driver was killed: one of them drives it. The
+# others say so; two drivers would run its steps twice. The lock may also be
+# one that names no process, or another host, which has since been renamed.
+sed 's/id: driver-choice/id: driver-crowd/; s/argv: .*/argv: [sleep, "1"]/' "$test_root/choice.yml" > "$test_root/crowd.yml"
+for crowd_lock in named unnamed elsewhere; do
+    "$HYDRA_BIN" workflow run "$test_root/crowd.yml" > "$test_root/crowd.out" 2>/dev/null &
+    crowd_driver=$!
+    wait_for "the ID of the $crowd_lock run" test -s "$test_root/crowd.out" || exit 1
+    crowd_id="$(sed -n '1p' "$test_root/crowd.out")"
+    crowd_dir="$(test_run_dir "$crowd_id")"
+    wait_for "its step" test -f "$crowd_dir/steps/only/command-pid" || exit 1
+    kill -KILL "$(cat "$crowd_dir/owner-pid")"
+    wait "$crowd_driver" 2>/dev/null || true
+    case "$crowd_lock" in
+        unnamed) rm "$crowd_dir/.drive.lock/pid" "$crowd_dir/.drive.lock/host" ;;
+        elsewhere) printf 'an-earlier-name\n' > "$crowd_dir/.drive.lock/host" ;;
+    esac
+    crowd_pids="" crowd_drove=0
+    for crowd_one in 1 2 3 4 5; do
+        "$HYDRA_BIN" workflow resume "$crowd_id" > /dev/null 2> "$test_root/crowd.$crowd_one" &
+        crowd_pids="$crowd_pids $!"
+    done
+    for crowd_pid in $crowd_pids; do
+        if wait "$crowd_pid"; then crowd_drove=$((crowd_drove + 1)); fi
+    done
+    assert_equal 1 "$crowd_drove" "one of five resumes drives the run ($crowd_lock lock)"
+    assert_equal 4 "$(cat "$test_root"/crowd.[1-5] | grep -c '^Error:')" "the others say that it is driven ($crowd_lock lock)"
+    assert_equal 'native native ' "$(run_drivers "$crowd_dir")" "the run was driven twice in all ($crowd_lock lock)"
+    assert_equal succeeded "$(cat "$crowd_dir/state")" "the run succeeds ($crowd_lock lock)"
+done
+
 test_summary

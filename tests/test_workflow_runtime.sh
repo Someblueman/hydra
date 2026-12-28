@@ -203,21 +203,9 @@ assert_equal 2 "$(sed -n '1p' "$test_root/retry-count")" "retry side effect ran 
 statistics_evidence "$HYDRA_BIN" "$retry_dir" 0 unverified
 assert_success $? "automatic retries retain zero owner recoveries and reconcile native timing"
 
-mkdir "$test_root/statistics-bin"
-cp "$(dirname "$HYDRA_BIN")/../tests/fixtures/statistics/fail-scalar-mv.sh" "$test_root/statistics-bin/mv"
-chmod +x "$test_root/statistics-bin/mv"
-statistics_real_mv="$(command -v mv)"
-sed 's/retry-count/start-fault-count/' "$test_root/retry.yml" > "$test_root/start-fault.yml"
-PATH="$test_root/statistics-bin:$PATH" HYDRA_TEST_REAL_MV="$statistics_real_mv" \
-    HYDRA_TEST_STATS_FIELD=started-at HYDRA_TEST_STATS_MARKER="$test_root/start.fault" \
-    "$HYDRA_BIN" workflow run "$test_root/start-fault.yml" > "$test_root/start-fault.out"
-assert_success $? "optional run start timestamp failure does not block execution"
-if [ -f "$test_root/start.fault" ]; then statistics_marker_status=0; else statistics_marker_status=1; fi
-assert_success "$statistics_marker_status" "run start timestamp write failure was exercised"
-start_fault_run="$(sed -n '1p' "$test_root/start-fault.out")"
-start_fault_dir="$(test_run_dir "$start_fault_run")"
-assert_equal succeeded "$(cat "$start_fault_dir/state")" "run without start timing still succeeds"
-statistics_evidence "$HYDRA_BIN" "$start_fault_dir" 0 unverified
+# A start that could not be recorded (tests/c/test_workflow_drive.c).
+rm "$retry_dir/started-at"
+statistics_evidence "$HYDRA_BIN" "$retry_dir" 0 unverified
 assert_success $? "missing start timestamp remains unknown in native duration coverage"
 
 # A persisted backoff survives coordinator loss and preserves completed evidence.
@@ -233,14 +221,12 @@ assert_equal failure "$(cat "$backoff_dir/steps/retry/attempt-1/failure-class")"
 assert_equal 1 "$(cat "$test_root/backoff-count")" "retry does not run before backoff"
 kill -KILL "$backoff_runner" 2>/dev/null || true
 wait "$backoff_runner" 2>/dev/null || true
-PATH="$test_root/statistics-bin:$PATH" HYDRA_TEST_REAL_MV="$statistics_real_mv" \
-    HYDRA_TEST_STATS_FIELD=recovery-count HYDRA_TEST_STATS_MARKER="$test_root/recovery.fault" \
-    "$HYDRA_BIN" workflow resume "$backoff_run" >/dev/null
+# As a counter that could not be saved leaves it.
+rm "$backoff_dir/recovery-count"
+"$HYDRA_BIN" workflow resume "$backoff_run" >/dev/null
 assert_success $? "resume completes a retry with durable backoff"
-if [ -f "$test_root/recovery.fault" ]; then statistics_marker_status=0; else statistics_marker_status=1; fi
-assert_success "$statistics_marker_status" "optional recovery counter write failure was exercised"
 statistics_evidence "$HYDRA_BIN" "$backoff_dir" - unverified
-assert_success $? "failed counter persistence discards the old count and remains unknown"
+assert_success $? "a lost counter remains unknown"
 assert_equal "$backoff_at" "$(cat "$backoff_dir/steps/retry/attempt-1/retry-at")" "restart preserves retry deadline"
 assert_equal 2 "$(cat "$test_root/backoff-count")" "backoff recovery executes exactly one retry"
 if [ "$(cat "$backoff_dir/steps/retry/started-at")" -ge "$backoff_at" ]; then deadline_status=0; else deadline_status=1; fi

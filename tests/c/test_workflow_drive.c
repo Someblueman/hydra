@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "fleet/runs/runs.h"
 #include "fleet/workflow/workflow_drive.h"
 #include "fleet/support/files.h"
 #include <dirent.h>
@@ -463,6 +464,31 @@ static bool selected(int argc, char **argv, const char *name) {
 }
 
 /* With arguments, only the named cases run. */
+/* What statistics know of a run's starts is right or missing, never old, also
+ * on a full disk. */
+static void counted_starts(void) {
+    char dir[F_PATH], started[F_PATH], count[F_PATH]; struct wdr_run run; struct write_limit limit;
+    new_run(&run, dir, "counted");
+    CHECK(!f_path(started, sizeof(started), dir, "started-at") && !f_path(count, sizeof(count), dir, "recovery-count"), "paths");
+    put(dir, "state", "queued\n"); put(dir, "recovery-count", "0\n");
+    write_limit_on(&limit, 0); run_count_start(dir); write_limit_off(&limit);
+    CHECK(!wdr_exists(started), "a start that could not be saved is missing");
+    expect_text(count, "0\n");
+    run_count_start(dir);
+    CHECK(wdr_exists(started), "the first start is recorded");
+    expect_text(count, "0\n");
+    put(dir, "state", "waiting-approval\n"); run_count_start(dir); expect_text(count, "0\n");
+    put(dir, "state", "running\n"); run_count_start(dir); expect_text(count, "1\n");
+    put(dir, "recovery-count", "007\n"); run_count_start(dir); expect_text(count, "8\n");
+    put(dir, "recovery-count", "999999\n"); run_count_start(dir); expect_text(count, "-\n");
+    run_count_start(dir); expect_text(count, "-\n");
+    put(dir, "recovery-count", "3\n");
+    write_limit_on(&limit, 0); run_count_start(dir); write_limit_off(&limit);
+    CHECK(!wdr_exists(count), "a count that could not be saved is gone");
+    run_count_start(dir);
+    CHECK(!wdr_exists(count), "an unknown count stays unknown");
+}
+
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*run)(void); } cases[] = {
         {"sequences", sequences}, {"torn-append", torn_append}, {"dead-owner", dead_owner}, {"live-owner", live_owner}, {"prompt-after-release", prompt_after_release},
@@ -471,7 +497,7 @@ int main(int argc, char **argv) {
         {"contention-dead-owner", run_contention_dead}, {"contention-ownerless", run_contention_ownerless},
         {"owner-record-failed", owner_record_failed}, {"residual-write-failed", residual_write_failed},
         {"waiting-unlogged", waiting_unlogged}, {"waiting-released", waiting_released}, {"refresh-unrecorded", refresh_unrecorded}, {"unknown-step-state", unknown_step_state},
-        {"reopened-step", reopened_step}, {"spawn-time", spawn_time}, {"reused-number", reused_number}};
+        {"reopened-step", reopened_step}, {"spawn-time", spawn_time}, {"reused-number", reused_number}, {"counted-starts", counted_starts}};
     enum { COUNT = sizeof(cases) / sizeof(cases[0]) };
     pid_t pids[COUNT]; size_t i; int failed = 0;
     const char *tmp = getenv("TMPDIR");
