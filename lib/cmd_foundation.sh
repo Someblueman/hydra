@@ -6,8 +6,7 @@ cmd_state() {
     [ $# -eq 0 ] || shift
     case "$_cs_action" in
         verify)
-            state_v2_verify || return 1
-            echo "State is valid"
+            fleet_native state-verify "$@"
             ;;
         backup)
             _cs_backup="$(state_v2_backup)" || return 1

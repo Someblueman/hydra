@@ -178,7 +178,8 @@ case "$du_json" in
     *) assert_success 1 "du JSON adds leftover worktrees" ;;
 esac
 contains "\"uncommitted_changes\":true,\"path\":\"$dirty_path\"" "$du_json" "du JSON marks uncommitted changes"
-unknown_json="$(PATH="$test_root/du-fail:$PATH" "$HYDRA_BIN" du --json 2>/dev/null)"
+# hydra-fleet measures by itself: hand it a worktree that went away meanwhile.
+unknown_json="$(printf 'clean\tgone\t%s\n' "$test_root/went-away" | "${HYDRA_FLEET_BIN:-$(dirname "$HYDRA_BIN")/../build/hydra-fleet}" du --json 2>/dev/null)"
 contains '"worktree_kib":null,"uncommitted_changes":false' "$unknown_json" "du JSON reports an unknown leftover size as null"
 
 

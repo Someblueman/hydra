@@ -112,6 +112,26 @@ assert_failure $? "failing verification gate returns its failure"
 "$HYDRA_BIN" gate approve parallel-left --name failing --by human-reviewer >/dev/null 2>&1
 assert_failure $? "failed gate cannot be approved"
 
+claims_dir="$HYDRA_HOME/state/v2/projects/$(sed -n '1p' .git/hydra/project-id)/claims"
+left_head="$(sed -n '1p' "$claims_dir/$left_claim/owner-head")"
+assert_contains "$("$HYDRA_BIN" claim list)" "$left_claim  $left_head  write  src/*  expires=$expiry  implementation" "claim list shows a claim"
+assert_contains "$("$HYDRA_BIN" claim list --json)" "{\"claim_id\":\"$left_claim\",\"owner_head\":\"$left_head\",\"path_pattern\":\"src/*\",\"access\":\"write\",\"expires_at\":$expiry,\"reason\":\"implementation\"}" "and as JSON"
+test_log_programs "$test_root/programs" sed basename awk date grep
+PATH="$test_root/programs:$PATH" "$HYDRA_BIN" claim list >/dev/null
+few="$(wc -l < "$test_root/programs/calls")"
+number=10
+while [ "$number" -lt 40 ]; do cp -R "$claims_dir/$left_claim" "$claims_dir/claim_00$number"; number=$((number + 1)); done
+echo 100 > "$claims_dir/claim_0010/expires-at"
+echo soon > "$claims_dir/claim_0011/expires-at"
+rm "$claims_dir/claim_0012/reason"
+: > "$test_root/programs/calls"
+claims="$(PATH="$test_root/programs:$PATH" "$HYDRA_BIN" claim list)"
+assert_equal "$few" "$(wc -l < "$test_root/programs/calls")" "30 more claims start no more processes"
+assert_equal 32 "$(printf '%s\n' "$claims" | wc -l | tr -d ' ')" "every claim is listed but the expired one"
+assert_test "which is deleted" ! -e "$claims_dir/claim_0010"
+assert_contains "$claims" "claim_0011  $left_head  write  src/*  expires=soon  implementation" "a claim whose time cannot be read stays"
+assert_contains "$claims" "claim_0012  $left_head  write  src/*  expires=$expiry  " "a missing reason leaves the other values in place"
+rm -r "$claims_dir"/claim_00[123]?
 "$HYDRA_BIN" claim remove "$right_claim" >/dev/null
 assert_success $? "claim removal is explicit"
 

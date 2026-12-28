@@ -18,6 +18,8 @@ const struct f_head *f_heads_find(const struct f_heads *heads, const char *branc
 bool f_head_listed(const struct f_head_row *row);
 /* The project of the working directory; false outside an initialised one. */
 HYDRA_MUST_USE bool f_project_id(char id[64]);
+/* The same with the directory of its records, which has to exist. */
+HYDRA_MUST_USE bool f_project_directory(char directory[F_PATH], char project[64]);
 /* The first record, in name order, that carries the branch, stopped or not. */
 HYDRA_MUST_USE bool f_head_of_branch(const char *branch, struct f_head *head);
 /* The branch of the active head with this tmux session, to free, or NULL. */

@@ -40,6 +40,33 @@ worktree="$("$HYDRA_BIN" path storage-head)"
 du_json="$("$HYDRA_BIN" du --json)"
 case "$du_json" in *'"command":"du"'*'"branch":"storage-head"'*'"worktree_kib":'*) assert_success 0 "du reports worktree and state usage" ;; *) assert_success 1 "du reports worktree and state usage" ;; esac
 
+# The sizes are those of du -sk for each path by itself: a file that two
+# worktrees share counts for both, one with two names in a worktree once, and
+# nothing behind a symbolic link.
+heads_dir="$(find "$HYDRA_HOME/state/v2/projects" -maxdepth 2 -name heads)"
+head_id="$(ls "$heads_dir")"
+mkdir -p "$test_root/shared" "$worktree/deep/er"
+dd if=/dev/zero of="$test_root/shared/big" bs=1024 count=300 2>/dev/null
+ln "$test_root/shared/big" "$worktree/deep/er/big"
+ln "$test_root/shared/big" "$worktree/deep/again"
+ln -s "$HYDRA_HOME" "$worktree/deep/away"
+cp -R "$heads_dir/$head_id" "$heads_dir/head_aa"
+echo "$test_root/shared" > "$heads_dir/head_aa/worktree"; echo 'odd "name"' > "$heads_dir/head_aa/branch"
+size_of() { du -sk "$1" | awk '{ print $1 }'; }
+test_log_programs "$test_root/programs" du awk sed git grep
+du_text="$(PATH="$test_root/programs:$PATH" "$HYDRA_BIN" du)"
+few="$(wc -l < "$test_root/programs/calls")"
+assert_equal "head_aa	odd \"name\"	$(size_of "$test_root/shared")	$(size_of "$heads_dir/head_aa")	$test_root/shared	head" \
+    "$(printf '%s\n' "$du_text" | sed -n '/^head_aa/p')" "du counts a shared file for one worktree"
+assert_contains "$du_text" "$head_id	storage-head	$(size_of "$worktree")	$(size_of "$heads_dir/$head_id")	$worktree	head" "and for the other"
+assert_contains "$("$HYDRA_BIN" du --json)" "{\"head_id\":\"head_aa\",\"branch\":\"odd \\\"name\\\"\",\"worktree_kib\":$(size_of "$test_root/shared")," "also in JSON"
+number=10
+while [ "$number" -lt 40 ]; do cp -R "$heads_dir/head_aa" "$heads_dir/head_aa$number"; number=$((number + 1)); done
+: > "$test_root/programs/calls"
+assert_equal 33 "$(PATH="$test_root/programs:$PATH" "$HYDRA_BIN" du | wc -l | tr -d ' ')" "du lists 30 more heads"
+assert_equal "$few" "$(wc -l < "$test_root/programs/calls")" "and starts no more processes"
+rm -rf "$heads_dir"/head_aa* "$worktree/deep"
+
 "$HYDRA_BIN" worktree doctor lock storage-head --reason maintenance >/dev/null
 assert_success $? "doctor locks a linked worktree"
 doctor_status="$("$HYDRA_BIN" worktree doctor status)"
@@ -56,6 +83,61 @@ if [ -d "$pack_path" ]; then assert_success 0 "archive dry-run preserves data"; 
 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null
 assert_success $? "archive GC applies only with explicit policy"
 if [ ! -d "$pack_path" ]; then assert_success 0 "applied archive GC removes only the selected archive"; else assert_success 1 "applied archive GC removes only the selected archive"; fi
+
+# The scan takes no lock; a deletion takes both locks of the head and looks
+# again. gc-a and gc-b have a pack that expired, and this test holds a lock of
+# gc-b. Once the pack of gc-a is gone the scan is over; then the pack of gc-b
+# is made new again before gc gets the lock.
+# shellcheck source=/dev/null
+. "$(dirname "$HYDRA_BIN")/../lib/locks.sh"
+for letter in a b; do
+    mkdir -p "$heads_dir/head_gc$letter/context-packs/pack_old" "$heads_dir/head_gc$letter/archives/kind/old"
+    echo 1 | tee "$heads_dir/head_gc$letter/context-packs/pack_old/created-at" > "$heads_dir/head_gc$letter/archives/kind/old/created-at"
+done
+mkdir "$heads_dir/head_gcb/context-packs/pack_new" "$heads_dir/head_gcb/context-packs/pack_odd"
+date +%s > "$heads_dir/head_gcb/context-packs/pack_new/created-at"
+for name in context_head_gcb integration_head_gcb; do
+    acquire_lock "$name" test
+    HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply > "$test_root/gc.out"
+    assert_failure $? "archive GC fails while $name is held"
+    if [ -d "$heads_dir/head_gcb/context-packs/pack_old" ]; then assert_success 0 "and deletes nothing of that head"; else assert_success 1 "and deletes nothing of that head"; fi
+    assert_equal 2 "$(HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 | grep -c head_gcb)" "a dry run needs no lock"
+    release_lock "$name"
+done
+mkdir -p "$heads_dir/head_gca/context-packs/pack_old"
+echo 1 > "$heads_dir/head_gca/context-packs/pack_old/created-at"
+acquire_lock context_head_gcb test
+HYDRA_LOCK_RETRIES=2000 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply > "$test_root/gc.out" &
+gc_pid=$!
+wait_for 'the pack of gc-a to go' test ! -d "$heads_dir/head_gca/context-packs/pack_old"
+date +%s > "$heads_dir/head_gcb/context-packs/pack_old/created-at"
+release_lock context_head_gcb
+wait "$gc_pid"
+assert_success $? "archive GC goes on once the lock is free"
+if [ -d "$heads_dir/head_gcb/context-packs/pack_old" ]; then assert_success 0 "a pack that is new again is kept"; else assert_success 1 "a pack that is new again is kept"; fi
+if [ ! -d "$heads_dir/head_gcb/archives/kind/old" ]; then assert_success 0 "and the archive that is still old goes"; else assert_success 1 "and the archive that is still old goes"; fi
+
+# The same for the stopped policy: gc waits for the lock of a stopped head and
+# leaves the worktree alone when the head runs again. A stopped head without a
+# worktree needs no lock.
+worktree="$("$HYDRA_BIN" path storage-head)"
+head_dir="$(dirname "$(dirname "$pack_path")")"
+cp "$head_dir/desired-state" "$test_root/desired"
+echo stopped > "$head_dir/desired-state"
+echo stopped > "$heads_dir/head_gca/desired-state"; echo "$test_root/gone" > "$heads_dir/head_gca/worktree"
+acquire_lock head_head_gca test
+assert_equal "would-remove-stopped	$worktree" "$(HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy stopped)" "only a head with a worktree is locked"
+release_lock head_head_gca
+acquire_lock "head_$head_id" test
+HYDRA_LOCK_RETRIES=2000 "$HYDRA_BIN" gc --policy stopped --apply > "$test_root/gc.out" &
+gc_pid=$!
+sleep 0.5
+cp "$test_root/desired" "$head_dir/desired-state"
+release_lock "head_$head_id"
+wait "$gc_pid"
+assert_success $? "stopped GC goes on once the lock is free"
+if [ -d "$worktree" ] && [ ! -s "$test_root/gc.out" ]; then assert_success 0 "a head that came back keeps its worktree"; else assert_success 1 "a head that came back keeps its worktree"; fi
+rm -rf "$heads_dir/head_gca" "$heads_dir/head_gcb"
 
 worktree_root="$(sed -n '1p' .git/hydra/worktree-root)"
 orphan_path="$worktree_root/head_0123456789abcdef0123"

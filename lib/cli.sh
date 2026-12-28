@@ -360,7 +360,7 @@ main() {
     init_hydra_home
 
     # Load only the libraries needed for this command
-    _load_libs_for_cmd "${1:-}"
+    _load_libs_for_cmd "${1:-}" "${2:-}"
 
     case "${1:-}" in
         spawn) shift; cmd_spawn "$@" ;;

@@ -3,64 +3,8 @@
 
 cmd_du() {
     case "${1:-}" in -h|--help) printf '%s\n' 'Usage: hydra du [--json]' '       Lists head worktrees, then leftover worktrees from removed tasks (KIND leftover).'; return 0 ;; esac
-    _cdu_json=0
-    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --json ]; } || cli_invalid du "unexpected arguments: $*" || return 1
-    [ $# -eq 0 ] || _cdu_json=1
-    _cdu_rows="$(worktree_du_rows)" || return 1
     # Leftover worktrees come from the same authority as gc --policy orphaned.
-    _cdu_leftover="$(worktree_orphan_sized_rows fresh 2>/dev/null || true)"
-    _cdu_tab="$(printf '\t')"
-    if [ "$_cdu_json" -eq 1 ]; then
-        printf '{"schema_version":1,"ok":true,"command":"du","data":{"heads":['
-        _cdu_first=1
-        while IFS="$_cdu_tab" read -r _cdu_head _cdu_branch _cdu_worktree _cdu_state _cdu_path; do
-            [ -n "$_cdu_head" ] || continue
-            [ "$_cdu_first" -eq 1 ] || printf ','
-            _cdu_first=0
-            printf '{"head_id":"%s","branch":"%s","worktree_kib":%s,"state_kib":%s,"path":"%s"}' \
-                "$_cdu_head" "$(json_escape "$_cdu_branch")" "$_cdu_worktree" "$_cdu_state" "$(json_escape "$_cdu_path")"
-        done <<EOF
-$_cdu_rows
-EOF
-        printf '],"leftover":['
-        cmd_du_leftover_json "$_cdu_leftover"
-        printf ']}}\n'
-    else
-        printf 'HEAD\tBRANCH\tWORKTREE_KIB\tSTATE_KIB\tPATH\tKIND\n'
-        printf '%s\n' "$_cdu_rows" | sed '/^$/d; s/$/	head/'
-        # Leftover rows have no head record: HEAD and STATE_KIB are "-", and an
-        # unmeasured size is "unknown" rather than zero.
-        while IFS="$_cdu_tab" read -r _cdu_state _cdu_branch _cdu_kib _cdu_path; do
-            [ -n "$_cdu_path" ] || continue
-            _cdu_kind=leftover
-            [ "$_cdu_state" = clean ] || _cdu_kind=leftover-dirty
-            printf -- '-\t%s\t%s\t-\t%s\t%s\n' "$_cdu_branch" "$_cdu_kib" "$_cdu_path" "$_cdu_kind"
-        done <<EOF
-$_cdu_leftover
-EOF
-    fi
-}
-
-cmd_du_leftover_json() {
-    _cdlj_tab="$(printf '\t')"
-    _cdlj_first=1
-    while IFS="$_cdlj_tab" read -r _cdlj_state _cdlj_branch _cdlj_kib _cdlj_path; do
-        [ -n "$_cdlj_path" ] || continue
-        [ "$_cdlj_first" -eq 1 ] || printf ','
-        _cdlj_first=0
-        case "$_cdlj_kib" in ''|*[!0-9]*) _cdlj_kib=null ;; esac
-        _cdlj_dirty=false
-        [ "$_cdlj_state" = clean ] || _cdlj_dirty=true
-        if [ "$_cdlj_branch" = - ]; then
-            _cdlj_branch=null
-        else
-            _cdlj_branch="\"$(json_escape "$_cdlj_branch")\""
-        fi
-        printf '{"branch":%s,"worktree_kib":%s,"uncommitted_changes":%s,"path":"%s"}' \
-            "$_cdlj_branch" "$_cdlj_kib" "$_cdlj_dirty" "$(json_escape "$_cdlj_path")"
-    done <<EOF
-$1
-EOF
+    if [ $# -eq 0 ] || [ "$*" = --json ]; then worktree_orphan_rows 2>/dev/null; fi | fleet_native du "$@"
 }
 
 cmd_gc() {
@@ -85,7 +29,7 @@ cmd_gc() {
     case "$_cgc_policy" in
         orphaned) worktree_gc_orphaned_rows "$_cgc_apply" "$_cgc_include_dirty" "$_cgc_path" ;;
         stopped) worktree_gc_stopped_rows "$_cgc_apply" "$_cgc_include_dirty" ;;
-        archives) worktree_gc_archive_rows "$_cgc_apply" "$_cgc_days" ;;
+        archives) fleet_native gc-archives "$_cgc_apply" "$_cgc_days" ;;
         *) cli_error gc invalid_input "a known policy is required" "choose orphaned, stopped, or archives"; return 1 ;;
     esac
 }

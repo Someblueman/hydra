@@ -1,22 +1,6 @@
 #!/bin/sh
 # Hydra 1.7 worktree disk accounting, garbage collection, and repair helpers.
 
-worktree_du_rows() {
-    parallel_project_load || return 1
-    for _wdr_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
-        [ -d "$_wdr_head" ] || continue
-        _wdr_branch="$(sed -n '1p' "$_wdr_head/branch" 2>/dev/null || true)"
-        _wdr_path="$(sed -n '1p' "$_wdr_head/worktree" 2>/dev/null || true)"
-        if [ -d "$_wdr_path" ]; then
-            _wdr_worktree_kib="$(du -sk "$_wdr_path" 2>/dev/null | awk '{print $1}')"
-        else
-            _wdr_worktree_kib=0
-        fi
-        _wdr_state_kib="$(du -sk "$_wdr_head" 2>/dev/null | awk '{print $1}')"
-        printf '%s\t%s\t%s\t%s\t%s\n' "$(basename "$_wdr_head")" "$_wdr_branch" "$_wdr_worktree_kib" "$_wdr_state_kib" "$_wdr_path"
-    done
-}
-
 # Recorded head worktree paths, as stored and in physical form, one per line.
 worktree_recorded_head_paths() {
     for _wrhp_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
@@ -40,13 +24,15 @@ worktree_orphan_rows() {
     _wor_root="$(project_worktree_root "$PARALLEL_PROJECT_ID")" || return 1
     _wor_repo="$(get_repo_root)" || return 1
     _wor_list="$(git -C "$_wor_repo" worktree list --porcelain)" || return 1
-    _wor_known="$(worktree_recorded_head_paths)"
+    _wor_known=
     _wor_tab="$(printf '\t')"
     while IFS="$_wor_tab" read -r _wor_branch _wor_path; do
         case "$_wor_path" in "$_wor_root"/head_*) ;; *) continue ;; esac
         _wor_name="${_wor_path#"$_wor_root"/}"
         if ! hydra_valid_id "$_wor_name" || [ ! -d "$_wor_path" ]; then continue; fi
         [ ! -d "$PARALLEL_PROJECT_DIR/heads/$_wor_name" ] || continue
+        # Read once, and only for a directory that may be an orphan.
+        [ -n "$_wor_known" ] || _wor_known="$(worktree_recorded_head_paths)"
         printf '%s\n' "$_wor_known" | grep -Fqx -e "$_wor_path" -e "$(worktree_physical_path "$_wor_path")" && continue
         # A status failure counts as dirty so unreadable work is never discarded.
         if _wor_dirty="$(git -C "$_wor_path" status --porcelain=v1 2>/dev/null)" && [ -z "$_wor_dirty" ] && [ -z "$(worktree_unkept_work "$_wor_path")" ]; then
@@ -208,6 +194,15 @@ worktree_gc_remove_row() {
     fi
 }
 
+# Whether a head is stopped and still has its worktree. Sets _wgsr_path.
+worktree_gc_stopped_path() {
+    state_v2_read_scalar "$1/desired-state"
+    [ "$STATE_V2_SCALAR" = stopped ] || return 1
+    state_v2_read_scalar "$1/worktree"
+    _wgsr_path="$STATE_V2_SCALAR"
+    [ -d "$_wgsr_path" ]
+}
+
 worktree_gc_stopped_rows() {
     _wgsr_apply="$1"
     _wgsr_include_dirty="$2"
@@ -215,16 +210,13 @@ worktree_gc_stopped_rows() {
     _wgsr_repo="$(get_repo_root)" || return 1
     _wgsr_status=0
     for _wgsr_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
-        [ -d "$_wgsr_head" ] || continue
-        [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" = stopped ] || continue
-        _wgsr_lock="head_$(basename "$_wgsr_head")"
+        # Most stopped heads have no worktree any more. That is seen without the
+        # lock; the head may come back meanwhile, so both answers are read again
+        # under it.
+        worktree_gc_stopped_path "$_wgsr_head" || continue
+        _wgsr_lock="head_${_wgsr_head##*/}"
         acquire_lock "$_wgsr_lock" "stopped worktree GC" || return 1
-        if [ "$(sed -n '1p' "$_wgsr_head/desired-state" 2>/dev/null || true)" != stopped ]; then
-            release_lock "$_wgsr_lock"
-            continue
-        fi
-        _wgsr_path="$(sed -n '1p' "$_wgsr_head/worktree" 2>/dev/null || true)"
-        if [ ! -d "$_wgsr_path" ]; then
+        if ! worktree_gc_stopped_path "$_wgsr_head"; then
             release_lock "$_wgsr_lock"
             continue
         fi
@@ -235,50 +227,6 @@ worktree_gc_stopped_rows() {
         release_lock "$_wgsr_lock"
     done
     return "$_wgsr_status"
-}
-
-worktree_gc_archive_rows() {
-    _wgar_apply="$1"
-    _wgar_days="$2"
-    case "$_wgar_days" in ''|*[!0-9]*) return 1 ;; esac
-    parallel_project_load || return 1
-    _wgar_now="$(date +%s)"
-    _wgar_age=$((_wgar_days * 86400))
-    _wgar_status=0
-    for _wgar_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
-        [ -d "$_wgar_head" ] || continue
-        _wgar_head_id="$(basename "$_wgar_head")"
-        _wgar_context_lock="context_${_wgar_head_id}"
-        _wgar_integration_lock="integration_${_wgar_head_id}"
-        acquire_lock "$_wgar_context_lock" "context archive GC" || return 1
-        acquire_lock "$_wgar_integration_lock" "integration archive GC" || {
-            release_lock "$_wgar_context_lock"
-            return 1
-        }
-        for _wgar_parent in "$_wgar_head/context-packs" "$_wgar_head"/archives/*; do
-            [ -d "$_wgar_parent" ] || continue
-            for _wgar_dir in "$_wgar_parent"/*; do
-                [ -d "$_wgar_dir" ] || continue
-                _wgar_created="$(sed -n '1p' "$_wgar_dir/created-at" 2>/dev/null || true)"
-                case "$_wgar_created" in ''|*[!0-9]*) continue ;; esac
-                [ $((_wgar_now - _wgar_created)) -ge "$_wgar_age" ] || continue
-                if [ "$_wgar_apply" -eq 0 ]; then
-                    printf 'would-remove-archive\t%s\n' "$_wgar_dir"
-                # The ref goes first: without its archive nobody would find it
-                # again, and it keeps commits that the user may want gone.
-                elif [ "$_wgar_parent" != "$_wgar_head/context-packs" ] &&
-                     ! git update-ref -d "$(integration_archive_ref "$(basename "$_wgar_dir")")"; then
-                    printf 'failed\t%s\n' "$_wgar_dir"
-                    _wgar_status=1
-                else
-                    rm -rf "$_wgar_dir"
-                    printf 'removed-archive\t%s\n' "$_wgar_dir"
-                fi
-            done
-        done
-        integration_release_locks "$_wgar_integration_lock" "$_wgar_context_lock"
-    done
-    return "$_wgar_status"
 }
 
 worktree_doctor_lock() {

@@ -315,32 +315,11 @@ cmd_plan_run_dir() {
     # Creation times are UTC timestamps, so they sort as text.
     _cprd_latest="$(for _cprd_dir in "$_cprd_runs"/run_*; do
         [ -f "$_cprd_dir/compiled.json" ] || continue
-        printf '%s\t%s\n' "$(sed -n '1p' "$_cprd_dir/created-at" 2>/dev/null)" "$_cprd_dir"
+        state_v2_read_scalar "$_cprd_dir/created-at"
+        printf '%s\t%s\n' "$STATE_V2_SCALAR" "$_cprd_dir"
     done | LC_ALL=C sort | tail -n 1 | cut -f2-)"
     [ -n "$_cprd_latest" ] || { cli_error plan no_run 'no plan has run in this project yet' 'approve a proposed plan with hydra plan approve'; return 1; }
     printf '%s\n' "$_cprd_latest"
-}
-
-cmd_plan_status() {
-    [ "$#" -le 1 ] || { cli_error plan invalid_arguments 'status takes at most one run ID' 'run hydra plan --help'; return 1; }
-    _cpst_dir="$(cmd_plan_run_dir "${1:-}")" || return 1
-    _cpst_run="$(basename "$_cpst_dir")"
-    cmd_workflow status "$_cpst_run" || return 1
-    [ ! -f "$_cpst_dir/away/host" ] || printf '\nThe plan runs on %s%s.\n' "$(sed -n '1p' "$_cpst_dir/away/host")" "$(sed -n '1s/^/ as /p' "$_cpst_dir/away/run" 2>/dev/null)"
-    [ ! -f "$_cpst_dir/placed" ] || printf '\nThe plan runs on this computer: %s.\n' "$(sed -n '1p' "$_cpst_dir/placed")"
-    case "$(sed -n '1p' "$_cpst_dir/state")" in
-        succeeded) printf '\nResult ready: hydra plan review %s\n' "$_cpst_run" ;;
-        failed|cancelled|recovery-required)
-            if grep -Fq '"type":"run.budget_exhausted"' "$_cpst_dir/events.jsonl" 2>/dev/null; then
-                printf '\nThe plan reached its time limit, so Hydra stopped it. Give its steps a longer timeout and run it again.\n'
-            fi
-            printf '\nThe run did not succeed. hydra plan review %s shows each step and its log.\n' "$_cpst_run" ;;
-        waiting-approval) cmd_plan_questions "$_cpst_dir" ;;
-        *)
-            cmd_plan_questions "$_cpst_dir"
-            plan_away_question "$_cpst_dir" || true
-            printf '\nStill running. Run hydra plan status %s again to follow it.\n' "$_cpst_run" ;;
-    esac
 }
 
 # Usage: cmd_plan_open_questions <run-dir>
@@ -353,30 +332,9 @@ cmd_plan_open_questions() {
     done
 }
 
-# Usage: cmd_plan_questions <run-dir>
-# Shows each open question with the commit it is about and how to answer it.
-cmd_plan_questions() {
-    cmd_plan_open_questions "$1" | while IFS= read -r _cpq_step; do
-        _cpq_request="$1/approvals/$(sed -n '1p' "$1/steps/$_cpq_step/request-id")"
-        _cpq_head="$(sed -n '1p' "$_cpq_request/head")"
-        printf '\nStep %s asks you:\n  %s\n' "$_cpq_step" "$(sed -n '1p' "$_cpq_request/message")"
-        printf 'It is about commit %.12s on %s; the plan started from %.12s.\n' "$(sed -n '1p' "$_cpq_request/commit")" "$_cpq_head" "$(sed -n '1p' "$1/base-commit")"
-        cmd_plan_review_findings "$1" "$_cpq_step"
-        printf 'Answer with: hydra plan decide approve|reject %s --step %s\n' "${1##*/}" "$_cpq_step"
-    done
-}
-
 # Usage: cmd_plan_review_findings <run-dir> <gate>
 # What the reviewer wrote, when the question is about a review.
-cmd_plan_review_findings() {
-    _cprf_review="$(workflow_plan_tool judges "$1" "$2")" || return 0
-    [ -n "$_cprf_review" ] || return 0
-    _cprf_file="$1/steps/$_cprf_review/attempt-$(sed -n '1p' "$1/steps/$_cprf_review/authoritative-attempt" 2>/dev/null)/artifacts/review"
-    [ -f "$_cprf_file" ] || return 0
-    printf 'The review:\n'
-    workflow_plan_tool clean "$_cprf_file" | sed -n '1,60s/^/  /p'
-    [ "$(wc -l < "$_cprf_file")" -le 60 ] || printf '  [...] (all of it: %s)\n' "$_cprf_file"
-}
+cmd_plan_review_findings() { workflow_plan_tool findings "$1" "$2"; }
 
 cmd_plan_decide() {
     _cpdc_action="" _cpdc_run="" _cpdc_step=""
@@ -514,7 +472,8 @@ cmd_plan_policy() {
 cmd_plan() {
     _cp_action="${1:-}"
     case "$_cp_action" in
-        show|approve|status|decide|review|policy) _load_lib workflow_plan_proposal; shift ;;
+        status) shift; fleet_native plan-status "$@"; return ;; # src/fleet/plan/plan_status.c
+        show|approve|decide|review|policy) _load_lib workflow_plan_proposal; shift ;;
         hosts) shift ;;
     esac
     case "$_cp_action" in
@@ -525,7 +484,6 @@ cmd_plan() {
         propose) cmd_workflow_plan "$@" ;;
         show) cmd_plan_show "$@" ;;
         approve) cmd_plan_approve "$@" ;;
-        status) cmd_plan_status "$@" ;;
         decide) cmd_plan_decide "$@" ;;
         review) cmd_plan_review "$@" ;;
         policy) cmd_plan_policy "$@" ;;

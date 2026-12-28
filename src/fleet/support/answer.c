@@ -3,6 +3,7 @@
 #include <json-c/json.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 void f_print_json(const char *text) {
     json_object *value = json_object_new_string(text);
@@ -15,6 +16,10 @@ int f_refuse(bool json, const char *command, const char *code, const char *messa
     printf("{\"schema_version\":1,\"ok\":false,\"command\":\"%s\",\"error\":{\"code\":\"%s\",\"message\":", command, code);
     f_print_json(message); fputs(",\"recovery\":", stdout); f_print_json(recovery); fputs("}}\n", stdout);
     return 1;
+}
+bool f_json_requested(int argc, char **argv) {
+    for (int i = 0; i < argc && strcmp(argv[i], "--"); i++) if (!strcmp(argv[i], "-j") || !strcmp(argv[i], "--json")) return true;
+    return false;
 }
 int f_refuse_argument(bool json, const char *command, const char *argument, const char *recovery) {
     struct hydra_text text = {0}; char *message;

@@ -223,6 +223,12 @@ json_object *plan_again_cli(int argc, char **argv) {
     json_object_put(compiled);
     return step ? NULL : plan_failure("workflow plan again", "invalid_step", "the run has no such step", "inspect the run directory");
 }
+char *plan_judged_review(const char *run, const char *gate) {
+    json_object *compiled = NULL, *step = run_step(run, gate, &compiled); const char *review = plan_review_gate(step) ? f_string(args_of(step), "review") : NULL;
+    char *copy = review ? strdup(review) : NULL;
+    json_object_put(compiled);
+    return copy;
+}
 json_object *plan_judges_cli(int argc, char **argv) {
     json_object *compiled = NULL, *step = argc == 3 ? run_step(argv[1], argv[2], &compiled) : NULL;
     if (plan_review_gate(step)) puts(f_string(args_of(step), "review"));
