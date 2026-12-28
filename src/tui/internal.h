@@ -143,6 +143,10 @@ struct native_observations {
      * it read (asked: of the read in flight), and for how many refreshes it
      * has been shown again without asking (observations.c). */
     struct { bool valid; unsigned long long stamp, asked; unsigned reused; } kept[OBSERVE_SOURCES];
+    /* Heads: the head whose uncommitted files the latest refresh counted, and
+     * the one now on screen with the moment it came there. */
+    char counted[TEXT], shown[TEXT];
+    struct timespec shown_at;
     struct native_capture preview;
     char preview_branch[TEXT];
     bool preview_headless, preview_again;

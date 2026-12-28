@@ -1032,6 +1032,12 @@ default; `t` (or "Theme" in `:`) cycles dark, light and your terminal's colours
 until you quit, Settings keeps one, and `--theme` and `--ascii` choose at start. Only changed cells are repainted, so
 idle refreshes do not flicker.
 
+The screen refreshes every two seconds. The number of uncommitted files is
+counted for the selected head only, at once when you select it. Work done by
+its agent or through Hydra shows at the next refresh; a file you change from
+outside while the agent is silent can take about six seconds (`ctrl+r` counts
+now).
+
 `--view` opens a screen by name (`work`, `inbox`, `hosts`, `stats`, `settings`), or Work on
 one of its pages: `detail` (Details) and `overview` (Run). The other names of
 earlier releases were removed and are refused with the name to use: `heads` and

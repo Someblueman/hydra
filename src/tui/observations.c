@@ -4,6 +4,7 @@
 #include "fleet_budget.h"
 #include "snapshot.h"
 #include "store.h"
+#include "wake.h"
 #include "attention.h"
 #include "inbox.h"
 /* One in-flight read per source. Completed snapshots replace whole models;
@@ -192,13 +193,23 @@ static void observation_start(struct app *app, size_t source) {
     if (!native_capture_start(&app->observations->jobs[source],argv,observation_budget(app,source))) observation_accept(app,source,NULL);
 }
 
+/* The local head whose uncommitted-file count is on screen; "" for none. */
+static const char *counted_branch(struct app *app) {
+    const struct head *h=app->view==7 ? work_output_head(app) : NULL;
+    return h && !head_remote(h) ? h->branch : "";
+}
+
 /* Starts the read of the head snapshot from the state store; it advances on
- * later ticks. */
-static void store_start(struct app *app) {
-    const struct head *selected=app->selected<app->model.head_count ? &app->model.heads[app->selected] : NULL;
+ * later ticks. fresh: the user asked for it, or did something, so the count on
+ * screen is read whatever is known. A head that was not counted last always
+ * is. */
+static void store_start(struct app *app, bool fresh) {
+    const char *shown=counted_branch(app);
+    if (strcmp(app->observations->counted,shown)) fresh=true;
+    copy_text(app->observations->counted,sizeof(app->observations->counted),shown);
     app->observations->again[OBSERVE_HEADS]=false;
     if (!app->snapshot) app->snapshot=snapshot_new(app->hydra);
-    if (app->snapshot) { snapshot_begin(app->snapshot,selected ? selected->branch : "",observation_budget(app,OBSERVE_HEADS)); return; }
+    if (app->snapshot) { snapshot_begin(app->snapshot,shown,fresh,observation_budget(app,OBSERVE_HEADS)); return; }
     record_snapshot(app,false); app->notice[0]='\0';
     copy_text(app->snapshot_error,sizeof(app->snapshot_error),"Unable to start snapshot observation");
 }
@@ -211,7 +222,7 @@ static bool observation_running(const struct app *app, size_t source) {
 void native_observations_request(struct app *app, size_t source) {
     if (source>=OBSERVE_ATTENTION || (app->fleet && source==OBSERVE_STATISTICS) || !observations_ready(app)) return;
     if (observation_running(app,source) || location_pending(app,source)) app->observations->again[source]=true;
-    else if (source==OBSERVE_HEADS) store_start(app);
+    else if (source==OBSERVE_HEADS) store_start(app,true);
     else if (!workflow_shortcut(app,source,true)) observation_start(app,source);
 }
 
@@ -219,14 +230,33 @@ bool native_observations_loading(const struct app *app, size_t source) {
     return app->observations && source<OBSERVE_SOURCES && observation_running(app,source);
 }
 
+/* Another head came on screen than the one counted last: it is counted now
+ * rather than at the next refresh. Moving on from a head waits until the
+ * selection rests, so that a held key does not start a refresh per row. */
+#define SHOWN_REST_MS 150L
+static bool head_uncounted(struct app *app) {
+    struct native_observations *o=app->observations;
+    const char *shown=app->snapshot_at ? counted_branch(app) : "";
+    if (strcmp(o->shown,shown)) {
+        copy_text(o->shown,sizeof(o->shown),shown);
+        (void)clock_gettime(CLOCK_MONOTONIC,&o->shown_at);
+    }
+    if (!shown[0] || !strcmp(o->counted,shown)) return false;
+    if (!o->counted[0] || elapsed_ms(&o->shown_at)>=SHOWN_REST_MS) return true;
+    wake_at(&o->shown_at,SHOWN_REST_MS);
+    return false;
+}
+
 /* The head snapshot read from the store: take a finished refresh, then start
- * the next one when it is due or was asked for meanwhile. */
+ * the next one when it is due or was asked for meanwhile. Only the timer's
+ * refresh (app->periodic) may reuse the count on screen. */
 static void store_tick(struct app *app, bool request) {
     FILE *rows;
     bool timed_out;
     if (snapshot_active(app->snapshot) && snapshot_step(app->snapshot,&rows,&timed_out)) complete_snapshot(app,rows,timed_out);
+    if (request && !app->periodic) app->observations->again[OBSERVE_HEADS]=true;
     if (snapshot_active(app->snapshot)) return;
-    if (request || app->observations->again[OBSERVE_HEADS]) store_start(app);
+    if (request || app->observations->again[OBSERVE_HEADS] || head_uncounted(app)) store_start(app,app->observations->again[OBSERVE_HEADS]);
     /* A refresh with nothing to wait for has already ended. */
     if (snapshot_active(app->snapshot) && snapshot_step(app->snapshot,&rows,&timed_out)) complete_snapshot(app,rows,timed_out);
 }

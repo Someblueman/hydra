@@ -155,6 +155,8 @@ struct app {
     /* Whether the last poll wanted the preview: the conversation going back
      * to the latest output (a view closed, Work shown again) reads it now. */
     bool preview_wanted;
+    /* The refresh timer, not something the user did, asks for this refresh. */
+    bool periodic;
     /* Work outline: runs the user expanded, and whether a run row rather
      * than a head is selected in Work or Overview (workflow_run names it). */
     char expanded_runs[WF_RUNS][80];

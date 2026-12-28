@@ -171,7 +171,7 @@ static void detail_changes(struct app *app, const struct head *head) {
     char changes[96];
     section(app, "CHANGES");
     if (!head->head_id[0]) { labelled(app, "Changed", "unknown (no head record; see Inbox)", KT_MUTED); return; }
-    if (head->diff == DIFF_UNKNOWN) { labelled(app, "Changed", "not counted yet: git has not answered in time", KT_MUTED); return; }
+    if (head->diff == DIFF_UNKNOWN) { labelled(app, "Changed", "not counted yet: git has not answered", KT_MUTED); return; }
     snprintf(changes, sizeof(changes), "%u %s in the worktree, not yet committed", head->diff, head->diff == 1 ? "file" : "files");
     labelled(app, "Changed", changes, KT_BASE);
     labelled(app, "Full diff", "d (everything since the branch base)", KT_MUTED);

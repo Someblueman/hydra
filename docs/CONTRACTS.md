@@ -857,10 +857,15 @@ rows were written from the shell reader while the two readers agreed. Three fact
 are not in the store. Live sessions come from one `tmux list-sessions` per refresh;
 its answer also carries each session's window activity times, which the snapshot
 rows do not use and the activity observer does (see `activity.changed`).
-Uncommitted-file counts come from `git --no-optional-locks status --short`, for a
-bounded number of worktrees per refresh: every worktree whose index or `HEAD` changed
-since it was read and the selected head's, plus the four least recently read others,
-so a count can lag an edit that touched neither by a few refreshes. Leftover
+Uncommitted-file counts come from `git --no-optional-locks status --short`, for the
+one count that is on screen: the head Work shows. The other heads keep the count they
+had, or none (`-`, "not counted yet"), and are read at once when they are selected.
+The worktree on screen is read again at the next refresh when its index or `HEAD`, its
+head's records, or the output of its terminal changed, while a `hydra exec` run is at
+work, for a headless head at every refresh, and after `ctrl+r` or any action. When none of
+these shows anything done it is read at every third refresh, so a change made silently
+from outside (a file saved in an editor) can take about six seconds to show.
+`--data` counts every head's files. Leftover
 worktrees are described by the private `hydra tui --orphan-rows`, which prints only
 those `R` rows and is run only while a `head_<id>` directory under the project's
 worktree root has no head record. A refresh whose commands do not answer within

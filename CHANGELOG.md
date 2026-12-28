@@ -58,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- The control centre counts uncommitted files only in the worktree of the head
+  Work shows, at once when it is selected, instead of in up to five worktrees at
+  every refresh. A worktree in which neither the agent nor Hydra did anything is
+  read at every third refresh, so a file changed from outside while the agent is
+  silent can take about six seconds to show; `ctrl+r` counts now.
 - Landed epics no longer cost `hydra tui` time every four seconds.
 - A very long line in the diff page (a minified or lock file) no longer slows down every key.
 - `hydra tui` reads the agent's output shown in Work once and not again for every frame.
