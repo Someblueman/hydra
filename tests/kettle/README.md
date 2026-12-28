@@ -11,18 +11,19 @@ make test-workspace-pty test-statistics test-fleet-controls \
   test-plan-workspace test-attached-pty test-fleet-recovery
 ```
 
-`BUILD_DIR` selects the existing native application build. The standalone kettle
-package compiles `test_pty.c` and `test_program_pty.c` with `pty_support.c`,
-`screen_support.c`, and `fixture_support.c`; its `make test-pty` runs the runtime
-scenarios and invokes `test-pty --standalone` to run the workspace, shell and
-interruption scenarios without Hydra or JSON-C. Hydra planning and
+`BUILD_DIR` selects the existing native application build. The
+[Kettle repository](https://github.com/Someblueman/kettle) holds copies of
+`test_pty.c`, `test_program_pty.c`, `program_fixture.c`, `pty_support.c`,
+`screen_support.c` and `fixture_support.c`, so these stay free of Hydra
+(`scripts/sync-kettle.sh`). Hydra planning and
 receiver drivers use JSON-C, already required by the native fleet build.
 
 ## Scenarios
 
 | Driver | Checks |
 | --- | --- |
-| `test_pty.c` | tree collapse/expand, independent pane scroll, focus, exact mouse-divider cell, no redundant frames, three sizes and no overflow; real shell exit/status, 512-row history, streaming during focus changes, alternate-screen client, OSC isolation, child geometry, reaping, owned background-job termination, exec failure; Hydra adapter freshness and pane state. |
+| `test_pty.c` | tree collapse/expand, independent pane scroll, focus, exact mouse-divider cell, no redundant frames, three sizes and no overflow; real shell exit/status, 512-row history, streaming during focus changes, alternate-screen client, OSC isolation, child geometry, reaping, owned background-job termination, exec failure. |
+| `test_tui_panes.c` (part of `make test-workspace-pty`) | the control centre's Work screen from a fixture store: list selection, pane focus and scroll, divider drag without erasing, three sizes; selection while heads are still loading and after every head record goes and comes back. |
 | `test_statistics_pty.c` | local time/scope filters and coverage, evidence/graph drill-down, preserved workspace scroll, mouse selection, failed-refresh last-good data, refresh recovery; four metric pages with known denominators, p50 and freshness at three sizes; failed/empty/responded fleet counts, host filtering, selection scrolling and drill-down. |
 | `test_fleet_controls.c` | exact selected task/request/spec for approve/reject/resume; stale snapshot and replaced request during confirmation cause no mutation; lost cancel response records one request; observer restarts display requested/delivered/confirmed stages without replay; uncertain outcome refuses cancellation. |
 | `test_plan_workspace.c` | actual compiler admission, revision identity across layouts, changed objective invalidates approval, new revision compiles, queued old frames during resize do not overflow, malformed JSON is visibly invalid. |

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The terminal library behind `hydra tui` has its own repository,
+  [Kettle](https://github.com/Someblueman/kettle), under the MIT license.
+  `scripts/sync-kettle.sh` copies changes between it and `src/kettle`; it replaces
+  `scripts/package-kettle.sh` and `make test-kettle-export`.
 - `hydra wake` starts an agent when something happens outside Hydra: new or updated pull
   requests and issues, what a command of yours prints, events another program sends, or
   simply at an interval. Each event starts one agent, with limits on how many run. On GitHub
@@ -57,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- Kettle: a line of a graph that runs straight on through a corner point no longer stops there.
 - Of several `hydra workflow resume` at the same moment after a driver was killed, two could
   drive the run, and its steps ran twice.
 - `hydra tui` no longer reads the project's ended runs again at every refresh. It compared

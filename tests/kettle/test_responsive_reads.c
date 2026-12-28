@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "pty_support.h"
+#include "store_fixture.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

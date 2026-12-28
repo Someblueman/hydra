@@ -54,8 +54,8 @@ static void reach(struct kt_canvas *c, int x, int y, unsigned directions, struct
     kt_put(c, x, y, c->unicode ? joined[directions] : ascii_line(directions), style);
 }
 
-/* The direction from one point towards the next, or 0 when they are the same
- * or on neither one row nor one column. */
+/* The direction from one point towards another one, or 0 when they are on
+ * neither one row nor one column. */
 static unsigned towards(struct kt_point a, struct kt_point b) {
     if (a.y == b.y) return a.x < b.x ? RIGHT : a.x > b.x ? LEFT : 0U;
     if (a.x != b.x) return 0U;
@@ -80,7 +80,10 @@ void kt_path(struct kt_canvas *c, const struct kt_point *points, size_t count, s
     unsigned came = 0;
     size_t i;
     for (i = 0; i < count; i++) {
-        unsigned on = i + 1 < count ? towards(points[i], points[i + 1]) : 0U;
+        unsigned on;
+        /* A point given twice is one point: straight edges have such corners. */
+        if (i + 1 < count && points[i].x == points[i + 1].x && points[i].y == points[i + 1].y) continue;
+        on = i + 1 < count ? towards(points[i], points[i + 1]) : 0U;
         if (came || on) reach(c, points[i].x, points[i].y, came | on, style);
         if (!on) return;
         segment(c, points[i], points[i + 1], on, style);

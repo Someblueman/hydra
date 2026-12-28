@@ -171,12 +171,12 @@ jobs:
         make -j4 build-native-tests build/test-tui-pty
         make test-c test-tui test-tui-pty test-parity
 
-    - name: Qualify native workspace, statistics and standalone export
+    - name: Qualify native workspace, and statistics
       env:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-workspace
       run: |
         mkdir -p "$TMUX_TMPDIR"
-        make -j"$PTY_JOBS" test-attached-pty test-plan-workspace test-kettle-export test-workspace-pty test-statistics test-visualization
+        make -j"$PTY_JOBS" test-attached-pty test-plan-workspace test-workspace-pty test-statistics test-visualization
 
     - name: Package exact source commit
       run: |

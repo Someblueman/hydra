@@ -41,7 +41,7 @@ static const struct head heads[] = {
 #define HEADS (sizeof(heads) / sizeof(heads[0]))
 
 static const char *const agents[] = {"codex", "claude", "aider", "gemini"};
-static const char *const log_words[] = {"compiled 42 objects", "linked hydra-tui", "ran 118 checks",
+static const char *const log_words[] = {"compiled 42 objects", "linked the program", "ran 118 checks",
                                         "wrote build/test-logs", "waiting for the agent", "pushed nothing"};
 
 enum { TICK = 1, SPIN, TOAST };

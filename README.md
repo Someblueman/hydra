@@ -285,7 +285,8 @@ binding table for every key (`keys.c`, `bindings.c`) and a module per screen
 (`work*.c`, `inbox*.c`, `hosts*.c`, `statistics*.c`). Work's panes hold attached
 tmux clients, the plan with its approval, and the selected run's graph and
 evidence. Dialogs, help, the palette, toasts, statistics and graph rendering use
-the reusable `src/kettle/` components; see its [standalone library guide](src/kettle/STANDALONE.md).
+the reusable `src/kettle/` components; see its [guide](src/kettle/README.md). The library also has
+its own repository, [Kettle](https://github.com/Someblueman/kettle).
 
 Testing requires a C99 compiler, JSON-C development files and pkg-config in
 addition to Git, tmux, dash and ShellCheck. Python is not required; Make builds

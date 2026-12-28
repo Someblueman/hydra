@@ -1,6 +1,6 @@
 # Embedded terminal contract
 
-This is a bounded terminal subset for the first real-shell milestone. It is not a
+This is a bounded terminal subset. It is not a
 claim of full xterm, VT, tmux, Vim, or agent-CLI compatibility. Behavior follows the
 relevant portions of [XTerm Control Sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
 The standalone demo sets `TERM=xterm-256color` to let the qualified shell and test
@@ -64,10 +64,9 @@ The app closes the PTY and hangs up/reaps its child on exit or handled interrupt
 with bounded escalation for a child that does not exit. Foreground job groups are
 also signaled when they belong to that child session. Deliberately detached jobs
 are not an isolation/supervision guarantee. Failures and child exit codes remain
-visible in the inspector; no child is automatically restarted. Hydra head lifecycle
-continues to belong to its shell CLI and tmux, not this demo's process adapter.
+visible in the inspector; no child is automatically restarted.
 
-## Local acceptance
+## Tests
 
 Component tests cover screen transitions, colors, wrap/erase/scroll operations,
 history bounds, every split point of a representative mixed byte stream, malformed

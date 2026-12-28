@@ -1,7 +1,6 @@
-# kettle
+# Kettle guide
 
-Dependency-free C99 terminal infrastructure, developed with Hydra as its first
-consumer. The portable core provides width-aware cell surfaces, styles and
+Kettle is terminal infrastructure in dependency-free C99. The portable core provides width-aware cell surfaces, styles and
 themes that adapt to what the terminal can show, incremental ANSI
 presentation, layout helpers and nested panes, focus and scrolling, a
 navigation tree, charts, DAG drawing, a bounded input decoder, and an embedded
@@ -13,8 +12,8 @@ PTY. On the runtime sits a set of [components](#components): lists, tables,
 text fields, dialogs, tabs and the rest, with footers and help generated from
 the keys that drive them.
 
-This is an internal API under development, not a published stable library.
-Headers document ownership and limits. The core does not allocate, read the clock,
+The API is young and still changes: rebuild from source when you update. The
+headers are the specification, and document ownership and limits. The core does not allocate, read the clock,
 open files, start processes, or change terminal modes; its callers own storage.
 Everything that touches the operating system is in the optional layer:
 `program*.c` (the runtime), `testing.c` (its headless test driver),
@@ -289,7 +288,7 @@ three pages without the runtime.
 * **`kt_card_view`** draws a graph's node: a raised panel with an edge in its
   state's tone, a title, a second line, and a glow along the edge while it
   works.
-* **`kt_markdown`** draws an agent's answer: headings, lists, quotes, fenced
+* **`kt_markdown`** draws a Markdown text: headings, lists, quotes, fenced
   code and emphasis, wrapped to the width. It reads the text where it is, so
   text that is still arriving can be drawn on every frame. With a NULL canvas
   it only counts rows, for scrolling. A link keeps its address in sight.
@@ -521,12 +520,12 @@ case ignored, scored for adjacency, word starts and a short span, with the
 matched positions for highlighting. `kt_fuzzy_rank` orders matches without
 allocating.
 
-## Run the standalone examples
+## Run the examples
 
 From the repository root:
 
 ```sh
-make example-kettle example-counter example-themes example-components example-gallery example-workspace
+make examples
 build/kettle-example
 build/kettle-counter
 build/kettle-themes
@@ -552,11 +551,11 @@ Ctrl-C and `q`, reaches that shell when focused. **Ctrl-B then Tab** changes foc
 scrollback, `j/k` scroll, and Ctrl-B then `]` returns to live output. Ctrl-B twice
 sends a literal Ctrl-B. `--command PROGRAM ARGS...` runs an explicit alternative
 child without command-string interpolation. The inspector shows real child state,
-terminal dimensions and history usage. The demo creates no Hydra head or state.
+terminal dimensions and history usage.
 
-## Standalone build and extraction
+## Build without make
 
-The demo needs a POSIX system, a C99 compiler, and an ANSI/UTF-8 terminal:
+The workspace demo needs a POSIX system, a C99 compiler, and an ANSI/UTF-8 terminal:
 
 ```sh
 cc -std=c99 -Wall -Wextra -Werror -pedantic -Isrc/kettle \
@@ -564,31 +563,6 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic -Isrc/kettle \
   src/kettle/*.c -o /tmp/kettle-workspace
 /tmp/kettle-workspace --shell
 ```
-
-For a complete independently buildable source tree, run from Hydra's root:
-
-```sh
-scripts/package-kettle.sh /tmp/kettle-source-new
-make -C /tmp/kettle-source-new all test test-pty
-```
-
-The destination must not exist. The exporter copies sources, examples, tests,
-licenses and a standalone Makefile; it does not create a Git repository or
-publish. The default standalone target builds a portable C99 static library.
-POSIX examples and real-PTY tests are separate targets. See
-[standalone ownership and compatibility](STANDALONE.md) for API, process, platform
-and license boundaries. The copied tests reuse the existing component and PTY
-checks; Hydra integration is excluded from the standalone test target.
-
-`make test-kettle` exercises the core, the components (their pure parts, then
-their keys, pastes, mouse and timers under the headless driver), the runtime
-under its headless driver and with real child processes, and the counter,
-themes, components and gallery examples' own tests.
-`make test-workspace-pty` (which includes `make test-program-pty`) drives a
-runtime fixture, the components example and the workspace example on actual PTYs and reconstructs their
-displayed cells independently of the C parser. `make sanitize-workspace` runs
-all of it under the supported sanitizer setup. These test tools are not library
-or demo runtime dependencies.
 
 ## Boundaries and behavior
 
@@ -632,11 +606,6 @@ or demo runtime dependencies.
   daemonized processes. `posix.h` only reports the terminal size, for output
   that is not a program.
 
-Hydra-specific aggregation, clocks, identities, workflow/agent semantics, and
-mutation policy stay in Hydra. Its workspace uses the same layout/tree/presenter
-and uses the optional PTY adapter for attachment clients. Existing head shells
-and agents remain owned by tmux, independently of those clients.
-
 ## Text and sizing limits
 
 Unicode widths use checked-in Unicode 17.0.0 East Asian Width and General Category
@@ -654,8 +623,8 @@ are truncated, and bidirectional shaping and font-specific ligatures are not
 implemented. Terminal/font width disagreement remains possible.
 See the Unicode data license and provenance in `unicode_tables.inc`.
 
-Canvas dimensions are bounded to 4096x4096 and available caller storage; demos and
-Hydra workspace cap at 512x256. Layout allows 32 nodes and trees 2048 preorder
+Canvas dimensions are bounded to 4096x4096 and available caller storage; the
+demos cap at 512x256. Layout allows 32 nodes and trees 2048 preorder
 nodes. DAGs allow 128 nodes/512 edges; fixed-size layered layout does not minimize
 crossings. Plot samples are equally spaced; the caller labels units and sampling
 domain. Missing observations and zero observations remain distinct.
