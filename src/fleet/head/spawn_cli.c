@@ -19,8 +19,8 @@
 enum value { BRANCH, LAYOUT, COUNT, PROFILE, PROMPT, PROMPT_FILE, POLICY, READS, WRITES, AGENTS, ISSUE, GROUP, AFTER, PULL, TEMPLATE, VALUES };
 enum flag { ATTACH, RESUME, NO_AGENT, HEADLESS, DRY_RUN, ISSUE_BODY, PULL_NEW, FLAGS };
 /* What the user typed; "" for what was not. scopes has a line for each rule,
- * "read" or "write", a tab and the pattern. */
-struct typed { const char *values[VALUES]; bool given[VALUES], flags[FLAGS]; struct hydra_text scopes; };
+ * "read" or "write", a tab and the pattern; rules says the same to the agent. */
+struct typed { const char *values[VALUES]; bool given[VALUES], flags[FLAGS]; struct hydra_text scopes, rules; };
 
 static bool refuse(const char *what) { fprintf(stderr, "Error: %s\n", what); return false; }
 static bool take_flag(struct typed *t, const char *word) {
@@ -37,6 +37,7 @@ static bool take_value(struct typed *t, enum value which, const char *value) {
     if (which == READS || which == WRITES) {
         if (!pattern_valid(value)) { fprintf(stderr, "Error: invalid scope pattern '%s'\n", value); return false; }
         hydra_text_format(&t->scopes, "%s%s\t%s", t->scopes.length ? "\n" : "", which == READS ? "read" : "write", value);
+        hydra_text_format(&t->rules, "\n- %s: %s", which == READS ? "read" : "write", value);
     }
     t->values[which] = value;
     return t->given[which] = true;
@@ -172,21 +173,21 @@ static char *read_task(const struct typed *t) {
     for (size_t length = task ? strlen(task) : 0; length && task[length - 1] == '\n';) task[--length] = '\0';
     return task;
 }
-static void add_scopes(struct hydra_text *task, const char *scopes, const char *branch) {
-    if (!*scopes) return;
-    hydra_text_format(task, "%sHydra scope (coordination guidance, not a security boundary):", task->length ? "\n\n" : "");
-    for (const char *line = scopes; *line; line += strcspn(line, "\n"), line += *line == '\n') {
-        int mode = (int)strcspn(line, "\t"); const char *pattern = line + mode + 1;
-        hydra_text_format(task, "\n- %.*s: %.*s", mode, line, (int)strcspn(pattern, "\n"), pattern);
-    }
-    hydra_text_format(task, "\nDo not modify read-only or out-of-scope paths. Before declaring completion, run: hydra scope check %s", branch);
+static bool add_rules(struct hydra_text *task, struct typed *t, const char *branch) {
+    char *rules;
+    if (!has_scope(t)) return true;
+    if (!(rules = hydra_text_take(&t->rules))) return false;
+    hydra_text_format(task, "%sHydra scope (coordination guidance, not a security boundary):%s\nDo not modify read-only or out-of-scope paths. Before declaring completion, run: hydra scope check %s",
+        task->length ? "\n\n" : "", rules, branch);
+    free(rules);
+    return true;
 }
 static bool find_task(struct typed *t, struct kept *kept, struct spawn_wish *wish) {
-    struct hydra_text whole = {0}; char *task = read_task(t);
+    struct hydra_text whole = {0}; char *task = read_task(t); bool added;
     if (!task || !(kept->scopes = hydra_text_take(&t->scopes))) { free(task); return false; }
-    hydra_text_add(&whole, task); add_scopes(&whole, kept->scopes, wish->branch);
+    hydra_text_add(&whole, task); added = add_rules(&whole, t, wish->branch);
     free(task);
-    if (!(kept->task = hydra_text_take(&whole))) return false;
+    if (!(kept->task = hydra_text_take(&whole)) || !added) return false;
     if (strlen(kept->task) > TASK_LIMIT) return refuse("task input exceeds 65536 bytes");
     wish->task = kept->task; wish->scopes = kept->scopes;
     return true;
@@ -299,6 +300,6 @@ int spawn_command(int argc, char **argv) {
     (void)setvbuf(stdout, NULL, _IOLBF, 0);
     for (size_t i = 0; i < VALUES; i++) typed.values[i] = "";
     status = read_words(&typed, argc, argv) && make_wish(&typed, &kept, &wish) ? run(&typed, &wish) : 1;
-    hydra_text_free(&typed.scopes); kept_free(&kept);
+    hydra_text_free(&typed.scopes); hydra_text_free(&typed.rules); kept_free(&kept);
     return status;
 }
