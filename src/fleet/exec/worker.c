@@ -161,9 +161,11 @@ static void tell(const struct work *w) { if (w->run->agent) (void)kill(w->pid, S
  * child of this process, so nobody can say that it ended. */
 static void next_stage(struct work *w) {
     w->stage = w->stage == TOLD && w->ended ? LEFT : (enum stage)(w->stage + 1);
-    w->limit = w->stage == LEFT ? 0 : f_milliseconds() + GRACE_MS;
     if (w->stage == TOLD) { w->timed_out = true; mark(w, TIMED_OUT_MARK); if (!w->ended) tell(w); }
     if (w->stage == ENDED && !w->ended) wdr_signal_tree(w->pid, SIGKILL);
+    /* From now: finding all its processes can take longer than this on a busy
+     * computer, and its end has not been looked at since. */
+    w->limit = w->stage == LEFT ? 0 : f_milliseconds() + GRACE_MS;
     if (w->stage != LEFT) return;
     mark(w, "output-incomplete");
     stream_close(&w->streams[0]); stream_close(&w->streams[1]);
