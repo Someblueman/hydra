@@ -115,7 +115,7 @@ _load_libs_for_cmd() {
     case "$1" in
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|admission|remote|fleet|pool|schedule|wake|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -134,16 +134,6 @@ _load_libs_for_cmd() {
             _load_runtime_libs
             _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow
-            ;;
-        epic)
-            _load_runtime_libs
-            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_runtime epic cmd_epic
-            ;;
-        goal)
-            _load_runtime_libs
-            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_runtime epic cmd_goal
             ;;
         adapter)
             _load_libs output cmd_fleet cmd_evidence

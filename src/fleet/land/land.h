@@ -9,14 +9,6 @@ int land_command(int argc, char **argv);
 int sync_command(int argc, char **argv);
 /* hydra context: an explicit selection of a head's work for another agent. */
 int context_command(int argc, char **argv);
-/* For the epics, which are still shell (lib/epic.sh, lib/cmd_epic.sh):
- *   part <branch> <worktree>       a part's verified result into the epic
- *   inner <branch> <commit> <worktree> <into> <message> <next>
- *                                  an epic into the one it is a part of
- *   epic <epic directory> <commit> <checkout> <into> <worktree> <keep> <open>
- *                                  an epic into the user's checkout
- *   retire <branch>                an inner epic's head */
-int land_epic_command(int argc, char **argv);
 
 /* --- result.c: the commit that a plan run verified --- */
 
@@ -38,6 +30,19 @@ void land_record(const struct landing *landing, const char *directory);
 /* hydra land without --gate; epic is the worktree of an epic, or NULL. */
 struct land_how { const char *into, *epic; bool simulate, keep; };
 int land_result(const char *branch, const struct land_how *how);
+
+/* --- epic.c --- */
+
+/* Fills in a landing of the branch at the commit; says why it cannot. The
+ * message and what to do about a conflict are left as they are. */
+HYDRA_MUST_USE bool landing_make(struct landing *landing, const char *branch, const char *commit, const char *target, const char *into);
+/* An epic into the one it is a part of. */
+HYDRA_MUST_USE bool land_inner_epic(struct landing *landing);
+/* An epic into the user's checkout. open names the parts that are not done, or
+ * is "": then the landing is saved in the epic's records, and its head is
+ * retired unless keep. */
+struct land_epic { const char *id, *records, *open; bool keep; };
+HYDRA_MUST_USE bool land_epic(struct landing *landing, const struct land_epic *how);
 
 /* --- retire.c --- */
 

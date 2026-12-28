@@ -221,11 +221,3 @@ json_object *away_choose(const struct away_wish *wish, char **place) {
 }
 
 /* away-place <compiled> <host> <source> <runs> [<host left out>...] */
-json_object *away_place_cli(int argc, char **argv) {
-    json_object *compiled = argc >= 5 ? plan_read(argv[1]) : NULL, *result; char *place;
-    if (!compiled || !away_host_name(argv[2])) { json_object_put(compiled); return plan_failure("workflow plan", "invalid_arguments", "use away-place <compiled> <host> <source> <runs> [<host left out>...]", "run hydra plan --help"); }
-    result = away_choose(&(struct away_wish){compiled, argv[2], argv[3], argv[4], argv + 5, argc - 5}, &place);
-    if (!result) puts(place);
-    free(place); json_object_put(compiled);
-    return result;
-}

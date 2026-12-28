@@ -48,7 +48,7 @@ tui_settings_policy() {
     [ -z "$1" ] || _tsp_file="$(state_v2_project_dir "$1")/plan-policy.json"
     if [ -f "$_tsp_file" ]; then workflow_plan_tool policy-rows "$_tsp_file" 2>/dev/null || :; return 0; fi
     _tsp_file="$(mktemp "${TMPDIR:-/tmp}/hydra-tui-settings.XXXXXX")" || return 0
-    workflow_plan_local_policy "" > "$_tsp_file"
+    (cmd_fleet_dispatch plan-proposal guided-policy) > "$_tsp_file"
     workflow_plan_tool policy-rows "$_tsp_file" 2>/dev/null || :
     rm -f "$_tsp_file"
 }

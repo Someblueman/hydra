@@ -53,7 +53,7 @@ cmd_tui() {
         --settings-data)
             shift
             [ $# -eq 0 ] || return 2
-            _load_libs cmd_fleet workflow_plan workflow_plan_proposal tui_settings
+            _load_libs cmd_fleet workflow_plan tui_settings
             tui_settings_data
             ;;
         --set)

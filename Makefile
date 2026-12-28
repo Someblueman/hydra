@@ -82,7 +82,7 @@ quality-c-calls-update:
 # Run CLI shell tests with their native structured-data fixture helpers.
 # Every shell case runs through scripts/run-shell-test.sh, which exports these
 # binaries from BUILD_DIR (never ./build) and gives the case private temp/tmux dirs.
-SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/fixture-lock $(BUILD_DIR)/fixture-bundle $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
+SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD_DIR)/fixture-lock $(BUILD_DIR)/fixture-bundle $(BUILD_DIR)/fixture-epic $(BUILD_DIR)/native-tests/statistics-evidence $(BUILD_DIR)/test-statistics $(BUILD_DIR)/test-shell-exec
 test: $(SHELL_TEST_PREREQS)
 	@echo "Running tests..."
 	+@$(call run_parallel,$(TEST_JOBS),shell-tests)
@@ -527,7 +527,7 @@ build-fleet-static:
 # Pinned release digests: header, row syntax, names and duplicates.
 .PHONY: build-test-fixture
 build-test-fixture: $(BUILD_DIR)/native-tests/fixture-json
-FIXTURE_JSON_SOURCES = $(filter-out tests/fixture/lock.c tests/fixture/bundle.c,$(wildcard tests/fixture/*.c))
+FIXTURE_JSON_SOURCES = $(filter-out tests/fixture/lock.c tests/fixture/bundle.c tests/fixture/epic.c,$(wildcard tests/fixture/*.c))
 $(BUILD_DIR)/native-tests/fixture-json: $(FIXTURE_JSON_SOURCES) tests/fixture/fixture.h $(BUILD_DIR)/libhydra-fleet.a
 	@mkdir -p "$(@D)"
 	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(FIXTURE_JSON_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@

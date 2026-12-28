@@ -27,12 +27,15 @@ src/fleet/enrollment/receiver.c	reason	1
 src/fleet/enrollment/review.c	reason	1
 src/fleet/enrollment/status.c	cut	1
 src/fleet/enrollment/status.c	reason	1
+src/fleet/epics/goals.c	cut	1
+src/fleet/epics/propose.c	cut	1
+src/fleet/epics/ref.c	cut	1
+src/fleet/epics/start.c	cut	1
 src/fleet/main.c	reason	1
 src/fleet/placement/placement_policy.c	cut	2
 src/fleet/placement/placement_record.c	cut	1
 src/fleet/placement/placement_submit.c	cut	3
-src/fleet/plan/epic.c	cut	2
-src/fleet/plan/epic_cli.c	cut	1
+src/fleet/plan/epic.c	cut	3
 src/fleet/plan/epic_state.c	cut	5
 src/fleet/plan/plan_bundle.c	cut	3
 src/fleet/plan/plan_cli.c	cut	7

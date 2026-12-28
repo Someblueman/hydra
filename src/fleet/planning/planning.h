@@ -21,7 +21,8 @@ struct draft {
 /* The head that name means: the current one, or the only one with a proposal,
  * when it is "". */
 HYDRA_MUST_USE bool draft_find(struct draft *draft, const struct f_caller *by, const char *name);
-/* Says what is wrong with a plan that cannot be approved. Close either way. */
+/* Says what is wrong with a plan that cannot be approved, unless the caller is
+ * quiet. Close either way. */
 HYDRA_MUST_USE bool draft_open(struct draft *draft, const struct f_caller *by);
 void draft_close(struct draft *draft);
 /* Whether the head still proposes what was compiled. */
@@ -34,10 +35,6 @@ int plan_approve(const struct f_caller *by, int argc, char **argv);
 int plan_decide(const struct f_caller *by, int argc, char **argv);
 int plan_policy(const struct f_caller *by, int argc, char **argv);
 int plan_command(int argc, char **argv);
-/* plan-draft <head>, for epics, which are still shell: opens the draft and
- * prints its scratch directory, digest, root and plan on a line each. The
- * caller removes the directory. */
-int plan_draft_command(int argc, char **argv);
 
 /* The one word that is no option; "" without one. False for a second one. */
 HYDRA_MUST_USE bool plan_one_name(const struct f_caller *by, const char **name, const char *word, const char *what);

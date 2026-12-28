@@ -67,48 +67,10 @@ int plan_proposal(int argc, char **argv) {
     return 0;
 }
 
-/* --- for commands that are still shell --- */
-
-/* What a planning command printed: its answer is a line of JSON. */
-static int diagnostics(char **argv) {
-    char *text = malloc(ANSWER_BYTES + 1), *rest = NULL; size_t length;
-    (void)argv;
-    if (!text || f_read_fd(STDIN_FILENO, text, ANSWER_BYTES, &length)) { free(text); return 1; }
-    for (char *line = strtok_r(text, "\n", &rest); line; line = strtok_r(NULL, "\n", &rest)) {
-        json_object *answer = *line == '{' ? f_parse(line) : NULL;
-        plan_diagnostics_print(answer, stdout);
-        json_object_put(answer);
-    }
-    free(text);
-    return 0;
-}
-static int guided_policy(char **argv) {
-    (void)argv;
-    fputs(PLAN_POLICY_GUIDED(""), stdout);
-    return 0;
-}
-static int project_policy(char **argv) {
-    char file[F_PATH];
-    (void)argv;
-    if (!plan_project_policy(file)) return 1;
-    puts(file);
-    return 0;
-}
-static int head_profile(char **argv) {
-    char profile[65];
-    plan_head_profile(argv[0], profile);
-    if (*profile) puts(profile);
-    return 0;
-}
-static int head_policy(char **argv) { return plan_head_policy(argv[0], argv[1], false) ? 0 : 1; }
-static int head_returned(char **argv) { return plan_head_returned(argv[0]) ? 0 : 1; }
 int plan_proposal_command(int argc, char **argv) {
-    static const struct { const char *name; int words; int (*run)(char **argv); } others[] = {
-        {"diagnostics", 0, diagnostics}, {"guided-policy", 0, guided_policy}, {"project-policy", 0, project_policy},
-        {"head-profile", 1, head_profile}, {"head-policy", 2, head_policy}, {"returned", 1, head_returned}};
     if (argc && !strcmp(argv[0], "propose")) return plan_propose(argc - 1, argv + 1);
     if (argc && !strcmp(argv[0], "proposal")) return plan_proposal(argc - 1, argv + 1);
-    for (size_t i = 0; argc && i < sizeof(others) / sizeof(others[0]); i++)
-        if (argc == others[i].words + 1 && !strcmp(argv[0], others[i].name)) return others[i].run(argv + 1);
-    return 2;
+    if (argc != 1 || strcmp(argv[0], "guided-policy")) return 2;
+    fputs(PLAN_POLICY_GUIDED(""), stdout);
+    return 0;
 }

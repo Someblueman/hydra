@@ -117,7 +117,7 @@ for step in a b; do echo failed > "$made/workflows/runs/run_1/steps/$step/state"
 echo failure > "$made/workflows/runs/run_1/steps/a/attempt-1/failure-class"
 echo 2 > "$made/workflows/runs/run_1/steps/a/attempt-1/exit-code"
 echo 'no such file' > "$made/workflows/runs/run_1/steps/a/attempt-1/stderr"
-recover() { "$HYDRA_FLEET_BIN" workflow-plan epic-recover "$made" e "$root/repo" "$1"; }
+recover() { HYDRA_TEST_ROOT="$REPO" fixture_epic recover "$made" e "$root/repo" "$1"; }
 recover 1 | grep -q .
 assert_failure $? 'a plan with a step the user rejected is not tried again, whatever else failed'
 rm -rf "$made/workflows/runs/run_1/steps/b"

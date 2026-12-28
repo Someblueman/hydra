@@ -50,7 +50,7 @@ main() {
 
     case "${1:-}" in
         # All of it is native.
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|admission|remote|fleet|pool|schedule|wake)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake)
             cmd_fleet_dispatch "$@" ;;
         send|recv) cmd_fleet_dispatch messages "$@" ;;
         init) shift; cmd_init "$@" ;;
@@ -59,8 +59,6 @@ main() {
         capabilities) shift; cmd_capabilities "$@" ;;
         path) shift; cmd_path "$@" ;;
         workflow) shift; cmd_workflow "$@" ;;
-        epic) shift; cmd_epic "$@" ;;
-        goal) shift; cmd_goal "$@" ;;
         adapter) shift; cmd_adapter "$@" ;;
         du) shift; cmd_du "$@" ;;
         gc) shift; cmd_gc "$@" ;;

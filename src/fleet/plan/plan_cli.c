@@ -223,20 +223,13 @@ static json_object *finish_command(char **argv, bool *printed) {
     return plan_finish(argv[1]) ? NULL : f_success("workflow plan finish", json_object_new_object());
 }
 
-static json_object *heads_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]);
+void plan_branches(json_object *compiled, bool (*take)(void *context, const char *branch), void *context) {
     json_object *steps = f_field(f_field(compiled, "plan"), "steps");
-    if (plan_list(steps, 1, PLAN_STEPS)) {
-        for (size_t i = 0; i < json_object_array_length(steps); i++) {
-            const char *branch = f_string(f_field(json_object_array_get_idx(steps, i), "args"), "branch");
-            if (branch && plan_id(branch)) puts(branch);
-        }
-        *printed = true;
+    for (size_t i = 0; plan_list(steps, 1, PLAN_STEPS) && i < json_object_array_length(steps); i++) {
+        const char *branch = f_string(f_field(json_object_array_get_idx(steps, i), "args"), "branch");
+        if (branch && plan_id(branch) && !take(context, branch)) return;
     }
-    json_object_put(compiled);
-    return NULL;
 }
-
 /* The head is the branch a spawn step creates or the branch another step runs on. */
 int plan_roles(json_object *compiled, FILE *out) {
     json_object *steps = f_field(f_field(compiled, "plan"), "steps");
@@ -340,12 +333,12 @@ typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
         {"check", plan_check_cli}, {"policy-rows", plan_policy_rows_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
-        {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli},
-        {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
+        {"away-hosts", away_hosts_cli},
+        {"verified-commit", plan_verified_commit_cli},
     };
     for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++)
         if (!strcmp(name, flows[i].name)) return flows[i].call;
-    return strncmp(name, "epic-", 5) ? NULL : epic_cli;
+    return NULL;
 }
 
 /* Commands that fail without saying why share this catch-all; errors that
@@ -392,7 +385,6 @@ json_object *plan_cli(int argc, char **argv) {
         {"evaluate", 3, inspect_command},
         {"evaluate", 5, inspect_command},
         {"finish", 2, finish_command},
-        {"heads", 2, heads_command},
         {"roles", 2, roles_command},
         {"head-commit", 3, head_commit_command},
         {"guard", 2, guard_command},

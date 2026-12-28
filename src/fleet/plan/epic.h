@@ -63,6 +63,7 @@ struct epic_criterion {
 };
 struct epic {
     json_object *document, *parts;
+    char project[F_PATH], directory[F_PATH], tree[F_PATH]; /* the records of the project and the epic, and its worktree */
     const char *id, *goal;
     struct epic_part part[EPIC_PARTS];
     /* Part indices, each after the parts it needs. */
@@ -98,13 +99,8 @@ int64_t epic_criterion_seconds(json_object *criterion);
 /* Checks draft's done_when and adds it to out in its kept form; nothing when
  * the draft has none. */
 void epic_criteria_normal(json_object *draft, json_object *out, json_object *errors);
-/* The commands of a standing goal (hydra goal): epic-standing-read, -event,
- * -rows and -json. */
-json_object *epic_standing_cli(int argc, char **argv);
 /* The needs of part i that are not done, joined by commas; "" when none. */
 void epic_missing(const struct epic *epic, size_t i, char *out, size_t size);
-/* epic-<name> commands of hydra-fleet workflow-plan. */
-json_object *epic_cli(int argc, char **argv);
 /* Adds to an agent step's instructions in a part's plan what the epic knows:
  * its goal and criteria, what the parts this one needs left for it, and the
  * decisions. directory holds the epic's records; NULL when there are none. */
@@ -115,14 +111,53 @@ json_object *epic_briefed(const char *plan, const char *directory, const char *p
 struct hydra_text;
 /* The criteria, handoffs and decisions alone, for the agent that plans a part. */
 void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part);
-/* epic-handoff, epic-decide and epic-notes. */
-json_object *epic_notes_cli(int argc, char **argv);
-/* epic-recover. */
-json_object *epic_recover_cli(int argc, char **argv);
-/* epic-kind, epic-review-prompt and epic-steer. */
-json_object *epic_steer_cli(int argc, char **argv);
-/* epic-alone and epic-alone-took. */
-json_object *epic_envelope_cli(int argc, char **argv);
+/* Takes errors: an answer with them as its diagnostics, or NULL without any. */
+json_object *epic_refused(json_object *errors);
+/* The draft in a file as epic_normal has it; NULL and the answer that says
+ * what is wrong with it. */
+json_object *epic_draft(const char *file, json_object **refused);
+/* An answer that names the parts that started and are no longer in the epic,
+ * or NULL. */
+json_object *epic_dropped(json_object *epic, char *const started[], size_t count);
+
+/* --- epic_show.c: an epic in words --- */
+
+/* Text an agent wrote, on one line of at most limit bytes. */
+void epic_line(const char *text, size_t limit);
+void epic_heading(json_object *part);
+void epic_status(const struct epic *epic);
+json_object *epic_json(const struct epic *epic);
+/* The rows of the control centre: E the epic, P a part, G and C its goal. */
+void epic_page(const struct epic *epic, const char *state, const char *owner, const char *branch);
+/* The first instruction, to free, of the agent that plans a part, that divides
+ * a goal into an epic, or that reviews the epic at a milestone. */
+char *epic_planner_prompt(const struct epic *epic, size_t at, const char *branch, const char *profile);
+char *epic_divider_prompt(const char *branch, const char *checkout, const char *goal);
+char *epic_reviewer_prompt(const struct epic *epic, size_t at);
+
+/* --- what the parts leave for each other --- */
+
+/* Keeps what a part that was merged leaves; before is the commit the branch
+ * was at, or "-". */
+bool epic_handoff(const struct epic *epic, const char *part, const char *before);
+/* A decision of the user, which every part that starts later hears. NULL, or
+ * what is wrong with it. */
+const char *epic_decide(const char *directory, const char *decision);
+/* The decisions and what each merged part left. */
+bool epic_notes_print(const char *directory, json_object *epic);
+/* The verdict of a review. NULL, or what is wrong with it. */
+const char *epic_steer(const char *directory, const char *part, bool on, const char *verdict);
+
+/* --- epic_recover.c --- */
+
+enum epic_recovery { EPIC_AGAIN, EPIC_AGAIN_AFTER_CONFLICT, EPIC_PLANNED_ANEW, EPIC_STALLED };
+typedef void (*epic_told)(void *context, enum epic_recovery kind, const struct epic_part *part, long tried, long allowed, const char *why);
+/* Starts failed parts over as far as the user allows, and tells each thing
+ * done, and once that a run stopped moving. */
+void epic_recover(const struct epic *epic, long retries, epic_told tell, void *context);
+
+/* --- epic_envelope.c: plans that start without the user --- */
+
 /* How many plans the user lets start without them in the epic whose records
  * directory holds, and how many of those are left. */
 long epic_plans_allowed(const char *directory);
@@ -130,6 +165,35 @@ long epic_plans_left(const char *directory);
 /* Why the draft in planning was held back for the part whose records are in
  * own; "" when it was not. */
 void epic_held(const char *own, const char *planning, char *out, size_t size);
-/* epic-criteria, epic-tools and epic-measure. */
-json_object *epic_goal_cli(int argc, char **argv);
+enum epic_alone { EPIC_ALONE_NOT, EPIC_ALONE_STARTS, EPIC_ALONE_HELD };
+/* Whether the draft in file may start alone; passes says that the policy
+ * allows it. HELD, with why, the first time that it may not. */
+enum epic_alone epic_alone(const char *directory, const char *part, const char *file, bool passes, const char **why);
+/* Counts one that did. */
+bool epic_alone_took(const char *directory, const char *part, const char *file);
+
+/* --- epic_goal.c: the criteria --- */
+
+void epic_criteria_print(json_object *epic);
+/* An answer that names the commands the plan policy does not allow, or NULL. */
+json_object *epic_criteria_refused(json_object *epic, json_object *policy);
+/* Changes into tree, a checkout of the commit measured, runs every criterion's
+ * command there and writes records/<id> ("pass", or "fail" and why),
+ * records/<id>.log and, first, the criteria measured. True when all ran. */
+bool epic_criteria_run(json_object *epic, const char *tree, const char *records);
+
+/* --- epic_standing.c: a standing goal --- */
+
+struct standing { json_object *document, *list; const char *goal; size_t count; };
+/* A measurement; records is "" before the first one. */
+struct standing_measured { char commit[65], branch[256], records[F_PATH]; int64_t time; };
+/* The goal in a file as it is kept, or the answer that says what is wrong. */
+json_object *standing_read(const char *file, json_object **kept);
+bool standing_open(struct standing *goal, const char *file);
+void standing_close(struct standing *goal);
+size_t standing_passing(const struct standing *goal, const char *records);
+void standing_print(const struct standing *goal, const char *records);
+json_object *standing_json(const struct standing *goal, const struct standing_measured *at, const char *name, const char *every);
+/* The event for hydra wake, on a line to free; NULL when the goal holds. */
+bool standing_event(const struct standing *goal, const struct standing_measured *at, const char *name, char **line);
 #endif

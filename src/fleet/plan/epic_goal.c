@@ -11,25 +11,15 @@
  * allows their commands, and running them on a checkout of the epic's branch.
  * Hydra writes each result itself; no agent reports one. */
 
-static json_object *unreadable(void) {
-    return plan_failure("epic", "epic_not_found", "there is no such epic, or its records are damaged", "see hydra epic list");
-}
-
-/* epic-criteria <epic>: one row for each criterion: its ID, the seconds its
- * command may take, the command and what has to hold. Nothing without any. */
-static json_object *criteria_command(int argc, char **argv) {
-    json_object *epic = argc == 2 ? plan_read(argv[1]) : NULL, *list = f_field(epic, "done_when");
-    if (!epic) return unreadable();
+void epic_criteria_print(json_object *epic) {
+    json_object *list = f_field(epic, "done_when");
     for (size_t i = 0; json_object_is_type(list, json_type_array) && i < json_object_array_length(list); i++) {
-        json_object *item = json_object_array_get_idx(list, i);
-        char command[1024], *text = strdup(f_string(item, "criterion") ? f_string(item, "criterion") : "");
+        json_object *item = json_object_array_get_idx(list, i); char command[1024];
         plan_argv_text(f_field(item, "run"), command, sizeof(command));
-        if (text) plan_clean(text, false);
-        printf("%s\t%lld\t%s\t%s\n", f_string(item, "id"), (long long)epic_criterion_seconds(item), command, text ? text : "");
-        free(text);
+        printf("  %s: ", f_string(item, "id"));
+        epic_line(f_string(item, "criterion") ? f_string(item, "criterion") : "", EPIC_CRITERION_LIMIT);
+        printf("\n      runs: %s (at most %lld seconds)\n", command, (long long)epic_criterion_seconds(item));
     }
-    json_object_put(epic);
-    return NULL;
 }
 
 /* Says that the plan policy does not allow the tool of criterion i. */
@@ -42,25 +32,14 @@ static void tool_refused(json_object *errors, size_t i, const char *tool) {
     if (!f_format(path, sizeof(path), "done_when[%zu]", i)) plan_error(errors, path, "unauthorized", message ? message : "the tool of this criterion is not allowed");
     free(message);
 }
-/* epic-tools <epic> <policy.json>: refuses criteria whose command the
- * project's plan policy does not allow, as it would for a plan's step. */
-static json_object *tools_command(int argc, char **argv) {
-    json_object *epic = argc == 3 ? plan_read(argv[1]) : NULL, *policy = argc == 3 ? plan_read(argv[2]) : NULL;
-    json_object *list = f_field(epic, "done_when"), *tools = f_field(f_field(policy, "envelope"), "tools"), *errors, *result, *data;
+json_object *epic_criteria_refused(json_object *epic, json_object *policy) {
+    json_object *list = f_field(epic, "done_when"), *tools = f_field(f_field(policy, "envelope"), "tools"), *errors = json_object_new_array();
     size_t count = json_object_is_type(list, json_type_array) ? json_object_array_length(list) : 0;
-    if (!epic || !json_object_is_type(tools, json_type_array)) { json_object_put(epic); json_object_put(policy); return unreadable(); }
-    errors = json_object_new_array();
     for (size_t i = 0; i < count; i++) {
         const char *tool = f_text(json_object_array_get_idx(f_field(json_object_array_get_idx(list, i), "run"), 0));
-        if (!tool || !plan_has(tools, tool)) tool_refused(errors, i, tool ? tool : "");
+        if (!tool || !json_object_is_type(tools, json_type_array) || !plan_has(tools, tool)) tool_refused(errors, i, tool ? tool : "");
     }
-    json_object_put(epic); json_object_put(policy);
-    if (!json_object_array_length(errors)) { json_object_put(errors); return NULL; }
-    result = plan_failure("epic", "invalid_epic", "the epic cannot be used; see data.diagnostics", "fix each listed problem and publish it again");
-    data = json_object_new_object();
-    json_object_object_add(data, "diagnostics", errors);
-    json_object_object_add(result, "data", data);
-    return result;
+    return epic_refused(errors);
 }
 
 /* Runs one criterion's command in the current directory. Its output goes to
@@ -85,30 +64,15 @@ static bool measure(json_object *item, const char *records) {
     else if (cap.status) cut = f_format(verdict, sizeof(verdict), "fail\texit %d", cap.status);
     f_capture_free(&cap);
     if (cut) return false;
-    printf("%s\t%s\n", f_string(item, "id"), verdict);
-    fflush(stdout);
     return !f_write(record, verdict, strlen(verdict), true);
 }
 
-/* epic-measure <epic> <tree> <records>: runs every criterion's command in
- * tree, a checkout of the commit measured, and writes records/<id> ("pass",
- * or "fail" and why), records/<id>.log and, first, the criteria measured.
- * Fails unless all of them ran. */
-static json_object *measure_command(int argc, char **argv) {
-    json_object *epic = argc == 4 ? plan_read(argv[1]) : NULL, *list = f_field(epic, "done_when");
-    char criteria[F_PATH];
+bool epic_criteria_run(json_object *epic, const char *tree, const char *records) {
+    json_object *list = f_field(epic, "done_when"); char criteria[F_PATH];
     const char *text = list ? json_object_to_json_string_ext(list, JSON_C_TO_STRING_PLAIN) : "";
-    bool complete = epic && json_object_is_type(list, json_type_array) && argv[3][0] == '/' && !chdir(argv[2]);
     /* The results are those of these criteria: other commands for the same
      * commit, approved later, are not measured by them. */
-    complete = complete && !f_path(criteria, sizeof(criteria), argv[3], EPIC_MEASURED_CRITERIA) && !f_write(criteria, text, strlen(text), true);
-    for (size_t i = 0; complete && i < json_object_array_length(list); i++) complete = measure(json_object_array_get_idx(list, i), argv[3]);
-    json_object_put(epic);
-    return complete ? NULL : plan_failure("epic", "not_measured", "the goal's criteria could not all be run", "run hydra epic measure");
-}
-
-json_object *epic_goal_cli(int argc, char **argv) {
-    if (!strcmp(argv[0], "epic-criteria")) return criteria_command(argc, argv);
-    if (!strcmp(argv[0], "epic-tools")) return tools_command(argc, argv);
-    return measure_command(argc, argv);
+    bool complete = json_object_is_type(list, json_type_array) && !chdir(tree) && !f_path(criteria, sizeof(criteria), records, EPIC_MEASURED_CRITERIA) && !f_write(criteria, text, strlen(text), true);
+    for (size_t i = 0; complete && i < json_object_array_length(list); i++) complete = measure(json_object_array_get_idx(list, i), records);
+    return complete;
 }

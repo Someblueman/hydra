@@ -57,16 +57,6 @@ json_object *plan_check_cli(int argc, char **argv) {
  * /dev/null and hangups ignored, and prints its PID. A terminal that closes
  * afterwards cannot signal it, as it would a background job of the shell that
  * started it (whose native helpers would then stop mid-step). */
-json_object *plan_detach_cli(int argc, char **argv) {
-    int input = argc >= 3 ? open(argv[1], O_RDONLY | O_NOFOLLOW) : -1;
-    pid_t pid;
-    if (input < 0) return plan_failure("workflow plan detach", "invalid_arguments", "use detach <stdin-file> <program> [<argument>...] with a readable file", "run hydra plan approve");
-    pid = f_detach(NULL, input, argv + 2);
-    close(input);
-    if (pid < 0) return plan_failure("workflow plan detach", "spawn_failed", "could not start the detached process", "check the process limit, then approve again");
-    printf("%ld\n", (long)pid);
-    return NULL;
-}
 
 json_object *plan_verified_commit(const char *run, const char *branch, char commit[65], char id[65]) {
     char path[F_PATH], *state = f_path(path, sizeof(path), run, "state") ? NULL : f_read(path, 64);

@@ -283,11 +283,63 @@ const struct command_entry command_table[] = {
              "revision is published but fails it, 4 when it is published but could not be checked;\n"
              "any other failure (1, or 2 for usage) published nothing and kept the previous draft.\n"
              "Expert planning (full schema, compile, explain and compare): hydra workflow plan --help\n"},
-    {.name = "epic", .about = "Work towards a bigger goal with several plans that build on each other", .own_help = true,
+    {.name = "epic", .about = "Work towards a bigger goal with several plans that build on each other",
      .first = "new list show approve status pause continue retry replan done measure notes decide steer land remove schema propose", .commands = epic_commands,
-     .more = "Usage: hydra epic --help (the format of an epic: hydra epic schema)\n"},
-    {.name = "goal", .about = "Keep something true: measure it on a timer, and start an agent when it fails", .own_help = true,
-     .first = "add list status check remove", .commands = goal_commands, .more = "Usage: hydra goal --help\n"},
+     .more = "Usage: hydra epic new <goal> [--profile <profile>] [--branch <head>]\n"
+             "       hydra epic list\n"
+             "       hydra epic show [<epic>]\n"
+             "       hydra epic approve [<epic>] [--accept <sha256>] [--parallel <n>] [--retries <n>] [--plans <n>]\n"
+             "       hydra epic status [<epic>] [--json]\n"
+             "       hydra epic pause|continue [<epic>]\n"
+             "       hydra epic retry|replan|done <part> [--epic <epic>]\n"
+             "       hydra epic measure [<epic>]\n"
+             "       hydra epic notes [<epic>]\n"
+             "       hydra epic decide <text> [--epic <epic>]\n"
+             "       hydra epic steer <milestone> --on-course|--off-course <text> [--epic <epic>]\n"
+             "       hydra epic land [<epic>] [--so-far] [--keep-head]\n"
+             "       hydra epic remove <epic>\n"
+             "       hydra epic schema\n"
+             "       hydra epic propose <epic.json> [--branch <head>]\n"
+             "With no <epic>, the one epic that is not landed is meant.\n"
+             "new starts an agent that divides the goal into parts with you. approve shows every\n"
+             "plan and starts the parts; two at a time unless --parallel says otherwise (1 to 8).\n"
+             "A part whose plan fails is tried once more by itself, then an agent plans it anew\n"
+             "with you; --retries sets how often it is tried again (0 to 3, 0 leaves it to you).\n"
+             "A part without a plan waits until you approved the plan its agent wrote; --plans lets\n"
+             "up to that many such plans (0 to 32) start without you when they pass the plan policy\n"
+             "and push nothing.\n"
+             "replan has an agent plan a part with you when its turn comes, instead of the plan\n"
+             "it carries; done takes a part as done whatever happened to its plan.\n"
+             "measure runs the commands of the goal's criteria (done_when) now; Hydra does it by\n"
+             "itself after every merge, and status shows which pass.\n"
+             "Every agent of a part hears the goal, its criteria, what the parts it needs left for\n"
+             "it and the decisions so far: notes shows those, and decide adds one of your own.\n"
+             "At a milestone an agent reviews whether the epic is on course and gives its verdict\n"
+             "with steer. Off course, the parts that need the milestone wait: done lets them go on\n"
+             "as planned, retry has it reviewed again.\n"
+             "propose exits 0 when the epic it published passes the plan policy, 3 when it is\n"
+             "published but fails it; any other failure published nothing.\n"},
+    {.name = "goal", .about = "Keep something true: measure it on a timer, and start an agent when it fails",
+     .first = "add list status check remove", .commands = goal_commands,
+     .more = "Usage: hydra goal add <name> <goal.json> --every <N>m|<N>h|<N>d [--install] [--profile <profile>]\n"
+             "       hydra goal list\n"
+             "       hydra goal status <name> [--json]\n"
+             "       hydra goal check <name>          measure now, and wait for it\n"
+             "       hydra goal remove <name>\n"
+             "\n"
+             "A standing goal is something that has to stay true of the project. goal.json says what,\n"
+             "and how to tell:\n"
+             "  {\"goal\": \"The app builds and its tests pass\",\n"
+             "   \"done_when\": [{\"id\": \"tests\", \"criterion\": \"The tests pass\", \"run\": [\"make\", \"test\"]}]}\n"
+             "done_when is as in an epic (hydra epic schema): 1 to 32 criteria, each with a command\n"
+             "that the plan policy allows, and optionally a timeout in seconds.\n"
+             "\n"
+             "Hydra runs the commands at that interval on the commit your checkout is at, in a\n"
+             "checkout of its own. When one fails, an agent starts in a head of its own, finds out\n"
+             "why and publishes a plan or an epic that makes the goal hold again; you approve it.\n"
+             "The same criteria failing on the same commit start one agent, and one works at a time.\n"
+             "--every needs a timer: --install sets it up, or see hydra schedule status wake-goal-<name>.\n"
+             "hydra wake status goal-<name> shows the agents it started.\n"},
     {.name = "workflow", .about = "Run or inspect finite, recoverable workflow definitions", .own_help = true,
      .first = "list show validate dry-run run status cancel resume replay requests decide statistics-data statistics-json statistics-compare plan", .commands = workflow_commands,
      .more = "Usage: hydra workflow list\n"

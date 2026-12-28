@@ -52,7 +52,6 @@ json_object *away_rebind(json_object *compiled, const char *root, const char *ou
  * sent for the plan, in the project's checkout. word is the commit to start
  * from or the answer, step the step that asked; NULL for the others. */
 json_object *away_receive(const char *op, const char *directory, const char *word, const char *step);
-/* away-hosts and away-place of hydra-fleet workflow-plan. */
+/* away-hosts of hydra-fleet workflow-plan. */
 json_object *away_hosts_cli(int argc, char **argv);
-json_object *away_place_cli(int argc, char **argv);
 #endif

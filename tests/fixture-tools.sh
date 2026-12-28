@@ -27,6 +27,11 @@ fixture_bundle() {
     "$_ft_binary" "$@"
 }
 
+fixture_epic() {
+    _fixture_tool "$(CDPATH='' cd -- "${HYDRA_TEST_ROOT:-${root:?}}" && pwd)" fixture-epic || return 1
+    "$_ft_binary" "$@"
+}
+
 statistics_evidence() {
     _fixture_tool "$(CDPATH='' cd -- "$(dirname "$1")/.." && pwd)" native-tests/statistics-evidence || return 1
     BUILD_DIR="$_ft_build" "$_ft_binary" "$@"
