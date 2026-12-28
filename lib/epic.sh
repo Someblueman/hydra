@@ -260,6 +260,55 @@ epic_merge() {
     return 1
 }
 
+# Usage: epic_merge_branch <branch> <commit> <worktree> <into> <message> <next step on a conflict>
+# Merges an epic's branch into another epic's worktree, under the locks a
+# landing holds. Run it in a subshell.
+epic_merge_branch() {
+    git_isolate_config
+    parallel_head_load "$1" || return 1
+    integration_plan_preflight "$1" "$2" "$3" "$4" || return 1
+    ! integration_plan_has "$3" "$2" || return 0
+    integration_land_lock "integration_${PARALLEL_HEAD_ID}" 'land source operation' || return 1
+    integration_land_lock "integration_target_${LIFECYCLE_PROJECT_ID}" 'land target operation' || { release_lock "integration_${PARALLEL_HEAD_ID}"; return 1; }
+    _emb_status=0
+    integration_plan_has "$3" "$2" || integration_plan_merge "$1" "$2" "$3" "$5" "$6" || _emb_status=1
+    integration_release_locks "integration_${PARALLEL_HEAD_ID}" "integration_target_${LIFECYCLE_PROJECT_ID}"
+    return "$_emb_status"
+}
+
+# Usage: epic_merge_inner <epic-dir> <part> <inner epic> <worktree>
+# Merges the branch of an epic whose parts are all done into the epic it is a
+# part of, as that part's result.
+epic_merge_inner() {
+    _emi_part="$1/parts/$2" _emi_dir="${1%/*}/$3"
+    hydra_private_mkdir "$_emi_part" || return 1
+    _load_libs hooks integration integration_plan kill
+    if ! _emi_tree="$(epic_worktree "$_emi_dir")"; then
+        epic_problem "$_emi_part" "the worktree of the epic $3 is not available; bring it back with hydra resume $3-epic"
+        return 1
+    fi
+    if ! integration_plan_tracked_clean "$_emi_tree"; then
+        epic_problem "$_emi_part" "the worktree $_emi_tree of the epic $3 has uncommitted changes; commit them there or undo them"
+        return 1
+    fi
+    _emi_commit="$(git -C "$_emi_tree" rev-parse --verify --quiet 'HEAD^{commit}')" && _emi_before="$(git -C "$4" rev-parse --verify --quiet 'HEAD^{commit}')" &&
+        _emi_into="$(git -C "$4" branch --show-current)" && [ -n "$_emi_into" ] || return 1
+    _emi_log="$(mktemp "$1/.merge.XXXXXX")" || return 1
+    if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; epic_merge_branch "$3-epic" "$_emi_commit" "$4" "$_emi_into" "Merge the epic $3 as the part $2 of ${1##*/}" \
+        "merge $_emi_into into the epic $3 in $_emi_tree, commit there, and go on with hydra epic continue ${1##*/}") > "$_emi_log" 2>&1 < /dev/null &&
+        state_v2_write_scalar "$_emi_dir/landed" "$(printf '%s\t%s\t%s' "$_emi_commit" "$_emi_into" "$(git -C "$4" rev-parse HEAD)")"; then
+        rm -f "$_emi_part/problem" "$_emi_log"
+        workflow_plan_tool epic-handoff "${1%/epics/*}" "${1##*/}" "$4" "$2" "$_emi_before" > /dev/null 2>&1 || true
+        printf 'Merged the epic %s into the epic'"'"'s branch as its part %s.\n' "$3" "$2"
+        # Its branch has nothing left that the outer epic lacks.
+        (parallel_head_load "$3-epic" && integration_plan_retire "$3-epic" 0) > /dev/null 2>&1 || true
+        return 0
+    fi
+    epic_problem "$_emi_part" "the epic $3 does not merge in the epic's worktree $4: $(epic_error_text "$_emi_log")"
+    rm -f "$_emi_log"
+    return 1
+}
+
 # Usage: epic_slots <epic-dir> <host>
 # How many more parts may run on that computer now; "-" is this one. The user's
 # limit holds for each computer.
@@ -314,7 +363,11 @@ epic_advance_locked() {
     epic_view rows "$1" > "$1/rows.tmp" || return 1
     while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
         [ "$_ea_kind" = P ] || continue
-        case "$_ea_state:$3" in merging:*|conflict:1) epic_merge "$1" "$_ea_part" "$_ea_worker" "$2" || true ;; esac
+        case "$_ea_state:$3" in
+            merging:*|conflict:1)
+                if [ "$_ea_planned" = epic ]; then epic_merge_inner "$1" "$_ea_part" "${_ea_worker%-epic}" "$2" || true
+                else epic_merge "$1" "$_ea_part" "$_ea_worker" "$2" || true; fi ;;
+        esac
     done < "$1/rows.tmp"
     # A part that failed, or whose result did not merge, may start over.
     [ -f "$1/paused" ] || epic_recover "$1" "$2"
@@ -339,6 +392,13 @@ epic_advance_locked() {
 # Tells the conversation that proposed the epic, once, that every part is done.
 epic_finished() {
     awk -F '\t' '$1 == "E" { exit !($3 == $4) }' "$1/rows.tmp" || return 0
+    if [ -f "$1/parent" ]; then
+        # The epic this one is a part of merges it; that takes a lock of its own.
+        _ef_outer="$(cut -f1 "$1/parent")"
+        (cd "$(epic_checkout)" && workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_ef_outer" - > /dev/null) || true
+        [ -f "$1/finished" ] || ! state_v2_write_scalar "$1/finished" "$(date +%s)" || printf 'Every part of %s is done. Its result goes onto the branch of the epic %s.\n' "${1##*/}" "$_ef_outer"
+        return 0
+    fi
     [ ! -f "$1/finished" ] || return 0
     state_v2_write_scalar "$1/finished" "$(date +%s)" || return 1
     printf 'Every part of %s is done. Land it with: hydra epic land %s\n' "${1##*/}" "${1##*/}"
