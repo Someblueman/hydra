@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- **An epic can go on without you at the parts that are planned later.**
+  `hydra epic approve --plans <n>` lets up to n plans that agents write along the way start
+  by themselves, when they pass the plan policy and push nothing. Any other plan waits for
+  you as before, and `hydra epic status` says why. See
+  [Plans that start without you](docs/workflows.md#plans-that-start-without-you).
 - **The parts of an epic tell each other what they did.** Every agent of a part hears
   the goal of the epic, its criteria, what the parts it needs left for it and the
   decisions so far. `hydra epic notes` shows them and `hydra epic decide` adds one of

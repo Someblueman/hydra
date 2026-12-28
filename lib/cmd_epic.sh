@@ -33,8 +33,9 @@ parts   1 to 32 parts. Each is one plan with one result. Each has a unique id
                      epic, and it starts by itself when its turn comes.
           objective  what the part achieves. Needed without a plan: the epic stops
                      there, an agent plans the part with the user on the code
-                     written so far, and the user approves that plan. Parts that
-                     do not need it go on.
+                     written so far, and the user approves that plan, unless
+                     the user let plans start alone (hydra epic approve --plans).
+                     Parts that do not need it go on.
 done_when  Optional: 1 to 32 criteria of the goal itself. Each has a unique id,
         criterion (what has to hold) and run (the command that shows it, as a
         list of strings), and may have timeout (seconds, default 600). Hydra
@@ -55,7 +56,7 @@ cmd_epic_usage() {
         'Usage: hydra epic new <goal> [--profile <profile>] [--branch <head>]' \
         '       hydra epic list' \
         '       hydra epic show [<epic>]' \
-        '       hydra epic approve [<epic>] [--accept <sha256>] [--parallel <n>] [--retries <n>]' \
+        '       hydra epic approve [<epic>] [--accept <sha256>] [--parallel <n>] [--retries <n>] [--plans <n>]' \
         '       hydra epic status [<epic>] [--json]' \
         '       hydra epic pause|continue [<epic>]' \
         '       hydra epic retry|replan|done <part> [--epic <epic>]' \
@@ -71,6 +72,9 @@ cmd_epic_usage() {
         'plan and starts the parts; two at a time unless --parallel says otherwise (1 to 8).' \
         'A part whose plan fails is tried once more by itself, then an agent plans it anew' \
         'with you; --retries sets how often it is tried again (0 to 3, 0 leaves it to you).' \
+        'A part without a plan waits until you approved the plan its agent wrote; --plans lets' \
+        'up to that many such plans (0 to 32) start without you when they pass the plan policy' \
+        'and push nothing.' \
         'replan has an agent plan a part with you when its turn comes, instead of the plan' \
         'it carries; done takes a part as done whatever happened to its plan.' \
         'measure runs the commands of the goal'"'"'s criteria (done_when) now; Hydra does it by' \
@@ -220,7 +224,7 @@ cmd_epic_propose() (
     printf 'Epic %s saved; its plans pass the project'"'"'s plan policy. The user reviews it with hydra epic show and approves it with hydra epic approve. Nothing has run.\n' "$_cep_id"
 )
 
-# Usage: cmd_epic_review <epic-dir> <scratch-dir> <parallel>
+# Usage: cmd_epic_review <epic-dir> <scratch-dir> <parallel> [<plans>]
 # Prints what approving would run: every part with its plan in words. Sets
 # _cer_digest to what the approval binds. Fails when a plan cannot start.
 cmd_epic_review() {
@@ -239,7 +243,8 @@ cmd_epic_review() {
         fi
         workflow_plan_tool epic-plan "$2/draft.json" "$_cer_part" 1 > "$2/plan.json" || return 1
         if [ ! -s "$2/plan.json" ]; then
-            echo 'The epic stops here: an agent plans this part with you, and you approve that plan.'
+            if [ "${4:-0}" -gt 0 ]; then echo "An agent plans this part when its turn comes. Its plan starts without you when it passes the plan policy and pushes nothing; at most ${4} plans start so."
+            else echo 'The epic stops here: an agent plans this part with you, and you approve that plan.'; fi
             continue
         fi
         if ! epic_compile "$2/draft.json" "$_cer_part" 1 "$2/policy.json" "$_cer_root" "$2"; then
@@ -302,12 +307,12 @@ cmd_epic_head() {
 }
 
 cmd_epic_approve() (
-    _cea_epic="" _cea_accept="" _cea_parallel="" _cea_retries=""
+    _cea_epic="" _cea_accept="" _cea_parallel="" _cea_retries="" _cea_plans=""
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --accept|--parallel|--retries)
+            --accept|--parallel|--retries|--plans)
                 [ "$#" -ge 2 ] || { cli_invalid epic "$1 needs a value" || exit 1; }
-                case "$1" in --accept) _cea_accept="$2" ;; --parallel) _cea_parallel="$2" ;; *) _cea_retries="$2" ;; esac
+                case "$1" in --accept) _cea_accept="$2" ;; --parallel) _cea_parallel="$2" ;; --plans) _cea_plans="$2" ;; *) _cea_retries="$2" ;; esac
                 shift ;;
             -*) cli_invalid epic "unknown option '$1'" || exit 1 ;;
             *) [ -z "$_cea_epic" ] || { cli_invalid epic 'name at most one epic' || exit 1; }; _cea_epic="$1" ;;
@@ -316,6 +321,7 @@ cmd_epic_approve() (
     done
     case "$_cea_parallel" in ''|[1-8]) ;; *) cli_invalid epic '--parallel is a number from 1 to 8' || exit 1 ;; esac
     case "$_cea_retries" in ''|[0-3]) ;; *) cli_invalid epic '--retries is a number from 0 to 3' || exit 1 ;; esac
+    case "$_cea_plans" in ''|[0-9]|[12][0-9]|3[0-2]) ;; *) cli_invalid epic '--plans is a number from 0 to 32' || exit 1 ;; esac
     workflow_plan_agent_guard epic 'approve an epic' 'approve it from your own terminal with hydra epic approve' || exit 1
     if [ -z "$_cea_accept" ] && [ ! -t 0 ]; then
         cli_error epic approval_required 'approving an epic needs a terminal to answer on, or --accept <sha256>' 'run hydra epic approve in your terminal; automation passes the digest hydra epic show printed'
@@ -331,10 +337,10 @@ cmd_epic_approve() (
     trap 'exit 143' TERM
     _load_lib workflow_plan_proposal
     if [ -n "$_cea_accept" ]; then
-        cmd_epic_review "$_ce_dir" "$_cea_tmp" "$_cea_parallel" > "$_cea_tmp/text" || exit 1
+        cmd_epic_review "$_ce_dir" "$_cea_tmp" "$_cea_parallel" "${_cea_plans:-0}" > "$_cea_tmp/text" || exit 1
         [ "$_cea_accept" = "$_cer_digest" ] || { cli_error epic digest_mismatch 'this is not the epic that digest names: it changed since it was reviewed' 'review it again with hydra epic show'; exit 1; }
     else
-        cmd_epic_review "$_ce_dir" "$_cea_tmp" "$_cea_parallel" || exit 1
+        cmd_epic_review "$_ce_dir" "$_cea_tmp" "$_cea_parallel" "${_cea_plans:-0}" || exit 1
         printf '\nRun this epic? [y/N] '
         IFS= read -r _cea_answer || _cea_answer=""
         case "$_cea_answer" in y|Y|yes|YES|Yes) ;; *) echo 'Not approved; nothing ran.'; exit 1 ;; esac
@@ -342,6 +348,10 @@ cmd_epic_approve() (
     cmd_epic_head "$_ce_dir" || exit 1
     # What was shown is what is stored, whatever was published meanwhile.
     [ -z "$_cea_retries" ] || state_v2_write_scalar "$_ce_dir/retries" "$_cea_retries" || exit 1
+    if [ -n "$_cea_plans" ]; then
+        if [ "$_cea_plans" -gt 0 ]; then state_v2_write_scalar "$_ce_dir/plans" "$_cea_plans" || exit 1; else rm -f "$_ce_dir/plans"; fi
+        rm -f "$_ce_dir/alone"
+    fi
     state_v2_write_scalar "$_ce_dir/parallel" "$_cea_parallel" &&
         mv "$_cea_tmp/policy.json" "$_ce_dir/policy.json" &&
         mv "$_cea_tmp/draft.json" "$_ce_dir/approved.json" &&
