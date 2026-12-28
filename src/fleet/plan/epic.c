@@ -167,3 +167,33 @@ json_object *epic_part_plan(json_object *epic, const char *part, int64_t attempt
         renamed(json_object_array_get_idx(steps, i), "branch", attempt);
     return plan;
 }
+
+/* --- reading one --- */
+
+json_object *epic_refused(json_object *errors) {
+    json_object *result = NULL, *data;
+    if (!json_object_array_length(errors)) { json_object_put(errors); return NULL; }
+    result = plan_failure("epic", "invalid_epic", "the epic cannot be used; see data.diagnostics", "fix each listed problem and publish it again");
+    data = json_object_new_object();
+    json_object_object_add(data, "diagnostics", errors);
+    json_object_object_add(result, "data", data);
+    return result;
+}
+json_object *epic_draft(const char *file, json_object **refused) {
+    json_object *errors = json_object_new_array(), *draft = plan_read(file), *epic = NULL;
+    if (!draft) plan_error(errors, "$", "invalid_json", "expected a bounded UTF-8 JSON object without duplicate members");
+    else epic = epic_normal(draft, errors);
+    json_object_put(draft);
+    if ((*refused = epic_refused(errors))) { json_object_put(epic); return NULL; }
+    return epic;
+}
+json_object *epic_dropped(json_object *epic, char *const started[], size_t count) {
+    json_object *errors = json_object_new_array();
+    for (size_t i = 0; i < count; i++) {
+        char message[160];
+        if (plan_index(f_field(epic, "parts"), started[i]) >= 0) continue;
+        (void)f_format(message, sizeof(message), "part %.64s has started, so the epic must keep it", started[i]);
+        plan_error(errors, "parts", "started_part", message);
+    }
+    return epic_refused(errors);
+}

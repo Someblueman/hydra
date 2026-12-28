@@ -8,13 +8,19 @@
 #include <string.h>
 #include <unistd.h>
 
-bool plan_head_load(struct plan_head *head, const char *branch) {
+bool plan_head_find(struct plan_head *head, const char *branch) {
     char instances[F_PATH];
-    if (!f_head_of_branch(branch, &head->head)) { fprintf(stderr, "Error: no Hydra head for branch '%s'\n", branch); return false; }
+    *head = (struct plan_head){0};
+    if (!f_head_of_branch(branch, &head->head)) { *head->head.id = '\0'; return false; }
     f_record_copy(head->head.directory, "current-instance", head->instance, sizeof(head->instance));
-    if (!f_id(head->instance)) { fprintf(stderr, "Error: head '%s' has no valid current instance\n", branch); return false; }
-    return !f_path(instances, sizeof(instances), head->head.directory, "instances") && f_record_directory(instances, head->instance) &&
+    return f_id(head->instance) && !f_path(instances, sizeof(instances), head->head.directory, "instances") && f_record_directory(instances, head->instance) &&
         !f_path(head->planning, sizeof(head->planning), head->head.directory, "planning");
+}
+bool plan_head_load(struct plan_head *head, const char *branch) {
+    if (plan_head_find(head, branch)) return true;
+    if (!*head->head.id) fprintf(stderr, "Error: no Hydra head for branch '%s'\n", branch);
+    else fprintf(stderr, "Error: head '%s' has no valid current instance\n", branch);
+    return false;
 }
 bool plan_head_returned(const char *planning) {
     char draft[F_PATH], digest[65];

@@ -17,6 +17,6 @@ bool task_branch_valid(const char *name);
 bool task_branch_name(const char *name, char *out, size_t size);
 /* True when the guided local policy can name this recorded head profile as a
  * profile:<name> tool (a plan ID other than none); mirrors
- * workflow_plan_local_profile in lib/workflow_plan_proposal.sh. */
+ * plan_head_profile in src/fleet/launch/policy.c. */
 bool task_profile_tool(const char *profile);
 #endif

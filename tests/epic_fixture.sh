@@ -6,6 +6,8 @@ root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
+# shellcheck source=/dev/null
+. "$REPO/tests/fixture-tools.sh"
 cleanup() {
     if [ -x "$root/bin/tmux" ]; then
         PATH="$root/bin:$PATH" tmux kill-server >/dev/null 2>&1

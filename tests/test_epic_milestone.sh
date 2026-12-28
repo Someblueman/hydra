@@ -50,7 +50,7 @@ hint app half | grep -q 'an agent reviews whether the epic is on course: hydra s
 assert_success $? 'status says that an agent reviews the epic' || hydra epic status app
 grep -q notes "$(hydra path app-half-review)/store.txt"
 assert_success $? 'the review starts from what the epic has so far'
-"$HYDRA_FLEET_BIN" workflow-plan epic-review-prompt "$store" app approved.json "$(hydra path app-epic)" half > "$root/prompt"
+HYDRA_TEST_ROOT="$REPO" fixture_epic review "$store" app "$(hydra path app-epic)" half > "$root/prompt"
 grep -q 'What this milestone asks: Does the store hold what the screen will need?' "$root/prompt" && grep -q 'store (done, and in this worktree)' "$root/prompt" &&
     grep -q 'hydra epic steer half --off-course' "$root/prompt" && grep -q 'wrote store.txt' "$root/prompt"
 assert_success $? 'the reviewer hears the question, the parts, what the needed part left and how to give its verdict' || cat "$root/prompt"

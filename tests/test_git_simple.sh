@@ -12,35 +12,6 @@
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 
-# Test git_branch_exists function with empty/invalid inputs
-test_git_branch_exists_edge_cases() {
-    echo "Testing git_branch_exists edge cases..."
-    
-    # Test empty branch name
-    git_branch_exists ""
-    assert_failure $? "git_branch_exists should return failure for empty branch name"
-    
-    # Test with whitespace-only branch name
-    git_branch_exists "   "
-    assert_failure $? "git_branch_exists should return failure for whitespace-only branch name"
-}
-
-# Integration test that actually creates a git repo
-test_git_functions_integration() {
-    echo "Testing git functions integration..."
-    
-    # Check if current branch exists
-    current_branch="$(git branch --show-current 2>/dev/null || echo "main")"
-    if [ -n "$current_branch" ]; then
-        git_branch_exists "$current_branch"
-        assert_success $? "git_branch_exists should succeed for current branch '$current_branch'"
-    fi
-    
-    # Test non-existent branch
-    git_branch_exists "definitely-does-not-exist-$(date +%s)"
-    assert_failure $? "git_branch_exists should fail for non-existent branch"
-}
-
 # Advanced refs support (safe charset relaxed, core safety retained)
 test_advanced_refs_mode() {
     echo "Testing advanced refs mode..."
@@ -65,8 +36,6 @@ test_advanced_refs_mode() {
 echo "Running git.sh unit tests (edge cases and validation)..."
 echo "================================================"
 
-test_git_branch_exists_edge_cases
-test_git_functions_integration
 test_advanced_refs_mode
 
 test_summary

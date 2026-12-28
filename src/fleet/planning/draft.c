@@ -75,13 +75,13 @@ static bool find_root(struct draft *draft, const struct f_caller *by) {
     free(epic);
     return found;
 }
-static bool compile(struct draft *draft) {
+static bool compile(struct draft *draft, const struct f_caller *by) {
     char policy[F_PATH], assets[F_PATH]; const char *planning = draft->head.planning, *digest; json_object *answer; bool good;
     if (f_path(policy, sizeof(policy), planning, "policy.json") || f_path(assets, sizeof(assets), planning, "assets") || f_path(draft->compiled, F_PATH, draft->scratch, "compiled.json") || chdir(draft->root)) return false;
     answer = plan_compile_files(draft->plan, policy, draft->root, draft->compiled, assets);
     digest = f_string(f_field(answer, "data"), "sha256");
     good = json_object_get_boolean(f_field(answer, "ok")) && digest && !f_copy(draft->digest, sizeof(draft->digest), digest);
-    if (!good) {
+    if (!good && !by->quiet) {
         fprintf(stderr, "Revision %lld of the plan from %s cannot be approved:\n", (long long)draft->revision, draft->branch);
         plan_diagnostics_print(answer, stderr);
     }
@@ -95,7 +95,7 @@ bool draft_open(struct draft *draft, const struct f_caller *by) {
     draft->revision = f_record_number(planning, "revision");
     if (!draft->revision) draft->revision = 1;
     if (!plan_scratch(planning, ".review.XXXXXX", draft->scratch) || f_path(draft->plan, F_PATH, planning, "draft.json") || f_hash(draft->plan, draft->proposed)) return f_say_failed(by);
-    return plan_head_policy(draft->head.head.directory, planning, false) && find_root(draft, by) && compile(draft);
+    return plan_head_policy(draft->head.head.directory, planning, by->quiet) && find_root(draft, by) && compile(draft, by);
 }
 void draft_close(struct draft *draft) {
     if (*draft->scratch) (void)f_remove_tree(draft->scratch);
@@ -104,11 +104,4 @@ void draft_close(struct draft *draft) {
 bool draft_current(const struct draft *draft) {
     char file[F_PATH], digest[65];
     return !f_path(file, sizeof(file), draft->head.planning, "draft.json") && !f_hash(file, digest) && !strcmp(digest, draft->proposed) && !plan_head_returned(draft->head.planning);
-}
-int plan_draft_command(int argc, char **argv) {
-    const struct f_caller by = {.command = "plan"}; struct draft draft;
-    if (argc != 1 || !*argv[0] || !draft_find(&draft, &by, argv[0])) return 1;
-    if (!draft_open(&draft, &by)) { draft_close(&draft); return 1; }
-    printf("%s\n%s\n%s\n%s\n", draft.scratch, draft.digest, draft.root, draft.plan);
-    return 0;
 }

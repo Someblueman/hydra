@@ -29,11 +29,6 @@
 #define BRIEF_HANDOFF 2000U
 #define BRIEF_DECISIONS 3000U
 
-static json_object *unreadable(void) {
-    return plan_failure("epic", "epic_not_found", "there is no such epic, or its records are damaged", "see hydra epic list");
-}
-
-/* Adds value cut to limit bytes, with the cut marked. */
 static void add_cut(struct hydra_text *out, const char *value, size_t limit) {
     char *shown = malloc(limit + 1);
     if (!shown) { out->failed = true; return; }
@@ -251,68 +246,51 @@ static bool keep_decisions(const char *directory, const char *part, const char *
     return write_decisions(directory, &out);
 }
 
-/* epic-handoff <project> <epic> <worktree> <part> <commit-before>: keeps what
- * the part that was just merged leaves for the others. */
-static json_object *handoff_command(int argc, char **argv) {
-    struct epic epic;
+bool epic_handoff(const struct epic *epic, const char *part, const char *before) {
     struct hydra_text out = {0};
-    char directory[F_PATH], run[F_PATH], path[F_PATH], *text, shown[NOTE_HANDOFF + 1];
-    int at;
+    char run[F_PATH], path[F_PATH], *text, shown[NOTE_HANDOFF + 1];
+    int at = plan_index(epic->parts, part);
     bool kept = false;
-    if (argc != 6 || !epic_load(&epic, argv[1], argv[2], "approved.json", argv[3])) return unreadable();
-    at = plan_index(epic.parts, argv[4]);
-    if (at < 0 || f_format(directory, sizeof(directory), "%s/epics/%s", argv[1], argv[2]) || f_format(path, sizeof(path), "%s/parts/%s/handoff", directory, argv[4])) {
-        epic_free(&epic);
-        return unreadable();
-    }
-    if (epic.part[at].run[0] && !f_format(run, sizeof(run), "%s/workflows/runs/%s", argv[1], epic.part[at].run)) summaries(&out, run);
-    changed_files(&out, argv[3], argv[5]);
+    if (at < 0 || f_format(path, sizeof(path), "%s/parts/%s/handoff", epic->directory, part)) return false;
+    if (epic->part[at].run[0] && !f_format(run, sizeof(run), "%s/workflows/runs/%s", epic->project, epic->part[at].run)) summaries(&out, run);
+    changed_files(&out, epic->tree, before);
     if ((text = hydra_text_take(&out))) {
         (void)hydra_text_show(shown, sizeof(shown), text[0] ? text : "It left no notes.\n");
-        kept = !f_write(path, shown, strlen(shown), true) && keep_decisions(directory, argv[4], shown);
-    }
-    free(text); epic_free(&epic);
-    return kept ? NULL : plan_failure("epic", "handoff_failed", "what the part leaves for the others could not be written", "see hydra epic status");
-}
-
-/* epic-decide <epic-dir> <text>: a decision of the user, which every part that
- * starts later hears. */
-static json_object *decide_command(int argc, char **argv) {
-    struct hydra_text out = {0};
-    char *text = argc == 3 ? strdup(argv[2]) : NULL;
-    bool fits = text && text[0] && strlen(text) <= NOTE_DECISION, written = false;
-    if (fits) {
-        plan_clean(text, false);
-        if (decisions_without(&out, argv[1], "") >= NOTE_DECISIONS) {
-            free(text); hydra_text_free(&out);
-            return plan_failure("epic", "too_many_decisions", "an epic keeps at most 64 decisions", "see them with hydra epic notes");
-        }
-        hydra_text_format(&out, NOTE_USER "\t%s\n", text);
-        written = write_decisions(argv[1], &out);
+        kept = !f_write(path, shown, strlen(shown), true) && keep_decisions(epic->directory, part, shown);
     }
     free(text);
-    if (!fits) return plan_failure("epic", "invalid_arguments", "a decision is one line of 1 to 300 bytes", "run hydra epic --help");
-    return written ? NULL : unreadable();
+    return kept;
 }
 
-/* epic-notes <epic-dir> <document>: the decisions, and what each merged part
- * left for the others. */
-static json_object *notes_command(int argc, char **argv) {
-    json_object *epic = argc == 3 ? plan_read(argv[2]) : NULL, *parts = f_field(epic, "parts");
+const char *epic_decide(const char *directory, const char *decision) {
+    struct hydra_text out = {0};
+    char *text; bool written;
+    if (!decision[0] || strlen(decision) > NOTE_DECISION) return "a decision is one line of 1 to 300 bytes";
+    if (decisions_without(&out, directory, "") >= NOTE_DECISIONS) { hydra_text_free(&out); return "an epic keeps at most 64 decisions"; }
+    if (!(text = strdup(decision))) { hydra_text_free(&out); return "the decision could not be written"; }
+    plan_clean(text, false);
+    hydra_text_format(&out, NOTE_USER "\t%s\n", text);
+    written = write_decisions(directory, &out);
+    free(text);
+    return written ? NULL : "the decision could not be written";
+}
+
+bool epic_notes_print(const char *directory, json_object *epic) {
+    json_object *parts = f_field(epic, "parts");
     struct hydra_text out = {0};
     char *text;
-    if (!epic || !json_object_is_type(parts, json_type_array)) { json_object_put(epic); return unreadable(); }
-    brief_decisions(&out, argv[1], SIZE_MAX);
+    if (!json_object_is_type(parts, json_type_array)) return false;
+    brief_decisions(&out, directory, SIZE_MAX);
     if (!out.length) hydra_text_add(&out, "No decisions yet.\n");
     for (size_t i = 0; i < json_object_array_length(parts); i++) {
         const char *id = f_string(json_object_array_get_idx(parts, i), "id");
-        char *handoff = id ? handoff_of(argv[1], id) : NULL;
+        char *handoff = id ? handoff_of(directory, id) : NULL;
         if (handoff) hydra_text_format(&out, "\n=== %s left for the others\n%s", id, handoff);
         free(handoff);
     }
     if ((text = hydra_text_take(&out))) fputs(text, stdout);
-    free(text); json_object_put(epic);
-    return NULL;
+    free(text);
+    return text != NULL;
 }
 
 json_object *epic_briefed(const char *plan, const char *directory, const char *part) {
@@ -323,10 +301,4 @@ json_object *epic_briefed(const char *plan, const char *directory, const char *p
     else { json_object_put(document); document = NULL; }
     json_object_put(epic);
     return document;
-}
-
-json_object *epic_notes_cli(int argc, char **argv) {
-    if (!strcmp(argv[0], "epic-handoff")) return handoff_command(argc, argv);
-    if (!strcmp(argv[0], "epic-decide")) return decide_command(argc, argv);
-    return notes_command(argc, argv);
 }

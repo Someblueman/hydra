@@ -15,14 +15,9 @@
 
 #define STANDING_GOAL 2000
 
-static json_object *unreadable(void) {
-    return plan_failure("goal", "goal_not_found", "there is no such goal, or its records are damaged", "see hydra goal list");
-}
-
-/* epic-standing-read <file>: the goal as it is kept, or what is wrong. */
-static json_object *read_command(int argc, char **argv) {
+json_object *standing_read(const char *file, json_object **kept) {
     static const char *const keys[] = {"goal", "done_when", NULL};
-    json_object *draft = argc == 2 ? plan_read(argv[1]) : NULL, *errors = json_object_new_array(), *out = json_object_new_object(), *result, *data;
+    json_object *draft = plan_read(file), *errors = json_object_new_array(), *out = json_object_new_object(), *refused;
     const char *goal = f_string(draft, "goal");
     if (!draft || !json_object_is_type(draft, json_type_object) || !task_keys(draft, keys)) {
         plan_error(errors, "$", "invalid_goal", "a goal is a JSON object with goal, what has to stay true, and done_when, the criteria that show it");
@@ -33,17 +28,10 @@ static json_object *read_command(int argc, char **argv) {
         else epic_criteria_normal(draft, out, errors);
     }
     json_object_put(draft);
-    if (!json_object_array_length(errors)) {
-        puts(json_object_to_json_string_ext(out, JSON_C_TO_STRING_PLAIN));
-        json_object_put(errors); json_object_put(out);
-        return NULL;
-    }
-    json_object_put(out);
-    result = plan_failure("goal", "invalid_goal", "the goal cannot be used; see data.diagnostics", "fix each listed problem and add it again");
-    data = json_object_new_object();
-    json_object_object_add(data, "diagnostics", errors);
-    json_object_object_add(result, "data", data);
-    return result;
+    refused = epic_refused(errors);
+    if (refused) { json_object_put(out); out = NULL; }
+    *kept = out;
+    return refused;
 }
 
 /* What the measurement in records says of a criterion: "pass", "fail" with
@@ -64,12 +52,7 @@ static const char *verdict(const char *records, const char *id, char *detail, si
     return state;
 }
 
-struct standing {
-    json_object *document, *list;
-    const char *goal;
-    size_t count;
-};
-static bool standing_open(struct standing *goal, const char *file) {
+bool standing_open(struct standing *goal, const char *file) {
     goal->document = plan_read(file);
     goal->list = f_field(goal->document, "done_when");
     goal->goal = f_string(goal->document, "goal");
@@ -78,24 +61,23 @@ static bool standing_open(struct standing *goal, const char *file) {
     return true;
 }
 
-/* epic-standing-rows <goal.json> <records|"">: a row "G" with the goal, then
- * one row for each criterion: state, id, why it fails, what has to hold. */
-static json_object *rows_command(int argc, char **argv) {
-    struct standing goal;
-    char *said;
-    if (argc != 3 || !standing_open(&goal, argv[1])) return unreadable();
-    if ((said = strdup(goal.goal))) { plan_clean(said, false); printf("G\t%s\n", said); }
-    free(said);
-    for (size_t i = 0; i < goal.count; i++) {
-        json_object *item = json_object_array_get_idx(goal.list, i);
-        char detail[EPIC_TEXT], *text = strdup(f_string(item, "criterion") ? f_string(item, "criterion") : "");
-        const char *state = verdict(argv[2], f_string(item, "id"), detail, sizeof(detail));
-        if (text) plan_clean(text, false);
-        printf("%s\t%s\t%s\t%s\n", state, f_string(item, "id"), detail[0] ? detail : "-", text ? text : "");
-        free(text);
+void standing_close(struct standing *goal) { json_object_put(goal->document); goal->document = NULL; }
+
+size_t standing_passing(const struct standing *goal, const char *records) {
+    size_t passing = 0; char detail[EPIC_TEXT];
+    for (size_t i = 0; i < goal->count; i++) passing += !strcmp(verdict(records, f_string(json_object_array_get_idx(goal->list, i), "id"), detail, sizeof(detail)), "pass");
+    return passing;
+}
+void standing_print(const struct standing *goal, const char *records) {
+    for (size_t i = 0; i < goal->count; i++) {
+        json_object *item = json_object_array_get_idx(goal->list, i);
+        char detail[EPIC_TEXT];
+        const char *id = f_string(item, "id"), *state = verdict(records, id, detail, sizeof(detail));
+        printf("  %-4s  %s  ", state, id);
+        epic_line(f_string(item, "criterion") ? f_string(item, "criterion") : "", EPIC_CRITERION_LIMIT);
+        if (!strcmp(state, "fail")) printf(" (%s; its output: %s/%s.log)", detail[0] ? detail : "-", records, id);
+        putchar('\n');
     }
-    json_object_put(goal.document);
-    return NULL;
 }
 
 /* The criteria with what the measurement says of each, and how many hold. */
@@ -113,20 +95,14 @@ static json_object *criteria_json(const struct standing *goal, const char *recor
     return rows;
 }
 
-/* epic-standing-json <goal.json> <records|""> <name> <commit|""> <branch|"">
- * <measured-at|0> <every>: the answer of hydra goal status --json. */
-static json_object *json_command(int argc, char **argv) {
-    struct standing goal;
-    json_object *data;
+json_object *standing_json(const struct standing *goal, const struct standing_measured *at, const char *name, const char *every) {
+    json_object *data = json_object_new_object();
     int64_t passing = 0, failing = 0;
-    if (argc != 8 || !standing_open(&goal, argv[1])) return unreadable();
-    data = json_object_new_object();
-    f_string_add(data, "name", argv[3]); f_string_add(data, "goal", goal.goal); f_string_add(data, "every", argv[7]);
-    f_nullable_add(data, "commit", argv[4][0] ? argv[4] : NULL); f_nullable_add(data, "branch", argv[5][0] ? argv[5] : NULL);
-    f_nullable_int_add(data, "measured_at", strtoll(argv[6], NULL, 10) > 0 ? strtoll(argv[6], NULL, 10) : -1);
-    json_object_object_add(data, "criteria", criteria_json(&goal, argv[2], &passing, &failing));
-    f_int_add(data, "passing", passing); f_int_add(data, "failing", failing); f_int_add(data, "total", (int64_t)goal.count);
-    json_object_put(goal.document);
+    f_string_add(data, "name", name); f_string_add(data, "goal", goal->goal); f_string_add(data, "every", every);
+    f_nullable_add(data, "commit", at->commit[0] ? at->commit : NULL); f_nullable_add(data, "branch", at->branch[0] ? at->branch : NULL);
+    f_nullable_int_add(data, "measured_at", at->time > 0 ? at->time : -1);
+    json_object_object_add(data, "criteria", criteria_json(goal, at->records, &passing, &failing));
+    f_int_add(data, "passing", passing); f_int_add(data, "failing", failing); f_int_add(data, "total", (int64_t)goal->count);
     return f_success("goal status", data);
 }
 
@@ -151,40 +127,29 @@ static char *event_text(const struct standing *goal, const char *records, const 
     return hydra_text_take(&text);
 }
 
-/* epic-standing-event <goal.json> <records> <name> <commit> <branch>: the
- * event for hydra wake on one line when a criterion fails, nothing when all
- * hold. The same criteria failing on the same commit are the same event, so
- * they start one agent. */
-static json_object *event_command(int argc, char **argv) {
-    struct standing goal;
+/* The same criteria failing on the same commit are the same event, so they
+ * start one agent. */
+bool standing_event(const struct standing *goal, const struct standing_measured *at, const char *name, char **line) {
     struct hydra_text ids = {0};
     json_object *event;
     char *text, *failed, id[200], title[300], digest[65] = "";
     size_t failing = 0;
     bool made;
-    if (argc != 6 || !standing_open(&goal, argv[1])) return unreadable();
-    text = event_text(&goal, argv[2], argv[4], argv[5], &ids, &failing);
+    text = event_text(goal, at->records, at->commit, at->branch, &ids, &failing);
     failed = hydra_text_take(&ids);
     /* The ID names every failing criterion: the first ones as they are, and
      * all of them through a digest, so that one more failing is a new event. */
     if (failed) f_sha256_text(failed, strlen(failed), digest);
-    made = text && failed && !f_format(id, sizeof(id), "%.120s~%.16s@%.12s", failed, digest, argv[4]) &&
-        !f_format(title, sizeof(title), "The goal %s does not hold: %zu of %zu criteria fail", argv[3], failing, goal.count);
+    made = text && failed && !f_format(id, sizeof(id), "%.120s~%.16s@%.12s", failed, digest, at->commit) &&
+        !f_format(title, sizeof(title), "The goal %s does not hold: %zu of %zu criteria fail", name, failing, goal->count);
+    *line = NULL;
     if (made && failing) {
         event = json_object_new_object();
         f_string_add(event, "id", id); f_string_add(event, "title", title); f_string_add(event, "text", text);
-        f_string_add(event, "about", argv[3]); f_string_add(event, "kind", "goal");
-        puts(json_object_to_json_string_ext(event, JSON_C_TO_STRING_PLAIN));
+        f_string_add(event, "about", name); f_string_add(event, "kind", "goal");
+        *line = strdup(json_object_to_json_string_ext(event, JSON_C_TO_STRING_PLAIN)); made = *line != NULL;
         json_object_put(event);
     }
-    free(text); free(failed); json_object_put(goal.document);
-    return made ? NULL : unreadable();
-}
-
-json_object *epic_standing_cli(int argc, char **argv) {
-    if (!strcmp(argv[0], "epic-standing-read")) return read_command(argc, argv);
-    if (!strcmp(argv[0], "epic-standing-rows")) return rows_command(argc, argv);
-    if (!strcmp(argv[0], "epic-standing-json")) return json_command(argc, argv);
-    if (!strcmp(argv[0], "epic-standing-event")) return event_command(argc, argv);
-    return plan_failure("goal", "invalid_arguments", "unknown goal command", "run hydra goal --help");
+    free(text); free(failed);
+    return made;
 }

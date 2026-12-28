@@ -36,7 +36,7 @@ hint app first | grep -q 'its agent plans it, and its plan can start without you
 assert_success $? 'status says that the plan needs no approval' || hydra epic status app
 hint app late | grep -q 'then an agent plans it, and its plan can start without you'
 assert_success $? 'also for a part whose turn has not come'
-"$HYDRA_FLEET_BIN" workflow-plan epic-prompt "$store" app approved.json "$(hydra path app-epic)" first app-first-plan codex > "$root/prompt"
+HYDRA_TEST_ROOT="$REPO" fixture_epic plan "$store" app "$(hydra path app-epic)" first app-first-plan codex > "$root/prompt"
 grep -q 'allowed this plan to start without them: ask nothing and do not wait' "$root/prompt"
 assert_success $? 'the planning agent is told not to wait for the user'
 

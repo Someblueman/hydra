@@ -145,25 +145,6 @@ git_isolate_config() {
     unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 }
 
-# Check if a git branch exists
-# Usage: git_branch_exists <branch_name>
-# Returns: 0 if exists, 1 if not
-git_branch_exists() {
-    branch="$1"
-    if [ -z "$branch" ]; then
-        return 1
-    fi
-    
-    # Validate branch name for security
-    if ! validate_branch_name "$branch"; then
-        return 1
-    fi
-    
-    # Check both local and remote branches
-    git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1 ||
-        git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null 2>&1
-}
-
 # Usage: worktree_unkept_work <path>
 # Says which committed or half-done work removing the worktree would lose,
 # although git status shows a clean tree (tree_unkept in src/fleet/head/tree.c).

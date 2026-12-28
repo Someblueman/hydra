@@ -8,7 +8,7 @@ REPO="$(CDPATH='' cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=/dev/null
 . "$REPO/tests/away_fixture.sh"
 
-"$HYDRA_FLEET_BIN" workflow-plan epic-new-prompt b "$PWD" 'A notes app' > "$root/log"
+HYDRA_TEST_ROOT="$REPO" fixture_epic divide b "$PWD" 'A notes app' > "$root/log"
 grep -q 'besides this one, far can do whole plans' "$root/log" && grep -q '"host": "any" in the plan of each part' "$root/log"
 is 'the agent that divides the goal hears of the other computer'
 

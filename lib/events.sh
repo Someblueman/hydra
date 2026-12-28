@@ -43,11 +43,6 @@ event_drop_prefix_locked() {
     _event_native event drop "$1" "$2"
 }
 
-_event_digest() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
-    else shasum -a 256 "$1" | awk '{print $1}'; fi
-}
-
 _event_uint() {
     case "$1" in ''|*[!0-9]*|0[0-9]*) return 1 ;; esac
     [ "${#1}" -le 10 ] && [ "$1" -le "$2" ]

@@ -213,7 +213,6 @@ json_object *plan_policy_edit(json_object *policy, const char *option, const cha
 json_object *plan_policy_text(const char *file);
 json_object *plan_policy_rows_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
-json_object *plan_detach_cli(int argc, char **argv);
 json_object *plan_verified_commit_cli(int argc, char **argv);
 /* The commit of a run on a branch and the plan's ID, when the run succeeded,
  * its delivery verifies now, and every command after the last agent step on
@@ -225,6 +224,9 @@ json_object *plan_verified_commit(const char *run, const char *branch, char comm
 json_object *plan_summary(json_object *compiled);
 void plan_summary_text(json_object *summary);
 json_object *plan_summary_cli(int argc, char **argv);
+/* Gives the branches that the steps of a compiled plan create or run on to
+ * take, until it says false. */
+void plan_branches(json_object *compiled, bool (*take)(void *context, const char *branch), void *context);
 /* Prints the run driver's per-step hooks for exec steps on spawned heads. */
 int plan_hooks(json_object *compiled, FILE *out);
 /* The run guard: 0 when run's compiled artifact still has the accepted digest

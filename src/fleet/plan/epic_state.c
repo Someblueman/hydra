@@ -325,19 +325,28 @@ static void held_back(struct epic_part *part, const char *project, const char *d
         epic_held(own, planning, part->held, sizeof(part->held));
 }
 
+static void find_state(struct epic_part *part, const char *project, const char *worktree, bool landed) {
+    /* The user asked for another attempt than the run that failed. */
+    if (!strcmp(part->run, part->retried)) part->run[0] = '\0';
+    if (part->state != EPIC_DONE) part->state = part_state(part, project, worktree);
+    /* An epic lands with every part on its branch. That branch may have no
+     * worktree now, and the checkout asked instead may be elsewhere. */
+    if (landed && part->state == EPIC_MERGING) part->state = EPIC_DONE;
+}
+
 bool epic_load(struct epic *epic, const char *project, const char *id, const char *name, const char *worktree) {
     char directory[F_PATH], runs[F_PATH], missing[EPIC_TEXT];
+    bool landed;
     memset(epic, 0, sizeof(*epic));
-    if (!plan_id(id) || f_format(directory, sizeof(directory), "%s/epics/%s", project, id) || f_path(runs, sizeof(runs), project, "workflows/runs") ||
+    if (!plan_id(id) || f_copy(epic->project, F_PATH, project) || f_copy(epic->tree, F_PATH, worktree) || f_format(directory, sizeof(directory), "%s/epics/%s", project, id) || f_copy(epic->directory, F_PATH, directory) || f_path(runs, sizeof(runs), project, "workflows/runs") ||
         !open_epic(epic, directory, name)) return false;
     for (size_t i = 0; i < epic->count; i++) if (!open_part(epic, i, project, directory)) return false;
     if (!open_criteria(epic, directory, worktree)) return false;
     find_runs(epic, runs);
+    landed = exists(directory, "landed");
     for (size_t i = 0; i < epic->count; i++) {
         struct epic_part *part = &epic->part[i];
-        /* The user asked for another attempt than the run that failed. */
-        if (!strcmp(part->run, part->retried)) part->run[0] = '\0';
-        if (part->state != EPIC_DONE) part->state = part_state(part, project, worktree);
+        find_state(part, project, worktree, landed);
         epic->done += part->state == EPIC_DONE;
         held_back(part, project, directory);
     }

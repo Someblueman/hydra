@@ -66,7 +66,9 @@ static size_t files_changed(const struct landing *landing) {
 bool land_confirmed(const struct landing *landing, const char *what) {
     const char *alone = getenv("HYDRA_NONINTERACTIVE");
     if (!isatty(STDIN_FILENO) || (alone && *alone)) return true;
-    if (confirmed("Merge %s (commit %.12s, %zu file(s) changed, %s) into %s at %s?", landing->subject.branch, landing->commit, files_changed(landing), what, landing->into, landing->target)) return true;
+    printf("Merge %s (commit %.12s, %zu file(s) changed, %s) into %s at %s? [y/N] ", landing->subject.branch, landing->commit, files_changed(landing), what, landing->into, landing->target);
+    (void)fflush(stdout);
+    if (f_answered_yes()) return true;
     puts("Not landed; nothing was changed.");
     return false;
 }

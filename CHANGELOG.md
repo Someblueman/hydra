@@ -104,6 +104,9 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra plan` and `hydra workflow plan` run in `hydra-fleet`. Refusals that printed nothing,
   such as a tool name with a space for `hydra plan policy --allow-tool` or a plan that
   another command is changing, now say what was wrong and what to do.
+- `hydra epic` and `hydra goal` run in `hydra-fleet`. A refusal says what to do next, and an
+  epic whose goal has no criteria no longer gets a checkout to measure it in. The parts of an
+  epic inside another stay done once it is merged; they could look unfinished.
 - `hydra land`, `sync`, `integrate` and `context` run in `hydra-fleet` and need it. A refusal
   says what to do next. A sync takes 0.2 seconds instead of 0.4. When an `integrate train`
   is interrupted right after a merge, `integrate resume` runs the checks of that merge first;
