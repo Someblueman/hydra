@@ -5,6 +5,7 @@
 #include "fleet/workflow/workflow_data.h"
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define HELP "run hydra workflow --help"
 
