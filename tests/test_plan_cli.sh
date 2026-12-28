@@ -146,6 +146,10 @@ assert_success "$check" 'no run exists after refused approvals'
 on_terminal n "$HYDRA_BIN" plan approve > "$root/declined.out" 2>&1
 grep -q 'Run revision 3 of this plan? \[y/N\]' "$root/declined.out" && grep -q 'Not approved; nothing ran.' "$root/declined.out"
 assert_success $? 'declining at the prompt runs nothing'
+# Ctrl-C ends the question; what is typed after it is no answer.
+on_terminal "$(printf '\003')y" "$HYDRA_BIN" plan approve > "$root/interrupted.out" 2>&1
+if [ ! -d "$runs" ] && [ ! -d "$launches" ]; then check=0; else check=1; fi
+assert_success "$check" 'Ctrl-C at the prompt runs nothing'
 on_terminal y "$HYDRA_BIN" plan approve > "$root/approved.out" 2>&1
 run="$(sed -n 's/.*Run \(run_[0-9a-f]*\) started.*/\1/p' "$root/approved.out" | head -n 1)"
 if [ -n "$run" ]; then check=0; else check=1; cat "$root/approved.out" >&2; fi

@@ -2,6 +2,7 @@
 #include "fleet/planning/planning.h"
 #include "fleet/plan/plan.h"
 #include "fleet/state/records.h"
+#include "fleet/support/process.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -43,13 +44,6 @@ int plan_show(const struct f_caller *by, int argc, char **argv) {
 
 /* --- approve --- */
 
-static bool says_yes(void) {
-    char *line = NULL; size_t size = 0; bool yes = getline(&line, &size, stdin) > 0;
-    if (yes) line[strcspn(line, "\n")] = '\0';
-    yes = yes && (!strcmp(line, "y") || !strcmp(line, "Y") || !strcmp(line, "yes") || !strcmp(line, "YES") || !strcmp(line, "Yes"));
-    free(line);
-    return yes;
-}
 /* By the digest that was reviewed before, or by an answer to what is shown. */
 static bool agreed(const struct draft *draft, const struct f_caller *by, const char *accepted) {
     if (accepted) return !strcmp(accepted, draft->digest) ||
@@ -57,7 +51,7 @@ static bool agreed(const struct draft *draft, const struct f_caller *by, const c
     if (summary(draft)) return false;
     printf("\nRun revision %lld of this plan? [y/N] ", (long long)draft->revision);
     (void)fflush(stdout);
-    if (says_yes()) return true;
+    if (f_answered_yes()) return true;
     puts("Not approved; nothing ran.");
     return false;
 }
