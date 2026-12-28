@@ -595,6 +595,11 @@ static void test_inbox_land(const char *tui, const char *hydra, const char *fake
      * offers "L  Land it"), so the "j" below is the first move and chooses the
      * land item for good, not a default the data then takes over. */
     (void)wait_for_default_decision(&session, 12000);
+    /* On a slow computer the decision may come later still, and the land item
+     * is the default until then. Up from the first item goes nowhere, but
+     * makes the selection the user's, so that nothing takes it over. */
+    write_input(session.master, "k", 1U);
+    (void)wait_for_marker(&session, "nothing says this", 1000);
     (void)inbox_move_to(&session, "Land it in your branch");
     result(session_visible(&session, "L  Land it") && session_visible(&session, "Planned by"),
            "the item offers L to land it");

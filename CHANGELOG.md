@@ -101,6 +101,10 @@ If you installed a timer entry before, install it again to get these fixes.
   when any one is done; before, all of a batch had to finish. An unknown option is refused
   instead of being run as the command. A command that ignores its timeout and is then killed
   gives its place on the computer back.
+- `hydra claim`, `scope`, `collision`, `resource`, `gate` and `admission` run in `hydra-fleet`
+  and need it. A refusal says what was wrong, such as the option, the port range or the head,
+  where one message stood for all of them. `collision` no longer deletes expired claims; it
+  passes over them, and `claim add` and `claim list` delete them.
 - Inbox no longer starts programs at every refresh when every workflow run has
   ended and nothing was recorded since; a mark made in another window can take 30
   seconds to show there. Runs that have not ended are still read every time.

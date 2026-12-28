@@ -382,7 +382,7 @@ lock_breaker_active() {
 # this one gets as far as a claim, so the PID in a claim's name is a local one.
 #
 # Besides the locks of acquire_lock this accepts the admission lock
-# ($HYDRA_HOME/admission/lock, lib/admission.sh), which keeps the same owner
+# ($HYDRA_HOME/admission/lock, src/fleet/admission), which keeps the same owner
 # record in a directory of its own.
 remove_stale_lock_dir() {
     _rsld_path="$1"

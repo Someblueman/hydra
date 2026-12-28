@@ -11,6 +11,10 @@ struct git { pid_t pid; FILE *out; };
 /* Its output is read from out; what it complains about goes to errors, a
  * descriptor, or nowhere (-1). */
 HYDRA_MUST_USE bool git_open(struct git *git, const char *tree, int errors, const char *const args[]);
+/* The same with an index and a store for new objects of its own, so that the
+ * repository, whose objects are in others, is only read. */
+struct git_own { char index[F_PATH], objects[F_PATH], others[F_PATH]; };
+HYDRA_MUST_USE bool git_open_own(struct git *git, const char *tree, const struct git_own *own, int errors, const char *const args[]);
 /* Its exit status. */
 int git_close(struct git *git);
 int git_run(const char *tree, int errors, const char *const args[]);
