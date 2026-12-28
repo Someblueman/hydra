@@ -722,7 +722,8 @@ static void running_cases(struct app *app) {
     s->open = true; s->notice[0] = '\0'; s->scroll = 0; s->screen = SETUP_SCREEN_RUNNING;
     hosts_focus_detail(app, true);
     check(render_capture(app, frame, sizeof(frame)), "running screen renders");
-    check(strstr(frame, "Checking the host key\xe2\x80\xa6 12s") && strstr(frame, "c cancels (a rerun continues safely); b leaves it running.") &&
+    /* The next second can begin before the frame is drawn. */
+    check((strstr(frame, "Checking the host key\xe2\x80\xa6 12s") || strstr(frame, "Checking the host key\xe2\x80\xa6 13s")) && strstr(frame, "c cancels (a rerun continues safely); b leaves it running.") &&
           strstr(frame, "c cancel step") && strstr(frame, "b background"),
           "a running step shows its phrase, elapsed seconds and how to cancel or leave it running");
     setup_keys(app, "\033");
