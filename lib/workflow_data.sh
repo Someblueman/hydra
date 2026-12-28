@@ -37,8 +37,3 @@ workflow_data_definition_matches() {
     [ -f "$_wdb_dir/data.json" ] && [ ! -L "$_wdb_dir/data.json" ] &&
         [ "$(git hash-object "$_wdb_dir/data.json")" = "$(sed -n '1p' "$_wdb_dir/data-hash")" ]
 }
-
-workflow_data_bindings_match() {
-    workflow_data_definition_matches "$1" || return 1
-    [ ! -f "$1/data.json" ] || workflow_data_tool verify "$1" >/dev/null
-}

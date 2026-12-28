@@ -266,3 +266,14 @@ void f_git_isolate_config(void) {
     (void)unsetenv("GIT_CONFIG_COUNT");
     (void)unsetenv("GIT_CONFIG_PARAMETERS");
 }
+pid_t f_detach(const char *directory, int input, char *const argv[]) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        int null = open("/dev/null", O_WRONLY);
+        if ((directory && chdir(directory)) || setsid() < 0 || null < 0 || dup2(input, STDIN_FILENO) < 0 || dup2(null, STDOUT_FILENO) < 0 || dup2(null, STDERR_FILENO) < 0) _exit(127);
+        (void)signal(SIGHUP, SIG_IGN); (void)signal(SIGINT, SIG_DFL); (void)signal(SIGTERM, SIG_DFL); (void)signal(SIGPIPE, SIG_DFL);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    return pid;
+}

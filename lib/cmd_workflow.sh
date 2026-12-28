@@ -277,30 +277,7 @@ cmd_workflow() {
             [ "$_cw_state" = cancelled ]
             ;;
         requests|decide)
-            if [ "$#" -lt 2 ] || ! hydra_valid_id "$2"; then cli_error workflow invalid_arguments "a valid run ID is required" "run hydra workflow --help"; return 1; fi
-            _cw_runs="$(workflow_runs_dir)" || return 1
-            _cw_dir="$_cw_runs/$2"
-            [ -d "$_cw_dir" ] || { cli_error workflow run_not_found "workflow run not found" "use a recorded run ID"; return 1; }
-            if [ "$_cw_action" = requests ]; then
-                [ "$#" -eq 2 ] || { [ "$#" -eq 3 ] && [ "$3" = --json ]; } || cli_invalid workflow "requests takes a run ID and optionally --json" || return 1
-                workflow_approval_list "$_cw_dir" "${3:-}"
-            else
-                [ "$#" -eq 4 ] || { [ "$#" -eq 6 ] && [ "$5" = --by ]; } || { cli_error workflow invalid_arguments "decide requires a request ID and approve or reject" "run hydra workflow --help"; return 1; }
-                workflow_decision_agent_guard workflow || return 1
-                workflow_approval_decide "$_cw_dir" "$3" "$4" "${6:-}" || {
-                    # A plan asks again about what changed by itself.
-                    ! hydra_valid_id "$3" || [ ! -d "$_cw_dir/approvals/$3" ] || workflow_approval_wake "$_cw_dir" || true
-                    cli_error workflow stale_approval "request is unavailable, expired, changed, or already decided differently" "inspect requests; resume to refresh changed evidence before deciding"
-                    return 1
-                }
-                if [ ! -f "$_cw_dir/compiled.json" ]; then
-                    printf 'Decision recorded for %s; explicitly resume %s to continue.\n' "$3" "$2"
-                elif workflow_approval_wake "$_cw_dir"; then
-                    printf 'Decision recorded for %s; run %s takes it up now.\n' "$3" "$2"
-                else
-                    printf 'Decision recorded for %s, but run %s could not be continued; resume it with hydra workflow resume %s.\n' "$3" "$2" "$2"
-                fi
-            fi
+            workflow_answers_dispatch "$@"
             ;;
         resume)
             [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "resume requires a run ID" "run hydra workflow --help"; return 1; }

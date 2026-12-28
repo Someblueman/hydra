@@ -33,7 +33,7 @@ static int repair(struct wdr_run *run, const char *mode, char *out, size_t size)
     return wdr_hook(run, out, size, out == NULL, "repair", mode, NULL) ? 1 : 0;
 }
 
-/* workflow_approval_resume changes nothing unless a step waits for approval. */
+/* Taking up answers changes nothing unless a step waits for approval. */
 static bool approval_waiting(struct wdr_run *run) {
     size_t i;
     wdr_read_states(run);
@@ -43,14 +43,14 @@ static bool approval_waiting(struct wdr_run *run) {
 }
 
 /* A decision on a plan's question, or a question the code moved away from,
- * leaves this file (workflow_approval_continue in lib/workflow_approval.sh). */
+ * leaves this file (approval_wake). */
 #define APPROVAL_WAKE "approval-wake"
 
 static int apply_decisions(struct wdr_run *run) {
     char path[F_PATH];
     /* Removed first: a decision made from here on wakes the run again. */
     if (!wdr_join(path, run->dir, APPROVAL_WAKE)) (void)unlink(path);
-    if (wdr_cancel_requested(run) || !approval_waiting(run) || !wdr_hook(run, NULL, 0, false, "approval-resume", NULL, NULL)) return 0;
+    if (wdr_cancel_requested(run) || !approval_waiting(run) || !wdr_fork_approval(run, NULL)) return 0;
     (void)wdr_run_scalar(run, "state", "recovery-required");
     release(run);
     return 1;
