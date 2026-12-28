@@ -628,6 +628,7 @@ start from it. Your checkout does not change until you land the epic.
 | `hydra epic done <part>` | Takes a part as done, whatever happened to its plan. |
 | `hydra epic notes [<epic>]` | Shows the decisions and [what each merged part left](#what-the-parts-tell-each-other) for the others. |
 | `hydra epic decide "<text>" [--epic <epic>]` | Adds a decision of yours, which every part that starts later hears. |
+| `hydra epic steer <milestone> --on-course\|--off-course "<text>"` | The verdict of the review at a [milestone](#milestones). |
 | `hydra epic measure [<epic>]` | Runs the commands of the [goal's criteria](#measuring-the-goal) now and shows which pass. |
 | `hydra epic land [<epic>]` | After you confirm, merges the epic's branch into your checkout's current branch; never pushes. `--so-far` lands before every part is done. |
 | `hydra epic remove <epic>` | Takes it off the list; branches and heads are kept. |
@@ -663,6 +664,34 @@ instructions. The agent that plans a part with you hears the same, and so do the
 agents of the plan it writes. A step that
 fixes work a review rejected keeps the words Hydra gives it. A part that ran on
 another computer hands over only the files it changed.
+
+### Milestones
+
+A long epic can go wrong early and only show it at the end. A milestone is a
+point where the epic is looked at as a whole before it goes on:
+
+```json
+{"id": "half", "needs": ["store", "ui"], "milestone": "Do the store and the screens fit together well enough to build search on them?"}
+```
+
+A milestone is a part without work of its own. When the parts it needs are on
+the epic's branch, Hydra starts an agent on that branch that reviews the work
+so far: it hears the goal, the criteria and which pass, every part and its
+state, what the needed parts left and the decisions, and it changes nothing.
+It ends with its verdict:
+
+- `hydra epic steer <milestone> --on-course "<text>"` passes the milestone. The
+  parts that need it start, and they hear what the review said.
+- `hydra epic steer <milestone> --off-course "<text>"` holds the parts that need
+  the milestone. `hydra epic status` shows what the review found, and the
+  conversation that proposed the epic is told. You then decide:
+  `hydra epic done <milestone>` goes on as planned, `hydra epic retry <milestone>`
+  has it reviewed again once you changed something, and `hydra epic replan <part>`
+  has a part that follows planned anew.
+
+Parts that do not need the milestone go on meanwhile. Of the agents, only the one
+that reviews a milestone can give its verdict; you can give it yourself with
+the same command. `hydra epic notes` shows what each review said.
 
 ### Plans that start without you
 

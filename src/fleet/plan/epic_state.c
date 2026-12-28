@@ -144,10 +144,17 @@ static enum epic_state head_state(struct epic_part *part, const char *project, c
     return strcmp(desired, "running") ? EPIC_STOPPED : EPIC_PLANNING;
 }
 
+/* A milestone is under review, or its review found the epic off course. */
+static enum epic_state milestone_state(struct epic_part *part, const char *project) {
+    if (part->problem[0]) return EPIC_FAILED;
+    return part->head[0] ? head_state(part, project, "") : EPIC_READY;
+}
+
 /* What was started last for the part: a launch, a planning head or a run. */
 static enum epic_state part_state(struct epic_part *part, const char *project, const char *worktree) {
     char run[F_PATH], launch[F_PATH], accepted[EPIC_TEXT] = "";
     enum epic_state state = part->problem[0] ? EPIC_FAILED : EPIC_READY;
+    if (part->milestone) return milestone_state(part, project);
     if (f_format(run, sizeof(run), "%s/workflows/runs/%s", project, part->run) ||
         f_format(launch, sizeof(launch), "%s/workflows/launches/%s", project, part->launch)) return EPIC_FAILED;
     if (part->run[0]) {
@@ -194,6 +201,7 @@ static bool open_part(struct epic *epic, size_t i, const char *project, const ch
     part->id = f_string(source, "id");
     part->objective = f_string(source, "objective");
     if (!plan_id(part->id) || !part->objective || f_format(own, sizeof(own), "%s/parts/%s", directory, part->id)) return false;
+    part->milestone = json_object_get_boolean(f_field(source, "milestone"));
     part->planned = f_field(source, "plan") && !exists(own, "replan");
     if (part->planned && f_string(f_field(source, "plan"), "host") && strcmp(f_string(f_field(source, "plan"), "host"), "local"))
         (void)f_copy(part->wish, sizeof(part->wish), f_string(f_field(source, "plan"), "host"));

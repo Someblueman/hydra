@@ -42,6 +42,7 @@ enum epic_state {
 struct epic_part {
     const char *id, *objective; /* borrowed from the epic's document */
     bool planned;               /* carries its plan, which the user did not set aside */
+    bool milestone;             /* no work of its own: an agent reviews the epic here */
     bool stalled;               /* its run is under way and its driver gave no sign of life for a while */
     long quiet;                 /* for that many seconds, when stalled */
     enum epic_state state;
@@ -105,6 +106,8 @@ void epic_notes_add(struct hydra_text *out, json_object *epic, const char *direc
 json_object *epic_notes_cli(int argc, char **argv);
 /* epic-recover. */
 json_object *epic_recover_cli(int argc, char **argv);
+/* epic-kind, epic-review-prompt and epic-steer. */
+json_object *epic_steer_cli(int argc, char **argv);
 /* epic-alone and epic-alone-took. */
 json_object *epic_envelope_cli(int argc, char **argv);
 /* How many plans the user lets start without them in the epic whose records

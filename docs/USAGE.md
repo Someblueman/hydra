@@ -215,6 +215,7 @@ hydra epic list
 hydra epic show [EPIC]                # every part with its plan
 hydra epic approve [EPIC] [--parallel N] [--retries N]   # one y for the whole epic; a failed part is tried again N times (default 1)
 hydra epic approve [EPIC] --plans N       # up to N plans written along the way start without you, inside the plan policy and without a push
+hydra epic steer MILESTONE --on-course|--off-course "TEXT"   # the verdict of the review at a milestone; off course holds the parts that need it
 hydra epic status [EPIC] [--json]
 hydra epic pause|continue [EPIC]
 hydra epic retry|replan|done PART [--epic EPIC]

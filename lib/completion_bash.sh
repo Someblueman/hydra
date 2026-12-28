@@ -78,7 +78,7 @@ _hydra_completion() {
         fi
     fi
     if [[ ${COMP_WORDS[1]:-} == epic ]]; then
-        if [[ $COMP_CWORD -eq 2 ]]; then COMPREPLY=($(compgen -W "new list show approve status pause continue retry replan done measure notes decide land remove schema propose" -- "${cur}")); return 0; fi
+        if [[ $COMP_CWORD -eq 2 ]]; then COMPREPLY=($(compgen -W "new list show approve status pause continue retry replan done measure notes decide steer land remove schema propose" -- "${cur}")); return 0; fi
         if [[ -z $cur || $cur == -* ]]; then
             case ${COMP_WORDS[2]:-} in
                 new) COMPREPLY=($(compgen -W "--profile --branch" -- "${cur}")); return 0 ;;
