@@ -58,11 +58,17 @@ export HYDRA_TEST_TMUX_SOCKET="$tmux_socket"
 PATH="$repo_root/tests/fixtures/tui/fake-bin:$PATH"
 export PATH
 
-HYDRA_LIB_DIR="$repo_root/lib"
-export HYDRA_LIB_DIR
-# shellcheck source=bench-common.sh
+# shellcheck source=../tests/state_fixture.sh
 # shellcheck disable=SC1091
-. "$repo_root/scripts/bench-common.sh"
+. "$repo_root/tests/state_fixture.sh"
+
+now_ms() {
+    if command -v perl >/dev/null 2>&1; then
+        perl -MTime::HiRes=time -e 'printf "%.0f\n", time * 1000'
+    else
+        printf '%s000\n' "$(date +%s)"
+    fi
+}
 
 project_id="$(cd "$bench_repo" && hydra_ensure_project_id)"
 state_v2_init_project "$project_id" "$bench_repo"

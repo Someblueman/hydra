@@ -68,7 +68,7 @@ HYDRA_MUST_USE bool event_retain(const struct event_stream *stream, const struct
  * for; a log without events goes. The caller holds the lock. */
 HYDRA_MUST_USE bool event_drop(const char *file, int64_t through);
 
-/* hydra events, and what lib/events.sh asks for. */
+/* hydra events, and what tests and agents' hooks ask for. */
 int events_command(int argc, char **argv);
 int event_command(int argc, char **argv);
 /* hydra notify */

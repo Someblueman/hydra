@@ -88,8 +88,9 @@ if [ ! -d "$pack_path" ]; then assert_success 0 "applied archive GC removes only
 # again. gc-a and gc-b have a pack that expired, and this test holds a lock of
 # gc-b. Once the pack of gc-a is gone the scan is over; then the pack of gc-b
 # is made new again before gc gets the lock.
-# shellcheck source=/dev/null
-. "$(dirname "$HYDRA_BIN")/../lib/locks.sh"
+# shellcheck source=state_fixture.sh
+# shellcheck disable=SC1091
+. "$(dirname "$HYDRA_BIN")/../tests/state_fixture.sh"
 for letter in a b; do
     mkdir -p "$heads_dir/head_gc$letter/context-packs/pack_old" "$heads_dir/head_gc$letter/archives/kind/old"
     echo 1 | tee "$heads_dir/head_gc$letter/context-packs/pack_old/created-at" > "$heads_dir/head_gc$letter/archives/kind/old/created-at"

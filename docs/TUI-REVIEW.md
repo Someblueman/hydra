@@ -49,7 +49,7 @@ checks (`scripts/acceptance/flicker.py`):
 `ACCEPTANCE_OUTPUT=/absolute/new/directory` names the run and
 `ACCEPTANCE_ARGS="--columns 80"` narrows it. The output
 directory holds `index.html` and `report.json` (the check rows, the source commit,
-installed file hashes and a digest of every file under `src`, `lib` and
+installed file hashes and a digest of every file under `src`, `bin` and
 `scripts/acceptance`), and per case the `proof.json` action log, escaped screen
 snapshots, per-phase metrics and `recording-<phase>.raw` (at most 2 MiB each) with
 the phase's end screen.

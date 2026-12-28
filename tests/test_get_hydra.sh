@@ -9,7 +9,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 # shellcheck disable=SC1091
 . "$root/tests/helpers.sh"
-unset HYDRA_ROOT HYDRA_FLEET_BIN HYDRA_TUI_BIN HYDRA_CORE
+unset HYDRA_FLEET_BIN HYDRA_TUI_BIN HYDRA_CORE
 
 case "$(uname -s)" in Darwin) platform="macos-$(uname -m)" ;; *) platform="linux-$(uname -m)" ;; esac
 mkdir -p "$fixture/bin" "$fixture/home" "$fixture/tmp"

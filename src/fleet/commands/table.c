@@ -142,7 +142,7 @@ static const struct command_option worktree_options[] = {
     OPTION_TAKES("--reason", "text", NULL, "Why it is locked"), DRY_RUN, OPTION("--apply", "Repair or prune"), OPTIONS_END};
 static const struct command_entry worktree_commands[] = {{.name = "doctor", .first = "status lock unlock move repair prune", .rest = "@heads"}, {.name = NULL}};
 static const struct command_option snapshot_options[] = {
-    OPTION("--native", "Say on stderr why the core was not used"), OPTION("--shell", "Never run the core"), OPTION("--json", "Output canonical JSON"), OPTIONS_END};
+    OPTION("--json", "Output canonical JSON"), OPTIONS_END};
 
 static const struct command_option list_options[] = {
     OPTION_TAKES("-g --group", "name", NULL, "Filter by group"),
@@ -420,8 +420,7 @@ const struct command_entry command_table[] = {
              "       hydra worktree doctor move <head> <path> [--dry-run]\n"
              "       hydra worktree doctor repair [--dry-run|--apply]\n"
              "       hydra worktree doctor prune [--apply]\n"},
-    {.name = "snapshot", .about = "Emit canonical state JSON", .own_help = true, .options = snapshot_options,
-     .more = "--native says why the core was not used, --shell never runs it\n"},
+    {.name = "snapshot", .about = "Emit canonical state JSON", .options = snapshot_options},
     {.name = "list", .about = "List all active Hydra heads (branch, agent, session state, reported outcome, age)", .options = list_options},
     {.name = "switch", .argument = "[branch]", .about = "Switch to a head directly, or choose interactively", .first = "@heads"},
     {.name = "kill", .argument = "<branch>", .about = "Remove a worktree and its tmux session", .first = "@heads", .options = kill_options},

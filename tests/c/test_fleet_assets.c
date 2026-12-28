@@ -214,7 +214,6 @@ static void cache_write_failure(void) {
     asset_write_failure();
 }
 
-/* A source tree (lib/NAME.sh) or an installed prefix (lib/hydra/NAME.sh). */
 static void put(const char *root, const char *relative, const char *text) {
     char full[F_PATH], path[F_PATH], parent[F_PATH];
     assert(snprintf(full, sizeof(full), "%s/%s", root, relative) < (int)sizeof(full));
@@ -224,29 +223,25 @@ static void put(const char *root, const char *relative, const char *text) {
     assert(!f_mkdirs(parent));
     write_text(path, text);
 }
+/* A source tree or an installed prefix. */
 static void layout(const char *root, bool installed) {
-    const char *lib = installed ? "lib/hydra" : "lib"; char relative[F_PATH];
     put(root, "bin/hydra", "#!/bin/sh\n");
     put(root, installed ? "share/licenses/hydra/LICENSE" : "LICENSE", "hydra license\n");
     put(root, installed ? "libexec/hydra/hydra-fleet.LICENSE" : "docs/licenses/json-c.txt", "json-c license\n");
-    snprintf(relative, sizeof(relative), "%s/zeta.sh", lib); put(root, relative, "z\n");
-    snprintf(relative, sizeof(relative), "%s/alpha.sh", lib); put(root, relative, "a\n");
-    snprintf(relative, sizeof(relative), "%s/notes.txt", lib); put(root, relative, "skip\n");
 }
 static json_object *package(const char *root, const char *binary, const struct f_platform *platform) {
     char path[F_PATH], exe[F_PATH];
     at(path, root); at(exe, binary);
     return f_package_installation(path, exe, platform);
 }
-/* Files in order: shell, helper, sorted libraries, licenses. */
+/* Files in order: command, program, licenses. */
 static void expect_package(const char *root, const struct f_platform *platform) {
     static const char *const expected[] = {
-        "bin/hydra", "libexec/hydra/hydra-fleet", "lib/hydra/alpha.sh", "lib/hydra/zeta.sh",
-        "share/licenses/hydra/LICENSE", "share/licenses/hydra/json-c.txt"
+        "bin/hydra", "libexec/hydra/hydra-fleet", "share/licenses/hydra/LICENSE", "share/licenses/hydra/json-c.txt"
     };
     json_object *result = package(root, "elf-x86", platform), *files = f_field(f_field(result, "data"), "files"); size_t i;
-    assert(json_object_get_boolean(f_field(result, "ok")) && json_object_array_length(files) == 6);
-    for (i = 0; i < 6; i++) assert(!strcmp(f_string(json_object_array_get_idx(files, i), "path"), expected[i]));
+    assert(json_object_get_boolean(f_field(result, "ok")) && json_object_array_length(files) == 4);
+    for (i = 0; i < 4; i++) assert(!strcmp(f_string(json_object_array_get_idx(files, i), "path"), expected[i]));
     assert(!strcmp(f_string(f_field(f_field(result, "data"), "platform"), "arch"), "x86_64"));
     json_object_put(result);
 }

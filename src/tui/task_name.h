@@ -6,7 +6,7 @@
 /* Derived branches stay short enough for plan head IDs and tmux sessions. */
 #define TASK_BRANCH_SLUG_MAX 64U
 
-/* Mirrors validate_branch_name in lib/git.sh (without HYDRA_ALLOW_ADVANCED_REFS)
+/* Mirrors the branch rule of hydra spawn (without HYDRA_ALLOW_ADVANCED_REFS)
  * plus Git's rule that no path component starts with '.'. */
 bool task_branch_valid(const char *name);
 /* Writes the spawn branch for a natural-language task name. A valid name is

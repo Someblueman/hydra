@@ -35,8 +35,8 @@ contracts.
 - Readers ignore unknown JSON output fields within a supported schema version.
   Input formats with a closed schema, including planning documents, reject unknown
   fields rather than silently discarding requested behavior.
-- The shell CLI is the only mutation authority. Native processes receive bounded,
-  versioned input and invoke public shell commands with an argument vector.
+- The `hydra` command is the only mutation authority. Native processes receive bounded,
+  versioned input and invoke public commands with an argument vector.
 
 ## JSON envelope v1
 
@@ -126,34 +126,8 @@ whose schema, project, head and current-instance records pass the record checks 
 `hydra state verify` (event logs are not read). For any other store the command
 prints the verifier's diagnostics on stderr, nothing on stdout, and exits 1.
 
-Two implementations produce this output, byte for byte: the read-only `hydra-core`
-helper and the shell. The command uses the helper when one qualifies and the shell
-implementation otherwise, without saying so. A helper qualifies when all of these
-hold:
-
-- It is the file `HYDRA_CORE` names or, with `HYDRA_CORE` unset, `build/hydra-core`
-  or `libexec/hydra/hydra-core` beside the directory that holds `hydra`, and it is
-  executable.
-- A scratch directory can be created under `TMPDIR` (default `/tmp`).
-- `hydra-core --protocol-version` prints exactly `1`, and `hydra-core --version`
-  prints exactly `Hydra core <version> protocol 1` with the CLI's own version.
-- `hydra-core snapshot <state root>` exits 0 and prints exactly one line of the
-  shape above.
-- Each of those three calls ends within `HYDRA_CORE_TIMEOUT_SECONDS` (default `2`).
-  A call that overruns is terminated together with its process tree.
-
-In every other case the shell implementation runs, and its output, diagnostics and
-exit status are the command's. That includes a store the helper refuses: the helper
-refuses every store the shell verifier refuses, so the fallback changes how long
-the command takes and never its verdict.
-
-`--native` does the same and also writes `hydra: native snapshot fallback: <reason>`
-to stderr when the helper was not used. The reasons are `helper-unavailable`,
-`helper-not-executable`, `scratch-unavailable`, `protocol-timeout`,
-`protocol-failure`, `protocol-skew`, `version-timeout`, `version-failure`,
-`version-skew`, `snapshot-timeout`, `snapshot-failure` and `malformed-output`.
-`--shell` uses the shell implementation and never runs the helper. The two options
-cannot be combined.
+Releases up to 5.2 chose between two implementations with `--native` and `--shell`.
+There is one now; both options are accepted and change nothing.
 
 ## Events, lifecycle, and completion
 
@@ -967,7 +941,7 @@ use statistics.page-previous and statistics.page-next (and 3 more removed
 actions; --print-keys lists the current ones)`; the file's other lines apply.
 The old screen letters (`view.workspace`, `view.attention`, `view.hosts`,
 `view.stats`) are gone too. Native mutations execute
-the public shell CLI with explicit argv and never write Hydra state directly. Native
+the public CLI with explicit argv and never write Hydra state directly. Native
 attention consumes `hydra tui --attention-data` (internal), which merges `workflow
 attention-data` with `fleet attention-data` (when remote aliases are registered)
 into one `HYDRA_ATTENTION<TAB>3` stream whose `END` counts the merged items and
@@ -1220,9 +1194,9 @@ configured startup and YAML pane commands, and an agent launch that must follow
 them, remain typed keys. `hydra provenance` exposes the exact identity, paths, and
 launcher.
 
-Source and prefix installs provide `bin/hydra`, `lib/hydra/*.sh`, and an optional
-qualified `hydra-tui`. Core shell operation requires POSIX `sh` and Git on supported
-macOS and Linux systems. tmux 3.0 or newer is required only for interactive
+Source and prefix installs provide `bin/hydra`, the `hydra-fleet` program that
+it starts, and an optional qualified `hydra-tui`. They require POSIX `sh` and Git on
+supported macOS and Linux systems. tmux 3.0 or newer is required only for interactive
 terminal operations (interactive spawn and resume, attach, switch, broadcast,
 dashboard, TUI, and workflow steps that request a terminal); headless heads, exec,
 workflows, remote tasks, bootstrap, install, and doctor run without it. A tmux on
@@ -1235,13 +1209,13 @@ reproducible execution-without-tmux cases.
 [Fleet protocol 1](FLEET.md) is an optional C/OpenSSH coordinator. Its one-request
 stdin JSON boundary negotiates capabilities before mutations, transports argv
 without shell interpolation, and delegates head/workflow mutations to the local
-shell CLI. Fleet's alias, package, and inert bundle stores are distinct from live
+CLI. Fleet's alias, package, and inert bundle stores are distinct from live
 state v2. Lost mutation responses never cause automatic replay.
 
-Install package schema 1 carries `bin/hydra`, `lib/hydra/*.sh`, the fleet helper
-and licenses, bound by the package SHA-256, and installs only into one exact prefix
+Install package schema 1 carries `bin/hydra`, the fleet helper and licenses (and,
+from releases up to 5.2, `lib/hydra/*.sh`), bound by the package SHA-256, and installs only into one exact prefix
 (default `~/.local/share/hydra/fleet/DIGEST`); an existing prefix is verified, never
-overwritten, and the staged shell and handshake must report exactly the helper's
+overwritten, and the staged command and handshake must report exactly the helper's
 version. Since 2.9.0 an optional `platform` (`{"os":"linux"|"darwin","arch":
 "x86_64"|"aarch64"}`) makes bootstrap refuse a different remote `uname` before the
 package helper runs, and the installer refuses it again; packages without it still

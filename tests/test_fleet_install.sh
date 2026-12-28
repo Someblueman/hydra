@@ -21,18 +21,17 @@ prefix="$fixture/installed"
 mkdir -p "$source_tree/build" "$source_tree/scripts" "$source_tree/docs/licenses" "$source_tree/release" "$test_home"
 cp "$root/install.sh" "$root/uninstall.sh" "$root/LICENSE" "$source_tree/"
 cp "$root/release/fleet-assets.tsv" "$source_tree/release/"
-cp -R "$root/bin" "$root/lib" "$source_tree/"
-cp "$root/scripts/install-fleet.sh" "$source_tree/scripts/"
+cp -R "$root/bin" "$source_tree/"
 cp "$root/docs/licenses/json-c.txt" "$source_tree/docs/licenses/"
 cp "$binary" "$source_tree/build/hydra-fleet"
 
 install_fleet() {
     HOME="$test_home" HYDRA_HOME="$test_home/state" PREFIX="$1" DESTDIR='' \
-        HYDRA_INSTALL_CORE=never HYDRA_INSTALL_TUI=never HYDRA_INSTALL_FLEET="$2" \
+        HYDRA_INSTALL_CORE=never HYDRA_INSTALL_TUI=never \
         sh "$source_tree/install.sh" > "$fixture/install.log" 2>&1
 }
 
-install_fleet "$prefix" required
+install_fleet "$prefix"
 assert_success $? "required fleet installation succeeds with the real helper"
 cmp "$binary" "$prefix/libexec/hydra/hydra-fleet"
 assert_success $? "installed fleet helper matches the built bytes"
@@ -44,15 +43,13 @@ assert_success $? "installation includes the Hydra license"
 cmp "$root/release/fleet-assets.tsv" "$prefix/share/hydra/fleet-assets.tsv"
 assert_success $? "installation includes the pinned fleet asset digests"
 (
-    unset HYDRA_ROOT HYDRA_FLEET_BIN
+    unset HYDRA_FLEET_BIN
     cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$prefix/bin/hydra" doctor > "$fixture/doctor-with-fleet.log" 2>&1
 )
-grep -q 'workflows available' "$fixture/doctor-with-fleet.log"
-assert_success $? "doctor reports workflows available with the installed helper"
-if grep -q 'Workflows are unavailable' "$fixture/install.log"; then warned=1; else warned=0; fi
-assert_success "$warned" "an installation with fleet does not warn that workflows are unavailable"
+grep -q 'Layout: PREFIX install' "$fixture/doctor-with-fleet.log"
+assert_success $? "doctor finds the installed helper"
 (
-    unset HYDRA_ROOT HYDRA_FLEET_BIN
+    unset HYDRA_FLEET_BIN
     HOME="$test_home" HYDRA_HOME="$test_home/state" "$prefix/bin/hydra" fleet handshake --json
 ) > "$fixture/handshake.json" 2> "$fixture/handshake.err"
 assert_success $? "installed shell discovers its adjacent fleet helper"
@@ -69,7 +66,7 @@ SSH
 chmod +x "$fixture/transport/ssh"
 transport_path="$fixture/transport:$PATH"
 (
-    unset HYDRA_ROOT HYDRA_FLEET_BIN
+    unset HYDRA_FLEET_BIN
     export HOME="$test_home" HYDRA_HOME="$test_home/state" PATH="$fixture/transport:$PATH"
     "$prefix/bin/hydra" remote add bootstrap loopback --hydra "$prefix/bin/hydra" >/dev/null || exit 1
     "$prefix/bin/hydra" fleet package --source "$root" --binary "$package_binary" --output "$fixture/package" > "$fixture/package.json" || exit 1
@@ -81,12 +78,12 @@ assert_success $? "pinned bootstrap and doctor work without tmux"
 grep -q '"ok":true' "$fixture/bootstrap.json"
 assert_success $? "bootstrap qualifies the installed protocol without a terminal"
 
-# Platform-bound packages from an installed prefix (lib/hydra, share/licenses).
+# Platform-bound packages from an installed prefix (share/licenses).
 local_os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 case "$(uname -m)" in arm64|aarch64) local_arch=aarch64 other_arch=x86_64 ;; *) local_arch=x86_64 other_arch=aarch64 ;; esac
 package_cli() {
     (
-        unset HYDRA_ROOT HYDRA_FLEET_BIN
+        unset HYDRA_FLEET_BIN
         HOME="$test_home" HYDRA_HOME="$test_home/state" "$prefix/bin/hydra" fleet package --source "$prefix" --binary "$package_binary" "$@"
     )
 }
@@ -94,8 +91,8 @@ package_cli --platform "$local_os-$local_arch" --output "$fixture/platform-packa
 assert_success $? "an installed prefix packages for the local platform"
 grep -q '"platform":{"os":"'"$local_os"'","arch":"'"$local_arch"'"}' "$fixture/platform-package"
 assert_success $? "the package records its platform"
-grep -q '"path":"lib\\/hydra\\/git\.sh"' "$fixture/platform-package"
-assert_success $? "installed-prefix libraries are packaged under lib/hydra"
+grep -q '"path":"share\\/licenses\\/hydra\\/LICENSE"' "$fixture/platform-package"
+assert_success $? "the licenses of an installed prefix are packaged"
 package_cli --platform "$local_os-$other_arch" --output "$fixture/other-package" > "$fixture/other-package.json"
 assert_failure $? "a helper for another architecture is refused"
 grep -q '"code":"platform_mismatch"' "$fixture/other-package.json"
@@ -104,51 +101,32 @@ package_cli --platform solaris-sparc --output "$fixture/bad-package" > "$fixture
 assert_failure $? "an unsupported platform name is refused"
 platform_digest="$(sed -n 's/.*"sha256":"\([^"]*\)".*/\1/p' "$fixture/platform-package.json")"
 (
-    unset HYDRA_ROOT HYDRA_FLEET_BIN
+    unset HYDRA_FLEET_BIN
     HOME="$test_home" HYDRA_HOME="$test_home/state" PATH="$transport_path" \
         "$prefix/bin/hydra" fleet bootstrap bootstrap --input "$fixture/platform-package" --sha256 "$platform_digest" > "$fixture/platform-bootstrap.json"
 )
 assert_success $? "a platform-bound package bootstraps on its own platform"
 
-install_fleet "$fixture/disabled" never
-assert_success $? "never mode installs the shell with a fleet binary available"
-grep -q 'Workflows are unavailable' "$fixture/install.log"
-assert_success $? "never mode says that workflows are unavailable"
-if [ -e "$fixture/disabled/libexec/hydra/hydra-fleet" ]; then omitted=1; else omitted=0; fi
-assert_success "$omitted" "never mode omits the fleet helper from a fresh prefix"
-
 rm "$source_tree/build/hydra-fleet"
-install_fleet "$fixture/missing" required
-assert_failure $? "required mode refuses a missing fleet helper"
-install_fleet "$fixture/optional" auto
-assert_success $? "auto mode permits a shell-only installation without fleet"
-grep -q 'Workflows are unavailable' "$fixture/install.log" && grep -q 'make build-fleet' "$fixture/install.log" && grep -q 'JSON-C' "$fixture/install.log"
-assert_success $? "auto mode without fleet says that workflows are unavailable and how to build the helper"
+install_fleet "$fixture/missing"
+assert_failure $? "an installation without the program is refused"
+grep -q 'hydra-fleet is missing' "$fixture/install.log" && grep -q 'make build-fleet' "$fixture/install.log" && grep -q 'JSON-C' "$fixture/install.log"
+assert_success $? "the refusal says what is missing and how to build it"
+assert_test "and nothing was written" ! -e "$fixture/missing"
 (
-    unset HYDRA_ROOT HYDRA_FLEET_BIN
-    cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$fixture/optional/bin/hydra" doctor > "$fixture/optional-doctor.log" 2>&1
+    unset HYDRA_FLEET_BIN
+    cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$source_tree/bin/hydra" doctor > "$fixture/alone.log" 2>&1
 )
-assert_failure $? "doctor fails in an installation without fleet, where next to nothing works"
-grep -q 'the hydra-fleet executable is unavailable' "$fixture/optional-doctor.log" && grep -q 'Next: install the latest release' "$fixture/optional-doctor.log"
+assert_failure $? "the command without its program fails"
+grep -q 'the hydra-fleet executable is unavailable' "$fixture/alone.log" && grep -q 'Next: install the latest release' "$fixture/alone.log"
 assert_success $? "and says what is missing and how to get it"
-(
-    unset HYDRA_ROOT HYDRA_FLEET_BIN
-    cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$fixture/optional/bin/hydra" workflow run nothing.yml > "$fixture/optional-run.out" 2> "$fixture/optional-run.err"
-)
-assert_failure $? "an installation without fleet refuses workflow run"
-grep -q 'the hydra-fleet executable is unavailable' "$fixture/optional-run.err"
-assert_success $? "the refusal names the helper"
-test ! -e "$fixture/optional/libexec/hydra/hydra-fleet"
-assert_success $? "missing optional helper is not installed"
 
 printf '%s\n' '#!/bin/sh' 'echo incompatible-fleet' > "$source_tree/build/hydra-fleet"
 chmod +x "$source_tree/build/hydra-fleet"
-install_fleet "$prefix" required
+install_fleet "$prefix"
 assert_failure $? "incompatible helper handshake is rejected"
 cmp "$binary" "$prefix/libexec/hydra/hydra-fleet"
 assert_success $? "rejected helper preserves the previously installed fleet bytes"
-install_fleet "$fixture/invalid-mode" invalid
-assert_failure $? "invalid fleet installation mode is rejected"
 
 HOME="$test_home" HYDRA_HOME="$test_home/state" PREFIX="$prefix" DESTDIR='' \
     sh "$source_tree/uninstall.sh" --purge > "$fixture/uninstall.log" 2>&1

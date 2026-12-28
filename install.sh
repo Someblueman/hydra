@@ -1,6 +1,6 @@
 #!/bin/sh
 # POSIX-compliant installation script
-# Installs to $PREFIX/bin/hydra and $PREFIX/lib/hydra (default PREFIX=/usr/local).
+# Installs to $PREFIX/bin/hydra and $PREFIX/libexec/hydra (default PREFIX=/usr/local).
 # No root required when PREFIX is writable. DESTDIR is optional staging.
 
 set -e
@@ -9,7 +9,6 @@ usage() {
     echo "Usage: [PREFIX=/usr/local] [DESTDIR=] ./install.sh" >&2
     echo "  PREFIX    installation prefix (default: /usr/local)" >&2
     echo "  DESTDIR   optional staging directory prepended to PREFIX" >&2
-    echo "  HYDRA_INSTALL_FLEET auto copies a prebuilt helper; required or never (workflows need it)" >&2
     echo "  HYDRA_INSTALL_CORE  auto (default), never, or required" >&2
     echo "  HYDRA_BUILD_CORE=1  build the optional core from this checkout" >&2
     echo "  HYDRA_CORE_ARTIFACT offline hydra-core path with adjacent metadata" >&2
@@ -36,7 +35,6 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC_BIN="$SCRIPT_DIR/bin/hydra"
-SRC_LIB="$SCRIPT_DIR/lib"
 HYDRA_VERSION="$(sed -n 's/^HYDRA_VERSION="\([^"]*\)"$/\1/p' "$SRC_BIN" | sed -n '1p')"
 
 PREFIX="${PREFIX:-/usr/local}"
@@ -50,7 +48,8 @@ case "$PREFIX" in
 esac
 
 BIN_DIR="${DESTDIR}${PREFIX}/bin"
-LIB_DIR="${DESTDIR}${PREFIX}/lib/hydra"
+# Shell libraries of a release up to 5.2, which nothing reads any more.
+OLD_LIB_DIR="${DESTDIR}${PREFIX}/lib/hydra"
 CORE_DIR="${DESTDIR}${PREFIX}/libexec/hydra"
 SHARE_DIR="${DESTDIR}${PREFIX}/share"
 
@@ -85,9 +84,9 @@ case "$TUI_MODE" in
         ;;
 esac
 
-if [ ! -f "$SRC_BIN" ] || [ ! -d "$SRC_LIB" ]; then
+if [ ! -f "$SRC_BIN" ]; then
     echo "Error: This script must be run from a hydra source checkout" >&2
-    echo "Precondition: bin/hydra and lib/ must exist next to install.sh" >&2
+    echo "Precondition: bin/hydra must exist next to install.sh" >&2
     echo "Next: cd to the hydra directory and run: PREFIX=\$HOME/.local ./install.sh" >&2
     exit 1
 fi
@@ -118,10 +117,33 @@ ensure_writable() {
     return 1
 }
 
+can_build() {
+    _cb_compiler="${CC:-cc}"
+    command -v make >/dev/null 2>&1 && command -v "${_cb_compiler%% *}" >/dev/null 2>&1
+}
+
+# hydra-fleet is Hydra: bin/hydra only starts it. So it is there, and of this
+# version, before anything is written.
+if [ -f "$SCRIPT_DIR/Makefile" ] && can_build; then
+    # make skips a build that is up to date with the sources.
+    make -C "$SCRIPT_DIR" WERROR= build-fleet || echo "Warning: hydra-fleet build failed" >&2
+fi
+if [ ! -x "$FLEET_SOURCE" ]; then
+    echo "Error: hydra-fleet is missing: $FLEET_SOURCE" >&2
+elif ! "$FLEET_SOURCE" fleet handshake --json 2>/dev/null | grep -Fq "\"hydra_version\":\"$HYDRA_VERSION\""; then
+    echo "Error: $FLEET_SOURCE is not hydra-fleet $HYDRA_VERSION" >&2
+else
+    fleet_ready=yes
+fi
+if [ "${fleet_ready:-no}" != yes ]; then
+    echo "Next: install a C compiler, JSON-C development files and pkg-config, run make build-fleet, then ./install.sh again" >&2
+    exit 1
+fi
+
 # A shell reads its script piece by piece. One that runs keeps the file it
 # started with, because a new file takes the name.
-install_script() {
-    cp "$1" "$2.tmp.$$" && chmod "$3" "$2.tmp.$$" && mv -f "$2.tmp.$$" "$2" && return 0
+install_program() {
+    cp "$1" "$2.tmp.$$" && chmod 755 "$2.tmp.$$" && mv -f "$2.tmp.$$" "$2" && return 0
     rm -f "$2.tmp.$$"
     echo "Error: cannot install $2" >&2
     return 1
@@ -130,23 +152,15 @@ install_script() {
 echo "Installing hydra to $PREFIX..."
 
 ensure_writable "$BIN_DIR"
-ensure_writable "$LIB_DIR"
+ensure_writable "$CORE_DIR"
 
-echo "Installing hydra binary..."
-install_script "$SRC_BIN" "$BIN_DIR/hydra" 755
-
-if [ -f "$SCRIPT_DIR/scripts/install-fleet.sh" ]; then
-    sh "$SCRIPT_DIR/scripts/install-fleet.sh" "$FLEET_SOURCE" "$CORE_DIR"
+echo "Installing hydra..."
+install_program "$FLEET_SOURCE" "$CORE_DIR/hydra-fleet"
+install_program "$SRC_BIN" "$BIN_DIR/hydra"
+if [ -d "$OLD_LIB_DIR" ]; then
+    rm -f "${OLD_LIB_DIR:?}"/*.sh
+    rmdir "$OLD_LIB_DIR" 2>/dev/null || true
 fi
-
-echo "Installing library files..."
-for lib_file in "$SRC_LIB"/*.sh; do
-    if [ -f "$lib_file" ]; then
-        filename="$(basename "$lib_file")"
-        echo "  Installing $filename..."
-        install_script "$lib_file" "$LIB_DIR/$filename" 644
-    fi
-done
 
 # Licenses and the pinned fleet release digests (the local trust anchor for
 # remote provisioning) ship with the installed prefix.
@@ -161,6 +175,7 @@ install_shared() {
 echo "Installing licenses and fleet asset digests..."
 install_shared "$SCRIPT_DIR/LICENSE" "$SHARE_DIR/licenses/hydra/LICENSE"
 install_shared "$SCRIPT_DIR/docs/licenses/json-c.txt" "$SHARE_DIR/licenses/hydra/json-c.txt"
+install_shared "$SCRIPT_DIR/docs/licenses/json-c.txt" "$CORE_DIR/hydra-fleet.LICENSE"
 install_shared "$SCRIPT_DIR/release/fleet-assets.tsv" "$SHARE_DIR/hydra/fleet-assets.tsv"
 install_shared "$SCRIPT_DIR/uninstall.sh" "$SHARE_DIR/hydra/uninstall.sh"
 
@@ -264,10 +279,6 @@ CORE_SOURCE=""
 # Where the source came from: artifact, built (from these sources) or local
 # (an earlier build).
 CORE_ORIGIN=local
-can_build() {
-    _cb_compiler="${CC:-cc}"
-    command -v make >/dev/null 2>&1 && command -v "${_cb_compiler%% *}" >/dev/null 2>&1
-}
 if [ "$CORE_MODE" != never ]; then
     if [ "${HYDRA_BUILD_CORE:-0}" = 1 ]; then
         echo "Building optional read-only native helper..."
@@ -353,22 +364,19 @@ if [ -n "$TUI_SOURCE" ]; then
     install_native hydra-tui "Hydra TUI $HYDRA_VERSION protocol 2" "native TUI" "native TUI" "$TUI_SOURCE" "$TUI_ORIGIN"
 fi
 
-# Confirm library discovery without a HYDRA_ROOT override
-ver_out="$(
-    unset HYDRA_ROOT
-    "$BIN_DIR/hydra" version
-)" || {
-    echo "Error: Installed hydra could not run (library discovery failed)" >&2
-    echo "Next: confirm $LIB_DIR/git.sh exists, or set HYDRA_ROOT and see README Quick Start" >&2
+# The installed command starts, and finds the program beside it.
+if ! ver_out="$("$BIN_DIR/hydra" version)" || ! HYDRA_FLEET_BIN='' "$BIN_DIR/hydra" help >/dev/null; then
+    echo "Error: Installed hydra could not run" >&2
+    echo "Next: run $BIN_DIR/hydra help to see why, and see README Quick Start" >&2
     exit 1
-}
+fi
 
 echo ""
 echo "Installation complete!"
 echo ""
 echo "$ver_out"
 echo "Binary: $BIN_DIR/hydra"
-echo "Libraries: $LIB_DIR"
+echo "Program: $CORE_DIR/hydra-fleet"
 [ -z "$CORE_SOURCE" ] || echo "Native core: $CORE_DIR/hydra-core"
 [ -z "$TUI_SOURCE" ] || echo "Native TUI: $CORE_DIR/hydra-tui"
 echo ""

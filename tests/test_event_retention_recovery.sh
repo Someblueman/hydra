@@ -8,10 +8,9 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 export HYDRA_HOME="$base/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 mkdir -p "$base/repo" "$HYDRA_HOME"
-for library in output locks identity state_v2 events cmd_fleet; do
-    # shellcheck source=/dev/null
-    . "$root/lib/$library.sh"
-done
+# shellcheck source=state_fixture.sh
+# shellcheck disable=SC1091
+. "$root/tests/state_fixture.sh"
 git -C "$base/repo" init -q
 git -C "$base/repo" config user.email test@example.invalid
 git -C "$base/repo" config user.name Test

@@ -8,8 +8,6 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$SCRIPT_DIR/bin/hydra"
 
-. "$SCRIPT_DIR/lib/output.sh"
-
 assert_envelope() {
     output="$1"
     command="$2"
@@ -39,9 +37,6 @@ assert_json_failure() {
     assert_failure "$code" "$command JSON error exits nonzero"
     assert_envelope "$output" "$command" false "$command failure uses JSON v1"
 }
-
-# shellcheck disable=SC1091
-. "$SCRIPT_DIR/tests/json_output_units.sh"
 
 # =============================================================================
 # Integration Tests for hydra --json output
@@ -159,21 +154,6 @@ main() {
     echo "=========================================="
     echo "Running JSON output tests"
     echo "=========================================="
-
-    # Unit tests for json_escape
-    test_json_escape_plain_text
-    test_json_escape_double_quotes
-    test_json_escape_backslashes
-    test_json_escape_tabs
-    test_json_escape_newlines
-    test_json_escape_cr_ff_bs
-    test_json_escape_other_c0
-    test_json_escape_mixed_special
-    test_json_escape_utf8
-    test_json_escape_keeps_literal_bytes
-
-    # Unit tests for JSON helpers
-    test_json_envelopes
 
     # Integration tests
     echo ""

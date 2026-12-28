@@ -87,7 +87,7 @@ export HOME="$scratch/home" HYDRA_HOME="$scratch/hydra-home" TMUX_TMPDIR="$socke
 # the recording should not depend on (or show) what this machine has installed.
 user_path=$PATH
 export PATH="$scratch/bin:$repo/bin:/usr/bin:/bin"
-export HYDRA_ROOT="$repo" HYDRA_CORE="$build/hydra-core" HYDRA_TUI_BIN="$build/hydra-tui"
+export HYDRA_CORE="$build/hydra-core" HYDRA_TUI_BIN="$build/hydra-tui"
 export HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME='Hydra Demo' GIT_AUTHOR_EMAIL=demo@example.invalid

@@ -70,7 +70,7 @@ static void put_line(const char *directory, const char *name, const char *value)
     put_in(directory, name, line);
 }
 
-/* One interactive head as state_v2_create_head in lib/state_v2.sh records it. */
+/* One interactive head as hydra spawn records it. */
 static void make_head(const char *project, const char *head, const char *instance, const char *branch) {
     static const char *const dashes[] = {"profile", "group", "dependencies", "pr"};
     char directory[256], instance_directory[384];

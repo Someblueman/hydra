@@ -1,11 +1,10 @@
 # Performance measurement harness
 
-Hydra ships four measurement commands. No speedup is claimed from a single run.
+Hydra ships three measurement commands. No speedup is claimed from a single run.
 `bench-tui` and `perf-attention` can fail; `bench-i1` fails only on harness errors
-(see below); `bench-core` reports timings and parity for a person to read.
+(see below).
 
 ```sh
-make bench-core     # shell and native snapshot timings, with row-count and byte parity
 make bench-tui      # native store read, render and startup/CPU at 5, 20 and 100 heads
 make bench-i1       # real worktrees and a seeded worker workload (below)
 make perf-attention PERF_ATTENTION_ARGS="--out DIR"   # annotated attention corpus

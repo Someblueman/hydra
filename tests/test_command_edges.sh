@@ -67,22 +67,6 @@ echo "Testing HOME..."
 out="$(HOME="$base/none" "$HYDRA_BIN" version 2>&1)"
 assert_success $? "a missing HOME does not matter when HYDRA_HOME is set"
 
-echo "Testing library names..."
-missing="$(cat "$root/bin/hydra" "$root"/lib/*.sh | sed -e ':join' -e '/\\$/{N;s/\\\n//;b join' -e '}' |
-    sed -n 's/^.*_load_libs\{0,1\} \([a-z_0-9 ]*\).*/\1/p' | tr ' ' '\n' | sort -u |
-    while read -r library; do [ -z "$library" ] || [ -f "$root/lib/$library.sh" ] || echo "$library"; done)"
-assert_equal '' "$missing" "every library that a command loads exists"
-
-echo "Testing JSON escaping..."
-# shellcheck disable=SC1091
-. "$root/lib/output.sh"
-tab="$(printf '\t')"
-assert_equal 'a\"b\\c\td\ne\u0001é' "$(json_escape "a\"b\\c${tab}d
-e$(printf '\001')é")" "quotes, backslashes, control characters and UTF-8"
-assert_equal 'end\n\n' "$(json_escape 'end
-
-')" "trailing newlines are kept"
-
 echo "Testing bulk spawn failures..."
 hydra spawn bulk-2 --headless
 hydra spawn bulk -n 3

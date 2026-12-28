@@ -8,10 +8,9 @@ export HYDRA_NONINTERACTIVE=1
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-for list_lib in locks output identity state_v2; do
-    # shellcheck source=/dev/null
-    . "$(dirname "$0")/../lib/$list_lib.sh"
-done
+# shellcheck source=state_fixture.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/state_fixture.sh"
 trap 'rm -rf "$test_root"' EXIT
 test_exit_on_signals
 

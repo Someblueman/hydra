@@ -1,6 +1,5 @@
 #!/bin/sh
-# Pack a ready-to-install Hydra for one platform: the CLI, its libraries, the
-# installer and the prebuilt helpers, in hydra-VERSION-PLATFORM.tar.gz.
+# Pack a ready-to-install Hydra for one platform: the CLI, the installer and the prebuilt helpers, in hydra-VERSION-PLATFORM.tar.gz.
 #
 # Usage: scripts/package-release.sh PLATFORM BINDIR OUTDIR
 #   PLATFORM  linux-x86_64, linux-aarch64, macos-arm64 or macos-x86_64
@@ -41,11 +40,9 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 name="hydra-$version-$platform"
 tree="$work/$name"
-mkdir -p "$tree/bin" "$tree/lib" "$tree/native" "$tree/scripts" "$tree/release" "$tree/docs/licenses"
+mkdir -p "$tree/bin" "$tree/native" "$tree/release" "$tree/docs/licenses"
 cp "$root/install.sh" "$root/uninstall.sh" "$root/LICENSE" "$tree/"
 cp "$root/bin/hydra" "$tree/bin/"
-cp "$root"/lib/*.sh "$tree/lib/"
-cp "$root/scripts/install-fleet.sh" "$tree/scripts/"
 cp "$root/release/fleet-assets.tsv" "$tree/release/"
 cp "$root/docs/licenses/json-c.txt" "$tree/docs/licenses/"
 for helper in core tui fleet; do

@@ -28,7 +28,6 @@ test_exit_on_signals
 export HOME="$base_dir"
 export HYDRA_HOME="$hydra_home"
 export HYDRA_NONINTERACTIVE=1
-unset HYDRA_ROOT
 
 # --- run-from-source verify ---
 echo "Testing run-from-source verify..."
@@ -52,8 +51,7 @@ bare_doc_out="$(PATH="$bare_bin:/usr/bin:/bin" "$HYDRA_BIN" doctor 2>&1)"
 assert_contains "$bare_doc_out" "No coding agent found on PATH" "doctor names the missing-agent condition"
 assert_contains "$bare_doc_out" "hydra spawn <branch> --no-agent" "doctor offers the plain terminal task path"
 # Replay the documented run-from-source PATH setup before leaving the checkout.
-export HYDRA_ROOT="$REPO_ROOT"
-export PATH="$HYDRA_ROOT/bin:$PATH"
+export PATH="$REPO_ROOT/bin:$PATH"
 path_ver_out="$(hydra version 2>&1)"
 assert_success $? "documented run-from-source PATH setup should find hydra"
 assert_contains "$path_ver_out" "Hydra version" "PATH-resolved hydra runs from source"

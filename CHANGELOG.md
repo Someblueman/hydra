@@ -92,6 +92,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- **Hydra is one C program.** Every command now runs in `hydra-fleet`; `bin/hydra` is a short
+  script that starts it, and the shell libraries in `lib` are gone. An upgrade removes them
+  from `PREFIX/lib/hydra`. Building from source needs a C compiler, JSON-C and pkg-config, and
+  `install.sh` builds the program when it can and refuses to install without it, so
+  `HYDRA_INSTALL_FLEET` is gone. So are `HYDRA_ROOT` and `HYDRA_CORE_TIMEOUT_SECONDS`: there is
+  no library to find and no second program to wait for. `hydra doctor` names the program where
+  it named the libraries.
+- `hydra snapshot` answers in 3 milliseconds instead of 35. `--native` and `--shell`, which chose
+  between two implementations, are accepted and change nothing. A project without any head no
+  longer makes it slower, and `hydra state verify` refuses a head whose current instance has an
+  ID of another kind, as `hydra snapshot` does.
+- `hydra state rollback` puts the state back with two renames, while no command can write it.
 - `hydra help`, `hydra COMMAND --help` and the completions of bash, zsh and fish are written
   from one table, so they no longer differ from each other. Help lists every option of a
   command, the completions know the subcommands and options of every command, the values an

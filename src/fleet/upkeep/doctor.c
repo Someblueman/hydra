@@ -17,22 +17,20 @@ struct health { bool fix, permissions; size_t errors, issues, dead, leftover, st
 
 /* --- the installation --- */
 
-static const char *set_or(const char *name, const char *other) { const char *value = getenv(name); return value && *value ? value : other; }
-static bool file_in(const char *directory, const char *name) { return *directory && f_record_file(directory, name); }
-static const char *layout(const char *root, const char *binaries, const char *libraries) {
-    char own[F_PATH];
-    if (*root && !f_path(own, sizeof(own), root, "lib") && !strcmp(own, libraries)) return "HYDRA_ROOT override";
-    if (file_in(binaries, "../lib/cli.sh")) return "source checkout";
-    return file_in(binaries, "../lib/hydra/cli.sh") ? "PREFIX install" : "unknown";
+/* What is beside bin/hydra says which it is, also when HYDRA_FLEET_BIN names
+ * another program. */
+static const char *layout(void) {
+    const char *binaries = getenv("HYDRA_BIN_DIR");
+    if (!binaries || !*binaries) return "unknown";
+    if (f_record_file(binaries, "../Makefile")) return "source checkout";
+    return f_record_file(binaries, "../libexec/hydra/hydra-fleet") ? "PREFIX install" : "unknown";
 }
 static void installation(struct health *health) {
-    const char *root = set_or("HYDRA_ROOT", ""), *libraries = set_or("HYDRA_LIB_DIR", ""), *binaries = set_or("HYDRA_BIN_DIR", "");
-    printf("Installation:\n  Binary: %s\n  Libraries: %s\n", f_hydra, *libraries ? libraries : "unknown");
-    if (*root) printf("  HYDRA_ROOT: %s\n", root);
-    printf("  Layout: %s\n", layout(root, binaries, libraries));
-    if (file_in(libraries, "cli.sh") && !access(f_hydra, R_OK)) { say_ok("Install and library paths resolve"); return; }
-    say_failure("The hydra command or its library directory is missing or incomplete");
-    say_next("run bin/hydra from a source checkout, set HYDRA_ROOT, or reinstall with PREFIX=$HOME/.local ./install.sh");
+    char program[F_PATH]; const bool found = helper_find("hydra-fleet", "HYDRA_FLEET_BIN", program);
+    printf("Installation:\n  Binary: %s\n  Program: %s\n  Layout: %s\n", f_hydra, found ? program : "unknown", layout());
+    if (found && !access(f_hydra, R_OK)) { say_ok("Install paths resolve"); return; }
+    say_failure("The hydra command or its hydra-fleet program is missing");
+    say_next("run bin/hydra from a source checkout after make build-fleet, or reinstall with PREFIX=$HOME/.local ./install.sh");
     health->errors++;
 }
 
@@ -58,10 +56,9 @@ static void tmux(struct health *health) {
     free(version);
 }
 static void programs(struct health *health) {
-    char *argv[] = {(char *)"git", (char *)"--version", NULL}, *version, helper[F_PATH];
+    char *argv[] = {(char *)"git", (char *)"--version", NULL}, *version;
     puts("\nDependencies:");
     tmux(health);
-    say_ok("hydra-fleet helper: %s (workflows available)", helper_find("hydra-fleet", "HYDRA_FLEET_BIN", helper) ? helper : "in use");
     if ((version = f_answer_line(argv)) && *version) say_ok("%s", version);
     else { say_failure("git is not installed"); say_next("install git, then re-run hydra doctor"); health->errors++; }
     free(version);

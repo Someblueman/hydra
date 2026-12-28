@@ -23,7 +23,7 @@ static void add_json(struct hydra_text *text, const char *value) {
     else text->failed = true;
     json_object_put(string);
 }
-/* Made like the ids of lib/identity.sh: a kind and 20 hexadecimal digits. */
+/* A kind and 20 hexadecimal digits. */
 static bool new_id(const struct event_stream *stream, const char *instance, int64_t sequence, char id[32]) {
     char seed[320], digest[65];
     if (f_format(seed, sizeof(seed), "evt|%s|%s|%s|%" PRId64 "|%lld|%ld", stream->project, stream->head, instance, sequence, (long long)time(NULL), (long)getpid())) return false;

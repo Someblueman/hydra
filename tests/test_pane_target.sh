@@ -3,8 +3,7 @@
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATH="$SCRIPT_DIR/bin:$PATH"
-HYDRA_LIB_DIR="$(cd "$SCRIPT_DIR/../lib" && pwd)"
-export PATH HYDRA_LIB_DIR
+export PATH
 HYDRA_BIN="$SCRIPT_DIR/../bin/hydra"
 unset TMUX TMUX_PANE
 # shellcheck disable=SC1091
@@ -22,10 +21,9 @@ mkdir "$TEST_HOME/repo"
 cd "$TEST_HOME/repo" || exit 1
 test_git_repo .
 git commit --allow-empty -qm init
-for library in output locks identity state_v2; do
-    # shellcheck source=/dev/null
-    . "$HYDRA_LIB_DIR/$library.sh"
-done
+# shellcheck source=state_fixture.sh
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/state_fixture.sh"
 project_id="$(hydra_ensure_project_id)"
 state_v2_create_head "$project_id" with-agent hydra-feat claude - 100 - - "$PWD" >/dev/null
 

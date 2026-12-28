@@ -1,7 +1,6 @@
 #include "fleet/pool/pool.h"
 #include "fleet/schedule/schedule.h"
 #include "fleet/messages/messages.h"
-#include "fleet/commands/commands.h"
 #include "fleet/admission/admission.h"
 #include "fleet/approval/approval.h"
 #include "fleet/definition/definition.h"
@@ -39,6 +38,7 @@
 #include "fleet/cli.h"
 #include "fleet/support/process.h"
 #include "fleet/fleet.h"
+#include "fleet/front.h"
 #include "fleet/workflow/workflow_data.h"
 #include "fleet/agent/agent.h"
 #include "fleet/plan/plan.h"
@@ -118,7 +118,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
         {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"epic", epic_command}, {"goal", goal_command},
-        {"state-verify", state_verify_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"leftover-rows", leftover_rows_command}, {"du", du_command},
+        {"state", state_command}, {"snapshot", snapshot_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"leftover-rows", leftover_rows_command}, {"du", du_command},
         {"init", init_command}, {"path", path_command}, {"agent", agent_command}, {"capabilities", capabilities_command}, {"settings-rows", settings_rows_command}, {"settings-set", settings_set_command},
         {"messages", messages_cli}, {"reply", reply_command}, {"diff", diff_command}, {"review", review_command}, {"provenance", provenance_command}, {"workflow-review-data", review_workflow_data_cli},
         {"workflow", workflow_command}, {"tui-data", tui_data_command},
@@ -147,8 +147,7 @@ static json_object *route_command(int argc, char **argv) {
 }
 static int dispatch(int argc, char **argv) {
     json_object *result; int status;
-    if (argc >= 2 && !strcmp(argv[1], "help")) return help_command(argc - 2, argv + 2);
-    if (argc >= 2 && !strcmp(argv[1], "completion")) return completion_command(argc - 2, argv + 2);
+    if (argc >= 2 && !strcmp(argv[1], "hydra")) { argc--; argv++; if (!front_words(&argc, &argv, &status)) return status; }
     if (!init_home()) return 1;
     centre_words(&argc, &argv);
     if (early_command(argc, argv, &status)) return status;

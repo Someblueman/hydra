@@ -274,9 +274,7 @@ hydra status       # per-head health
 hydra status --json # JSON output
 hydra doctor       # install, dependencies, and first-run readiness
 hydra doctor --fix-permissions # remove group/other write from your own Hydra state
-hydra snapshot          # canonical state JSON: the native helper when one is installed, else the shell
-hydra snapshot --native # the same, and say on stderr why the helper was not used
-hydra snapshot --shell  # the shell implementation only; never runs the helper
+hydra snapshot     # canonical state JSON
 
 # Dashboard & TUI
 hydra dashboard                                    # multi-session overview
@@ -779,15 +777,13 @@ unless it carries Claude Code's footer.
 | `HYDRA_HOME` | Runtime dir (default `~/.hydra`) |
 | `HYDRA_PR_REFRESH_SECONDS` | How often the control centre reads [pull requests](#pull-requests) from GitHub (default 60, `0` for never) |
 | `HYDRA_NO_AGENT_HOOKS` | Set to `1` to start agents without what makes them report [when they need you](#when-an-agent-needs-you) |
-| `HYDRA_ROOT` | Force library discovery when running from source |
 | `HYDRA_DASHBOARD_PANES_PER_SESSION` | `1`, `N`, or `all` |
 | `HYDRA_SKIP_AI` | Non-interactive shell-only default; `spawn --no-agent` is explicit |
 | `HYDRA_DASHBOARD_NO_ATTACH` | Create dashboard without attaching |
 | `HYDRA_NONINTERACTIVE` | Skip all confirmation prompts (for CI/automation) |
 | `HYDRA_ALLOW_ADVANCED_REFS` | Relax branch charset validation (use with care) |
 | `HYDRA_DISABLE_YAML` | Disable YAML config parsing |
-| `HYDRA_CORE` | `hydra-core` executable to use instead of the one installed beside the CLI. `hydra snapshot` uses it only if it qualifies ([Snapshot](CONTRACTS.md#snapshot)); naming a file that does not exist keeps `snapshot` on the shell implementation |
-| `HYDRA_CORE_TIMEOUT_SECONDS` | Time allowed for each of the three `hydra-core` calls of `hydra snapshot` (default `2`); a call that overruns is stopped and the shell implementation answers |
+| `HYDRA_CORE` | `hydra-core` executable to use for token usage and statistics instead of the one installed beside the CLI |
 | `HYDRA_TUI_BIN` | Explicit optional `hydra-tui` executable for qualification |
 | `HYDRA_TUI_THEME`, `HYDRA_TUI_MOTION` | Colours (`dark`, `light` or `terminal`) and `off` for a still screen; like `HYDRA_PR_REFRESH_SECONDS`, each goes before what [Settings](#settings) saved |
 | `HYDRA_TUI_KEYS` | Keys file for the native TUI instead of `$HYDRA_HOME/tui/keys.conf` (see [TUI keys](#tui-keys)) |
@@ -1013,8 +1009,8 @@ An interactive head receives `HYDRA_PROJECT_ID`, `HYDRA_HEAD_ID`,
 
 ## TUI
 
-`hydra tui` is native mission control: the `hydra-tui` helper renders shell-owned
-state and runs every action through the shell CLI. There is no other interface
+`hydra tui` is native mission control: the `hydra-tui` helper renders Hydra's
+state and runs every action through the `hydra` command. There is no other interface
 behind it. Without a qualified helper (missing, or built for another Hydra
 version) `hydra tui` prints how to get one and exits with status 1; `hydra list`
 and `hydra switch` work without it. If the helper exits with an unexpected status,
@@ -1175,7 +1171,7 @@ follow. These chords are yours to change: see [TUI keys](#tui-keys). The
 conversation keeps the agent's colours and wraps long lines (PgUp/PgDn scroll it
 once it has focus); key hints the agent prints there only work in live input.
 The palette (`:`) still hands interactive commands such as `switch` and
-`dashboard` to the shell CLI with argument-vector execution.
+`dashboard` to the `hydra` command with argument-vector execution.
 
 ### The diff page
 

@@ -50,26 +50,6 @@ export HYDRA_SKIP_AI=1
 export HYDRA_NO_SWITCH=1
 export HYDRA_FLEET_BIN="${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required: run via make test-one T=acl_state}"
 
-echo "Testing private directory creation below a default ACL..."
-
-(
-    # shellcheck disable=SC1091
-    . "$root/lib/locks.sh"
-    mkdir -m 755 "$shared/kept"
-    hydra_private_mkdir "$shared/kept/a/b" "$shared/c"
-)
-assert_success $? "hydra_private_mkdir creates nested directories"
-assert_equal "" "$(writable "$shared/kept/a" "$shared/c")" "every directory it creates is private"
-assert_equal "" "$(find "$shared/kept" -prune ! -perm 755 -print)" "an existing parent keeps its mode"
-: > "$shared/file"
-(
-    # shellcheck disable=SC1091
-    . "$root/lib/locks.sh"
-    hydra_private_mkdir "$shared/file" 2>/dev/null
-)
-assert_failure $? "a path that is a file is refused"
-
-echo ""
 echo "Testing Hydra state below a default ACL..."
 
 "$HYDRA_BIN" admission request acl-probe project_acl 60 - > "$base/request.out" 2>&1

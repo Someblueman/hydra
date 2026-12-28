@@ -97,7 +97,7 @@ static bool instance_valid(const char *instance, const char *id, const char *hea
 }
 static bool current_instance_valid(const char *head, const char *mode) {
     struct field id = field_of(head, "current-instance"); char instances[F_PATH], instance[F_PATH];
-    bool valid = id.line && f_id(id.line) && !f_path(instances, sizeof(instances), head, "instances") && f_record_directory(instances, id.line) &&
+    bool valid = id.line && f_id(id.line) && !strncmp(id.line, "instance_", 9) && !f_path(instances, sizeof(instances), head, "instances") && f_record_directory(instances, id.line) &&
         !f_path(instance, sizeof(instance), instances, id.line) && instance_valid(instance, id.line, mode);
     field_free(&id);
     return valid;
@@ -197,15 +197,24 @@ static bool schema_valid(const char *root) {
     field_free(&version);
     return valid;
 }
-int state_verify_command(int argc, char **argv) {
+bool state_valid(void) {
     const char *root = f_state_root(); char directory[F_PATH], project[F_PATH]; struct f_names projects; bool valid = true;
-    (void)argc; (void)argv;
-    if (!schema_valid(root)) return 1;
-    if (f_path(directory, sizeof(directory), root, "projects") || !f_names_load(&projects, directory, "project_")) return 1;
+    if (!schema_valid(root) || f_path(directory, sizeof(directory), root, "projects") || !f_names_load(&projects, directory, "project_")) return false;
     only_directories(&projects, directory);
     for (size_t i = 0; i < projects.count; i++)
         if (f_path(project, sizeof(project), directory, projects.names[i]) || !project_valid(project, projects.names[i])) valid = false;
     f_names_free(&projects);
-    if (valid) puts("State is valid");
-    return valid ? 0 : 1;
+    return valid;
+}
+int state_command(int argc, char **argv) {
+    const char *action = argc && *argv[0] ? argv[0] : "verify";
+    if (!strcmp(action, "verify")) {
+        if (!state_valid()) return 1;
+        puts("State is valid");
+        return 0;
+    }
+    if (!strcmp(action, "backup")) return state_backup();
+    if (strcmp(action, "rollback")) { fputs("Usage: hydra state <verify|backup|rollback>\n", stderr); return 1; }
+    if (argc != 2) { fputs("Usage: hydra state rollback <backup-path>\n", stderr); return 1; }
+    return state_rollback(argv[1]);
 }

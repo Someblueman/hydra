@@ -34,7 +34,6 @@ static const char *const help_end[] = {
     "  HYDRA_SKIP_AI     Non-interactive shell-only default\n"
     "  HYDRA_NO_AGENT_HOOKS  Set to 1 to start agents without what makes them\n"
     "                      report when they wait for you\n"
-    "  HYDRA_ROOT        Override hydra installation path (for library discovery)\n"
     "  HYDRA_DASHBOARD_PANES_PER_SESSION  Panes per session for dashboard (1, N, or all)\n"
     "  HYDRA_ADMISSION_QUEUE_SECONDS  Admission wait deadline (default: 60); also\n"
     "                      bounds an execution's wait for the busy admission lock\n"
@@ -42,7 +41,6 @@ static const char *const help_end[] = {
     "  HYDRA_SKIP_SETUP  Set to 1 to skip environment setup commands\n"
     "  HYDRA_SETUP_CONTINUE  Set to 1 to continue spawn even if setup fails\n"
     "  HYDRA_CORE        Explicit optional hydra-core executable\n"
-    "  HYDRA_CORE_TIMEOUT_SECONDS  Native handshake/command timeout (default: 2)\n"
     "  HYDRA_TUI_BIN     Explicit optional hydra-tui executable\n"};
 static const char help_short[] =
     "hydra — run coding agents on isolated branches from one control centre.\n"

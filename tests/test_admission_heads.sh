@@ -100,7 +100,7 @@ done
 # An installed copy invoked relatively must use the same home after gate chdir.
 mkdir "$fixture/bin"
 cp "$CLI" "$fixture/bin/hydra"
-relative_cli() { HYDRA_ROOT="$ROOT" HYDRA_HOME=../relative-home ../bin/hydra "$@"; }
+relative_cli() { HYDRA_HOME=../relative-home ../bin/hydra "$@"; }
 relative_cli init --no-agent --trust >/dev/null
 relative_cli admission configure 1 1 0 8 - >/dev/null
 relative_cli spawn admission-relative --no-agent >/dev/null

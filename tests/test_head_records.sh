@@ -42,15 +42,11 @@ round=0 different=0
 while [ "$round" -lt 5 ]; do
     round=$((round + 1))
     rm -rf "$test_root/new/.git/hydra"
-    for library in output paths locks identity; do
-        # shellcheck source=/dev/null
-        . "$(dirname "$HYDRA_BIN")/../lib/$library.sh"
-    done
-    (cd "$test_root/new" && hydra_ensure_project_id > "$test_root/id-1") &
+    (cd "$test_root/new" && hydra init --no-agent --json > "$test_root/id-1") &
     first=$!
-    (cd "$test_root/new" && hydra_ensure_project_id > "$test_root/id-2") &
+    (cd "$test_root/new" && hydra init --no-agent --json > "$test_root/id-2") &
     wait "$first" "$!"
-    cmp -s "$test_root/id-1" "$test_root/id-2" && cmp -s "$test_root/id-1" "$test_root/new/.git/hydra/project-id" || different=1
+    for answer in id-1 id-2; do grep -q "\"project_id\":\"$(cat "$test_root/new/.git/hydra/project-id")\"" "$test_root/$answer" || different=1; done
 done
 assert_success "$different" "two first commands at once use one project identity"
 
@@ -127,20 +123,6 @@ grep -Fq "$HYDRA_HOME/locks/state_$project.lock" "$test_root/doctor"
 assert_success $? "doctor names a lock without an owner"
 if grep -q 'All checks passed' "$test_root/doctor"; then assert_success 1 "and does not say that all is well"; else assert_success 0 "and does not say that all is well"; fi
 rmdir "$HYDRA_HOME/locks/state_$project.lock"
-
-# An interrupt while a lock is taken leaves one that names its holder.
-# shellcheck disable=SC2329 # lock_take calls it.
-hydra_exclusive_mkdir() { mkdir "$1" && kill -TERM "$taker" && sleep 0.2; }
-(
-    lock_load_self_pid
-    taker="$_LOCK_SELF_PID"
-    lock_take interrupted test "$taker"
-    sleep 5
-) 2>/dev/null
-wait_for 'the owner to be written' test -s "$HYDRA_HOME/locks/interrupted.lock/operation"
-assert_success $? "a lock taken during an interrupt names its owner"
-lock_dir_is_stale "$HYDRA_HOME/locks/interrupted.lock"
-assert_success $? "so the next command can take it over"
 
 # Heads that lost their terminal give their places in the host's limit back.
 cat > "$test_root/bin/claude" <<'EOF'

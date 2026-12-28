@@ -1,30 +1,29 @@
 #!/bin/sh
 # hydra state verify over a store in which every head is damaged in its own
-# way. The check in hydra-fleet and state_v2_verify, which a snapshot without a
-# native helper still uses, have to report the same faults in the same words.
+# way. tests/fixtures/state-verify.txt holds what it said when the shell part of
+# Hydra still checked the same and the two agreed on every word.
 # shellcheck disable=SC2016,SC2034 # damage evaluates its text later.
 set -u
 REPO="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 HYDRA_BIN="$REPO/bin/hydra"
-HYDRA_LIB_DIR="$REPO/lib"
 root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
 root="$(cd "$root" && pwd -P)"
-export HYDRA_HOME="$root/home" HYDRA_LIB_DIR HYDRA_NONINTERACTIVE=1
+export HYDRA_HOME="$root/home" HYDRA_NONINTERACTIVE=1
 # shellcheck source=/dev/null
 . "$REPO/tests/helpers.sh"
 cleanup() { cd / && rm -rf "$root"; }
 trap cleanup EXIT
 test_exit_on_signals
 mkdir -p "$HYDRA_HOME" "$root/repo"
-for library in output locks identity state_v2 cmd_fleet events; do
-    # shellcheck source=/dev/null
-    . "$HYDRA_LIB_DIR/$library.sh"
-done
+# shellcheck source=state_fixture.sh
+# shellcheck disable=SC1091
+. "$(dirname "$0")/state_fixture.sh"
 test_git_repo "$root/repo"
 cd "$root/repo" || exit 1
 git commit -q --allow-empty -m base
-project="$(hydra_ensure_project_id)"
-first="$(state_v2_create_head "$project" first first claude - 100 - - "$root/repo")"
+project=project_0123456789abcdef first=head_0000000000000000
+(umask 077; mkdir .git/hydra; echo "$project" > .git/hydra/project-id)
+state_v2_create_head "$project" first first claude - 100 - - "$root/repo" "$first" instance_0000000000000000 >/dev/null
 projects="$HYDRA_STATE_V2_ROOT/projects"
 heads="$projects/$project/heads"
 instance="$(cat "$heads/$first/current-instance")"
@@ -34,17 +33,14 @@ event_emit "$project" "$first" "$instance" head.stopped >/dev/null
 
 # Usage: compare <name>
 # Leaves what hydra state verify said in $root/new.
+golden="$REPO/tests/fixtures/state-verify.txt"
 compare() {
-    (state_v2_verify && echo 'State is valid') > "$root/old.out" 2> "$root/old"
-    status=$?
     "$HYDRA_BIN" state verify > "$root/new.out" 2> "$root/new"
-    assert_equal "$status" "$?" "$1: the same exit status"
-    # The utilities of the shell version also say what they could not read.
-    grep -E '^(state v2|events):' "$root/old" > "$root/old.said"
-    diff "$root/old.said" "$root/new" > "$root/differs"
-    assert_equal '' "$(cat "$root/differs")" "$1: the same words"
-    cmp -s "$root/old.out" "$root/new.out"
-    assert_success $? "$1: the same answer"
+    status=$?
+    { echo "== $1"; cat "$root/new.out"; sed "s|$root|ROOT|g" "$root/new"; echo "= $status"; } > "$root/said"
+    cat "$root/said" >> "$root/all"
+    awk -v name="== $1" '/^== / { inside = $0 == name } inside' "$golden" | diff - "$root/said" > "$root/differs"
+    assert_equal '' "$(cat "$root/differs")" "$1: the same answer as ever"
 }
 compare 'a sound store'
 assert_equal 'State is valid' "$(cat "$root/new.out")" 'which is valid'
@@ -148,8 +144,6 @@ assert_equal 1 "$status" 'the store is not valid'
 wrong=''
 while read -r head; do ! grep -q "/$head\(/.*\)\{0,1\}\$" "$root/new" || wrong="$wrong $head"; done < "$root/sound"
 assert_equal '' "$wrong" 'no sound head is reported'
-# events: faults inside a log name the line, not the head.
-assert_equal "$(grep -c 'at line' "$root/old.said")" "$(grep -c 'at line' "$root/new")" 'every fault inside a log is reported'
 reached=0; [ "$(wc -l < "$root/new")" -gt 130 ] || reached=1
 assert_success "$reached" 'the corpus does reach the checks'
 rm -rf "$heads"

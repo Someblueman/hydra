@@ -9,18 +9,9 @@ export HYDRA_NONINTERACTIVE=1
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
+# shellcheck source=state_fixture.sh
 # shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/locks.sh"
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/output.sh"
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/identity.sh"
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/state_v2.sh"
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/events.sh"
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/cmd_fleet.sh"
+. "$(dirname "$0")/state_fixture.sh"
 
 cleanup() {
     tmux kill-session -t lifecycle-test 2>/dev/null || true

@@ -1,158 +1,57 @@
 #!/bin/sh
 # Hydra - POSIX-compliant CLI for managing parallel AI coding sessions
-# Wraps tmux ≥ 3.0 and git worktree
+# All of Hydra is hydra-fleet (src/fleet). This finds it, beside itself, and
+# becomes it.
 
 set -eu
 
-# Global variables
-# A missing HOME is looked up where the shell can (bash asks the password
-# database). Without one, only an explicit HYDRA_HOME says where state lives.
-if [ -z "${HOME:-}" ] || [ ! -d "${HOME:-}" ]; then
-    if _hydra_home="$(unset HOME; cd ~ 2>/dev/null && pwd)"; then
-        HOME="$_hydra_home"
-    elif [ -n "${HYDRA_HOME:-}" ]; then
-        HOME="${HOME:-/nonexistent}"
-    else
-        echo "Error: HOME is not an existing directory: '${HOME:-}'" >&2
-        echo "Next: set HOME, or set HYDRA_HOME to a directory for Hydra's state" >&2
-        exit 1
-    fi
-    export HOME
-fi
-HYDRA_HOME="${HYDRA_HOME:-$HOME/.hydra}"
 HYDRA_VERSION="5.2.0"
-export HYDRA_VERSION
 
-# Source helper libraries
-# Enhanced library detection with multiple fallback paths
-# Try to resolve the real path of the hydra binary
-HYDRA_BIN_PATH="$0"
-if [ -L "$HYDRA_BIN_PATH" ] && command -v readlink >/dev/null 2>&1; then
-    if _hydra_link_target="$(readlink -f "$HYDRA_BIN_PATH" 2>/dev/null)" && [ -n "$_hydra_link_target" ]; then
-        HYDRA_BIN_PATH="$_hydra_link_target"
-    elif _hydra_link_target="$(readlink "$HYDRA_BIN_PATH" 2>/dev/null)" && [ -n "$_hydra_link_target" ]; then
+case "${1:-}" in
+    version|-v|--version) echo "Hydra version $HYDRA_VERSION"; exit 0 ;;
+esac
+
+# The real path of this file, which may be started through a link.
+path="$0"
+if [ -L "$path" ] && command -v readlink >/dev/null 2>&1; then
+    if target="$(readlink -f "$path" 2>/dev/null)" && [ -n "$target" ]; then
+        path="$target"
+    elif target="$(readlink "$path" 2>/dev/null)" && [ -n "$target" ]; then
         # A readlink without -f prints the target as the link stores it, and
         # a relative target is relative to the link's directory, not to the
         # caller's.
-        case "$_hydra_link_target" in
-            /*) HYDRA_BIN_PATH="$_hydra_link_target" ;;
-            *) HYDRA_BIN_PATH="$(dirname "$HYDRA_BIN_PATH")/$_hydra_link_target" ;;
+        case "$target" in
+            /*) path="$target" ;;
+            *) path="${path%/*}/$target" ;;
         esac
     fi
 fi
-
-# Get the directory containing the hydra binary. The path names a file, so
-# its directory and name are cut from it here instead of by dirname and
-# basename, two processes every command would otherwise start.
-case "$HYDRA_BIN_PATH" in
-    */*) HYDRA_BIN_DIR="${HYDRA_BIN_PATH%/*}"; [ -n "$HYDRA_BIN_DIR" ] || HYDRA_BIN_DIR=/ ;;
+case "$path" in
+    */*) HYDRA_BIN_DIR="${path%/*}"; [ -n "$HYDRA_BIN_DIR" ] || HYDRA_BIN_DIR=/ ;;
     *) HYDRA_BIN_DIR=. ;;
 esac
 HYDRA_BIN_DIR="$(cd "$HYDRA_BIN_DIR" && pwd)" || exit 1
-HYDRA_BIN_PATH="$HYDRA_BIN_DIR/${HYDRA_BIN_PATH##*/}"
+HYDRA_BIN_CMD="$HYDRA_BIN_DIR/${path##*/}"
+export HYDRA_VERSION HYDRA_BIN_DIR HYDRA_BIN_CMD
 
-# Library discovery: HYDRA_ROOT, source ../lib, PREFIX ../lib/hydra
-if [ -n "${HYDRA_ROOT:-}" ] && [ -d "$HYDRA_ROOT/lib" ] && [ -f "$HYDRA_ROOT/lib/git.sh" ]; then
-    HYDRA_LIB_DIR="$(cd "$HYDRA_ROOT/lib" && pwd)"
-elif [ -d "$HYDRA_BIN_DIR/../lib" ] && [ -f "$HYDRA_BIN_DIR/../lib/git.sh" ]; then
-    # Running from a source checkout: bin/../lib
-    HYDRA_LIB_DIR="$(cd "$HYDRA_BIN_DIR/../lib" && pwd)"
-elif [ -d "$HYDRA_BIN_DIR/../lib/hydra" ] && [ -f "$HYDRA_BIN_DIR/../lib/hydra/git.sh" ]; then
-    # PREFIX install: $PREFIX/bin/hydra -> $PREFIX/lib/hydra
-    HYDRA_LIB_DIR="$(cd "$HYDRA_BIN_DIR/../lib/hydra" && pwd)"
-else
-    echo "Error: Cannot find hydra library directory" >&2
-    echo "Precondition: libraries must resolve from the binary (source ../lib or PREFIX ../lib/hydra)." >&2
-    echo "Searched in:" >&2
-    [ -n "${HYDRA_ROOT:-}" ] && echo "  - $HYDRA_ROOT/lib (HYDRA_ROOT)" >&2
-    echo "  - $HYDRA_BIN_DIR/../lib (source checkout)" >&2
-    echo "  - $HYDRA_BIN_DIR/../lib/hydra (PREFIX install)" >&2
-    echo "Next: run bin/hydra from a source checkout, set HYDRA_ROOT to that checkout, or reinstall with PREFIX=\$HOME/.local ./install.sh" >&2
-    echo "See README Quick Start." >&2
-    exit 1
-fi
+# A checkout has it in build, an installation in PREFIX/libexec/hydra.
+for program in "${HYDRA_FLEET_BIN:-}" "$HYDRA_BIN_DIR/../build/hydra-fleet" "$HYDRA_BIN_DIR/../libexec/hydra/hydra-fleet"; do
+    [ -z "$program" ] || [ ! -x "$program" ] || exec "$program" hydra "$@"
+    # The one that the user names counts alone.
+    [ -z "${HYDRA_FLEET_BIN:-}" ] || break
+done
 
-# Lazy library loading - track which libs are loaded
-_LOADED_LIBS=""
-
-# Load a library if not already loaded
-# Usage: _load_lib <libname>
-_load_lib() {
-    _lib="$1"
-    # Check if already loaded (simple substring check)
-    case "$_LOADED_LIBS" in
-        *":$_lib:"*) return 0 ;;
-    esac
-    # shellcheck disable=SC1090
-    . "$HYDRA_LIB_DIR/${_lib}.sh"
-    _LOADED_LIBS="${_LOADED_LIBS}:${_lib}:"
-}
-
-# Load ordered dependencies using function-local positional arguments.
-_load_libs() {
-    while [ "$#" -gt 0 ]; do
-        _load_lib "$1"
-        shift
-    done
-}
-
-# Load libraries required for a command
-# Usage: _load_libs_for_cmd <command> [<subcommand>]
-_load_libs_for_cmd() {
-    # Subcommands that are a call of hydra-fleet and need nothing else.
-    case "$1:${2:-}" in
-        state:|state:verify) _load_libs output cmd_fleet cmd_foundation; return ;;
-    esac
-    case "$1" in
-        version|-v|--version)
-            ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit|pr|template|reply|fleet-local|send|recv|workflow|tui|adapter|events)
-            _load_libs output cmd_fleet
-            ;;
-        state)
-            _load_libs output locks identity state_v2 cmd_foundation cmd_fleet
-            ;;
-        snapshot)
-            _load_libs output locks identity state_v2 core cmd_core
-            ;;
-        *)
-            # An unknown command needs no library: main reports it and exits 1.
+message='the hydra-fleet executable is unavailable'
+recovery='install the latest release (see Installation in the README), or in a checkout run make build-fleet with a C compiler, JSON-C development files and pkg-config'
+for word in "$@"; do
+    case "$word" in
+        --) break ;;
+        -j|--json)
+            printf '{"schema_version":1,"ok":false,"command":"fleet","error":{"code":"missing_dependency","message":"%s","recovery":"%s"}}\n' "$message" "$recovery"
+            exit 1
             ;;
     esac
-}
-
-# Export paths for downstream helpers (e.g., safe tmux run-shell bindings)
-export HYDRA_LIB_DIR
-export HYDRA_BIN_DIR
-# Resolve the absolute path to the current hydra binary for secure bindings
-HYDRA_BIN_CMD="${HYDRA_BIN_PATH}"
-export HYDRA_BIN_CMD
-
-# Initialize Hydra home directory
-init_hydra_home() {
-    # A new HYDRA_HOME is set to 0700 explicitly: below a directory with a
-    # default POSIX ACL the umask is ignored. An existing one keeps its mode.
-    if [ ! -d "$HYDRA_HOME" ] && (umask 077; mkdir -p "$HYDRA_HOME") 2>/dev/null; then
-        chmod 700 "$HYDRA_HOME" 2>/dev/null || true
-    fi
-    if ! [ -d "$HYDRA_HOME" ]; then
-        echo "Error: HYDRA_HOME is not writable: $HYDRA_HOME" >&2
-        echo "Next: export HYDRA_HOME=\"\$HOME/.hydra\" and ensure that directory is writable, or see README Quick Start" >&2
-        exit 1
-    fi
-    if [ ! -w "$HYDRA_HOME" ]; then
-        echo "Error: HYDRA_HOME is not writable: $HYDRA_HOME" >&2
-        echo "Next: chmod u+w \"$HYDRA_HOME\" or export HYDRA_HOME to a writable directory (see README Quick Start)" >&2
-        exit 1
-    fi
-    # Child commands can change directories; retain one host state authority.
-    HYDRA_HOME="$(cd "$HYDRA_HOME" && pwd -P)" || exit 1
-    export HYDRA_HOME
-}
-
-# Load the top-level usage and dispatcher after library discovery is ready.
-_load_lib cli
-
-# Command implementations live in lib/cmd_*.sh
-
-main "$@"
+done
+echo "Error: $message" >&2
+echo "Next: $recovery" >&2
+exit 1

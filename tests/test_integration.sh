@@ -166,7 +166,7 @@ test_doctor_command() {
     assert_contains "$output" "Installation:" "Doctor should report install paths"
     assert_contains "$output" "HYDRA_HOME" "Doctor should check writable HYDRA_HOME"
     assert_contains "$output" "Agents:" "Doctor should report detected agents"
-    assert_contains "$output" "Libraries:" "Doctor should report library path"
+    assert_contains "$output" "Program:" "Doctor should name the program"
     
     cleanup_test_env "$test_dir"
 }
@@ -244,7 +244,7 @@ test_hydra_home_init() {
     export HYDRA_HOME
     
     # Run any hydra command to trigger initialization
-    env HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" version >/dev/null 2>&1
+    env HYDRA_HOME="$HYDRA_HOME" "$HYDRA_BIN" list >/dev/null 2>&1
     test -d "$HYDRA_HOME"
     assert_success $? "HYDRA_HOME directory should be created"
 

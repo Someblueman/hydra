@@ -2,20 +2,19 @@
 
 ## Build and verify
 
-The shell CLI in `bin/hydra` owns lifecycle mutations; optional C helpers live in
-`src/`. Runtime state is project-scoped state v2 under `$HYDRA_HOME/state/v2`.
+Hydra is C: `src/fleet` is the program behind every command and `bin/hydra` only
+starts it. Runtime state is project-scoped state v2 under `$HYDRA_HOME/state/v2`.
 See [contracts](docs/CONTRACTS.md) before changing CLI, JSON, or durable records.
 
-Shell development needs Git, tmux 3.0+, Make, dash, and ShellCheck; `make lint`
+Development needs Git, tmux 3.0+, Make, dash, and ShellCheck; `make lint`
 also runs ruff and actionlint when installed (`pipx install ruff`,
-`brew install actionlint`). Native builds
-need a C99 compiler; fleet additionally needs pkg-config and JSON-C development
-files. Run from source with `bin/hydra`; no installation is necessary.
+`brew install actionlint`). The build
+needs a C99 compiler, pkg-config and JSON-C development files. Run from source with `bin/hydra`; no installation is necessary.
 
 ```sh
 make test-fast                         # first local PR check
 make lint test                         # shell checks
-make build-core build-tui build-fleet   # optional native helpers
+make build-core build-tui build-fleet   # the program and its helpers
 make test-tui test-tui-pty sanitize-tui # focused native UI checks
 make test-fleet sanitize-fleet         # focused fleet checks
 make test-all                          # combined, parity, install and onboarding
@@ -69,7 +68,7 @@ private headers are tracked through compiler dependency files.
 | Change | Entry point and implementation | Focused verification |
 |---|---|---|
 | Command, option or help text | the command's entry in `src/fleet/commands/table*.c`; help and the bash, zsh and fish completions are written from it | `tests/test_completion.sh` |
-| Shell command | `lib/cli.sh`, its `lib/cmd_*.sh` handler, and the domain library, named in `_load_libs_for_cmd` of `bin/hydra` | `make lint` and the affected `tests/test_*.sh` |
+| New command | its name in `src/fleet/front.c`, its function in a table of `src/fleet/main.c`, and its code in the domain's directory of `src/fleet/` | `make lint` and the affected `tests/test_*.sh` |
 | Native TUI action | `src/tui/actions.c` palette table: label, literal command/subcommand, and selection scope; interactive prompts stay in action code | `make test-tui test-tui-pty`; argv cases in `tests/c/test_tui_palette.inc` |
 | Native TUI data or presentation | `model.c` parses records, `adapter.c` fetches snapshots, `selection.c` selects heads, `render.c` draws, and `input.c` handles keys | TUI fixture and PTY suites; `make sanitize-tui` for native changes |
 | Plan operation | `src/fleet/plan/plan_cli.c` operation table and the corresponding plan module | `make test-fleet`, especially workflow plan/approval acceptance |

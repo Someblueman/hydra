@@ -8,8 +8,8 @@ struct f_platform;
 /* Inputs are borrowed; returned JSON belongs to the caller. */
 json_object *f_bundle_export(const char *project, json_object *files, const char *run);
 json_object *f_bundle_import(const char *project, json_object *bundle);
-/* Install package from a source tree (lib/NAME.sh, LICENSE, docs/licenses) or an
- * installed prefix (lib/hydra/NAME.sh, share/licenses/hydra). With a platform the
+/* Install package from a source tree (LICENSE, docs/licenses) or an installed
+ * prefix (share/licenses/hydra). With a platform the
  * binary must be an executable for it and the package records it; NULL keeps
  * the platform-neutral schema 1 package. */
 json_object *f_package_installation(const char *root, const char *binary, const struct f_platform *platform);

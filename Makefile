@@ -3,7 +3,7 @@
 
 .PHONY: all lint test test-fast test-all clean install uninstall test-install test-native-install smoke-onboarding \
 	dev-setup bench-tui build-core build-tui test-c test-tui test-tui-pty test-parity sanitize-core sanitize-tui \
-	sanitize bench-core package-core package-tui help
+	sanitize package-core package-tui help
 
 CC ?= cc
 AR ?= ar
@@ -64,7 +64,6 @@ all: lint
 lint:
 	@sh scripts/lint-shell.sh
 	@sh scripts/lint-extra.sh
-	@sh scripts/check-shell-libs.sh
 	@sh scripts/check-fleet-assets.sh release/fleet-assets.tsv
 	@$(MAKE) --no-print-directory quality-c-calls
 	@echo "All checks passed!"
@@ -90,7 +89,7 @@ test: $(SHELL_TEST_PREREQS)
 # Fixed PR feedback lane. Keep the shell and native selection explicit so this
 # target remains useful for every change and does not depend on changed-file
 # heuristics. Shared prerequisites are built before any stateful test starts.
-FAST_SHELL_TESTS = foundation paths state json_output git_simple project_trust spawn_settings lifecycle
+FAST_SHELL_TESTS = foundation state json_output git_simple project_trust spawn_settings lifecycle
 # test-task-result only decodes what the shell cases hand it.
 FAST_NATIVE_CASES = $(addprefix fleet-case-native-,$(filter-out task-result,$(FLEET_TEST_NAMES)))
 .PHONY: test-fast-native
@@ -403,9 +402,6 @@ sanitize-build: build-fleet
 sanitize: $(if $(filter fleet,$(SANITIZE_LANES)),build-fleet)
 	@$(if $(filter fleet,$(SANITIZE_LANES)),$(SANITIZE_FLEET_ENV)) $(MAKE) $(SANITIZE_ARGS) $(foreach lane,$(SANITIZE_LANES),$(if $(SANITIZE_GOALS_$(lane)),$(SANITIZE_GOALS_$(lane)),$(error unknown sanitizer lane '$(lane)')))
 
-bench-core: build-core
-	@sh scripts/bench-core.sh
-
 .PHONY: bench-i1 test-bench-i1
 bench-i1: build-core build-tui build-fleet $(BUILD_DIR)/test-tui-pty
 	@python3 scripts/bench-i1.py --build "$(abspath $(BUILD_DIR))" $(BENCH_I1_ARGS)
@@ -440,7 +436,7 @@ clean:
 	rm -rf "$$dir"
 	@echo "Clean complete"
 
-# Install hydra to $(PREFIX)/bin and $(PREFIX)/lib/hydra
+# Install hydra to $(PREFIX)/bin and $(PREFIX)/libexec/hydra
 # Same layout and verification as ./install.sh
 install:
 	PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)" sh ./install.sh
@@ -489,7 +485,6 @@ help:
 	@echo "  make check-opt-levels - Compile every native source at -O0, -Og, -O1, -O2, -O3 and -Os with warnings as errors"
 	@echo "  make quality-c - Run clang-tidy analysis and the complexity ceiling (test-quality-c checks the policy)"
 	@echo "  make quality-c-calls - Check the limit on C calls that lose text or a reason in silence (part of lint)"
-	@echo "  make bench-core - Compare shell and native snapshot timings"
 	@echo "  make bench-tui - Measure bounded native adapter/render at 5, 20, and 100 heads"
 	@echo "  make bench-i1  - Measure real-worktree readiness and one workload (BENCH_I1_ARGS=\"...\")"
 	@echo "  make perf-attention - Score the annotated attention corpus (PERF_ATTENTION_ARGS=\"--out DIR\")"
