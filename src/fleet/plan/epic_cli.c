@@ -200,9 +200,9 @@ static void planning_hint(const struct epic *epic, const struct epic_part *part,
         if (epic->plans_left) printf("its agent plans it%s: hydra switch %s", alone, part->branch);
         else printf("plan it with its agent: hydra switch %s", part->branch);
     } else {
-        printf("its plan waits for you");
-        if (part->held[0]) printf(", because %s", part->held);
-        printf(": hydra plan show %s, then hydra plan approve %s", part->branch, part->branch);
+        if (epic->plans_left && !part->held[0]) printf("its plan starts without you when a part that runs ends; or");
+        else printf("its plan waits for you%s%s:", part->held[0] ? ", because " : "", part->held);
+        printf(" hydra plan show %s, then hydra plan approve %s", part->branch, part->branch);
     }
 }
 

@@ -640,14 +640,14 @@ along the way start by themselves. The approval shows it at each such part.
 A plan starts without you only when
 
 - it passes the plan policy the epic was approved under, which limits its
-  tools, its time and its steps, as for any plan;
+  tools, its time and its steps, and the project's policy as it is now;
 - it is in the short form and has no `push` or `checks` step, so nothing leaves
   this computer's repository;
 - fewer than n plans started so in this epic.
 
 The agent that plans such a part is told that you are not there: it reads the
 code and what the other parts left, writes the plan and publishes it. Hydra
-then starts it, merges its result when the checks pass, and tells the
+then starts it as soon as no more parts run than you allowed at a time, merges its result when the checks pass, and tells the
 conversation that proposed the epic. A plan outside these limits waits for you
 as before, `hydra epic status` says why, and you approve it with
 `hydra plan approve`. A plan that Hydra writes after a part [failed](#when-a-part-fails)

@@ -8,7 +8,8 @@
 /* Plans that start without the user. A part without a plan stops the epic
  * until the user approved the plan its agent wrote. With hydra epic approve
  * --plans <n> the user allows up to n such plans to start alone, as long as
- * each passes the plan policy the epic was approved under and sends nothing
+ * each passes the plan policy the epic was approved under and the project's
+ * policy as it is now, and sends nothing
  * away from this computer's repository. Records: <epic>/plans is that number,
  * <epic>/alone how many started so, parts/<part>/alone the draft that did, and
  * parts/<part>/held the draft that may not and why. */
@@ -66,9 +67,18 @@ static void hold(const char *own, const char *digest, const char *why) {
     free(before);
 }
 
+/* Prints that the draft may start, and the computer it names; "-" for this one
+ * or none. A reason it was held back for earlier holds no longer. */
+static void start(const char *own, json_object *draft) {
+    const char *host = f_string(draft, "host");
+    char held[F_PATH];
+    if (!f_path(held, sizeof(held), own, "held")) (void)unlink(held);
+    printf("start\t%s\n", host && strcmp(host, "local") ? host : "-");
+}
+
 /* epic-alone <epic-dir> <part> <draft.json> <compiled.json|->: whether the
- * plan a part's agent published may start without the user. Prints "start",
- * or "held" and why the first time that draft is held back, or nothing.
+ * plan a part's agent published may start without the user. Prints "start"
+ * and the computer the plan names, or "held" and why the first time that draft is held back, or nothing.
  * Without a compiled plan the draft did not pass the plan policy. */
 static json_object *alone_command(int argc, char **argv) {
     char own[F_PATH], digest[65];
@@ -79,10 +89,10 @@ static json_object *alone_command(int argc, char **argv) {
         return plan_failure("epic", "invalid_arguments", "use epic-alone <epic-dir> <part> <draft.json> <compiled.json|->", "run hydra epic --help");
     }
     if (epic_plans_allowed(argv[1])) {
-        why = !strcmp(argv[4], "-") ? "it does not pass the plan policy" : outside(draft);
+        why = !strcmp(argv[4], "-") ? "it does not pass the plan policy the epic was approved under" : outside(draft);
         if (!why && !epic_plans_left(argv[1])) why = "the plans you let start without you are used up";
         if (why) hold(own, digest, why);
-        else puts("start");
+        else start(own, draft);
     }
     json_object_put(draft);
     return NULL;

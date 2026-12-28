@@ -26,8 +26,10 @@ cat <<JSON | propose > "$root/out" 2>&1
 {"id":"sends","objective":"Write sends.txt"}]}
 JSON
 assert_success $? 'an epic with three parts to plan later is published' || cat "$root/out"
+# The approval binds how many parts run at a time as show printed it.
+printf '1\n' > "$store/epics/app/parallel"
 EPIC_PLANS=2 accept app > "$root/out" 2>&1
-assert_success $? 'and approved with two plans that may start alone' || cat "$root/out"
+assert_success $? 'and approved with two plans that may start alone, one part at a time' || cat "$root/out"
 wait_part app first planning
 wait_part app sends planning
 hint app first | grep -q 'its agent plans it, and its plan can start without you'
@@ -41,13 +43,22 @@ assert_success $? 'the planning agent is told not to wait for the user'
 publish app sends '{"plan":"simple-1","objective":"Send it","steps":[{"id":"write","agent":"write sends.txt sent"},{"id":"check","run":["make","check-sends"]},{"id":"send","push":"claude/sends"}],"done_when":[{"criterion":"sends is there","check":"check"}]}' > "$root/out" 2>&1
 wait_for 'the plan that pushes to be held back' grep -q 'waits for you, because' "$store/epics/app/advance.log"
 hint app sends > "$root/out"
-grep -q 'proposed  its plan waits for you, because it \(would push to origin\|does not pass the plan policy\): hydra plan show app-sends-plan' "$root/out"
+grep -q 'proposed  its plan waits for you, because it \(would push to origin\|does not pass the plan policy the epic was approved under\): hydra plan show app-sends-plan' "$root/out"
 assert_success $? 'a plan that would push waits for the user, and status says why' || cat "$root/out"
 find "$store/epics/app" -name alone | grep -q .
 assert_failure $? 'and it does not count as started'
 
+# The policy the user approved counts, whatever the project's is by now.
+cp "$store/epics/app/policy.json" "$root/policy.json"
+sed 's/"make"/"nomake"/' "$root/policy.json" > "$store/epics/app/policy.json"
 publish app first "$(plan 'write first.txt one' first)" > "$root/out" 2>&1
-assert_success $? 'a planning agent publishes a plan inside the limits' || cat "$root/out"
+assert_success $? 'a planning agent publishes a plan the project allows' || cat "$root/out"
+wait_for 'the plan outside the approved policy to be held back' grep -q 'for first waits for you, because it does not pass the plan policy the epic was approved under' "$store/epics/app/advance.log"
+cp "$root/policy.json" "$store/epics/app/policy.json"
+publish app first "$(plan 'write first.txt one' first)" > "$root/out" 2>&1
+wait_for 'the plan to wait for a free slot' sh -c "'$HYDRA_BIN' epic status app | grep -q '^  first .*its plan starts without you when a part that runs ends'"
+assert_equal proposed "$(state app first)" 'a plan inside the limits does not start beside more parts than the user allows' || hydra epic status app
+: > "$root/go"
 wait_part app first 'done'
 assert_equal one "$(cat "$(hydra path app-epic)/first.txt")" 'it starts without the user, and its result is merged'
 grep -q 'Started the plan app-first-plan wrote for first, as you allowed' "$store/epics/app/advance.log"
@@ -57,7 +68,6 @@ publish app sends "$(plan 'write sends.txt kept' sends)" > "$root/out" 2>&1
 wait_part app sends 'done'
 assert_equal 2 "$(cat "$store/epics/app/alone")" 'a new revision inside the limits starts too, and both are counted'
 
-: > "$root/go"
 wait_part app late planning
 hint app late | grep -q 'plan it with its agent'
 assert_success $? 'with the allowed plans used up, the next part is planned with the user' || hydra epic status app

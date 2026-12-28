@@ -170,13 +170,22 @@ epic_start_proposed() {
     _esd_tmp="$(cmd_plan_scratch "$_esd_dir")" || return 1
     cp "$_esd_dir/planning/draft.json" "$_esd_tmp/draft.json" || { rm -rf "$_esd_tmp"; return 1; }
     _esd_compiled="$_esd_tmp/compiled.json"
-    cmd_plan_compile "$3" "$_esd_tmp" > "$_esd_tmp/log" 2>&1 || _esd_compiled=-
+    # shellcheck disable=SC2154 # cmd_plan_compile sets these.
+    if ! cmd_plan_compile "$3" "$_esd_tmp" > "$_esd_tmp/log" 2>&1 ||
+        # The user approved the epic's policy, whatever the project's is now.
+        ! (cd "$_cpc_root" && workflow_plan_tool compile "$_cpc_plan" "$1/policy.json" "$_cpc_root" "$_esd_tmp/within.json" --assets-dir "$_cpc_dir/assets") > "$_esd_tmp/log" 2>&1; then
+        _esd_compiled=-
+    fi
     _esd_answer="$(workflow_plan_tool epic-alone "$1" "$2" "$_esd_tmp/draft.json" "$_esd_compiled" 2>/dev/null)" || _esd_answer=""
     case "$_esd_answer" in
-        start)
+        start*)
+            # No more parts run on a computer than the user allows there.
+            epic_view rows "$1" > "$1/rows.tmp2" && mv "$1/rows.tmp2" "$1/rows.tmp" || { rm -rf "$_esd_tmp"; return 1; }
+            _esd_host="$(printf '%s\n' "$_esd_answer" | cut -f2)"
             # What was checked is what starts, whatever was published meanwhile.
-            # shellcheck disable=SC2154 # cmd_plan_compile sets _cpc_digest and _cpc_root.
-            if [ "$(_event_digest "$_esd_dir/planning/draft.json" 2>/dev/null)" = "$(_event_digest "$_esd_tmp/draft.json")" ] &&
+            # shellcheck disable=SC2154
+            if { [ "$_esd_host" = any ] || [ "$(epic_slots "$1" "$_esd_host")" -gt 0 ]; } &&
+                [ "$(_event_digest "$_esd_dir/planning/draft.json" 2>/dev/null)" = "$(_event_digest "$_esd_tmp/draft.json")" ] &&
                 cmd_plan_launch "$_cpc_digest" "$_esd_head" "$_esd_instance" "$_esd_tmp/compiled.json" "$_cpc_root" > "$_esd_tmp/log" 2>&1 &&
                 workflow_plan_tool epic-alone-took "$1" "$2" "$_esd_tmp/draft.json" > /dev/null; then
                 printf 'Started the plan %s wrote for %s, as you allowed.\n' "$3" "$2"
