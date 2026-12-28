@@ -49,6 +49,4 @@ bool plan_checks_target(const char *pushed, struct plan_push_target *target, cha
 /* Adds a page of GitHub's answer; the first starts it. False, and no answer,
  * when the page cannot be read: a part is not the answer. */
 bool plan_checks_page(json_object **answer, const char *text);
-/* policy-push <policy.json> <pattern|off>: the edited policy. */
-json_object *plan_policy_push_cli(int argc, char **argv);
 #endif

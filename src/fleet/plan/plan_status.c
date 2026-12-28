@@ -35,14 +35,14 @@ static int no_such_run(const char *run) {
     free(message);
     return 1;
 }
-static int find_run(char directory[F_PATH], const char *wanted) {
+bool plan_run_find(char directory[F_PATH], const char *wanted) {
     char runs[F_PATH], *run; int status = 0;
-    if (!run_status_runs(runs, "workflow", false)) return 1;
+    if (!run_status_runs(runs, "workflow", false)) return false;
     run = *wanted ? strdup(wanted) : latest_run(runs);
-    if (!run) return refuse("no_run", "no plan has run in this project yet", "approve a proposed plan with hydra plan approve");
+    if (!run) return !refuse("no_run", "no plan has run in this project yet", "approve a proposed plan with hydra plan approve");
     if (f_path(directory, F_PATH, runs, run) || !f_id(run) || !f_record_file(directory, "compiled.json")) status = no_such_run(run);
     free(run);
-    return status;
+    return !status;
 }
 
 static char *field(const char *directory, const char *name) {
@@ -98,7 +98,7 @@ static void print_question(const char *run, const char *id, const char *step, co
     printf("Answer with: hydra plan decide approve|reject %s --step %s\n", id, step);
     free(commit); free(base);
 }
-static bool step_asks(const char *run, const char *step, char request[F_PATH]) {
+bool plan_step_asks(const char *run, const char *step, char request[F_PATH]) {
     char directory[F_PATH], *state = NULL, *number = NULL; bool asks = false;
     if (f_format(directory, sizeof(directory), "%s/steps/%s", run, step)) return false;
     state = field(directory, "state"); number = field(directory, "request-id");
@@ -111,13 +111,14 @@ static void print_questions(const char *run, const char *id) {
     char steps[F_PATH], request[F_PATH]; struct f_names names;
     if (f_path(steps, sizeof(steps), run, "steps")) return;
     if (f_names_load(&names, steps, ""))
-        for (size_t i = 0; i < names.count; i++) if (step_asks(run, names.names[i], request)) print_question(run, id, names.names[i], request);
+        for (size_t i = 0; i < names.count; i++) if (plan_step_asks(run, names.names[i], request)) print_question(run, id, names.names[i], request);
     f_names_free(&names);
 }
+bool plan_asks_away(const char *run) { return f_record_file(run, "away/question") && !f_record_file(run, "away/decision"); }
 /* What a plan on another computer asks, as the away worker recorded it. */
 static void print_away_question(const char *run, const char *id) {
     char *review, path[F_PATH];
-    if (!f_record_file(run, "away/question") || f_record_file(run, "away/decision")) return;
+    if (!plan_asks_away(run)) return;
     put("\nStep ", run, "away/question-step", ""); put(" asks you, on ", run, "away/host", ":\n"); put("  ", run, "away/question", "\n");
     put("It is about ", run, "away/about", " there.\n");
     if (!f_path(path, sizeof(path), run, "away/review") && (review = f_read(path, FINDING_BYTES))) { put_indented(review, SIZE_MAX); free(review); }
@@ -154,9 +155,9 @@ static void print_next(const char *run, const char *id, const char *state) {
     printf("\nStill running. Run hydra plan status %s again to follow it.\n", id);
 }
 int plan_status_command(int argc, char **argv) {
-    char directory[F_PATH], *state; const char *id; int status;
+    char directory[F_PATH], *state; const char *id;
     if (argc > 1) return refuse("invalid_arguments", "status takes at most one run ID", "run hydra plan --help");
-    if ((status = find_run(directory, argc ? argv[0] : ""))) return status;
+    if (!plan_run_find(directory, argc ? argv[0] : "")) return 1;
     id = strrchr(directory, '/') + 1;
     (void)run_status_print_text(directory, id);
     print_place(directory);

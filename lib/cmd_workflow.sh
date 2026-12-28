@@ -82,7 +82,19 @@ cmd_workflow() {
             shift
             "$_cw_core" statistics-compare "$@"
             ;;
-        plan) shift; cmd_workflow_plan "$@" ;;
+        plan)
+            shift
+            case "${1:-}" in
+                run)
+                    shift
+                    # A process of its own, which goes on when this one is killed.
+                    ( workflow_native_driver > /dev/null && cmd_fleet_dispatch workflow-run plan "$@" ) ;;
+                # Starting an approved plan (src/fleet/launch).
+                --workspace-owner) shift; cmd_fleet_dispatch plan-launch owner "$@" ;;
+                --workspace-status) shift; cmd_fleet_dispatch plan-launch status "$@" ;;
+                *) cmd_fleet_dispatch plan-expert "$@" ;;
+            esac
+            ;;
         review)
             shift
             git_isolate_config

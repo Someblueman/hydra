@@ -218,7 +218,6 @@ static json_object *run_compiled(const char *run) {
     char path[F_PATH];
     return f_path(path, sizeof(path), run, "compiled.json") ? NULL : plan_read(path);
 }
-static json_object *refused(const char *command, const char *code, const char *message, const char *recovery) { return plan_failure(command, code, message, recovery); }
 bool plan_push_target(const char *run, const char *id, const char *worktree, struct plan_push_target *target) {
     json_object *compiled = run_compiled(run), *step = plan_find(f_field(f_field(compiled, "plan"), "steps"), id);
     char url[1024];
@@ -385,18 +384,4 @@ int plan_checks_question(const char *run, json_object *gate, const char *commit,
     else checks_text(verdict, commit, out, size);
     json_object_put(verdict);
     return asks;
-}
-
-json_object *plan_policy_push_cli(int argc, char **argv) {
-    json_object *policy = argc == 3 ? plan_read(argv[1]) : NULL;
-    bool off = argc == 3 && !strcmp(argv[2], "off"), valid = policy && (off || plan_push_branch(argv[2], true));
-    if (valid) {
-        json_object_object_del(policy, "push");
-        if (!off) f_string_add(policy, "push", argv[2]);
-        puts(json_object_to_json_string_ext(policy, JSON_C_TO_STRING_PLAIN));
-        json_object_put(policy);
-        return NULL;
-    }
-    json_object_put(policy);
-    return refused("workflow plan policy", "invalid_arguments", "name a branch, or a pattern that ends in *, such as 'hydra/*', or off", "run hydra plan policy --push <branch>");
 }

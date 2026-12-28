@@ -37,6 +37,8 @@ void plan_epic_proposed(const char *directory);
 #define PLAN_POLICY_GUIDED(tools) "{\"schema_version\":1,\"envelope\":{\"hosts\":[\"local\"],\"tools\":[\"sh\",\"git\",\"make\"" tools "],\"effects\":[\"execute\",\"worktree\"],\"writes\":[\"@spawned:*\"],\"parallelism\":2,\"timeout_seconds\":7200,\"artifact_bytes\":1048576,\"max_heads\":4,\"disk_mb\":1024,\"retry_budget\":0,\"repair_budget\":0}}"
 /* The head's agent profile when a plan can name it, or "". */
 void plan_head_profile(const char *directory, char profile[65]);
+/* The agent the user chose for the steps that name none, or "". */
+void plan_steps_profile(char profile[65]);
 /* The project's policy file, which is written the first time. */
 HYDRA_MUST_USE bool plan_project_policy(char file[F_PATH]);
 /* Writes output/policy.json for the head; says when it cannot. */
@@ -88,6 +90,8 @@ struct launch_wish { const char *digest, *compiled, *root, *head, *instance; };
  * has approved the plan. NULL and the run's ID, or an answer that says what
  * went wrong. */
 json_object *launch_start(const struct launch_wish *wish, char run[64]);
+/* The same, but says what went wrong. */
+HYDRA_MUST_USE bool launch_begin(const struct launch_wish *wish, char run[64]);
 /* plan-launch <owner|start|status> ... of hydra-fleet. */
 int launch_command(int argc, char **argv);
 #endif

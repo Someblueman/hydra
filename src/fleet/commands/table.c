@@ -266,9 +266,23 @@ const struct command_entry command_table[] = {
              "Revocation: revoke candidate|source|transport|package|project ID --reason TEXT\n"
              "            revoke list [--scope SCOPE]; final, local, never edits known_hosts\n"},
     {.name = "capabilities", .about = "Print machine-readable Hydra and agent capabilities"},
-    {.name = "plan", .about = "Review, approve and follow a plan an agent proposed", .own_help = true,
+    {.name = "plan", .about = "Review, approve and follow a plan an agent proposed",
      .first = "show approve status decide review hosts policy schema propose", .commands = plan_commands,
-     .more = "Usage: hydra plan --help (the short plan format: hydra plan schema)\n"},
+     .more = "Usage: hydra plan show [<head>] [--technical | --json]\n"
+             "       hydra plan approve [<head>] [--accept <sha256>] [--allow-agent-environment]\n"
+             "       hydra plan status [<run-id>]\n"
+             "       hydra plan decide approve|reject [<run-id>] [--step <step>]\n"
+             "       hydra plan review [<run-id>] [--json]\n"
+             "       hydra plan hosts [--json]\n"
+             "       hydra plan policy [--json | --allow-tool <tool> | --remove-tool <tool> | [--steps <n>] [--minutes <n>] [--heads <n>] | --review <profile>|off | --rounds <n> | --protect <path> | --unprotect <path> | --push <branch>|off | --reset]\n"
+             "       hydra plan schema\n"
+             "       hydra plan propose <plan.json> [--branch <head>] [--asset NAME=FILE]...\n"
+             "With no <head>, the plan is the current head's, or the only head's with a proposal.\n"
+             "With no <run-id>, the run is the most recent one a plan started.\n"
+             "propose exits 0 when the revision it published passes the plan policy, 3 when that\n"
+             "revision is published but fails it, 4 when it is published but could not be checked;\n"
+             "any other failure (1, or 2 for usage) published nothing and kept the previous draft.\n"
+             "Expert planning (full schema, compile, explain and compare): hydra workflow plan --help\n"},
     {.name = "epic", .about = "Work towards a bigger goal with several plans that build on each other", .own_help = true,
      .first = "new list show approve status pause continue retry replan done measure notes decide steer land remove schema propose", .commands = epic_commands,
      .more = "Usage: hydra epic --help (the format of an epic: hydra epic schema)\n"},

@@ -101,6 +101,9 @@ If you installed a timer entry before, install it again to get these fixes.
   when any one is done; before, all of a batch had to finish. An unknown option is refused
   instead of being run as the command. A command that ignores its timeout and is then killed
   gives its place on the computer back.
+- `hydra plan` and `hydra workflow plan` run in `hydra-fleet`. Refusals that printed nothing,
+  such as a tool name with a space for `hydra plan policy --allow-tool` or a plan that
+  another command is changing, now say what was wrong and what to do.
 - `hydra land`, `sync`, `integrate` and `context` run in `hydra-fleet` and need it. A refusal
   says what to do next. A sync takes 0.2 seconds instead of 0.4. When an `integrate train`
   is interrupted right after a merge, `integrate resume` runs the checks of that merge first;

@@ -195,17 +195,22 @@ json_object *plan_lowered(json_object *draft, json_object *policy, json_object *
 /* Writes the report of the command check a step owns into attempt/outputs,
  * from the commit the step ran on; refuses when it did not run on its subject. */
 int plan_command_report(const char *run, const char *step, const char *attempt);
+/* Validates the plan in a file and compiles it for the checkout source; the
+ * artifact goes to the new file output, and the answer has its sha256. output
+ * and assets, the directory of the files a plan names, may be NULL. */
+json_object *plan_compile_files(const char *plan, const char *policy, const char *source, const char *output, const char *assets);
 /* The short flow's commands (plan_flow.c); each borrows argv. */
 json_object *plan_check_cli(int argc, char **argv);
 /* The policy in the file for one planning head: it also authorizes that head's
  * own agent profile and steps, the user's default for the steps of plans.
  * NULL when the file holds no policy. */
 json_object *plan_policy_for(const char *file, const char *profile, const char *steps);
-json_object *plan_policy_tool_cli(int argc, char **argv);
-json_object *plan_policy_limit_cli(int argc, char **argv);
-json_object *plan_policy_review_cli(int argc, char **argv);
-json_object *plan_policy_protect_cli(int argc, char **argv);
-json_object *plan_policy_text_cli(int argc, char **argv);
+/* Changes a setting of the policy: allow-tool, remove-tool, steps, minutes,
+ * heads, review, rounds, protect, unprotect or push. NULL, or an answer that
+ * says why it stays as it was. */
+json_object *plan_policy_edit(json_object *policy, const char *option, const char *value);
+/* Prints the policy in the file for people; NULL, or why it cannot. */
+json_object *plan_policy_text(const char *file);
 json_object *plan_policy_rows_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_detach_cli(int argc, char **argv);

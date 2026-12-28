@@ -16,9 +16,9 @@ bool plan_project_policy(char file[F_PATH]) {
     return f_project_directory(directory, project) && !f_path(file, F_PATH, directory, "plan-policy.json") &&
         (f_record_file(directory, "plan-policy.json") || f_record_put(directory, "plan-policy.json", PLAN_POLICY_GUIDED("")));
 }
-/* The agent for steps: the project's own default, then the one for every
- * project, as profile_default in lib/profiles.sh has it. "" without either. */
-static void default_for_steps(char profile[65]) {
+/* The project's own default, then the one for every project, as
+ * profile_default in lib/profiles.sh has it. */
+void plan_steps_profile(char profile[65]) {
     char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv), agents[F_PATH];
     *profile = '\0';
     if (common) f_record_copy(common, "hydra/default-step-profile", profile, 65);
@@ -28,7 +28,7 @@ static void default_for_steps(char profile[65]) {
 bool plan_head_policy(const char *directory, const char *output, bool quiet) {
     char file[F_PATH], own[65], steps[65]; json_object *policy; bool written;
     if (!plan_project_policy(file)) return false;
-    plan_head_profile(directory, own); default_for_steps(steps);
+    plan_head_profile(directory, own); plan_steps_profile(steps);
     if (!(policy = plan_policy_for(file, own, steps))) {
         if (!quiet) fputs("The project plan policy is unreadable; reset it with hydra plan policy --reset.\n", stderr);
         return false;

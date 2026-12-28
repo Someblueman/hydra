@@ -109,10 +109,13 @@ json_object *epic_cli(int argc, char **argv);
  * its goal and criteria, what the parts this one needs left for it, and the
  * decisions. directory holds the epic's records; NULL when there are none. */
 void epic_brief(json_object *plan, json_object *epic, const char *directory, const char *part);
+/* The plan in a file as epic_brief completes it for the part of the epic with
+ * these records; NULL when it is no plan of such a part. */
+json_object *epic_briefed(const char *plan, const char *directory, const char *part);
 struct hydra_text;
 /* The criteria, handoffs and decisions alone, for the agent that plans a part. */
 void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part);
-/* epic-brief, epic-handoff, epic-decide and epic-notes. */
+/* epic-handoff, epic-decide and epic-notes. */
 json_object *epic_notes_cli(int argc, char **argv);
 /* epic-recover. */
 json_object *epic_recover_cli(int argc, char **argv);

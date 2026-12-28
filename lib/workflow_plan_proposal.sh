@@ -14,11 +14,6 @@ workflow_plan_local_profile() ( cmd_fleet_dispatch plan-proposal head-profile "$
 # Prints the guided policy, which a project's plan policy begins as.
 workflow_plan_local_policy() ( cmd_fleet_dispatch plan-proposal guided-policy )
 
-# Usage: workflow_plan_project_policy
-# Prints the path of the project's plan policy, writing the guided one there
-# the first time.
-workflow_plan_project_policy() ( cmd_fleet_dispatch plan-proposal project-policy )
-
 # Usage: workflow_plan_head_policy <head-dir> <planning-dir>
 # Writes <planning-dir>/policy.json: the project's plan policy, which also
 # authorizes the head's own agent profile when it has one, and names the
@@ -29,7 +24,3 @@ workflow_plan_head_policy() ( cmd_fleet_dispatch plan-proposal head-policy "$@" 
 # Prints each diagnostic of a planning JSON envelope as "  <path>: <message>",
 # with its recovery on the next line when it has one.
 workflow_plan_diagnostics() ( cmd_fleet_dispatch plan-proposal diagnostics )
-
-# Usage: workflow_plan_returned <planning-dir>
-# Succeeds while the current draft is the exact revision the user sent back.
-workflow_plan_returned() ( cmd_fleet_dispatch plan-proposal returned "$1" )

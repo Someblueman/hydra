@@ -106,8 +106,8 @@ _load_runtime_libs() {
 _load_libs_for_cmd() {
     # Subcommands that are a call of hydra-fleet and need nothing else.
     case "$1:${2:-}" in
-        group:status|plan:status|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
-        workflow:run|workflow:resume|workflow:cancel|workflow:replay|workflow:list|workflow:show|workflow:validate|workflow:dry-run)
+        group:status|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
+        workflow:run|workflow:resume|workflow:cancel|workflow:replay|workflow:list|workflow:show|workflow:validate|workflow:dry-run|workflow:plan)
             _load_libs output cmd_fleet cmd_workflow; return ;;
         workflow:requests|workflow:decide) _load_libs output cmd_fleet workflow_approval cmd_workflow; return ;;
         state:|state:verify) _load_libs output cmd_fleet cmd_foundation; return ;;
@@ -115,7 +115,7 @@ _load_libs_for_cmd() {
     case "$1" in
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|admission|remote|fleet|pool|schedule|wake|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|admission|remote|fleet|pool|schedule|wake|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -135,20 +135,15 @@ _load_libs_for_cmd() {
             _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow
             ;;
-        plan)
-            _load_runtime_libs
-            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_runtime workflow_review cmd_workflow cmd_plan plan_away
-            ;;
         epic)
             _load_runtime_libs
             _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_runtime cmd_plan epic cmd_epic
+                workflow_plan workflow_runtime epic cmd_epic
             ;;
         goal)
             _load_runtime_libs
             _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_runtime cmd_plan epic cmd_goal
+                workflow_plan workflow_runtime epic cmd_goal
             ;;
         adapter)
             _load_libs output cmd_fleet cmd_evidence

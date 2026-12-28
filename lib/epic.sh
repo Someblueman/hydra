@@ -47,13 +47,6 @@ epic_over() {
     [ -z "$_eo_tree" ] || [ ! -d "$_eo_tree" ]
 }
 
-# Usage: epic_head_root <head-dir>
-# Where the plan of a head that plans a part starts from.
-epic_head_root() {
-    _ehr_epic="$(cut -f1 "$1/epic")" || return 1
-    epic_worktree "${1%/heads/*}/epics/$_ehr_epic"
-}
-
 # Usage: epic_view <rows|status|json> <epic-dir>
 epic_view() {
     _ev_document=approved.json
@@ -121,12 +114,11 @@ epic_launch() {
     [ -z "$_el_owner" ] || _el_instance="$(epic_scalar "${1%/epics/*}/heads/$_el_owner/current-instance")"
     [ -n "$_el_instance" ] || _el_owner=""
     state_v2_write_scalar "$_el_part/launch" "$_epc_digest" || return 1
-    _load_lib cmd_plan
     if (
         HYDRA_EPIC_PART="$(printf '%s\t%s' "${1##*/}" "$2")"
         HYDRA_PLAN_HOST="$_el_host"
         export HYDRA_EPIC_PART HYDRA_PLAN_HOST
-        cmd_plan_launch "$_epc_digest" "$_el_owner" "$_el_instance" "$_el_tmp/compiled.json" "$3"
+        cmd_fleet_dispatch plan-launch start "$_epc_digest" "$_el_tmp/compiled.json" "$3" ${_el_owner:+"$_el_owner" "$_el_instance"}
     ) > "$_el_tmp/launch.log" 2>&1; then
         if [ "$_el_host" = local ]; then printf 'Started %s.\n' "$2"; else printf 'Started %s on %s.\n' "$2" "$_el_host"; fi
         _el_status=0
@@ -200,20 +192,23 @@ epic_review_part() {
 # not waits for the user, and the conversation that proposed the epic hears why.
 epic_start_proposed() {
     [ -f "$1/plans" ] || return 0
-    _load_libs cmd_plan workflow_plan_proposal
+    _load_lib workflow_plan_proposal
     parallel_head_load "$3" >/dev/null 2>&1 || return 0
     _esd_head="$PARALLEL_HEAD_ID" _esd_dir="$PARALLEL_HEAD_DIR"
     _esd_instance="$(epic_scalar "$_esd_dir/current-instance")"
     hydra_valid_id "$_esd_instance" || return 0
-    _esd_tmp="$(cmd_plan_scratch "$_esd_dir")" || return 1
+    _esd_tmp="$(mktemp -d "$_esd_dir/planning/.review.XXXXXX")" || return 1
     cp "$_esd_dir/planning/draft.json" "$_esd_tmp/draft.json" || { rm -rf "$_esd_tmp"; return 1; }
     _esd_compiled="$_esd_tmp/compiled.json"
-    # shellcheck disable=SC2154 # cmd_plan_compile sets these.
-    if ! cmd_plan_compile "$3" "$_esd_tmp" > "$_esd_tmp/log" 2>&1 ||
+    fleet_native plan-draft "$3" > "$_esd_tmp/draft" 2> "$_esd_tmp/log" || : > "$_esd_tmp/draft"
+    _esd_scratch="$(sed -n '1p' "$_esd_tmp/draft")" _esd_digest="$(sed -n '2p' "$_esd_tmp/draft")"
+    _esd_root="$(sed -n '3p' "$_esd_tmp/draft")" _esd_plan="$(sed -n '4p' "$_esd_tmp/draft")"
+    if [ -z "$_esd_scratch" ] || ! cp "$_esd_scratch/compiled.json" "$_esd_compiled" ||
         # The user approved the epic's policy, whatever the project's is now.
-        ! (cd "$_cpc_root" && workflow_plan_tool compile "$_cpc_plan" "$1/policy.json" "$_cpc_root" "$_esd_tmp/within.json" --assets-dir "$_cpc_dir/assets") > "$_esd_tmp/log" 2>&1; then
+        ! (cd "$_esd_root" && workflow_plan_tool compile "$_esd_plan" "$1/policy.json" "$_esd_root" "$_esd_tmp/within.json" --assets-dir "$_esd_dir/planning/assets") > "$_esd_tmp/log" 2>&1; then
         _esd_compiled=-
     fi
+    [ -z "$_esd_scratch" ] || rm -rf "$_esd_scratch"
     _esd_answer="$(workflow_plan_tool epic-alone "$1" "$2" "$_esd_tmp/draft.json" "$_esd_compiled" 2>/dev/null)" || _esd_answer=""
     case "$_esd_answer" in
         start*)
@@ -221,10 +216,9 @@ epic_start_proposed() {
             if ! epic_view rows "$1" > "$1/rows.tmp2" || ! mv "$1/rows.tmp2" "$1/rows.tmp"; then rm -rf "$_esd_tmp"; return 1; fi
             _esd_host="$(printf '%s\n' "$_esd_answer" | cut -f2)"
             # What was checked is what starts, whatever was published meanwhile.
-            # shellcheck disable=SC2154
             if { [ "$_esd_host" = any ] || [ "$(epic_slots "$1" "$_esd_host")" -gt 0 ]; } &&
                 [ "$(_event_digest "$_esd_dir/planning/draft.json" 2>/dev/null)" = "$(_event_digest "$_esd_tmp/draft.json")" ] &&
-                cmd_plan_launch "$_cpc_digest" "$_esd_head" "$_esd_instance" "$_esd_tmp/compiled.json" "$_cpc_root" > "$_esd_tmp/log" 2>&1 &&
+                (cmd_fleet_dispatch plan-launch start "$_esd_digest" "$_esd_tmp/compiled.json" "$_esd_root" "$_esd_head" "$_esd_instance") > "$_esd_tmp/log" 2>&1 &&
                 workflow_plan_tool epic-alone-took "$1" "$2" "$_esd_tmp/draft.json" > /dev/null; then
                 printf 'Started the plan %s wrote for %s, as you allowed.\n' "$3" "$2"
                 epic_tell_owner "$1" "Hydra: in the epic ${1##*/}, the plan that $3 wrote for the part $2 started without the user, as the user allowed. Tell the user."
