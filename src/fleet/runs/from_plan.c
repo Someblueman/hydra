@@ -95,11 +95,22 @@ static bool heads_new(const struct f_caller *caller, json_object *compiled) {
     }
     return true;
 }
+/* Admission compares the environment with the one the artifact was compiled in,
+ * and hydra-fleet compiles with LC_ALL=C (main.c). The run itself, which comes
+ * after, keeps the caller's locale for the agents it starts. */
+static bool admitted(const struct run_plan *plan, const char *root, const char *stage) {
+    const char *locale = getenv("LC_ALL"); char *before = locale ? strdup(locale) : NULL; bool good;
+    if (locale && !before) return false;
+    good = !setenv("LC_ALL", "C", 1) && passed(plan_admit(plan->compiled, root, plan->accepted, stage));
+    if (before ? setenv("LC_ALL", before, 1) : unsetenv("LC_ALL")) good = false;
+    free(before);
+    return good;
+}
 static int run_admitted(const struct f_caller *caller, struct run_plan *plan, const char *root) {
     const char *parent = getenv("TMPDIR"); char stage[F_PATH], file[F_PATH]; int status = 1;
     if (f_format(stage, sizeof(stage), "%s/hydra-plan.XXXXXX", parent && *parent ? parent : "/tmp") || !mkdtemp(stage)) return f_say_failed(caller) ? 0 : 1;
     plan->stage = stage;
-    if (passed(plan_admit(plan->compiled, root, plan->accepted, stage)) && heads_new(caller, plan->compiled) && !f_path(file, sizeof(file), stage, "workflow.yml"))
+    if (admitted(plan, root, stage) && heads_new(caller, plan->compiled) && !f_path(file, sizeof(file), stage, "workflow.yml"))
         status = run_start(caller, file, plan);
     if (f_present(stage) != F_MISSING) (void)f_remove_tree(stage);
     return status;
@@ -118,6 +129,7 @@ int run_plan_command(int argc, char **argv) {
     if (bind_round(&caller, argv[0], &plan, round)) {
         plan.compiled = plan_read(argv[0]);
         status = run_admitted(&caller, &plan, root);
+        json_object_put(plan.compiled);
     }
     free(root);
     return status;
