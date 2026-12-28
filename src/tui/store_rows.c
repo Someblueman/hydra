@@ -583,7 +583,7 @@ static bool waiting_fields(char *line, char *field[4]) {
     return !strcmp(field[1], "turn") || !strcmp(field[1], "permission") || !strcmp(field[1], "question");
 }
 
-/* How a wait can be answered, as lifecycle_waiting_reply of lib/lifecycle.sh
+/* How a wait can be answered, as src/fleet/state/lifecycle.c
  * decides it: `decision` or `answers` while the hook that announced it stays
  * for an answer, `prompt` for a turn Claude Code's hooks ended, else
  * `terminal`. */
@@ -617,7 +617,7 @@ static void first_wait(FILE *file, const char *directory, struct store_head *h) 
 }
 
 /* What the current instance's agent waits for, from its `waiting` record
- * (lib/agent_hooks.sh writes it; lifecycle_load_waiting reads it the same
+ * (src/fleet/waiting writes it; src/fleet/state/lifecycle.c reads it the same
  * way): the first question or permission, else a finished turn unless an
  * outcome was declared, as "<kind> <epoch> <detail>", and how it can be
  * answered. "-" for nothing, and once the agent has exited. */

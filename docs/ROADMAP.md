@@ -149,7 +149,7 @@ until its stated acceptance has been shown.
       appear in the visible transcript or history; agents and subprocesses still
       receive the correct environment. Check initial spawn and reconnect with
       actual terminals. Open: real terminal applications (macOS Terminal, iTerm2);
-      PTY coverage is in `tests/test_spawn_bootstrap.sh` and `tests/test_tmux.sh`.
+      PTY coverage is in `tests/test_spawn_bootstrap.sh` and `tests/test_pane_target.sh`.
 - [ ] **U3 — Start the workspace before creating work.** `hydra` and `hydra tui`
       discover the current repository and offer an agent conversation or a clear
       in-app next action when no heads exist. Resolve provider selection and any

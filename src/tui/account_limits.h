@@ -1,7 +1,7 @@
 #ifndef HYDRA_TUI_ACCOUNT_LIMITS_H
 #define HYDRA_TUI_ACCOUNT_LIMITS_H
 /* The limits of the accounts agents run under, as the agents reported them
- * (lib/agent_usage.sh keeps them under $HYDRA_HOME/limits). Read again every
+ * (src/fleet/waiting/usage.c keeps them under $HYDRA_HOME/limits). Read again every
  * few seconds; a window whose reset has passed says so instead of a number
  * nobody confirmed. Included by internal.h. */
 #include <stdbool.h>

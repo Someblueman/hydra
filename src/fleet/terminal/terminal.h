@@ -12,6 +12,8 @@ int wait_idle_command(int argc, char **argv);
 int group_command(int argc, char **argv);
 int dashboard_command(int argc, char **argv);
 int dashboard_exit_command(int argc, char **argv);
+/* hydra fleet-local, for a head of this computer that another one acts on */
+int fleet_local_command(int argc, char **argv);
 
 /* --- rows.c --- */
 

@@ -47,7 +47,7 @@ static json_object *first_wait(char *record, bool declared, const char **key) {
     }
     return wait;
 }
-/* How `hydra reply` can answer, as lifecycle_waiting_reply (lib/lifecycle.sh)
+/* How `hydra reply` can answer, as state/lifecycle.c
  * decides: the hook of a request must still be there to take the answer. */
 static const char *reply_mode(const char *instance_directory, json_object *wait, const char *key) {
     const char *kind = f_string(wait, "kind"), *last = strrchr(key, '/'); char path[F_PATH], *listener; long pid;

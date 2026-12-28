@@ -1,9 +1,12 @@
 #include "fleet/reports/reports.h"
+#include "fleet/definition/definition.h"
 #include "fleet/events/events.h"
+#include "fleet/messages/messages.h"
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
+#include "fleet/waiting/waiting.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -139,7 +142,19 @@ static int watch(int argc, char **argv) {
     maintain_sessions(project);
     return 0;
 }
+/* safe-point BRANCH INSTANCE BYTES: the messages for exactly this instance. */
+static int safe_point(int argc, char **argv) {
+    char *all[] = {(char *)"safe-point", argc == 3 ? argv[0] : NULL, argc == 3 ? argv[1] : NULL, argc == 3 ? argv[2] : NULL, NULL};
+    return argc == 3 ? messages_cli(4, all) : fail("Usage: hydra adapter safe-point <branch> <instance> <bytes>");
+}
+/* workflow-path NAME [--json]: the file of a workflow, if this project trusts it. */
+static int workflow_path(int argc, char **argv) {
+    char *all[] = {(char *)"path", argc ? argv[0] : NULL, argc > 1 ? argv[1] : NULL, NULL};
+    return argc == 1 || argc == 2 ? definition_command(argc + 1, all) : fail("Usage: hydra adapter workflow-path <name> [--json]");
+}
 int adapter_command(int argc, char **argv) {
+    static const struct { const char *name; int (*run)(int argc, char **argv); } others[] = {{"safe-point", safe_point}, {"workflow-path", workflow_path}, {"claude-hook", hook_command}, {"agent-output", agent_output_command}, {"agent-status", agent_status_command}};
+    for (size_t i = 0; argc && i < sizeof(others) / sizeof(*others); i++) if (!strcmp(argv[0], others[i].name)) return others[i].run(argc - 1, argv + 1);
     if (argc && !strcmp(argv[0], "ingest")) return ingest(argc - 1, argv + 1);
     if (argc && !strcmp(argv[0], "activity")) return activity(argc - 1, argv + 1);
     if (argc && !strcmp(argv[0], "watch")) return watch(argc - 1, argv + 1);

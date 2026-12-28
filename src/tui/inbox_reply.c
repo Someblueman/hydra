@@ -4,7 +4,7 @@
 #include "setup_json.h"
 #include <stdlib.h>
 /* Answering an agent that waits, from Inbox: what it asks, read from the
- * request its hook recorded (lib/agent_reply.sh), and the dialogs that answer
+ * request its hook recorded (src/fleet/waiting), and the dialogs that answer
  * it. Every answer goes through `hydra reply` with the ID of the wait it was
  * written for, so one that comes too late reaches no other question. For a
  * head on another host both go through `hydra fleet reply`. */

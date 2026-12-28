@@ -57,15 +57,6 @@ json_string_or_null() {
     fi
 }
 
-# Stable automation envelope for successful commands.
-# Usage: json_success <command> <data-json>
-json_success() {
-    _js_data="${2:-}"
-    [ -n "$_js_data" ] || _js_data='{}'
-    printf '{"schema_version":1,"ok":true,"command":"%s","data":%s}\n' \
-        "$(json_escape "$1")" "$_js_data"
-}
-
 # Stable automation envelope for command failures.
 # Usage: json_error <command> <code> <message> <recovery>
 json_error() {
@@ -87,12 +78,4 @@ cli_error() {
         echo "Error: $_cli_message" >&2
         [ -z "$_cli_recovery" ] || echo "Next: $_cli_recovery" >&2
     fi
-}
-
-# Refuse one command's arguments. Always fails, so a check reads
-# `[ -n "$value" ] || cli_invalid pool "--by requires a value" || return 1`.
-# Usage: cli_invalid <command> <message>
-cli_invalid() {
-    cli_error "$1" invalid_input "$2" "run hydra $1 --help"
-    return 1
 }

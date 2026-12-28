@@ -4,7 +4,7 @@
 
 /* What the agent of a running head on this host waits for:
  * {"kind", "since", "detail", "id", "reply"}, or NULL when it waits for nothing. head is a
- * snapshot row. Reads the record of lib/agent_hooks.sh as
- * lifecycle_load_waiting (lib/lifecycle.sh) does. Caller-owned. */
+ * snapshot row. Reads the record that waiting/waiting.h
+ * describes, as state/lifecycle.c does. Caller-owned. */
 json_object *f_head_waiting(json_object *head);
 #endif

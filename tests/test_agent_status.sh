@@ -224,42 +224,35 @@ assert_failure $? "a configuration the user passes to OpenCode is not replaced"
 "$HYDRA_BIN" spawn --dry-run dry --profile opencode | grep -q 'OPENCODE_CONFIG_CONTENT='
 assert_success $? "a dry run shows the plugin"
 
-# Every awk reads the same from the same bytes, in whatever pieces they come.
-mkdir "$test_root/awk"
-for ending in st bel; do
-    text="noise$("$ending" 'state=working:app=a')\\033]0;✋  Action Required (x)\\007"
-    for report in 'state=blocked:kind=question:id=a b:msg=w6k=' 'state=error' 'state=nonsense' 'state=done'; do
-        text="$text$("$ending" "$report")"
-    done
-    printf '%b' "$text" > "$test_root/bytes.$ending"
-done
-expected="$(printf 'working\t-\t-\t-\nblocked\tquestion\ta_b\té\ndone\t-\t-\t-')"
-for name in mawk gawk busybox original-awk awk; do
-    path="$(command -v "$name")" || continue
-    rm -f "$test_root/awk/awk"
-    if [ "$name" = busybox ]; then
-        printf '#!/bin/sh\nexec "%s" awk "$@"\n' "$path" > "$test_root/awk/awk"
-        chmod +x "$test_root/awk/awk"
-        printf '' | "$test_root/awk/awk" 1 2>/dev/null || continue
-    else
-        ln -s "$path" "$test_root/awk/awk"
-    fi
-    for ending in "codex st" "agy bel" "mine st" "mine bel"; do
-        got="$(PATH="$test_root/awk:$PATH" sh -c '. "$1/lib/agent_status.sh"; _agent_output_parse "$2"' sh "$ROOT" "${ending% *}" < "$test_root/bytes.${ending#* }")"
-        assert_equal "$expected" "$got" "$name reads the reports of ${ending% *}"
-    done
-    # The last report arrives while the agent is silent and its pane stays open.
-    for ending in "codex st" "agy bel" "mine st" "mine bel"; do
-        mkfifo "$test_root/silent"
-        PATH="$test_root/awk:$PATH" sh -c '. "$1/lib/agent_status.sh"; _agent_output_parse "$2"' sh "$ROOT" "${ending% *}" < "$test_root/silent" > "$test_root/heard" &
-        exec 9> "$test_root/silent"
-        rm -f "$test_root/silent"
-        printf '%b' "$("${ending#* }" 'state=blocked:kind=permission')" >&9
-        WAIT_FOR_TIMEOUT=10 wait_for "$name to hear ${ending% *}" test -s "$test_root/heard"
-        assert_success $? "$name hears ${ending% *} (${ending#* }) at once"
-        exec 9>&-
-        wait
-    done
+# The last report arrives while the agent is silent and its pane stays open, in
+# whatever pieces, and with either end.
+ids="$(printf '%s\n' "$waiting_file" | sed 's|.*/projects/\([^/]*\)/heads/\([^/]*\)/instances/.*|\1 \2|')"
+rm -f "$FAKE_AGENT/started.codex1"
+"$HYDRA_BIN" resume codex1 >/dev/null 2>&1
+wait_for "Codex to start again" test -s "$FAKE_AGENT/started.codex1"
+record="$HYDRA_HOME/state/v2/projects/${ids% *}/heads/${ids#* }"
+instance="$(sed -n 1p "$record/current-instance")"
+record="$record/instances/$instance/waiting"
+row_is() { [ "$(cut -f2- "$record" 2>/dev/null)" = "$1" ]; }
+for ending in "codex st" "agy bel" "mine st" "mine bel"; do
+    mkfifo "$test_root/pane"
+    # shellcheck disable=SC2086 # two IDs
+    "$HYDRA_BIN" adapter agent-output "${ending% *}" $ids "$instance" < "$test_root/pane" &
+    exec 9> "$test_root/pane"
+    rm -f "$test_root/pane"
+    printf 'noise%b' "$("${ending#* }" 'state=working:app=a')\\033]0;✋  Action Required (x)\\007" >&9
+    for piece in 'state=blo' 'cked:kind=question:id=a b:m' 'sg=w6k='; do printf '%s' "${opened-$(printf '\033]7501;')}$piece" >&9; opened=""; sleep 0.05; done
+    unset opened
+    # shellcheck disable=SC1003 # ends as Codex ends it
+    if [ "${ending#* }" = st ]; then printf '\033\\' >&9; else printf '\007' >&9; fi
+    WAIT_FOR_TIMEOUT=10 wait_for "${ending% *} to be heard" row_is "$(printf 'question\tstatus/a_b\té')"
+    assert_equal "$(printf 'question\tstatus/a_b\té')" "$(cut -f2- "$record")" "a report of ${ending% *} (${ending#* }) in pieces is heard at once"
+    printf '%b' "$("${ending#* }" 'state=nonsense')$("${ending#* }" 'state=error')" >&9
+    WAIT_FOR_TIMEOUT=10 wait_for "the end of the turn" row_is "$(printf 'question\tstatus/a_b\té\nturn\tstatus/turn\t-')"
+    assert_success $? "an error ends the turn, and what is no state is passed over"
+    exec 9>&-
+    wait
+    assert_test "the end of the output ends every wait" ! -e "$record"
 done
 
 test_summary

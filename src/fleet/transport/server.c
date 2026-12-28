@@ -237,7 +237,7 @@ static json_object *builtin_request(const char *action, json_object *request) {
     if (!strcmp(action, "away")) return away_serve(request);
     return NULL;
 }
-/* Actions on one head, run by lib/cmd_fleet_local.sh. */
+/* Actions on one head, run by terminal/local.c. */
 static bool head_action(const char *action) {
     static const char *const actions[] = {"attach", "signal", "cancel", "send", "tail", NULL};
     return f_listed(actions, action);
