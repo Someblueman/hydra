@@ -21,19 +21,19 @@ cleanup_test_locks() {
 trap cleanup_test_locks EXIT
 test_exit_on_signals
 
-test_try_lock() {
-    echo "Testing try_lock..."
+test_one_try() {
+    echo "Testing one try..."
 
-    try_lock "test_lock_1"
-    assert_success $? "try_lock should succeed acquiring new lock"
+    acquire_lock "test_lock_1" "test_lock_1" 1
+    assert_success $? "one try should succeed acquiring new lock"
 
-    assert_test "Lock directory should exist after try_lock" -d "$HYDRA_HOME/locks/test_lock_1.lock"
+    assert_test "Lock directory should exist after a try" -d "$HYDRA_HOME/locks/test_lock_1.lock"
 
     assert_equal "$$" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/pid")" "lock records owner PID"
     assert_equal "test_lock_1" "$(sed -n '1p' "$HYDRA_HOME/locks/test_lock_1.lock/operation")" "lock records operation"
 
-    try_lock "test_lock_1"
-    assert_failure $? "try_lock should fail when lock already held"
+    acquire_lock "test_lock_1" "test_lock_1" 1
+    assert_failure $? "one try should fail when lock already held"
 
     release_lock "test_lock_1"
 }
@@ -41,7 +41,7 @@ test_try_lock() {
 test_release_lock() {
     echo "Testing release_lock..."
 
-    try_lock "test_lock_2"
+    acquire_lock "test_lock_2" "test_lock_2" 1
     assert_success $? "Setup: acquire lock"
 
     release_lock "test_lock_2"
@@ -60,7 +60,7 @@ test_acquire_lock_fail_closed() {
 
     HYDRA_LOCK_RETRIES=1
     export HYDRA_LOCK_RETRIES
-    try_lock "held"
+    acquire_lock "held" "held" 1
     acquire_lock "held"
     assert_failure $? "acquire_lock should fail when lock is held"
     release_lock "held"
@@ -70,7 +70,7 @@ test_acquire_lock_fail_closed() {
     unset HYDRA_LOCK_RETRIES
 }
 
-# Writes a lock as try_lock leaves it, for an owner chosen by the test.
+# Writes a lock as acquire_lock leaves it, for an owner chosen by the test.
 # Usage: plant_lock <name> <pid> <host>
 plant_lock() {
     mkdir -p "$HYDRA_HOME/locks/$1.lock"
@@ -200,16 +200,6 @@ test_acquire_lock_records_its_holder() {
     assert_equal "$own_pid" "$recorded_pid" "in a subshell the holder is the subshell"
     assert_test "the subshell's lock does not name the top-level shell" "$recorded_pid" != "$$"
     assert_success "$sub_status" "a subshell releases its own lock, and no other process of the command does (exit $sub_status)"
-
-    # try_lock reserves a name for the whole command: a lock taken in a command
-    # substitution is still held, by a live owner, after the substitution ended.
-    reserved="$(try_lock reserved-name && echo taken)"
-    assert_equal taken "$reserved" "try_lock takes a lock inside a command substitution"
-    assert_equal "$$" "$(sed -n '1p' "$HYDRA_HOME/locks/reserved-name.lock/pid" 2>/dev/null)" "a lock of try_lock names the top-level shell"
-    remove_stale_lock_dir "$HYDRA_HOME/locks/reserved-name.lock"
-    assert_failure $? "the reserved name is not stale once the substitution has ended"
-    release_lock reserved-name
-    assert_equal "" "$(lock_entries reserved-name)" "the command releases the name it reserved"
 }
 
 # A command is killed while a subshell of it holds a lock. The subshell goes
@@ -357,9 +347,9 @@ test_lock_without_home() {
     saved_home="$HYDRA_HOME"
     unset HYDRA_HOME
 
-    # try_lock should succeed (no-op) when HYDRA_HOME not set
-    try_lock "no_home_lock"
-    assert_success $? "try_lock should succeed when HYDRA_HOME not set"
+    # One try should succeed (no-op) when HYDRA_HOME not set
+    acquire_lock "no_home_lock" "no_home_lock" 1
+    assert_success $? "one try should succeed when HYDRA_HOME not set"
 
     # clean_stale_locks should succeed when HYDRA_HOME not set
     clean_stale_locks >/dev/null
@@ -414,9 +404,10 @@ LENIENT
     assert_success $? "the fake mkdir reports success for an existing directory"
     (
         PATH="$lenient_path"
-        try_lock lenient_lock || exit 1
-        (try_lock lenient_lock) && exit 2
-        [ "$(sed -n '1p' "$HYDRA_HOME/locks/lenient_lock.lock/pid")" = "$$" ] || exit 3
+        acquire_lock lenient_lock lenient_lock 1 || exit 1
+        (acquire_lock lenient_lock lenient_lock 1) && exit 2
+        lock_load_self_pid
+        [ "$(sed -n '1p' "$HYDRA_HOME/locks/lenient_lock.lock/pid")" = "$_LOCK_SELF_PID" ] || exit 3
         release_lock lenient_lock
         [ ! -e "$HYDRA_HOME/locks/lenient_lock.lock" ] || exit 4
         hydra_exclusive_mkdir "$test_home/claimed" || exit 5
@@ -429,7 +420,7 @@ LENIENT
 echo "Running locks.sh unit tests..."
 echo "================================"
 
-test_try_lock
+test_one_try
 test_release_lock
 test_acquire_lock_fail_closed
 test_acquire_lock_recovers_dead_owner

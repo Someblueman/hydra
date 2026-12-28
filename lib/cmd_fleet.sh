@@ -13,12 +13,6 @@ fleet_binary() {
     fi
     printf '%s\n' "$_fd_binary"
 }
-# For a command that needs hydra-fleet halfway: refuses before anything changed.
-fleet_required() {
-    _fr_answer="$(fleet_binary)" && return 0
-    [ -z "$_fr_answer" ] || printf '%s\n' "$_fr_answer"
-    return 1
-}
 # Runs a hydra-fleet command on this process's state.
 fleet_native() {
     _fn_binary="$(fleet_binary)" || return 1

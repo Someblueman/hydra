@@ -75,7 +75,7 @@ static bool ingest_known(const struct ingested *in, bool observed) {
     return false;
 }
 static enum report_result ingest_record(const char *branch, const struct ingested *in, bool observed) {
-    if (observed) return report_observed(&(struct report_status){branch, in->status, "adapter", "reported", "", in->instance, false});
+    if (observed) return report_observed(&(struct report_status){branch, in->status, "adapter", "reported", "", in->instance});
     return report_declared(&(struct report_outcome){branch, in->status, "adapter", "generic-ingest", "", in->instance});
 }
 static int ingest(int argc, char **argv) {
@@ -144,12 +144,4 @@ int adapter_command(int argc, char **argv) {
     if (argc && !strcmp(argv[0], "activity")) return activity(argc - 1, argv + 1);
     if (argc && !strcmp(argv[0], "watch")) return watch(argc - 1, argv + 1);
     return fail("Usage: hydra adapter <ingest|activity> <branch> | hydra adapter watch");
-}
-
-/* observed BRANCH STATUS SOURCE CONFIDENCE EXIT-CODE INSTANCE [held], for
- * lib/lifecycle.sh. */
-int head_report_command(int argc, char **argv) {
-    bool held = argc == 8 && !strcmp(argv[7], "held");
-    if ((argc != 7 && !held) || strcmp(argv[0], "observed")) return fail("Usage: hydra-fleet head-report observed <branch> <status> <source> <confidence> <exit-code> <instance> [held]");
-    return ended(report_observed(&(struct report_status){argv[1], argv[2], argv[3], argv[4], argv[5], argv[6], held}) == REPORT_DONE ? 0 : 1);
 }

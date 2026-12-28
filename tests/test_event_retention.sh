@@ -64,7 +64,7 @@ assert_success $? "expired archive is recorded in bounded summary"
 assert_equal untouched "$(cat "$test_root/summary-victim")" "expiry cannot follow a predictable temporary symlink"
 
 event_emit "$project" "$head" "$instance" lifecycle.extra >/dev/null
-try_lock "$event_lock" "test held event writer"
+acquire_lock "$event_lock" "test held event writer" 1
 "$root/bin/hydra" events retain --project "$project" --head "$head" --max-events 0 --dry-run >/dev/null 2>&1
 assert_failure $? "busy event stream refuses retention"
 release_lock "$event_lock"

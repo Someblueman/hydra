@@ -14,9 +14,8 @@ HYDRA_MUST_USE bool report_head_load(struct report_head *found, const char *bran
 
 /* REPORT_BUSY: another command keeps the project's state. */
 enum report_result { REPORT_DONE, REPORT_BUSY, REPORT_FAILED };
-/* instance: "" or the only one the report is about. exit_code: "" or a number.
- * state_held: a caller in the shell already holds the project's state lock. */
-struct report_status { const char *branch, *status, *source, *confidence, *exit_code, *instance; bool state_held; };
+/* instance: "" or the only one the report is about. exit_code: "" or a number. */
+struct report_status { const char *branch, *status, *source, *confidence, *exit_code, *instance; };
 HYDRA_MUST_USE enum report_result report_observed(const struct report_status *report);
 struct report_outcome { const char *branch, *outcome, *actor_kind, *actor, *summary, *instance; };
 HYDRA_MUST_USE enum report_result report_declared(const struct report_outcome *report);
@@ -37,9 +36,7 @@ HYDRA_MUST_USE bool report_activity(const struct report_activity *report, bool *
 #define COVERAGE_INTERVALS 512U
 HYDRA_MUST_USE bool coverage_beat(const char *project, int64_t now, size_t most);
 
-/* hydra outcome and hydra adapter <ingest|activity|watch>, and what
- * lib/lifecycle.sh asks for. */
+/* hydra outcome and hydra adapter <ingest|activity|watch>. */
 int outcome_command(int argc, char **argv);
 int adapter_command(int argc, char **argv);
-int head_report_command(int argc, char **argv);
 #endif

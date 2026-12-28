@@ -137,9 +137,10 @@ void f_unlock_at(const char *path) {
     free(pid);
 }
 bool f_lock(const char *name, const char *operation) { return f_lock_within(name, operation, 100); }
-bool f_lock_within(const char *name, const char *operation, long attempts) {
+bool f_lock_within(const char *name, const char *operation, long attempts) { return f_lock_tries(name, operation, tries(attempts)); }
+bool f_lock_tries(const char *name, const char *operation, long attempts) {
     char path[F_PATH], directory[F_PATH];
-    return lock_path(path, name) && !f_path(directory, sizeof(directory), f_home, "locks") && !f_mkdirs(directory) && f_lock_at(path, operation, tries(attempts));
+    return lock_path(path, name) && !f_path(directory, sizeof(directory), f_home, "locks") && !f_mkdirs(directory) && f_lock_at(path, operation, attempts);
 }
 void f_unlock(const char *name) {
     char path[F_PATH];

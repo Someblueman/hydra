@@ -41,8 +41,8 @@ bool confirmed(const char *format, ...) HYDRA_PRINTF(1, 2);
 struct hook_about { const char *tree, *repository, *session, *branch, *project, *head, *instance; };
 /* Runs hooks/<name> of the worktree's .hydra, else the repository's, else
  * HYDRA_HOME, when it is there. One of a repository runs only while the user
- * trusts its .hydra. How it ends changes nothing. */
-void hook_run(const char *name, const struct hook_about *about);
+ * trusts its .hydra. True when it ran; how it ended changes nothing. */
+bool hook_run(const char *name, const struct hook_about *about);
 
 /* --- transcript.c --- */
 

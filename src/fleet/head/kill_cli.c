@@ -1,33 +1,17 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/head/head.h"
+#include "fleet/head/helper.h"
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
-#include <errno.h>
-#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/types.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 struct wish { const char *branch, *group; bool all, preview, force; struct removal how; };
 
 /* --- the words --- */
 
-/* The help of the command is still the shell's. Always false. */
-static bool HYDRA_PRINTF(1, 2) misused(const char *format, ...) {
-    va_list values; pid_t pid;
-    fputs("Error: ", stderr);
-    va_start(values, format); (void)vfprintf(stderr, format, values); va_end(values);
-    fputc('\n', stderr); (void)fflush(stdout);
-    if (!(pid = fork())) {
-        if (dup2(STDERR_FILENO, STDOUT_FILENO) >= 0) execlp(f_hydra, f_hydra, "kill", "--help", (char *)NULL);
-        _exit(127);
-    }
-    while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
-    return false;
-}
 static bool wrong(const char *what, const char *value) { fprintf(stderr, "Error: %s%s%s%s\n", what, *value ? " '" : "", value, *value ? "'" : ""); return false; }
 static bool take_flag(struct wish *w, const char *word) {
     if (!strcmp(word, "--all")) return w->all = true;
@@ -38,9 +22,9 @@ static bool take_flag(struct wish *w, const char *word) {
     return true;
 }
 static bool take_group(struct wish *w, const char *word, const char *value) {
-    if (w->group) return misused("Cannot specify more than one group");
-    if (!value) return misused("%s requires a group name", word);
-    if (!*value || *value == '-') return misused("--group requires a group name");
+    if (w->group) return usage_refused("kill", "Cannot specify more than one group");
+    if (!value) return usage_refused("kill", "%s requires a group name", word);
+    if (!*value || *value == '-') return usage_refused("kill", "--group requires a group name");
     w->group = value;
     return true;
 }
@@ -59,16 +43,16 @@ static bool take_option(struct wish *w, const char *word, const char *value, boo
     return true;
 }
 static bool take_branch(struct wish *w, const char *word) {
-    if (*word == '-') return misused("Unknown option '%s'", word);
-    if (w->branch) return misused("Too many arguments");
+    if (*word == '-') return usage_refused("kill", "Unknown option '%s'", word);
+    if (w->branch) return usage_refused("kill", "Too many arguments");
     w->branch = word;
     return true;
 }
 static bool agree(const struct wish *w) {
-    if (w->all && w->branch) return misused("Cannot specify both branch name and --all");
-    if (w->group && w->branch) return misused("Cannot specify both branch name and --group");
-    if (w->group && w->all) return misused("Cannot specify both --all and --group");
-    return w->all || w->group || (w->branch && *w->branch) || misused("Branch name required");
+    if (w->all && w->branch) return usage_refused("kill", "Cannot specify both branch name and --all");
+    if (w->group && w->branch) return usage_refused("kill", "Cannot specify both branch name and --group");
+    if (w->group && w->all) return usage_refused("kill", "Cannot specify both --all and --group");
+    return w->all || w->group || (w->branch && *w->branch) || usage_refused("kill", "Branch name required");
 }
 static bool read_words(struct wish *w, int argc, char **argv) {
     for (int i = 0; i < argc; i++) {

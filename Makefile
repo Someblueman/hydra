@@ -89,7 +89,7 @@ test: $(SHELL_TEST_PREREQS)
 # Fixed PR feedback lane. Keep the shell and native selection explicit so this
 # target remains useful for every change and does not depend on changed-file
 # heuristics. Shared prerequisites are built before any stateful test starts.
-FAST_SHELL_TESTS = foundation paths state json_output git_simple project_trust deps tmux lifecycle
+FAST_SHELL_TESTS = foundation paths state json_output git_simple project_trust spawn_settings tmux lifecycle
 # test-task-result only decodes what the shell cases hand it.
 FAST_NATIVE_CASES = $(addprefix fleet-case-native-,$(filter-out task-result,$(FLEET_TEST_NAMES)))
 .PHONY: test-fast-native

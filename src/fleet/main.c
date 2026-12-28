@@ -7,6 +7,7 @@
 #include "fleet/events/events.h"
 #include "fleet/reports/reports.h"
 #include "fleet/head/head.h"
+#include "fleet/head/spawn.h"
 #include "fleet/head/start.h"
 #include "fleet/launch/launch.h"
 #include "fleet/list/list.h"
@@ -74,7 +75,7 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
 static bool early_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
-        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}};
+        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr-create", pull_create_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }
@@ -98,7 +99,7 @@ static bool printing_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
         {"admission", admission_command}, {"events", events_command}, {"event", event_command},
-        {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command}, {"head-report", head_report_command},
+        {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"group-status", group_status_command}, {"claim-list", claim_list_command},
         {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan-status", plan_status_command},

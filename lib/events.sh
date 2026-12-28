@@ -36,13 +36,6 @@ event_emit() {
     _event_native event emit "$1" "$2" "$3" "$4" "${5:-hydra}" "${6:-local}" "$_ee_payload"
 }
 
-# Records an activity.changed event in the instance's activity log. The caller
-# holds the head's activity lock.
-# Usage: event_emit_activity <project> <head> <instance> <payload>
-event_emit_activity() {
-    _event_native event activity "$1" "$2" "$3" "$4"
-}
-
 # Removes the events numbered up to <through> from the start of a log whose
 # earlier events another record represents. The caller holds the event lock.
 # Usage: event_drop_prefix_locked <file> <through-sequence>

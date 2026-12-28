@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "fleet/head/helper.h"
 #include "fleet/head/start.h"
 #include "fleet/agent/agent.h"
 #include "fleet/state/locks.h"
@@ -48,11 +49,8 @@ bool terminal_type(const char *target, const char *line) {
     return typed;
 }
 bool terminal_show(const char *session) {
-    char target[F_TMUX_TARGET]; const char *inside = getenv("TMUX");
-    if (!f_session_target(session, target)) return false;
-    (void)fflush(stdout);
-    execlp("tmux", "tmux", inside && *inside ? "switch-client" : "attach-session", "-t", target, (char *)NULL);
-    return false;
+    char target[F_TMUX_TARGET]; const char *inside = getenv("TMUX"); char *argv[] = {(char *)"tmux", (char *)(inside && *inside ? "switch-client" : "attach-session"), (char *)"-t", target, NULL};
+    return f_session_target(session, target) && !helper_run(argv);
 }
 
 /* --- its version --- */
@@ -100,10 +98,7 @@ static bool taken(const char *name, const char *except) {
     return !f_session_target(name, target) || terminal_do((const char *const[]){"has-session", "-t", target, NULL}) || recorded(name, except);
 }
 /* One try: a name that another command holds is taken. */
-static bool reserve(const char *name) {
-    char locks[F_PATH], path[F_PATH];
-    return !f_path(locks, sizeof(locks), f_home, "locks") && !f_mkdirs(locks) && !f_format(path, sizeof(path), "%s/%s.lock", locks, name) && f_lock_at(path, "session name", 1);
-}
+static bool reserve(const char *name) { return f_lock_tries(name, "session name", 1); }
 static int numbered(char session[256], const char *base, int number) {
     if (!number) return f_copy(session, 256, base);
     return f_format(session, 256, "%s_%d", base, number);

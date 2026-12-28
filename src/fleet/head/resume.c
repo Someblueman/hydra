@@ -87,7 +87,7 @@ static bool open_terminal(const struct start *start, char *recipe) {
 }
 static bool announce(const struct resuming *r) {
     const struct start *start = &r->start; struct hydra_text payload = {0}; char *text; bool said;
-    const struct report_status now = {start->branch, start->headless ? "idle" : "running", "hydra", "exact", "", "", false};
+    const struct report_status now = {start->branch, start->headless ? "idle" : "running", "hydra", "exact", "", ""};
     hydra_text_format(&payload, "{\"previous_instance_id\":\"%s\",\"profile\":", r->previous); f_add_json(&payload, start->profile.name);
     hydra_text_add(&payload, start->headless ? ",\"terminal_mode\":\"headless\"}" : "}");
     text = hydra_text_take(&payload);
