@@ -101,8 +101,7 @@ for name in context_head_gcb integration_head_gcb; do
     HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply > "$test_root/gc.out"
     assert_failure $? "archive GC fails while $name is held"
     if [ -d "$heads_dir/head_gcb/context-packs/pack_old" ]; then assert_success 0 "and deletes nothing of that head"; else assert_success 1 "and deletes nothing of that head"; fi
-    [ "$(HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 | grep -c head_gcb)" -eq 2 ]
-    assert_success $? "a dry run needs no lock"
+    assert_equal 2 "$(HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" gc --policy archives --older-than 1 | grep -c head_gcb)" "a dry run needs no lock"
     release_lock "$name"
 done
 mkdir -p "$heads_dir/head_gca/context-packs/pack_old"

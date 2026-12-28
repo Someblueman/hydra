@@ -150,8 +150,8 @@ while read -r head; do ! grep -q "/$head\(/.*\)\{0,1\}\$" "$root/new" || wrong="
 assert_equal '' "$wrong" 'no sound head is reported'
 # events: faults inside a log name the line, not the head.
 assert_equal "$(grep -c 'at line' "$root/old.said")" "$(grep -c 'at line' "$root/new")" 'every fault inside a log is reported'
-[ "$(wc -l < "$root/new")" -gt 130 ]
-assert_success $? 'the corpus does reach the checks'
+reached=0; [ "$(wc -l < "$root/new")" -gt 130 ] || reached=1
+assert_success "$reached" 'the corpus does reach the checks'
 rm -rf "$heads"
 
 mkdir -p "$projects/project_odd" "$projects/project_ab/heads"

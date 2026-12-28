@@ -128,8 +128,7 @@ rm "$claims_dir/claim_0012/reason"
 claims="$(PATH="$test_root/programs:$PATH" "$HYDRA_BIN" claim list)"
 assert_equal "$few" "$(wc -l < "$test_root/programs/calls")" "30 more claims start no more processes"
 assert_equal 32 "$(printf '%s\n' "$claims" | wc -l | tr -d ' ')" "every claim is listed but the expired one"
-[ ! -e "$claims_dir/claim_0010" ]
-assert_success $? "which is deleted"
+assert_test "which is deleted" ! -e "$claims_dir/claim_0010"
 assert_contains "$claims" "claim_0011  $left_head  write  src/*  expires=soon  implementation" "a claim whose time cannot be read stays"
 assert_contains "$claims" "claim_0012  $left_head  write  src/*  expires=$expiry  " "a missing reason leaves the other values in place"
 rm -r "$claims_dir"/claim_00[123]?
