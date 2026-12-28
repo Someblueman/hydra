@@ -11,7 +11,7 @@ hydra="$root/bin/hydra"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-for library in output locks tmux identity state_v2 events lifecycle activity cmd_fleet; do
+for library in output locks tmux identity state_v2 events lifecycle cmd_fleet; do
     # shellcheck source=/dev/null
     . "$root/lib/$library.sh"
 done
@@ -156,7 +156,7 @@ state_v2_write_scalar "$head_dir/desired-state" running
 
 # Observer coverage: one interval while the observer keeps reporting, a new
 # one after it was away, bounded, and never silently trusted when damaged.
-coverage="$(activity_coverage_file "$project")"
+coverage="$(dirname "$(dirname "$head_dir")")/activity/coverage"
 if [ -f "$coverage" ]; then status=0; else status=1; fi
 assert_success "$status" "recording activity also records coverage"
 rm -f "$coverage"
@@ -164,33 +164,6 @@ rm -f "$coverage"
 assert_success $? "adapter watch records coverage"
 "$hydra" adapter watch extra >/dev/null 2>&1
 assert_failure $? "adapter watch takes no arguments"
-rm -f "$coverage"
-activity_observer_beat "$project" 1000
-activity_observer_beat "$project" 1010
-activity_observer_beat "$project" $((1010 + HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS))
-assert_equal "$(printf 'HYDRA_ACTIVITY_COVERAGE\t1\t0\n1000\t%s\n' $((1010 + HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS)))" \
-    "$(cat "$coverage")" "reports within the stale window extend one interval"
-activity_observer_beat "$project" 2000
-activity_observer_beat "$project" 1500
-assert_equal "$(printf '2000\t2000\n')" "$(tail -n 1 "$coverage")" "a report after a gap starts a new interval"
-assert_equal 3 "$(wc -l < "$coverage" | tr -d ' ')" "an out-of-order report changes nothing"
-assert_equal 600 "$(test_file_mode "$coverage")" "coverage is private"
-# shellcheck disable=SC2034 # Read by activity_observer_beat.
-(HYDRA_ACTIVITY_COVERAGE_MAX_INTERVALS=2; activity_observer_beat "$project" 3000)
-assert_equal "$(printf 'HYDRA_ACTIVITY_COVERAGE\t1\t%s\n2000\t2000\n3000\t3000\n' $((1010 + HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS)))" \
-    "$(cat "$coverage")" "dropped intervals leave earlier time unknown"
-printf 'HYDRA_ACTIVITY_COVERAGE\t1\t0\n5000\t4000\n' > "$coverage"
-activity_observer_beat "$project" 6000
-assert_equal "$(printf 'HYDRA_ACTIVITY_COVERAGE\t1\t6000\n6000\t6000\n')" "$(cat "$coverage")" \
-    "damaged coverage is set aside and earlier time is unknown"
-[ -n "$(find "$(dirname "$coverage")" -name 'coverage.corrupt.*')" ]
-assert_success $? "damaged coverage is kept for inspection"
-rm -f "$coverage"
-ln -s "$test_root/elsewhere" "$coverage"
-activity_observer_beat "$project" 7000 2>/dev/null
-assert_failure $? "symlinked coverage is refused"
-[ ! -e "$test_root/elsewhere" ]
-assert_success $? "nothing is written through the link"
-rm -f "$coverage"
+# tests/c/test_activity_coverage.c has the intervals, their limit and damage.
 
 test_summary

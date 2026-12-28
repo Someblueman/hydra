@@ -14,7 +14,7 @@
  * goes on until nothing is left. That command asks for a place, watches the
  * work and recovers it; the worker only keeps its claim alive and passes a
  * cancellation on. */
-#define POLL_MS 200
+#define POLL_MS 20
 
 /* Asked to stop. Not f_stopped: the worker still needs its locks to report
  * what became of the task. */

@@ -11,6 +11,8 @@
  * returns false when the lock stays held or a stop was requested. The caller
  * releases it with f_unlock in the same process. */
 HYDRA_MUST_USE bool f_lock(const char *name, const char *operation);
+/* The same with another number of tries when HYDRA_LOCK_RETRIES gives none. */
+HYDRA_MUST_USE bool f_lock_within(const char *name, const char *operation, long attempts);
 void f_unlock(const char *name);
 /* The same for a lock directory elsewhere, whose parent exists. attempts are
  * 50 ms apart. */
