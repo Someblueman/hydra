@@ -21,8 +21,8 @@
 #define COHORT_FIELD 79U
 #define COHORT_ATTEMPTS 4096U
 
-static void number(bool known, int64_t value) {
-    if (known && value >= 0) printf("\t%lld", (long long)value); else fputs("\t-", stdout);
+static void number(struct hydra_text *out, bool known, int64_t value) {
+    if (known && value >= 0) hydra_text_format(out, "\t%lld", (long long)value); else hydra_text_add(out, "\t-");
 }
 /* The reason column names why telemetry fields are unknown: no block, or the
  * owner's own reason per field, joined and bounded. */
@@ -53,7 +53,7 @@ static void placement(json_object *observation, bool valid, const char *host, ch
     json_object_put(record);
 }
 /* The remote exec receipt (agent.json) collected with the result. */
-static void usage_row(const char *remote, const char *step) {
+static void usage_row(struct hydra_text *out, const char *remote, const char *step) {
     json_object *envelope = wt_metric_record(remote, "result.json", TASK_PACKAGE_LIMIT + 1024), *files = f_field(f_field(envelope, "result"), "evidence");
     json_object *agent = NULL, *usage; size_t i; char *decoded = NULL;
     for (i = 0; !agent && json_object_is_type(files, json_type_array) && i < json_object_array_length(files); i++) {
@@ -66,51 +66,59 @@ static void usage_row(const char *remote, const char *step) {
     }
     if (agent) {
         usage = f_field(agent, "usage");
-        fputs("usage", stdout); wu_text(step); wu_text(f_string(agent, "profile")); wu_text(f_string(f_field(agent, "probe"), "executable_version"));
-        wu_text(agent_receipt_setting(agent, "model")); wu_text(agent_receipt_setting(agent, "reasoning_effort"));
-        wu_count(usage, "input_tokens"); wu_count(usage, "cached_input_tokens"); wu_count(usage, "output_tokens");
-        wu_cost(usage);
-        putchar('\n');
+        hydra_text_add(out, "usage"); wu_text(out, step); wu_text(out, f_string(agent, "profile")); wu_text(out, f_string(f_field(agent, "probe"), "executable_version"));
+        wu_text(out, agent_receipt_setting(agent, "model")); wu_text(out, agent_receipt_setting(agent, "reasoning_effort"));
+        wu_count(out, usage, "input_tokens"); wu_count(out, usage, "cached_input_tokens"); wu_count(out, usage, "output_tokens");
+        wu_cost(out, usage);
+        hydra_text_add(out, "\n");
     }
     json_object_put(agent); json_object_put(envelope);
 }
-static void remote_row(const char *remote, const char *step, json_object *destination) {
+static void processor(struct hydra_text *out, json_object *telemetry) {
+    int64_t user = 0, sys = 0;
+    bool known = wt_nonnegative(telemetry, "cpu_user_microseconds", &user) && wt_nonnegative(telemetry, "cpu_system_microseconds", &sys) && user <= INT64_MAX - sys;
+    number(out, known, known ? user + sys : 0);
+}
+static void remote_row(struct hydra_text *out, const char *remote, const char *step, json_object *destination) {
     json_object *observation = wt_metric_record(remote, "observation.json", 131072), *receipt = wt_metric_record(remote, "receipt.json", 131072);
     json_object *runtime = f_field(observation, "runtime"), *telemetry = f_field(runtime, "telemetry");
     const char *kind = f_string(destination, "kind"), *alias = f_string(destination, "alias");
-    bool valid = wt_observation_verified(observation, receipt), generation_known, wall_known, cpu_known, rss_known; int64_t generation = 0, wall = 0, user = 0, sys = 0, rss = 0; char mode[8], why[COHORT_FIELD + 1];
+    bool valid = wt_observation_verified(observation, receipt), generation_known, wall_known, rss_known; int64_t generation = 0, wall = 0, rss = 0; char mode[8], why[COHORT_FIELD + 1];
     struct wt_transfer transfer = {0};
     const char *host = kind && !strcmp(kind, "local") ? "local" : alias;
     if (telemetry && !f_number_is(telemetry, "schema_version", 1)) telemetry = NULL;
     if (!valid) telemetry = NULL;
     placement(observation, valid, host, mode, &generation, &generation_known);
-    fputs("remote", stdout); wu_text(step); wu_text(host); wu_text(kind); wu_text(mode); number(generation_known, generation);
-    wu_text(valid ? f_string(runtime, "state") : NULL);
+    hydra_text_add(out, "remote"); wu_text(out, step); wu_text(out, host); wu_text(out, kind); wu_text(out, mode); number(out, generation_known, generation);
+    wu_text(out, valid ? f_string(runtime, "state") : NULL);
     wall_known = wt_nonnegative(telemetry, "wall_seconds", &wall);
-    cpu_known = wt_nonnegative(telemetry, "cpu_user_microseconds", &user) && wt_nonnegative(telemetry, "cpu_system_microseconds", &sys) && user <= INT64_MAX - sys;
     rss_known = wt_nonnegative(telemetry, "peak_rss_bytes", &rss);
-    number(wall_known, wall); number(cpu_known, user + sys); number(rss_known, rss);
+    number(out, wall_known, wall); processor(out, telemetry); number(out, rss_known, rss);
     if (wt_transfer_read(remote, &transfer) && transfer.complete && transfer.requests <= INT64_MAX - transfer.responses) {
-        number(true, transfer.calls); number(true, transfer.requests + transfer.responses);
-    } else { fputs("\t-\t-", stdout); }
+        number(out, true, transfer.calls); number(out, true, transfer.requests + transfer.responses);
+    } else { hydra_text_add(out, "\t-\t-"); }
     if (valid) reasons(telemetry, why); else snprintf(why, sizeof(why), "receipt_unverified");
-    wu_text(why);
-    putchar('\n');
-    if (valid) usage_row(remote, step);
+    wu_text(out, why);
+    hydra_text_add(out, "\n");
+    if (valid) usage_row(out, remote, step);
     json_object_put(receipt); json_object_put(observation);
 }
-static void step_row(const char *run, const char *id, json_object *binding) {
+static void step_row(struct hydra_text *out, const char *run, const char *id, json_object *binding) {
     char step[F_PATH], remote[F_PATH]; uint64_t attempts;
     if (!wt_step_path(run, id, step) || !wt_scalar_number(step, "attempts", COHORT_ATTEMPTS, &attempts) || !attempts ||
         !wt_attempt_remote(step, (unsigned)attempts, remote)) return;
-    remote_row(remote, id, f_field(binding, "destination"));
+    remote_row(out, remote, id, f_field(binding, "destination"));
 }
-int wt_remote_tsv(const char *run) {
+void wt_remote_rows(const char *run, struct hydra_text *out) {
     json_object *bindings = wt_metric_record(run, "tasks.json", F_LIMIT), *steps = f_field(bindings, "steps");
     if (f_number_is(bindings, "schema_version", 1) && json_object_is_type(steps, json_type_object) &&
         (unsigned)json_object_object_length(steps) <= WD_STEPS) {
-        json_object_object_foreach(steps, id, binding) step_row(run, id, binding);
+        json_object_object_foreach(steps, id, binding) step_row(out, run, id, binding);
     }
     json_object_put(bindings);
-    return ferror(stdout) ? 1 : 0;
+}
+int wt_remote_tsv(const char *run) {
+    struct hydra_text rows = {0};
+    wt_remote_rows(run, &rows);
+    return wu_print(&rows);
 }

@@ -21,9 +21,9 @@
 #   than HYDRA_SESSIONS_ACTIVITY_HORIZON_SECONDS is folded into it and removed
 #   from the activity log.
 # - The feed's own checkpoint per head under $HYDRA_HOME/cache/sessions is
-#   disposable: the feed is polled every two seconds, so what settled events
-#   (at least HYDRA_SESSIONS_SETTLED_SECONDS old) add up to is kept there and
-#   only newer events are interpreted again.
+#   disposable: the feed is read again and again while Stats is open, so what
+#   settled events (at least HYDRA_SESSIONS_SETTLED_SECONDS old) add up to is
+#   kept there and only newer events are interpreted again.
 # Summaries and session checkpoints are written by session_maintain_head under
 # the head's activity and event locks, at teardown, resume, reconciliation,
 # event retention and at most every HYDRA_SESSIONS_MAINTAIN_SECONDS from the

@@ -70,6 +70,10 @@ struct agent_stream {
     char session[129];
     char *answer;
     size_t consumed, received, line_start;
+    /* The first keep bytes of stdout and stderr stay in the capture; of what
+     * follows only undecoded output does. dropped counts what left it, of
+     * which undecoded belongs to the diagnostic's stdout. */
+    size_t keep[2], dropped[2], undecoded;
     enum agent_end ended;
     bool malformed, stale, permission, session_seen, events_truncated;
     json_object *events, *usage;
@@ -88,6 +92,8 @@ struct agent_stream {
     json_object *observation_error;
 };
 void agent_observe(void *context, const char *text, size_t size);
+/* Lets decoded and surplus output leave the capture (f_control.release). */
+size_t agent_release(void *context, int stream, size_t used, size_t *from);
 /* One last attempt to record a pending status after the provider exits. */
 void agent_observe_final(struct agent_stream *stream);
 bool agent_stop(void *context);
@@ -99,7 +105,11 @@ const char *agent_receipt_setting(json_object *receipt, const char *configured);
 /* Read-only views: one receipt summary row, and readable provider events. */
 json_object *agent_view_cli(int argc, char **argv);
 int agent_retain(const char *head, const char *run, const struct f_capture *capture);
-/* Bounded UTF-8-safe excerpt {text,bytes,truncated} of size bytes, or NULL when empty. */
+/* Bounded UTF-8-safe excerpt {text,bytes,truncated} of size bytes, or NULL when
+ * empty; dropped more bytes followed text and are counted only. An excerpt of
+ * output that was cut needs its first AGENT_EXCERPT_SOURCE bytes. */
+#define AGENT_EXCERPT_SOURCE (AGENT_DIAGNOSTIC_LIMIT + 4U)
+json_object *agent_excerpt_of(const char *text, size_t size, size_t dropped);
 json_object *agent_excerpt(const char *text, size_t size);
 /* Adds "diagnostic" to a failed receipt (undecoded stdout and stderr excerpts)
  * and to any receipt whose status observations could not all be recorded. */

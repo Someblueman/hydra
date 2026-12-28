@@ -40,6 +40,9 @@ struct app {
      * last attempt failed (rows stay, as the last observation) and why. */
     time_t remote_at, remote_next;
     bool remote_stale, remote_known;
+    /* The next attempt was asked for: it waits for every host again, also one
+     * that is off or slow. */
+    bool remote_asked;
     char remote_error[TEXT];
     /* Location filter: empty for all work, "local", "remote" or a host alias. */
     char location[128];
@@ -155,6 +158,8 @@ struct app {
     /* Whether the last poll wanted the preview: the conversation going back
      * to the latest output (a view closed, Work shown again) reads it now. */
     bool preview_wanted;
+    /* The refresh timer, not something the user did, asks for this refresh. */
+    bool periodic;
     /* Work outline: runs the user expanded, and whether a run row rather
      * than a head is selected in Work or Overview (workflow_run names it). */
     char expanded_runs[WF_RUNS][80];

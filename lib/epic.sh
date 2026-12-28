@@ -34,6 +34,19 @@ epic_worktree() {
     printf '%s\n' "$_ew_tree"
 }
 
+# Usage: epic_over <epic-dir>
+# Whether an epic is landed and the worktree of its branch is gone. Only a new
+# worktree there (hydra resume) can give it something to show again, so this is
+# asked every time, and starts no process: a project keeps its landed epics.
+epic_over() {
+    [ -f "$1/landed" ] || return 1
+    _eo_head="" _eo_tree=""
+    { IFS= read -r _eo_head < "$1/head"; } 2>/dev/null || :
+    [ -n "$_eo_head" ] || return 0
+    { IFS= read -r _eo_tree < "${1%/epics/*}/heads/$_eo_head/worktree"; } 2>/dev/null || :
+    [ -z "$_eo_tree" ] || [ ! -d "$_eo_tree" ]
+}
+
 # Usage: epic_head_root <head-dir>
 # Where the plan of a head that plans a part starts from.
 epic_head_root() {

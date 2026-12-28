@@ -95,6 +95,11 @@ int f_mkdirs(const char *path) {
     }
     return 0;
 }
+bool f_private_entry(const char *path, bool directory) {
+    struct stat st;
+    return !lstat(path, &st) && (directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)) &&
+        st.st_uid == geteuid() && !(st.st_mode & 0022);
+}
 char *f_read(const char *path, size_t limit) {
     FILE *fp = path ? fopen(path, "rb") : stdin;
     char *data = NULL; size_t size;

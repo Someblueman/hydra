@@ -393,15 +393,13 @@ cmd_epic_tui_data() {
     for _cetd_dir in "${_cetd_root%/x}"/*; do
         [ -f "$_cetd_dir/draft.json" ] || continue
         [ ! -f "$_cetd_dir/removed" ] || continue
+        # A landed epic is history once its worktree is gone.
+        ! epic_over "$_cetd_dir" || continue
         _cetd_owner="$(epic_scalar "${_cetd_root%/epics/x}/heads/$(epic_scalar "$_cetd_dir/owner")/branch")"
         _cetd_branch="$(epic_scalar "${_cetd_root%/epics/x}/heads/$(epic_scalar "$_cetd_dir/head")/branch")"
         _cetd_document=approved.json
         [ -f "$_cetd_dir/approved.json" ] || _cetd_document=draft.json
-        if ! _cetd_tree="$(epic_worktree "$_cetd_dir")"; then
-            # A landed epic is history once its worktree is gone.
-            [ ! -f "$_cetd_dir/landed" ] || continue
-            _cetd_tree="$(epic_checkout)" || continue
-        fi
+        _cetd_tree="$(epic_worktree "$_cetd_dir")" || _cetd_tree="$(epic_checkout)" || continue
         # One that cannot be read must not hide the others.
         workflow_plan_tool epic-page "${_cetd_root%/epics/x}" "${_cetd_dir##*/}" "$_cetd_document" "$_cetd_tree" \
             "$(cmd_epic_state "$_cetd_dir")" "$_cetd_owner" "$_cetd_branch" 2>/dev/null | grep "^[EPGC]$(printf '\t')" || :

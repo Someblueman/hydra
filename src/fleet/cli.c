@@ -59,7 +59,7 @@ struct fleet_options {
     const char *name, *project, *instance, *output, *input, *digest, *source, *binary, *run, *platform;
     unsigned seconds, jobs, interval;
     int rest;
-    bool explicit_timeout, json;
+    bool explicit_timeout, json, ask_now;
 };
 static json_object *bootstrap_alias(struct f_remote *remote, const struct fleet_options *options) {
     json_object *result;
@@ -69,6 +69,13 @@ static json_object *bootstrap_alias(struct f_remote *remote, const struct fleet_
         json_object_put(result); return f_error("fleet-bootstrap", "alias_update_failed", "installed package exists but its alias could not be saved");
     }
     return result;
+}
+/* An option without a value. */
+static bool parse_flag(const char *action, const char *word, struct fleet_options *options) {
+    if (!strcmp(word, "--json")) { options->json = true; return true; }
+    if (strcmp(word, "--now") || strcmp(action, "tui-visual-data")) return false;
+    options->ask_now = true;
+    return true;
 }
 static json_object *parse_options(int argc, char **argv, struct fleet_options *options) {
     const struct { const char *name; const char **value; } fields[] = {
@@ -85,7 +92,7 @@ static json_object *parse_options(int argc, char **argv, struct fleet_options *o
     int i;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--")) { options->rest = i + 1; break; }
-        if (!strcmp(argv[i], "--json")) { options->json = true; continue; }
+        if (parse_flag(argv[0], argv[i], options)) continue;
         if (argv[i][0] != '-' && !options->name) { options->name = argv[i]; continue; }
         if (i + 1 >= argc) return f_error("fleet", "invalid_input", "missing option value");
         const char **destination = NULL;
@@ -119,21 +126,23 @@ static json_object *package_action(const struct fleet_options *options) {
     if (options->platform) f_string_add(data, "platform", options->platform);
     return f_success("fleet-package", data);
 }
+/* Takes over the overview. */
+static json_object *attention_of(json_object *overview) {
+    json_object *result = json_object_get_boolean(f_field(overview, "ok")) ? f_attention_aggregate(overview) : overview;
+    if (result != overview) json_object_put(overview);
+    return result;
+}
 static json_object *aggregate_action(const char *action, const struct fleet_options *options) {
     if (!strcmp(action, "overview")) return f_observation_aggregate(options->seconds, options->jobs);
     if (!strcmp(action, "attention")) {
-        json_object *overview = f_observation_aggregate(options->seconds, options->jobs);
-        json_object *result = json_object_get_boolean(f_field(overview, "ok")) ? f_attention_aggregate(overview) : overview;
-        if (result != overview) json_object_put(overview);
-        return result;
+        return attention_of(f_observation_aggregate(options->seconds, options->jobs));
     }
     if (!strcmp(action, "list") || !strcmp(action, "doctor")) return f_aggregate(action, options->seconds, options->jobs);
     return NULL;
 }
 static json_object *attention_data_action(void)
 {
-    const struct fleet_options options = {.seconds = HYDRA_FLEET_TUI_REQUEST_SECONDS, .jobs = 16};
-    json_object *attention = aggregate_action("attention", &options);
+    json_object *attention = attention_of(f_observation_control(HYDRA_FLEET_TUI_REQUEST_SECONDS, false, NULL));
     int status;
     if (!json_object_get_boolean(f_field(attention, "ok"))) return attention;
     status = f_attention_tui_data(attention);
@@ -206,7 +215,7 @@ json_object *f_cli(int argc, char **argv) {
     if (!strcmp(action, "handshake") && !options.name) return f_handshake();
     if (!strcmp(action, "tui")) return launch_tui();
     if (!strcmp(action, "tui-visual-data")) {
-        (void)f_tui_data(HYDRA_FLEET_TUI_REQUEST_SECONDS, 16); return NULL;
+        (void)f_tui_data(HYDRA_FLEET_TUI_REQUEST_SECONDS, options.ask_now); return NULL;
     }
     if (!strcmp(action, "attention-data")) {
         return attention_data_action();

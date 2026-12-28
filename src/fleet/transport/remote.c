@@ -4,6 +4,7 @@
 #include "fleet/support/process.h"
 #include "fleet/transport/remote.h"
 #include "fleet/transport/shared.h"
+#include "fleet/transport/standing.h"
 #include "fleet/setup/setup.h"
 #include "fleet/revocation/revocation.h"
 #include "fleet/fleet.h"
@@ -134,10 +135,12 @@ static json_object *alias_options(struct f_remote *remote, int argc, char **argv
     }
     return NULL;
 }
-/* An alias that is replaced or removed leaves no connection for later calls. */
+/* An alias that is replaced or removed leaves no connection for later calls
+ * and no record of how its host did. */
 static void retire_connection(const char *name) {
     struct f_remote previous;
     if (!f_remote_load(name, &previous)) f_shared_close(&previous);
+    f_standing_forget(name);
 }
 #define ADD_PROBE_SECONDS 5U
 /* Records the key of the host an alias is about to name, seen over a
@@ -279,7 +282,7 @@ static void response_peer(json_object *result, const struct f_remote *remote, co
     if (peer) f_string_add(data, "peer_fingerprint", peer);
     free(peer); free(log);
 }
-static bool response_valid(json_object *result) {
+bool f_response_valid(json_object *result) {
     json_object *error = f_field(result, "error");
     if (!json_object_is_type(f_field(result, "ok"), json_type_boolean) ||
         !f_number_is(result, "schema_version", 1) || !f_string(result, "command")) return false;
@@ -293,7 +296,7 @@ static json_object *judged_answer(const struct f_remote *remote, const struct f_
     json_object *result;
     result = f_parse(text);
     if (result && status && json_object_get_boolean(f_field(result, "ok"))) { json_object_put(result); result = NULL; }
-    *lost = !response_valid(result);
+    *lost = !f_response_valid(result);
     if (*lost) {
         json_object_put(result);
         result = f_error("fleet", cap->status ? f_transport_code(cap) : "invalid_response", cap->err[0] ? cap->err : "missing or invalid fleet response");
@@ -353,6 +356,14 @@ json_object *f_request_measured(const struct f_remote *remote, json_object *requ
     result = session_answer(remote, &cap, cap.out, cap.status);
  done:
     free(command); f_capture_free(&cap);
+    return result ? result : f_error("fleet", "transport_failed", "cannot start SSH transport");
+}
+json_object *f_request_inline(const struct f_remote *remote, json_object *request, unsigned seconds) {
+    struct f_capture cap = {0}; json_object *result = NULL; char *command = malloc(SESSION_COMMAND), *serve = malloc(SERVE_COMMAND);
+    char *quoted = f_quote(json_object_to_json_string_ext(request, JSON_C_TO_STRING_PLAIN));
+    if (command && serve && quoted && compose_serve(remote, serve) >= 0 && !f_format(command, SESSION_COMMAND, "printf '%%s' %s | %s", quoted, serve) &&
+        !f_ssh(remote, command, "", 0, seconds, false, &cap)) result = session_answer(remote, &cap, cap.out, cap.status);
+    free(command); free(serve); free(quoted); f_capture_free(&cap);
     return result ? result : f_error("fleet", "transport_failed", "cannot start SSH transport");
 }
 json_object *f_request_change(const struct f_remote *remote, json_object *request, unsigned seconds, bool *lost) {
@@ -447,14 +458,14 @@ json_object *f_request_if_capable(const struct f_remote *remote, const char *cap
  * was judged good: res, which this takes over, or capability_unavailable when
  * the handshake does not advertise the action, whatever the receiver
  * answered to it. */
-static json_object *observation_judged(const struct f_remote *remote, const char *action, json_object *handshake, json_object *res) {
+json_object *f_observation_judged(const struct f_remote *remote, const char *action, json_object *handshake, json_object *res) {
     if (!f_advertises(handshake, action)) { json_object_put(res); res = f_error("fleet", "capability_unavailable", "remote lacks required capability"); }
     if (!strcmp(action, "list") && json_object_get_boolean(f_field(res, "ok")) && !json_object_is_type(f_field(f_field(res, "data"), "heads"), json_type_array)) {
         json_object_put(res); res = f_error("fleet", "invalid_response", "snapshot heads must be an array");
     }
     f_string_add(res, "host", remote->name); return res;
 }
-static json_object *observation_request(const char *action) {
+json_object *f_observation_request(const char *action) {
     json_object *req = json_object_new_object();
     json_object_object_add(req, "protocol", json_object_new_int(F_PROTOCOL)); f_string_add(req, "action", action);
     return req;
@@ -466,16 +477,17 @@ static json_object *observation_request(const char *action) {
  * action the receiver does not advertise is capability_unavailable whatever
  * the receiver answered to it. */
 json_object *f_observe(const struct f_remote *remote, const char *action, unsigned seconds) {
-    json_object *req = observation_request(action), *res = NULL, *handshake = NULL;
+    json_object *req = f_observation_request(action), *res = NULL, *handshake = NULL;
     if (!strcmp(action, "handshake")) { res = f_handshake_judged(remote, f_request(remote, req, seconds)); json_object_put(req); return res; }
     res = f_request_observed(remote, req, seconds, seconds, &handshake); json_object_put(req);
     handshake = f_handshake_judged(remote, handshake);
     if (!json_object_get_boolean(f_field(handshake, "ok"))) { json_object_put(res); return handshake; }
-    res = observation_judged(remote, action, handshake, res);
+    res = f_observation_judged(remote, action, handshake, res);
     json_object_put(handshake); return res;
 }
-json_object *f_observe_pair(const struct f_remote *remote, const char *first, const char *action, unsigned seconds, json_object **first_result) {
-    json_object *between = observation_request(first), *req = observation_request(action), *handshake = NULL, *answer = NULL, *res;
+json_object *f_observe_pair(const struct f_remote *remote, const char *first, const char *action, unsigned seconds, json_object **first_result, bool *refreshes) {
+    json_object *between = f_observation_request(first), *req = f_observation_request(action), *handshake = NULL, *answer = NULL, *res;
+    *refreshes = false;
     res = observed_session(remote, between, req, seconds, seconds, &handshake, &answer);
     json_object_put(between); json_object_put(req);
     handshake = f_handshake_judged(remote, handshake);
@@ -484,10 +496,11 @@ json_object *f_observe_pair(const struct f_remote *remote, const char *first, co
         *first_result = f_parse(json_object_to_json_string_ext(handshake, JSON_C_TO_STRING_PLAIN));
         return handshake;
     }
-    *first_result = observation_judged(remote, first, handshake, answer);
+    *refreshes = f_advertises(handshake, "refresh");
+    *first_result = f_observation_judged(remote, first, handshake, answer);
     /* A first action that failed ended the session before the second was
      * asked; it is asked in a session of its own, as it used to be. */
-    res = res ? observation_judged(remote, action, handshake, res) : f_observe(remote, action, seconds);
+    res = res ? f_observation_judged(remote, action, handshake, res) : f_observe(remote, action, seconds);
     json_object_put(handshake); return res;
 }
 

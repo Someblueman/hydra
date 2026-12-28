@@ -55,6 +55,9 @@ int f_remote_enrolled(const struct f_remote *remote, bool publish);
 json_object *f_remotes(void);
 json_object *f_remote_cli(int argc, char **argv);
 json_object *f_request(const struct f_remote *remote, json_object *request, unsigned seconds);
+/* As f_request, for a short request that holds no secret: it goes on the remote
+ * command line, which takes one round trip less than standard input. */
+json_object *f_request_inline(const struct f_remote *remote, json_object *request, unsigned seconds);
 /* As f_request, for a request that changes something: *lost when the answer is
  * not the receiver's own, so that the change may have been made. */
 json_object *f_request_change(const struct f_remote *remote, json_object *request, unsigned seconds, bool *lost);
@@ -94,16 +97,24 @@ json_object *f_observe(const struct f_remote *remote, const char *action, unsign
 /* Two observations of one host in one SSH session: the return value is what
  * f_observe(remote, action, seconds) returns and *first_result what
  * f_observe(remote, first, seconds) returns, each the caller's. Neither is
- * "handshake". */
-json_object *f_observe_pair(const struct f_remote *remote, const char *first, const char *action, unsigned seconds, json_object **first_result);
+ * "handshake". *refreshes: whether the host advertises "refresh". */
+json_object *f_observe_pair(const struct f_remote *remote, const char *first, const char *action, unsigned seconds, json_object **first_result, bool *refreshes);
+/* The parts of an observation, shared with transport/refresh.c: the request
+ * for an action, whether a value has the form of an answer, and the judgment
+ * of an answer (taken over) after a good handshake (borrowed). */
+json_object *f_observation_request(const char *action);
+bool f_response_valid(json_object *result);
+json_object *f_observation_judged(const struct f_remote *remote, const char *action, json_object *handshake, json_object *res);
 json_object *f_aggregate(const char *action, unsigned seconds, unsigned jobs);
 /* One task of a receiver's observation: every field present, typed and bounded. */
 bool f_observation_task_valid(json_object *task);
 /* Bounded remote observation aggregation with host-local stale-cache projection. */
 json_object *f_observation_aggregate(unsigned seconds, unsigned jobs);
-/* f_observation_aggregate, with each host's listing fetched in the same SSH
- * session as its overview: *listed receives the rows of
- * f_aggregate("list", ...)'s data.hosts as a caller-owned array, or NULL
- * when the aggregate is refused for its size. */
-json_object *f_observation_aggregate_listed(unsigned seconds, unsigned jobs, json_object **listed);
+/* f_observation_aggregate for the control centre, which repeats it every few
+ * seconds: a host that is off or slow is not waited for (transport/standing.h)
+ * unless ask_now, a refresh the user asked for, is set. Each host's listing is
+ * fetched in the same SSH session as its overview: *listed (listed may be
+ * NULL) receives the rows of f_aggregate("list", ...)'s data.hosts as a
+ * caller-owned array, or NULL when the aggregate is refused for its size. */
+json_object *f_observation_control(unsigned seconds, bool ask_now, json_object **listed);
 #endif

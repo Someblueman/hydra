@@ -93,7 +93,7 @@ tui_native_report_unavailable() {
 # Remote work beside local work (U11): the fleet helper's visual stream, or
 # an empty stream when no remote host is registered. A registered host that
 # cannot be observed because the helper is missing is a recovery finding, not
-# a failure of the local snapshot.
+# a failure of the local snapshot. --now also waits for a host that is off.
 tui_native_remote_count() {
     _tnrc_dir="$HYDRA_HOME/fleet/remotes"
     if [ -d "$_tnrc_dir" ]; then
@@ -117,7 +117,7 @@ tui_native_emit_remote_data() {
             "$(tui_native_safe_field "$HYDRA_HOME/fleet/remotes")"
         return 0
     fi
-    exec "$_tnerd_binary" fleet tui-visual-data
+    exec "$_tnerd_binary" fleet tui-visual-data "$@"
 }
 
 # One attention stream for local and remote items: the workflow items of this

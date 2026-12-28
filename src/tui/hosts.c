@@ -112,16 +112,24 @@ static void machine_text(const struct app *app, struct row_text *t) {
         text_append(t->note, sizeof(t->note), "%s%zu agent%s", dot(app), agents, agents == 1 ? "" : "s");
 }
 
+static bool aged(const struct host_observation *host) {
+    return strcmp(host->freshness, "fresh") && host->age[0] && strcmp(host->age, "-");
+}
+
 /* A host that did not answer: the rows kept from its last observation (the
- * glyph says it is disconnected), or no head count at all. */
+ * glyph says it is disconnected), or no head count at all; then how old what
+ * is known of it is. */
 static void silent_host_text(const struct app *app, const struct host_observation *host, struct row_text *t) {
     t->glyph = glyph(app, host->retained ? "\xe2\x86\xaf" : "\xe2\x96\xb2", "!");
     t->tone = host->retained ? KT_MUTED : KT_WARNING;
     if (host->retained) snprintf(t->note, sizeof(t->note), "%u retained row%s", host->heads, host->heads == 1 ? "" : "s");
-    else snprintf(t->note, sizeof(t->note), "disconnected%s-- heads", dot(app));
+    else copy_text(t->note, sizeof(t->note), "disconnected");
+    if (aged(host)) text_append(t->note, sizeof(t->note), "%s%s %ss", dot(app), host->freshness, host->age);
+    else if (!host->retained) text_append(t->note, sizeof(t->note), "%s-- heads", dot(app));
 }
 
-/* "2 heads · fresh", "1 head · stale 300s", "disconnected · -- heads". */
+/* "2 heads · fresh", "1 head · stale 300s", "disconnected · stale 45s",
+ * "disconnected · -- heads". */
 static void host_text(const struct app *app, const struct host_observation *host, struct row_text *t) {
     bool stale = app->remote_stale || strcmp(host->freshness, "fresh");
     copy_text(t->name, sizeof(t->name), host->name);
@@ -130,7 +138,7 @@ static void host_text(const struct app *app, const struct host_observation *host
     t->tone = stale ? KT_WARNING : KT_SUCCESS;
     snprintf(t->note, sizeof(t->note), "%u head%s%s", host->heads, host->heads == 1 ? "" : "s", dot(app));
     if (app->remote_stale) text_append(t->note, sizeof(t->note), "stale %lds", remote_age(app));
-    else if (stale && host->age[0] && strcmp(host->age, "-")) text_append(t->note, sizeof(t->note), "%s %ss", host->freshness, host->age);
+    else if (aged(host)) text_append(t->note, sizeof(t->note), "%s %ss", host->freshness, host->age);
     else text_append(t->note, sizeof(t->note), "%s", host->freshness);
 }
 

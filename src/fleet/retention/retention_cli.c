@@ -31,10 +31,7 @@ static int64_t retained_bytes(struct rt_record *record) {
     if (!record->selected) return record->bytes + (record->expired ? 0 : 512);
     int64_t predicted = record->bytes - record->payload_bytes;
     if (record->expired) return predicted;
-    predicted += 2048;
-    for (size_t j = 0; j < json_object_array_length(record->files); j++)
-        predicted += (int64_t)strlen(f_string(json_object_array_get_idx(record->files, j), "path")) * 2 + 192;
-    return predicted;
+    return predicted + 2048 + (int64_t)record->payload_paths * 2 + (int64_t)record->payload_files * 192;
 }
 static json_object *record_view(struct rt_record *record) {
     json_object *item = json_object_new_object();
@@ -54,7 +51,7 @@ static json_object *projection(struct rt_inventory *inventory, bool *fits) {
     json_object_object_add(out, "records", records);
     for (size_t i = 0; i < inventory->count; i++) {
         struct rt_record *record = &inventory->records[i];
-        record->selected = !record->protected && (record->expired || json_object_array_length(record->files));
+        record->selected = !record->protected && (record->expired || record->payload_files);
         if (!record->selected && !record->expired) retained++;
         before += record->bytes; after += retained_bytes(record);
         json_object_array_add(records, record_view(record));
@@ -107,16 +104,14 @@ static int retention_lock(void) {
     }
     return lock;
 }
-static int apply_expiry(struct rt_inventory *inventory) {
-    for (size_t i = 0; i < inventory->count; i++)
-        if (inventory->records[i].selected && rt_expire(inventory, &inventory->records[i])) return -1;
-    return 0;
-}
 static json_object *expire_command(struct rt_inventory *inventory, bool apply) {
     bool fits; json_object *out = projection(inventory, &fits), *result;
     json_object_object_add(out, "applied", json_object_new_boolean(false));
     if (apply && fits) {
-        if (rt_audit_commit(inventory) || apply_expiry(inventory)) {
+        bool changed = false; int status = rt_audit_commit(inventory) || rt_apply(inventory, &changed);
+        /* A record that became active since the scan was preserved: say so. */
+        if (!status && changed) { json_object_put(out); out = projection(inventory, &fits); status = !fits; }
+        if (status) {
             json_object_put(out); return f_error("fleet retention", "expiry_incomplete", "expiry stopped with inspectable receipts; rerun the same policy to finish, never replay execution");
         }
         json_object_object_add(out, "applied", json_object_new_boolean(true));

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /* No key waits on a subprocess. The control centre runs against a CLI and a
  * tmux whose read-only answers take seconds, and every case presses the key
@@ -162,6 +163,62 @@ static void statistics(void) {
     puts("PASS statistics: the view opens at once, ctrl+r and g never wait, refreshes run one at a time");
 }
 
+/* Writes the state of a recorded run as Hydra does, and its heartbeat, which
+ * changes all the time while a run goes on. */
+static void record_run(const char *state) {
+    static const char script[] =
+        "set -eu\n"
+        "for project in \"$1\"/home/state/v2/projects/project_*; do run=\"$project/workflows/runs/run_00000000000000a1\"; done\n"
+        "mkdir -p \"$run\"\n"
+        "[ -z \"$2\" ] || { printf '%s\\n' \"$2\" > \"$run/state.new\"; mv \"$run/state.new\" \"$run/state\"; }\n"
+        "date +%s > \"$run/heartbeat.new\"; mv \"$run/heartbeat.new\" \"$run/heartbeat-at\"\n";
+    const char *argv[] = {"sh", "-c", script, "sh", store, state, NULL};
+    kt_command_ok(NULL, argv);
+}
+
+static int statistics_reads(void) {
+    int started;
+    (void)reads_overlapping("workflow:statistics-data", &started);
+    return started;
+}
+
+/* What the next step is to start, seen well before the sample is 30 s old. */
+static void reads_again(struct kt_session *s, const char *what) {
+    double sent = kt_now(), end = sent + 8;
+    while (!statistics_reads() && kt_now() < end) kt_pump(s, .1);
+    printf("%s: statistics read again after %.1f s\n", what, kt_now() - sent);
+    CHECK(statistics_reads() >= 1, what);
+    kt_pump(s, 1);
+    kt_write(calls, "");
+}
+
+/* A sample of Stats stays for 30 seconds, not for one refresh; the keys that
+ * change what is shown and a run that ends do not wait for that. */
+static void statistics_kept(void) {
+    struct kt_session s;
+    const char *const keys[] = {"T", "!", "/f", "\033", "0"};
+    size_t i;
+    record_run("running");
+    open_view(&s, "stats");
+    CHECK(!unlink(slow), "reads are quick again");
+    U("Latest attempts average", 8);
+    kt_pump(&s, 3);
+    kt_write(calls, "");
+    /* Four refreshes, in which the run goes on. */
+    for (i = 0; i < 9; i++) { record_run(""); kt_pump(&s, 1); }
+    CHECK(statistics_reads() == 0, "statistics are not read again at every refresh");
+    for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) { S(keys[i]); reads_again(&s, "a changed filter reads the statistics"); }
+    record_run("succeeded");
+    reads_again(&s, "a run that ends reads the statistics");
+    S("1");
+    kt_pump(&s, 3);
+    CHECK(statistics_reads() == 0, "statistics are not read while they are not shown");
+    S("4");
+    reads_again(&s, "opening the page reads the statistics");
+    kt_close(&s, "q", 0, 0);
+    puts("PASS statistics kept: one sample for 30 seconds; the page, its filters and an ended run read anew");
+}
+
 /* The selected head's latest output is read in the background: the
  * conversation says so until it arrives. */
 static void preview(void) {
@@ -204,6 +261,7 @@ int main(void) {
     fixture();
     workflows();
     statistics();
+    statistics_kept();
     preview();
     history();
     kt_remove(base);

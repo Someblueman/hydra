@@ -1032,6 +1032,12 @@ default; `t` (or "Theme" in `:`) cycles dark, light and your terminal's colours
 until you quit, Settings keeps one, and `--theme` and `--ascii` choose at start. Only changed cells are repainted, so
 idle refreshes do not flicker.
 
+The screen refreshes every two seconds. The number of uncommitted files is
+counted for the selected head only, at once when you select it. Work done by
+its agent or through Hydra shows at the next refresh; a file you change from
+outside while the agent is silent can take about six seconds (`ctrl+r` counts
+now).
+
 `--view` opens a screen by name (`work`, `inbox`, `hosts`, `stats`, `settings`), or Work on
 one of its pages: `detail` (Details) and `overview` (Run). The other names of
 earlier releases were removed and are refused with the name to use: `heads` and
@@ -1320,8 +1326,10 @@ When steps ran as remote tasks the Cohorts page (`C` also opens it) groups them
 by host, placement, generation and provider, with the receipts' wall, CPU, peak
 RSS and transport bytes, and `L` cycles the location filter, which the page
 strip shows as a chip. Unmeasured values read `unknown` with their reason, never
-zero; see [workflows](workflows.md#reviewing-a-finished-plan). `ctrl+r` reads
-the sample again; `hydra workflow statistics-json` exports both pages.
+zero; see [workflows](workflows.md#reviewing-a-finished-plan). The sample is read
+when you open Stats, change a filter or the range, when a run starts, waits or
+ends, and otherwise every 30 seconds; the status line says how old it is.
+`ctrl+r` reads it again; `hydra workflow statistics-json` exports both pages.
 
 ### Settings
 

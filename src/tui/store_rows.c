@@ -965,7 +965,7 @@ static void mix_child(const char *path, const char *name, const struct stat *inf
 static bool run_ended(const char *directory) {
     char state[STORE_TEXT];
     first_line_at(directory, "/state", state, sizeof(state));
-    return !strcmp(state, "finished") || !strcmp(state, "failed") || !strcmp(state, "cancelled");
+    return !strcmp(state, "succeeded") || !strcmp(state, "failed") || !strcmp(state, "cancelled");
 }
 
 static void run_visit(const char *path, const char *name, const struct stat *info, void *context) {
@@ -980,6 +980,8 @@ static void run_visit(const char *path, const char *name, const struct stat *inf
     mix_bytes(&runs->records, name, strlen(name) + 1U);
     mix_stamp(&runs->records, path, "");
     mix_stamp(&runs->records, path, "/state");
+    mix_bytes(&runs->states, name, strlen(name) + 1U);
+    mix_stamp(&runs->states, path, "/state");
     mix_stamp(&runs->records, path, "/graph.tsv");
     mix_stamp(&runs->records, path, "/steps");
     mix_stamp(&runs->records, path, "/retirement");
@@ -998,7 +1000,7 @@ void store_runs(const struct store_location *where, struct store_runs *runs) {
     reader_locate(&r);
     copy_text(runs->project, sizeof(runs->project), r.project);
     runs->settled = true;
-    runs->graphs = runs->records = 1469598103934665603ULL;
+    runs->graphs = runs->records = runs->states = 1469598103934665603ULL;
     if (!r.project[0]) return;
     path_join(directory, sizeof(directory), r.project_dir, "/workflows/runs");
     list(directory, run_visit, runs);

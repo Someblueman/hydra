@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/workflow/workflow_drive.h"
+#include "fleet/support/process.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include <dirent.h>
@@ -175,11 +176,6 @@ static long next_sequence(const char *path, struct wdr_events *seen) {
     return seen->lines + (seen->last != '\n') + 1;
 }
 
-static void pause_second(void) {
-    struct timespec left = {1, 0};
-    while (nanosleep(&left, &left) && errno == EINTR) {}
-}
-
 /* The lock is the directory and its claim file, as the shell's
  * hydra_exclusive_mkdir takes it: a shell writer whose mkdir(1) reported
  * success for a directory this process had just created holds the claim,
@@ -210,7 +206,36 @@ static void view_lock(const char *lock, struct lock_view *view) {
  * waited for; workflow_event (lib/workflow_runtime.sh) waits as long. */
 #define OWNERLESS_POLLS 5
 
-struct lock_wait { int tries, ownerless; struct lock_view first; };
+/* Seconds that a held lock is waited for, in all. */
+#define HELD_SECONDS 29
+/* tries counts those seconds, waited_ms what is under one. */
+struct lock_wait { int tries, ownerless; long waited_ms; struct lock_view first; };
+
+static void pause_ms(long ms) {
+    struct timespec left = {ms / 1000, ms % 1000 * 1000000L};
+    while (nanosleep(&left, &left) && errno == EINTR) {}
+}
+
+/* A holder keeps the lock for one append, a few milliseconds. So the second
+ * between two polls ends as soon as the lock that was seen is gone, which is
+ * looked for after 5 ms and then ever later, every 50 ms at most. Nothing
+ * else is decided here: whether the lock is stale is asked once a second.
+ * Only time counts towards the limit, so a lock that changes hands often is
+ * waited for as long as one that stays. */
+static void wait_for_release(const char *lock, const struct lock_view *seen, struct lock_wait *wait) {
+    long started = f_milliseconds(), step = 5, spent = 0;
+    struct stat st; bool gone = false;
+    while (!gone && spent < 1000) {
+        pause_ms(step < 1000 - spent ? step : 1000 - spent);
+        step = step * 2 < 50 ? step * 2 : 50;
+        gone = lstat(lock, &st) || st.st_ino != seen->ino;
+        spent = f_milliseconds() - started;
+    }
+    /* The next lock may have the same inode: count its polls from the start. */
+    if (gone) wait->ownerless = 0;
+    wait->waited_ms += spent < 1000 ? spent : 1000;
+    if (wait->waited_ms >= 1000) { wait->waited_ms -= 1000; wait->tries++; }
+}
 
 /* A lock without an owner record belongs to a writer that is between
  * creating it and recording itself, which takes no time to speak of, or
@@ -300,8 +325,8 @@ static int record_event_owner(const char *lock, const char *owner_file) {
     return 0;
 }
 
-/* Waits for a held lock: a second at a time while its owner lives, giving up
- * after 30 tries. A lock that has just been released is tried again at once. */
+/* Waits for a held lock while its owner lives, HELD_SECONDS at most. A lock
+ * that has just been released is tried again at once. */
 static int take_event_lock(struct wdr_run *run, const char *lock) {
     char owner_file[F_PATH]; struct lock_wait wait;
     memset(&wait, 0, sizeof(wait));
@@ -311,8 +336,9 @@ static int take_event_lock(struct wdr_run *run, const char *lock) {
         view_lock(lock, &view);
         stale = view.owner[0] ? !wdr_pid_alive(run, view.owner) : abandoned(&view, &wait);
         if (stale && break_event_lock(run, lock, &view)) { wait.ownerless = 0; continue; }
-        if (++wait.tries >= 30) return -1;
-        if (view.held) pause_second();
+        if (wait.tries >= HELD_SECONDS) return -1;
+        if (view.held) wait_for_release(lock, &view, &wait);
+        else wait.tries++;
     }
     return record_event_owner(lock, owner_file);
 }

@@ -326,7 +326,7 @@ TUI_PTY_PARTS = review screens failures endings workspace
 ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
 TUI_PTY_PARTS = selected
 endif
-REFRESH_COST_CASES = activity rationing workflow-reads slow-read slow-git cost
+REFRESH_COST_CASES = activity rationing quiet inbox workflow-reads slow-read slow-git cost
 TUI_PTY_CASES = $(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)) $(addprefix tui-pty-part-,$(TUI_PTY_PARTS))
 test-tui-pty: build-tui $(BUILD_DIR)/test-tui-pty
 	+@$(call run_parallel,$(PTY_JOBS),test-tui-pty-cases)
@@ -537,7 +537,7 @@ $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.
 
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
-FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT)
+FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(BUILD_DIR)/libhydra.o
 FLEET_TEST_NAMES = fleet task-package task-result workflow-data workflow-schedule workflow-drive agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets fleet-edges placement parallel shape locks schedule-slots activity-coverage
 FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 

@@ -422,7 +422,14 @@ Lifecycle, event, and message records follow the schemas described in this guide
   Readers keep either absent value unknown.
 - While a provider runs, its stdout is copied (at most 1 MiB, mode 0600) beside
   the receipt as `.provider-stdout` for a read-only live view, and removed when
-  the step ends; keeping provider output remains the explicit `--retain` choice.
+  the step ends; keeping provider output remains the explicit `--retain-raw` choice.
+- A provider may print any amount. Events are decoded as they arrive, and what was
+  decoded is not kept, so the length of the output neither fails the step nor grows
+  the helper. Only starts are stored: 1 MiB of each stream with `--retain-raw`, where
+  `raw_truncated` says that there was more, 1024 events (`events_truncated`) and the
+  excerpts of `diagnostic`. Still refused with exit status 125 are one event line over
+  32 KiB and, with `--result-file`, an answer over 1 MiB: a cut answer is never
+  published as the whole one.
 - Task text is resolved before launch, stored privately, and delivered as one quoted
   argument. Events contain only its hash and byte count.
 - Adapter input is bounded canonical JSON schema v1 and must name the current
@@ -850,10 +857,15 @@ rows were written from the shell reader while the two readers agreed. Three fact
 are not in the store. Live sessions come from one `tmux list-sessions` per refresh;
 its answer also carries each session's window activity times, which the snapshot
 rows do not use and the activity observer does (see `activity.changed`).
-Uncommitted-file counts come from `git --no-optional-locks status --short`, for a
-bounded number of worktrees per refresh: every worktree whose index or `HEAD` changed
-since it was read and the selected head's, plus the four least recently read others,
-so a count can lag an edit that touched neither by a few refreshes. Leftover
+Uncommitted-file counts come from `git --no-optional-locks status --short`, for the
+one count that is on screen: the head Work shows. The other heads keep the count they
+had, or none (`-`, "not counted yet"), and are read at once when they are selected.
+The worktree on screen is read again at the next refresh when its index or `HEAD`, its
+head's records, or the output of its terminal changed, while a `hydra exec` run is at
+work, for a headless head at every refresh, and after `ctrl+r` or any action. When none of
+these shows anything done it is read at every third refresh, so a change made silently
+from outside (a file saved in an editor) can take about six seconds to show.
+`--data` counts every head's files. Leftover
 worktrees are described by the private `hydra tui --orphan-rows`, which prints only
 those `R` rows and is run only while a `head_<id>` directory under the project's
 worktree root has no head record. A refresh whose commands do not answer within
@@ -879,7 +891,23 @@ remote tasks of the latest remote observation. `hydra tui --remote-data`
 helper and at least one registered remote alias exist, an empty
 `HYDRA_FLEET_TUI<TAB>3` stream when no alias is registered, and that stream plus
 an `R` `fleet-unavailable` recovery row when aliases exist but the helper is not
-built. The composed model keeps a host that stops answering (`T` state `failed`)
+built. `--now` (also `fleet tui-visual-data --now`) waits for every host; without it a
+host that was off or slow the last time is asked by a detached process bounded by the
+request deadline, and its row comes from the private record
+`$HYDRA_HOME/fleet/standing/ALIAS.json` (schema 1). That record is only a cache: it
+is bound to the alias's destination, and it may be deleted at any time.
+A receiver that advertises the capability `refresh` answers the read-only request
+`{"protocol":1,"action":"refresh","known":DIGEST?}` with `fleet-refresh` data
+`{handshake, listed, observed, digest, receiver_observed_at, changed:true}`: its versions
+and capabilities (without `tmux`), the answer to `list` without `admission`, and the answer
+to `overview`. `digest` is the SHA-256 of the first three with every
+`receiver_observed_at` at 0; when it equals `known` the data is only
+`{digest, receiver_observed_at, changed:false}`. The requester judges `handshake` like any
+other, takes the host key from its own SSH client only, and keeps the answer in the private
+`$HYDRA_HOME/fleet/standing/ALIAS.answer` (schema 1). Any other answer, as from an older
+Hydra put in place there, makes it ask `list` and `overview` again in the same refresh.
+The composed model keeps a host that stops answering (`T` state `failed`, or
+connection `unreachable`)
 with the heads and tasks of its previous observation marked retained, with the
 age of that observation; retained, stale or unknown observations are displayed
 as such and never authorize `fleet attach`, `fleet cancel` or `fleet task`.
@@ -949,7 +977,10 @@ attention consumes `hydra tui --attention-data` (internal), which merges `workfl
 attention-data` with `fleet attention-data` (when remote aliases are registered)
 into one `HYDRA_ATTENTION<TAB>3` stream whose `END` counts the merged items and
 whose partial flag is set when either producer failed; `hydra fleet tui` consumes
-`fleet attention-data` alone. Reading Inbox (screen 2) and its `r` exact review
+`fleet attention-data` alone. While Inbox is shown the stream is read at every
+refresh, except that a project whose workflow runs have all ended, on a machine
+without remote aliases, is read again when a run's records change, on `ctrl+r`, and
+every 30 seconds: a mark made in another window can take that long to show. Reading Inbox (screen 2) and its `r` exact review
 is read-only client interaction; Inbox's decisions and repairs run the public CLI
 with explicit argv after a confirmation dialog, like every native mutation.
 Review selection carries the complete attention identity, requested revision, and
@@ -1041,6 +1072,12 @@ bytes of a complete transport record, and `reason` is `no_telemetry_block`,
 `receipt_unverified`, the owner's `field=reason` list for fields it could not
 measure, or `-`. A step with a remote exec receipt collected in `result.json`
 also gets a `U` row when it has no local one.
+
+One `hydra-fleet` process reads the rows of the runs. A field whose file is
+missing, a link, unreadable, longer than 255 bytes or holds a tab or carriage
+return is `-`; the other fields and runs are still there. A feed without a `Z` row
+is not whole. Without `hydra-fleet` the feed has an `X` row that says so, no runs,
+and the sessions.
 
 Schema 6 adds, after the runs, one row per head session of the project and a
 fourth field on the closing row, `Z<TAB>runs<TAB>steps<TAB>sessions`. Schema 5
@@ -1701,6 +1738,17 @@ is the head-gate integration as before, and `--into` now also defaults to the
 current branch. The result review's `next.land` is `hydra land <worker>`, and
 `next.cleanup` lists the plan's other spawned heads; `next.lands_merged_heads` is
 true when landing removes merged heads, which are then not listed.
+
+The archive of a land or sync, `archives/{land,sync}/<run>/` of the head, has
+`pre-head`, the commit checked out before the merge, and `pre-operation.bundle`,
+whose one ref `HEAD` is that commit. The bundle leaves out the merge base with the
+merged commit, or the parents of `pre-head` when that is the merge base, and
+`refs/hydra/archive/<run>` then points at `pre-head`. It is a complete bundle, without
+such a ref, when there is no merge base, the ref cannot be written, or the repository
+is shallow, partial or has alternates. `git bundle verify` passes on it and names
+`pre-head` before the merge starts; otherwise nothing is merged. `hydra gc --policy
+archives` removes both. See
+[workflows](workflows.md#getting-back-the-commit-from-before-a-land-or-sync).
 
 `hydra plan approve` starts the owner through `workflow-plan detach
 <stdin-file> <program> [<argument>...]`, which runs it in a session of its own

@@ -294,7 +294,7 @@ three pages without the runtime.
   text that is still arriving can be drawn on every frame. With a NULL canvas
   it only counts rows, for scrolling. A link keeps its address in sight.
 * **`kt_code_line`** colours one line of source by language: comments, strings,
-  numbers and keywords.
+  numbers and keywords. **`kt_code_rows`** wraps a long one over several rows.
 
 ## Components
 

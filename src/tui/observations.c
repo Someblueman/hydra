@@ -4,6 +4,7 @@
 #include "fleet_budget.h"
 #include "snapshot.h"
 #include "store.h"
+#include "wake.h"
 #include "attention.h"
 #include "inbox.h"
 /* One in-flight read per source. Completed snapshots replace whole models;
@@ -101,7 +102,7 @@ static bool observation_shown(const struct app *app, size_t source) {
 static void observation_accept(struct app *app, size_t source, FILE *input) {
     bool ok=true;
     if (source==OBSERVE_WORKFLOWS) { ok=accept_workflows(app,input)==0; statistics_graph_arrived(app,ok); }
-    else if (source==OBSERVE_STATISTICS) (void)accept_statistics(app,input);
+    else if (source==OBSERVE_STATISTICS) ok=accept_statistics(app,input)==0;
     else ok=native_links_accept(app,input);
     app->observations->kept[source].valid=ok;
     app->observations->kept[source].stamp=app->observations->kept[source].asked;
@@ -157,6 +158,25 @@ static bool workflow_shortcut(struct app *app, size_t source, bool asked) {
     return true;
 }
 
+/* What the states of the recorded runs are now; 0 until the repository is found. */
+static unsigned long long run_states(const struct app *app) {
+    const struct store_location *where=snapshot_where(app->snapshot);
+    struct store_runs runs;
+    if (!where) return 0;
+    store_runs(where,&runs);
+    return runs.states;
+}
+
+/* The figures of Stats cover days: a good sample is shown for this long, or
+ * until a run starts, ends or waits. What the user does (opening the page,
+ * its filters, ctrl+r) asks for a new one with statistics_request. */
+#define STATISTICS_SECONDS 30
+static bool statistics_current(const struct app *app) {
+    time_t age=app->statistics ? time(NULL)-app->statistics->received : -1;
+    return app->observations->kept[OBSERVE_STATISTICS].valid && age>=0 && age<STATISTICS_SECONDS &&
+        app->observations->kept[OBSERVE_STATISTICS].stamp==run_states(app);
+}
+
 /* The store answers the workflow sources only once the first refresh has
  * found the repository; until then their reads wait for it. */
 static bool location_pending(const struct app *app, size_t source) {
@@ -169,16 +189,27 @@ static void observation_start(struct app *app, size_t source) {
     static const char *const commands[]={[OBSERVE_WORKFLOWS]="tui-data",[OBSERVE_STATISTICS]="statistics-data",[OBSERVE_LINKS]="--workspace-links"};
     char *argv[]={(char *)app->hydra,"workflow",(char *)commands[source],NULL};
     app->observations->again[source]=false;
+    if (source==OBSERVE_STATISTICS) app->observations->kept[source].asked=run_states(app);
     if (!native_capture_start(&app->observations->jobs[source],argv,observation_budget(app,source))) observation_accept(app,source,NULL);
 }
 
+/* The local head whose uncommitted-file count is on screen; "" for none. */
+static const char *counted_branch(struct app *app) {
+    const struct head *h=app->view==7 ? work_output_head(app) : NULL;
+    return h && !head_remote(h) ? h->branch : "";
+}
+
 /* Starts the read of the head snapshot from the state store; it advances on
- * later ticks. */
-static void store_start(struct app *app) {
-    const struct head *selected=app->selected<app->model.head_count ? &app->model.heads[app->selected] : NULL;
+ * later ticks. fresh: the user asked for it, or did something, so the count on
+ * screen is read whatever is known. A head that was not counted last always
+ * is. */
+static void store_start(struct app *app, bool fresh) {
+    const char *shown=counted_branch(app);
+    if (strcmp(app->observations->counted,shown)) fresh=true;
+    copy_text(app->observations->counted,sizeof(app->observations->counted),shown);
     app->observations->again[OBSERVE_HEADS]=false;
     if (!app->snapshot) app->snapshot=snapshot_new(app->hydra);
-    if (app->snapshot) { snapshot_begin(app->snapshot,selected ? selected->branch : "",observation_budget(app,OBSERVE_HEADS)); return; }
+    if (app->snapshot) { snapshot_begin(app->snapshot,shown,fresh,observation_budget(app,OBSERVE_HEADS)); return; }
     record_snapshot(app,false); app->notice[0]='\0';
     copy_text(app->snapshot_error,sizeof(app->snapshot_error),"Unable to start snapshot observation");
 }
@@ -191,7 +222,7 @@ static bool observation_running(const struct app *app, size_t source) {
 void native_observations_request(struct app *app, size_t source) {
     if (source>=OBSERVE_ATTENTION || (app->fleet && source==OBSERVE_STATISTICS) || !observations_ready(app)) return;
     if (observation_running(app,source) || location_pending(app,source)) app->observations->again[source]=true;
-    else if (source==OBSERVE_HEADS) store_start(app);
+    else if (source==OBSERVE_HEADS) store_start(app,true);
     else if (!workflow_shortcut(app,source,true)) observation_start(app,source);
 }
 
@@ -199,14 +230,33 @@ bool native_observations_loading(const struct app *app, size_t source) {
     return app->observations && source<OBSERVE_SOURCES && observation_running(app,source);
 }
 
+/* Another head came on screen than the one counted last: it is counted now
+ * rather than at the next refresh. Moving on from a head waits until the
+ * selection rests, so that a held key does not start a refresh per row. */
+#define SHOWN_REST_MS 150L
+static bool head_uncounted(struct app *app) {
+    struct native_observations *o=app->observations;
+    const char *shown=app->snapshot_at ? counted_branch(app) : "";
+    if (strcmp(o->shown,shown)) {
+        copy_text(o->shown,sizeof(o->shown),shown);
+        (void)clock_gettime(CLOCK_MONOTONIC,&o->shown_at);
+    }
+    if (!shown[0] || !strcmp(o->counted,shown)) return false;
+    if (!o->counted[0] || elapsed_ms(&o->shown_at)>=SHOWN_REST_MS) return true;
+    wake_at(&o->shown_at,SHOWN_REST_MS);
+    return false;
+}
+
 /* The head snapshot read from the store: take a finished refresh, then start
- * the next one when it is due or was asked for meanwhile. */
+ * the next one when it is due or was asked for meanwhile. Only the timer's
+ * refresh (app->periodic) may reuse the count on screen. */
 static void store_tick(struct app *app, bool request) {
     FILE *rows;
     bool timed_out;
     if (snapshot_active(app->snapshot) && snapshot_step(app->snapshot,&rows,&timed_out)) complete_snapshot(app,rows,timed_out);
+    if (request && !app->periodic) app->observations->again[OBSERVE_HEADS]=true;
     if (snapshot_active(app->snapshot)) return;
-    if (request || app->observations->again[OBSERVE_HEADS]) store_start(app);
+    if (request || app->observations->again[OBSERVE_HEADS] || head_uncounted(app)) store_start(app,app->observations->again[OBSERVE_HEADS]);
     /* A refresh with nothing to wait for has already ended. */
     if (snapshot_active(app->snapshot) && snapshot_step(app->snapshot,&rows,&timed_out)) complete_snapshot(app,rows,timed_out);
 }
@@ -219,6 +269,7 @@ static void observation_tick(struct app *app, size_t source, bool request) {
     if (job->pid) return;
     if (!request && !app->observations->again[source]) return;
     if (location_pending(app,source)) { app->observations->again[source]=true; return; }
+    if (source==OBSERVE_STATISTICS && !app->observations->again[source] && statistics_current(app)) return;
     if (observation_shown(app,source) && !workflow_shortcut(app,source,app->observations->again[source])) observation_start(app,source);
     app->observations->again[source]=false;
 }
@@ -228,39 +279,53 @@ static void observation_tick(struct app *app, size_t source, bool request) {
  * stream when no host is registered or the helper is not built. */
 static void remote_source_tick(struct app *app, bool request) {
     struct native_capture *p=&app->observations->jobs[OBSERVE_REMOTE];
-    char *argv[]={(char *)app->hydra,app->fleet ? "fleet" : "tui",app->fleet ? "tui-visual-data" : "--remote-data",NULL};
+    char *argv[]={(char *)app->hydra,app->fleet ? "fleet" : "tui",app->fleet ? "tui-visual-data" : "--remote-data",
+        app->remote_asked ? "--now" : NULL,NULL};
     if (p->pid && native_capture_step(p)) {
         bool timed_out=p->timed_out;
         FILE *input=native_capture_take(p);
         complete_remote(app,input,timed_out);
     }
     if (!request || p->pid || time(NULL)<app->remote_next) return;
+    app->remote_asked=false;
     if (!native_capture_start(p,argv,observation_budget(app,OBSERVE_REMOTE))) {
         remote_failed(app,"unable to start the remote observation");
         app->remote_next=time(NULL)+HYDRA_TUI_REMOTE_RETRY_SECONDS;
     }
 }
 
-/* Inbox's badge: attention is read at every refresh while Inbox is shown and
- * every ATTENTION_BADGE_SECONDS otherwise, once a head snapshot arrived, so
- * other screens do not start a CLI read per refresh. A project without runs
- * is not asked at all off Inbox, nor one whose runs have all ended and whose
- * records did not change since the last read. */
+/* What waits for the user in workflow runs: the stream Inbox and its badge
+ * show. A run that has not ended can ask something at any time, so while one
+ * exists it is read at every refresh while Inbox is shown and every
+ * ATTENTION_BADGE_SECONDS otherwise, once a head snapshot arrived, so other
+ * screens do not start a CLI read per refresh. Runs that have all ended ask
+ * nothing new before their records change: until then they are not read off
+ * Inbox, and on it every ATTENTION_REUSE_SECONDS, together with the marks
+ * other windows made. A failed read is repeated at the next refresh. */
 #define ATTENTION_BADGE_SECONDS 15
+#define ATTENTION_REUSE_SECONDS 30
 static unsigned long long attention_stamp;
+/* Whether the last read said what the runs ask: one whose producer failed is
+ * partial and has no item. */
+static bool attention_answered(const struct native_attention *a) {
+    return a->have_good && !a->stale && (!a->partial || a->count);
+}
+
 bool native_observations_attention_due(struct app *app, time_t last) {
-    const struct store_location *where;
+    const struct store_location *where=snapshot_where(app->snapshot);
     struct store_runs runs;
-    if (app->view==9) return true;
-    if (!app->snapshot_at || (last && time(NULL)-last<ATTENTION_BADGE_SECONDS)) return false;
-    if (attention_no_runs(app)) return false;
+    bool shown=app->view==9, current;
+    if (!shown && (!app->snapshot_at || (last && time(NULL)-last<ATTENTION_BADGE_SECONDS))) return false;
+    if (!shown && attention_no_runs(app)) return false;
     /* Remote items come with the same stream; the local store says nothing about them. */
-    if (app->model.host_count) return true;
-    where=snapshot_where(app->snapshot);
-    if (!where) return true;
+    if (app->fleet || app->model.host_count || app->remote_stale || !where) return true;
     store_runs(where,&runs);
-    if (!runs.count || (runs.settled && last && runs.records==attention_stamp)) return false;
-    attention_stamp=runs.records;
+    current=runs.settled && last && runs.records==attention_stamp;
+    if (!shown && (!runs.count || current)) return false;
+    if (shown && current && app->periodic && attention_answered(app->attention) &&
+        time(NULL)-last<ATTENTION_REUSE_SECONDS) return false;
+    /* A read in flight may have begun before the records it is asked for. */
+    if (!app->observations->jobs[OBSERVE_ATTENTION].pid) attention_stamp=runs.records;
     return true;
 }
 

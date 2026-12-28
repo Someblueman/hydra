@@ -91,7 +91,7 @@ static int scan_json(struct rt_record *record, const char *relative, const char 
 static int scan_regular(struct rt_inventory *inventory, struct rt_record *record,
                         const char *relative, const char *name, const struct stat *st) {
     if (!S_ISREG(st->st_mode) || st->st_size < 0 || st->st_size > INT64_C(1099511627776) ||
-        ++inventory->files > RT_FILES || record->bytes > INT64_C(1099511627776) - st->st_size) return -1;
+        ++inventory->files > RT_INVENTORY_FILES || ++record->seen > RT_FILES || record->bytes > INT64_C(1099511627776) - st->st_size) return -1;
     record->bytes += st->st_size;
     if (strcmp(name, "owner.lock") && strcmp(name, "coordinator.lock") && strncmp(name, "retention", 9) &&
         st->st_mtime > record->newest) record->newest = st->st_mtime;
@@ -106,6 +106,7 @@ static int scan_regular(struct rt_inventory *inventory, struct rt_record *record
         json_object *file = json_object_new_object(); f_string_add(file, "path", relative);
         json_object_object_add(file, "bytes", json_object_new_int64(st->st_size));
         json_object_array_add(record->files, file); record->payload_bytes += st->st_size;
+        record->payload_files++; record->payload_paths += strlen(relative);
     }
     return scan_json(record, relative, name, st->st_size);
 }

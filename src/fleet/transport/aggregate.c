@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
+#include "fleet/transport/standing.h"
 #include "fleet/support/parallel.h"
 #include "fleet/support/process.h"
 #include "fleet/support/shape.h"
@@ -8,9 +9,7 @@
 #include "fleet/revocation/revocation.h"
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #define OBSERVATION_CACHE_LIMIT (2U * 1024U * 1024U)
 #define OBSERVATION_TASK_LIMIT 512U
@@ -32,6 +31,8 @@ struct aggregate {
     int64_t now;
     unsigned seconds, jobs;
     bool failed, succeeded;
+    /* The control centre: due gets the hosts to ask again without waiting. */
+    bool ask_now; json_object *due;
 };
 static const char *host_name(const struct aggregate *a, size_t host) {
     return f_text(json_object_array_get_idx(a->names, host));
@@ -150,17 +151,10 @@ static int cache_path(char path[F_PATH], const char *name) {
     return 0;
 }
 
-static bool private_cache_entry(const char *path, bool directory) {
-    struct stat st;
-    if (lstat(path, &st) || (directory ? !S_ISDIR(st.st_mode) : !S_ISREG(st.st_mode)) ||
-        st.st_uid != geteuid() || (st.st_mode & 0022)) return false;
-    return true;
-}
-
 static json_object *cache_read(const struct f_remote *remote) {
     char path[F_PATH], directory[F_PATH]; json_object *cache; struct hydra_text why = {0}; bool usable;
     if (cache_path(path, remote->name) || f_path(directory, sizeof(directory), f_home, "fleet/observations") ||
-        !private_cache_entry(directory, true) || !private_cache_entry(path, false)) return NULL;
+        !f_private_entry(directory, true) || !f_private_entry(path, false)) return NULL;
     cache = f_read_json(path, OBSERVATION_CACHE_LIMIT);
     usable = f_shape_fits(cache, &cache_shape, NULL) && !strcmp(f_string(cache, "host"), remote->name) &&
         !strcmp(f_string(cache, "target"), remote->target) && !strcmp(f_string(cache, "home"), remote->home) &&
@@ -174,7 +168,7 @@ static json_object *cache_read(const struct f_remote *remote) {
 static void cache_write(const struct f_remote *remote, json_object *snapshot, int64_t confirmed) {
     char directory[F_PATH], path[F_PATH]; json_object *cache; const char *text;
     if (cache_path(path, remote->name) || f_path(directory, sizeof(directory), f_home, "fleet/observations") ||
-        f_mkdirs(directory) || !private_cache_entry(directory, true) || confirmed < 0) return;
+        f_mkdirs(directory) || !f_private_entry(directory, true) || confirmed < 0) return;
     cache = json_object_new_object(); json_object_object_add(cache, "schema_version", json_object_new_int(1));
     f_string_add(cache, "host", remote->name); f_string_add(cache, "target", remote->target); f_string_add(cache, "home", remote->home);
     json_object_object_add(cache, "last_confirmed_at", json_object_new_int64(confirmed)); json_object_object_add(cache, "snapshot", json_object_get(snapshot));
@@ -215,7 +209,15 @@ static json_object *malformed_row(const struct f_remote *remote, struct hydra_te
     free(reason); free(text);
     return row;
 }
-static json_object *decorate(json_object *row, const struct f_remote *remote, int64_t now) {
+/* A recorded answer must not replace what somebody has learnt since. */
+static bool newer_cached(const struct f_remote *remote, int64_t confirmed) {
+    json_object *cache = cache_read(remote);
+    bool newer = cache && json_object_get_int64(f_field(cache, "last_confirmed_at")) > confirmed;
+    json_object_put(cache);
+    return newer;
+}
+/* confirmed is when the host gave the answer: now, or before for a recorded one. */
+static json_object *decorate(json_object *row, const struct f_remote *remote, int64_t confirmed, int64_t now) {
     json_object *data = f_field(row, "data"), *snapshot, *out;
     const char *code = f_string(f_field(row, "error"), "code");
     if (json_object_get_boolean(f_field(row, "ok"))) {
@@ -225,7 +227,8 @@ static json_object *decorate(json_object *row, const struct f_remote *remote, in
             json_object_put(snapshot); json_object_put(row);
             return malformed_row(remote, &why);
         }
-        cache_write(remote, snapshot, now); connection(data, "reachable", NULL); freshness(data, now, now, false); json_object_put(snapshot); f_string_add(row, "host", remote->name); return row;
+        if (confirmed >= now || !newer_cached(remote, confirmed)) cache_write(remote, snapshot, confirmed);
+        connection(data, "reachable", NULL); freshness(data, confirmed, now, false); json_object_put(snapshot); f_string_add(row, "host", remote->name); return row;
     }
     {
         json_object *cache = cache_read(remote);
@@ -243,47 +246,59 @@ static json_object *observation_row(const struct aggregate *a, const char *name)
     f_string_add(row, "host", name);
     return row;
 }
-static void observation_collect(struct aggregate *a, const char *name, json_object *row) {
-    struct f_remote remote;
+static void confirmed_collect(struct aggregate *a, const char *name, json_object *row, int64_t confirmed) {
+    struct f_remote remote; int64_t now = confirmed > a->now ? confirmed : a->now;
     if (!row || f_remote_load(name, &remote)) {
         json_object_put(row); row = f_error("fleet-overview", "invalid_response", "host worker did not return a valid observation"); f_string_add(row, "host", name);
-    } else row = decorate(row, &remote, a->now);
+    } else row = decorate(row, &remote, confirmed, now);
     if (!json_object_get_boolean(f_field(row, "ok")) || f_field(f_field(row, "data"), "cached")) a->failed = true;
     json_object_array_add(a->hosts, row);
 }
+static void observation_collect(struct aggregate *a, const char *name, json_object *row) {
+    confirmed_collect(a, name, row, a->now);
+}
 /* A host whose listing is fetched in the same SSH session: the worker writes
- * both rows, {"listed":...,"observed":...}. */
+ * both rows (f_standing_rows). */
 static json_object *listed_row(const struct aggregate *a, const char *name) {
-    struct f_remote remote; json_object *both = json_object_new_object(), *first = NULL, *row;
+    struct f_remote remote; json_object *both, *first = NULL;
     if (revocation_blocked("transport", name)) first = revocation_error("fleet", "transport", name);
     else if (f_remote_load(name, &remote)) first = f_error("fleet", "invalid_alias", name);
-    row = first ? f_error("fleet-overview", "invalid_alias", "remote alias is unavailable") : f_observe_pair(&remote, "list", "overview", a->seconds, &first);
-    f_string_add(first, "host", name); f_string_add(row, "host", name);
-    json_object_object_add(both, "listed", first); json_object_object_add(both, "observed", row);
+    if (first) {
+        both = json_object_new_object(); json_object_object_add(both, "listed", first);
+        json_object_object_add(both, "observed", f_error("fleet-overview", "invalid_alias", "remote alias is unavailable"));
+    } else both = f_standing_rows(&remote, a->seconds, a->ask_now);
+    f_string_add(f_field(both, "listed"), "host", name); f_string_add(f_field(both, "observed"), "host", name);
     return both;
 }
 static void listed_collect(struct aggregate *a, const char *name, json_object *both) {
     json_object *first = json_object_get(f_field(both, "listed"));
     if (!first) { first = f_error("fleet", "worker_failed", "host worker did not return a result"); f_string_add(first, "host", name); }
-    json_object_array_add(a->listed, first);
-    observation_collect(a, name, json_object_get(f_field(both, "observed")));
+    if (a->listed) json_object_array_add(a->listed, first); else json_object_put(first);
+    if (f_field(both, "due")) json_object_array_add(a->due, json_object_new_string(name));
+    confirmed_collect(a, name, json_object_get(f_field(both, "observed")), f_field(both, "confirmed_at") ? json_object_get_int64(f_field(both, "confirmed_at")) : a->now);
     json_object_put(both);
 }
-json_object *f_observation_aggregate(unsigned seconds, unsigned jobs) {
-    return f_observation_aggregate_listed(seconds, jobs, NULL);
-}
-json_object *f_observation_aggregate_listed(unsigned seconds, unsigned jobs, json_object **listed) {
-    struct aggregate a = {.seconds = seconds, .jobs = jobs, .now = (int64_t)time(NULL), .limit = listed ? F_LIMIT : OBSERVATION_CACHE_LIMIT,
-        .row = listed ? listed_row : observation_row, .collect = listed ? listed_collect : observation_collect};
+static json_object *observe_hosts(struct aggregate *a) {
     json_object *data;
-    if (listed) a.listed = json_object_new_array();
-    if (!aggregate_run(&a)) {
-        json_object_put(a.listed); if (listed) *listed = NULL;
-        return f_error("fleet-overview", "limit", "fleet observation supports at most 16 hosts and 16 workers");
-    }
-    if (listed) { json_object_array_sort(a.listed, host_order); *listed = a.listed; }
-    if (f_stopped) { json_object_put(a.hosts); return f_error("fleet-overview", "cancelled", "observation was interrupted; cached snapshots remain available"); }
+    a->now = (int64_t)time(NULL);
+    if (!aggregate_run(a)) return f_error("fleet-overview", "limit", "fleet observation supports at most 16 hosts and 16 workers");
+    if (f_stopped) { json_object_put(a->hosts); return f_error("fleet-overview", "cancelled", "observation was interrupted; cached snapshots remain available"); }
     data = json_object_new_object();
-    json_object_object_add(data, "hosts", a.hosts); json_object_object_add(data, "partial", json_object_new_boolean(a.failed));
+    json_object_object_add(data, "hosts", a->hosts); json_object_object_add(data, "partial", json_object_new_boolean(a->failed));
     return f_success("fleet-overview", data);
+}
+json_object *f_observation_aggregate(unsigned seconds, unsigned jobs) {
+    struct aggregate a = {.seconds = seconds, .jobs = jobs, .limit = OBSERVATION_CACHE_LIMIT, .row = observation_row, .collect = observation_collect};
+    return observe_hosts(&a);
+}
+json_object *f_observation_control(unsigned seconds, bool ask_now, json_object **listed) {
+    struct aggregate a = {.seconds = seconds, .jobs = F_PARALLEL, .limit = F_LIMIT, .row = listed_row, .collect = listed_collect,
+        .ask_now = ask_now, .due = json_object_new_array(), .listed = listed ? json_object_new_array() : NULL};
+    json_object *result = observe_hosts(&a);
+    if (listed && !a.hosts) { json_object_put(a.listed); a.listed = NULL; }
+    if (a.listed) json_object_array_sort(a.listed, host_order);
+    if (listed) *listed = a.listed;
+    f_standing_ask_later(a.due, seconds);
+    json_object_put(a.due);
+    return result;
 }

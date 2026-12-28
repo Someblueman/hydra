@@ -434,6 +434,7 @@ static void unresolved_steps(void) {
   }
   preserved(action("apply", true), "unresolved_step");
 }
+#include "retention_scale.inc"
 int main(void) {
   char root[F_PATH];
   assert(getcwd(root, sizeof root));
@@ -445,7 +446,8 @@ int main(void) {
       lost_ack,          pin_transitive,      quota_refusal,
       locks_and_audit,   links_and_corrupt,   interrupted_expiry,
       invalid_policy,    audit_not_shortened, incomplete_acceptance,
-      metadata_capacity, unresolved_steps};
+      metadata_capacity, unresolved_steps,    many_records,
+      linked_records,    changed_since_scan,  locked_since_scan};
   for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
     setup();
     cases[i]();

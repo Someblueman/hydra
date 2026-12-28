@@ -17,8 +17,8 @@
 #include "fleet/workflow/workflow_data.h"
 #include "fleet/agent/agent.h"
 #include "fleet/plan/plan.h"
+#include "fleet/workflow/workflow_statistics.h"
 #include "fleet/workflow/workflow_task.h"
-#include "fleet/workflow/workflow_usage.h"
 #include "fleet/workflow/workflow_drive.h"
 #include "fleet/review.h"
 #include "fleet/review_task.h"
@@ -57,8 +57,8 @@ static int command_status(int argc, char **argv, json_object *result, int status
 static bool raw_workflow_task(int argc, char **argv, int *status) {
     if (argc != 4 || strcmp(argv[1], "workflow-task")) return false;
     if (!strcmp(argv[2], "metrics-tsv")) *status = wt_metrics_tsv(argv[3]);
-    else if (!strcmp(argv[2], "usage-tsv")) *status = wu_usage_tsv(argv[3]);
     else if (!strcmp(argv[2], "remote-tsv")) *status = wt_remote_tsv(argv[3]);
+    else if (!strcmp(argv[2], "statistics-tsv")) *status = ws_statistics_tsv(argv[3]);
     else return false;
     return true;
 }

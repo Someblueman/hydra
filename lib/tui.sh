@@ -26,8 +26,8 @@ cmd_tui() {
             ;;
         --remote-data)
             shift
-            [ $# -eq 0 ] || return 2
-            tui_native_emit_remote_data
+            case "$*" in ''|--now) ;; *) return 2 ;; esac
+            tui_native_emit_remote_data "$@"
             ;;
         --attention-data)
             shift

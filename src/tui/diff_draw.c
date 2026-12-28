@@ -1,5 +1,6 @@
 #include "diff_page.h"
 #include "../kettle/markdown.h"
+#include <limits.h>
 /* Drawing the diff page: see diff_page.h. */
 
 #define DIFF_WIDE 100
@@ -117,11 +118,12 @@ static void draw_files(struct app *app, struct kt_rect r) {
 
 /* ---- the lines ------------------------------------------------------------------- */
 
-/* The columns text takes as kt_code_line draws it. */
-static int columns(const char *text, size_t length) {
+/* The columns text takes as kt_code_line draws it, counted until they are
+ * more than most. */
+static int columns(const char *text, size_t length, int most) {
     size_t at = 0;
     int column = 0;
-    while (at < length) {
+    while (at < length && column <= most) {
         uint32_t cp;
         size_t used = kt_utf8_decode(text + at, length - at, &cp);
         int width;
@@ -146,8 +148,10 @@ static int draft_rows(const struct native_diff *p, const struct code *k) {
 }
 
 static int text_rows(const struct diff *d, const struct code *k, size_t line) {
-    const struct diff_line *l = &d->lines[line];
-    int width = l->kind == DIFF_GAP ? 0 : columns(d->text + l->text, l->length);
+    struct diff_line *l = &d->lines[line];
+    int width;
+    if (!l->columns) l->columns = 1U + (l->kind == DIFF_GAP ? 0U : (uint32_t)columns(d->text + l->text, l->length, INT_MAX));
+    width = (int)(l->columns - 1U);
     return width <= k->width ? 1 : (width + k->width - 1) / k->width;
 }
 
@@ -183,22 +187,21 @@ static kt_color ground(const struct app *app, enum diff_kind kind, bool strong) 
     return KT_BLEND(KT_TOKEN_SURFACE, KT_TOKEN_DANGER, strong ? 28 : 11);
 }
 
-/* Text wrapped at the width by drawing the whole line shifted left for each
- * row, so that its colours do not start anew. */
+/* Text wrapped at the width, and the part of it that changed marked. */
 static void draw_code(struct app *app, const struct code *k, int y, size_t index, int rows, const char *language) {
     const struct diff *d = app->diff->diff;
     const struct diff_line *l = &d->lines[index];
     const char *text = d->text + l->text;
-    int row, from = columns(text, l->mark), to = l->marked ? columns(text, l->mark + l->marked) : from;
-    for (row = 0; row < rows && y + row < k->r.y + k->r.height; row++) {
-        struct kt_canvas view;
-        struct kt_rect whole = {-row * k->width, 0, (row + 1) * k->width, 1};
-        if (!kt_canvas_view(&view, &app->frame, (struct kt_rect){k->text, y + row, k->width, 1})) return;
-        kt_code_line(&view, whole, text, l->length, language);
-        if (l->marked && app->rich)
-            kt_restyle(&view, (struct kt_rect){from - row * k->width, 0, to - from, 1}, KT_STYLE(KT_COLOR_TEXT, ground(app, l->kind, true), 0));
-        else if (l->marked) kt_restyle(&view, (struct kt_rect){from - row * k->width, 0, to - from, 1}, KT_STYLE(KT_KEEP, KT_KEEP, KT_UNDERLINE));
-    }
+    struct kt_canvas view;
+    struct kt_style mark = app->rich ? KT_STYLE(KT_COLOR_TEXT, ground(app, l->kind, true), 0) : KT_STYLE(KT_KEEP, KT_KEEP, KT_UNDERLINE);
+    int row, shown, from, to;
+    if (rows > k->r.y + k->r.height - y) rows = k->r.y + k->r.height - y;
+    if (!kt_canvas_view(&view, &app->frame, (struct kt_rect){k->text, y, k->width, rows})) return;
+    kt_code_rows(&view, (struct kt_rect){0, 0, k->width, rows}, text, l->length, language);
+    if (!l->marked) return;
+    shown = rows * k->width;
+    from = columns(text, l->mark, shown); to = columns(text, l->mark + l->marked, shown);
+    for (row = 0; row < rows; row++) kt_restyle(&view, (struct kt_rect){from - row * k->width, row, to - from, 1}, mark);
 }
 
 static void draw_number(struct app *app, const struct code *k, int x, int y, int number, struct kt_style style) {

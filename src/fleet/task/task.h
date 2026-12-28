@@ -14,6 +14,13 @@ bool task_keys(json_object *object, const char *const keys[]);
 /* Validation also creates a canonical copy; the caller owns the result. */
 json_object *task_spec(json_object *input, bool prepared);
 int task_json_hash(json_object *object, char digest[65]);
+/* The checked specification in the package file at path, read without the
+ * source bundle beside it. digest is what the acceptance record says it is;
+ * the specification is hashed against it. NULL when the file is not laid out
+ * as task_prepare writes it, which says nothing about whether it is damaged:
+ * the caller then reads it whole. Damage inside the bundle goes unnoticed here,
+ * so launch and result verification, which use it, do not call this. */
+json_object *task_package_spec(const char *path, const char *digest);
 /* Borrowed roots; NULL input_source selects the resolved source directory.
  * Caller owns the returned envelope. */
 json_object *task_prepare(const char *source, const char *input_source, json_object *spec);
