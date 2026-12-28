@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -66,8 +67,10 @@ void f_standing_drop(const char *name, const char *suffix) {
     char path[F_PATH];
     if (!beside(path, name, suffix)) unlink(path);
 }
+/* Without its lock file a question asked in the background no longer counts
+ * (still_counts), so that goes before the record it might write. */
 void f_standing_forget(const char *name) {
-    f_standing_drop(name, ".json"); f_standing_drop(name, ".lock"); f_standing_drop(name, F_ANSWER);
+    f_standing_drop(name, ".lock"); f_standing_drop(name, ".json"); f_standing_drop(name, F_ANSWER);
 }
 static json_object *standing_read(const struct f_remote *remote) {
     json_object *record = f_standing_load(remote, ".json", &standing_shape);
@@ -80,6 +83,13 @@ static int take_turn(const char *name) {
     if (beside(path, name, ".lock") || (fd = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600)) < 0) return -1;
     if (!flock(fd, LOCK_EX | LOCK_NB)) return fd;
     close(fd); return -1;
+}
+/* Whether what the holder of this turn learns still counts: no when somebody
+ * else had an answer meanwhile, or the alias was removed or replaced. */
+static bool still_counts(const char *name, int turn) {
+    char path[F_PATH]; struct stat held, named;
+    return !beside(path, name, ".lock") && !fstat(turn, &held) && !lstat(path, &named) &&
+        held.st_dev == named.st_dev && held.st_ino == named.st_ino;
 }
 static bool being_asked(const char *name) {
     int turn = take_turn(name);
@@ -94,13 +104,16 @@ static bool unreached(json_object *listed) {
 }
 static int64_t number(json_object *record, const char *key) { return json_object_get_int64(f_field(record, key)); }
 
-/* Records the answer in rows, to a question that took so many milliseconds. */
-static void standing_note(const struct f_remote *remote, json_object *rows, long took) {
+/* Records the answer in rows, to a question that took so many milliseconds.
+ * turn is that of a question in the background, or -1. */
+static void standing_note(const struct f_remote *remote, json_object *rows, long took, int turn) {
     json_object *listed = f_field(rows, "listed"), *previous, *record;
     int64_t now = (int64_t)time(NULL); bool failed = unreached(listed);
     /* An interrupted question says nothing about the host. */
     if (f_stopped) return;
-    if (!failed && took <= SLOW_MS) { f_standing_drop(remote->name, ".json"); f_standing_drop(remote->name, ".lock"); return; }
+    if (turn >= 0 && !still_counts(remote->name, turn)) return;
+    if (!failed && (turn < 0 || took <= SLOW_MS)) f_standing_drop(remote->name, ".lock");
+    if (!failed && took <= SLOW_MS) { f_standing_drop(remote->name, ".json"); return; }
     previous = failed ? standing_read(remote) : NULL;
     record = json_object_new_object();
     f_int_add(record, "asked_at", now);
@@ -109,6 +122,8 @@ static void standing_note(const struct f_remote *remote, json_object *rows, long
     if (failed) f_copy_field(record, "failure", rows, "listed");
     else { f_copy_field(record, "listed", rows, "listed"); f_copy_field(record, "observed", rows, "observed"); }
     f_standing_save(remote, ".json", record);
+    /* An answer that came while this was written has removed the lock first. */
+    if (turn >= 0 && !still_counts(remote->name, turn)) f_standing_drop(remote->name, ".json");
     json_object_put(record); json_object_put(previous);
 }
 static json_object *rows_of(json_object *listed, json_object *observed, int64_t confirmed) {
@@ -117,11 +132,11 @@ static json_object *rows_of(json_object *listed, json_object *observed, int64_t 
     f_int_add(rows, "confirmed_at", confirmed);
     return rows;
 }
-static json_object *ask(const struct f_remote *remote, unsigned seconds) {
+static json_object *ask(const struct f_remote *remote, unsigned seconds, int turn) {
     long started = f_milliseconds(); json_object *listed = NULL, *rows;
     json_object *observed = f_refresh_ask(remote, seconds, &listed);
     rows = rows_of(listed, observed, (int64_t)time(NULL));
-    standing_note(remote, rows, f_milliseconds() - started);
+    standing_note(remote, rows, f_milliseconds() - started, turn);
     return rows;
 }
 /* A host that does not answer is asked again at once, then after as long as
@@ -147,7 +162,7 @@ static json_object *recorded_rows(const struct f_remote *remote) {
 }
 json_object *f_standing_rows(const struct f_remote *remote, unsigned seconds, bool now) {
     json_object *rows = now ? NULL : recorded_rows(remote);
-    return rows ? rows : ask(remote, seconds);
+    return rows ? rows : ask(remote, seconds, -1);
 }
 
 struct later { json_object *names; unsigned seconds; };
@@ -156,7 +171,9 @@ static json_object *ask_one(void *context, size_t item) {
     struct f_remote remote; int turn;
     /* A revoked alias does not load. */
     if (f_remote_load(name, &remote) || (turn = take_turn(name)) < 0) return NULL;
-    json_object_put(ask(&remote, later->seconds));
+    json_object_put(ask(&remote, later->seconds, turn));
+    /* Removed meanwhile: keep nothing of its answer. */
+    if (f_remote_load(name, &remote)) f_standing_forget(name);
     close(turn);
     return NULL;
 }

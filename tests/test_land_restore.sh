@@ -202,6 +202,9 @@ git clone -q "file://$origin" "$test_root/refusing"
 printf '#!/bin/sh\n! grep -q refs/hydra/archive/\n' > "$test_root/refusing/.git/hooks/reference-transaction"
 chmod +x "$test_root/refusing/.git/hooks/reference-transaction"
 saved_in "$test_root/refusing" 'ref cannot be written' 0
+git clone -q "file://$origin" "$test_root/mirroring"
+git -C "$test_root/mirroring" config --add remote.origin.fetch '+refs/*:refs/*'
+saved_in "$test_root/mirroring" 'fetched as a mirror, which prunes refs' 0
 
 # A bundle that cannot be written or does not verify stops the operation.
 integration_bundle "$test_root/plain" "$(git -C "$test_root/plain" rev-parse HEAD)" HEAD~1 "$test_root/absent/case.bundle" refs/hydra/archive/bad
@@ -216,6 +219,13 @@ printf '1\n' > "$land_archive/created-at"
 "$HYDRA_BIN" gc --policy archives --older-than 1 >/dev/null
 git show-ref -q --verify "$land_ref"
 assert_success $? "a preview of archive GC keeps the ref"
+git pack-refs --all
+touch "$repo/.git/packed-refs.lock"
+"$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null 2>&1
+assert_failure $? "archive GC fails when Git cannot delete the ref"
+[ -d "$land_archive" ]
+assert_success $? "archive GC keeps an archive whose ref it cannot delete"
+rm -f "$repo/.git/packed-refs.lock"
 "$HYDRA_BIN" gc --policy archives --older-than 1 --apply >/dev/null
 if [ -d "$land_archive" ] || git show-ref -q --verify "$land_ref"; then assert_success 1 "archive GC removes the bundle with its ref"
 else assert_success 0 "archive GC removes the bundle with its ref"; fi

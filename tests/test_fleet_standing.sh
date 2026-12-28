@@ -91,6 +91,24 @@ rm "$fixture/off-away"
 refresh --now
 host away responded reachable fresh || fail 'a refresh the user asked for did not ask the host'
 
+# A question still open from before an answer does not replace it, and one to an
+# alias that is removed meanwhile leaves nothing.
+touch "$fixture/off-away"
+refresh; refresh
+rm "$fixture/off-away"
+refresh --now
+host away responded reachable fresh || fail 'the host did not answer'
+wait_for 'the older question to end' nobody_asks
+[ ! -e "$HYDRA_HOME/fleet/standing/away.json" ] || fail 'an older question replaced a newer answer'
+"$root/bin/hydra" remote add gone gone --hydra "$root/bin/hydra" --home "$fixture/receiver-gone" >/dev/null
+touch "$fixture/off-gone"
+refresh; refresh
+"$root/bin/hydra" remote remove gone >/dev/null
+wait_for 'the question to the removed host to end' nobody_asks
+for name in "$HYDRA_HOME"/fleet/standing/gone.*; do
+    [ ! -e "$name" ] || fail "a removed alias has ${name##*/} again"
+done
+
 # Slow: the answer that took long is shown with its time while the next one is
 # fetched, so the refresh starts no session with that host itself.
 touch "$fixture/slow-late"

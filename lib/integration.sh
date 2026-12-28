@@ -157,7 +157,8 @@ integration_release_locks() {
 
 # True when Git may hold only a part of the history here, or borrows it from a
 # repository or server that can drop it: a shallow or partial clone, or one with
-# alternates. A bundle that builds on commits kept here is not safe there.
+# alternates. The same when a fetch may prune the ref that keeps commits, because
+# a remote's fetch writes to refs/hydra or to all of refs. A bundle that builds on commits kept here is not safe there.
 # Usage: integration_history_borrowed <worktree>
 integration_history_borrowed() {
     # Two lines: whether it is shallow, and its objects as a path from there.
@@ -172,7 +173,7 @@ integration_history_borrowed() {
     for _ihb_pack in "$_ihb_objects"/pack/*.promisor; do
         [ ! -e "$_ihb_pack" ] || return 0
     done
-    return 1
+    git -C "$1" config --get-regexp '^remote\..*\.fetch$' ':refs/(\*|hydra)' >/dev/null 2>&1
 }
 
 # Usage: integration_bundle_write <worktree> <commit> <file> [<commit to leave out>]

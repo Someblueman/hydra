@@ -209,6 +209,13 @@ static json_object *malformed_row(const struct f_remote *remote, struct hydra_te
     free(reason); free(text);
     return row;
 }
+/* A recorded answer must not replace what somebody has learnt since. */
+static bool newer_cached(const struct f_remote *remote, int64_t confirmed) {
+    json_object *cache = cache_read(remote);
+    bool newer = cache && json_object_get_int64(f_field(cache, "last_confirmed_at")) > confirmed;
+    json_object_put(cache);
+    return newer;
+}
 /* confirmed is when the host gave the answer: now, or before for a recorded one. */
 static json_object *decorate(json_object *row, const struct f_remote *remote, int64_t confirmed, int64_t now) {
     json_object *data = f_field(row, "data"), *snapshot, *out;
@@ -220,7 +227,8 @@ static json_object *decorate(json_object *row, const struct f_remote *remote, in
             json_object_put(snapshot); json_object_put(row);
             return malformed_row(remote, &why);
         }
-        cache_write(remote, snapshot, confirmed); connection(data, "reachable", NULL); freshness(data, confirmed, now, false); json_object_put(snapshot); f_string_add(row, "host", remote->name); return row;
+        if (confirmed >= now || !newer_cached(remote, confirmed)) cache_write(remote, snapshot, confirmed);
+        connection(data, "reachable", NULL); freshness(data, confirmed, now, false); json_object_put(snapshot); f_string_add(row, "host", remote->name); return row;
     }
     {
         json_object *cache = cache_read(remote);

@@ -566,7 +566,8 @@ and still restore with the same command. It is not a backup of the repository.
 Hydra still saves every commit the repository has where there is no shared commit to
 build on or Git could lose it: with unrelated histories, in a shallow or partial clone,
 in a clone that borrows objects from another repository (`git clone --shared` or
-`--reference`), and when the ref cannot be written. Such a bundle also restores into an
+`--reference`), where a remote is fetched into all of `refs/` (a mirror), and when the
+ref cannot be written. Such a bundle also restores into an
 empty repository, except one from a shallow clone, which never had the older commits.
 
 `hydra gc --policy archives --older-than <days> --apply` removes old archives with

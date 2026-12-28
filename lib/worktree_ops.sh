@@ -244,6 +244,7 @@ worktree_gc_archive_rows() {
     parallel_project_load || return 1
     _wgar_now="$(date +%s)"
     _wgar_age=$((_wgar_days * 86400))
+    _wgar_status=0
     for _wgar_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
         [ -d "$_wgar_head" ] || continue
         _wgar_head_id="$(basename "$_wgar_head")"
@@ -263,17 +264,21 @@ worktree_gc_archive_rows() {
                 [ $((_wgar_now - _wgar_created)) -ge "$_wgar_age" ] || continue
                 if [ "$_wgar_apply" -eq 0 ]; then
                     printf 'would-remove-archive\t%s\n' "$_wgar_dir"
+                # The ref goes first: without its archive nobody would find it
+                # again, and it keeps commits that the user may want gone.
+                elif [ "$_wgar_parent" != "$_wgar_head/context-packs" ] &&
+                     ! git update-ref -d "$(integration_archive_ref "$(basename "$_wgar_dir")")"; then
+                    printf 'failed\t%s\n' "$_wgar_dir"
+                    _wgar_status=1
                 else
                     rm -rf "$_wgar_dir"
-                    # Its bundle is gone, so what that builds on need not stay.
-                    [ -d "$_wgar_dir" ] || [ "$_wgar_parent" = "$_wgar_head/context-packs" ] ||
-                        git update-ref -d "$(integration_archive_ref "$(basename "$_wgar_dir")")" 2>/dev/null || true
                     printf 'removed-archive\t%s\n' "$_wgar_dir"
                 fi
             done
         done
         integration_release_locks "$_wgar_integration_lock" "$_wgar_context_lock"
     done
+    return "$_wgar_status"
 }
 
 worktree_doctor_lock() {

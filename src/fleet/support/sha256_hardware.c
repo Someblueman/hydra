@@ -7,7 +7,8 @@
  * the portable code: the SHA extensions of x86-64 and those of 64-bit ARM. The
  * functions are compiled for processors that have them whatever the build is
  * for, and f_sha256_has_hardware asks at run time. Every other compiler and
- * processor uses the portable code. */
+ * processor uses the portable code, and so does an older clang whose build is not
+ * for ARM processors with these instructions: its arm_neon.h then hides them. */
 
 #if defined(__x86_64__) && defined(__GNUC__)
 #include <cpuid.h>
@@ -52,7 +53,8 @@ void f_sha256_hardware(uint32_t state[8], const unsigned char *data, size_t bloc
     _mm_storeu_si128((__m128i *)(void *)&state[4], _mm_alignr_epi8(hgfe, badc, 8));
 }
 
-#elif defined(__aarch64__) && defined(__GNUC__) && (defined(__APPLE__) || defined(__linux__))
+#elif defined(__aarch64__) && defined(__GNUC__) && (defined(__APPLE__) || defined(__linux__)) && \
+    (!defined(__clang__) || defined(__ARM_FEATURE_SHA2) || __clang_major__ >= 16)
 #include <arm_neon.h>
 #ifdef __APPLE__
 #include <sys/types.h>
