@@ -61,7 +61,9 @@ int main(void) {
     row = kt_row(&s, 3, text, sizeof(text));
     CHECK(strstr(row, "worker") && !strstr(row, "0 files") && !strstr(row, "0 changed"),
           "Work does not summarise committed work as zero files");
-    CHECK(kt_contains(&s, "not yet committed") && !kt_contains(&s, "0 changed files"),
+    /* The files are counted once the head is on screen. */
+    U("not yet committed", 10);
+    CHECK(!kt_contains(&s, "0 changed files"),
           "Details label uncommitted changes separately from the task's diff against its base");
     cycle(&s);
     S(":");
