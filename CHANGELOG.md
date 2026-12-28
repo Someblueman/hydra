@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- Of several `hydra workflow resume` at the same moment after a driver was killed, two could
+  drive the run, and its steps ran twice.
 - `hydra tui` no longer reads the project's ended runs again at every refresh. It compared
   their state with a word no run has, so one successful run cost a CLI start every two
   seconds for as long as the control centre was open. They are read again when their
