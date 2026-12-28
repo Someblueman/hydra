@@ -425,6 +425,8 @@ been used for real work with live agents.
   the next try has the fixed setup.
 - `hydra kill` works when typed in the head's own terminal, in repositories below a directory
   such as `José` or `app (1)`, and does not keep other heads from reporting while it deletes.
+- `hydra resume` and `hydra regenerate` run in `hydra-fleet`. Resuming a head without an agent
+  takes 0.12 seconds instead of 0.28. When the computer's limit is reached they say so in words.
 - A head on an older branch shows only its own changes, not what others added to main since.
 - Heads that lost their terminal, and spawns whose setup failed, give their place in the host's
   limit back.

@@ -54,12 +54,22 @@ static bool config_digest(const char *directory, char digest[WB_DIGEST]) {
     free(files.paths); free(text);
     return good;
 }
+bool f_project_digest(const char *root, char digest[F_CONFIG_DIGEST]) {
+    char directory[F_PATH], found[WB_DIGEST]; struct stat info;
+    if (f_path(directory, sizeof(directory), root, ".hydra")) return false;
+    if (lstat(directory, &info)) return !f_copy(digest, F_CONFIG_DIGEST, "none");
+    return S_ISDIR(info.st_mode) && config_digest(directory, found) && !f_copy(digest, F_CONFIG_DIGEST, found);
+}
 bool f_project_trusted(const char *root) {
-    char directory[F_PATH], digest[WB_DIGEST]; struct stat info; bool trusted;
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common, *recorded;
-    if (f_path(directory, sizeof(directory), root, ".hydra") || !(common = f_answer_line(argv))) return false;
+    char digest[F_CONFIG_DIGEST]; bool trusted;
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv), *recorded;
+    if (!common) return false;
     recorded = f_record_text(common, "hydra/trusted-config-hash");
-    trusted = recorded && *recorded && (lstat(directory, &info) ? !strcmp(recorded, "none") : S_ISDIR(info.st_mode) && config_digest(directory, digest) && !strcmp(recorded, digest));
+    trusted = recorded && *recorded && f_project_digest(root, digest) && !strcmp(recorded, digest);
     free(common); free(recorded);
     return trusted;
+}
+bool f_settings_trusted(const char *root) {
+    size_t length = strlen(f_home);
+    return (!strncmp(root, f_home, length) && root[length] == '/') || f_project_trusted(root);
 }

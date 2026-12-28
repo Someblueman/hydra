@@ -526,17 +526,6 @@ epic_advance_only() (
     epic_advance_locked "$1" "$_ead_tree" "$_ead_again"
 )
 
-# Usage: epic_advance_detached <"epic<TAB>part"> <run-dir>
-# The run's driver calls this when the run ended, so a process of its own
-# waits for the driver and takes the epic on.
-epic_advance_detached() (
-    _eav_epic="$(printf '%s\n' "$1" | cut -f1)"
-    _eav_dir="$(epic_dir "$_eav_epic")" && [ -d "$_eav_dir" ] || exit 0
-    unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
-    cd "$(epic_checkout)" || exit 1
-    workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_eav_epic" "${2##*/}" > /dev/null
-)
-
 # Usage: epic_advance_after <epic-id> <run-id>
 epic_advance_after() {
     _eaa_dir="$(epic_dir "$1")" || return 1

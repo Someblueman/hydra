@@ -133,8 +133,11 @@ assert_not_contains "$output" '[notify]' "an activity change notifies nobody"
 "$hydra" notify disable lifecycle.observed >/dev/null 2>&1
 
 # Resume supersedes the instance; its observer's late report is stale.
-(lifecycle_new_instance watched watched-session-2 '' resume >/dev/null && lifecycle_commit_new_instance)
-new_instance="$(sed -n '1p' "$head_dir/current-instance")"
+new_instance=instance_cccccccccccccccc
+mkdir "$head_dir/instances/$new_instance"
+state_v2_write_scalar "$head_dir/instances/$new_instance/instance-id" "$new_instance"
+state_v2_write_scalar "$head_dir/instances/$new_instance/session" "$(sed -n '1p' "$head_dir/session")"
+state_v2_write_scalar "$head_dir/current-instance" "$new_instance"
 count="$(activity_events)"
 activity_json "$instance" quiet "$now" | "$hydra" adapter activity watched >/dev/null 2>&1
 assert_failure $? "a stale instance is rejected"

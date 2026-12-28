@@ -204,24 +204,6 @@ profile_launch_command() {
     printf '%s\n' "$_plc_command"
 }
 
-# Usage: profile_resume_command <profile> [provider_id] [executable] [settings_file]
-profile_resume_command() {
-    _prc_name="$1"
-    _prc_provider_id="${2:-}"
-    _prc_executable="${3:-}"
-    [ -n "$_prc_executable" ] || _prc_executable="$(profile_field "$_prc_name" executable)" || return 1
-    case "$(profile_field "$_prc_name" resume_mode)" in
-        session-id)
-            [ -n "$_prc_provider_id" ] || return 1
-            printf '%s --resume %s%s\n' "$(profile_shell_quote "$_prc_executable")" \
-                "$(profile_shell_quote "$_prc_provider_id")" \
-                "${4:+ --settings $(profile_shell_quote "$4")}"
-            ;;
-        cwd-last) printf '%s resume --last\n' "$(profile_shell_quote "$_prc_executable")" ;;
-        *) return 1 ;;
-    esac
-}
-
 profile_create_custom() {
     _pcc_name="$1"
     _pcc_executable="$2"

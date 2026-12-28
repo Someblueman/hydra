@@ -53,8 +53,13 @@ struct admission_request *admission_find(struct admission *a, const char *id);
 HYDRA_MUST_USE bool admission_claim(struct admission *a, struct admission_request *request);
 
 /* Gives back the place of an execution that is known to have ended. Says why
- * not when there is no such request. */
-HYDRA_MUST_USE bool admission_give_back(const char *id);
+ * not when there is no such request, unless quietly. */
+HYDRA_MUST_USE bool admission_give_back(const char *id, bool quietly);
+/* The same when nobody can tell whether it ended: its place stays taken. */
+HYDRA_MUST_USE bool admission_lose(const char *id);
+/* For a command that runs an execution itself: asks for a place and waits for
+ * it. 0, 128 and a signal that f_stopped names, or 125 after saying why not. */
+HYDRA_MUST_USE int admission_take(const char *id, const char *project, const char *seconds, const char *labels);
 
 /* hydra admission; also `wait ID PROJECT SECONDS LABELS` for the shell. */
 int admission_command(int argc, char **argv);

@@ -29,7 +29,7 @@ static void become_hook(const char *file, const struct hook_about *about) {
 void hook_run(const char *name, const struct hook_about *about) {
     char directory[F_PATH], hooks[F_PATH], file[F_PATH]; const char *root; pid_t pid;
     if (!find_settings(about, directory, &root) || f_path(hooks, sizeof(hooks), directory, "hooks") || !f_record_file(hooks, name) || f_path(file, sizeof(file), hooks, name)) return;
-    if (*root && !f_project_trusted(root)) { fprintf(stderr, "Warning: skipped untrusted repository hook '%s'\n", name); return; }
+    if (*root && !f_settings_trusted(root)) { fprintf(stderr, "Warning: skipped untrusted repository hook '%s'\n", name); return; }
     (void)fflush(stdout);
     if (!(pid = fork())) become_hook(file, about);
     while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}

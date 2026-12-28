@@ -39,25 +39,26 @@ static bool executable_file(const char *path) {
     struct stat st;
     return !stat(path, &st) && S_ISREG(st.st_mode) && !access(path, X_OK);
 }
-/* PATH first (executable regular files only), then a valid recorded location
- * (lib/profiles.sh agent_location_resolve parity). */
-static char *resolved(const char *executable) {
-    char candidate[F_PATH], canonical[F_PATH], *paths, *cursor, *directory;
+static bool program_in(const char *directory, const char *executable, bool canonical, char path[F_PATH]) {
+    char real[F_PATH];
+    if (canonical || *directory != '/') directory = realpath(*directory ? directory : ".", real);
+    return directory && !f_path(path, F_PATH, directory, executable) && executable_file(path);
+}
+char *agent_executable(const char *executable, bool canonical) {
+    char path[F_PATH], *paths, *next; const char *set = getenv("PATH"); bool found = false;
     /* Preserve the invoked basename: symlink dispatchers such as mise use it. */
     if (executable[0] == '/') return !access(executable, X_OK) ? strdup(executable) : NULL;
-    const char *path_env = getenv("PATH");
-    paths = strdup(path_env ? path_env : ""); if (!paths) return NULL;
-    cursor = paths;
-    while (cursor) {
-        directory = cursor; cursor = strchr(cursor, ':'); if (cursor) *cursor++ = '\0';
-        if (!realpath(*directory ? directory : ".", canonical) || f_path(candidate, sizeof(candidate), canonical, executable) || !executable_file(candidate)) continue;
-        free(paths); return strdup(candidate);
+    if (!(paths = strdup(set ? set : ""))) return NULL;
+    for (char *directory = paths; directory && !found; directory = next) {
+        if ((next = strchr(directory, ':'))) *next++ = '\0';
+        found = program_in(directory, executable, canonical, path);
     }
-    free(paths); return agent_location_recorded(executable);
+    free(paths);
+    return found ? strdup(path) : agent_location_recorded(executable);
 }
 json_object *agent_probe(json_object *profile) {
     json_object *evidence = json_object_new_object(), *probed = json_object_new_object(), *args = NULL;
-    struct f_capture cap = {0}; char *path = resolved(f_string(profile, "executable")), *argv[AGENT_ARGS + 2], date[32]; size_t i;
+    struct f_capture cap = {0}; char *path = agent_executable(f_string(profile, "executable"), true), *argv[AGENT_ARGS + 2], date[32]; size_t i;
     time_t now = time(NULL); struct tm utc; bool supported = false;
     gmtime_r(&now, &utc); strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%SZ", &utc);
     f_string_add(evidence, "probed_at", date);

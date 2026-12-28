@@ -154,12 +154,8 @@ _load_libs_for_cmd() {
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_retry workflow_task workflow_runtime cmd_plan epic cmd_goal
             ;;
-        outcome|adapter|notify)
+        outcome|adapter|notify|resume|regenerate)
             _load_libs output cmd_fleet cmd_evidence
-            ;;
-        resume)
-            _load_runtime_libs
-            _load_libs operations cmd_evidence
             ;;
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
@@ -203,13 +199,9 @@ _load_libs_for_cmd() {
         tail|broadcast|wait-idle)
             _load_libs locks state tmux identity state_v2 cmd_session_ops
             ;;
-        regenerate)
-            _load_runtime_libs layout
-            _load_libs hooks yaml spawn operations cmd_regenerate cmd_evidence
-            ;;
         doctor|cleanup)
             _load_libs paths maintenance tmux core state git locks identity state_v2 events lifecycle output messages \
-                profiles spawn project parallel worktree_ops cmd_regenerate cmd_maintenance
+                profiles spawn project parallel worktree_ops cmd_maintenance
             ;;
         dashboard|dashboard-exit)
             _load_libs locks state tmux identity state_v2 dashboard

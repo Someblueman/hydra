@@ -36,6 +36,10 @@ bool agent_location_name(const char *executable);
 bool agent_location_valid(const char *executable, const char *path);
 /* Caller-owned recorded path, or NULL. */
 char *agent_location_recorded(const char *executable);
+/* Where the program is: the first executable file in PATH, else its recorded
+ * location; an absolute path when that can run. The directory is the one PATH
+ * names, or without its links when canonical. Caller-owned, or NULL. */
+char *agent_executable(const char *executable, bool canonical);
 /* Remote inventory client (agent_inventory.c). remote is borrowed.
  * agent_remote_inventory returns a caller-owned copy of the receiver's
  * agent-inventory data, or NULL when the receiver lacks the capability or

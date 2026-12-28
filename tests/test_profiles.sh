@@ -27,8 +27,6 @@ assert_equal none "$(profile_resolve none)" "none is a first-class profile"
 assert_equal task-file "$(profile_field claude prompt_mode)" "Claude task transport is declared"
 assert_equal session-id "$(profile_field claude resume_mode)" "Claude resume recipe is declared"
 assert_equal cwd-last "$(profile_field codex resume_mode)" "Codex interactive resume remains cwd-scoped"
-assert_equal "'codex' resume --last" "$(profile_resume_command codex '')" "Codex interactive resume supports heads without recorded IDs"
-assert_equal "'codex' resume --last" "$(profile_resume_command codex recorded-session)" "Codex interactive recipe stays separate from headless exact resume"
 assert_equal cursor-agent "$(profile_field cursor executable)" "Cursor profile selects the agent CLI"
 for builtin in agy cursor opencode; do
     profile_exists "$builtin"

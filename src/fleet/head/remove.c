@@ -71,7 +71,7 @@ static bool leave_admission(const struct going *g) {
     if (f_format(record, sizeof(record), "%s/instances/%s", g->head.directory, g->instance)) return false;
     if (!f_record_file(record, "admission-id")) return true;
     f_record_copy(record, "admission-id", id, sizeof(id));
-    return admission_give_back(id);
+    return admission_give_back(id, false);
 }
 static bool finish(const struct going *g) {
     const struct report_status ended = {g->branch, "exited", "hydra", "exact", "", "", false};

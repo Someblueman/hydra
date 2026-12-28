@@ -12,7 +12,9 @@
 #define PAUSE_MS 200
 #define NOT_ADMITTED 125
 
-static int refuse(const char *code, const char *message) { return f_refuse(true, "admission", code, message, "inspect hydra admission status --json"); }
+/* A command that is no admission command itself reads and prints no JSON. */
+static enum { IN_JSON, IN_WORDS, SILENT } voice;
+static int refuse(const char *code, const char *message) { return voice == SILENT ? 1 : f_refuse(voice == IN_JSON, "admission", code, message, "inspect hydra admission status --json"); }
 static int failed(void) { return refuse("write_failed", "The admission record could not be saved"); }
 static void print_request(const struct admission *a, const struct admission_request *r) {
     int64_t age = a->now - r->requested;
@@ -20,6 +22,7 @@ static void print_request(const struct admission *a, const struct admission_requ
         r->id, r->project, admission_state_names[r->state], r->requested, r->deadline, r->sequence, r->labels, r->reason, age > 0 ? age : 0);
 }
 static int answer(const struct admission *a, const struct admission_request *r) {
+    if (voice != IN_JSON) return 0;
     fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"admission\",\"data\":", stdout);
     print_request(a, r); puts("}");
     return 0;
@@ -142,9 +145,20 @@ static int give_back(struct admission *a, int argc, char **argv) {
     (void)argc;
     return run_action(a, &ended, argv[0], &found);
 }
-bool admission_give_back(const char *id) {
+bool admission_give_back(const char *id, bool quietly) {
     char *argv[] = {(char *)id};
+    voice = quietly ? SILENT : IN_WORDS;
     return admission_token(id) && !locked(give_back, 1, argv);
+}
+static int lose(struct admission *a, int argc, char **argv) {
+    static const struct action lost = {"unknown", unknown}; struct admission_request *found;
+    (void)argc;
+    return run_action(a, &lost, argv[0], &found);
+}
+bool admission_lose(const char *id) {
+    char *argv[] = {(char *)id};
+    voice = SILENT;
+    return admission_token(id) && !locked(lose, 1, argv);
 }
 
 /* wait ID PROJECT SECONDS LABELS: asks and stays until the place is given. The
@@ -183,6 +197,22 @@ static int wait_for_place(int argc, char **argv) {
     (void)signal(SIGINT, SIG_IGN); (void)signal(SIGTERM, SIG_IGN); (void)signal(SIGHUP, SIG_IGN);
     f_stopped = 0;
     (void)locked(wait_give_back, argc, argv);
+    return result;
+}
+/* Why there is no place, when nothing said it yet. */
+static void explain(void) {
+    struct hydra_text text = {0}; char *message;
+    if (waiting.state != ADMISSION_REFUSED && waiting.state != ADMISSION_EXPIRED && waiting.state != ADMISSION_CANCELLED) return;
+    hydra_text_format(&text, "this computer has no place for another agent now (%s, %s)", admission_state_names[waiting.state], waiting.reason);
+    message = hydra_text_take(&text);
+    if (message) (void)refuse("not_admitted", message);
+    free(message);
+}
+int admission_take(const char *id, const char *project, const char *seconds, const char *labels) {
+    char *argv[] = {(char *)id, (char *)project, (char *)seconds, (char *)labels}; int result;
+    waiting = (struct admission_request){.state = ADMISSION_QUEUED};
+    voice = IN_WORDS;
+    if ((result = wait_for_place(4, argv)) == NOT_ADMITTED) explain();
     return result;
 }
 
