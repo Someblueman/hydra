@@ -11,7 +11,7 @@
  * and what came of it. */
 struct hook {
     struct instance instance; struct call call; bool keep;
-    char key[200]; struct wait wait; const char *event;  /* NULL when nothing is to be told */
+    char key[200]; struct waiting wait; const char *event;  /* NULL when nothing is to be told */
     char since[32], directory[F_PATH]; bool offered;
 };
 static bool is(const char *text, const char *wanted) { return !strcmp(text, wanted); }
@@ -20,7 +20,7 @@ static bool either(const char *text, const char *one, const char *other) { retur
 /* --- what each event does to the record --- */
 
 static bool begin(struct hook *hook, const struct over *over, const char *kind, const char *key) {
-    hook->wait = (struct wait){.kind = kind, .key = key, .detail = is(kind, "turn") ? "-" : hook->call.detail};
+    hook->wait = (struct waiting){.kind = kind, .key = key, .detail = is(kind, "turn") ? "-" : hook->call.detail};
     if (!record_change(&hook->instance, over, &hook->wait) || f_format(hook->since, sizeof(hook->since), "%" PRId64, hook->wait.since)) return false;
     hook->event = is(kind, "turn") ? "lifecycle.turn-ended" : "lifecycle.waiting";
     return true;

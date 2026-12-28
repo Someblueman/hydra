@@ -13,13 +13,13 @@ struct follower { struct instance instance; const char *profile; };
  * to tell, or NULL. */
 static bool apply(const struct follower *follower, const struct status_row *row, const char **event) {
     char key[96], detail[164]; bool blocked = !strcmp(row->state, "blocked"), done = !strcmp(row->state, "done"), named = strcmp(row->id, "-") != 0;
-    struct over over = {.key = key, .turn = strcmp(row->state, "clear") || !named}; struct wait wait = {.kind = row->kind, .key = key, .detail = detail};
+    struct over over = {.key = key, .turn = strcmp(row->state, "clear") || !named}; struct waiting wait = {.kind = row->kind, .key = key, .detail = detail};
     if (blocked && strcmp(row->kind, "permission") && strcmp(row->kind, "question")) return false;
     if (f_format(key, sizeof(key), "status/%s", row->id)) return false;
     waiting_detail(detail, row->detail);
     if (blocked) { *event = "lifecycle.waiting"; return record_change(&follower->instance, &over, &wait); }
     if (!done && strcmp(row->state, "idle")) return (!strcmp(row->state, "working") || !strcmp(row->state, "clear")) && record_change(&follower->instance, &over, NULL);
-    wait = (struct wait){.kind = "turn", .key = "status/turn", .detail = "-"};
+    wait = (struct waiting){.kind = "turn", .key = "status/turn", .detail = "-"};
     if (done) *event = "lifecycle.turn-ended";
     return record_change(&follower->instance, &over, &wait);
 }
