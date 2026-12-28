@@ -119,7 +119,7 @@ _load_libs_for_cmd() {
             ;;
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|remote|fleet|pool|schedule|wake|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|remote|fleet|pool|schedule|wake|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -136,22 +136,22 @@ _load_libs_for_cmd() {
             ;;
         workflow)
             _load_runtime_libs
-            _load_libs operations parallel messages cmd_fleet workflow_approval workflow_data \
+            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow
             ;;
         plan)
             _load_runtime_libs
-            _load_libs operations parallel messages cmd_fleet workflow_approval workflow_data \
+            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow cmd_plan plan_away
             ;;
         epic)
             _load_runtime_libs
-            _load_libs operations parallel messages cmd_fleet workflow_approval workflow_data \
+            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime cmd_plan epic cmd_epic
             ;;
         goal)
             _load_runtime_libs
-            _load_libs operations parallel messages cmd_fleet workflow_approval workflow_data \
+            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime cmd_plan epic cmd_goal
             ;;
         adapter)
@@ -160,17 +160,13 @@ _load_libs_for_cmd() {
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
             ;;
-        exec|diff|review|provenance)
-            _load_runtime_libs
-            _load_libs operations cmd_operations
-            ;;
         claim|scope|collision|resource|gate)
             _load_runtime_libs
-            _load_libs operations parallel cmd_fleet cmd_parallel
+            _load_libs parallel cmd_fleet cmd_parallel
             ;;
         context|sync|land|integrate)
             _load_runtime_libs
-            _load_libs messages operations parallel integration integration_verified cmd_fleet workflow_plan integration_plan \
+            _load_libs messages parallel integration integration_verified cmd_fleet workflow_plan integration_plan \
                 integration_verified_actions cmd_integration
             ;;
         du|gc|worktree)
@@ -178,7 +174,7 @@ _load_libs_for_cmd() {
                 integration worktree_ops cmd_fleet cmd_worktree_ops
             ;;
         switch|cycle-layout)
-            _load_libs output locks state tmux core identity state_v2 lifecycle operations layout cmd_session
+            _load_libs output locks state tmux core identity state_v2 lifecycle layout cmd_session
             ;;
         group)
             _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group

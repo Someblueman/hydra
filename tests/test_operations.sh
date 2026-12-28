@@ -118,6 +118,15 @@ for selection in --all '--group release'; do
         *) assert_success 1 "$selection executes the remaining active head" ;;
     esac
 done
+# One slow head must not hold up the ones that wait for a free job: the other
+# worker does both quick ones and says so before the slow one may end.
+for name in jobs-slow jobs-one jobs-two; do "$HYDRA_BIN" spawn "$name" --headless --no-agent --group jobs >/dev/null || exit 1; done
+# shellcheck disable=SC2016 # The commands expand their own arguments.
+"$HYDRA_BIN" exec --group jobs --jobs 2 --timeout 30 -- sh -c '
+    if mkdir "$1/slow" 2>/dev/null; then until [ -e "$1/jobs-1" ] && [ -e "$1/jobs-2" ]; do sleep 0.05; done
+    else mkdir "$1/jobs-1" 2>/dev/null || mkdir "$1/jobs-2"; fi' sh "$test_root" >/dev/null
+assert_success $? "a free job takes the next head while another one still works"
+for name in jobs-slow jobs-one jobs-two; do "$HYDRA_BIN" kill "$name" >/dev/null || exit 1; done
 "$HYDRA_BIN" group operations-test verification >/dev/null
 assert_success $? "public group mutation succeeds"
 assert_equal verification "$(sed -n '1p' "$head_dir/group")" "group mutation updates authoritative state v2"
@@ -136,6 +145,15 @@ assert_success $? "trusted acknowledged shell-string exec succeeds"
 assert_contains "$shell_json" '"stdout":"shell-ok"' "shell-string output is captured"
 
 child_pid_file="$test_root/timeout-child.pid"
+"$HYDRA_BIN" exec --branch operations-test --exitcode -- true > /dev/null 2> "$test_root/unknown-option"
+assert_failure $? "exec refuses an option it does not know"
+grep -q "unknown option '--exitcode'" "$test_root/unknown-option"
+assert_success $? "the refusal names the option"
+own_option="$("$HYDRA_BIN" exec --branch operations-test echo --json)"
+assert_contains "$own_option" "stdout: --json" "options after the first word are the command's own"
+"$HYDRA_BIN" exec --branch operations-test --timeout 1 --exit-code -- sh -c 'trap "" TERM; sleep 20 & wait; sleep 20' > /dev/null 2>&1
+assert_equal 124 "$?" "a command that ignores its timeout is killed"
+assert_contains "$("$HYDRA_BIN" admission status --summary)" '"reserved":0,' "a killed command gives its place back"
 "$HYDRA_BIN" exec --branch operations-test --exit-code -- sh -c 'exit 42' >/dev/null
 assert_equal 42 "$?" "single-head exit-code mode returns the actual command status"
 "$HYDRA_BIN" exec --group release --exit-code -- true >/dev/null 2>&1

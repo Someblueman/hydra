@@ -61,6 +61,26 @@ HYDRA_MUST_USE bool admission_lose(const char *id);
  * it. 0, 128 and a signal that f_stopped names, or 125 after saying why not. */
 HYDRA_MUST_USE int admission_take(const char *id, const char *project, const char *seconds, const char *labels);
 
+/* --- owner.c: a command that runs an execution, with the settings of the
+ * environment or of the task that the checkout is of --- */
+
+struct admission_owner {
+    char id[ADMISSION_TOKEN], project[ADMISSION_TOKEN], labels[ADMISSION_LABELS];
+    char patience[16];                   /* seconds to wait for a place, and for the lock whenever it is needed */
+};
+/* False when the settings cannot be read. */
+HYDRA_MUST_USE bool admission_bind(struct admission_owner *owner, const char *id, const char *project);
+/* Binds and waits, as admission_take does. */
+HYDRA_MUST_USE int admission_owner_take(struct admission_owner *owner, const char *id, const char *project);
+/* Nothing of it runs any more. */
+void admission_owner_leave(const struct admission_owner *owner);
+/* Something may still run: the place stays taken, and hydra admission says so. */
+void admission_owner_lose(const struct admission_owner *owner);
+/* The same for one that is bound, with the JSON answer in a file. ended is false when nobody can tell
+ * whether it did. */
+HYDRA_MUST_USE int admission_owner_take_recorded(const struct admission_owner *owner, const char *file);
+void admission_owner_end_recorded(const struct admission_owner *owner, bool ended, const char *file);
+
 /* hydra admission; also `wait ID PROJECT SECONDS LABELS` for the shell. */
 int admission_command(int argc, char **argv);
 #endif

@@ -138,27 +138,27 @@ static void leave_previous(const struct resuming *r) {
     f_record_copy(record, "admission-id", id, sizeof(id));
     (void)!admission_give_back(id, true);
 }
-static int run(struct resuming *r) {
-    struct start *start = &r->start; char lock[160]; bool ran = false, started; int refused = place_take(start);
-    if (refused) return refused;
+static int run(struct resuming *r, const char *claim) {
+    struct start *start = &r->start; char lock[160]; bool ran = false, started; int refused;
+    if ((refused = admission_owner_take(&start->place, claim, start->head.project))) return refused;
     started = !f_format(lock, sizeof(lock), "resume_%s_%s", start->head.project, start->head.id) && f_lock(lock, "resume admitted head");
     if (started) {
         started = unchanged(r) && with_name(r, &ran);
         if (started && start->headless) leave_previous(r);
         f_unlock(lock);
     }
-    if (started ? !start->profile.agent : !ran) place_leave(start); else if (!started) place_lose(start);
+    if (started ? !start->profile.agent : !ran) admission_owner_leave(&start->place); else if (!started) admission_owner_lose(&start->place);
     if (!started) return 1;
     (void)event_sessions_summarise(start->head.project, start->head.id);
     printf("Resumed %s %s%s (instance %s)\n", start->branch, start->headless ? "headlessly" : "in ", start->headless ? "" : start->session, start->instance);
     return 0;
 }
 int resume_command(int argc, char **argv) {
-    struct resuming r = {.terminal_only = argc && !strcmp(argv[0], "--terminal")}; const char *branch = r.terminal_only ? argv[1] : argc ? argv[0] : NULL;
+    struct resuming r = {.terminal_only = argc && !strcmp(argv[0], "--terminal")}; const char *branch = r.terminal_only ? argv[1] : argc ? argv[0] : NULL; char claim[64];
     (void)setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc != 1 + r.terminal_only || !*branch) { fputs("Usage: hydra resume [--terminal] <branch>\n", stderr); return 1; }
-    if (!load(&r, branch) || !tree_there(&r) || !load_agent(&r.start) || !f_id_new("claim_", branch, r.start.place)) return 1;
+    if (!load(&r, branch) || !tree_there(&r) || !load_agent(&r.start) || !f_id_new("claim_", branch, claim)) return 1;
     /* Its terminal is gone, so its agent is too; the new one needs that place. */
     if (!r.start.headless) leave_previous(&r);
-    return run(&r);
+    return run(&r, claim);
 }

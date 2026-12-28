@@ -54,8 +54,7 @@ struct start {
     bool headless;
     struct profile profile;
     char conversation[128];
-    char place[ADMISSION_TOKEN];         /* in the computer's limit */
-    char patience[16];                   /* seconds to wait for it and its lock */
+    struct admission_owner place;        /* in the computer's limit on heads that run at once */
 };
 /* Sets the directories of head.id and instance, once the project is known. */
 HYDRA_MUST_USE bool start_place_records(struct start *start);
@@ -115,15 +114,6 @@ HYDRA_MUST_USE bool record_instance(const struct start *start, const char *recip
 HYDRA_MUST_USE bool record_undo(const struct start *start, const struct record_before *before);
 void record_before_free(struct record_before *before);
 HYDRA_MUST_USE bool record_event(const struct start *start, const char *type, const char *payload);
-
-/* --- place.c: the computer's limit on heads that run at once --- */
-
-/* Waits for a place, asked for as start->place; 0, or the exit status after saying why there is none. */
-HYDRA_MUST_USE int place_take(struct start *start);
-/* Nothing of it runs any more. */
-void place_leave(const struct start *start);
-/* Something may still run: the place stays taken, and hydra admission says so. */
-void place_lose(const struct start *start);
 
 /* hydra resume [--terminal] BRANCH */
 int resume_command(int argc, char **argv);

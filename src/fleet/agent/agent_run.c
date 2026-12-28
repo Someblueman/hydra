@@ -244,7 +244,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     live_stream_close(live_fd, request.directory);
 
     unlink(path);
-    /* The shell watchdog may reach the same deadline before this helper does.
+    /* The one of hydra exec (src/fleet/exec) may reach the same deadline before this helper does.
      * Its durable marker distinguishes deadline signals from user cancellation. */
     {
         struct stat timed;
