@@ -50,16 +50,12 @@ main() {
 
     case "${1:-}" in
         # All of it is native.
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit|pr|template|reply|fleet-local)
             cmd_fleet_dispatch "$@" ;;
         send|recv) cmd_fleet_dispatch messages "$@" ;;
-        fleet-local) shift; cmd_fleet_local "$@" ;;
         workflow) shift; cmd_workflow "$@" ;;
         adapter) shift; cmd_adapter "$@" ;;
         snapshot) shift; cmd_snapshot "$@" ;;
-        reply) shift; cmd_reply "$@" ;;
-        pr) shift; cmd_pr "$@" ;;
-        template) shift; cmd_template "$@" ;;
         state) shift; cmd_state "$@" ;;
         events) shift; cmd_events "$@" ;;
         tui) shift; cmd_tui "$@" ;;

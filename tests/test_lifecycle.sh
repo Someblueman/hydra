@@ -12,8 +12,6 @@ export HYDRA_NONINTERACTIVE=1
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/locks.sh"
 # shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/tmux.sh"
-# shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/output.sh"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/identity.sh"
@@ -23,8 +21,6 @@ export HYDRA_NONINTERACTIVE=1
 . "$(dirname "$0")/../lib/events.sh"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/cmd_fleet.sh"
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/lifecycle.sh"
 
 cleanup() {
     tmux kill-session -t lifecycle-test 2>/dev/null || true

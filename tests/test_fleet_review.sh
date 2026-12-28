@@ -22,7 +22,10 @@ cleanup() {
     else rm -rf "$fixture"; fi
 }
 test_code=0
-trap 'test_code=$?; cleanup || test_code=1; exit "$test_code"' 0
+# Most checks here say nothing when they fail, so the trace is kept for that.
+exec 4>&2 2> "$fixture/trace"
+set -x
+trap 'test_code=$?; set +x; exec 2>&4; [ "$test_code" = 0 ] || tail -n 25 "$fixture/trace" >&2; cleanup || test_code=1; exit "$test_code"' 0
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP

@@ -8,8 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* The rules of lib/lifecycle.sh (lifecycle_snapshot), which still serves the
- * commands that change a head. src/tui/store_rows.c reads the same records. */
+/* src/tui/store_rows.c reads the same records. */
 static bool is(const char *value, const char *wanted) { return value && !strcmp(value, wanted); }
 
 static bool has_bytes(const struct f_head *instance, const char *name) {
@@ -70,12 +69,17 @@ static bool waiting_line(struct f_waiting *waiting, char *line) {
     waiting->kind = known; waiting->since = strdup(since); waiting->key = strdup(key); waiting->detail = strdup(strcmp(line, "-") ? line : "");
     return true;
 }
+/* The lines of the record; NULL when nothing waits. */
+static char *waiting_text(const struct f_head *instance) {
+    char path[F_PATH];
+    return has_file(instance, "agent-exit") || f_path(path, sizeof(path), instance->directory, "waiting") ? NULL : f_read(path, F_LIMIT);
+}
 /* The oldest question comes before a finished turn, and a finished turn is no
  * wait once an outcome was declared. A line still being written is left out. */
 static void waiting_load(struct f_waiting *waiting, const struct f_head *instance) {
-    char path[F_PATH], *text, *line, *end; struct f_waiting seen = {.kind = ""};
+    char *text = waiting_text(instance), *line, *end; struct f_waiting seen = {.kind = ""};
     bool declared = has_bytes(instance, "declared-outcome");
-    if (has_file(instance, "agent-exit") || f_path(path, sizeof(path), instance->directory, "waiting") || !(text = f_read(path, F_LIMIT))) return;
+    if (!text) return;
     for (line = text; (end = strchr(line, '\n')); line = end + 1) {
         *end = '\0';
         if (!waiting_line(&seen, line) || (is(seen.kind, "turn") && (*waiting->kind || declared))) continue;
@@ -123,6 +127,19 @@ bool f_lifecycle_load(struct f_lifecycle *state, const struct f_head *head, cons
     if (!*state->waiting.kind) return true;
     if (!state->waiting.since || !state->waiting.key || !state->waiting.detail) return false;
     state->waiting.reply = waiting_reply(&instance, &state->waiting);
+    return true;
+}
+bool f_lifecycle_wait(struct f_lifecycle *state, const struct f_head *head, const char *since, const char *key) {
+    struct f_head instance; struct f_waiting seen = {.kind = ""}; char *text, *line, *end; bool found = false;
+    if (!is(state->liveness, "live") || !current_instance(head, &instance, state->instance) || !(text = waiting_text(&instance))) return false;
+    for (line = text; !found && (end = strchr(line, '\n')); line = end + 1) {
+        *end = '\0';
+        found = waiting_line(&seen, line) && is(seen.since, since) && is(seen.key, key) && seen.detail;
+    }
+    free(text);
+    if (!found) { waiting_clear(&seen); return false; }
+    waiting_clear(&state->waiting);
+    state->waiting = seen; state->waiting.reply = waiting_reply(&instance, &state->waiting);
     return true;
 }
 void f_lifecycle_free(struct f_lifecycle *state) {

@@ -69,8 +69,8 @@ HYDRA_MUST_USE bool start_place_records(struct start *start);
 
 /* --- listen.c: what an agent reports of itself --- */
 
-/* Agents say in different ways that they wait for the user; lib/agent_hooks.sh
- * and lib/agent_status.sh say how each does and read it. This prepares it.
+/* Agents say in different ways that they wait for the user; waiting/waiting.h
+ * says how each does. This prepares it.
  * HYDRA_NO_AGENT_HOOKS=1 starts them without. */
 enum listen { LISTEN_NOT, LISTEN_HOOKS, LISTEN_OUTPUT, LISTEN_PLUGIN };
 /* For Claude Code it needs the profile's version. */

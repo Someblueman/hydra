@@ -4,7 +4,7 @@
  * was started with (the task its launch wrote beside the head's record),
  * the run step that targets it and what that step waits on (the workflow
  * snapshot), and whether its agent has left the terminal (the agent-exit
- * record Hydra's own launcher writes, lib/tmux.sh, which the snapshot rows
+ * record Hydra's own launcher writes, src/fleet/head, which the snapshot rows
  * carry, or else the line the launcher prints into the terminal). */
 
 /* ---- the objective -------------------------------------------------------- */

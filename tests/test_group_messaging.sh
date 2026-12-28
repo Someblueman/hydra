@@ -23,11 +23,10 @@ setup_test_env() {
     . "$SCRIPT_DIR/../lib/output.sh"
     . "$SCRIPT_DIR/../lib/identity.sh"
     . "$SCRIPT_DIR/../lib/state_v2.sh"
-    . "$SCRIPT_DIR/../lib/state.sh"
-    . "$SCRIPT_DIR/../lib/messages.sh"
     . "$SCRIPT_DIR/../lib/cmd_fleet.sh"
-    cmd_send() { _messages_native send "$@"; }
-    cmd_recv() { _messages_native recv "$@"; }
+    cmd_send() { fleet_native messages send "$@"; }
+    cmd_recv() { fleet_native messages recv "$@"; }
+    send_message() { fleet_native messages queue "$1" "$2" "$3" "${4:-note}" "${5:-inbox}"; }
     TEST_PROJECT_ID=project_0123456789abcdefabcd
     git init -q "$TEST_HOME/repo"
     mkdir -p "$TEST_HOME/repo/.git/hydra"

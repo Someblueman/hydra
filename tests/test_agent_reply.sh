@@ -151,23 +151,33 @@ asks "$question" answers
 assert_contains "$(hook_ended)" '"answers":{"Which \"colour\"?":"a \"warm\" one","Which sizes?":"7"}' "anything else is the user's own answer"
 
 # The hook may be slow between taking an answer and passing it on: a reply is
-# delivered only once Claude Code has it.
-mkdir "$test_root/slow"
-cat > "$test_root/slow/cat" <<'EOF'
-#!/bin/sh
-case "${1:-}" in *.taken) sleep 1 ;; esac
-PATH="${PATH#*:}"
-exec cat "$@"
-EOF
-chmod +x "$test_root/slow/cat"
-fast_path="$PATH"
-PATH="$test_root/slow:$PATH"
+# delivered only once Claude Code has it. The test holds the hook and takes its
+# part, as it renames the answer.
 asks "$bash_input" decision
-PATH="$fast_path"
-"$HYDRA_BIN" reply asks --allow >/dev/null
-assert_success $? "a reply waits for a slow hook"
-assert_equal "$(decision '{"behavior":"allow"}')" "$(hook_ended)" "and Claude Code still gets the answer"
+request="$(dirname "$(ls "$instance_dir"/requests/*/listener)")"
+listener="$(cat "$request/listener")"
+kill -STOP "$listener"
+{ "$HYDRA_BIN" reply asks --allow >/dev/null 2>&1; echo $? > "$test_root/replied"; } &
+wait_for "the answer" test -f "$request/answer"
+mv "$request/answer" "$request.taken"
+sleep 1
+assert_test "a reply waits for a slow hook" ! -e "$test_root/replied"
+cp "$request.taken" "$test_root/given"
+mv "$request.taken" "$request.passed"
+wait_for "the reply to end" test -s "$test_root/replied"
+assert_equal 0 "$(cat "$test_root/replied")" "and is delivered once the answer was passed on"
+assert_equal "$(decision '{"behavior":"allow"}')" "$(cat "$test_root/given")" "which is what Claude Code gets"
+hook UserPromptSubmit
+kill -CONT "$listener"
+assert_equal "" "$(hook_ended)" "a hook whose request is over ends"
 assert_test "nothing of that request is left" -z "$(ls "$instance_dir/requests")"
+# One that never comes back leaves the answer to be taken back.
+asks "$bash_input" decision
+kill -STOP "$(cat "$instance_dir"/requests/*/listener)"
+assert_equal not_delivered "$(refusal asks --allow)" "an answer that nobody takes is not delivered"
+kill -CONT "$(cat "$instance_dir"/requests/*/listener)"
+hook UserPromptSubmit
+assert_equal "" "$(hook_ended)" "and does not reach the agent later"
 
 # Left to the terminal.
 hook PermissionRequest "$bash_input,\"agent_id\":\"sub\""

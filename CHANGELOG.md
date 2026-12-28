@@ -205,6 +205,10 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra switch`, `tail`, `broadcast`, `wait-idle`, `group`, `dashboard` and `cycle-layout`
   are part of the native program. `hydra tail -f` ends when the session ends, `broadcast`
   accepts `--` before its text, and `group wait` refuses an interval of 0.
+- `hydra pr` and `hydra template` are part of the native program. `hydra pr --refresh --all`
+  asks GitHub about up to six heads at once, and a refresh that failed says what to do.
+- `hydra reply`, and what records that an agent waits for you, are part of the native
+  program. A report in an agent's terminal no longer needs a particular `awk` or `stdbuf`.
 
 ## [5.2.0] - 2026-12-27
 

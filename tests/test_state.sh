@@ -10,7 +10,7 @@ export HYDRA_HOME HYDRA_STATE_V2_ROOT HYDRA_LIB_DIR
 
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-for library in output locks identity state_v2 state; do
+for library in output locks identity state_v2; do
     # shellcheck source=/dev/null
     . "$HYDRA_LIB_DIR/$library.sh"
 done
@@ -41,31 +41,25 @@ assert_equal observed-exit-zero \
     "$(sed -n '1p' "$(state_v2_head_dir "$project_id" "$head_two")/completion-policy")" \
     "head creation commits the requested completion policy"
 
-rows="$(state_list_heads)"
-assert_equal 2 "$(printf '%s\n' "$rows" | wc -l | tr -d ' ')" "active records are listed"
-assert_equal session-one "$(get_session_for_branch feature-one)" "session lookup uses durable state"
-assert_equal feature-two "$(get_branch_for_session session-two)" "branch lookup uses durable state"
-assert_equal "feature-one session-one claude backend 100 dep-a 7" \
-    "$(printf '%s\n' "$rows" | awk '$1 == "feature-one"')" \
-    "a listed row carries profile, group, creation time, dependencies and PR"
-assert_equal 7 "$(get_pr_for_branch feature-one)" "PR lookup uses durable state"
-
-set_pr_for_branch feature-two 12
-assert_success $? "PR mutation succeeds"
-assert_equal 12 "$(get_pr_for_branch feature-two)" "PR mutation persists"
-
+HYDRA_BIN="$HYDRA_LIB_DIR/../bin/hydra"
 head_one="$(state_v2_find_head_by_branch "$project_id" feature-one)"
-state_v2_write_scalar "$(state_v2_head_dir "$project_id" "$head_one")/desired-state" stopped
-assert_equal feature-two "$(state_list_heads | awk '{print $1}')" "stopped records are excluded"
+project_heads="$HYDRA_STATE_V2_ROOT/projects/$project_id/heads"
+listed() { "$HYDRA_BIN" list --no-pr-status --json | grep -o '"branch": "[^"]*"' | cut -d'"' -f4 | sort | tr '\n' ' '; }
+assert_equal "feature-one feature-two " "$(listed)" "active records are listed"
+assert_equal "Group for 'feature-one': backend" "$("$HYDRA_BIN" group feature-one)" "group lookup uses durable state"
+"$HYDRA_BIN" group feature-two frontend >/dev/null
+assert_success $? "group mutation succeeds"
+assert_equal frontend "$(cat "$project_heads/$head_two/group")" "group mutation persists"
+assert_contains "$("$HYDRA_BIN" group status frontend)" "Summary: 1 total" "group filtering is exact"
+
+state_v2_write_scalar "$project_heads/$head_one/desired-state" stopped
+assert_equal "feature-two " "$(listed)" "stopped records are excluded"
 
 acquire_lock "state_${project_id}" "test contention" 1
-HYDRA_LOCK_RETRIES=1
-export HYDRA_LOCK_RETRIES
-set_pr_for_branch feature-two 13 >/dev/null 2>&1
+HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" group feature-two blocked >/dev/null 2>&1
 assert_failure $? "mutation fails closed during state-lock contention"
-assert_equal 12 "$(get_pr_for_branch feature-two)" "failed mutation preserves durable state"
+assert_equal frontend "$(cat "$project_heads/$head_two/group")" "failed mutation preserves durable state"
 release_lock "state_${project_id}"
-unset HYDRA_LOCK_RETRIES
 
 state_v2_verify
 assert_success $? "mutated state remains valid"

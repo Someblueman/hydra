@@ -1,7 +1,7 @@
 #ifndef HYDRA_TUI_PULL_REQUESTS_H
 #define HYDRA_TUI_PULL_REQUESTS_H
 /* The pull requests of this machine's heads, as `hydra pr --refresh` recorded
- * them (lib/pull_requests.sh describes the record): asked for in the
+ * them (src/fleet/pull/pull.h describes the record): asked for in the
  * background, shown in Work, and listed in Inbox by what is new. Include after
  * internal.h. */
 #include <time.h>

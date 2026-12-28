@@ -1,264 +1,55 @@
 #!/bin/sh
-# Unit tests for lib/template.sh
-# POSIX-compliant test framework
-
-# Source the library under test
-# shellcheck source=../lib/template.sh
-# shellcheck disable=SC1091
-. "$(dirname "$0")/../lib/template.sh"
-
-# Common test helpers
-# shellcheck source=./helpers.sh
+# hydra template: templates are files of HYDRA_HOME/templates.
+HYDRA_BIN="$(cd "$(dirname "$0")/.." && pwd)/bin/hydra"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
+test_dir="$(test_mktemp_dir)"
+trap 'rm -rf "$test_dir"' EXIT
+test_exit_on_signals
+export HYDRA_HOME="$test_dir/home" HYDRA_NONINTERACTIVE=1
+unset TMUX TMUX_PANE
+templates="$HYDRA_HOME/templates"
+template() { "$HYDRA_BIN" template "$@"; }
 
-# Setup test environment
-setup_test_env() {
-    test_dir="$(test_mktemp_dir)"
-    export HYDRA_HOME="$test_dir"
-    export HYDRA_TEMPLATES_DIR="$test_dir/templates"
-    export HYDRA_NONINTERACTIVE=1
-}
+echo "Running template tests..."
+echo "========================="
+assert_contains "$(template list)" "No templates found" "an empty list says how to make one"
+assert_equal 700 "$(test_file_mode "$templates")" "the directory is private"
 
-# Cleanup test environment
-cleanup_test_env() {
-    rm -rf "$test_dir"
-}
+for name in my-template my_template Template123; do
+    template create "$name" >/dev/null
+    assert_success $? "a template can be called $name"
+done
+for name in "" "my template" my.template my/template ../etc/passwd; do
+    template create "$name" >/dev/null 2>&1
+    assert_failure $? "a template cannot be called '$name'"
+done
+assert_contains "$(cat "$templates/my-template.yml")" "layout: default" "a new one has the usual settings"
+assert_equal 600 "$(test_file_mode "$templates/my-template.yml")" "and is private"
 
-# =============================================================================
-# Test: init_templates_dir
-# =============================================================================
-test_init_templates_dir() {
-    echo "Testing init_templates_dir..."
-    setup_test_env
+printf '# Comment\nlayout: dev\ndescription: "My test template"\nnested:\n  - item1\n' > "$templates/beta.yaml"
+printf 'layout: full\n' > "$templates/gamma.yml"
+printf 'no template\n' > "$templates/notes.txt"
+list="$(template list)"
+assert_contains "$list" "  beta - My test template" "the list has names and descriptions"
+assert_contains "$list" "  gamma" "also of one without a description"
+assert_not_contains "$list" ".yml" "without the ending"
+assert_not_contains "$list" notes "and without other files"
 
-    # Test directory creation
-    init_templates_dir
-    [ -d "$HYDRA_TEMPLATES_DIR" ]
-    assert_success $? "init_templates_dir creates directory"
+assert_contains "$(template show beta)" "layout: dev" "show prints a template"
+for action in show edit delete; do
+    template "$action" missing >/dev/null 2>&1
+    assert_failure $? "$action fails for one that is not there"
+done
+(export EDITOR=cat; template edit gamma) | grep -q "layout: full"
+assert_success $? "edit opens it in EDITOR"
+template delete gamma --force >/dev/null
+assert_success $? "delete succeeds"
+assert_test "and removes the file" ! -e "$templates/gamma.yml"
+echo n | HYDRA_NONINTERACTIVE='' template delete beta >/dev/null 2>&1
+assert_failure $? "delete asks first"
+assert_test "and a no keeps it" -e "$templates/beta.yaml"
 
-    # Test idempotent (can call again)
-    init_templates_dir
-    assert_success $? "init_templates_dir is idempotent"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: validate_template_name
-# =============================================================================
-test_validate_template_name() {
-    echo ""
-    echo "Testing validate_template_name..."
-    setup_test_env
-
-    # Valid names
-    validate_template_name "my-template" >/dev/null 2>&1
-    assert_success $? "validate_template_name accepts alphanumeric with dash"
-
-    validate_template_name "my_template" >/dev/null 2>&1
-    assert_success $? "validate_template_name accepts alphanumeric with underscore"
-
-    validate_template_name "Template123" >/dev/null 2>&1
-    assert_success $? "validate_template_name accepts mixed case and numbers"
-
-    # Invalid names
-    validate_template_name "" >/dev/null 2>&1
-    assert_failure $? "validate_template_name rejects empty name"
-
-    validate_template_name "my template" >/dev/null 2>&1
-    assert_failure $? "validate_template_name rejects spaces"
-
-    validate_template_name "my.template" >/dev/null 2>&1
-    assert_failure $? "validate_template_name rejects dots"
-
-    validate_template_name "my/template" >/dev/null 2>&1
-    assert_failure $? "validate_template_name rejects slashes"
-
-    validate_template_name "../etc/passwd" >/dev/null 2>&1
-    assert_failure $? "validate_template_name rejects path traversal"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: create_template
-# =============================================================================
-test_create_template() {
-    echo ""
-    echo "Testing create_template..."
-    setup_test_env
-
-    # Create minimal template
-    create_template "test-tpl" >/dev/null 2>&1
-    assert_success $? "create_template succeeds"
-
-    [ -f "$HYDRA_TEMPLATES_DIR/test-tpl.yml" ]
-    assert_success $? "create_template creates .yml file"
-
-    # Check template has expected content
-    grep -q "layout: default" "$HYDRA_TEMPLATES_DIR/test-tpl.yml"
-    assert_success $? "create_template includes default layout"
-
-    # Create from source file
-    source_file="$test_dir/source.yml"
-    printf 'layout: dev\nai_tool: aider\n' > "$source_file"
-    create_template "from-source" "$source_file" >/dev/null 2>&1
-    assert_success $? "create_template from source succeeds"
-
-    grep -q "layout: dev" "$HYDRA_TEMPLATES_DIR/from-source.yml"
-    assert_success $? "create_template copies source content"
-
-    # Invalid name should fail
-    create_template "" >/dev/null 2>&1
-    assert_failure $? "create_template rejects empty name"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: list_templates
-# =============================================================================
-test_list_templates() {
-    echo ""
-    echo "Testing list_templates..."
-    setup_test_env
-
-    # Empty directory
-    init_templates_dir
-    result="$(list_templates)"
-    assert_equal "" "$result" "list_templates returns empty for no templates"
-
-    # Create some templates
-    printf 'layout: default\n' > "$HYDRA_TEMPLATES_DIR/alpha.yml"
-    printf 'layout: dev\n' > "$HYDRA_TEMPLATES_DIR/beta.yaml"
-    printf 'layout: full\n' > "$HYDRA_TEMPLATES_DIR/gamma.yml"
-
-    result="$(list_templates)"
-    assert_contains "$result" "alpha" "list_templates includes alpha.yml"
-
-    assert_contains "$result" "beta" "list_templates includes beta.yaml"
-
-    # Should strip extension
-    assert_not_contains "$result" ".yml" "list_templates strips extensions"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: get_template_path
-# =============================================================================
-test_get_template_path() {
-    echo ""
-    echo "Testing get_template_path..."
-    setup_test_env
-    init_templates_dir
-
-    # Create test template
-    printf 'layout: default\n' > "$HYDRA_TEMPLATES_DIR/mytest.yml"
-
-    # Test get_template_path
-    result="$(get_template_path "mytest")"
-    assert_equal "$HYDRA_TEMPLATES_DIR/mytest.yml" "$result" "get_template_path returns correct path"
-
-    get_template_path "mytest" >/dev/null 2>&1
-    assert_success $? "get_template_path succeeds for existing template"
-
-    get_template_path "nonexistent" >/dev/null 2>&1
-    assert_failure $? "get_template_path fails for missing template"
-
-    # Test .yaml extension support
-    printf 'layout: dev\n' > "$HYDRA_TEMPLATES_DIR/yamltest.yaml"
-    result="$(get_template_path "yamltest")"
-    assert_equal "$HYDRA_TEMPLATES_DIR/yamltest.yaml" "$result" "get_template_path finds .yaml files"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: show_template
-# =============================================================================
-test_show_template() {
-    echo ""
-    echo "Testing show_template..."
-    setup_test_env
-    init_templates_dir
-
-    # Create test template
-    printf 'layout: dev\nai_tool: claude\n' > "$HYDRA_TEMPLATES_DIR/showtest.yml"
-
-    # Test show_template
-    result="$(show_template "showtest")"
-    assert_contains "$result" "layout: dev" "show_template displays content"
-
-    # Non-existent template
-    show_template "nonexistent" >/dev/null 2>&1
-    assert_failure $? "show_template fails for missing template"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: delete_template
-# =============================================================================
-test_delete_template() {
-    echo ""
-    echo "Testing delete_template..."
-    setup_test_env
-    init_templates_dir
-
-    # Create and delete template
-    printf 'layout: default\n' > "$HYDRA_TEMPLATES_DIR/todelete.yml"
-    delete_template "todelete" --force >/dev/null 2>&1
-    assert_success $? "delete_template succeeds"
-
-    [ ! -f "$HYDRA_TEMPLATES_DIR/todelete.yml" ]
-    assert_success $? "delete_template removes file"
-
-    # Delete non-existent
-    delete_template "nonexistent" --force >/dev/null 2>&1
-    assert_failure $? "delete_template fails for missing template"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: get_template_field
-# =============================================================================
-test_get_template_field() {
-    echo ""
-    echo "Testing get_template_field..."
-    setup_test_env
-    init_templates_dir
-
-    # Create test template with various fields
-    cat > "$HYDRA_TEMPLATES_DIR/fields.yml" << 'EOF'
-# Comment line
-layout: dev
-ai_tool: claude
-description: "My test template"
-nested:
-  - item1
-  - item2
-EOF
-
-    result="$(get_template_field "$HYDRA_TEMPLATES_DIR/fields.yml" "layout")"
-    assert_equal "dev" "$result" "get_template_field extracts layout"
-
-    result="$(get_template_field "$HYDRA_TEMPLATES_DIR/fields.yml" "ai_tool")"
-    assert_equal "claude" "$result" "get_template_field extracts ai_tool"
-
-    result="$(get_template_field "$HYDRA_TEMPLATES_DIR/fields.yml" "description")"
-    assert_equal "My test template" "$result" "get_template_field extracts quoted value"
-
-    result="$(get_template_field "$HYDRA_TEMPLATES_DIR/fields.yml" "nonexistent")"
-    assert_equal "" "$result" "get_template_field returns empty for missing field"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Run all tests
 # =============================================================================
 # Test: "hydra template create" from a head's session copies that head's config
 # =============================================================================
@@ -296,19 +87,6 @@ test_template_create_from_head_session() {
     rm -rf "$_tcs_root"
 }
 
-# =============================================================================
-echo "Running template.sh unit tests..."
-echo "================================"
-echo ""
-
-test_init_templates_dir
-test_validate_template_name
-test_create_template
-test_list_templates
-test_get_template_path
-test_show_template
-test_delete_template
-test_get_template_field
 test_template_create_from_head_session
 
 test_summary

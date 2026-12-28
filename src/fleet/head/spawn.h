@@ -64,6 +64,8 @@ void windows_layout(const char *layout, const struct start *start);
 HYDRA_MUST_USE bool template_find(const char *name, char path[F_PATH]);
 /* A top-level field such as layout, to free, or NULL. */
 char *template_field(const char *path, const char *field);
+/* hydra template */
+int template_command(int argc, char **argv);
 /* The template with its variables filled in, and the worktree's own settings
  * after it; to free, or NULL. */
 char *template_fill(const char *path, const struct start *start);
@@ -93,7 +95,6 @@ char *github_pull_create(const char *branch, bool draft);
  * "claude:2,codex:1". An exit status. */
 int spawn_many(const struct spawn_wish *wish, long count, const char *agents);
 
-/* hydra spawn, and pr-create BRANCH [--draft] for hydra pr. */
+/* hydra spawn */
 int spawn_command(int argc, char **argv);
-int pull_create_command(int argc, char **argv);
 #endif

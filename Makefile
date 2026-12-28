@@ -90,7 +90,7 @@ test: $(SHELL_TEST_PREREQS)
 # Fixed PR feedback lane. Keep the shell and native selection explicit so this
 # target remains useful for every change and does not depend on changed-file
 # heuristics. Shared prerequisites are built before any stateful test starts.
-FAST_SHELL_TESTS = foundation paths state json_output git_simple project_trust spawn_settings tmux lifecycle
+FAST_SHELL_TESTS = foundation paths state json_output git_simple project_trust spawn_settings lifecycle
 # test-task-result only decodes what the shell cases hand it.
 FAST_NATIVE_CASES = $(addprefix fleet-case-native-,$(filter-out task-result,$(FLEET_TEST_NAMES)))
 .PHONY: test-fast-native
@@ -538,7 +538,7 @@ $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.
 
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
-FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(BUILD_DIR)/libhydra.o
+FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(BUILD_DIR)/libhydra.o $(BUILD_DIR)/hydra_usage.o
 FLEET_TEST_NAMES = fleet task-package task-result workflow-data workflow-schedule workflow-drive workflow-steps agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets fleet-edges placement parallel shape locks schedule-slots activity-coverage
 FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 
