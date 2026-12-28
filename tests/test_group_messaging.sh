@@ -23,7 +23,6 @@ setup_test_env() {
     . "$SCRIPT_DIR/../lib/output.sh"
     . "$SCRIPT_DIR/../lib/identity.sh"
     . "$SCRIPT_DIR/../lib/state_v2.sh"
-    . "$SCRIPT_DIR/../lib/state.sh"
     . "$SCRIPT_DIR/../lib/messages.sh"
     . "$SCRIPT_DIR/../lib/cmd_fleet.sh"
     cmd_send() { _messages_native send "$@"; }

@@ -4,7 +4,7 @@
 #include "hydra_text.h"
 
 /* The heads of the project of the working directory, read from state v2 as
- * lib/state.sh and lib/state_v2.sh do. */
+ * lib/state_v2.sh does. */
 struct f_head { char project[64], id[64], directory[F_PATH]; };
 /* Every record of the project, stopped heads too, in name order. */
 struct f_heads { char project[64]; struct f_head_row { struct f_head head; char *branch; } *rows; size_t count; };
@@ -26,6 +26,8 @@ HYDRA_MUST_USE bool f_head_of_branch(const char *branch, struct f_head *head);
 char *f_branch_of_session(const char *session);
 /* A one-line field of the head's record, to free; "" when it has none. */
 char *f_head_field(const struct f_head *head, const char *name);
+/* Saves a field of a branch's head under the lock of the project's state. */
+HYDRA_MUST_USE bool f_head_put(const char *branch, const char *name, const char *value);
 /* The first line of what a command prints, to free; NULL when it failed. */
 char *f_answer_line(char *const argv[]);
 /* Whether id is kind ("head_", "instance_") and hexadecimal digits. */

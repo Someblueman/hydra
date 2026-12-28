@@ -1,5 +1,4 @@
 #include "fleet/terminal/terminal.h"
-#include "fleet/state/locks.h"
 #include "fleet/state/records.h"
 #include "fleet/support/caller.h"
 #include "fleet/support/files.h"
@@ -21,14 +20,6 @@ static bool name_valid(const char *name) {
     if (*name && *name != '-' && strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == strlen(name)) return true;
     return f_say_no(&by, "invalid_input", USAGE, "Invalid group name '%s' (use alphanumeric, dash, underscore)", name);
 }
-/* "-" clears it. */
-static bool put_group(const char *branch, const char *name) {
-    struct f_head head; char lock[96]; bool done;
-    if (!f_head_of_branch(branch, &head) || f_format(lock, sizeof(lock), "state_%s", head.project) || !f_lock(lock, "head state mutation")) return false;
-    done = f_record_is(head.directory, "branch", branch) && f_record_put(head.directory, "group", name);
-    f_unlock(lock);
-    return done;
-}
 static bool has_head(const char *branch) { struct f_head head; return f_head_of_branch(branch, &head) && f_record_has(head.directory, "session"); }
 
 static int create(int argc, char **argv) {
@@ -37,7 +28,7 @@ static int create(int argc, char **argv) {
     if (!name_valid(name)) return 1;
     for (int i = 1; i < argc; i++) {
         if (!has_head(argv[i])) { fprintf(stderr, "Warning: No session found for branch '%s', skipping\n", argv[i]); skipped++; }
-        else if (put_group(argv[i], name)) { printf("Added '%s' to group '%s'\n", argv[i], name); added++; }
+        else if (f_head_put(argv[i], "group", name)) { printf("Added '%s' to group '%s'\n", argv[i], name); added++; }
         else { fprintf(stderr, "Error: Failed to add '%s' to group\n", argv[i]); skipped++; }
     }
     printf("\nGroup '%s': %zu added, %zu skipped\n", name, added, skipped);
@@ -98,7 +89,7 @@ static int show(const char *branch) {
 static int change(const char *branch, const char *name) {
     bool clear = !strcmp(name, "--clear");
     if (!clear && !name_valid(name)) return 1;
-    if (!put_group(branch, clear ? "-" : name)) { fprintf(stderr, "Error: Failed to %s group\n", clear ? "clear" : "set"); return 1; }
+    if (!f_head_put(branch, "group", clear ? "-" : name)) { fprintf(stderr, "Error: Failed to %s group\n", clear ? "clear" : "set"); return 1; }
     if (clear) printf("Cleared group for '%s'\n", branch); else printf("Set group for '%s' to '%s'\n", branch, name);
     return 0;
 }

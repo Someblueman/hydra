@@ -1,4 +1,6 @@
 #include "fleet/state/heads.h"
+#include "fleet/state/locks.h"
+#include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
@@ -83,6 +85,13 @@ bool f_head_of_branch(const char *branch, struct f_head *head) {
     if (known) *head = *found;
     f_heads_free(&heads);
     return known;
+}
+bool f_head_put(const char *branch, const char *name, const char *value) {
+    struct f_head head; char lock[96]; bool done;
+    if (!f_head_of_branch(branch, &head) || f_format(lock, sizeof(lock), "state_%s", head.project) || !f_lock(lock, "head state mutation")) return false;
+    done = f_record_is(head.directory, "branch", branch) && f_record_put(head.directory, name, value);
+    f_unlock(lock);
+    return done;
 }
 char *f_branch_of_session(const char *session) {
     struct f_heads heads; char *branch = NULL;

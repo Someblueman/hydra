@@ -8,6 +8,7 @@
 #include "fleet/epics/epics.h"
 #include "fleet/events/events.h"
 #include "fleet/exec/exec.h"
+#include "fleet/pull/pull.h"
 #include "fleet/reports/reports.h"
 #include "fleet/head/head.h"
 #include "fleet/head/spawn.h"
@@ -86,7 +87,7 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
 static bool early_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
-        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"doctor", doctor_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr-create", pull_create_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command},
+        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"doctor", doctor_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr", pull_command}, {"template", template_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command},
         {"switch", switch_command}, {"cycle-layout", cycle_layout_command}, {"tail", tail_command}, {"broadcast", broadcast_command}, {"wait-idle", wait_idle_command}, {"group", group_command}, {"dashboard", dashboard_command}, {"dashboard-exit", dashboard_exit_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

@@ -1,6 +1,21 @@
 #!/bin/sh
 # hydra reply: see what an agent waits for, and answer it.
 
+# Sets STATE_DURATION to a duration in seconds as short text ("5m", "2h 3m").
+state_load_duration() {
+    _fd_seconds="$1"
+    case "$_fd_seconds" in ''|-|*[!0-9]*) STATE_DURATION=-; return 0 ;; esac
+    if [ "$_fd_seconds" -lt 60 ]; then
+        STATE_DURATION="$((_fd_seconds))s"
+    elif [ "$_fd_seconds" -lt 3600 ]; then
+        STATE_DURATION="$((_fd_seconds / 60))m"
+    elif [ "$_fd_seconds" -lt 86400 ]; then
+        STATE_DURATION="$((_fd_seconds / 3600))h $((_fd_seconds % 3600 / 60))m"
+    else
+        STATE_DURATION="$((_fd_seconds / 86400))d $((_fd_seconds % 86400 / 3600))h"
+    fi
+}
+
 # The request as JSON: its text, and its questions with their options.
 _cmd_reply_show_json() {
     _crj_text="$AGENT_REPLY_DETAIL"

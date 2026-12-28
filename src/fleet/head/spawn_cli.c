@@ -242,11 +242,10 @@ static int finish(const char *branch, const char *session, const char *agent, co
     return 0;
 }
 static void open_pull(const struct start *start) {
-    char lock[96], *number; bool kept;
+    char *number; bool kept;
     fprintf(stderr, "Creating draft PR for branch '%s'...\n", start->branch);
     if (!(number = github_pull_create(start->branch, true))) { fputs("Warning: Failed to create PR; the head was still created\n", stderr); return; }
-    kept = !f_format(lock, sizeof(lock), "state_%s", start->head.project) && f_lock(lock, "record pull request");
-    if (kept) { kept = f_record_put(start->head.directory, "pr", number); f_unlock(lock); }
+    kept = f_head_put(start->branch, "pr", number);
     fprintf(stderr, kept ? "Created draft PR #%s\n" : "Warning: created draft PR #%s, but it could not be recorded\n", number);
     free(number);
 }

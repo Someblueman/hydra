@@ -201,9 +201,3 @@ char *github_pull_create(const char *branch, bool draft) {
     free(out);
     return number;
 }
-int pull_create_command(int argc, char **argv) {
-    char *number = argc >= 1 && argc <= 2 ? github_pull_create(argv[0], argc == 2 && !strcmp(argv[1], "--draft")) : NULL;
-    if (number) puts(number);
-    free(number);
-    return number ? 0 : 1;
-}
