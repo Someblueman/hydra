@@ -182,10 +182,10 @@ static volatile sig_atomic_t cancelled, pending;
 static void on_cancel(int signal_number) { (void)signal_number; cancelled = pending = 1; }
 static void on_child(int signal_number) { (void)signal_number; }
 static void on_stop(int signal_number) { f_stopped = signal_number; }
-static void handle(int signal_number, void (*handler)(int)) {
+static void handle(int signal_number, void (*handler)(int), int flags) {
     struct sigaction action;
     memset(&action, 0, sizeof(action));
-    action.sa_handler = handler;
+    action.sa_handler = handler; action.sa_flags = flags;
     sigemptyset(&action.sa_mask);
     (void)sigaction(signal_number, &action, NULL);
 }
@@ -196,8 +196,8 @@ static bool ignored(int signal_number) {
 }
 void step_trap(void) {
     cancelled = pending = 0;
-    for (size_t i = 0; i < CANCELLING; i++) if (!ignored(cancelling[i])) handle(cancelling[i], on_cancel);
-    handle(SIGCHLD, on_child);
+    /* What the worker reads from git meanwhile is read to its end. */
+    for (size_t i = 0; i < CANCELLING; i++) if (!ignored(cancelling[i])) handle(cancelling[i], on_cancel, SA_RESTART);
 }
 static bool put_on(const char *path, int flags, int descriptor) {
     int fd = open(path, flags, 0600); bool done = fd >= 0 && dup2(fd, descriptor) >= 0;
@@ -209,8 +209,8 @@ static bool put_on(const char *path, int flags, int descriptor) {
 static void child(struct step *step, step_job job, const char *out, const char *errors, const sigset_t *mask) {
     int status = 126;
     (void)signal(SIGINT, SIG_IGN); (void)signal(SIGQUIT, SIG_IGN); (void)signal(SIGCHLD, SIG_DFL); (void)signal(SIGPIPE, SIG_IGN);
-    if (!ignored(SIGTERM)) handle(SIGTERM, on_stop);
-    if (!ignored(SIGHUP)) handle(SIGHUP, on_stop);
+    if (!ignored(SIGTERM)) handle(SIGTERM, on_stop, 0);
+    if (!ignored(SIGHUP)) handle(SIGHUP, on_stop, 0);
     (void)sigprocmask(SIG_SETMASK, mask, NULL);
     if (put_on("/dev/null", O_RDONLY, STDIN_FILENO) && put_on(out, O_WRONLY | O_CREAT | O_TRUNC, STDOUT_FILENO) && put_on(errors, O_WRONLY | O_CREAT | O_TRUNC, STDERR_FILENO)) status = job(step);
     if (fflush(stdout) && !status) status = 1;
@@ -244,6 +244,9 @@ int step_run(struct step *step, step_job job, const char *out, const char *error
     sigemptyset(&held); sigaddset(&held, SIGCHLD);
     for (size_t i = 0; i < CANCELLING; i++) sigaddset(&held, cancelling[i]);
     (void)sigprocmask(SIG_BLOCK, &held, &before);
+    /* Only here: elsewhere the end of a child would break off a read of its
+     * output, which macOS does when both come at once. */
+    handle(SIGCHLD, on_child, 0);
     if (!cancelled && !(pid = fork())) child(step, job, out, errors, &before);
     if (!cancelled && pid > 0) { remember(step, pid); status = wait_for(pid, &before); }
     (void)sigprocmask(SIG_SETMASK, &before, NULL);

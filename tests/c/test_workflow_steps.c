@@ -2,6 +2,7 @@
 #include "fleet/state/records.h"
 #include "fleet/steps/steps.h"
 #include <assert.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -124,14 +125,33 @@ static void fix_prompt(void) {
     assert(step_fix_start(&step));
     expect(step.attempt, "fix-prompt", "fix it\n\nThe review:\nit is bad\n\n");
 }
+/* A signal while the worker reads from git, a cancellation or the end of a
+ * child, does not cut the answer short. */
+static void interrupted(void) {
+    static const char *const head[] = {"rev-parse", "HEAD", NULL}, *const signals[] = {"CHLD", "TERM"};
+    const char *path = getenv("PATH"); char *real, *before = git_answer(tree, head), *answer, tools[F_PATH], script[F_PATH + 128], search[2 * F_PATH];
+    assert(path && before && (real = strdup(path)) && !f_path(tools, sizeof(tools), root, "tools"));
+    for (size_t i = 0; i < 2; i++) {
+        assert(!f_format(script, sizeof(script), "#!/bin/sh\nkill -%s $PPID\nsleep 0.1\nPATH='%s' exec git \"$@\"\n", signals[i], real));
+        put(tools, "git", script);
+        assert(!f_path(script, sizeof(script), tools, "git") && !chmod(script, 0700) && !f_format(search, sizeof(search), "%s:%s", tools, real) && !setenv("PATH", search, 1));
+        step_trap();
+        answer = git_answer(tree, head);
+        assert(answer && !strcmp(answer, before) && step_cancelled() == (i == 1));
+        free(answer);
+        assert(!setenv("PATH", real, 1));
+    }
+    (void)signal(SIGTERM, SIG_DFL); (void)signal(SIGINT, SIG_DFL); (void)signal(SIGHUP, SIG_DFL);
+    free(real); free(before);
+}
 int main(void) {
     const char *tmp = getenv("TMPDIR");
     assert(!f_format(root, sizeof(root), "%s/hydra-steps-test.XXXXXX", tmp && *tmp ? tmp : "/tmp") && mkdtemp(root) && !f_path(tree, sizeof(tree), root, "worker") && !f_mkdirs(tree) && !f_path(run, sizeof(run), root, "run"));
     f_home = root; f_hydra = "hydra";
     repository(".");
     put(run, "graph.tsv", "workflow\tadd-greeting\n"); put(run, "run-id", "run_1\n");
-    committed_and_withheld(); renamed_to_secret(); nested_repository(); ignored_files(); fix_prompt();
+    committed_and_withheld(); renamed_to_secret(); nested_repository(); ignored_files(); fix_prompt(); interrupted();
     assert(!f_remove_tree(root));
-    puts("workflow steps: the commit of an agent's work, withheld secrets, nested repositories, ignored files and a fix's prompt passed");
+    puts("workflow steps: the commit of an agent's work, withheld secrets, nested repositories, ignored files, a fix's prompt and signals while git answers passed");
     return 0;
 }
