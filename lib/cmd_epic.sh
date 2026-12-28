@@ -22,7 +22,7 @@ Hydra epic form (epic-1). Publish it with: hydra epic propose <epic.json>
 
 epic    Always "epic-1".
 goal    What all the parts together achieve.
-parts   1 to 32 parts. Each is one plan with one result. Each has a unique id
+parts   1 to 63 parts. Each is one plan with one result. Each has a unique id
         (lowercase letters and digits, separated by single - or _) and:
           needs      ids of the parts whose results it builds on. It starts once
                      they are on the epic's branch. Parts that do not need each
@@ -36,6 +36,14 @@ parts   1 to 32 parts. Each is one plan with one result. Each has a unique id
                      written so far, and the user approves that plan, unless
                      the user let plans start alone (hydra epic approve --plans).
                      Parts that do not need it go on.
+          each       a list of 1 to 32 items: the part stands for one part for
+                     every item, named <id>-<item>. An item is an id, or
+                     {"id": ..., "value": ...} when the text is no id, such as a
+                     path. "{each}" in the objective and the plan is the item'"'"'s
+                     value, and in needs its id, so "needs": ["prep-{each}"]
+                     lets each copy follow the matching copy of another part.
+                     A part that needs this one needs every copy. Use it for
+                     the same work on many modules, files or cases.
           milestone  instead of plan and objective: what to judge at this point
                      of the epic. When the parts it needs are done, an agent
                      reviews whether the work so far leads to the goal and

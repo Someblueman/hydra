@@ -128,7 +128,9 @@ json_object *epic_normal(json_object *draft, json_object *errors) {
         return NULL;
     }
     if (!text_within(f_field(draft, "goal"), EPIC_GOAL_LIMIT)) plan_error(errors, "goal", "invalid_epic", "goal must be text of 1 to 2000 bytes");
-    if (!plan_list(parts, 1, EPIC_PARTS)) { plan_error(errors, "parts", "invalid_epic", "expected 1 to 32 parts"); return NULL; }
+    if (!plan_list(parts, 1, EPIC_PARTS)) { plan_error(errors, "parts", "invalid_epic", "expected 1 to 63 parts"); return NULL; }
+    parts = epic_fan_out(parts, errors);
+    if (!plan_list(parts, 1, EPIC_PARTS)) { plan_error(errors, "parts", "invalid_epic", "expected 1 to 63 parts, counting the copies that each makes"); json_object_put(parts); return NULL; }
     out = json_object_new_object();
     list = json_object_new_array();
     f_string_add(out, "epic", EPIC_FORM);
@@ -138,6 +140,7 @@ json_object *epic_normal(json_object *draft, json_object *errors) {
     json_object_object_add(out, "parts", list);
     normal_criteria(draft, out, errors);
     check_graph(list, errors);
+    json_object_put(parts);
     if (!json_object_array_length(errors)) return out;
     json_object_put(out);
     return NULL;

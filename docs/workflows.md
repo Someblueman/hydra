@@ -664,6 +664,24 @@ agents of the plan it writes. A step that
 fixes work a review rejected keeps the words Hydra gives it. A part that ran on
 another computer hands over only the files it changed.
 
+### The same work for many things
+
+When the same work has to be done for many modules, files or cases, one part
+can stand for all of them:
+
+```json
+{"id": "port", "each": ["auth", "billing", {"id": "ui", "value": "src/web/ui"}],
+ "plan": {"plan": "simple-1", "objective": "Port {each} to the new API", "steps": ["..."], "done_when": ["..."]}}
+```
+
+Hydra makes one part for every item, here `port-auth`, `port-billing` and
+`port-ui`, and writes the item's value wherever the objective or the plan says
+`{each}`. They run side by side like any parts, as many at a time as you
+allowed. A part that needs `port` waits for all of them. In `needs`, `{each}`
+is the item's id, so `"needs": ["prepare-{each}"]` makes each copy follow the
+matching copy of another such part. An epic has at most 63 parts, counting the
+copies.
+
 ### Milestones
 
 A long epic can go wrong early and only show it at the end. A milestone is a
