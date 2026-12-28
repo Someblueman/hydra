@@ -59,7 +59,7 @@ assert_success $? 'and the new attempt hears which step failed' || cat "$root/to
 assert_success $? 'the first attempt hears of no failure'
 grep -q 'the part store failed and is tried again, attempt 2 of 2' "$store/epics/notes/advance.log"
 assert_success $? 'what Hydra did is written down' || cat "$store/epics/notes/advance.log"
-[ -s "$(hydra path notes-epic)/store.txt" ] && [ ! -e "$(hydra path notes-epic)/wrong-store.txt" ]
+test -s "$(hydra path notes-epic)/store.txt" && test ! -e "$(hydra path notes-epic)/wrong-store.txt"
 assert_success $? 'the second attempt starts from the epic.s branch, without the first one.s changes'
 
 wait_part notes never 'planning'
