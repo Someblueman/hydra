@@ -202,6 +202,9 @@ If you installed a timer entry before, install it again to get these fixes.
 - The control centre asks each host one question every two seconds instead of three, and a
   host where nothing changed answers only that: a seventeenth of the work on the host. Over a
   line of 25 ms a refresh takes 80 ms instead of 135. An older Hydra is asked as before.
+- `hydra switch`, `tail`, `broadcast`, `wait-idle`, `group`, `dashboard` and `cycle-layout`
+  are part of the native program. `hydra tail -f` ends when the session ends, `broadcast`
+  accepts `--` before its text, and `group wait` refuses an interval of 0.
 
 ## [5.2.0] - 2026-12-27
 
