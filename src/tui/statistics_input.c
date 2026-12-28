@@ -151,6 +151,7 @@ bool statistics_typing(const struct app *app) {
 
 static void filter_changed(struct app *app) {
     app->statistics->step_scroll = 0;
+    statistics_request(app);
     statistics_visible(app);
 }
 
@@ -229,6 +230,7 @@ static bool filter_action(struct app *app, enum key_action action) {
     else return false;
     v->detail = false; v->evidence_focus = false;
     if (statistics_cohorts_shown(app)) v->step_scroll = 0;
+    statistics_request(app);
     return true;
 }
 
@@ -247,7 +249,7 @@ static void typing_action(struct app *app, enum key_action action) {
     struct statistics_view *v = app->statistics;
     if (action == KEY_STATS_FILTER) v->typing = true;
     else if (action == KEY_STATS_FILTER_KEEP) v->typing = false;
-    else if (action == KEY_STATS_FILTER_CLEAR) { v->typing = false; v->filter.query[0] = '\0'; }
+    else if (action == KEY_STATS_FILTER_CLEAR) { v->typing = false; v->filter.query[0] = '\0'; filter_changed(app); }
     else if (action == KEY_STATS_FILTER_UP || action == KEY_STATS_FILTER_DOWN)
         statistics_move(app, action == KEY_STATS_FILTER_DOWN ? 1 : -1);
 }
@@ -281,7 +283,7 @@ void statistics_perform(struct app *app, enum key_action action) {
 bool statistics_back(struct app *app) {
     struct statistics_view *v = app->statistics;
     if (!v || app->view != 8) return false;
-    if (v->filter.query[0]) { v->filter.query[0] = '\0'; statistics_visible(app); }
+    if (v->filter.query[0]) { v->filter.query[0] = '\0'; filter_changed(app); }
     else if (v->detail && v->evidence_focus && stats_side(app)) v->evidence_focus = false;
     else if (v->detail) { v->detail = false; v->evidence_focus = false; }
     else app->view = v->back_view;

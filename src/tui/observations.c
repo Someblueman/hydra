@@ -101,7 +101,7 @@ static bool observation_shown(const struct app *app, size_t source) {
 static void observation_accept(struct app *app, size_t source, FILE *input) {
     bool ok=true;
     if (source==OBSERVE_WORKFLOWS) { ok=accept_workflows(app,input)==0; statistics_graph_arrived(app,ok); }
-    else if (source==OBSERVE_STATISTICS) (void)accept_statistics(app,input);
+    else if (source==OBSERVE_STATISTICS) ok=accept_statistics(app,input)==0;
     else ok=native_links_accept(app,input);
     app->observations->kept[source].valid=ok;
     app->observations->kept[source].stamp=app->observations->kept[source].asked;
@@ -157,6 +157,25 @@ static bool workflow_shortcut(struct app *app, size_t source, bool asked) {
     return true;
 }
 
+/* What the states of the recorded runs are now; 0 until the repository is found. */
+static unsigned long long run_states(const struct app *app) {
+    const struct store_location *where=snapshot_where(app->snapshot);
+    struct store_runs runs;
+    if (!where) return 0;
+    store_runs(where,&runs);
+    return runs.states;
+}
+
+/* The figures of Stats cover days: a good sample is shown for this long, or
+ * until a run starts, ends or waits. What the user does (opening the page,
+ * its filters, ctrl+r) asks for a new one with statistics_request. */
+#define STATISTICS_SECONDS 30
+static bool statistics_current(const struct app *app) {
+    time_t age=app->statistics ? time(NULL)-app->statistics->received : -1;
+    return app->observations->kept[OBSERVE_STATISTICS].valid && age>=0 && age<STATISTICS_SECONDS &&
+        app->observations->kept[OBSERVE_STATISTICS].stamp==run_states(app);
+}
+
 /* The store answers the workflow sources only once the first refresh has
  * found the repository; until then their reads wait for it. */
 static bool location_pending(const struct app *app, size_t source) {
@@ -169,6 +188,7 @@ static void observation_start(struct app *app, size_t source) {
     static const char *const commands[]={[OBSERVE_WORKFLOWS]="tui-data",[OBSERVE_STATISTICS]="statistics-data",[OBSERVE_LINKS]="--workspace-links"};
     char *argv[]={(char *)app->hydra,"workflow",(char *)commands[source],NULL};
     app->observations->again[source]=false;
+    if (source==OBSERVE_STATISTICS) app->observations->kept[source].asked=run_states(app);
     if (!native_capture_start(&app->observations->jobs[source],argv,observation_budget(app,source))) observation_accept(app,source,NULL);
 }
 
@@ -219,6 +239,7 @@ static void observation_tick(struct app *app, size_t source, bool request) {
     if (job->pid) return;
     if (!request && !app->observations->again[source]) return;
     if (location_pending(app,source)) { app->observations->again[source]=true; return; }
+    if (source==OBSERVE_STATISTICS && !app->observations->again[source] && statistics_current(app)) return;
     if (observation_shown(app,source) && !workflow_shortcut(app,source,app->observations->again[source])) observation_start(app,source);
     app->observations->again[source]=false;
 }

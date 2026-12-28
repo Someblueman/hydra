@@ -110,6 +110,9 @@ struct store_runs {
     /* Changes when the records a settled run is shown from change: its
      * state, its step directories and its spawned heads' retirement. */
     unsigned long long records;
+    /* Changes when a run is added or removed or its state is written, and not
+     * while one merely goes on: a run started, waits or has ended. */
+    unsigned long long states;
 };
 void store_runs(const struct store_location *where, struct store_runs *runs);
 

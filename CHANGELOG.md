@@ -81,6 +81,9 @@ If you installed a timer entry before, install it again to get these fixes.
   process. From about 24 runs on the page gave up before the read was done; 50 runs took 7.9
   seconds and now take 0.06. One unreadable file in a run no longer stops the whole page.
   Without `hydra-fleet` the feed says that it cannot show runs.
+- Stats reads its figures again every 30 seconds instead of every two, and at once when you
+  open it, change a filter or the range, or a run starts, waits or ends. The status line says
+  how old they are.
 - The end of a Codex turn reads only the end of the session files of other heads, where the
   account's limits are. With 25 sessions of 10 MB it took 84 ms and now takes 7.
 
