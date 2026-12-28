@@ -72,7 +72,7 @@ test_post_commit_rollback_retires_head() {
 
     HYDRA_LIB_DIR="$REPO_ROOT/lib"
     export HYDRA_LIB_DIR
-    for library in locks identity state_v2 state tmux git lifecycle events spawn; do
+    for library in locks identity state_v2 state tmux git lifecycle events cmd_fleet spawn; do
         # shellcheck source=/dev/null
         . "$HYDRA_LIB_DIR/$library.sh"
     done

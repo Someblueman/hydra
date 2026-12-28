@@ -121,19 +121,26 @@ static long tries(void) {
     const char *text = getenv("HYDRA_LOCK_RETRIES");
     return text && number(text) && strlen(text) < 9 ? strtol(text, NULL, 10) : 100;
 }
-bool f_lock(const char *name, const char *operation) {
-    const struct timespec pause = {0, RETRY_MS * 1000000L}; char path[F_PATH], directory[F_PATH];
-    if (!lock_path(path, name) || f_path(directory, sizeof(directory), f_home, "locks") || f_mkdirs(directory)) return false;
-    for (long left = tries(); left > 0 && !f_stopped; left--) {
+bool f_lock_at(const char *path, const char *operation, long attempts) {
+    const struct timespec pause = {0, RETRY_MS * 1000000L};
+    for (long left = attempts; left > 0 && !f_stopped; left--) {
         if (take(path, operation) || (break_stale(path) && take(path, operation))) return true;
         if (left > 1) nanosleep(&pause, NULL);
     }
     return false;
 }
-void f_unlock(const char *name) {
-    char path[F_PATH], own[32], *pid;
-    if (!lock_path(path, name) || f_format(own, sizeof(own), "%ld", (long)getpid())) return;
+void f_unlock_at(const char *path) {
+    char own[32], *pid;
+    if (f_format(own, sizeof(own), "%ld", (long)getpid())) return;
     pid = f_read_line(path, "pid", 64);
     if (pid && !strcmp(pid, own)) empty(path);
     free(pid);
+}
+bool f_lock(const char *name, const char *operation) {
+    char path[F_PATH], directory[F_PATH];
+    return lock_path(path, name) && !f_path(directory, sizeof(directory), f_home, "locks") && !f_mkdirs(directory) && f_lock_at(path, operation, tries());
+}
+void f_unlock(const char *name) {
+    char path[F_PATH];
+    if (lock_path(path, name)) f_unlock_at(path);
 }

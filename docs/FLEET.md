@@ -28,7 +28,7 @@ real hosts remains on the [roadmap](ROADMAP.md).
 
 ## Architecture and installation
 
-The optional `hydra-fleet` executable is C. It owns JSON validation, SSH transport,
+The `hydra-fleet` executable is C. It owns JSON validation, SSH transport,
 bounded child processes, aggregation, and fleet configuration/bundles. OpenSSH owns
 host resolution, SSH credentials, host keys, and connection sharing. Head and workflow
 mutations invoke the existing shell CLI with argv; they do not write live Hydra
@@ -46,9 +46,8 @@ make test-fleet
 ```
 
 JSON-C is linked statically into the fleet executable. Deployed hosts do not need
-`jq`, Python, Go, or a JSON-C shared library. The normal shell-only CLI remains
-available without the fleet executable or its build dependencies, except for
-workflows: `hydra workflow run` and plans are driven by this executable alone.
+`jq`, Python, Go, or a JSON-C shared library. Heads, workflows and
+plans need this executable, also on one computer.
 `install.sh` copies a prebuilt fleet executable when present; without one (or
 with `HYDRA_INSTALL_FLEET=never`) it finishes and warns that workflows are
 unavailable, `required` refuses an absent executable, and `hydra doctor` reports

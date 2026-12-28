@@ -60,6 +60,13 @@ If you installed a timer entry before, install it again to get these fixes.
   asked, the last known state of a pull request is shown.
 - `hydra lifecycle` and `hydra wait` run in `hydra-fleet` and need it. A wait notices an outcome
   within a fifth of a second instead of one, and refuses an unknown condition as JSON too.
+- Recording an event and `hydra events` run in `hydra-fleet`, so starting, resuming and
+  finishing a head need it. Recording one took 40 milliseconds and now takes 3.
+  `hydra events repair` no longer takes seconds on a long log.
+- `hydra admission` runs in `hydra-fleet`. Commands that wait for a place cost almost
+  nothing: four of them used 11 seconds of processor time in a minute, now 0.03.
+- A workflow run that ends right after its last steps no longer leaves their
+  `step.succeeded` out of its events.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 
 ## [5.2.0] - 2026-12-27

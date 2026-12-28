@@ -1,4 +1,6 @@
 #include "fleet/messages/messages.h"
+#include "fleet/admission/admission.h"
+#include "fleet/events/events.h"
 #include "fleet/list/list.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
@@ -83,6 +85,7 @@ static json_object *fleet_serve_cli(void) {
 static bool printing_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
+        {"admission", admission_command}, {"events", events_command}, {"event", event_command},
         {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

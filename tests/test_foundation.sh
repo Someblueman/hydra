@@ -18,7 +18,7 @@ mkdir -p "$HYDRA_HOME" "$repo"
 # shellcheck source=helpers.sh
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
-for library in output locks identity state_v2 events cmd_foundation; do
+for library in output locks identity state_v2 events cmd_foundation cmd_fleet; do
     # shellcheck source=/dev/null
     . "$HYDRA_LIB_DIR/$library.sh"
 done
@@ -192,19 +192,32 @@ assert_failure $? "partial event is detected"
 try_lock "$event_lock" "test held event writer"
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
-event_repair_file "$event_file" "$project_id" "$head_id" >/dev/null 2>&1
+"$HYDRA_BIN" events repair --project "$project_id" --head "$head_id" >/dev/null 2>&1
 assert_failure $? "event repair refuses a concurrent writer"
 grep -q partial "$event_file"
 assert_success $? "failed event repair preserves corrupt input"
 release_lock "$event_lock"
 unset HYDRA_LOCK_RETRIES
-repair_backup="$(event_repair_file "$event_file" "$project_id" "$head_id")"
+repair_backup="$("$HYDRA_BIN" events repair --project "$project_id" --head "$head_id")"
 assert_success $? "event repair preserves corrupt input"
+repair_backup="${repair_backup#Corrupt input saved to }"
 assert_test "event repair backup exists" -f "$repair_backup"
 event_verify_file "$event_file"
 assert_success $? "repaired stream verifies"
 HYDRA_HOME="$test_root/home" "$HYDRA_BIN" events verify --project "$project_id" --head "$head_id" >/dev/null
 assert_success $? "events command verifies an explicit head"
+# A log that lost its last newline, as a copy or an editor may leave it.
+printf '%s' "$(cat "$event_file")" > "$test_root/events" && cp "$test_root/events" "$event_file"
+event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started >/dev/null
+event_verify_file "$event_file"
+assert_success $? "an event after a lost newline gets a line of its own"
+events() { "$HYDRA_BIN" events "$@" --project "$project_id" --head "$head_id"; }
+assert_equal "$(tail -n 1 "$event_file")" "$(events tail --max-events 1)" "tail prints the last events"
+assert_equal "$(cat "$event_file")" "$(events tail)" "tail prints a short log whole"
+assert_equal "" "$(events tail --max-events 0)" "tail of no events prints nothing"
+assert_equal "$(grep lifecycle.started "$event_file")" "$(events filter --type lifecycle.started)" "filter prints the events of a type"
+event_emit "$project_id" "$head_id" "$instance_id" lifecycle.started hydra local 'nonsense' >/dev/null 2>&1
+assert_failure $? "a payload that is no JSON object is refused"
 
 # Backup and rollback use a fresh home.
 HYDRA_HOME="$test_root/backup-home"

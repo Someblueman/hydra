@@ -2,6 +2,7 @@
 # The admission lock names the process that holds it. A lock whose holder
 # died on this host is taken over, by one waiter at a time; a lock held by a
 # live process, by another host, or without an owner record is never broken.
+# What a holder records is checked in tests/c/test_locks.c.
 set -eu
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
@@ -65,46 +66,6 @@ if admit status > "$TEST_DIR/no-owner" 2>&1; then fail 'a lock without an owner 
 [ -d "$lock" ] || fail 'the lock without an owner record is untouched'
 rm -rf "$lock"
 
-# --- the record a real holder writes -------------------------------------
-# df runs inside admission_open once the lock is held; this one waits while
-# hold exists, which keeps a real admission command inside the locked section.
-mkdir "$TEST_DIR/shim"
-real_df="$(command -v df)"
-cat > "$TEST_DIR/shim/df" <<EOF
-#!/bin/sh
-if [ -f "$TEST_DIR/hold" ]; then
-    : > "$TEST_DIR/holding"
-    while [ -f "$TEST_DIR/hold" ]; do sleep 0.05; done
-fi
-exec "$real_df" "\$@"
-EOF
-chmod +x "$TEST_DIR/shim/df"
-: > "$TEST_DIR/hold"
-PATH="$TEST_DIR/shim:$PATH" "$CLI" admission status > "$TEST_DIR/held" 2>&1 &
-command_pid=$!
-wait_for 'the admission command to hold the lock' test -f "$TEST_DIR/holding"
-holder_pid="$(sed -n '1p' "$lock/pid" 2>/dev/null || true)"
-case "$holder_pid" in ''|*[!0-9]*) fail "the held lock records its holder's PID (got '$holder_pid')" ;; esac
-[ "$(sed -n '1p' "$lock/host" 2>/dev/null || true)" = "$this_host" ] || fail 'the held lock records this host'
-kill -0 "$holder_pid" 2>/dev/null || fail 'the recorded holder is a live process'
-# The holder is the subshell that runs the admission command, a child of the
-# hydra process: $$ would name the hydra process itself.
-[ "$holder_pid" != "$command_pid" ] || fail 'the lock names the subshell that holds it, not the command that started it'
-[ "$(ps -o ppid= -p "$holder_pid" | tr -d ' ')" = "$command_pid" ] || fail 'the recorded holder is the subshell of the admission command'
-
-# Killing the command leaves its subshell holding the lock, and alive: the
-# lock is still held and must not be broken.
-kill -9 "$command_pid"
-wait "$command_pid" 2>/dev/null || true
-kill -0 "$holder_pid" 2>/dev/null || fail 'the subshell outlives the command that started it'
-if admit status > "$TEST_DIR/orphan" 2>&1; then fail "the lock of a live subshell is not broken when its command dies"; fi
-[ "$(sed -n '1p' "$lock/pid" 2>/dev/null || true)" = "$holder_pid" ] || fail "the live subshell's record is untouched"
-# Once it may continue, the subshell finishes and releases the lock itself.
-rm -f "$TEST_DIR/hold"
-lock_released() { [ ! -e "$lock" ]; }
-wait_for 'the holder to release the lock' lock_released
-admit status > "$TEST_DIR/after-release" 2>&1 || fail 'admission works after the holder released the lock'
-
 # --- several waiters, one dead holder --------------------------------------
 # Each caller must be serialized behind the one that broke the lock: every
 # accepted request gets its own sequence number and one slot is granted.
@@ -114,4 +75,4 @@ plant_lock 99999999 "$this_host"
 admission_race 8
 [ ! -e "$lock" ] || fail 'the contended lock is released'
 [ -z "$(beside_lock)" ] || fail "contended recovery leaves nothing beside the lock: $(beside_lock)"
-printf 'Passed admission lock owner record, dead-holder takeover, live, foreign and unrecorded locks, and contended recovery\n'
+printf 'Passed admission lock dead-holder takeover, live, foreign and unrecorded locks, and contended recovery\n'

@@ -22,6 +22,8 @@ export HYDRA_NONINTERACTIVE=1
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/events.sh"
 # shellcheck disable=SC1091
+. "$(dirname "$0")/../lib/cmd_fleet.sh"
+# shellcheck disable=SC1091
 . "$(dirname "$0")/../lib/lifecycle.sh"
 
 cleanup() {

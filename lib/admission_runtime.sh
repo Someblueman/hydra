@@ -1,6 +1,26 @@
 #!/bin/sh
 # Admission waits run inside an existing execution owner, never a scheduler.
 
+# The same words as src/fleet/admission/store.c accepts.
+admission_token() {
+    case "$1" in ''|*[!a-zA-Z0-9_.-]*|[!a-zA-Z0-9]*) return 1 ;; esac
+    [ "${#1}" -le 160 ]
+}
+admission_number() {
+    case "$1" in ''|*[!0-9]*|0[0-9]*) return 1 ;; esac
+    [ "${#1}" -le 12 ]
+}
+admission_labels() {
+    [ "$1" != - ] || return 0
+    [ "${#1}" -le 2048 ] || return 1
+    case "$1" in ''|,*|*,|*,,*) return 1 ;; esac
+    _al_rest="$1"
+    while :; do
+        admission_token "${_al_rest%%,*}" || return 1
+        case "$_al_rest" in *,*) _al_rest="${_al_rest#*,}" ;; *) return 0 ;; esac
+    done
+}
+
 # Receiver-owned Git metadata binds isolated workspaces to their mapped project.
 # This is scalar data, not sourced shell code. IDs retain a task prefix so that
 # confirmed receiver cancellation can reconcile only that task's reservations.
@@ -13,7 +33,7 @@ admission_binding() {
     _ab_context="$_ab_common/hydra/admission-context"
     [ -e "$_ab_context" ] || [ -L "$_ab_context" ] || return 0
     [ -f "$_ab_context" ] && [ ! -L "$_ab_context" ] || return 1
-    # Exactly one newline (see admission_read).
+    # Exactly one line: a second read finds nothing.
     {
         IFS=' ' read -r _ab_task _ab_project _ab_seconds _ab_labels _ab_extra || return 1
         ! IFS= read -r _ab_more || return 1
@@ -28,47 +48,35 @@ admission_binding() {
     _ad_lock_seconds="$_ab_seconds"
 }
 
-admission_wait_cleanup() {
-    [ "$_aw_granted" -eq 0 ] && [ "$_aw_owned" -eq 1 ] || return 0
-    # No command has started in this helper. A signal may arrive after the
-    # authority grants a slot but before its response is consumed.
-    # A fresh shell is required here: Bash 3.2 does not run a subshell's EXIT
-    # trap when the subshell is invoked from an EXIT trap already in progress.
-    if ! "$HYDRA_BIN_PATH" admission cancel "$_aw_id" >/dev/null 2>&1; then
-        "$HYDRA_BIN_PATH" admission release "$_aw_id" --confirmed >/dev/null 2>&1 || true
+# Stops the wait. It gives its request back itself, unless the place was
+# granted at this very moment: no command has started, so that is given back.
+_admission_wait_stop() {
+    trap - INT TERM HUP
+    if [ -n "$_aw_pid" ]; then
+        kill "$_aw_pid" 2>/dev/null || true
+        if wait "$_aw_pid"; then cmd_admission release "$_aw_id" --confirmed >/dev/null 2>&1 || true; fi
     fi
+    exit "$1"
 }
 
+# Asks for a place and waits for it. One process waits, in the background, so
+# that a signal to this shell is acted on at once.
+# Usage: admission_wait <id> <project> <response-file>
 admission_wait() (
-    # Responses are Hydra evidence; this helper starts no user command.
     umask 077
-    _aw_id="$1" _aw_project="$2" _aw_response="$3"
-    _aw_seconds="${HYDRA_ADMISSION_QUEUE_SECONDS:-60}"
-    _aw_labels="${HYDRA_ADMISSION_LABELS:--}"
-    _aw_granted=0 _aw_owned=0
-    trap 'admission_wait_cleanup' 0
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    trap 'exit 129' HUP
-    if ! cmd_admission request "$_aw_id" "$_aw_project" "$_aw_seconds" "$_aw_labels" > "$_aw_response"; then
-        cat "$_aw_response" >&2
-        exit 125
-    fi
-    _aw_owned=1
-    while :; do
-        # This closed shell-owned response has only restricted-token scalars.
-        _aw_state="$(sed -n 's/.*"state":"\([^"]*\)".*/\1/p' "$_aw_response")"
-        case "$_aw_state" in
-            reserved) _aw_granted=1; exit 0 ;;
-            queued) ;;
-            *) cat "$_aw_response" >&2; exit 125 ;;
-        esac
-        sleep 0.2
-        if ! cmd_admission claim "$_aw_id" > "$_aw_response"; then
-            cat "$_aw_response" >&2
-            exit 125
-        fi
-    done
+    _aw_id="$1" _aw_response="$3" _aw_pid=''
+    trap '_admission_wait_stop 130' INT
+    trap '_admission_wait_stop 143' TERM
+    trap '_admission_wait_stop 129' HUP
+    command -v fleet_binary >/dev/null 2>&1 || _load_lib cmd_fleet
+    _aw_binary="$(fleet_binary)" || exit 125
+    HYDRA_ADMISSION_LOCK_SECONDS="${_ad_lock_seconds:-}"
+    export HYDRA_ADMISSION_LOCK_SECONDS HYDRA_HOME
+    "$_aw_binary" admission wait "$_aw_id" "$2" "${HYDRA_ADMISSION_QUEUE_SECONDS:-60}" "${HYDRA_ADMISSION_LABELS:--}" > "$_aw_response" &
+    _aw_pid=$!
+    if wait "$_aw_pid"; then exit 0; fi
+    cat "$_aw_response" >&2
+    exit 125
 )
 
 # Run a synchronous command after admission; an interrupted owner never executes

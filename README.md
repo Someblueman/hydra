@@ -118,12 +118,10 @@ hydra doctor
 Add `$HOME/.local/bin` to your shell's `PATH` to keep the command available in new
 terminals. You can also run `bin/hydra` directly from a checkout without installing.
 
-To install only the shell commands, skip `make build-fleet` and set `HYDRA_INSTALL_TUI=never` when
-running the installer. `hydra tui` is then unavailable. Workflows are unavailable too:
-`hydra workflow run` and plans need the `hydra-fleet` helper that
-`make build-fleet` builds (there is no shell fallback), so the installer says
-so when it installs none, and `hydra doctor` reports "workflows unavailable".
-`hydra list`, `status`, `lifecycle`, `wait`, `send` and `recv` need it too. Every other command works without it.
+Hydra needs the `hydra-fleet` helper that `make build-fleet` builds: without it you cannot
+start, list or message heads, or run workflows and plans. The installer says so when it
+installs none, and so does `hydra doctor`. The control centre is optional: set
+`HYDRA_INSTALL_TUI=never` when running the installer to leave out `hydra tui`.
 
 ## Start a task
 
@@ -273,7 +271,8 @@ model itself; an ordinary agent authors the proposal through the CLI.
 
 ## Development
 
-The CLI and lifecycle orchestration use POSIX shell; optional native helpers use C.
+The CLI and lifecycle orchestration use POSIX shell; the native helpers use C. `hydra-fleet`
+is needed to start, list and message heads; `hydra-core` and `hydra-tui` are optional.
 Source qualification needs GNU Make, ShellCheck, dash, Git, tmux, and a C compiler.
 The fleet build additionally needs pkg-config and JSON-C development files.
 

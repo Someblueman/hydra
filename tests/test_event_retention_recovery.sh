@@ -8,7 +8,7 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 export HYDRA_HOME="$base/home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 mkdir -p "$base/repo" "$HYDRA_HOME"
-for library in output locks identity state_v2 events; do
+for library in output locks identity state_v2 events cmd_fleet; do
     # shellcheck source=/dev/null
     . "$root/lib/$library.sh"
 done
@@ -29,23 +29,10 @@ for scenario in same appended zero-tail conflict expired; do
     cp "$file" "$base/original"
     max=1
     [ "$scenario" != zero-tail ] || max=0
-    code=0
-    # Exit exactly after archive metadata/cursor publication, before stream trim.
-    sh -c '
-        root=$1 file=$2 project=$3 head=$4 max=$5
-        for library in output locks identity state_v2 events; do . "$root/lib/$library.sh"; done
-        atomic_replace() {
-            if [ "$1" = "$file" ]; then exit 73; fi
-            mv "$2" "$1"
-        }
-        # The same two steps as "hydra events retain": lock, then retain.
-        acquire_lock "events_${project}_${head}" "event retention" || exit 1
-        _event_retain_file_locked "$file" "$max" "$project" "$head"
-    ' sh "$root" "$file" "$project" "$head" "$max" || code=$?
-    [ "$code" = 73 ]
-    # Explicit stale-owner reconciliation is required before acquiring the lock.
-    remove_stale_lock_dir "$HYDRA_HOME/locks/events_${project}_${head}.lock"
-    cmp "$base/original" "$file"
+    # What is left when retention stops after the archive and the cursor are
+    # saved and before the log is trimmed: everything, and the whole log.
+    "$root/bin/hydra" events retain --project "$project" --head "$head" --max-events "$max" --apply >/dev/null
+    cp "$base/original" "$file"
     archive_dir="$(dirname "$file")/archive"
     archive=$(find "$archive_dir" -name 'events-*.jsonl' -type f)
     [ -f "$archive.meta" ]
@@ -77,7 +64,7 @@ for scenario in same appended zero-tail conflict expired; do
         "$root/bin/hydra" events retain --project "$project" --head "$head" --max-events "$max" --apply >/dev/null
         next=$(cat "$file.next-sequence")
         event_emit "$project" "$head" "$instance" lifecycle.after-recovery >/dev/null
-        [ "$(tail -n 1 "$file" | _event_sequence)" = "$next" ]
+        [ "$(tail -n 1 "$file" | sed 's/^{"schema_version":1,"event_id":"[^"]*","sequence":\([0-9]*\),.*/\1/')" = "$next" ]
     fi
     [ "$(find "$archive_dir" -name 'events-*.jsonl' -type f | wc -l | tr -d ' ')" = 1 ]
     cmp "$base/metadata" "$archive.meta"

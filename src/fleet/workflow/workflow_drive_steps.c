@@ -77,7 +77,7 @@ static bool retryable(const struct wdr_run *run, size_t step, const char *class,
 int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code) {
     char attempt[64], attempt_dir[96], path[F_PATH], detail[256];
     const char *class = failure_class(code), *state;
-    long number = 0;
+    long number = 0; int event;
     wdr_step_line(run, step, "attempts", attempt, sizeof(attempt));
     (void)f_format(attempt_dir, sizeof(attempt_dir), "attempt-%s", attempt);
     (void)f_format(path, sizeof(path), "%s/failure-class", attempt_dir);
@@ -88,10 +88,12 @@ int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code) {
         state = "retrying";
     } else state = same(class, "interrupted") ? "recovery-required" : "failed";
     if ((same(state, "succeeded") || same(state, "failed")) && wdr_step_scalar(run, step, "authoritative-attempt", attempt)) return 1;
-    if (wdr_step_scalar(run, step, "state", state)) return 1;
     (void)f_format(path, sizeof(path), "step.%s", state);
     (void)f_format(detail, sizeof(detail), "attempt=%s class=%s", attempt, class);
-    return wdr_event(run, run->steps[step].id, path, detail);
+    /* The driver may end the run as soon as it reads the state. */
+    event = wdr_event(run, run->steps[step].id, path, detail);
+    if (wdr_step_scalar(run, step, "state", state)) return 1;
+    return event;
 }
 
 /* Records each step in the state with one of its files read in the same scan

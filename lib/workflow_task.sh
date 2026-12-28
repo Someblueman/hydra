@@ -72,6 +72,9 @@ workflow_task_worker() {
             ;;
     esac
     case "$_wts_state" in succeeded|failed) state_v2_write_scalar "$_wts_sd/authoritative-attempt" "$_wts_number" ;; esac
+    # The driver may end the run as soon as it reads the state.
+    _wts_event=0
+    workflow_event "$_wts_run" "$_wts_id" "step.$_wts_state" task_observation || _wts_event=1
     state_v2_write_scalar "$_wts_sd/state" "$_wts_state"
-    workflow_event "$_wts_run" "$_wts_id" "step.$_wts_state" task_observation
+    [ "$_wts_event" -eq 0 ]
 }

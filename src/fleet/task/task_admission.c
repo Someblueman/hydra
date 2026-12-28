@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #include <time.h>
 
-/* Shell remains the only capacity authority. The returned JSON is owned by the
+/* hydra admission (src/fleet/admission) is the only capacity authority. The returned JSON is owned by the
  * caller, including refusal envelopes; release it with json_object_put. */
 static json_object *invoke(char **argv) {
     struct f_capture cap = {0}; json_object *result = NULL;
@@ -74,9 +74,9 @@ int task_admission_context(const char *directory, json_object *state, json_objec
 done:
     free(existing); json_object_put(accepted); return status;
 }
-/* The wait between claims. A claim is a shell process tree (about 15
- * programs, 30 ms), and the slot it is waiting for frees up when another
- * task finishes, which takes seconds to minutes. The first retry comes soon,
+/* The wait between claims. A claim is a hydra process, and the slot it is
+ * waiting for frees up when another task finishes, which takes seconds to
+ * minutes. The first retry comes soon,
  * after ADMISSION_FIRST_MS, then the wait doubles up to ADMISSION_CAP_MS: a
  * freed slot is found within the cap and a long wait costs about a claim a
  * second. It is spent in slices of at most ADMISSION_SLICE_MS, so that a

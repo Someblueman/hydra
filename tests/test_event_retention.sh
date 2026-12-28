@@ -8,7 +8,7 @@ root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-for library in output locks identity state_v2 events; do
+for library in output locks identity state_v2 events cmd_fleet; do
     # shellcheck source=/dev/null
     . "$root/lib/$library.sh"
 done
@@ -149,6 +149,6 @@ event_emit "$project" "$head" "$instance" lifecycle.nested hydra local '{"sequen
 assert_success $? "nested payload sequence is permitted"
 event_emit "$project" "$head" "$instance" lifecycle.after-nested >/dev/null
 assert_success $? "next envelope sequence ignores the payload sequence"
-assert_equal 8 "$(tail -n 1 "$event_file" | _event_sequence)" "envelope sequence remains monotonic"
+assert_equal 8 "$(tail -n 1 "$event_file" | sed 's/^{"schema_version":1,"event_id":"[^"]*","sequence":\([0-9]*\),.*/\1/')" "envelope sequence remains monotonic"
 
 test_summary
