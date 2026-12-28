@@ -108,6 +108,7 @@ _load_libs_for_cmd() {
     case "$1:${2:-}" in
         group:status|plan:status|pool:status|pool:list|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
         claim:list) _load_libs output cmd_fleet cmd_parallel; return ;;
+        state:|state:verify) _load_libs output cmd_fleet cmd_foundation; return ;;
     esac
     case "$1" in
         admission)
