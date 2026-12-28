@@ -17,14 +17,15 @@ static bool git_path(const char *tree, const char *name, char path[F_PATH]) {
     return good;
 }
 /* The copy keeps the time of the index, by which git knows the entries that may
- * have changed since. A new repository has no index. */
+ * have changed since. Whole seconds, which every system has under the same
+ * name, only make git read a few files more. A new repository has no index. */
 static bool copy_index(const char *from, const char *to) {
     int in = open(from, O_RDONLY | O_CLOEXEC), out; struct stat info; char bytes[65536]; ssize_t count = -1; bool good;
     if (in < 0) return f_present(from) == F_MISSING;
     out = open(to, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     good = out >= 0 && !fstat(in, &info);
     while (good && (count = read(in, bytes, sizeof(bytes))) > 0) good = !f_write_all(out, bytes, (size_t)count);
-    good = good && !count && !futimens(out, (struct timespec[]){info.st_atim, info.st_mtim});
+    good = good && !count && !futimens(out, (struct timespec[]){{.tv_sec = info.st_mtime}, {.tv_sec = info.st_mtime}});
     if (out >= 0 && close(out)) good = false;
     (void)close(in);
     return good;

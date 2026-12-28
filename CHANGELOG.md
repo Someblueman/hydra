@@ -101,6 +101,10 @@ If you installed a timer entry before, install it again to get these fixes.
   when any one is done; before, all of a batch had to finish. An unknown option is refused
   instead of being run as the command. A command that ignores its timeout and is then killed
   gives its place on the computer back.
+- `hydra land`, `sync`, `integrate` and `context` run in `hydra-fleet` and need it. A refusal
+  says what to do next. A sync takes 0.2 seconds instead of 0.4. When an `integrate train`
+  is interrupted right after a merge, `integrate resume` runs the checks of that merge first;
+  they could be left out. The approver of an integration can no longer hold a tab or line break.
 - `hydra claim`, `scope`, `collision`, `resource`, `gate` and `admission` run in `hydra-fleet`
   and need it. A refusal says what was wrong, such as the option, the port range or the head,
   where one message stood for all of them. `collision` no longer deletes expired claims; it

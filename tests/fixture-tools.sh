@@ -22,6 +22,11 @@ fixture_lock() {
     "$_ft_binary" "$@"
 }
 
+fixture_bundle() {
+    _fixture_tool "$(CDPATH='' cd -- "${HYDRA_TEST_ROOT:-${root:?}}" && pwd)" fixture-bundle || return 1
+    "$_ft_binary" "$@"
+}
+
 statistics_evidence() {
     _fixture_tool "$(CDPATH='' cd -- "$(dirname "$1")/.." && pwd)" native-tests/statistics-evidence || return 1
     BUILD_DIR="$_ft_build" "$_ft_binary" "$@"

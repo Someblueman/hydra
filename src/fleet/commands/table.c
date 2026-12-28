@@ -316,12 +316,29 @@ const struct command_entry command_table[] = {
      .more = "Usage: hydra gate run <head> --name <name> -- <command> [args...]\n"
              "       hydra gate approve <head> --name <name> --by <actor> [--reason <text>]\n"
              "       hydra gate status <head> [--json]\n"},
-    {.name = "context", .about = "Create typed, explicit context packs without implicit files", .own_help = true, .first = "create", .options = context_options, .commands = context_commands},
-    {.name = "sync", .argument = "<head>", .about = "Safely merge a named ref into a clean, approved head", .own_help = true, .first = "@heads", .options = sync_options},
-    {.name = "land", .argument = "<worker>", .about = "Merge a plan's verified result (or a gated head) into your current branch", .own_help = true, .first = "@heads", .options = land_options},
-    {.name = "integrate", .about = "Assemble, verify, approve, and promote completed heads", .own_help = true,
+    {.name = "context", .about = "Create typed, explicit context packs without implicit files", .first = "create", .options = context_options, .commands = context_commands,
+     .more = "Usage: hydra context create <head> [--diff] [--file <path>]... [--note <text>] [--history <count>] [--artifact <path>]... [--json]\n"},
+    {.name = "sync", .argument = "<head>", .about = "Safely merge a named ref into a clean, approved head", .first = "@heads", .options = sync_options,
+     .more = "Usage: hydra sync <head> --from <ref> --gate <name> [--dry-run]\n"},
+    {.name = "land", .argument = "<worker>", .about = "Merge a plan's verified result (or a gated head) into your current branch", .first = "@heads", .options = land_options,
+     .more = "Usage: hydra land <worker> [--into <branch>] [--dry-run] [--keep-head]\n"
+             "       hydra land <head> --gate <name> [--into <branch>] [--dry-run] [--keep-head]\n"
+             "Without --gate, lands the commit a plan run verified on its worker branch.\n"
+             "--into defaults to the current branch of your checkout. Nothing is pushed.\n"},
+    {.name = "integrate", .about = "Assemble, verify, approve, and promote completed heads",
      .first = "train status report cancel resume approve promote cleanup", .options = integrate_options, .commands = integrate_commands,
-     .more = "Use \"integrate train\" for per-candidate guarded gates\n"},
+     .more = "Usage: hydra integrate <run-or-group> --base <ref> --target <ref> --dry-run\n"
+             "       hydra integrate <run-or-group> --base <ref> --target <ref> --execute [--gate <command>]...\n"
+             "       hydra integrate train <run-or-group> --base <ref> --target <ref> --dry-run\n"
+             "       hydra integrate train <run-or-group> --base <ref> --target <ref> --execute [--gate <command>]...\n"
+             "       hydra integrate task:<collection-id> --base <ref> --target <ref> --execute [--gate <command>]...\n"
+             "       hydra integrate status <integration-run>\n"
+             "       hydra integrate cancel <integration-run>\n"
+             "       hydra integrate resume <integration-run>\n"
+             "       hydra integrate approve <integration-run> --by <actor>\n"
+             "       hydra integrate promote <integration-run>\n"
+             "       hydra integrate cleanup <integration-run> --apply\n"
+             "Use \"integrate train\" for per-candidate guarded gates\n"},
     {.name = "du", .about = "Report per-head worktree and durable-state disk usage", .own_help = true, .options = json_only},
     {.name = "gc", .about = "Apply explicit orphaned, stopped, or archive cleanup policies", .own_help = true, .options = gc_options},
     {.name = "worktree", .argument = "doctor", .about = "Inspect, lock, unlock, move, repair, or prune Git worktrees", .own_help = true, .first = "doctor", .options = worktree_options, .commands = worktree_commands},

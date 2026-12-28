@@ -1,5 +1,6 @@
 #ifndef HYDRA_FLEET_STEPS_H
 #define HYDRA_FLEET_STEPS_H
+#include "fleet/state/records.h"
 #include "fleet/plan/plan_rounds.h"
 #include "fleet/support/git.h"
 #include "fleet/support/files.h"
@@ -98,9 +99,9 @@ bool step_unchanged(const struct step *step);
 void step_explain_unchanged(const struct step *step, FILE *say);
 /* Before a command: how the worktree differs from its commit. */
 HYDRA_MUST_USE bool step_note_tree(const struct step *step);
-/* Prints the ignored files that the run's agents made on a head and that are
- * still in its worktree; at most limit of them, joined, when text is given. */
-size_t step_ignored_left(const char *run, const char *head, const char *tree, struct hydra_text *text, size_t limit);
+/* The ignored files that the run's agents made on a head and that are still in
+ * its worktree; free with f_names_free. */
+struct f_names step_ignored_left(const char *run, const char *head, const char *tree);
 
 /* --- review.c, merge.c, push.c: the steps that Hydra does --- */
 

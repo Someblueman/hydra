@@ -35,7 +35,6 @@ bool run_event(const char *directory, const char *type, const char *detail);
 
 /* plan run COMPILED --accept DIGEST [--launch DIRECTORY] */
 int run_plan_command(int argc, char **argv);
-/* workflow-run <run|resume|cancel|replay|plan> ...; for landing also
- * ignored-left <run-dir> <head> <worktree> (step_ignored_left). */
+/* workflow-run <run|resume|cancel|replay|plan> ... */
 int run_command(int argc, char **argv);
 #endif

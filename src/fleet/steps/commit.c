@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "fleet/claims/claims.h"
 #include "fleet/state/records.h"
 #include "fleet/steps/steps.h"
 #include <ctype.h>
@@ -10,35 +11,24 @@
 
 /* --- names --- */
 
-struct names { char **items; size_t count, room; };
-static void names_free(struct names *names) {
-    for (size_t i = 0; i < names->count; i++) free(names->items[i]);
-    free(names->items);
-    *names = (struct names){0};
-}
-static bool names_add(struct names *names, const char *name) {
-    if (wdr_grow((void **)&names->items, &names->room, names->count, sizeof(*names->items)) || !(names->items[names->count] = strdup(name))) return false;
-    names->count++;
-    return true;
-}
-static void names_sort(struct names *names) { if (names->count) qsort(names->items, names->count, sizeof(*names->items), f_string_order); }
+static void names_sort(struct f_names *names) { if (names->count) qsort(names->names, names->count, sizeof(*names->names), f_string_order); }
 /* Where a sorted list has the name; its count when it has not. */
-static size_t names_at(const struct names *names, const char *name) {
-    char **found = names->count ? bsearch(&name, names->items, names->count, sizeof(*names->items), f_string_order) : NULL;
-    return found ? (size_t)(found - names->items) : names->count;
+static size_t names_at(const struct f_names *names, const char *name) {
+    char **found = names->count ? bsearch(&name, names->names, names->count, sizeof(*names->names), f_string_order) : NULL;
+    return found ? (size_t)(found - names->names) : names->count;
 }
-static bool names_has(const struct names *names, const char *name) { return names_at(names, name) < names->count; }
-static bool names_save(const struct names *names, const char *directory, const char *file) {
+static bool names_has(const struct f_names *names, const char *name) { return names_at(names, name) < names->count; }
+static bool names_save(const struct f_names *names, const char *directory, const char *file) {
     struct hydra_text text = {0}; char path[F_PATH], *whole; bool saved;
     hydra_text_add(&text, "");
-    for (size_t i = 0; i < names->count; i++) hydra_text_format(&text, "%s\n", names->items[i]);
+    for (size_t i = 0; i < names->count; i++) hydra_text_format(&text, "%s\n", names->names[i]);
     whole = hydra_text_take(&text);
     saved = whole && !f_path(path, sizeof(path), directory, file) && !f_write(path, whole, strlen(whole), true);
     free(whole);
     return saved;
 }
 /* Every name from a stream, separated by end. */
-static bool names_read(struct names *names, FILE *in, int end, bool (*wanted)(const char *name)) {
+static bool names_from(struct f_names *names, FILE *in, int end, bool (*wanted)(const char *name)) {
     char *line = NULL; size_t size = 0; ssize_t length; bool good = true;
     while (good && (length = getdelim(&line, &size, end, in)) > 0) {
         if (line[length - 1] == (char)end) line[length - 1] = '\0';
@@ -47,15 +37,15 @@ static bool names_read(struct names *names, FILE *in, int end, bool (*wanted)(co
     free(line);
     return good && !ferror(in);
 }
-static bool names_load(struct names *names, const char *directory, const char *file) {
-    char path[F_PATH]; FILE *in = f_path(path, sizeof(path), directory, file) ? NULL : fopen(path, "r"); bool good = in && names_read(names, in, '\n', NULL);
+static bool names_load(struct f_names *names, const char *directory, const char *file) {
+    char path[F_PATH]; FILE *in = f_path(path, sizeof(path), directory, file) ? NULL : fopen(path, "r"); bool good = in && names_from(names, in, '\n', NULL);
     if (in) (void)fclose(in);
     return good;
 }
-static bool names_of_git(struct names *names, const char *tree, int errors, int end, bool (*wanted)(const char *name), const char *const args[]) {
+static bool names_of_git(struct f_names *names, const char *tree, int errors, int end, bool (*wanted)(const char *name), const char *const args[]) {
     struct git git; bool good;
     if (!git_open(&git, tree, errors, args)) return false;
-    good = names_read(names, git.out, end, wanted);
+    good = names_from(names, git.out, end, wanted);
     return !git_close(&git) && good;
 }
 
@@ -77,17 +67,17 @@ static bool worth_naming(const char *name) {
     return strcmp(part, ".DS_Store") != 0 && !ends_with(name, ".pyc") && !ends_with(name, ".pyo") && !ends_with(name, ".o");
 }
 /* A name that git has to quote stays quoted. */
-static bool ignored(struct names *names, const char *tree, bool directories) {
+static bool ignored(struct f_names *names, const char *tree, bool directories) {
     const char *const args[] = {"-c", "core.quotePath=false", "ls-files", "--others", "--ignored", "--exclude-standard", directories ? "--directory" : NULL, NULL};
     return names_of_git(names, tree, -1, '\n', worth_naming, args);
 }
 bool step_note_ignored(const struct step *step) {
-    struct names names = {0}; bool saved = ignored(&names, step->tree, false) && names_save(&names, step->record, "ignored-before");
-    names_free(&names);
+    struct f_names names = {0}; bool saved = ignored(&names, step->tree, false) && names_save(&names, step->record, "ignored-before");
+    f_names_free(&names);
     return saved;
 }
 /* The outermost of the directories that holds the file, or their count. */
-static size_t holder(const struct names *directories, const char *name) {
+static size_t holder(const struct f_names *directories, const char *name) {
     size_t found = directories->count; char *part = strdup(name);
     for (char *slash = part ? strchr(part, '/') : NULL; slash && found == directories->count; slash = strchr(slash + 1, '/')) {
         char next = slash[1];
@@ -97,40 +87,40 @@ static size_t holder(const struct names *directories, const char *name) {
     return found;
 }
 /* The files that are not in before; a directory that is all new as one. */
-static bool add_new(const struct names *before, const struct names *now, const struct names *directories, struct names *made) {
+static bool add_new(const struct f_names *before, const struct f_names *now, const struct f_names *directories, struct f_names *made) {
     enum { UNSEEN, OLD, SHOWN }; char *seen = calloc(directories->count + 1, 1); bool good = seen != NULL;
-    for (size_t i = 0; good && i < before->count; i++) seen[holder(directories, before->items[i])] = OLD;
+    for (size_t i = 0; good && i < before->count; i++) seen[holder(directories, before->names[i])] = OLD;
     if (good) seen[directories->count] = OLD;
     for (size_t i = 0; good && i < now->count; i++) {
         size_t at;
-        if (names_has(before, now->items[i])) continue;
-        at = holder(directories, now->items[i]);
-        if (seen[at] == OLD) good = names_add(made, now->items[i]);
-        else if (seen[at] == UNSEEN) { seen[at] = SHOWN; good = names_add(made, directories->items[at]); }
+        if (names_has(before, now->names[i])) continue;
+        at = holder(directories, now->names[i]);
+        if (seen[at] == OLD) good = names_add(made, now->names[i]);
+        else if (seen[at] == UNSEEN) { seen[at] = SHOWN; good = names_add(made, directories->names[at]); }
     }
     free(seen);
     return good;
 }
 static bool is_directory(const char *name) { return ends_with(name, "/"); }
-static void only_directories(struct names *names) {
+static void only_directories(struct f_names *names) {
     size_t kept = 0;
-    for (size_t i = 0; i < names->count; i++) if (is_directory(names->items[i])) names->items[kept++] = names->items[i]; else free(names->items[i]);
+    for (size_t i = 0; i < names->count; i++) if (is_directory(names->names[i])) names->names[kept++] = names->names[i]; else free(names->names[i]);
     names->count = kept;
 }
 /* Lists the ignored files that were not there before the step in the attempt's
  * "ignored". They are in no commit, so the checks' evidence names them and
  * landing keeps the worktree that holds the only copy. */
 static bool note_new_ignored(const struct step *step) {
-    struct names before = {0}, now = {0}, directories = {0}, made = {0}; bool good;
+    struct f_names before = {0}, now = {0}, directories = {0}, made = {0}; bool good;
     if (!f_record_file(step->record, "ignored-before")) return true;
     good = names_load(&before, step->record, "ignored-before") && ignored(&now, step->tree, false) && ignored(&directories, step->tree, true);
     only_directories(&directories);
     names_sort(&before); names_sort(&directories);
     good = good && add_new(&before, &now, &directories, &made) && (!made.count || names_save(&made, step->attempt, "ignored"));
-    names_free(&before); names_free(&now); names_free(&directories); names_free(&made);
+    f_names_free(&before); f_names_free(&now); f_names_free(&directories); f_names_free(&made);
     return good;
 }
-static bool attempts_ignored(struct names *names, const char *run, const char *step) {
+static bool attempts_ignored(struct f_names *names, const char *run, const char *step) {
     char record[F_PATH], attempt[F_PATH]; struct f_names attempts; bool good = true;
     if (f_format(record, sizeof(record), "%s/steps/%s", run, step)) return false;
     if (!f_names_load(&attempts, record, "attempt-")) return false;
@@ -144,7 +134,7 @@ static bool still_there(const char *tree, const char *name) {
     char path[F_PATH]; struct stat entry;
     return *name == '"' || (!f_path(path, sizeof(path), tree, name) && !lstat(path, &entry));
 }
-static bool agents_ignored(struct names *names, const char *run, const char *head) {
+static bool agents_ignored(struct f_names *names, const char *run, const char *head) {
     char path[F_PATH], *hooks = f_path(path, sizeof(path), run, "plan-hooks.tsv") ? NULL : f_read(path, F_LIMIT), *rest = NULL; bool good = true;
     for (char *line = hooks ? strtok_r(hooks, "\n", &rest) : NULL; line && good; line = strtok_r(NULL, "\n", &rest)) {
         char *more = NULL, *id = strtok_r(line, "\t", &more), *kind = strtok_r(NULL, "\t", &more), *on = strtok_r(NULL, "\t", &more);
@@ -154,16 +144,12 @@ static bool agents_ignored(struct names *names, const char *run, const char *hea
     names_sort(names);
     return good;
 }
-size_t step_ignored_left(const char *run, const char *head, const char *tree, struct hydra_text *text, size_t limit) {
-    struct names names = {0}; size_t left = 0;
+struct f_names step_ignored_left(const char *run, const char *head, const char *tree) {
+    struct f_names names = {0}; struct f_names left = {0};
     (void)agents_ignored(&names, run, head);
-    for (size_t i = 0; i < names.count; i++) {
-        if ((i && !strcmp(names.items[i], names.items[i - 1])) || !still_there(tree, names.items[i])) continue;
-        if (!text) puts(names.items[i]);
-        else if (left < limit) hydra_text_format(text, "%s%s", left ? ", " : "", names.items[i]);
-        left++;
-    }
-    names_free(&names);
+    for (size_t i = 0; i < names.count; i++)
+        if ((!i || strcmp(names.names[i], names.names[i - 1])) && still_there(tree, names.names[i])) (void)!names_add(&left, names.names[i]);
+    f_names_free(&names);
     return left;
 }
 
@@ -173,11 +159,11 @@ bool step_note_tree(const struct step *step) {
     /* A build inside a submodule is not a change to the commit. */
     static const char *const changed[] = {"diff", "--name-only", "--no-renames", "--no-ext-diff", "--ignore-submodules=untracked", "HEAD", "--", NULL};
     static const char *const others[] = {"ls-files", "--others", "--exclude-standard", NULL};
-    struct names changes = {0}, untracked = {0}; bool good;
+    struct f_names changes = {0}, untracked = {0}; bool good;
     good = names_of_git(&changes, step->tree, STDERR_FILENO, '\n', NULL, changed) && (!changes.count || names_save(&changes, step->attempt, "head-changes")) &&
         names_of_git(&untracked, step->tree, STDERR_FILENO, '\n', NULL, others) &&
         (!untracked.count || f_record_put_number(step->attempt, "head-untracked", (int64_t)untracked.count));
-    names_free(&changes); names_free(&untracked);
+    f_names_free(&changes); f_names_free(&untracked);
     return good;
 }
 
@@ -209,22 +195,22 @@ static bool secret(const char *path) {
 static bool withhold(const struct step *step, int errors) {
     /* A renamed file counts as new under its new name. */
     static const char *const staged[] = {"diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", NULL};
-    struct names held = {0}; bool good = names_of_git(&held, step->tree, errors, '\0', secret, staged);
+    struct f_names held = {0}; bool good = names_of_git(&held, step->tree, errors, '\0', secret, staged);
     for (size_t i = 0; good && i < held.count; i++) {
-        const char *const unstage[] = {"--literal-pathspecs", "rm", "--cached", "-q", "--", held.items[i], NULL};
+        const char *const unstage[] = {"--literal-pathspecs", "rm", "--cached", "-q", "--", held.names[i], NULL};
         good = !git_run(step->tree, errors, unstage);
-        for (char *at = held.items[i]; *at; at++) if (*at == '\n') *at = '?';
+        for (char *at = held.names[i]; *at; at++) if (*at == '\n') *at = '?';
     }
     good = good && (!held.count || names_save(&held, step->attempt, "withheld"));
-    names_free(&held);
+    f_names_free(&held);
     return good;
 }
 static bool submodule(const char *tree, const char *path) {
-    char modules[F_PATH]; const char *const args[] = {"config", "-f", modules, "--get-regexp", "^submodule\\..*\\.path$", NULL}; struct names paths = {0}; bool declared = false;
+    char modules[F_PATH]; const char *const args[] = {"config", "-f", modules, "--get-regexp", "^submodule\\..*\\.path$", NULL}; struct f_names paths = {0}; bool declared = false;
     if (f_path(modules, sizeof(modules), tree, ".gitmodules")) return false;
     (void)names_of_git(&paths, tree, -1, '\n', NULL, args);
-    for (size_t i = 0; i < paths.count && !declared; i++) { const char *value = strchr(paths.items[i], ' '); declared = value && !strcmp(value + 1, path); }
-    names_free(&paths);
+    for (size_t i = 0; i < paths.count && !declared; i++) { const char *value = strchr(paths.names[i], ' '); declared = value && !strcmp(value + 1, path); }
+    f_names_free(&paths);
     return declared;
 }
 /* ":<old mode> 160000 ...<TAB><path>", unless it was one before. */
@@ -234,14 +220,14 @@ static bool new_link(const char *line) { const char *mode = strchr(line, ' '); r
  * files. */
 static bool no_nested(const struct step *step, FILE *say) {
     static const char *const raw[] = {"-c", "core.quotePath=false", "diff", "--cached", "--raw", "--no-renames", "--ignore-submodules=none", NULL}, *const reset[] = {"reset", "-q", NULL};
-    struct names links = {0}; size_t nested = 0; bool good = names_of_git(&links, step->tree, fileno(say), '\n', new_link, raw);
+    struct f_names links = {0}; size_t nested = 0; bool good = names_of_git(&links, step->tree, fileno(say), '\n', new_link, raw);
     for (size_t i = 0; good && i < links.count; i++) {
-        const char *path = strchr(links.items[i], '\t');
+        const char *path = strchr(links.names[i], '\t');
         if (!path || submodule(step->tree, path + 1)) continue;
         if (!nested++) fputs("Hydra cannot commit this step: these directories are Git repositories of their own, so their files would be in no commit of this one:\n", say);
         fprintf(say, "  %s\n", path + 1);
     }
-    names_free(&links);
+    f_names_free(&links);
     if (!nested) return good;
     fputs("Remove the .git inside them, or add them as submodules, and run the plan again.\n", say); (void)fflush(say);
     (void)git_run(step->tree, fileno(say), reset);
@@ -282,18 +268,18 @@ bool step_unchanged(const struct step *step) {
     f_record_copy(step->record, "start-commit", before, sizeof(before)); f_record_copy(step->attempt, "commit", after, sizeof(after));
     return !git_run(step->tree, STDERR_FILENO, args);
 }
-static void print_some(const struct names *names, const char *before, size_t cut, size_t most, FILE *out) {
-    for (size_t i = 0; i < names->count && i < most; i++) fprintf(out, "%s%s\n", before, names->items[i] + cut);
+static void print_some(const struct f_names *names, const char *before, size_t cut, size_t most, FILE *out) {
+    for (size_t i = 0; i < names->count && i < most; i++) fprintf(out, "%s%s\n", before, names->names[i] + cut);
 }
 static bool left_out(const char *line) { return starts_with(line, "!! "); }
 /* Says why the step failed, and marks the attempt so that the review shows it. */
 void step_explain_unchanged(const struct step *step, FILE *say) {
-    static const char *const status[] = {"status", "--porcelain", "--ignored", NULL}; struct names names = {0}, answer = {0}; char path[F_PATH];
+    static const char *const status[] = {"status", "--porcelain", "--ignored", NULL}; struct f_names names = {0}, answer = {0}; char path[F_PATH];
     if (!step_file(step, "no-changes", path) || wdr_private_touch(path)) return;
     if (f_record_file(step->attempt, "withheld")) {
         fputs("The agent only left files that look like secrets, which Hydra does not commit, so this step has no work to check:\n", say);
         if (names_load(&names, step->attempt, "withheld")) print_some(&names, "  ", 0, 20, say);
-        names_free(&names);
+        f_names_free(&names);
         return;
     }
     fputs("The agent finished without changing a file, so there is no work to check or land.\n"
@@ -303,5 +289,5 @@ void step_explain_unchanged(const struct step *step, FILE *say) {
         print_some(&names, "  ", 3, 10, say);
     }
     if (names_load(&answer, step->outputs, "summary") && answer.count) { fputs("It answered:\n", say); print_some(&answer, "  ", 0, 10, say); }
-    names_free(&names); names_free(&answer);
+    f_names_free(&names); f_names_free(&answer);
 }

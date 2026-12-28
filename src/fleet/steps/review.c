@@ -83,11 +83,12 @@ static bool agent_start(struct step *step, const char *commit) {
 #define IGNORED_NAMED 5
 #define IGNORED_BYTES 300U
 static bool note_ignored_left(const struct step *step) {
-    struct hydra_text text = {0}; size_t left = step_ignored_left(step->run.dir, step->head, step->tree, &text, IGNORED_NAMED); char *names, shown[IGNORED_BYTES + 1]; bool saved = true;
-    if (left > IGNORED_NAMED) hydra_text_format(&text, " and %zu more", left - IGNORED_NAMED);
+    struct hydra_text text = {0}; struct f_names left = step_ignored_left(step->run.dir, step->head, step->tree); char *names, shown[IGNORED_BYTES + 1]; bool saved = true;
+    for (size_t i = 0; i < left.count && i < IGNORED_NAMED; i++) hydra_text_format(&text, "%s%s", i ? ", " : "", left.names[i]);
+    if (left.count > IGNORED_NAMED) hydra_text_format(&text, " and %zu more", left.count - IGNORED_NAMED);
     names = hydra_text_take(&text);
-    if (left) { (void)hydra_text_show(shown, sizeof(shown), names ? names : ""); saved = names && f_record_put(step->attempt, "head-ignored", shown); }
-    free(names);
+    if (left.count) { (void)hydra_text_show(shown, sizeof(shown), names ? names : ""); saved = names && f_record_put(step->attempt, "head-ignored", shown); }
+    free(names); f_names_free(&left);
     return saved;
 }
 /* A command starts on a commit, and vouches for that one only. */

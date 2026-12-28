@@ -55,6 +55,13 @@ int git_run(const char *tree, int errors, const char *const args[]) {
     if (!pid) run_git(tree, NULL, -1, errors, args);
     return pid < 0 ? 1 : ended(pid);
 }
+int git_save(const char *tree, const char *file, int errors, const char *const args[]) {
+    int out = open(file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600), status; pid_t pid;
+    if (out < 0) return -1;
+    if (!(pid = fork())) run_git(tree, NULL, out, errors, args);
+    status = pid < 0 ? -1 : ended(pid);
+    return close(out) ? -1 : status;
+}
 char *git_answer(const char *tree, const char *const args[]) {
     struct git git; char *line = NULL; size_t size = 0; ssize_t length;
     if (!git_open(&git, tree, -1, args)) return NULL;

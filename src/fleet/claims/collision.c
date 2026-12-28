@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/claims/claims.h"
+#include "fleet/land/merge.h"
 #include "fleet/support/answer.h"
 #include "fleet/support/files.h"
 #include "fleet/support/git.h"
@@ -140,44 +141,11 @@ static bool names_of(const char *tree, const char *const args[], struct f_names 
     *status = git_close(&git);
     return good;
 }
-/* The file that a line such as "  our    100644 <object> <path>" names. */
-static bool names_file(const char *line, char **path) {
-    static const char *const sides[] = {"  base ", "  our ", "  their "}; char mode[16], oid[OID];
-    for (size_t i = 0; i < 3; i++) {
-        int end = 0; const char *rest = line + strlen(sides[i]);
-        if (strncmp(line, sides[i], strlen(sides[i])) || sscanf(rest, "%15s %71s %n", mode, oid, &end) != 2 || !end) continue;
-        free(*path); *path = strdup(rest + end);
-        return *path != NULL;
-    }
-    return true;
-}
-/* Git before 2.38 says what a merge would look like, but not its conflicts:
- * they are the files with conflict markers. */
-static bool conflicts_by_markers(const char *tree, const char *const commits[3], struct f_names *found) {
-    struct git git; char *line = NULL, *path = NULL; size_t size = 0; bool good = true;
-    if (!git_open(&git, tree, -1, (const char *const[]){"-c", "core.quotePath=false", "merge-tree", commits[0], commits[1], commits[2], NULL})) return false;
-    while (good && getline(&line, &size, git.out) > 0) {
-        line[strcspn(line, "\n")] = '\0';
-        /* The files of the next part come after its title. */
-        if (*line >= 'a' && *line <= 'z') { free(path); path = NULL; }
-        good = names_file(line, &path) && (!path || strncmp(line, "+<<<<<<< ", 9) || names_add(found, path));
-    }
-    free(line); free(path);
-    return !git_close(&git) && good;
-}
-static bool conflicts(const char *tree, const char *const commits[3], struct f_names *found) {
-    struct f_names names = {0}; int status = 0;
-    bool good = names_of(tree, (const char *const[]){"merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", commits[1], commits[2], NULL}, &names, &status);
-    /* The first is the tree of the merge. */
-    for (size_t i = 1; good && status == 1 && i < names.count; i++) good = names_add(found, names.names[i]);
-    f_names_free(&names);
-    return good && (status == 0 || status == 1 || conflicts_by_markers(tree, commits, found));
-}
 static bool look_at_commits(const struct pair *pair, struct f_names *found) {
     static const char *const head[] = {"rev-parse", "HEAD", NULL}, *const unmerged[] = {"diff", "--name-only", "--diff-filter=U", "-z", "--", NULL};
-    const char *left = pair->left.worktree, *right = pair->right.worktree; char base[OID], ours[OID], theirs[OID]; const char *const commits[3] = {base, ours, theirs}; int status;
+    const char *left = pair->left.worktree, *right = pair->right.worktree; char base[OID], ours[OID], theirs[OID]; int status;
     bool good = answer(left, head, ours) && answer(right, head, theirs) && answer(left, (const char *const[]){"merge-base", ours, theirs, NULL}, base) &&
-        conflicts(left, commits, found) && names_of(left, unmerged, found, &status) && !status && names_of(right, unmerged, found, &status) && !status;
+        merge_conflicts(left, ours, theirs, found) && names_of(left, unmerged, found, &status) && !status && names_of(right, unmerged, found, &status) && !status;
     names_order(found);
     return good;
 }

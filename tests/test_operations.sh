@@ -151,7 +151,12 @@ grep -q "unknown option '--exitcode'" "$test_root/unknown-option"
 assert_success $? "the refusal names the option"
 own_option="$("$HYDRA_BIN" exec --branch operations-test echo --json)"
 assert_contains "$own_option" "stdout: --json" "options after the first word are the command's own"
-"$HYDRA_BIN" exec --branch operations-test --timeout 1 --exit-code -- sh -c 'trap "" TERM; sleep 20 & wait; sleep 20' > /dev/null 2>&1
+# As on a busy computer, looking for its processes takes longer than Hydra
+# waits for them to end.
+mkdir "$test_root/slow-ps"
+printf '#!/bin/sh\nsleep 0.6\nexec "%s" "$@"\n' "$(command -v ps)" > "$test_root/slow-ps/ps"
+chmod +x "$test_root/slow-ps/ps"
+PATH="$test_root/slow-ps:$PATH" "$HYDRA_BIN" exec --branch operations-test --timeout 1 --exit-code -- sh -c 'trap "" TERM; sleep 20 & wait; sleep 20' > /dev/null 2>&1
 assert_equal 124 "$?" "a command that ignores its timeout is killed"
 assert_contains "$("$HYDRA_BIN" admission status --summary)" '"reserved":0,' "a killed command gives its place back"
 "$HYDRA_BIN" exec --branch operations-test --exit-code -- sh -c 'exit 42' >/dev/null

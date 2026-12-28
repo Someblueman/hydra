@@ -1,6 +1,21 @@
 #!/bin/sh
 # Hydra 1.7 worktree disk accounting, garbage collection, and repair helpers.
 
+# Usage: worktree_require_clean <worktree> <what to call it>
+worktree_require_clean() {
+    _irc_worktree="$1"
+    _irc_label="$2"
+    [ -d "$_irc_worktree" ] || { echo "Error: $_irc_label worktree is unavailable" >&2; return 1; }
+    if ! _irc_dirty="$(git -C "$_irc_worktree" status --porcelain=v1)"; then
+        echo "Error: $_irc_label status cannot be read; nothing was changed" >&2
+        return 1
+    fi
+    if [ -n "$_irc_dirty" ]; then
+        echo "Error: $_irc_label has dirty or untracked work; nothing was changed" >&2
+        return 1
+    fi
+}
+
 # Recorded head worktree paths, as stored and in physical form, one per line.
 worktree_recorded_head_paths() {
     for _wrhp_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
@@ -279,7 +294,7 @@ worktree_doctor_move() {
         release_lock "$_wdm_lock"
         return 1
     fi
-    integration_require_clean "$PARALLEL_WORKTREE" "head '$_wdm_branch'" || {
+    worktree_require_clean "$PARALLEL_WORKTREE" "head '$_wdm_branch'" || {
         release_lock "$_wdm_lock"
         return 1
     }

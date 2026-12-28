@@ -44,7 +44,7 @@ static bool visit_head(const struct policy *policy, const char *head, visitor *v
 static bool print_one(const char *archive, void *context) { (void)context; printf("would-remove-archive\t%s\n", archive); return true; }
 static bool found(const char *archive, void *context) { (void)archive; *(bool *)context = true; return false; }
 /* Deletes the ref that keeps what the bundle of a land or sync builds on
- * (integration_bundle in lib/integration.sh); true when there is none. */
+ * (archive_bundle in fleet/land/archive.c); true when there is none. */
 static bool unpinned(const char *archive) {
     char ref[160]; const char *run = strrchr(archive, '/') + 1; struct f_capture cap = {0}; bool done;
     char *argv[] = {(char *)"git", (char *)"update-ref", (char *)"-d", ref, NULL};
