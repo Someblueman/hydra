@@ -27,6 +27,7 @@ struct hydra_text { char *bytes; size_t length, capacity; bool failed; };
 
 void hydra_text_add(struct hydra_text *text, const char *part);
 void hydra_text_format(struct hydra_text *text, const char *format, ...) HYDRA_PRINTF(2, 3);
+void hydra_text_values(struct hydra_text *text, const char *format, va_list arguments) HYDRA_PRINTF(2, 0);
 /* The text, for the caller to free, and text starts over. "" when nothing was
  * added; NULL when any part was lost. */
 HYDRA_MUST_USE char *hydra_text_take(struct hydra_text *text);
