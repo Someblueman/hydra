@@ -109,14 +109,15 @@ static void show_firings(const struct schedule *schedule) {
     }
     free(firings.rows);
 }
-static void slot_text(char text[32], int64_t slot, const char *none) { if (slot ? f_format(text, 32, "%" PRId64, slot) : f_copy(text, 32, none)) *text = '\0'; }
+static void print_slot(int64_t slot, const char *none) { if (slot) printf("%" PRId64, slot); else fputs(none, stdout); }
 bool schedule_show_status(const struct schedule *schedule, const char *format) {
-    struct facts facts; char last[32]; bool installed;
-    facts_load(schedule->directory, &facts); slot_text(last, facts.last, "none");
+    struct facts facts; bool installed;
+    facts_load(schedule->directory, &facts);
     printf("Schedule %s: %s, every %s, %s", schedule->name, facts.state, facts.every, facts.kind);
     if (*named(facts.workflow)) printf(" workflow=%s", facts.workflow);
     if (*named(facts.pool)) printf(" pool=%s", facts.pool);
-    printf("\n  execution owner: %s; missed runs: %s (limit %" PRId64 "); reboot recovery: %s; last slot: %s; missed total: %" PRId64 "\n", owner_of(&facts), facts.policy, facts.limit, facts.reboot ? "true" : "false", last, facts.missed);
+    printf("\n  execution owner: %s; missed runs: %s (limit %" PRId64 "); reboot recovery: %s; last slot: ", owner_of(&facts), facts.policy, facts.limit, facts.reboot ? "true" : "false");
+    print_slot(facts.last, "none"); printf("; missed total: %" PRId64 "\n", facts.missed);
     show_firings(schedule);
     installed = *facts.installed && !strcmp(format, "default");
     if (installed) printf("  timer: installed by Hydra (%s); hydra schedule uninstall %s takes it away\n", facts.installed, schedule->name);
@@ -127,10 +128,12 @@ bool schedule_show_status(const struct schedule *schedule, const char *format) {
 static int only_records(const struct dirent *entry) { return f_record_name(entry->d_name); }
 static int by_name(const struct dirent **left, const struct dirent **right) { return strcmp((*left)->d_name, (*right)->d_name); }
 static void list_one(const struct schedule *schedule, bool first) {
-    struct facts facts; char last[32];
-    facts_load(schedule->directory, &facts); slot_text(last, facts.last, schedule->by.json ? "null" : "none");
-    if (schedule->by.json) printf("%s{\"schedule\":\"%s\",\"state\":\"%s\",\"every\":\"%s\",\"kind\":\"%s\",\"last_slot\":%s,\"missed_total\":%" PRId64 "}", first ? "" : ",", schedule->name, facts.state, facts.every, facts.kind, last, facts.missed);
-    else printf("%s\t%s\tevery=%s\t%s\tlast-slot=%s\tmissed=%" PRId64 "\n", schedule->name, facts.state, facts.every, facts.kind, last, facts.missed);
+    struct facts facts; bool json = schedule->by.json;
+    facts_load(schedule->directory, &facts);
+    if (json) printf("%s{\"schedule\":\"%s\",\"state\":\"%s\",\"every\":\"%s\",\"kind\":\"%s\",\"last_slot\":", first ? "" : ",", schedule->name, facts.state, facts.every, facts.kind);
+    else printf("%s\t%s\tevery=%s\t%s\tlast-slot=", schedule->name, facts.state, facts.every, facts.kind);
+    print_slot(facts.last, json ? "null" : "none");
+    printf(json ? ",\"missed_total\":%" PRId64 "}" : "\tmissed=%" PRId64 "\n", facts.missed);
     facts_free(&facts);
 }
 int schedule_list(struct schedule *schedule) {
