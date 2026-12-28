@@ -52,7 +52,7 @@ static bool repository(const struct approval_run *run, char root[F_PATH]) {
     if (f_format(records, sizeof(records), "%s/projects/%s", f_state_root(), project)) return false;
     f_record_copy(records, "repo-root", root, F_PATH);
     if (*root && wdr_is_dir(root)) return true;
-    here = f_answer_line(argv); found = here && *here && !f_copy(root, F_PATH, here);
+    here = f_answer_path(argv); found = here && *here && !f_copy(root, F_PATH, here);
     free(here);
     return found;
 }

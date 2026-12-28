@@ -16,18 +16,25 @@ bool f_valid_id(const char *id, const char *kind) {
     if (rest <= length || rest >= 64 || strncmp(id, kind, length)) return false;
     return strspn(id + length, "0123456789abcdef") == rest - length;
 }
-char *f_answer_line(char *const argv[]) {
+static char *answer_of(char *const argv[]) {
     struct f_capture cap = {0}; char *answer = NULL;
-    if (!f_run(argv, NULL, 0, 5, &cap) && !cap.status && cap.out) {
-        cap.out[strcspn(cap.out, "\r\n")] = '\0';
-        answer = cap.out; cap.out = NULL;
-    }
+    if (!f_run(argv, NULL, 0, 5, &cap) && !cap.status) { answer = cap.out; cap.out = NULL; }
     f_capture_free(&cap);
+    return answer;
+}
+char *f_answer_line(char *const argv[]) {
+    char *answer = answer_of(argv);
+    if (answer) answer[strcspn(answer, "\r\n")] = '\0';
+    return answer;
+}
+char *f_answer_path(char *const argv[]) {
+    char *answer = answer_of(argv); size_t length = answer ? strlen(answer) : 0;
+    if (length && answer[length - 1] == '\n') answer[length - 1] = '\0';
     return answer;
 }
 bool f_project_id(char id[64]) {
     char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL};
-    char *common = f_answer_line(argv), *recorded = common ? f_read_line(common, "hydra/project-id", 128) : NULL;
+    char *common = f_answer_path(argv), *recorded = common ? f_read_line(common, "hydra/project-id", 128) : NULL;
     bool known = recorded && f_valid_id(recorded, "project_") && !f_copy(id, 64, recorded);
     free(common); free(recorded);
     return known;

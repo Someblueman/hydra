@@ -21,7 +21,7 @@ static const char *const sinks[] = {"terminal", "desktop", NULL};
 struct notice { char event[64], sink[16]; int64_t seconds; };
 
 static bool host_directory(char directory[F_PATH]) {
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv);
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_path(argv);
     bool known = common && *common && !f_path(directory, F_PATH, common, "hydra");
     free(common);
     return known;

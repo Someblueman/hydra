@@ -62,7 +62,7 @@ static bool follow(struct owner *owner, json_object *compiled, const char *host,
         passed(away_follow(compiled, host, root, owner->plan, owner->digest));
 }
 static bool settle(struct owner *owner, json_object *compiled, const char *host) {
-    char *git[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *root = f_answer_line(git), runs[F_PATH], *place = NULL; bool settled;
+    char *git[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *root = f_answer_path(git), runs[F_PATH], *place = NULL; bool settled;
     if (!root || f_path(runs, sizeof(runs), owner->caller.records, "workflows/runs")) { free(root); return refuse("this is not a Git repository."); }
     settled = passed(away_choose(&(struct away_wish){.compiled = compiled, .host = host, .source = root, .runs = runs}, &place));
     if (settled) settled = !strncmp(place, "local\t", 6) ? f_record_put(owner->launch.directory, "placed", place + 6) : follow(owner, compiled, place, root);

@@ -25,12 +25,12 @@ bool f_id_new(const char *kind, const char *seed, char id[64]) {
 /* --- the checkout --- */
 
 static char *common_directory(void) {
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv), *whole = common && *common ? realpath(common, NULL) : NULL;
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_path(argv), *whole = common && *common ? realpath(common, NULL) : NULL;
     free(common);
     return whole;
 }
 bool f_project_checkout(char root[F_PATH]) {
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *top = f_answer_line(argv); bool found = top && *top && !f_copy(root, F_PATH, top);
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *top = f_answer_path(argv); bool found = top && *top && !f_copy(root, F_PATH, top);
     free(top);
     if (!found) fputs("Error: Not in a git repository\nNext: cd into an existing git repo, or create a throwaway repo (see README Quick Start)\n", stderr);
     return found;

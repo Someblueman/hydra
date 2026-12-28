@@ -62,7 +62,7 @@ bool f_project_digest(const char *root, char digest[F_CONFIG_DIGEST]) {
 }
 bool f_project_trusted(const char *root) {
     char digest[F_CONFIG_DIGEST]; bool trusted;
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv), *recorded;
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_path(argv), *recorded;
     if (!common) return false;
     recorded = f_record_text(common, "hydra/trusted-config-hash");
     trusted = recorded && *recorded && f_project_digest(root, digest) && !strcmp(recorded, digest);

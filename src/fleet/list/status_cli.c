@@ -12,7 +12,7 @@ static bool look_around(struct surroundings *here) {
     char *root[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *branch[] = {(char *)"git", (char *)"branch", (char *)"--show-current", NULL};
     static const char prefix[] = "git version ";
     here->tmux = answer_or(f_answer_line(tmux), "Not installed"); here->git = answer_or(f_answer_line(git), "Not installed");
-    here->path = answer_or(f_answer_line(root), "");
+    here->path = answer_or(f_answer_path(root), "");
     here->branch = here->path && *here->path ? answer_or(f_answer_line(branch), "Unknown") : strdup("");
     if (here->git && !strncmp(here->git, prefix, sizeof(prefix) - 1)) memmove(here->git, here->git + sizeof(prefix) - 1, strlen(here->git) - sizeof(prefix) + 2);
     return here->tmux && here->git && here->path && here->branch;

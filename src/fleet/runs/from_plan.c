@@ -121,7 +121,7 @@ int run_plan_command(int argc, char **argv) {
     if (!plan.launch && !f_by_user(&caller, "run a plan", "approve it from your own terminal with hydra plan approve, or in the control centre")) return 1;
     /* Nor do the run's own agents get the override. */
     (void)unsetenv("HYDRA_PLAN_ALLOW_AGENT");
-    if (!f_caller_project(&caller) || !(root = f_answer_line(git))) return 1;
+    if (!f_caller_project(&caller) || !(root = f_answer_path(git))) return 1;
     if (bind_round(&caller, argv[0], &plan, round)) {
         plan.compiled = plan_read(argv[0]);
         status = run_admitted(&caller, &plan, root);

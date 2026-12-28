@@ -76,7 +76,7 @@ static bool compile_words(struct compiling *wish, const struct f_caller *by, boo
     /* The files a plan names come from here, never from the source checkout. */
     if (argc >= at + 2 && !strcmp(argv[at], "--assets-dir")) { wish->assets = argv[at + 1]; at += 2; }
     if (argc != at) return f_say_no(by, "invalid_arguments", HELP, "use validate <plan.json> <policy.json> or compile <plan.json> <policy.json> <new-output.json>, each with an optional --head <head> and --assets-dir <dir>, in this order");
-    root = f_answer_line(git);
+    root = f_answer_path(git);
     found = root && !f_copy(wish->root, F_PATH, root);
     free(root);
     if (!found) return f_say_no(by, "invalid_source", "run validation from the project's main checkout", "source %s is not a Git repository", getcwd(here, sizeof(here)) ? here : ".");

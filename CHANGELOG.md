@@ -126,6 +126,7 @@ If you installed a timer entry before, install it again to get these fixes.
   statistics there. The list of runs takes 0.01 seconds instead of 0.17. The output of a head
   used by two steps that started in the same second is that of the later step of the run. A
   run with one damaged step no longer hides its other steps.
+- `hydra init` refuses a repository whose path holds a line break and says so.
 - `hydra claim`, `scope`, `collision`, `resource`, `gate` and `admission` run in `hydra-fleet`
   and need it. A refusal says what was wrong, such as the option, the port range or the head,
   where one message stood for all of them. `collision` no longer deletes expired claims; it
