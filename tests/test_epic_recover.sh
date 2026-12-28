@@ -1,0 +1,87 @@
+#!/bin/sh
+# A part of an epic whose plan fails is tried again by itself, and the new
+# attempt hears why the one before failed. After the tries the user allows, an
+# agent plans the part anew. What the user ended is left alone.
+# root, store and worktree come from the fixture.
+# shellcheck disable=SC2154
+set -u
+REPO="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
+# shellcheck source=/dev/null
+. "$REPO/tests/epic_fixture.sh"
+export EPIC_TRIES=1
+
+# The stand-in agent of the fixture, which keeps what it was told each time.
+# "once NAME" makes it write the wrong file until $root/NAME is there, which
+# its first call creates; "hold NAME" makes it wait for $root/NAME.
+mkdir -p "$root/told"
+cat > "$root/bin/codex" <<EOF
+#!/bin/sh
+case "\$*" in *--help*) printf 'Usage: codex exec [--json] resume\n'; exit 0 ;; esac
+case "\${1:-}" in --version|-V) printf 'codex-cli 0.0.0-fixture\n'; exit 0 ;; esac
+[ "\${1:-}" = exec ] || exec sleep 600
+prompt="\$(cat)"
+file="\$(printf '%s\n' "\$prompt" | sed -n 's/^write \([^ ]*\) .*/\1/p')"
+calls="\$(ls "$root/told" | grep -c "^\$file\\\\.")"
+printf '%s\n' "\$prompt" > "$root/told/\$file.\$((calls + 1))"
+once="\$(printf '%s\n' "\$prompt" | sed -n 's/^once //p')"
+target="\$file"
+if [ -n "\$once" ] && [ ! -f "$root/\$once" ]; then : > "$root/\$once"; target="wrong-\$file"; fi
+printf '%s\n' "\$prompt" | sed -n 's/^write [^ ]* //p' > "\$target"
+hold="\$(printf '%s\n' "\$prompt" | sed -n 's/^hold //p')"
+tries=0
+while [ -n "\$hold" ] && [ ! -f "$root/\$hold" ]; do
+    tries=\$((tries + 1)); [ "\$tries" -lt 900 ] || exit 1
+    sleep 0.1
+done
+printf '{"type":"thread.started","thread_id":"stub"}\n{"type":"turn.started"}\n'
+printf '{"type":"item.completed","item":{"type":"agent_message","text":"wrote %s"}}\n' "\$target"
+printf '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1,"cached_input_tokens":0}}\n'
+EOF
+
+hydra epic approve nothing --retries 4 > "$root/out" 2>&1
+assert_failure $? 'more than three tries are refused'
+
+cat <<JSON | propose > "$root/out" 2>&1
+{"epic":"epic-1","id":"notes","goal":"A notes app","parts":[
+{"id":"store","plan":$(plan 'once first\nwrite store.txt notes' store)},
+{"id":"never","plan":$(plan 'write other.txt x' never)},
+{"id":"ui","needs":["store"],"plan":$(plan 'hold release\nwrite ui.txt list' ui)}]}
+JSON
+assert_success $? 'an epic is published' || cat "$root/out"
+accept notes > "$root/out" 2>&1
+assert_success $? 'and approved with one more try for a failed part'
+
+wait_part notes store 'done'
+assert_equal 1 "$(cat "$store/epics/notes/parts/store/auto")" 'a part that failed is tried again by itself'
+grep -q 'An earlier attempt at this part failed: its step check failed (exit 2)' "$root/told/store.txt.2"
+assert_success $? 'and the new attempt hears which step failed' || cat "$root/told/store.txt.2"
+! grep -q 'An earlier attempt' "$root/told/store.txt.1"
+assert_success $? 'the first attempt hears of no failure'
+grep -q 'the part store failed and is tried again, attempt 2 of 2' "$store/epics/notes/advance.log"
+assert_success $? 'what Hydra did is written down' || cat "$store/epics/notes/advance.log"
+[ -s "$(hydra path notes-epic)/store.txt" ] && [ ! -e "$(hydra path notes-epic)/wrong-store.txt" ]
+assert_success $? 'the second attempt starts from the epic.s branch, without the first one.s changes'
+
+wait_part notes never 'planning'
+assert_equal 1 "$(cat "$store/epics/notes/parts/never/auto")" 'a part that keeps failing is tried again only as often as allowed'
+grep -q 'the part never failed after 2 attempts, so an agent plans it anew' "$store/epics/notes/advance.log"
+assert_success $? 'then an agent plans it anew with the user' || cat "$store/epics/notes/advance.log"
+hydra list 2>/dev/null | grep -q 'notes-never-plan'
+assert_success $? 'on a head of its own'
+
+wait_part notes ui 'running'
+run="$(hydra epic status notes --json | python3 -c '
+import json, sys
+epic = json.load(sys.stdin)
+epic = epic.get("data", epic)
+print(next(part["run"] for part in epic["parts"] if part["id"] == "ui"))')"
+hydra workflow cancel "$run" > "$root/out" 2>&1
+assert_success $? 'the user cancels a part' || cat "$root/out"
+: > "$root/release"
+wait_part notes ui 'failed'
+hydra epic status notes > "$root/out" 2>&1
+assert_equal failed "$(state notes ui)" 'and Hydra does not start it again'
+test -e "$store/epics/notes/parts/ui/auto" || test -e "$store/epics/notes/parts/ui/replan"
+assert_failure $? 'nor hands it to an agent'
+
+test_summary

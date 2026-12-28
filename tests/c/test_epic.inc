@@ -2,6 +2,7 @@
  * state of each part follows from the records on disk. */
 #include "fleet/plan/epic.h"
 #include "hydra_text.h"
+#include <time.h>
 #define EPIC_PLAN "{\"plan\":\"simple-1\",\"objective\":\"Do it\",\"steps\":[{\"id\":\"a\",\"agent\":\"x\",\"branch\":\"side\"},{\"id\":\"b\",\"run\":[\"true\"]}],\"done_when\":[{\"criterion\":\"c\",\"check\":\"b\"}]}"
 #define EPIC_SAMPLE "{\"epic\":\"epic-1\",\"goal\":\"A Notes app, with search and much more\",\"parts\":[" \
     "{\"id\":\"whole\",\"needs\":[\"ui\",\"search\",\"ui\"],\"plan\":" EPIC_PLAN "},{\"id\":\"ui\",\"plan\":" EPIC_PLAN "},{\"id\":\"search\",\"objective\":\"Find\",\"needs\":[\"ui\"]}]}"
@@ -212,4 +213,25 @@ static void epic_notes_cases(const char *root) {
     epic_handoff_cases(epic, directory);
     epic_brief_limit_cases(epic, directory);
     json_object_put(epic); json_object_put(errors); json_object_put(draft);
+}
+
+/* A run under way whose driver gave no sign of life for a while is stalled; a
+ * fresh heartbeat, or a run that waits for the user, is not. */
+static void epic_stall_cases(const char *base) {
+    json_object *source = f_parse(EPIC_SAMPLE), *errors = json_object_new_array(), *draft = epic_normal(source, errors);
+    char root[F_PATH], beat[32];
+    struct epic epic;
+    assert(draft && !f_path(root, sizeof(root), base, "epic-stall"));
+    json_object_object_add(draft, "id", json_object_new_string("e"));
+    epic_file(root, "epics/e/draft.json", json_object_to_json_string(draft));
+    epic_file(root, "workflows/runs/run_1/epic", "e\tui\n"); epic_file(root, "workflows/runs/run_1/state", "running\n");
+    assert(!f_format(beat, sizeof(beat), "%ld\n", (long)time(NULL) - 10));
+    epic_file(root, "workflows/runs/run_1/heartbeat-at", beat);
+    assert(epic_load(&epic, root, "e", "draft.json", root) && epic.part[1].state == EPIC_RUNNING && !epic.part[1].stalled); epic_free(&epic);
+    assert(!f_format(beat, sizeof(beat), "%ld\n", (long)time(NULL) - 2 * EPIC_STALL_SECONDS));
+    epic_file(root, "workflows/runs/run_1/heartbeat-at", beat);
+    assert(epic_load(&epic, root, "e", "draft.json", root) && epic.part[1].stalled && epic.part[1].quiet >= 2 * EPIC_STALL_SECONDS); epic_free(&epic);
+    epic_file(root, "workflows/runs/run_1/state", "waiting-approval\n");
+    assert(epic_load(&epic, root, "e", "draft.json", root) && epic.part[1].state == EPIC_ASKING && !epic.part[1].stalled); epic_free(&epic);
+    json_object_put(draft); json_object_put(errors); json_object_put(source);
 }

@@ -459,7 +459,7 @@ int main(void) {
     repair_policy_cases(); check_ownership_cases(); obligation_cases(); parse_cases(root); report_cases(); structured_report_cases();
     bundle_cases(root); missing_member_cases(root); simple_lowering_cases();
     simple_default_cases(); command_check_cases(); parallel_simple_cases(); human_simple_cases(); review_simple_cases(); round_cases(); round_order_cases(); push_cases(); repository_cases(); checks_cases(); review_verdict_cases(); protect_cases();
-    canonical_write_cases(root); epic_cases(); epic_state_cases(root); epic_criteria_cases(root); epic_notes_cases(root); reach_order_cases(); printed_text_cases(); long_command_cases(); checks_pages_cases();
+    canonical_write_cases(root); epic_cases(); epic_state_cases(root); epic_criteria_cases(root); epic_notes_cases(root); epic_stall_cases(root); reach_order_cases(); printed_text_cases(); long_command_cases(); checks_pages_cases();
     source_case("/nonexistent/hydra-plan-source", "/nonexistent/hydra-plan-source", "missing_directory");
     { char real[F_PATH]; assert(realpath(root, real)); source_case(root, real, "not_repository"); }
     assert(!f_remove_tree(root));

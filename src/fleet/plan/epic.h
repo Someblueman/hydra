@@ -20,6 +20,10 @@
 #define EPIC_CRITERIA 32U
 #define EPIC_CRITERION_LIMIT 400U
 #define EPIC_CHECK_SECONDS 600
+/* How often Hydra may try a failed part again by itself, at most, and after
+ * how many seconds without a sign of life a run counts as stalled. */
+#define EPIC_RETRIES 3
+#define EPIC_STALL_SECONDS 300
 /* In a measurement's records: done_when as it was measured. No criterion can
  * have this name. */
 #define EPIC_MEASURED_CRITERIA ".criteria"
@@ -38,6 +42,8 @@ enum epic_state {
 struct epic_part {
     const char *id, *objective; /* borrowed from the epic's document */
     bool planned;               /* carries its plan, which the user did not set aside */
+    bool stalled;               /* its run is under way and its driver gave no sign of life for a while */
+    long quiet;                 /* for that many seconds, when stalled */
     enum epic_state state;
     /* The computer its plan names, and the one its latest run is on; "" for
      * this one. */
@@ -93,6 +99,8 @@ struct hydra_text;
 void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part);
 /* epic-brief, epic-handoff, epic-decide and epic-notes. */
 json_object *epic_notes_cli(int argc, char **argv);
+/* epic-recover. */
+json_object *epic_recover_cli(int argc, char **argv);
 /* epic-criteria, epic-tools and epic-measure. */
 json_object *epic_goal_cli(int argc, char **argv);
 #endif

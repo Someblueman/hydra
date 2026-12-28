@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 /* The state of an epic's parts is never stored: it is read each time from what
  * was started for a part, its latest plan run, and Git. A run and a launch name
@@ -86,12 +87,26 @@ static enum epic_state succeeded(struct epic_part *part, const char *run, const 
     return part->problem[0] ? EPIC_CONFLICT : EPIC_MERGING;
 }
 
+/* A run under way whose driver wrote no heartbeat for a while stopped moving:
+ * the driver writes one every time it looks at the steps. */
+static void stall(struct epic_part *part, const char *run) {
+    char beat[EPIC_TEXT], *end = NULL;
+    long at, now = (long)time(NULL);
+    scalar(run, "heartbeat-at", beat, sizeof(beat));
+    at = strtol(beat, &end, 10);
+    if (!beat[0] || *end || at <= 0 || now - at < EPIC_STALL_SECONDS) return;
+    part->stalled = true;
+    part->quiet = now - at;
+}
+
 static enum epic_state run_state(struct epic_part *part, const char *run, const char *worktree) {
     char state[EPIC_TEXT];
     scalar(run, "state", state, sizeof(state));
     if (!strcmp(state, "succeeded")) return succeeded(part, run, worktree);
     if (!strcmp(state, "failed") || !strcmp(state, "cancelled") || !strcmp(state, "recovery-required")) return EPIC_FAILED;
-    return !strcmp(state, "waiting-approval") || asks(run) || asks_away(run) ? EPIC_ASKING : EPIC_RUNNING;
+    if (!strcmp(state, "waiting-approval") || asks(run) || asks_away(run)) return EPIC_ASKING;
+    stall(part, run);
+    return EPIC_RUNNING;
 }
 
 /* A draft the user has not sent back. */
