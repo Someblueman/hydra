@@ -15,7 +15,7 @@ $(BUILD_DIR)/test-support/kettle/%.o: tests/kettle/%.c
 	@mkdir -p "$(@D)"
 	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 -include $(PTY_SUPPORT_OBJECTS:.o=.d) $(PTY_HYDRA_FIXTURE:.o=.d)
-PTY_NAMES = pty program-pty statistics-pty fleet-controls fleet-recovery attached-pty attach-cycles output-fidelity terminal-restore interactive-loop plan-workspace plan-launch plan-conversation plan-assets workflow-controls runs-heads first-entry head-removal sign-in-recovery head-changes remote-setup responsive-reads refresh-cost onboarding typed-target
+PTY_NAMES = pty tui-panes program-pty statistics-pty fleet-controls fleet-recovery attached-pty attach-cycles output-fidelity terminal-restore interactive-loop plan-workspace plan-launch plan-conversation plan-assets workflow-controls runs-heads first-entry head-removal sign-in-recovery head-changes remote-setup responsive-reads refresh-cost onboarding typed-target
 PTY_BINS = $(addprefix $(BUILD_DIR)/native-tests/pty-,$(PTY_NAMES))
 $(BUILD_DIR)/native-tests:
 	mkdir -p $@
@@ -24,6 +24,7 @@ $(addprefix $(BUILD_DIR)/native-tests/pty-,attached-pty attach-cycles output-fid
 $(BUILD_DIR)/native-tests/pty-attached-pty: src/tui/fleet_budget.h
 $(BUILD_DIR)/native-tests/pty-fleet-recovery: tests/kettle/fleet_recovery_support.c
 $(addprefix $(BUILD_DIR)/native-tests/pty-,onboarding remote-setup): tests/kettle/fake_cli_support.c
+$(addprefix $(BUILD_DIR)/native-tests/pty-,tui-panes statistics-pty responsive-reads): tests/kettle/store_fixture.c
 $(addprefix $(BUILD_DIR)/native-tests/pty-,plan-workspace plan-launch plan-conversation plan-assets fleet-recovery): PTY_JSON_CFLAGS = $(FLEET_JSON_CFLAGS)
 $(addprefix $(BUILD_DIR)/native-tests/pty-,plan-workspace plan-launch plan-conversation plan-assets fleet-recovery): PTY_JSON_LIB = $(FLEET_JSON_LIB)
 $(PTY_BINS): $(PTY_SUPPORT_OBJECTS) $(wildcard tests/kettle/*.h) | $(BUILD_DIR)/native-tests

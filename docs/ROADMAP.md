@@ -51,7 +51,6 @@ only a person, a real host or a real provider can give. By what each item needs:
   network, inventory and key rotation), statistics from real remote hosts.
 - **Measurement:** item 10 (a second Linux trial, macOS, frozen budgets, the
   efficiency slice) and 9E (a planning benefit on a live-agent workload).
-- **A maintainer decision:** standalone kettle publication.
 
 These priorities do not establish a release date; compatibility impact still
 determines the next version.
@@ -738,16 +737,13 @@ interpretation; Hydra owns agent and workflow semantics and authoritative action
 Keep OS-specific terminal lifecycle and PTY handling in small adapters, add no
 third-party dependencies, and preserve the CLI and state contracts, and tmux authority for Hydra heads. The standalone shell example does not
 introduce a competing Hydra execution owner. See the
-[kettle module guide](../src/kettle/README.md), the
-[terminal contract](../src/kettle/TERMINAL.md) and the
-[ownership and compatibility boundaries](../src/kettle/STANDALONE.md).
+[kettle module guide](../src/kettle/README.md) and the
+[terminal contract](../src/kettle/TERMINAL.md).
 
-- [ ] Standalone kettle release. Standalone component and PTY checks passed on
-      Darwin arm64 (Apple Clang, UBSan) and Linux aarch64 (GCC, ASan and UBSan) on
-      8 September 2026, and `make test-kettle-export` was re-run on Linux x86_64 for
-      3.0.0; other platforms are unqualified. Publication needs a separate release
-      decision from the maintainer: local readiness does not authorize repository
-      creation, pushing or publication.
+- [x] Standalone kettle release: <https://github.com/Someblueman/kettle>, published
+      2026-12-28. Hydra keeps building from its own copy in `src/kettle`;
+      `scripts/sync-kettle.sh to|from <checkout>` copies the library, its examples
+      and its tests between the two.
 
 Full terminal compatibility, a broad widget catalogue and remote execution changes
 require their own bounded scope.

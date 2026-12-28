@@ -1,0 +1,132 @@
+#define _XOPEN_SOURCE 700
+#include "pty_support.h"
+#include "store_fixture.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+static char root[4096], build[4096], evidence[4096], gate[4096];
+/* The state store of the fixture heads and its repository (kt_fixture_store). */
+static char store[4096], repo[4096];
+static void save(struct kt_session *s, const char *name) {
+    char path[4096];
+    kt_format(path, sizeof(path), "%s/%s", evidence, name);
+    kt_save(s, path);
+}
+/* Work at 140x40: the list, the selected head's conversation and its
+ * Details page; moving the selection, dragging the list's divider and
+ * resizing repaint in place. */
+static void hydra(void) {
+    struct kt_session s;
+    char tui[4096], fake[4096];
+    int before;
+    kt_format(tui, sizeof(tui), "%s/hydra-tui", build);
+    kt_format(fake, sizeof(fake), "%s/tests/fixtures/tui/fake-hydra.sh", root);
+    {
+        const char *argv[] = {tui, "--hydra", fake, "--theme", "dark", NULL};
+        kt_open_terminal(&s, argv, 140, 40, repo);
+    }
+    kt_until(&s, "Heads \xe2\x94\x80", 3);
+    kt_until(&s, "Session     running", 3);
+    before = s.screen.clears;
+    kt_send(&s, "j");
+    kt_until(&s, "Session     terminal gone", 3);
+    /* Tab to the conversation and the side pane, scroll each, and back. */
+    kt_send(&s, "\tjjj\tjj\t");
+    kt_pump(&s, .2);
+    CHECK(kt_contains(&s, "Session     terminal gone"), "Hydra panes scroll without moving the selection");
+    kt_send(&s, "\033[<0;34;4M\033[<32;40;4M\033[<0;40;4m");
+    kt_pump(&s, .3);
+    CHECK(s.screen.clears == before, "Hydra incremental drag");
+    save(&s, "hydra-140x40.html");
+    kt_resize(&s, 80, 24);
+    kt_until(&s, "Conversation  Details", 3);
+    CHECK(!s.screen.overflow, "Hydra medium overflow");
+    save(&s, "hydra-80x24.html");
+    kt_resize(&s, 40, 10);
+    kt_until(&s, "1/2 tab", 3);
+    CHECK(kt_contains(&s, "q quit") && !s.screen.overflow, "Hydra small frame");
+    save(&s, "hydra-40x10.html");
+    kt_close(&s, "q", 0, 0);
+    puts("PASS Hydra: list selection, pane focus and scroll, divider, resize and restoration");
+}
+/* The heads are held back until the case opens the gate (the fixture hydra
+ * holds the part of the snapshot the control centre asks it for), so the
+ * workflow arrives first however long either read takes. */
+static void hydra_startup_open(struct kt_session *s, const char *tui, const char *fake) {
+    const char *argv[] = {tui, "--hydra", fake, NULL};
+    (void)unlink(gate);
+    kt_open_terminal(s, argv, 140, 40, repo);
+    kt_until(s, "Loading snapshot...", 3);
+    kt_until(s, "visualization-proof", 3);
+    /* The rest of that frame may still be on its way (a macOS PTY takes a
+     * frame in pieces); the heads cannot arrive while the gate is shut. */
+    kt_until(s, "0 heads", 3);
+}
+/* The first head is selected once heads arrive; a move selects the next;
+ * when every head record goes and comes back, a head is selected again. */
+static void hydra_startup_repopulation(struct kt_session *s) {
+    char heads[8192], away[8192];
+    kt_format(heads, sizeof(heads), "%s/home/state/v2/projects/project_00000000000000f1/heads", store);
+    kt_format(away, sizeof(away), "%s.away", heads);
+    kt_until(s, "Session     running", 3);
+    CHECK(kt_contains(s, "\xe2\x96\x8c\xe2\x97\x90 feature-live"), "first head selected when heads arrive");
+    kt_send(s, "j");
+    kt_until(s, "Session     terminal gone", 3);
+    CHECK(kt_contains(s, "\xe2\x96\x8c\xe2\x96\xb2 feature-stale"), "single move selects second head");
+    CHECK(!rename(heads, away), "every head record goes");
+    kt_until(s, "0 heads", 3);
+    CHECK(!rename(away, heads), "the head records come back");
+    kt_until(s, "3 heads \xc2\xb7", 3);
+    CHECK(kt_contains(s, "\xe2\x96\x8c\xe2\x97\x90 feature-live"), "repopulation selects a head again");
+}
+static void hydra_startup_selection(void) {
+    struct kt_session s;
+    char tui[4096], fake[4096], name[64];
+    /* With no head yet the first run is selected: a move before the heads
+     * arrive chooses a run (k keeps the first, j the next) and it stays
+     * chosen; Enter only expands the run, and the first head is selected
+     * once the heads arrive. */
+    const char *keys[] = {"k", "j", "\r"};
+    const char *waits[] = {"of 4 done", "1 of 1 done", "Session     running"};
+    const char *selected[] = {"\xe2\x96\x8c\xe2\x96\xb8 \xe2\x97\x8f run visualizati", "\xe2\x96\x8c\xe2\x96\xb8 \xe2\x9c\x93 run second-run",
+        "\xe2\x96\x8c\xe2\x97\x90 feature-live"};
+    size_t i;
+    kt_format(tui, sizeof(tui), "%s/hydra-tui", build);
+    kt_format(fake, sizeof(fake), "%s/tests/fixtures/tui/fake-hydra.sh", root);
+    kt_format(gate, sizeof(gate), "%s/startup-heads-gate", evidence);
+    CHECK(!setenv("HYDRA_TEST_TUI_GATE", gate, 1), "configure delayed startup snapshot");
+    /* The mark of a run at work would otherwise turn. */
+    CHECK(!setenv("HYDRA_TUI_MOTION", "off", 1), "keep the marks still");
+    hydra_startup_open(&s, tui, fake);
+    kt_write(gate, "");
+    hydra_startup_repopulation(&s);
+    save(&s, "startup-repopulation.html");
+    kt_close(&s, "q", 0, 0);
+    for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        hydra_startup_open(&s, tui, fake);
+        kt_send(&s, keys[i]);
+        kt_pump(&s, .3);
+        kt_write(gate, "");
+        kt_until(&s, "3 heads \xc2\xb7", 3);
+        kt_until(&s, waits[i], 3);
+        CHECK(kt_contains(&s, selected[i]), "a selection made before the heads arrive is kept");
+        kt_format(name, sizeof(name), "startup-selection-%zu.html", i);
+        save(&s, name);
+        kt_close(&s, "q", 0, 0);
+    }
+    (void)unlink(gate);
+    CHECK(!unsetenv("HYDRA_TEST_TUI_GATE"), "restore startup fixture environment");
+    puts("PASS Hydra startup: first head, single move, a run chosen early, repopulation");
+}
+int main(void) {
+    kt_init();
+    kt_paths(root, sizeof(root), build, sizeof(build));
+    kt_format(evidence, sizeof(evidence), "%s/tui-panes-evidence", build);
+    kt_mkdir(evidence);
+    kt_format(store, sizeof(store), "%s/store", evidence);
+    kt_fixture_store(root, NULL, store, repo, sizeof(repo));
+    hydra();
+    hydra_startup_selection();
+    kt_remove(store);
+    return 0;
+}

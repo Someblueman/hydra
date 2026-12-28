@@ -793,14 +793,14 @@ static void form_keys(void) {
  * moves the fields down by its rows and one more. */
 static void form_body(void) {
     form_setup();
-    form.body = "Hydra spawns a worktree and starts the agent there.";
+    form.body = "Creates a new branch and starts the work there.";
     CHECK(kt_form_height(&form, 40) == 3 + 1 + 2 + 1 + 2 + 4 + 3);
     kt_form_place(&form, (struct kt_rect){0, 0, 40, 16});
     CHECK(name_input.area.y == 6);
     blank(42, 17, true);
     kt_form_view(&form, &canvas, form.area);
-    CHECK(starts(row(2), "\xe2\x94\x82  Hydra spawns a worktree and starts"));
-    CHECK(starts(row(3), "\xe2\x94\x82  the agent there."));
+    CHECK(starts(row(2), "\xe2\x94\x82  Creates a new branch and starts"));
+    CHECK(starts(row(3), "\xe2\x94\x82  the work there."));
     CHECK(starts(row(5), "\xe2\x94\x82  Task name"));
     form.body = NULL;
 }

@@ -182,8 +182,9 @@ test-program-pty: pty-case-program-pty
 $(BUILD_DIR)/test-workspace-child: tests/c/test_workspace_child.c | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) tests/c/test_workspace_child.c -o $@
 
-pty-case-pty: example-workspace build-tui $(BUILD_DIR)/test-workspace-child
-test-workspace-pty: pty-case-program-pty pty-case-pty
+pty-case-pty: example-workspace $(BUILD_DIR)/test-workspace-child
+pty-case-tui-panes: build-tui
+test-workspace-pty: pty-case-program-pty pty-case-pty pty-case-tui-panes
 
 $(BUILD_DIR)/test-statistics: tests/c/test_statistics.c src/hydra_statistics.h $(TUI_DATA_OBJECTS) | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) tests/c/test_statistics.c $(TUI_DATA_OBJECTS) -o $@
@@ -193,6 +194,8 @@ pty-case-statistics-pty: build-tui
 test-statistics: $(BUILD_DIR)/test-statistics pty-case-statistics-pty
 	$(BUILD_DIR)/test-statistics
 
+.PHONY: examples
+examples: example-kettle example-counter example-themes example-components example-gallery example-workspace
 example-workspace: $(BUILD_DIR)/kettle-workspace
 
 example-kettle: $(BUILD_DIR)/kettle-example
@@ -686,10 +689,6 @@ check-opt-levels: $(OPT_CHECK_UNITS)
 test-attached-pty: build-tui
 	+@$(call run_parallel,$(PTY_JOBS),$(addprefix pty-case-,$(PTY_ATTACHED)))
 
-.PHONY: test-kettle-export
-test-kettle-export:
-	sh tests/kettle/test_export.sh
-
 .PHONY: test-plan-workspace
 test-plan-workspace: build-tui build-fleet
 	+@$(call run_parallel,$(PTY_JOBS),$(addprefix pty-case-,$(PTY_PLAN)))
@@ -750,7 +749,7 @@ build-tests: build-native-tests $(BUILD_DIR)/test-tui-pty fleet-test-build $(SHE
 
 TEST_ALL_JOBS ?= 8
 TEST_ALL_GOALS = test-fleet test test-tui-pty test-attached-pty test-plan-workspace test-plan-reuse test-parity \
-	test-kettle-export test-native-install test-workspace-pty test-fleet-recovery test-tui test-fleet-controls \
+	test-native-install test-workspace-pty test-fleet-recovery test-tui test-fleet-controls \
 	test-statistics test-visualization test-plan-outcomes test-install test-plan-inspection test-c \
 	test-statistics-export test-task-announce
 test-all:

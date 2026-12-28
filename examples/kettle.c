@@ -1,7 +1,7 @@
 #include "kettle.h"
 #include <string.h>
 
-/* Explicit synthetic example: compiles without any Hydra source or runtime. */
+/* Explicit synthetic example: compiles with the portable core alone. */
 int main(int argc, char **argv) {
     struct kt_cell cells[100 * 30];
     struct kt_canvas c;
