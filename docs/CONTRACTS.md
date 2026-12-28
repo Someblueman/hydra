@@ -1049,6 +1049,12 @@ bytes of a complete transport record, and `reason` is `no_telemetry_block`,
 measure, or `-`. A step with a remote exec receipt collected in `result.json`
 also gets a `U` row when it has no local one.
 
+One `hydra-fleet` process reads the rows of the runs. A field whose file is
+missing, a link, unreadable, longer than 255 bytes or holds a tab or carriage
+return is `-`; the other fields and runs are still there. A feed without a `Z` row
+is not whole. Without `hydra-fleet` the feed has an `X` row that says so, no runs,
+and the sessions.
+
 Schema 6 adds, after the runs, one row per head session of the project and a
 fourth field on the closing row, `Z<TAB>runs<TAB>steps<TAB>sessions`. Schema 5
 was released in 3.0.0 with the `T` rows and a three-field `Z` row; a schema 5

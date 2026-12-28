@@ -77,6 +77,10 @@ If you installed a timer entry before, install it again to get these fixes.
 - A run with many short parallel steps no longer stands still for a second when its event
   log is locked for a moment.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
+- Stats loads however many runs a project has: `hydra-fleet` reads their records in one
+  process. From about 24 runs on the page gave up before the read was done; 50 runs took 7.9
+  seconds and now take 0.06. One unreadable file in a run no longer stops the whole page.
+  Without `hydra-fleet` the feed says that it cannot show runs.
 - The end of a Codex turn reads only the end of the session files of other heads, where the
   account's limits are. With 25 sessions of 10 MB it took 84 ms and now takes 7.
 
