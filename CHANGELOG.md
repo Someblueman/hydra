@@ -117,6 +117,7 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra pool run` notices at once that a short task has ended. It looked once a second, so
   12 tasks that end at once took 15 seconds and now take 6.
 - `hydra claim list` runs in `hydra-fleet` and needs it. It started six processes for each claim.
+- `hydra plan status` and `hydra workflow status` run whole in `hydra-fleet`, however many runs there are. A run whose `state` or `graph.tsv` is missing is now said to be damaged, with exit status 1; JSON output stays whole.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.
 - Stats loads however many runs a project has: `hydra-fleet` reads their records in one
   process. From about 24 runs on the page gave up before the read was done; 50 runs took 7.9

@@ -102,8 +102,13 @@ _load_runtime_libs() {
 }
 
 # Load libraries required for a command
-# Usage: _load_libs_for_cmd <command>
+# Usage: _load_libs_for_cmd <command> [<subcommand>]
 _load_libs_for_cmd() {
+    # Subcommands that are a call of hydra-fleet and need nothing else.
+    case "$1:${2:-}" in
+        group:status|plan:status|pool:status|pool:list|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
+        claim:list) _load_libs output cmd_fleet cmd_parallel; return ;;
+    esac
     case "$1" in
         admission)
             _load_libs output cmd_fleet admission
