@@ -145,27 +145,13 @@ int events_command(int argc, char **argv) {
     return actions[at].run(&stream, &o);
 }
 
-/* emit PROJECT HEAD INSTANCE TYPE ACTOR-KIND ACTOR PAYLOAD: a lifecycle event. */
-static bool emit(const struct event_stream *stream, char **argv, char id[32]) {
-    const struct event_new event = {.instance = argv[0], .type = argv[1], .actor_kind = argv[2], .actor = argv[3], .payload = argv[4], .extra = ""};
-    char directory[F_PATH];
-    return !f_format(directory, sizeof(directory), "%s/events", stream->directory) && !f_mkdirs(directory) && event_append(stream, stream->file, &event, id);
-}
-/* activity PROJECT HEAD INSTANCE PAYLOAD: an activity event. It also says which
- * number the head's next lifecycle event has, so that the two logs can be read
- * in the order they were written. */
-static bool activity(const struct event_stream *stream, char **argv, char id[32]) {
-    char file[F_PATH], extra[64]; int64_t next = event_next_sequence(stream->file);
-    const struct event_new event = {.instance = argv[0], .type = "activity.changed", .actor_kind = "observer", .actor = "tmux", .payload = argv[1], .extra = extra};
-    if (next < 0) { fputs("Error: the head event log has no valid sequence; repair it before recording activity\n", stderr); return false; }
-    return f_valid_id(argv[0], "instance_") && !f_format(extra, sizeof(extra), ",\"head_next_sequence\":%" PRId64, next) &&
-        !f_format(file, sizeof(file), "%s/instances/%s/activity.jsonl", stream->directory, argv[0]) && event_append(stream, file, &event, id);
-}
-static int record(char **argv, bool (*write)(const struct event_stream *stream, char **argv, char id[32])) {
+/* emit PROJECT HEAD INSTANCE TYPE ACTOR-KIND ACTOR PAYLOAD: a lifecycle event.
+ * activity PROJECT HEAD INSTANCE PAYLOAD: an activity event. */
+static int record(int argc, char **argv) {
     struct event_stream stream; char id[32]; bool done;
-    if (!event_stream_of(&stream, argv[0], argv[1]) || !event_lock(&stream, "event append")) return 1;
-    done = write(&stream, argv + 2, id);
-    event_unlock(&stream);
+    if (!event_stream_of(&stream, argv[0], argv[1])) return 1;
+    if (argc == 4) done = event_record_activity(&stream, argv[2], argv[3], id);
+    else done = event_record(&stream, &(struct event_new){argv[2], argv[3], argv[4], argv[5], argv[6], ""}, id);
     if (done) puts(id);
     return done ? 0 : 1;
 }
@@ -184,8 +170,8 @@ static int drop(const char *file, const char *last) {
     return done ? 0 : 1;
 }
 int event_command(int argc, char **argv) {
-    if (argc == 8 && !strcmp(argv[0], "emit")) return record(argv + 1, emit);
-    if (argc == 5 && !strcmp(argv[0], "activity")) return record(argv + 1, activity);
+    if (argc == 8 && !strcmp(argv[0], "emit")) return record(7, argv + 1);
+    if (argc == 5 && !strcmp(argv[0], "activity")) return record(4, argv + 1);
     if (argc == 2 && !strcmp(argv[0], "verify")) return verify(argv[1]);
     if (argc == 3 && !strcmp(argv[0], "drop")) return drop(argv[1], argv[2]);
     fputs("Usage: hydra-fleet event <emit|activity|verify|drop> <arguments>\n", stderr);

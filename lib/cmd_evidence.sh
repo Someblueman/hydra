@@ -1,172 +1,35 @@
 #!/bin/sh
-# Outcome, adapter ingest, and resume commands.
+# Outcome, adapter, notification and resume commands.
 
+# hydra outcome, hydra notify and what adapters report are native
+# (src/fleet/reports, src/fleet/events/notice.c).
 cmd_outcome() {
-    _co_branch="${1:-}"
-    _co_status="${2:-}"
-    if [ -z "$_co_branch" ] || [ -z "$_co_status" ]; then
-        echo "Usage: hydra outcome <branch> <done|failed|blocked|abandoned|canceled> [--actor <human|agent>] [--summary <text>]" >&2
-        return 1
-    fi
-    shift 2
-    _co_actor=human
-    _co_summary=""
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --actor) [ $# -ge 2 ] || return 1; _co_actor="$2"; shift 2 ;;
-            --summary) [ $# -ge 2 ] || return 1; _co_summary="$2"; shift 2 ;;
-            *) echo "Error: unknown outcome option '$1'" >&2; return 1 ;;
-        esac
-    done
-    lifecycle_set_outcome "$_co_branch" "$_co_status" "$_co_actor" local "$_co_summary" || {
-        echo "Error: could not declare outcome '$_co_status'" >&2
-        return 1
-    }
-    echo "Declared $_co_status for $_co_branch (current instance only)"
+    cmd_fleet_dispatch outcome "$@"
+}
+cmd_notify() {
+    cmd_fleet_dispatch notify "$@"
 }
 
 cmd_adapter() {
-    if [ "${1:-}" = safe-point ]; then
-        [ "$#" -eq 4 ] || return 1
-        _load_lib messages
-        messages_safe_point "$2" "$3" "$4"
-        return $?
-    fi
     case "${1:-}" in
-        activity) shift; _cmd_adapter_activity "$@"; return $? ;;
-        watch) shift; _cmd_adapter_watch "$@"; return $? ;;
+        safe-point|sessions|maintain-sessions|workflow-path|claude-hook|agent-output|agent-status) ;;
+        *) cmd_fleet_dispatch adapter "$@" ;;
+    esac
+    _load_runtime_libs
+    _load_lib operations
+    case "$1" in
+        safe-point) [ $# -eq 4 ] || return 1; _load_lib messages; messages_safe_point "$2" "$3" "$4" ;;
         # From hydra events retain: summarise a head's finished sessions.
-        sessions) [ $# -eq 3 ] || return 1; _load_lib workflow_sessions; session_maintain_head "$2" "$3"; return $? ;;
+        sessions) [ $# -eq 3 ] || return 1; _load_lib workflow_sessions; session_maintain_head "$2" "$3" ;;
+        # From an observer's report: bound the activity logs of the project.
+        maintain-sessions) _load_lib workflow_sessions; session_maintain_due "$(hydra_get_project_id 2>/dev/null)" ;;
         # From hydra pool: the file of a workflow, if this project trusts it.
         workflow-path) [ "${3:-}" != --json ] || export HYDRA_JSON_REQUESTED=1
             _load_lib workflow; _ca_file="$(workflow_resolve "${2:-}")" || { [ -z "$_ca_file" ] || printf '%s\n' "$_ca_file"; return 1; }
-            workflow_require_trust "$_ca_file" && printf '%s\n' "$_ca_file"; return $? ;;
-        claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@"; return $? ;;
-        agent-output|agent-status) _load_lib agent_status; agent_status_ingest "$@"; return $? ;;
+            workflow_require_trust "$_ca_file" && printf '%s\n' "$_ca_file" ;;
+        claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@" ;;
+        agent-output|agent-status) _load_lib agent_status; agent_status_ingest "$@" ;;
     esac
-    [ "${1:-}" = ingest ] || { echo "Usage: hydra adapter <ingest|activity> <branch> | hydra adapter watch" >&2; return 1; }
-    _ca_branch="${2:-}"
-    if [ -z "$_ca_branch" ] || [ $# -ne 2 ]; then
-        echo "Usage: hydra adapter ingest <branch>" >&2
-        return 1
-    fi
-    _ca_input="$(LC_ALL=C dd bs=8193 count=1 2>/dev/null)"
-    _ca_bytes="$(printf '%s' "$_ca_input" | LC_ALL=C wc -c | tr -d ' ')"
-    [ "$_ca_bytes" -le 8192 ] || { echo "Error: adapter input exceeds 8192 bytes" >&2; return 1; }
-    _ca_compact="$(printf '%s' "$_ca_input" | tr -d ' \t\r\n')"
-    _ca_instance="$(printf '%s' "$_ca_compact" | sed -n 's/^{"schema_version":1,"instance_id":"\([a-z0-9_]*\)","kind":"[a-z]*","status":"[a-z-]*"}$/\1/p')"
-    _ca_kind="$(printf '%s' "$_ca_compact" | sed -n 's/^{"schema_version":1,"instance_id":"[a-z0-9_]*","kind":"\([a-z]*\)","status":"[a-z-]*"}$/\1/p')"
-    _ca_status="$(printf '%s' "$_ca_compact" | sed -n 's/^{"schema_version":1,"instance_id":"[a-z0-9_]*","kind":"[a-z]*","status":"\([a-z-]*\)"}$/\1/p')"
-    if [ -z "$_ca_instance" ] || [ -z "$_ca_kind" ] || [ -z "$_ca_status" ]; then
-        echo "Error: malformed adapter event; use canonical adapter JSON v1" >&2
-        return 1
-    fi
-    case "$_ca_kind:$_ca_status" in
-        observed:starting|observed:running|observed:idle|observed:exited|observed:failed|observed:unavailable) ;;
-        outcome:done|outcome:failed|outcome:blocked|outcome:abandoned|outcome:canceled) ;;
-        observed:*|outcome:*) echo "Error: unsupported adapter status '$_ca_status'" >&2; return 1 ;;
-        *) echo "Error: adapter kind must be observed or outcome" >&2; return 1 ;;
-    esac
-    lifecycle_load_head "$_ca_branch" || return 1
-    [ "$_ca_instance" = "$LIFECYCLE_INSTANCE_ID" ] || {
-        echo "Error: stale adapter event for non-current instance" >&2
-        return 1
-    }
-    # A supervisor stops an ingest that misses its deadline: release the
-    # project state and event locks this process holds rather than leave them
-    # to block every later state change.
-    trap '_cmd_adapter_release; exit 143' TERM
-    trap '_cmd_adapter_release; exit 130' INT
-    trap '_cmd_adapter_release; exit 129' HUP
-    LIFECYCLE_STATE_LOCK_BUSY=0
-    _ca_result=0
-    case "$_ca_kind" in
-        observed) lifecycle_set_observed "$_ca_branch" "$_ca_status" adapter reported "" "$_ca_instance" || _ca_result=1 ;;
-        *) lifecycle_set_outcome "$_ca_branch" "$_ca_status" adapter generic-ingest || _ca_result=1 ;;
-    esac
-    trap - TERM INT HUP
-    if [ "$_ca_result" -ne 0 ]; then
-        if [ "$LIFECYCLE_STATE_LOCK_BUSY" -eq 1 ]; then
-            echo "Error: project state lock is busy; adapter event for $_ca_branch was not recorded" >&2
-        else
-            echo "Error: failed to record adapter event for $_ca_branch (state or event store unavailable, or the instance changed)" >&2
-        fi
-        return 1
-    fi
-    echo "Accepted adapter event for $_ca_branch instance $_ca_instance"
-}
-
-# An observer's inferred activity change for an interactive head, as canonical
-# JSON on stdin. Only a change is appended to the head's event log.
-_cmd_adapter_activity() {
-    _caa_branch="${1:-}"
-    if [ -z "$_caa_branch" ] || [ $# -ne 1 ]; then
-        echo "Usage: hydra adapter activity <branch>" >&2
-        return 1
-    fi
-    _caa_input="$(LC_ALL=C dd bs=1025 count=1 2>/dev/null)"
-    _caa_bytes="$(printf '%s' "$_caa_input" | LC_ALL=C wc -c | tr -d ' ')"
-    [ "$_caa_bytes" -le 1024 ] || { echo "Error: activity input exceeds 1024 bytes" >&2; return 1; }
-    _caa_compact="$(printf '%s' "$_caa_input" | tr -d ' \t\r\n')"
-    _caa_pattern='^{"schema_version":1,"instance_id":"\(instance_[0-9a-f]*\)","kind":"activity","state":"\([a-z]*\)","since":\([1-9][0-9]*\)}$'
-    _caa_instance="$(printf '%s' "$_caa_compact" | sed -n "s/$_caa_pattern/\\1/p")"
-    _caa_state="$(printf '%s' "$_caa_compact" | sed -n "s/$_caa_pattern/\\2/p")"
-    _caa_since="$(printf '%s' "$_caa_compact" | sed -n "s/$_caa_pattern/\\3/p")"
-    if [ -z "$_caa_instance" ] || [ -z "$_caa_state" ] || [ -z "$_caa_since" ] || [ "${#_caa_since}" -gt 10 ]; then
-        echo "Error: malformed activity event; use canonical activity JSON v1" >&2
-        return 1
-    fi
-    case "$_caa_state" in
-        active|quiet) ;;
-        *) echo "Error: activity state must be active or quiet" >&2; return 1 ;;
-    esac
-    _load_lib activity
-    _caa_result="$(activity_record "$_caa_branch" "$_caa_instance" "$_caa_state" "$_caa_since")" || {
-        echo "Error: activity for $_caa_branch was not recorded" >&2
-        return 1
-    }
-    if [ "$_caa_result" = unchanged ]; then
-        echo "Unchanged activity for $_caa_branch instance $_caa_instance ($_caa_state)"
-    else
-        echo "Recorded activity for $_caa_branch instance $_caa_instance ($_caa_state, inferred from tmux)"
-    fi
-    _cmd_adapter_maintain_sessions
-}
-
-# The observer's recorder is the cheap moment to bound activity logs and to
-# summarise sessions that ended while it watched: at most once per interval.
-_cmd_adapter_maintain_sessions() {
-    _cams_project="$(hydra_get_project_id 2>/dev/null)" || return 0
-    _load_lib workflow_sessions
-    session_maintain_due "$_cams_project" >/dev/null 2>&1 || true
-}
-
-# An observer says it is watching this project's interactive heads now.
-_cmd_adapter_watch() {
-    if [ $# -ne 0 ]; then
-        echo "Usage: hydra adapter watch" >&2
-        return 1
-    fi
-    _caw_project="$(hydra_get_project_id 2>/dev/null)" || {
-        echo "Error: no Hydra project here" >&2
-        return 1
-    }
-    _load_lib activity
-    activity_observer_beat "$_caw_project" || {
-        echo "Error: observer coverage was not recorded" >&2
-        return 1
-    }
-    echo "Observer coverage recorded for $_caw_project"
-    _cmd_adapter_maintain_sessions
-}
-
-# Releases only a lock whose recorded owner is this process: a lock another
-# process has just created may not have its owner record yet.
-_cmd_adapter_release() {
-    for _car_lock in "state_${LIFECYCLE_PROJECT_ID}" "events_${LIFECYCLE_PROJECT_ID}_${LIFECYCLE_HEAD_ID}"; do
-        [ "$(sed -n '1p' "$HYDRA_HOME/locks/$_car_lock.lock/pid" 2>/dev/null || true)" != "$$" ] ||
-            release_lock "$_car_lock"
-    done
 }
 
 _cmd_resume_abort() {

@@ -140,9 +140,12 @@ _load_libs_for_cmd() {
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_retry workflow_task workflow_runtime cmd_plan epic cmd_epic
             ;;
-        outcome|adapter|resume|notify)
+        outcome|adapter|notify)
+            _load_libs output cmd_fleet cmd_evidence
+            ;;
+        resume)
             _load_runtime_libs
-            _load_libs notify operations cmd_evidence
+            _load_libs operations cmd_evidence
             ;;
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
@@ -157,7 +160,7 @@ _load_libs_for_cmd() {
             ;;
         context|sync|land|integrate)
             _load_runtime_libs
-            _load_libs notify hooks messages operations parallel integration integration_verified cmd_fleet workflow_plan integration_plan \
+            _load_libs hooks messages operations parallel integration integration_verified cmd_fleet workflow_plan integration_plan \
                 integration_verified_actions kill spawn cmd_integration
             ;;
         du|gc|worktree)
@@ -166,7 +169,7 @@ _load_libs_for_cmd() {
             ;;
         spawn)
             _load_runtime_libs layout
-            _load_libs notify operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_session
+            _load_libs operations parallel hooks yaml spawn spawn_bulk github messages kill cmd_spawn cmd_session
             ;;
         list|status|lifecycle|wait)
             _load_libs output cmd_fleet cmd_list
@@ -175,7 +178,7 @@ _load_libs_for_cmd() {
             _load_libs output locks state tmux core identity state_v2 lifecycle operations layout github cmd_session
             ;;
         kill)
-            _load_libs output paths locks git tmux state identity state_v2 events project lifecycle parallel notify \
+            _load_libs output paths locks git tmux state identity state_v2 events project lifecycle parallel \
                 hooks messages kill spawn cmd_session
             ;;
         group|send|recv)
@@ -189,7 +192,7 @@ _load_libs_for_cmd() {
             ;;
         regenerate)
             _load_runtime_libs layout
-            _load_libs notify hooks yaml spawn operations cmd_regenerate cmd_evidence
+            _load_libs hooks yaml spawn operations cmd_regenerate cmd_evidence
             ;;
         doctor|cleanup)
             _load_libs paths maintenance tmux core state git locks identity state_v2 events lifecycle output messages \
@@ -199,7 +202,7 @@ _load_libs_for_cmd() {
             _load_libs locks state tmux identity state_v2 dashboard
             ;;
         tui)
-            _load_libs output paths locks identity git tmux core state state_v2 project profiles notify \
+            _load_libs output paths locks identity git tmux core state state_v2 project profiles \
                 parallel worktree_ops maintenance tui_native tui
             ;;
         pool)

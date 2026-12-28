@@ -216,10 +216,30 @@ epic_start_planned() {
     epic_launch "$1" "$2" "$3" "$(printf '%s\n' "$4" | sed 's/^-$/local/')" "$_esp_slots"
 }
 
+# Usage: epic_recover <epic-dir> <worktree>
+# Starts failed parts over as far as the user allows, and says what it did
+# here and to the conversation that proposed the epic.
+epic_recover() {
+    _er_retries="$(epic_scalar "$1/retries")"
+    workflow_plan_tool epic-recover "${1%/epics/*}" "${1##*/}" "$2" "${_er_retries:-1}" 2>/dev/null > "$1/recover.tmp" || { rm -f "$1/recover.tmp"; return 0; }
+    while IFS="$(printf '\t')" read -r _er_kind _er_part _er_a _er_b _er_why; do
+        case "$_er_kind" in
+            retry) _er_text="the part $_er_part failed and is tried again, attempt $((_er_a + 1)) of $((_er_b + 1)): $_er_why" ;;
+            replan) _er_text="the part $_er_part failed after $((_er_a + 1)) attempts, so an agent plans it anew with the user, who approves that plan: $_er_why" ;;
+            stalled) _er_text="the part $_er_part gave no sign of life for a while; see hydra plan status $_er_a, and go on with hydra workflow resume $_er_a" ;;
+            *) continue ;;
+        esac
+        printf 'Epic %s: %s\n' "${1##*/}" "$_er_text"
+        epic_tell_owner "$1" "Hydra: in the epic ${1##*/}, $_er_text. Tell the user; do not repair it yourself."
+    done < "$1/recover.tmp"
+    rm -f "$1/recover.tmp"
+}
+
 # Usage: epic_advance_locked <epic-dir> <worktree> <again>
 # Merges what succeeded, then starts what became ready. With again, results
 # that could not be merged before are tried once more.
 epic_advance_locked() {
+    [ -f "$1/paused" ] || epic_recover "$1" "$2"
     epic_view rows "$1" > "$1/rows.tmp" || return 1
     while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
         [ "$_ea_kind" = P ] || continue

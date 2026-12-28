@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the goal of the epic, its criteria, what the parts it needs left for it and the
   decisions so far. `hydra epic notes` shows them and `hydra epic decide` adds one of
   yours. See [What the parts tell each other](docs/workflows.md#what-the-parts-tell-each-other).
+- **An epic recovers from a failed part.** A part whose step failed or ran out of time is
+  tried again by itself, once unless `hydra epic approve --retries` says otherwise, and
+  the new attempt hears why the one before failed. After that an agent plans the part
+  anew with you. `hydra epic status` marks a part whose run stopped moving. See
+  [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
 - `hydra tui` no longer reads the project's ended runs again at every refresh. It compared
@@ -83,13 +88,17 @@ If you installed a timer entry before, install it again to get these fixes.
   within a fifth of a second instead of one, and refuses an unknown condition as JSON too.
 - Recording an event and `hydra events` run in `hydra-fleet`, so starting, resuming and
   finishing a head need it. Recording one took 40 milliseconds and now takes 3.
+- `hydra outcome`, `hydra notify` and `hydra adapter ingest`, `activity` and `watch` run in
+  `hydra-fleet`. A status that an agent reports is recorded in 18 milliseconds instead of 88.
+  You are notified of an event whichever command recorded it; `hydra doctor` and
+  `hydra cleanup` told nobody.
   `hydra events repair` no longer takes seconds on a long log.
 - `hydra admission` runs in `hydra-fleet`. Commands that wait for a place cost almost
   nothing: four of them used 11 seconds of processor time in a minute, now 0.03.
 - `hydra schedule` runs in `hydra-fleet` and needs it. Its status shows `-` for a firing
   without a run or task, as meant.
 - `hydra pool` runs in `hydra-fleet` and needs it. A worker notices the end of a task within
-  a fifth of a second instead of one, and with `--json` a command that names an unknown pool
+  hundredths of a second instead of one second, and with `--json` a command that names an unknown pool
   says so instead of printing nothing.
 - A workflow run that ends right after its last steps no longer leaves their
   `step.succeeded` out of its events.

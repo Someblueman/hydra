@@ -27,15 +27,13 @@ event_verify_file() {
     _event_native event verify "$1"
 }
 
-# Records an event of a head and prints its ID.
+# Records an event of a head, notifies the user when they asked for that, and
+# prints the event's ID.
 # Usage: event_emit <project> <head> <instance> <type> [actor-kind] [actor] [payload]
 event_emit() {
     _ee_payload="${7:-}"
     [ -n "$_ee_payload" ] || _ee_payload='{}'
-    _event_native event emit "$1" "$2" "$3" "$4" "${5:-hydra}" "${6:-local}" "$_ee_payload" || return 1
-    if command -v notify_event >/dev/null 2>&1; then
-        notify_event "$4" "$1" "$2" "$_ee_payload" || true
-    fi
+    _event_native event emit "$1" "$2" "$3" "$4" "${5:-hydra}" "${6:-local}" "$_ee_payload"
 }
 
 # Records an activity.changed event in the instance's activity log. The caller

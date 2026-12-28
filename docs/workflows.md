@@ -661,6 +661,28 @@ agents of the plan it writes. A step that
 fixes work a review rejected keeps the words Hydra gives it. A part that ran on
 another computer hands over only the files it changed.
 
+### When a part fails
+
+A part whose plan fails does not have to wait for you. When a step of it failed
+or ran out of time, Hydra starts the part again from the epic's branch, once,
+and the new attempt's agents hear which step failed and how its output ended.
+`hydra epic approve --retries <n>` sets how often a part is tried again, from 0
+to 3; with 0 a failed part waits for you, as before.
+
+When the tries are used up, Hydra has an agent plan the part anew with you, as
+`hydra epic replan` does: the agent hears why the attempts failed, and nothing of
+its plan runs before you approve it. The conversation that proposed the epic is
+told each time.
+
+Hydra leaves alone what you ended yourself: a run you cancelled, work you
+rejected at a `human` step, and a part whose plan could not start. Those stay
+failed until you retry or replan them. A paused epic recovers nothing.
+
+A part whose run is under way but gave no sign of life for five minutes, because
+the process that drives it is gone, is marked in `hydra epic status` with the
+command that takes it up again. Hydra notices this when it next looks at the
+epic, not by a timer of its own.
+
 ### Measuring the goal
 
 Parts done is not the goal reached. An epic can say what has to hold for the

@@ -49,6 +49,8 @@ HYDRA_SESSIONS_ACTIVITY_HORIZON_SECONDS=3600
 # The observer's recorder maintains a project's sessions at most this often,
 # at most this many heads at a time, and starts no head after this many seconds.
 HYDRA_SESSIONS_MAINTAIN_SECONDS=600
+# COVERAGE_STALE in src/fleet/reports/reports.h.
+HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS=45
 HYDRA_SESSIONS_MAINTAIN_HEADS=64
 HYDRA_SESSIONS_MAINTAIN_BUDGET_SECONDS=5
 
@@ -123,7 +125,7 @@ workflow_sessions_rows() {
     { _workflow_sessions_summary_names "$_wsn_summaries"; _workflow_sessions_files "$_wsn_heads" 2 4 "$HYDRA_SESSIONS_MAX_LOG_BLOCKS"; } |
         (umask 077; HYDRA_SESSION_CHECKPOINTS="$_wsn_checkpoints" LC_ALL=C awk -v mode=feed -v root="$_wsn_heads/" \
             -v now="$_wsn_now" -v coverage="$_wsn_coverage" -v summaries="$_wsn_summaries" -v cache="$_wsn_cache" \
-            -v writer="$$" -v settled="$HYDRA_SESSIONS_SETTLED_SECONDS" -v stale="${HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS:-45}" \
+            -v writer="$$" -v settled="$HYDRA_SESSIONS_SETTLED_SECONDS" -v stale="$HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS" \
             -v horizon="$HYDRA_SESSIONS_ACTIVITY_HORIZON_SECONDS" -v checkpoint_events="$HYDRA_SESSIONS_CHECKPOINT_EVENTS" \
             -v max_rows="$HYDRA_SESSIONS_MAX_ROWS" -v max_heads="$HYDRA_SESSIONS_MAX_HEADS" \
             -v max_candidates="$HYDRA_SESSIONS_MAX_CANDIDATES" -v max_summaries="$HYDRA_SESSIONS_MAX_SUMMARIES" \
@@ -226,7 +228,7 @@ _session_maintain_decide() {
       if [ "${1:-}" = look ]; then _session_maintain_files "$_smh_head_dir"; else _workflow_sessions_files "$_smh_head_dir" 1 3 4294967294; fi; } |
         (umask 077; LC_ALL=C awk -v mode=maintain -v root="$_smh_heads/" -v now="$_smh_now" \
             -v coverage="$_smh_coverage" -v summaries="$_smh_summaries" -v cache="" -v writer="$$" \
-            -v settled="$HYDRA_SESSIONS_SETTLED_SECONDS" -v stale="${HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS:-45}" \
+            -v settled="$HYDRA_SESSIONS_SETTLED_SECONDS" -v stale="$HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS" \
             -v horizon="$HYDRA_SESSIONS_ACTIVITY_HORIZON_SECONDS" -v checkpoint_events=0 \
             -v max_rows=0 -v max_heads=1 -v max_candidates="$HYDRA_SESSIONS_MAX_CANDIDATES" -v max_summaries=0 \
             "$_WORKFLOW_SESSIONS_AWK")
@@ -315,27 +317,6 @@ _session_write_stamp() {
         rm -f "$_sws_tmp"
         return 1
     fi
-}
-
-# Keeps a finished session's summary in step with an outcome declared after
-# the session ended.
-# Usage: session_summary_set_outcome <project-id> <head-id> <instance-id> <outcome>
-session_summary_set_outcome() {
-    _ssso_project="$1" _ssso_head="$2" _ssso_instance="$3" _ssso_outcome="$4"
-    hydra_valid_id "$_ssso_project" && hydra_valid_id "$_ssso_head" && hydra_valid_id "$_ssso_instance" || return 1
-    case "$_ssso_outcome" in done|failed|blocked|abandoned|canceled) ;; *) return 1 ;; esac
-    _ssso_file="$(state_v2_project_dir "$_ssso_project")/sessions/$_ssso_instance" || return 1
-    [ -f "$_ssso_file" ] && [ ! -L "$_ssso_file" ] && [ ! -L "${_ssso_file%/*}" ] || return 0
-    _ssso_lock="activity_${_ssso_project}_${_ssso_head}"
-    acquire_lock "$_ssso_lock" "update session summary" || return 1
-    _ssso_tmp="$(mktemp_adjacent "$_ssso_file")" || { release_lock "$_ssso_lock"; return 1; }
-    if ! awk -v outcome="$_ssso_outcome" 'BEGIN { FS = OFS = "\t" } $1 == "outcome" && NF == 2 { $2 = outcome } { print }' \
-            "$_ssso_file" > "$_ssso_tmp" || ! atomic_replace "$_ssso_file" "$_ssso_tmp"; then
-        rm -f "$_ssso_tmp"
-        release_lock "$_ssso_lock"
-        return 1
-    fi
-    release_lock "$_ssso_lock"
 }
 
 # shellcheck disable=SC2016 # An awk program, not shell expansions.

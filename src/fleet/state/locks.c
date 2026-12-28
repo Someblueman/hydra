@@ -117,9 +117,9 @@ static bool break_stale(const char *path) {
     return broken;
 }
 
-static long tries(void) {
+static long tries(long usual) {
     const char *text = getenv("HYDRA_LOCK_RETRIES");
-    return text && number(text) && strlen(text) < 9 ? strtol(text, NULL, 10) : 100;
+    return text && number(text) && strlen(text) < 9 ? strtol(text, NULL, 10) : usual;
 }
 bool f_lock_at(const char *path, const char *operation, long attempts) {
     const struct timespec pause = {0, RETRY_MS * 1000000L};
@@ -136,9 +136,10 @@ void f_unlock_at(const char *path) {
     if (pid && !strcmp(pid, own)) empty(path);
     free(pid);
 }
-bool f_lock(const char *name, const char *operation) {
+bool f_lock(const char *name, const char *operation) { return f_lock_within(name, operation, 100); }
+bool f_lock_within(const char *name, const char *operation, long attempts) {
     char path[F_PATH], directory[F_PATH];
-    return lock_path(path, name) && !f_path(directory, sizeof(directory), f_home, "locks") && !f_mkdirs(directory) && f_lock_at(path, operation, tries());
+    return lock_path(path, name) && !f_path(directory, sizeof(directory), f_home, "locks") && !f_mkdirs(directory) && f_lock_at(path, operation, tries(attempts));
 }
 void f_unlock(const char *name) {
     char path[F_PATH];

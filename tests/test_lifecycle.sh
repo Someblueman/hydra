@@ -181,23 +181,16 @@ assert_equal "$stable_ended" "$(sed -n '1p' "$head_dir/instances/$stable_instanc
 assert_success $? "failed resume leaves no ghost successor or session"
 
 replacement_instance=instance_aaaaaaaaaaaaaaaa
-race_observed="$(
-    cp -R "$head_dir/instances/$stable_instance" "$head_dir/instances/$replacement_instance"
-    state_v2_write_scalar "$head_dir/instances/$replacement_instance/instance-id" "$replacement_instance"
-    race_hook=0
-    # shellcheck disable=SC2317,SC2329
-    acquire_lock() {
-        if [ "$race_hook" -eq 0 ]; then
-            state_v2_write_scalar "$head_dir/current-instance" "$replacement_instance"
-            race_hook=1
-        fi
-        return 0
-    }
-    # shellcheck disable=SC2317,SC2329
-    release_lock() { :; }
-    lifecycle_set_observed lifecycle-test idle race exact >/dev/null
-    sed -n '1p' "$head_dir/instances/$replacement_instance/observed-status"
-)"
+cp -R "$head_dir/instances/$stable_instance" "$head_dir/instances/$replacement_instance"
+state_v2_write_scalar "$head_dir/instances/$replacement_instance/instance-id" "$replacement_instance"
+try_lock "state_${project_id}" "test a replaced instance"
+HYDRA_LOCK_RETRIES=200 lifecycle_set_observed lifecycle-test idle race exact >/dev/null &
+observer=$!
+sleep 0.5
+state_v2_write_scalar "$head_dir/current-instance" "$replacement_instance"
+release_lock "state_${project_id}"
+wait "$observer"
+race_observed="$(sed -n '1p' "$head_dir/instances/$replacement_instance/observed-status")"
 assert_equal idle "$race_observed" "observation resolves the current instance after taking the state lock"
 
 replacement_resume=instance_bbbbbbbbbbbbbbbb

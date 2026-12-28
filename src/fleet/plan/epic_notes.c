@@ -118,7 +118,19 @@ static void brief_decisions(struct hydra_text *out, const char *directory, size_
     free(all);
 }
 
+/* Why the attempt before this one failed, when Hydra started the part over. */
+static void brief_failure(struct hydra_text *out, const char *directory, const char *part) {
+    char path[F_PATH], *why = !directory || f_format(path, sizeof(path), "%s/parts/%s/failure", directory, part) ? NULL : f_read(path, 8192);
+    if (why && why[0]) {
+        hydra_text_add(out, "An earlier attempt at this part failed: ");
+        add_cut(out, why, 1200);
+        hydra_text_add(out, "\nYou start again from the epic's branch, without that attempt's changes. Find out why it failed before you repeat its way.\n");
+    }
+    free(why);
+}
+
 void epic_notes_add(struct hydra_text *out, json_object *epic, const char *directory, const char *part) {
+    brief_failure(out, directory, part);
     brief_criteria(out, epic);
     brief_handoffs(out, epic, directory, part);
     brief_decisions(out, directory, BRIEF_DECISIONS);
