@@ -64,7 +64,8 @@ plan() {
     printf '{"plan":"simple-1","objective":"Write %s","steps":[{"id":"write","agent":"%s"},{"id":"check","run":["make","check-%s"]}],"done_when":[{"criterion":"%s is there","check":"check"}]}' "$2" "$1" "$2" "$2"
 }
 # A case about recovery sets EPIC_TRIES; the others leave a failed part as it is.
-accept() { hydra epic approve "$1" --retries "${EPIC_TRIES:-0}" --accept "$(hydra epic show "$1" | sed -n 's/^Automation passes --accept //p')"; }
+# EPIC_PLANS lets that many plans written along the way start without the user.
+accept() { hydra epic approve "$1" --retries "${EPIC_TRIES:-0}" ${EPIC_PLANS:+--plans "$EPIC_PLANS"} --accept "$(hydra epic show "$1" | sed -n 's/^Automation passes --accept //p')"; }
 # state <epic> <part>
 state() { hydra epic status "$1" --json | python3 -c '
 import json, sys

@@ -268,6 +268,14 @@ static bool open_criteria(struct epic *epic, const char *directory, const char *
     return true;
 }
 
+/* Why a published plan does not start without the user. */
+static void held_back(struct epic_part *part, const char *project, const char *directory) {
+    char own[F_PATH], planning[F_PATH];
+    if (part->state != EPIC_PROPOSED) return;
+    if (!f_format(own, sizeof(own), "%s/parts/%s", directory, part->id) && !f_format(planning, sizeof(planning), "%s/heads/%s/planning", project, part->head))
+        epic_held(own, planning, part->held, sizeof(part->held));
+}
+
 bool epic_load(struct epic *epic, const char *project, const char *id, const char *name, const char *worktree) {
     char directory[F_PATH], runs[F_PATH], missing[EPIC_TEXT];
     memset(epic, 0, sizeof(*epic));
@@ -282,7 +290,10 @@ bool epic_load(struct epic *epic, const char *project, const char *id, const cha
         if (!strcmp(part->run, part->retried)) part->run[0] = '\0';
         if (part->state != EPIC_DONE) part->state = part_state(part, project, worktree);
         epic->done += part->state == EPIC_DONE;
+        held_back(part, project, directory);
     }
+    epic->plans = epic_plans_allowed(directory);
+    epic->plans_left = epic_plans_left(directory);
     for (size_t i = 0; i < epic->count; i++) {
         epic_missing(epic, i, missing, sizeof(missing));
         if (epic->part[i].state == EPIC_READY && missing[0]) epic->part[i].state = EPIC_WAITING;

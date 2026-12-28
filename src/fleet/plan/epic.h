@@ -49,6 +49,7 @@ struct epic_part {
      * this one. */
     char wish[EPIC_TEXT], host[EPIC_TEXT];
     char head[EPIC_TEXT], branch[EPIC_TEXT], launch[EPIC_TEXT], run[EPIC_TEXT], worker[EPIC_TEXT], retried[EPIC_TEXT], problem[1024];
+    char held[EPIC_TEXT];       /* why the plan its agent published does not start without the user; "" when it may */
 };
 enum epic_verdict { EPIC_UNMEASURED, EPIC_PASS, EPIC_FAIL };
 struct epic_criterion {
@@ -70,6 +71,9 @@ struct epic {
     size_t criteria, passing;
     char measured[65], records[F_PATH];
     bool current;
+    /* Plans that may start without the user: how many the user allowed, and
+     * how many of those are left. */
+    long plans, plans_left;
 };
 
 /* The epic a draft stands for with every optional member written out,
@@ -101,6 +105,15 @@ void epic_notes_add(struct hydra_text *out, json_object *epic, const char *direc
 json_object *epic_notes_cli(int argc, char **argv);
 /* epic-recover. */
 json_object *epic_recover_cli(int argc, char **argv);
+/* epic-alone and epic-alone-took. */
+json_object *epic_envelope_cli(int argc, char **argv);
+/* How many plans the user lets start without them in the epic whose records
+ * directory holds, and how many of those are left. */
+long epic_plans_allowed(const char *directory);
+long epic_plans_left(const char *directory);
+/* Why the draft in planning was held back for the part whose records are in
+ * own; "" when it was not. */
+void epic_held(const char *own, const char *planning, char *out, size_t size);
 /* epic-criteria, epic-tools and epic-measure. */
 json_object *epic_goal_cli(int argc, char **argv);
 #endif
