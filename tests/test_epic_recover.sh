@@ -72,6 +72,8 @@ hydra list 2>/dev/null | grep -q 'notes-never-plan'
 assert_success $? 'on a head of its own'
 
 wait_part notes ui 'running'
+# Its run exists once its agent was told.
+WAIT_FOR_TIMEOUT=60 wait_for 'the agent of ui to start' test -f "$root/told/ui.txt.1"
 run="$(hydra epic status notes --json | python3 -c '
 import json, sys
 epic = json.load(sys.stdin)
