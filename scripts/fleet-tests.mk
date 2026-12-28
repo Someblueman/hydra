@@ -77,6 +77,7 @@ FLEET_CASES = shell-task-acceptance \
 	native-parallel \
 	native-locks \
 	native-schedule-slots \
+	native-activity-coverage \
 	native-shape
 
 # Shell cases run through scripts/run-shell-test.sh like make test: private

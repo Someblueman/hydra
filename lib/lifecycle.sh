@@ -107,35 +107,6 @@ lifecycle_write_instance_scalar() {
     _lifecycle_write_scalar instance "$@"
 }
 
-lifecycle_set_outcome() {
-    _lso_branch="$1"
-    _lso_outcome="$2"
-    _lso_actor_kind="${3:-human}"
-    _lso_actor_id="${4:-local}"
-    _lso_summary="${5:-}"
-    case "$_lso_outcome" in done|failed|blocked|abandoned|canceled) ;; *) return 1 ;; esac
-    case "$_lso_actor_kind" in human|agent|adapter|hydra) ;; *) return 1 ;; esac
-    # Parallel heads commonly finish together. Allow a bounded two-second
-    # contention window for the shared project state; explicit retry policy wins.
-    HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" \
-        _lifecycle_load_head_locked "$_lso_branch" "declare lifecycle outcome" || return 1
-    if ! state_v2_write_scalar "$LIFECYCLE_INSTANCE_DIR/declared-outcome" "$_lso_outcome" || \
-       ! state_v2_write_text "$LIFECYCLE_INSTANCE_DIR/outcome-summary" "$_lso_summary"; then
-        _lifecycle_release_head_lock
-        return 1
-    fi
-    _lifecycle_release_head_lock
-    event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" \
-        lifecycle.declared "$_lso_actor_kind" "$_lso_actor_id" \
-        "{\"outcome\":\"$(json_escape "$_lso_outcome")\"}" >/dev/null || return 1
-    # An outcome declared after the session was summarised updates the summary.
-    if [ -f "$(state_v2_project_dir "$LIFECYCLE_PROJECT_ID")/sessions/$LIFECYCLE_INSTANCE_ID" ] &&
-        _lifecycle_sessions_loaded; then
-        session_summary_set_outcome "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" \
-            "$_lso_outcome" || echo "Warning: the session summary still names the earlier outcome" >&2
-    fi
-}
-
 # Session summaries live with the statistics feed; the CLI loads them on use.
 _lifecycle_sessions_loaded() {
     command -v session_maintain_head >/dev/null 2>&1 && return 0
@@ -153,56 +124,13 @@ lifecycle_summarise_sessions() {
     session_maintain_head "$1" "$2" >/dev/null 2>&1 || true
 }
 
-# Atomically replaces scalar files in one directory with one mktemp and one
-# rename each, keeping the shared lock short. mktemp creates private (0600)
-# files; callers pass only validated single-line tokens (source is checked
-# here because adapters name it).
-_lifecycle_write_tokens() {
-    _lwt_dir="$1"
-    shift
-    while [ $# -ge 2 ]; do
-        case "$2" in *[!a-zA-Z0-9._-]*) return 1 ;; esac
-        _lwt_tmp="$(mktemp "$_lwt_dir/.hydra-tmp.XXXXXX")" || return 1
-        if ! printf '%s\n' "$2" > "$_lwt_tmp" || ! mv "$_lwt_tmp" "$_lwt_dir/$1"; then
-            rm -f "$_lwt_tmp"
-            return 1
-        fi
-        shift 2
-    done
-}
-
+# Records what Hydra or an adapter saw of a head's current instance, and the
+# event of it. With an expected instance it is refused for any other.
+# Usage: lifecycle_set_observed <branch> <status> [source] [confidence] [exit-code] [expected-instance]
 lifecycle_set_observed() {
-    _lso_branch="$1"
-    _lso_status="$2"
-    _lso_source="${3:-hydra}"
-    _lso_confidence="${4:-exact}"
-    _lso_exit_code="${5:-}"
-    _lso_expected_instance="${6:-}"
-    case "$_lso_status" in starting|running|idle|exited|failed|unavailable) ;; *) return 1 ;; esac
-    case "$_lso_confidence" in exact|reported|inferred|unavailable) ;; *) return 1 ;; esac
-    case "$_lso_exit_code" in ''|*[!0-9]*) [ -z "$_lso_exit_code" ] || return 1 ;; esac
-    _lso_now="$(date +%s)"
-    # Concurrent heads report status together (every supervised run finishes
-    # with one), so allow the same bounded two-second window as outcomes for
-    # the shared project state; explicit retry policy wins.
-    HYDRA_LOCK_RETRIES="${HYDRA_LOCK_RETRIES:-40}" \
-        _lifecycle_load_head_locked "$_lso_branch" "record observed lifecycle" || return 1
-    if [ -n "$_lso_expected_instance" ] && [ "$_lso_expected_instance" != "$LIFECYCLE_INSTANCE_ID" ]; then
-        _lifecycle_release_head_lock
-        return 1
-    fi
-    if ! _lifecycle_write_tokens "$LIFECYCLE_INSTANCE_DIR" observed-status "$_lso_status" \
-        observed-source "$_lso_source" observed-confidence "$_lso_confidence" \
-        observed-at "$_lso_now" observed-exit-code "$_lso_exit_code"; then
-        _lifecycle_release_head_lock
-        return 1
-    fi
-    _lifecycle_release_head_lock
-    _lso_exit_json=null
-    [ -z "$_lso_exit_code" ] || _lso_exit_json="$_lso_exit_code"
-    event_emit "$LIFECYCLE_PROJECT_ID" "$LIFECYCLE_HEAD_ID" "$LIFECYCLE_INSTANCE_ID" \
-        lifecycle.observed adapter "$_lso_source" \
-        "{\"status\":\"$(json_escape "$_lso_status")\",\"confidence\":\"$(json_escape "$_lso_confidence")\",\"exit_code\":$_lso_exit_json}" >/dev/null
+    _lso_held=
+    [ -z "${HYDRA_HELD_STATE_LOCK:-}" ] || _lso_held=held
+    _event_native head-report observed "$1" "$2" "${3:-hydra}" "${4:-exact}" "${5:-}" "${6:-}" ${_lso_held:+"$_lso_held"}
 }
 
 # Sets LIFECYCLE_LIVENESS (live, stopped or unavailable) for the head that

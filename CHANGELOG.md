@@ -62,6 +62,10 @@ If you installed a timer entry before, install it again to get these fixes.
   within a fifth of a second instead of one, and refuses an unknown condition as JSON too.
 - Recording an event and `hydra events` run in `hydra-fleet`, so starting, resuming and
   finishing a head need it. Recording one took 40 milliseconds and now takes 3.
+- `hydra outcome`, `hydra notify` and `hydra adapter ingest`, `activity` and `watch` run in
+  `hydra-fleet`. A status that an agent reports is recorded in 18 milliseconds instead of 88.
+  You are notified of an event whichever command recorded it; `hydra doctor` and
+  `hydra cleanup` told nobody.
   `hydra events repair` no longer takes seconds on a long log.
 - `hydra admission` runs in `hydra-fleet`. Commands that wait for a place cost almost
   nothing: four of them used 11 seconds of processor time in a minute, now 0.03.

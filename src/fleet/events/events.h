@@ -51,6 +51,13 @@ struct event_new { const char *instance, *type, *actor_kind, *actor, *payload, *
 /* Appends an event and gives its id. The caller holds the lock. */
 HYDRA_MUST_USE bool event_append(const struct event_stream *stream, const char *file, const struct event_new *event, char id[32]);
 
+/* Takes the lock, records the event of a head and tells the user of it when
+ * their notifications say so. id may be NULL. */
+HYDRA_MUST_USE bool event_record(const struct event_stream *stream, const struct event_new *event, char id[32]);
+/* The same for activity.changed in the log of an instance; nobody is told. */
+HYDRA_MUST_USE bool event_record_activity(const struct event_stream *stream, const char *instance, const char *payload, char id[32]);
+void event_announce(const struct event_stream *stream, const char *type, const char *payload);
+
 /* How much of a log stays, and how much is archived for how long. */
 struct event_limits { int64_t keep_events, archives, archive_bytes, archive_seconds; bool dry_run; };
 /* Moves the events before the last keep_events into an archive and removes
@@ -60,4 +67,6 @@ HYDRA_MUST_USE bool event_retain(const struct event_stream *stream, const struct
 /* hydra events, and what lib/events.sh asks for. */
 int events_command(int argc, char **argv);
 int event_command(int argc, char **argv);
+/* hydra notify */
+int notify_command(int argc, char **argv);
 #endif
