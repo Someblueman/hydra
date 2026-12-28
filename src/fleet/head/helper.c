@@ -34,6 +34,29 @@ int helper_run(char *const argv[]) {
     if (!(pid = fork())) { execvp(argv[0], argv); _exit(127); }
     return finished(pid);
 }
+static char *all_of(FILE *file) {
+    struct hydra_text text = {0}; char part[1024];
+    rewind(file);
+    while (fgets(part, sizeof(part), file)) hydra_text_add(&text, part);
+    return hydra_text_take(&text);
+}
+/* Files and no pipes: neither side can wait for the other. */
+int helper_choose(char *const argv[], const char *input, char **answer) {
+    FILE *in = tmpfile(), *out = tmpfile(); int status = 127; pid_t pid;
+    *answer = NULL;
+    if (in && out && fputs(input, in) >= 0 && !fflush(in) && !fseek(in, 0, SEEK_SET)) {
+        (void)fflush(stdout);
+        if (!(pid = fork())) {
+            if (dup2(fileno(in), STDIN_FILENO) >= 0 && dup2(fileno(out), STDOUT_FILENO) >= 0) execvp(argv[0], argv);
+            _exit(127);
+        }
+        status = finished(pid);
+        *answer = all_of(out);
+    }
+    if (in) (void)fclose(in);
+    if (out) (void)fclose(out);
+    return status;
+}
 bool usage_refused(const char *command, const char *format, ...) {
     va_list values; pid_t pid;
     fputs("Error: ", stderr);

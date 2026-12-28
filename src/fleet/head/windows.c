@@ -194,17 +194,12 @@ void windows_open(const struct windows *windows, const struct start *start) {
 
 /* --- built-in layouts --- */
 
-/* tmux 3.4 fails -p in a session that nobody has attached to; tmux 3.0 does
- * not know a percentage for -l. */
-static void split(const char *pane, const char *direction, const char *directory) {
-    if (!terminal_do((const char *const[]){"split-window", "-l", "30%", "-t", pane, direction, "-c", directory, NULL}))
-        (void)terminal_do((const char *const[]){"split-window", "-p", "30", "-t", pane, direction, "-c", directory, NULL});
-}
 void windows_layout(const char *layout, const struct start *start) {
-    char left[F_TMUX_TARGET], right[F_TMUX_TARGET]; bool full = !strcmp(layout, "full");
+    char left[F_TMUX_TARGET], *right; bool full = !strcmp(layout, "full");
     if (hook_run("layout", &(struct hook_about){start->tree, start->repository, start->session, start->branch, start->head.project, start->head.id, start->instance})) return;
-    if ((!full && strcmp(layout, "dev")) || !terminal_target(start->session, "0.0", left) || !terminal_target(start->session, "0.1", right)) return;
-    split(left, "-h", start->tree);
-    if (full) split(right, "-v", start->tree);
+    if ((!full && strcmp(layout, "dev")) || !terminal_target(start->session, "0.0", left)) return;
+    right = terminal_split(left, "-h", start->tree);
+    if (full && right) free(terminal_split(right, "-v", start->tree));
+    free(right);
     (void)terminal_do((const char *const[]){"select-pane", "-t", left, NULL});
 }

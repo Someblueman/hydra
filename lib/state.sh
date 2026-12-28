@@ -37,11 +37,6 @@ _state_load_head_dir() {
     STATE_HEAD_DIR="$STATE_V2_HEAD_DIR"
 }
 
-_state_head_dir() {
-    _state_load_head_dir "$1" || return 1
-    printf '%s\n' "$STATE_HEAD_DIR"
-}
-
 _state_read_field() {
     _state_load_head_dir "$1" || return 1
     if [ ! -f "$STATE_HEAD_DIR/$2" ] || [ ! -r "$STATE_HEAD_DIR/$2" ]; then return 1; fi
@@ -91,45 +86,7 @@ state_list_heads() {
     done
 }
 
-state_has_heads() {
-    _state_load_project 2>/dev/null || return 1
-    [ -d "$STATE_PROJECT_DIR/heads" ] || return 1
-    for _shh_dir in "$STATE_PROJECT_DIR"/heads/head_*; do
-        _state_head_listed "$_shh_dir" && return 0
-    done
-    return 1
-}
-
-# Sets STATE_TERMINAL_MODE to the terminal mode of a branch's head. Prints
-# nothing; returns 1 when the branch has no head.
-_state_load_terminal_mode() {
-    [ -n "${1:-}" ] || return 1
-    _state_load_head_dir "$1" || return 1
-    state_v2_read_scalar "$STATE_HEAD_DIR/terminal-mode"
-    STATE_TERMINAL_MODE="$STATE_V2_SCALAR"
-    # State v2 records written before optional-terminal support are interactive.
-    case "$STATE_TERMINAL_MODE" in headless|interactive) ;; *) STATE_TERMINAL_MODE=interactive ;; esac
-}
-
-state_has_interactive_heads() {
-    _state_load_project 2>/dev/null || return 1
-    [ -d "$STATE_PROJECT_DIR/heads" ] || return 1
-    for _shih_dir in "$STATE_PROJECT_DIR"/heads/head_*; do
-        _state_head_listed "$_shih_dir" || continue
-        # The mode is that of the record the branch resolves to, as for
-        # every other lookup by branch.
-        _state_load_terminal_mode "$STATE_ROW_BRANCH" || return 0
-        [ "$STATE_TERMINAL_MODE" != interactive ] || return 0
-    done
-    return 1
-}
-
 get_session_for_branch() { [ -n "${1:-}" ] && _state_read_field "$1" session; }
-get_terminal_mode_for_branch() {
-    _state_load_terminal_mode "${1:-}" || return 1
-    printf '%s\n' "$STATE_TERMINAL_MODE"
-}
-get_group_for_branch() { [ -n "${1:-}" ] && _state_read_field "$1" group; }
 get_pr_for_branch() { [ -n "${1:-}" ] && _state_read_field "$1" pr; }
 
 get_branch_for_session() {
@@ -186,25 +143,4 @@ state_update_field() {
     _unlock_head_state
 }
 
-# Group names are one word of the state row and of shell patterns.
-group_name_valid() {
-    case "$1" in
-        ''|*[!a-zA-Z0-9_-]*)
-            echo "Error: Invalid group name '$1' (use alphanumeric, dash, underscore)" >&2
-            return 1
-            ;;
-    esac
-}
-
-# An empty name clears the group.
-set_group() {
-    [ -z "${2:-}" ] || group_name_valid "$2" || return 1
-    state_update_field "$1" group "${2:--}"
-}
 set_pr_for_branch() { state_update_field "$1" pr "${2:--}"; }
-
-state_list_heads_for_group() {
-    _slhfg_group="$1"
-    [ -n "$_slhfg_group" ] || return 0
-    state_list_heads | awk -v group="$_slhfg_group" '$4 == group'
-}

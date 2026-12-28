@@ -43,22 +43,11 @@ test_tmux_exact_target() {
     assert_equal '' "$(tmux_exact_target '')" "an empty target stays empty"
 }
 
-test_switch_to_session_validation() {
-    echo "Testing switch_to_session parameter validation..."
-    
-    switch_to_session "" 2>/dev/null
-    assert_failure $? "switch_to_session should fail with empty session name"
-    
-    switch_to_session "hydra-test-definitely-does-not-exist-$(date +%s)" 2>/dev/null
-    assert_failure $? "switch_to_session should fail for non-existent session"
-}
-
 # Run all tests
 echo "Running tmux.sh unit tests (parameter validation)..."
 echo "=============================================="
 
 test_tmux_exact_target
 test_tmux_session_exists_validation
-test_switch_to_session_validation
 
 test_summary

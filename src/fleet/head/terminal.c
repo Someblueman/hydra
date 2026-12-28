@@ -31,10 +31,15 @@ static bool tmux_run(const char *const args[], char **out, char **complaint) {
     return done;
 }
 bool terminal_do(const char *const args[]) { return tmux_run(args, NULL, NULL); }
-char *terminal_ask(const char *const args[]) {
+char *terminal_text(const char *const args[]) {
     char *out;
-    if (!tmux_run(args, &out, NULL) || !out) { free(out); return NULL; }
-    out[strcspn(out, "\n")] = '\0';
+    if (tmux_run(args, &out, NULL)) return out;
+    free(out);
+    return NULL;
+}
+char *terminal_ask(const char *const args[]) {
+    char *out = terminal_text(args);
+    if (out) out[strcspn(out, "\n")] = '\0';
     return out;
 }
 bool terminal_target(const char *session, const char *place, char target[F_TMUX_TARGET]) { return !f_format(target, F_TMUX_TARGET, "=%s:%s", session, place); }
@@ -47,6 +52,12 @@ bool terminal_type(const char *target, const char *line) {
     typed = whole && terminal_do((const char *const[]){"send-keys", "-t", target, "-l", "--", whole, NULL}) && terminal_do((const char *const[]){"send-keys", "-t", target, "Enter", NULL});
     free(whole);
     return typed;
+}
+/* tmux 3.4 fails -p in a session that nobody has attached to; tmux 3.0 does
+ * not know a percentage for -l. */
+char *terminal_split(const char *pane, const char *direction, const char *directory) {
+    char *made = terminal_ask((const char *const[]){"split-window", "-P", "-F", "#{pane_id}", "-l", "30%", "-t", pane, direction, "-c", directory, NULL});
+    return made ? made : terminal_ask((const char *const[]){"split-window", "-P", "-F", "#{pane_id}", "-p", "30", "-t", pane, direction, "-c", directory, NULL});
 }
 bool terminal_show(const char *session) {
     char target[F_TMUX_TARGET]; const char *inside = getenv("TMUX"); char *argv[] = {(char *)"tmux", (char *)(inside && *inside ? "switch-client" : "attach-session"), (char *)"-t", target, NULL};
