@@ -34,11 +34,13 @@ static void part_objective(json_object *part, json_object *plan, json_object *ou
     f_string_add(out, "objective", f_text(objective) ? f_text(objective) : "");
 }
 
-/* A milestone has no work of its own: what it asks stands for its objective. */
+/* A milestone has no work of its own: what it asks stands for its objective.
+ * An epic that Hydra wrote out has it there, with "milestone": true. */
 static void part_milestone(json_object *part, json_object *out, const char *path, json_object *errors) {
     json_object *asks = f_field(part, "milestone"), *needs = f_field(part, "needs");
-    if (!asks) return;
-    if (!text_within(asks, EPIC_OBJECTIVE_LIMIT) || f_field(part, "plan") || f_field(part, "objective") || !plan_list(needs, 1, EPIC_PARTS))
+    bool written = json_object_is_type(asks, json_type_boolean) && json_object_get_boolean(asks);
+    if (written) asks = f_field(part, "objective");
+    if (!text_within(asks, EPIC_OBJECTIVE_LIMIT) || f_field(part, "plan") || (!written && f_field(part, "objective")) || !plan_list(needs, 1, EPIC_PARTS))
         plan_error(errors, path, "invalid_part", "a milestone says what to judge there in 1 to 4000 bytes, needs at least one part, and has no plan and no objective");
     f_string_add(out, "objective", f_text(asks) ? f_text(asks) : "");
     json_object_object_add(out, "milestone", json_object_new_boolean(true));

@@ -71,12 +71,27 @@ hydra epic replan half > "$root/out" 2>&1
 assert_failure $? 'a milestone has no plan to make anew'
 assert_equal failed "$(state app half)" 'and it stays stopped'
 
+# The user changes what follows the milestone and publishes the epic again.
+cat <<JSON | propose > "$root/out" 2>&1
+{"epic":"epic-1","id":"app","goal":"An app","parts":[
+{"id":"store","plan":$(plan 'write store.txt notes' store)},
+{"id":"half","needs":["store"],"milestone":"Does the store hold what the screen will need?"},
+{"id":"screen","needs":["half"],"plan":$(plan 'write screen.txt list' screen)},
+{"id":"side","plan":$(plan 'write side.txt aside' side)},
+{"id":"dates","needs":["half"],"plan":$(plan 'write dates.txt days' dates)}]}
+JSON
+assert_success $? 'an epic with a milestone can be published again once parts started' || cat "$root/out"
+accept app > "$root/out" 2>&1
+assert_success $? 'and approved again' || cat "$root/out"
+assert_equal failed "$(state app half)" 'which leaves the verdict as it is'
+
 hydra epic retry half > "$root/out" 2>&1
 assert_success $? 'the user has it reviewed again' || cat "$root/out"
 wait_part app half planning
 hydra epic steer half --on-course 'The store holds titles and dates. DECISION is not needed; sort by date.' > "$root/out" 2>&1
 assert_success $? 'the second review finds it on course' || cat "$root/out"
 wait_part app screen 'done'
+wait_part app dates 'done'
 assert_equal 'done' "$(state app half)" 'the milestone is passed'
 grep -q 'The review at the milestone half found the epic on course:' "$root/told/screen.txt" && grep -q 'The store holds titles and dates' "$root/told/screen.txt"
 assert_success $? 'and the part that needs it hears what the review said' || cat "$root/told/screen.txt"
