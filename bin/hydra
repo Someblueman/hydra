@@ -115,7 +115,7 @@ _load_libs_for_cmd() {
     case "$1" in
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|admission|remote|fleet|pool|schedule|wake|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|admission|remote|fleet|pool|schedule|wake|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -156,14 +156,9 @@ _load_libs_for_cmd() {
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
             ;;
-        context|sync|land|integrate)
-            _load_runtime_libs
-            _load_libs messages parallel integration integration_verified cmd_fleet workflow_plan integration_plan \
-                integration_verified_actions cmd_integration
-            ;;
         du|gc|worktree)
             _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
-                integration worktree_ops cmd_fleet cmd_worktree_ops
+                worktree_ops cmd_fleet cmd_worktree_ops
             ;;
         switch|cycle-layout)
             _load_libs output locks state tmux core identity state_v2 lifecycle layout cmd_session

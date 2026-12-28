@@ -18,6 +18,8 @@ HYDRA_MUST_USE bool git_open_own(struct git *git, const char *tree, const struct
 /* Its exit status. */
 int git_close(struct git *git);
 int git_run(const char *tree, int errors, const char *const args[]);
+/* The same with its output in a new private file; -1 when that failed. */
+int git_save(const char *tree, const char *file, int errors, const char *const args[]);
 /* The first line of its output, to free, or NULL when it failed. */
 char *git_answer(const char *tree, const char *const args[]);
 #endif

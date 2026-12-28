@@ -136,10 +136,3 @@ cmd_workflow_plan() (
         *) cli_error 'workflow plan' invalid_arguments 'unknown planning command' 'run hydra workflow plan --help'; exit 1 ;;
     esac
 )
-
-# Usage: workflow_plan_ignored_left <run-dir> <head> <worktree>
-# Lists the ignored files the run's agent steps made on a head that are still
-# in its worktree.
-workflow_plan_ignored_left() (
-    cmd_fleet_dispatch workflow-run ignored-left "$@"
-)

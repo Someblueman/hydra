@@ -22,14 +22,23 @@
 #define OUTPUT_KEPT 1048576
 
 /* The gate of a head, and what its worktree holds now. */
-struct gate { struct subject subject; const char *name; char directory[F_PATH], lock[256], commit[GATE_DIGEST], content[GATE_DIGEST]; };
+struct gate { struct subject subject; const char *name; char directory[F_PATH], commit[GATE_DIGEST], content[GATE_DIGEST]; };
+static bool lock_named(const struct subject *subject, const char *name, char lock[256]) { return !f_format(lock, 256, "gate_%s_%s", subject->head.id, name); }
+bool gate_hold(const struct subject *subject, const char *name, const char *operation) {
+    const struct f_caller *by = &subject->by; char lock[256];
+    if (!plain_name(name)) return f_say_no(by, "invalid_input", "use letters, digits, ., _ and -", "invalid name '%s'", name);
+    if (!lock_named(subject, name, lock)) return f_say_failed(by);
+    return f_lock(lock, operation) || f_say_no(by, "busy", "wait until its run has ended", "the gate '%s' of '%s' is in use", name, subject->branch);
+}
+void gate_let_go(const struct subject *subject, const char *name) {
+    char lock[256];
+    if (lock_named(subject, name, lock)) f_unlock(lock);
+}
 static bool gate_open(struct gate *gate, const char *branch, const char *operation) {
-    const struct f_caller *by = &gate->subject.by;
-    if (!gate->name) return f_say_no(by, "invalid_input", "pass --name <name>", "a gate needs a name");
-    if (!plain_name(gate->name)) return f_say_no(by, "invalid_input", "use letters, digits, ., _ and -", "invalid name '%s'", gate->name);
+    if (!gate->name) return f_say_no(&gate->subject.by, "invalid_input", "pass --name <name>", "a gate needs a name");
     if (!subject_load(&gate->subject, branch)) return false;
-    if (f_format(gate->directory, F_PATH, "%s/gates/%s", gate->subject.head.directory, gate->name) || f_format(gate->lock, sizeof(gate->lock), "gate_%s_%s", gate->subject.head.id, gate->name)) return f_say_failed(by);
-    return f_lock(gate->lock, operation) || f_say_no(by, "busy", "wait until its run has ended", "the gate '%s' of '%s' is in use", gate->name, branch);
+    if (f_format(gate->directory, F_PATH, "%s/gates/%s", gate->subject.head.directory, gate->name)) return f_say_failed(&gate->subject.by);
+    return gate_hold(&gate->subject, gate->name, operation);
 }
 static bool gate_look(struct gate *gate) {
     char *commit = git_answer(gate->subject.worktree, (const char *const[]){"rev-parse", "HEAD", NULL}); bool good = commit && !f_copy(gate->commit, sizeof(gate->commit), commit);
@@ -119,7 +128,7 @@ static int run(struct gate *gate, int argc, char **argv) {
     if (!words_ok(&gate->subject.by, words) || !gate_open(gate, argv[1], "parallel verification gate")) return 1;
     done = gate_look(gate);
     if (done) done = run_recorded(gate, words, id, &status) || f_say_failed(&gate->subject.by);
-    f_unlock(gate->lock);
+    gate_let_go(&gate->subject, gate->name);
     if (!done) return 1;
     if (status) fprintf(stderr, "Gate %s failed with exit %d\n", gate->name, status); else printf("Gate %s passed: %s\n", gate->name, id);
     return status;
@@ -130,6 +139,10 @@ static int run(struct gate *gate, int argc, char **argv) {
 /* Its latest run passed on what the worktree holds now. */
 static bool passed(const struct gate *gate) {
     return f_record_is(gate->directory, "latest-status", "0") && f_record_is(gate->directory, "latest-head-commit", gate->commit) && f_record_is(gate->directory, "latest-worktree-hash", gate->content);
+}
+bool gate_approved(const struct subject *subject, const char *name) {
+    struct gate gate = {.subject = *subject, .name = name};
+    return !f_format(gate.directory, F_PATH, "%s/gates/%s", subject->head.directory, name) && f_record_has(gate.directory, "approved-by") && gate_look(&gate) && passed(&gate);
 }
 static bool approved(struct gate *gate, const char *actor, const char *reason) {
     if (!gate_look(gate)) return false;
@@ -143,7 +156,7 @@ static int approve(struct gate *gate, int argc, char **argv) {
     if (!*actor || strpbrk(actor, "\t\r\n") || strpbrk(reason, "\t\r\n")) return f_say_no(by, "invalid_input", "pass --by <actor>, and texts of one line without tabs", "an approval says who gives it") ? 0 : 1;
     if (!gate_open(gate, argv[1], "parallel gate approval")) return 1;
     done = approved(gate, actor, reason);
-    f_unlock(gate->lock);
+    gate_let_go(&gate->subject, gate->name);
     if (done) printf("Gate %s approved by %s\n", gate->name, actor);
     return done ? 0 : 1;
 }

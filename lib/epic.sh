@@ -244,9 +244,8 @@ epic_merge() {
     _em_part="$1/parts/$2"
     hydra_private_mkdir "$_em_part" || return 1
     _em_before="$(git -C "$4" rev-parse --verify --quiet 'HEAD^{commit}')" || _em_before=""
-    _load_libs integration integration_plan
     _em_log="$(mktemp "$1/.merge.XXXXXX")" || return 1
-    if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; cd "$4" && integration_land_verified "$3" "" 0 0 "$4") > "$_em_log" 2>&1 < /dev/null; then
+    if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; cd "$4" && cmd_fleet_dispatch land-epic part "$3" "$4") > "$_em_log" 2>&1 < /dev/null; then
         rm -f "$_em_part/problem" "$_em_log"
         workflow_plan_tool epic-handoff "${1%/epics/*}" "${1##*/}" "$4" "$2" "${_em_before:--}" > /dev/null 2>&1 || true
         printf 'Merged %s into the epic'"'"'s branch.\n' "$2"
@@ -257,21 +256,8 @@ epic_merge() {
     return 1
 }
 
-# Usage: epic_merge_branch <branch> <commit> <worktree> <into> <message> <next step on a conflict>
-# Merges an epic's branch into another epic's worktree, under the locks a
-# landing holds. Run it in a subshell.
-epic_merge_branch() {
-    git_isolate_config
-    parallel_head_load "$1" || return 1
-    integration_plan_preflight "$1" "$2" "$3" "$4" || return 1
-    ! integration_plan_has "$3" "$2" || return 0
-    integration_land_lock "integration_${PARALLEL_HEAD_ID}" 'land source operation' || return 1
-    integration_land_lock "integration_target_${LIFECYCLE_PROJECT_ID}" 'land target operation' || { release_lock "integration_${PARALLEL_HEAD_ID}"; return 1; }
-    _emb_status=0
-    integration_plan_has "$3" "$2" || integration_plan_merge "$1" "$2" "$3" "$5" "$6" || _emb_status=1
-    integration_release_locks "integration_${PARALLEL_HEAD_ID}" "integration_target_${LIFECYCLE_PROJECT_ID}"
-    return "$_emb_status"
-}
+# Whether the tracked files of a worktree are as committed.
+epic_tree_clean() { git -C "$1" diff --quiet HEAD -- 2>/dev/null && git -C "$1" diff --cached --quiet -- 2>/dev/null; }
 
 # Usage: epic_merge_inner <epic-dir> <part> <inner epic> <worktree>
 # Merges the branch of an epic whose parts are all done into the epic it is a
@@ -279,19 +265,18 @@ epic_merge_branch() {
 epic_merge_inner() {
     _emi_part="$1/parts/$2" _emi_dir="${1%/*}/$3"
     hydra_private_mkdir "$_emi_part" || return 1
-    _load_libs integration integration_plan
     if ! _emi_tree="$(epic_worktree "$_emi_dir")"; then
         epic_problem "$_emi_part" "the worktree of the epic $3 is not available; bring it back with hydra resume $3-epic"
         return 1
     fi
-    if ! integration_plan_tracked_clean "$_emi_tree"; then
+    if ! epic_tree_clean "$_emi_tree"; then
         epic_problem "$_emi_part" "the worktree $_emi_tree of the epic $3 has uncommitted changes; commit them there or undo them"
         return 1
     fi
     _emi_commit="$(git -C "$_emi_tree" rev-parse --verify --quiet 'HEAD^{commit}')" && _emi_before="$(git -C "$4" rev-parse --verify --quiet 'HEAD^{commit}')" &&
         _emi_into="$(git -C "$4" branch --show-current)" && [ -n "$_emi_into" ] || return 1
     _emi_log="$(mktemp "$1/.merge.XXXXXX")" || return 1
-    if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; epic_merge_branch "$3-epic" "$_emi_commit" "$4" "$_emi_into" "Merge the epic $3 as the part $2 of ${1##*/}" \
+    if (HYDRA_NONINTERACTIVE=1; export HYDRA_NONINTERACTIVE; cmd_fleet_dispatch land-epic inner "$3-epic" "$_emi_commit" "$4" "$_emi_into" "Merge the epic $3 as the part $2 of ${1##*/}" \
         "merge $_emi_into into the epic $3 in $_emi_tree, commit there, and go on with hydra epic continue ${1##*/}") > "$_emi_log" 2>&1 < /dev/null &&
         state_v2_write_scalar "$_emi_dir/landed" "$(printf '%s\t%s\t%s' "$_emi_commit" "$_emi_into" "$(git -C "$4" rev-parse HEAD)")"; then
         rm -f "$_emi_part/problem" "$_emi_log"
@@ -300,7 +285,7 @@ epic_merge_inner() {
         # Its branch has nothing left that the outer epic lacks. A goal that
         # is still to be measured there keeps the worktree it is measured from.
         if epic_goal_due "$_emi_dir"; then epic_measure_detached "$_emi_dir"
-        else (parallel_head_load "$3-epic" && integration_plan_retire "$3-epic" 0) > /dev/null 2>&1 || true; fi
+        else (cmd_fleet_dispatch land-epic retire "$3-epic") > /dev/null 2>&1 || true; fi
         return 0
     fi
     epic_problem "$_emi_part" "the epic $3 does not merge in the epic's worktree $4: $(epic_error_text "$_emi_log")"

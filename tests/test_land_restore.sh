@@ -15,7 +15,8 @@ export HYDRA_NO_SWITCH=1
 # shellcheck disable=SC1091
 . "$(dirname "$0")/helpers.sh"
 # shellcheck disable=SC1091
-. "$root_dir/lib/integration.sh"
+. "$(dirname "$0")/fixture-tools.sh"
+export HYDRA_TEST_ROOT="$root_dir"
 
 cleanup() {
     for tlr_session in work stale foreign; do
@@ -172,7 +173,7 @@ assert_success $? "a bundle of an earlier Hydra restores where it came from"
 saved_in() {
     tlr_commit="$(git -C "$1" rev-parse HEAD)"
     rm -f "$test_root/case.bundle"
-    integration_bundle "$1" "$tlr_commit" "$(git -C "$1" rev-parse HEAD~1)" "$test_root/case.bundle" refs/hydra/archive/case
+    fixture_bundle "$1" "$tlr_commit" "$(git -C "$1" rev-parse HEAD~1)" "$test_root/case.bundle" refs/hydra/archive/case
     assert_success $? "$2: a bundle is saved"
     assert_equal "$3" "$(prerequisites "$test_root/case.bundle")" "$2: commits it builds on"
     assert_equal "$3" "$(git -C "$1" for-each-ref refs/hydra | grep -c . || true)" "$2: refs that keep them"
@@ -207,9 +208,9 @@ git -C "$test_root/mirroring" config --add remote.origin.fetch '+refs/*:refs/*'
 saved_in "$test_root/mirroring" 'fetched as a mirror, which prunes refs' 0
 
 # A bundle that cannot be written or does not verify stops the operation.
-integration_bundle "$test_root/plain" "$(git -C "$test_root/plain" rev-parse HEAD)" HEAD~1 "$test_root/absent/case.bundle" refs/hydra/archive/bad
+fixture_bundle "$test_root/plain" "$(git -C "$test_root/plain" rev-parse HEAD)" HEAD~1 "$test_root/absent/case.bundle" refs/hydra/archive/bad
 assert_failure $? "a bundle that cannot be written is an error"
-integration_bundle "$test_root/plain" "$(git -C "$test_root/plain" rev-parse HEAD~1)" HEAD~2 "$test_root/case.bundle" refs/hydra/archive/bad
+fixture_bundle "$test_root/plain" "$(git -C "$test_root/plain" rev-parse HEAD~1)" HEAD~2 "$test_root/case.bundle" refs/hydra/archive/bad
 assert_failure $? "a bundle of another commit than the recorded one is an error"
 git -C "$test_root/plain" show-ref -q --verify refs/hydra/archive/bad
 assert_failure $? "a failed save leaves no ref"

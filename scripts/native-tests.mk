@@ -3,6 +3,9 @@ $(BUILD_DIR)/fixture-lock: tests/fixture/lock.c
 	@mkdir -p "$(@D)"
 	$(CC) -std=c99 -Wall -Wextra $(WERROR) -pedantic $< -o $@
 
+$(BUILD_DIR)/fixture-bundle: tests/fixture/bundle.c $(BUILD_DIR)/libhydra-fleet.a
+	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
+
 # Support shared by many cases is compiled once into $(BUILD_DIR)/test-support
 # and linked as objects; each case still compiles its own source.
 PTY_SUPPORT = tests/kettle/pty_support.c tests/kettle/screen_support.c tests/kettle/fixture_support.c
