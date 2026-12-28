@@ -92,12 +92,13 @@ assert_equal 0 "$inner_offered" 'so its planning agent is not offered one'
 plan 'write more.txt more' more > "$(hydra path views-more-plan)/plan.json"
 (cd "$(hydra path views-more-plan)" && hydra plan propose plan.json) > "$root/out" 2>&1
 assert_success $? 'it publishes a plan' || cat "$root/out"
+# Meanwhile another part of the outer epic writes a file the inner one wrote
+# too. It has to be merged before the inner epic can end.
+: > "$root/side"
+wait_part app side 'done'
 hydra plan approve views-more-plan --accept "$(hydra plan show views-more-plan --json | sed -n 's/.*"sha256": *"\([a-f0-9]*\)".*/\1/p' | head -n 1)" > "$root/out" 2>&1
 assert_success $? 'which the user approves' || cat "$root/out"
 
-# Meanwhile another part of the outer epic wrote a file the inner one wrote too.
-: > "$root/side"
-wait_part app side 'done'
 wait_part app screens conflict
 tree="$(hydra path app-epic)"
 hint app screens | grep -q "merge app-epic into the epic views in .*, commit there, and go on with hydra epic continue app"
