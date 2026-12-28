@@ -36,7 +36,7 @@ static bool find_base(struct coming *c) {
 static bool name_it(struct start *start, const struct spawn_wish *wish) {
     start->branch = wish->branch; start->headless = wish->headless; start->profile = wish->profile;
     if (!f_id_new("head_", wish->branch, start->head.id) || !f_id_new("instance_", start->head.id, start->instance) || !start_place_records(start)) return false;
-    return f_project_tree(start->head.project, start->head.id, start->tree) && !f_copy(start->place, sizeof(start->place), start->instance) &&
+    return f_project_tree(start->head.project, start->head.id, start->tree) &&
         (start->profile.resume != RESUME_SESSION || profile_conversation(start->conversation));
 }
 /* The agent's command line; "" without an agent. */
@@ -207,11 +207,11 @@ bool spawn_head(const struct spawn_wish *wish, struct start *start) {
     struct coming c = {.start = start, .wish = wish}; bool begun, ran = false;
     *start = (struct start){0};
     if (!after_wait(wish->after) || (!wish->headless && !terminal_ready())) return false;
-    begun = prepare(&c) && !place_take(start);
+    begun = prepare(&c) && !admission_owner_take(&start->place, start->instance, start->head.project);
     if (begun) {
         begun = admitted(&c, &ran);
         /* Without an agent nothing of it needs the place. */
-        if (begun ? !start->profile.agent : !ran) place_leave(start); else if (!begun) place_lose(start);
+        if (begun ? !start->profile.agent : !ran) admission_owner_leave(&start->place); else if (!begun) admission_owner_lose(&start->place);
     }
     free(c.command);
     return begun;

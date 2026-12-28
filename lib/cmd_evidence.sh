@@ -7,7 +7,6 @@ cmd_adapter() {
         *) cmd_fleet_dispatch adapter "$@" ;;
     esac
     _load_runtime_libs
-    _load_lib operations
     case "$1" in
         safe-point) [ $# -eq 4 ] || return 1; _load_lib messages; messages_safe_point "$2" "$3" "$4" ;;
         # From hydra events retain: summarise a head's finished sessions.

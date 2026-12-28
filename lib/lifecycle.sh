@@ -182,22 +182,3 @@ lifecycle_release_admission() {
     state_v2_read_scalar "$1/admission-id"
     "$HYDRA_BIN_PATH" admission release "$STATE_V2_SCALAR" --confirmed >/dev/null
 }
-
-# Arguments of the commands that show one head: <head> [--json].
-# Sets HEAD_ARG_BRANCH and HEAD_ARG_JSON, and loads the head.
-# Usage: lifecycle_head_args <command> "$@"
-lifecycle_head_args() {
-    _lha_command="$1" HEAD_ARG_BRANCH="${2:-}" HEAD_ARG_JSON=0
-    if [ -z "$HEAD_ARG_BRANCH" ] || [ "$HEAD_ARG_BRANCH" = --json ]; then
-        cli_error "$_lha_command" invalid_input "head is required" "run hydra $_lha_command <head> --json"
-        return 1
-    fi
-    if [ $# -eq 3 ] && [ "$3" = --json ]; then
-        # shellcheck disable=SC2034 # read by the callers
-        HEAD_ARG_JSON=1
-    elif [ $# -gt 2 ]; then
-        cli_error "$_lha_command" invalid_input "unexpected arguments" "run hydra $_lha_command <head> --json"
-        return 1
-    fi
-    lifecycle_load_head "$HEAD_ARG_BRANCH" || { cli_error "$_lha_command" not_found "Head '$HEAD_ARG_BRANCH' is unavailable" "inspect with hydra list"; return 1; }
-}

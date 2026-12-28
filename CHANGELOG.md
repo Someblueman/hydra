@@ -96,6 +96,11 @@ If you installed a timer entry before, install it again to get these fixes.
   option can take, and offer files where a file is meant. Generate your completion script
   again to get this. `hydra dashboard-exit --help` no longer closes the dashboard, and
   `hydra integrate --help` shows its full usage.
+- `hydra exec`, `diff`, `review` and `provenance` run in `hydra-fleet` and need it. A
+  command in one head costs 0.03 seconds instead of 0.1. With `--jobs`, the next head starts
+  when any one is done; before, all of a batch had to finish. An unknown option is refused
+  instead of being run as the command. A command that ignores its timeout and is then killed
+  gives its place on the computer back.
 - Inbox no longer starts programs at every refresh when every workflow run has
   ended and nothing was recorded since; a mark made in another window can take 30
   seconds to show there. Runs that have not ended are still read every time.

@@ -64,6 +64,7 @@ all: lint
 lint:
 	@sh scripts/lint-shell.sh
 	@sh scripts/lint-extra.sh
+	@sh scripts/check-shell-libs.sh
 	@sh scripts/check-fleet-assets.sh release/fleet-assets.tsv
 	@$(MAKE) --no-print-directory quality-c-calls
 	@echo "All checks passed!"

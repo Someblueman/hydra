@@ -48,7 +48,7 @@ static void put_instance(struct stage *stage, const struct start *start, time_t 
     const struct profile *profile = &start->profile;
     put(stage, "instance-id", start->instance); put(stage, "session", start->session);
     put(stage, "terminal-mode", start->headless ? "headless" : "interactive"); put_time(stage, "started-at", now);
-    put(stage, "provider-session-id", start->conversation); put(stage, "admission-id", start->place);
+    put(stage, "provider-session-id", start->conversation); put(stage, "admission-id", start->place.id);
     put(stage, "resolved-profile", profile->name); put(stage, "profile-executable", profile->agent ? profile->command : "none");
     put(stage, "profile-version", profile->own ? "user-declared" : known(profile->version)); put(stage, "hydra-version", F_VERSION);
 }
