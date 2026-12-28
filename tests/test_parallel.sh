@@ -111,6 +111,27 @@ assert_contains "$approved_status" 'human-reviewer' "approval identity is durabl
 assert_failure $? "failing verification gate returns its failure"
 "$HYDRA_BIN" gate approve parallel-left --name failing --by human-reviewer >/dev/null 2>&1
 assert_failure $? "failed gate cannot be approved"
+refusal="$("$HYDRA_BIN" gate run no-such-head --name tests -- true 2>&1)"
+assert_equal "Error: head not found: no-such-head" "$(printf '%s\n' "$refusal" | sed -n 1p)" "a gate for a missing head says so"
+refusal="$("$HYDRA_BIN" resource allocate parallel-right --database again 2>&1)"
+assert_equal "Error: 'parallel-right' has resources already" "$(printf '%s\n' "$refusal" | sed -n 1p)" "resources are refused with the reason"
+
+# A tree names only the commit of a submodule, but a gate is about its files.
+submodule="$("$HYDRA_BIN" path parallel-left)/submodule"
+git init -q "$submodule"
+printf '%s\n' one > "$submodule/file"
+git -C "$submodule" add file
+git -C "$submodule" -c user.name=T -c user.email=t@example.invalid commit -qm one
+git -C "${submodule%/*}" add submodule 2>/dev/null
+"$HYDRA_BIN" gate run parallel-left --name submodule -- true >/dev/null
+printf '%s\n' two >> "$submodule/file"
+"$HYDRA_BIN" gate approve parallel-left --name submodule --by human-reviewer >/dev/null 2>&1
+assert_failure $? "a gate that ran before a submodule's file changed cannot be approved"
+printf '%s\n' one > "$submodule/file"
+"$HYDRA_BIN" gate approve parallel-left --name submodule --by human-reviewer >/dev/null
+assert_success $? "it can once the file is as it was"
+git -C "${submodule%/*}" rm -q --cached -f submodule
+mv "$submodule" "$test_root/submodule"
 
 claims_dir="$HYDRA_HOME/state/v2/projects/$(sed -n '1p' .git/hydra/project-id)/claims"
 left_head="$(sed -n '1p' "$claims_dir/$left_claim/owner-head")"

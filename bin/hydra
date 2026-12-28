@@ -98,7 +98,7 @@ _load_libs() {
 
 # What the commands that run or change heads share, in this order.
 _load_runtime_libs() {
-    _load_libs output paths locks git tmux core state identity state_v2 events project profiles lifecycle admission admission_runtime
+    _load_libs output paths locks git tmux core state identity state_v2 events project profiles lifecycle
 }
 
 # Load libraries required for a command
@@ -110,16 +110,12 @@ _load_libs_for_cmd() {
         workflow:run|workflow:resume|workflow:cancel|workflow:replay|workflow:list|workflow:show|workflow:validate|workflow:dry-run)
             _load_libs output cmd_fleet cmd_workflow; return ;;
         workflow:requests|workflow:decide) _load_libs output cmd_fleet workflow_approval cmd_workflow; return ;;
-        claim:list) _load_libs output cmd_fleet cmd_parallel; return ;;
         state:|state:verify) _load_libs output cmd_fleet cmd_foundation; return ;;
     esac
     case "$1" in
-        admission)
-            _load_libs output cmd_fleet admission
-            ;;
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|remote|fleet|pool|schedule|wake|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|admission|remote|fleet|pool|schedule|wake|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -159,10 +155,6 @@ _load_libs_for_cmd() {
             ;;
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
-            ;;
-        claim|scope|collision|resource|gate)
-            _load_runtime_libs
-            _load_libs parallel cmd_fleet cmd_parallel
             ;;
         context|sync|land|integrate)
             _load_runtime_libs

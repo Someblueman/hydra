@@ -9,21 +9,26 @@
 #include <unistd.h>
 
 #define GIT_WORDS 40
-static void run_git(const char *tree, int out, int errors, const char *const args[]) {
+static void take_own(const struct git_own *own) {
+    if (setenv("GIT_INDEX_FILE", own->index, 1) || setenv("GIT_OBJECT_DIRECTORY", own->objects, 1) || setenv("GIT_ALTERNATE_OBJECT_DIRECTORIES", own->others, 1)) _exit(127);
+}
+static void run_git(const char *tree, const struct git_own *own, int out, int errors, const char *const args[]) {
     static const char *const elsewhere[] = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"};
     char *argv[GIT_WORDS] = {(char *)"git", (char *)"-C", (char *)tree}; int null = open("/dev/null", O_RDWR); size_t count = 0, first = tree ? 3 : 1;
     for (; args[count] && count + 4 < GIT_WORDS; count++) argv[count + first] = (char *)args[count];
     for (size_t i = 0; i < sizeof(elsewhere) / sizeof(*elsewhere); i++) (void)unsetenv(elsewhere[i]);
+    if (own) take_own(own);
     if (args[count] || null < 0 || dup2(null, STDIN_FILENO) < 0 || dup2(errors < 0 ? null : errors, STDERR_FILENO) < 0 || dup2(out < 0 ? null : out, STDOUT_FILENO) < 0) _exit(127);
     execvp(argv[0], argv);
     _exit(127);
 }
-bool git_open(struct git *git, const char *tree, int errors, const char *const args[]) {
+bool git_open(struct git *git, const char *tree, int errors, const char *const args[]) { return git_open_own(git, tree, NULL, errors, args); }
+bool git_open_own(struct git *git, const char *tree, const struct git_own *own, int errors, const char *const args[]) {
     int ends[2];
     *git = (struct git){.pid = -1};
     if (pipe(ends)) return false;
     (void)fcntl(ends[0], F_SETFD, FD_CLOEXEC); (void)fcntl(ends[1], F_SETFD, FD_CLOEXEC);
-    if ((git->out = fdopen(ends[0], "r")) && !(git->pid = fork())) run_git(tree, ends[1], errors, args);
+    if ((git->out = fdopen(ends[0], "r")) && !(git->pid = fork())) run_git(tree, own, ends[1], errors, args);
     (void)close(ends[1]);
     if (git->pid > 0) return true;
     if (git->out) (void)fclose(git->out); else (void)close(ends[0]);
@@ -47,7 +52,7 @@ int git_close(struct git *git) {
 }
 int git_run(const char *tree, int errors, const char *const args[]) {
     pid_t pid = fork();
-    if (!pid) run_git(tree, -1, errors, args);
+    if (!pid) run_git(tree, NULL, -1, errors, args);
     return pid < 0 ? 1 : ended(pid);
 }
 char *git_answer(const char *tree, const char *const args[]) {

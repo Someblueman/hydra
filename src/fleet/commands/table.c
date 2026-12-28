@@ -297,11 +297,25 @@ const struct command_entry command_table[] = {
     {.name = "diff", .argument = "<head>", .about = "Show changes from the recorded base reference", .first = "@heads", .options = diff_options},
     {.name = "review", .argument = "<head>", .about = "Summarize Git review evidence from the recorded base", .first = "@heads", .options = json_only},
     {.name = "provenance", .argument = "<head>", .about = "Show recorded task, profile, version, and trust provenance", .first = "@heads", .options = json_only},
-    {.name = "claim", .about = "Add, list, or remove expiring path intent claims", .own_help = true, .first = "add list remove", .options = claim_options, .commands = claim_commands},
-    {.name = "scope", .about = "Set, show, or check read/write head scopes", .own_help = true, .first = "set show check", .options = scope_options, .commands = head_scope_commands},
-    {.name = "collision", .about = "Classify claim, overlap, predicted, and observed conflicts", .own_help = true, .first = "@heads", .rest = "@heads", .options = json_only},
-    {.name = "resource", .about = "Allocate, inspect, export, or release per-head resources", .own_help = true, .first = "allocate status env release", .options = resource_options, .commands = resource_commands},
-    {.name = "gate", .about = "Run verification gates and record explicit approvals", .own_help = true, .first = "run approve status", .options = gate_options, .commands = gate_commands},
+    {.name = "claim", .about = "Add, list, or remove expiring path intent claims", .first = "add list remove", .options = claim_options, .commands = claim_commands,
+     .more = "Usage: hydra claim add <head> --path <pattern> --access read|write --reason <text> --expires-at <epoch>\n"
+             "       hydra claim list [--json]\n"
+             "       hydra claim remove <claim-id>\n"},
+    {.name = "scope", .about = "Set, show, or check read/write head scopes", .first = "set show check", .options = scope_options, .commands = head_scope_commands,
+     .more = "Usage: hydra scope set <head> [--read <pattern>] [--write <pattern>]\n"
+             "       hydra scope show <head>\n"
+             "       hydra scope check <head> [--json]\n"},
+    {.name = "collision", .about = "Classify claim, overlap, predicted, and observed conflicts", .first = "@heads", .rest = "@heads", .options = json_only,
+     .more = "Usage: hydra collision <left-head> <right-head> [--json]\n"},
+    {.name = "resource", .about = "Allocate, inspect, export, or release per-head resources", .first = "allocate status env release", .options = resource_options, .commands = resource_commands,
+     .more = "Usage: hydra resource allocate <head> [--port NAME=START-END] [--compose-project <name>] [--database <name>]\n"
+             "       hydra resource status <head> [--json]\n"
+             "       hydra resource env <head>\n"
+             "       hydra resource release <head>\n"},
+    {.name = "gate", .about = "Run verification gates and record explicit approvals", .first = "run approve status", .options = gate_options, .commands = gate_commands,
+     .more = "Usage: hydra gate run <head> --name <name> -- <command> [args...]\n"
+             "       hydra gate approve <head> --name <name> --by <actor> [--reason <text>]\n"
+             "       hydra gate status <head> [--json]\n"},
     {.name = "context", .about = "Create typed, explicit context packs without implicit files", .own_help = true, .first = "create", .options = context_options, .commands = context_commands},
     {.name = "sync", .argument = "<head>", .about = "Safely merge a named ref into a clean, approved head", .own_help = true, .first = "@heads", .options = sync_options},
     {.name = "land", .argument = "<worker>", .about = "Merge a plan's verified result (or a gated head) into your current branch", .own_help = true, .first = "@heads", .options = land_options},
