@@ -143,6 +143,14 @@ assert_success $? "the agent hears the goal, what fails with its command, and wh
 goal check health > /dev/null 2>&1
 out="$(wake run goal-health --json)"
 assert_equal "[]" "$(value "$out" "d['started']")" "the same failure on the same commit starts no second agent"
+# A measurement that does not finish leaves the last one as it was.
+mv "$store/goals/health/goal.json" "$base/kept.json"
+printf '{"goal": "x", "done_when": 1}\n' > "$store/goals/health/goal.json"
+goal check health > /dev/null 2>&1
+assert_failure $? "a measurement that cannot run says so"
+mv "$base/kept.json" "$store/goals/health/goal.json"
+goal status health | grep -q '1 of 2 criteria hold'
+assert_success $? "and the results of the one before are still there"
 HYDRA_HEAD_ID=head_x goal status health > /dev/null 2>&1
 assert_success $? "an agent can read the state of a goal"
 

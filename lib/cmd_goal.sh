@@ -62,11 +62,14 @@ goal_measure() (
     _gm_root="$(epic_checkout)" && _gm_commit="$(git -C "$_gm_root" rev-parse --verify --quiet 'HEAD^{commit}')" || exit 1
     _gm_branch="$(git -C "$_gm_root" branch --show-current 2>/dev/null || true)"
     [ -n "$_gm_branch" ] || _gm_branch='no branch'
-    _gm_records="$1/goal/$_gm_commit"
+    # The results of the measurement before stay until this one is complete.
+    _gm_records="$1/goal/$_gm_commit" _gm_new="$1/goal/.measuring"
+    rm -rf "$_gm_new"
+    hydra_private_mkdir "$1/goal" && hydra_private_mkdir "$_gm_new" || exit 1
+    epic_goal_tree "$1" "$_gm_commit" > "$_gm_new/.checkout.log" 2>&1 || { echo "Git could not check out commit $_gm_commit to measure the goal" >&2; exit 1; }
+    workflow_plan_tool epic-measure "$1/goal.json" "$1/goal/tree" "$_gm_new" > "$_gm_new/.results" 2> "$_gm_new/.errors" < /dev/null || exit 1
     rm -rf "$_gm_records"
-    hydra_private_mkdir "$1/goal" && hydra_private_mkdir "$_gm_records" || exit 1
-    epic_goal_tree "$1" "$_gm_commit" > "$_gm_records/.checkout.log" 2>&1 || { echo "Git could not check out commit $_gm_commit to measure the goal" >&2; exit 1; }
-    workflow_plan_tool epic-measure "$1/goal.json" "$1/goal/tree" "$_gm_records" > "$_gm_records/.results" 2> "$_gm_records/.errors" < /dev/null || exit 1
+    mv "$_gm_new" "$_gm_records" || exit 1
     workflow_plan_tool epic-standing-event "$1/goal.json" "$_gm_records" "${1##*/}" "$_gm_commit" "$_gm_branch" > "$1/event.tmp" && mv "$1/event.tmp" "$1/event" || exit 1
     state_v2_write_scalar "$1/latest" "$(printf '%s\t%s\t%s' "$_gm_commit" "$_gm_branch" "$(date +%s)")" || exit 1
     # Only the latest measurement is kept.

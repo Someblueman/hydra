@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "fleet/plan/epic.h"
 #include "fleet/support/files.h"
+#include "fleet/support/sha256.h"
 #include "fleet/task/task.h"
 #include "hydra_text.h"
 #include <stdlib.h>
@@ -158,13 +159,16 @@ static json_object *event_command(int argc, char **argv) {
     struct standing goal;
     struct hydra_text ids = {0};
     json_object *event;
-    char *text, *failed, id[200], title[300];
+    char *text, *failed, id[200], title[300], digest[65] = "";
     size_t failing = 0;
     bool made;
     if (argc != 6 || !standing_open(&goal, argv[1])) return unreadable();
     text = event_text(&goal, argv[2], argv[4], argv[5], &ids, &failing);
     failed = hydra_text_take(&ids);
-    made = text && failed && !f_format(id, sizeof(id), "%.150s@%.12s", failed, argv[4]) &&
+    /* The ID names every failing criterion: the first ones as they are, and
+     * all of them through a digest, so that one more failing is a new event. */
+    if (failed) f_sha256_text(failed, strlen(failed), digest);
+    made = text && failed && !f_format(id, sizeof(id), "%.120s~%.16s@%.12s", failed, digest, argv[4]) &&
         !f_format(title, sizeof(title), "The goal %s does not hold: %zu of %zu criteria fail", argv[3], failing, goal.count);
     if (made && failing) {
         event = json_object_new_object();
