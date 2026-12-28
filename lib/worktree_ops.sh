@@ -1,22 +1,6 @@
 #!/bin/sh
 # Hydra 1.7 worktree disk accounting, garbage collection, and repair helpers.
 
-worktree_du_rows() {
-    parallel_project_load || return 1
-    for _wdr_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
-        [ -d "$_wdr_head" ] || continue
-        _wdr_branch="$(sed -n '1p' "$_wdr_head/branch" 2>/dev/null || true)"
-        _wdr_path="$(sed -n '1p' "$_wdr_head/worktree" 2>/dev/null || true)"
-        if [ -d "$_wdr_path" ]; then
-            _wdr_worktree_kib="$(du -sk "$_wdr_path" 2>/dev/null | awk '{print $1}')"
-        else
-            _wdr_worktree_kib=0
-        fi
-        _wdr_state_kib="$(du -sk "$_wdr_head" 2>/dev/null | awk '{print $1}')"
-        printf '%s\t%s\t%s\t%s\t%s\n' "$(basename "$_wdr_head")" "$_wdr_branch" "$_wdr_worktree_kib" "$_wdr_state_kib" "$_wdr_path"
-    done
-}
-
 # Recorded head worktree paths, as stored and in physical form, one per line.
 worktree_recorded_head_paths() {
     for _wrhp_head in "$PARALLEL_PROJECT_DIR"/heads/head_*; do
@@ -40,13 +24,15 @@ worktree_orphan_rows() {
     _wor_root="$(project_worktree_root "$PARALLEL_PROJECT_ID")" || return 1
     _wor_repo="$(get_repo_root)" || return 1
     _wor_list="$(git -C "$_wor_repo" worktree list --porcelain)" || return 1
-    _wor_known="$(worktree_recorded_head_paths)"
+    _wor_known=
     _wor_tab="$(printf '\t')"
     while IFS="$_wor_tab" read -r _wor_branch _wor_path; do
         case "$_wor_path" in "$_wor_root"/head_*) ;; *) continue ;; esac
         _wor_name="${_wor_path#"$_wor_root"/}"
         if ! hydra_valid_id "$_wor_name" || [ ! -d "$_wor_path" ]; then continue; fi
         [ ! -d "$PARALLEL_PROJECT_DIR/heads/$_wor_name" ] || continue
+        # Read once, and only for a directory that may be an orphan.
+        [ -n "$_wor_known" ] || _wor_known="$(worktree_recorded_head_paths)"
         printf '%s\n' "$_wor_known" | grep -Fqx -e "$_wor_path" -e "$(worktree_physical_path "$_wor_path")" && continue
         # A status failure counts as dirty so unreadable work is never discarded.
         if _wor_dirty="$(git -C "$_wor_path" status --porcelain=v1 2>/dev/null)" && [ -z "$_wor_dirty" ] && [ -z "$(worktree_unkept_work "$_wor_path")" ]; then

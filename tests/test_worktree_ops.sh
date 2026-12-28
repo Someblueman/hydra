@@ -40,6 +40,33 @@ worktree="$("$HYDRA_BIN" path storage-head)"
 du_json="$("$HYDRA_BIN" du --json)"
 case "$du_json" in *'"command":"du"'*'"branch":"storage-head"'*'"worktree_kib":'*) assert_success 0 "du reports worktree and state usage" ;; *) assert_success 1 "du reports worktree and state usage" ;; esac
 
+# The sizes are those of du -sk for each path by itself: a file that two
+# worktrees share counts for both, one with two names in a worktree once, and
+# nothing behind a symbolic link.
+heads_dir="$(find "$HYDRA_HOME/state/v2/projects" -maxdepth 2 -name heads)"
+head_id="$(ls "$heads_dir")"
+mkdir -p "$test_root/shared" "$worktree/deep/er"
+dd if=/dev/zero of="$test_root/shared/big" bs=1024 count=300 2>/dev/null
+ln "$test_root/shared/big" "$worktree/deep/er/big"
+ln "$test_root/shared/big" "$worktree/deep/again"
+ln -s "$HYDRA_HOME" "$worktree/deep/away"
+cp -R "$heads_dir/$head_id" "$heads_dir/head_aa"
+echo "$test_root/shared" > "$heads_dir/head_aa/worktree"; echo 'odd "name"' > "$heads_dir/head_aa/branch"
+size_of() { du -sk "$1" | awk '{ print $1 }'; }
+test_log_programs "$test_root/programs" du awk sed git grep
+du_text="$(PATH="$test_root/programs:$PATH" "$HYDRA_BIN" du)"
+few="$(wc -l < "$test_root/programs/calls")"
+assert_equal "head_aa	odd \"name\"	$(size_of "$test_root/shared")	$(size_of "$heads_dir/head_aa")	$test_root/shared	head" \
+    "$(printf '%s\n' "$du_text" | sed -n '/^head_aa/p')" "du counts a shared file for one worktree"
+assert_contains "$du_text" "$head_id	storage-head	$(size_of "$worktree")	$(size_of "$heads_dir/$head_id")	$worktree	head" "and for the other"
+assert_contains "$("$HYDRA_BIN" du --json)" "{\"head_id\":\"head_aa\",\"branch\":\"odd \\\"name\\\"\",\"worktree_kib\":$(size_of "$test_root/shared")," "also in JSON"
+number=10
+while [ "$number" -lt 40 ]; do cp -R "$heads_dir/head_aa" "$heads_dir/head_aa$number"; number=$((number + 1)); done
+: > "$test_root/programs/calls"
+assert_equal 33 "$(PATH="$test_root/programs:$PATH" "$HYDRA_BIN" du | wc -l | tr -d ' ')" "du lists 30 more heads"
+assert_equal "$few" "$(wc -l < "$test_root/programs/calls")" "and starts no more processes"
+rm -rf "$heads_dir"/head_aa* "$worktree/deep"
+
 "$HYDRA_BIN" worktree doctor lock storage-head --reason maintenance >/dev/null
 assert_success $? "doctor locks a linked worktree"
 doctor_status="$("$HYDRA_BIN" worktree doctor status)"
@@ -61,7 +88,6 @@ if [ ! -d "$pack_path" ]; then assert_success 0 "applied archive GC removes only
 # again. gc-a and gc-b have a pack that expired, and this test holds a lock of
 # gc-b. Once the pack of gc-a is gone the scan is over; then the pack of gc-b
 # is made new again before gc gets the lock.
-heads_dir="$(dirname "$(dirname "$(dirname "$pack_path")")")"
 # shellcheck source=/dev/null
 . "$(dirname "$HYDRA_BIN")/../lib/locks.sh"
 for letter in a b; do
@@ -97,7 +123,6 @@ if [ ! -d "$heads_dir/head_gcb/archives/kind/old" ]; then assert_success 0 "and 
 # worktree needs no lock.
 worktree="$("$HYDRA_BIN" path storage-head)"
 head_dir="$(dirname "$(dirname "$pack_path")")"
-head_id="$(basename "$head_dir")"
 cp "$head_dir/desired-state" "$test_root/desired"
 echo stopped > "$head_dir/desired-state"
 echo stopped > "$heads_dir/head_gca/desired-state"; echo "$test_root/gone" > "$heads_dir/head_gca/worktree"

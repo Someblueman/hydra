@@ -10,7 +10,7 @@
 #include <time.h>
 
 /* Everything created at this time or before has expired. */
-struct policy { bool apply; long long before; };
+struct policy { long long before; };
 static bool number(const char *text) { return *text && strspn(text, "0123456789") == strlen(text); }
 static bool expired(const struct policy *policy, const char *archive) {
     char *created = f_record_text(archive, "created-at"); bool old = created && number(created) && strtoll(created, NULL, 10) <= policy->before;
@@ -81,24 +81,29 @@ static bool has_expired(const struct policy *policy, const char *head) {
     (void)visit_head(policy, head, found, &any);
     return any;
 }
-static int collect(const struct policy *policy, const char *directory, const struct f_names *heads) {
-    char head[F_PATH]; bool *old = calloc(heads->count ? heads->count : 1U, sizeof(*old)); int status = old ? 0 : 1;
-    for (size_t i = 0; old && i < heads->count; i++) {
-        if (f_path(head, sizeof(head), directory, heads->names[i])) continue;
-        if (policy->apply) old[i] = has_expired(policy, head); else if (!visit_head(policy, head, print_one, NULL)) status = 1;
-    }
-    for (size_t i = 0; !status && i < heads->count; i++)
-        if (old[i] && (f_path(head, sizeof(head), directory, heads->names[i]) || !remove_expired(policy, head, heads->names[i]))) status = 1;
+static int print_expired(const struct policy *policy, const char *directory, const struct f_names *heads) {
+    char head[F_PATH]; int status = 0;
+    for (size_t i = 0; i < heads->count; i++)
+        if (f_path(head, sizeof(head), directory, heads->names[i]) || !visit_head(policy, head, print_one, NULL)) status = 1;
+    return status;
+}
+/* Looks at every head before the first deletion, so that a head whose lock is
+ * held for long holds up no look at the others. */
+static int apply(const struct policy *policy, const char *directory, const struct f_names *heads) {
+    char head[F_PATH]; bool *old = calloc(heads->count ? heads->count : 1U, sizeof(*old)), good = old != NULL;
+    for (size_t i = 0; old && i < heads->count; i++) old[i] = !f_path(head, sizeof(head), directory, heads->names[i]) && has_expired(policy, head);
+    for (size_t i = 0; good && i < heads->count; i++)
+        if (old[i]) good = !f_path(head, sizeof(head), directory, heads->names[i]) && remove_expired(policy, head, heads->names[i]);
     free(old);
-    return f_stopped ? 128 + (int)f_stopped : status;
+    return f_stopped ? 128 + (int)f_stopped : good ? 0 : 1;
 }
 int gc_archives_command(int argc, char **argv) {
     char project[64], directory[F_PATH], heads[F_PATH]; struct f_names names; struct policy policy; long long days; int status;
     if (argc != 2 || !number(argv[1])) return 1;
     days = strlen(argv[1]) > 9 ? 999999999LL : strtoll(argv[1], NULL, 10);
-    policy = (struct policy){!strcmp(argv[0], "1"), (long long)time(NULL) - days * 86400LL};
+    policy = (struct policy){(long long)time(NULL) - days * 86400LL};
     if (!f_project_directory(directory, project) || f_path(heads, sizeof(heads), directory, "heads") || !f_names_load(&names, heads, "head_")) return 1;
-    status = collect(&policy, heads, &names);
+    status = strcmp(argv[0], "1") ? print_expired(&policy, heads, &names) : apply(&policy, heads, &names);
     f_names_free(&names);
     return status;
 }
