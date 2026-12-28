@@ -47,6 +47,10 @@ bool f_by_user(const struct f_caller *caller, const char *action, const char *ne
     return false;
 }
 
+bool f_wants_json(int argc, char **argv) {
+    for (int i = 0; i < argc; i++) if (!strcmp(argv[i], "--json") || !strcmp(argv[i], "-j")) return true;
+    return false;
+}
 void f_caller_json(struct f_caller *caller, int *argc, char **argv) {
     int kept = 0, at = 0;
     for (; at < *argc && strcmp(argv[at], "--"); at++) {

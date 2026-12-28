@@ -48,7 +48,7 @@ static void digest_line(struct evidence *made, const char *directory, const char
 }
 static char *evidence_text(struct evidence *made) {
     char (*digests)[WB_DIGEST] = calloc(made->count + 1, sizeof(*digests)), *open_text = hydra_text_take(&made->text), *at, *hole; struct hydra_text text = {0}; size_t next = 0;
-    if (digests && open_text && !made->failed && wb_digests(made->paths, made->count, digests)) {
+    if (digests && open_text && !made->failed && wb_digests(made->paths, made->count, true, digests)) {
         for (at = open_text; (hole = strchr(at, OPEN)) && next < made->count; at = hole + 1) { *hole = '\0'; hydra_text_format(&text, "%s%s", at, digests[next++]); }
         hydra_text_add(&text, at);
     } else text.failed = true;

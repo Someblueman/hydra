@@ -26,6 +26,8 @@ void f_say_data(const struct f_caller *caller, const char *action);
  * same for commands that are still shell). */
 HYDRA_MUST_USE bool f_by_user(const struct f_caller *caller, const char *action, const char *next);
 
+/* Whether --json or -j is among the words. */
+bool f_wants_json(int argc, char **argv);
 /* Takes --json and -j out of the words before "--". */
 void f_caller_json(struct f_caller *caller, int *argc, char **argv);
 /* An option: a text, a number between least and most, or a flag that is there

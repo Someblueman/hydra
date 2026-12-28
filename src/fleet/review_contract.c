@@ -1,3 +1,4 @@
+#include "fleet/definition/definition.h"
 #include "fleet/review_contract.h"
 #include "fleet/plan/plan.h"
 #include "fleet/support/files.h"
@@ -163,21 +164,6 @@ static bool scalar_matches(const char *scratch, const char *name, const char *ex
     return ok;
 }
 
-/* This internal route invokes only Hydra's existing strict YAML parser. It
- * never resolves the original definition path, validates trust, or runs steps. */
-static char *parse_recipe(const char *path, const char *mode)
-{
-    char *argv[] = {(char *)f_hydra, "workflow", "--review-parse", (char *)path, (char *)mode, NULL};
-    struct f_capture capture = {0};
-    char *text = NULL;
-    if (!f_run(argv, NULL, 0, 30, &capture) && !capture.status) {
-        text = capture.out;
-        capture.out = NULL;
-    }
-    f_capture_free(&capture);
-    return text;
-}
-
 static bool resources_match(const char *scratch, const char *graph)
 {
     char *copy = strdup(graph), *save = NULL, *field;
@@ -204,7 +190,7 @@ static bool recipe_matches(const char *scratch, const char *recipe)
     char path[F_PATH];
     char *graph = NULL, *actual = NULL;
     bool ok = false;
-    graph = parse_recipe(recipe, "runtime");
+    graph = definition_view(recipe, "runtime", true);
     if (f_path(path, sizeof(path), scratch, "graph.tsv") || !(actual = f_read(path, F_LIMIT)))
         goto cleanup;
     ok = graph && !strcmp(graph, actual) && resources_match(scratch, graph);
@@ -228,7 +214,7 @@ static bool compiled_matches(const char *scratch, json_object *data)
     if (!recipe || f_path(path, sizeof(path), scratch, "compiled.yml") ||
         f_write(path, recipe, strlen(recipe), false) || !recipe_matches(scratch, path))
         goto cleanup;
-    normalized = parse_recipe(path, "normalized");
+    normalized = definition_view(path, "normalized", true);
     if (f_path(path, sizeof(path), scratch, "resolved.yml"))
         goto cleanup;
     retained = f_read(path, F_LIMIT);
@@ -243,7 +229,7 @@ cleanup:
 static const char *validate_data(const char *scratch, const char *run, const char *recipe, json_object **data)
 {
     char manifest[F_PATH], graph[F_PATH];
-    char *ref = parse_recipe(recipe, "data");
+    char *ref = definition_view(recipe, "data", true);
     if (!ref)
         return "recipe_unavailable";
     bool has_data = *ref != 0;

@@ -70,11 +70,6 @@ cmd_workflow() {
             shift
             workflow_driver_hook "$@"
             ;;
-        --review-parse)
-            [ "$#" -eq 3 ] || return 2
-            case "$3" in normalized|runtime|data) ;; *) return 2 ;; esac
-            workflow_parse "$2" "$3"
-            ;;
         review-data)
             shift
             [ "$#" -eq 13 ] || [ "$#" -eq 14 ] || return 2
@@ -105,30 +100,14 @@ cmd_workflow() {
             [ -n "$_cw_action" ]
             return
             ;;
-        list)
-            [ "$#" -eq 1 ] || { cli_error workflow invalid_arguments "list accepts no arguments" "run hydra workflow --help"; return 1; }
-            workflow_list
-            ;;
-        show|validate|dry-run)
-            [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "$_cw_action requires exactly one workflow ID or path" "run hydra workflow --help"; return 1; }
-            _cw_file="$(workflow_resolve "$2")" || return 1
-            workflow_require_trust "$_cw_file" || return 1
-            workflow_data_validate "$_cw_file" || { cli_error workflow invalid_data "invalid workflow data manifest" "check declared paths, types, bounds, references and dependencies"; return 1; }
-            case "$_cw_action" in
-                show) workflow_parse "$_cw_file" normalized ;;
-                validate)
-                    workflow_parse "$_cw_file" validate || return 1
-                    printf 'Valid workflow: %s\n' "$_cw_file"
-                    ;;
-                dry-run) workflow_parse "$_cw_file" dry-run ;;
-            esac
+        list|show|validate|dry-run)
+            cmd_fleet_dispatch workflow-definition "$@"
             ;;
         run)
             [ "$#" -eq 2 ] || { cli_error workflow invalid_arguments "run requires exactly one workflow ID or path" "run hydra workflow --help"; return 1; }
             # Every run is driven by hydra-fleet: refuse before a record exists.
             workflow_native_driver > /dev/null || return 1
-            _cw_file="$(workflow_resolve "$2")" || return 1
-            workflow_require_trust "$_cw_file" || return 1
+            _cw_file="$(workflow_path "$2")" || return 1
             workflow_parse "$_cw_file" validate || return 1
             workflow_data_validate "$_cw_file" || { cli_error workflow invalid_data "invalid workflow data manifest" "check declared paths, types, bounds, references and dependencies"; return 1; }
             _cw_terminal="$(workflow_parse "$_cw_file" terminal)" || return 1
