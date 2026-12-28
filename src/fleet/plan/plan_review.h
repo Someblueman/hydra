@@ -16,7 +16,9 @@ void plan_review_required(json_object *plan, json_object *policy, json_object *e
 const char *plan_review_verdict(const char *text, char *reason, size_t size);
 /* The verdict a review step recorded, owned by the caller, or NULL. */
 json_object *plan_review_read(const char *run, const char *step);
-json_object *plan_review_record_cli(int argc, char **argv);
+/* Turns what the reviewer of a review step wrote into its outputs review and
+ * verdict. status is the reviewer's exit status. */
+bool plan_review_record(const char *run, const char *project, const char *step, const char *attempt, int status);
 /* What a gate asks the user about the commit its head is on, in text, or, when
  * the run may go on without an answer, the event that says why. False when the
  * step has no question or its review was not recorded. */

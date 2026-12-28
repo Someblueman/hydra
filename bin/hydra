@@ -137,17 +137,17 @@ _load_libs_for_cmd() {
         workflow)
             _load_runtime_libs
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_retry workflow_task workflow_runtime workflow_review cmd_workflow
+                workflow_plan workflow_runtime workflow_review cmd_workflow
             ;;
         plan|fleet-away)
             _load_runtime_libs
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_retry workflow_task workflow_runtime workflow_review cmd_workflow cmd_plan plan_away
+                workflow_plan workflow_runtime workflow_review cmd_workflow cmd_plan plan_away
             ;;
         epic)
             _load_runtime_libs
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_retry workflow_task workflow_runtime cmd_plan epic cmd_epic
+                workflow_plan workflow_runtime cmd_plan epic cmd_epic
             ;;
         outcome|adapter|notify)
             _load_libs output cmd_fleet cmd_evidence

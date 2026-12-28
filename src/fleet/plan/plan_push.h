@@ -32,19 +32,23 @@ int plan_checks_question(const char *run, json_object *gate, const char *commit,
 json_object *plan_checks_verdict(const char *commit, json_object *suites, json_object *runs, json_object *statuses);
 /* What a push step recorded, owned by the caller, or NULL. */
 json_object *plan_push_read(const char *run, const char *step);
-/* push-target <run> <step> <worktree>:
- * "branch<TAB>draft|-<TAB>host<TAB>owner/name", refused when the remote's
- * address is not the approved one. */
-json_object *plan_push_target_cli(int argc, char **argv);
-/* push-record <run> <step> <commit> <number|-> <url|->: the output pushed. */
-json_object *plan_push_record_cli(int argc, char **argv);
-/* pull-request-text <run> <directory>: writes its title and body files. */
-json_object *plan_pull_request_text_cli(int argc, char **argv);
-/* checks-target <pushed.json>: "host<TAB>owner/name<TAB>commit". */
-json_object *plan_checks_target_cli(int argc, char **argv);
-/* checks-verdict <commit> <directory>: the verdict of its suites, runs and
- * statuses files. */
-json_object *plan_checks_verdict_cli(int argc, char **argv);
+/* Where a push step pushes to: host and name are "" for a repository that is
+ * not on a host gh could ask. False when the remote's address is not the
+ * approved one. */
+struct plan_push_target { char branch[PLAN_PUSH_BRANCH + 1], host[256], name[256]; bool request; };
+bool plan_push_target(const char *run, const char *step, const char *worktree, struct plan_push_target *target);
+/* The output pushed of a push step, owned by the caller. number is 0 without a
+ * pull request. */
+struct plan_pushed { const char *commit, *url; long number; };
+json_object *plan_push_record(const char *run, const char *step, const struct plan_pushed *pushed);
+/* Writes the title and body of the pull request to files of these names. */
+bool plan_pull_request_text(const char *run, const char *directory);
+/* The host and name of the repository, and the commit, that an output pushed
+ * names. False when it names no such repository; the commit is still set. */
+bool plan_checks_target(const char *pushed, struct plan_push_target *target, char commit[65]);
+/* Adds a page of GitHub's answer; the first starts it. False, and no answer,
+ * when the page cannot be read: a part is not the answer. */
+bool plan_checks_page(json_object **answer, const char *text);
 /* policy-push <policy.json> <pattern|off>: the edited policy. */
 json_object *plan_policy_push_cli(int argc, char **argv);
 #endif

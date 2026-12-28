@@ -99,10 +99,10 @@ native run driver, which `hydra workflow run`, `resume` and `cancel` and a plan
 run start in their own process or a child (`src/fleet/runs`). It schedules steps, retries, recovers, cancels and decides
 the terminal state, and writes the run records: files with private modes,
 single-line scalars replaced by rename, and `events.jsonl` lines under
-`.events.lock`. Step workers, approval requests and decisions, plan checks,
-repair rounds, the delivery check, planning notices and verifier retirement
-remain shell code, run as child processes of the driver through the internal
-`hydra workflow --driver-hook`. `owner-pid` names the driver process: when
+`.events.lock`. Step workers, approval requests, plan checks, repair rounds,
+the delivery check, planning notices and verifier retirement are parts of the
+same program; a step's own command runs as a child of its worker, through the
+public `hydra` commands. `owner-pid` names the driver process: when
 `hydra workflow run` or `resume` itself drives the run, that process becomes
 the driver; a plan run drives in a child that outlives the CLI process, and
 `resume` refuses while it lives. The driver holds `.drive.lock`; of several

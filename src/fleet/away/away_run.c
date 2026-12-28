@@ -2,6 +2,7 @@
 #define _DARWIN_C_SOURCE
 #include "fleet/away/away.h"
 #include "fleet/plan/plan.h"
+#include "fleet/steps/steps.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
@@ -215,10 +216,8 @@ static void unfold(FILE *out, const char *text) {
 }
 /* The conversation the plan came from hears of the question. */
 static void tell(const struct away *a) {
-    char *argv[] = {(char *)f_hydra, "fleet-away", "asked", (char *)a->run, NULL};
-    struct f_capture cap = {0};
-    (void)f_run(argv, NULL, 0, 30, &cap);
-    f_capture_free(&cap);
+    char step[256];
+    if (recorded(a->directory, "question-step", step, sizeof(step))) (void)run_notify(a->run, step, "approval.requested");
 }
 /* What the plan asks the user, for hydra plan status and hydra plan decide. */
 static void record_question(struct away *a, json_object *status) {
@@ -409,15 +408,16 @@ static bool see_through(struct away *a) {
     return good;
 }
 
-/* away-run <run-dir> <worktree> <seconds> */
-json_object *away_run_cli(int argc, char **argv) {
+bool away_run(const char *run, const char *tree, long seconds) {
     struct away a;
     bool good;
-    if (argc != 4 || !open_away(&a, argv[1], argv[2])) return plan_failure("workflow plan", "invalid_away", "the run does not say which plan another computer does", "approve the plan again");
-    a.end = time(NULL) + (time_t)strtol(argv[3], NULL, 10);
+    if (!open_away(&a, run, tree)) {
+        fputs("The run does not say which plan another computer does. Approve the plan again.\n", stderr);
+        return false;
+    }
+    a.end = time(NULL) + (time_t)seconds;
     good = see_through(&a);
-    if (!good && abandoned(&a, argv[1])) cancel(&a);
+    if (!good && abandoned(&a, run)) cancel(&a);
     json_object_put(a.compiled);
-    /* main reports an interruption by its signal. */
-    return good || f_stopped ? NULL : plan_failure("workflow plan", "away_failed", "the plan did not succeed on the other computer", "see what this step printed");
+    return good;
 }

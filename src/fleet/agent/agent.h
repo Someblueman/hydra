@@ -2,6 +2,7 @@
 #define HYDRA_AGENT_H
 #include "fleet/fleet.h"
 #include "fleet/support/json.h"
+#include "hydra_text.h"
 
 struct f_capture;
 
@@ -15,6 +16,8 @@ struct f_capture;
 json_object *agent_profile(const char *name);
 json_object *agent_profile_validate(json_object *input);
 json_object *agent_profile_cli(int argc, char **argv);
+/* The ID of the one agent run whose result hydra exec --json saved at path. */
+HYDRA_MUST_USE bool agent_run_of(const char *path, char id[64]);
 json_object *agent_capabilities(json_object *profile);
 json_object *agent_probe(json_object *profile);
 bool agent_capability(json_object *profile, const char *capability);

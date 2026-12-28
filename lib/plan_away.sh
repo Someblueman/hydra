@@ -176,20 +176,11 @@ plan_away_done() {
     rm -f "$1/result.bundle" "$1/source.bundle"
 }
 
-# Usage: plan_away_asked <run-dir>
-# On the computer a plan came from: the plan asks the user something.
-plan_away_asked() {
-    [ -f "$1/away/question-step" ] || return 2
-    _load_lib workflow_plan_notify
-    workflow_plan_notify "$1" "$(sed -n '1p' "$1/away/question-step")" approval.requested
-}
-
 # Usage: cmd_fleet_away <operation> <dir> [<word> [<step>]]
 # Internal: hydra-fleet calls it for a request from another computer, in the
 # project, with a directory it checked.
 cmd_fleet_away() {
     [ "$#" -ge 2 ] || return 2
-    if [ "$1" = asked ]; then plan_away_asked "$2"; return; fi
     case "${2#"$HYDRA_HOME/fleet/away/away_"}" in "$2"|*/*) return 2 ;; esac
     _load_libs workflow_plan_launch
     # An agent's environment is not the reason for what the user asked for.

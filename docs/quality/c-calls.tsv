@@ -48,7 +48,7 @@ src/fleet/plan/plan_observed.c	cut	1
 src/fleet/plan/plan_preview.c	cut	1
 src/fleet/plan/plan_proposal.c	cut	3
 src/fleet/plan/plan_protect.c	cut	5
-src/fleet/plan/plan_push.c	cut	15
+src/fleet/plan/plan_push.c	cut	13
 src/fleet/plan/plan_push.c	reason	2
 src/fleet/plan/plan_relations.c	cut	1
 src/fleet/plan/plan_repair.c	cut	2
@@ -127,7 +127,7 @@ src/fleet/workflow/workflow_attention.c	reason	4
 src/fleet/workflow/workflow_contract_runtime.c	reason	1
 src/fleet/workflow/workflow_data_files.c	cut	1
 src/fleet/workflow/workflow_data_schema.c	reason	1
-src/fleet/workflow/workflow_drive.c	cut	3
+src/fleet/workflow/workflow_drive.c	cut	2
 src/fleet/workflow/workflow_drive_io.c	cut	6
 src/fleet/workflow/workflow_drive_proc.c	cut	4
 src/fleet/workflow/workflow_drive_steps.c	cut	22

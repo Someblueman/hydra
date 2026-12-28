@@ -85,29 +85,28 @@ workflow_plan_repair_assert() {
     fi
 }
 
+# The last check of the first round puts its step's directory elsewhere and a
+# link in its place. Hydra reads the records through it, but the next round
+# writes them only to a directory: the driver resets the producer and is then
+# refused at this step. Both renames are one process's, because the step's own
+# process may write at the same time.
 workflow_plan_repair_fault_setup() {
-    HYDRA_REPAIR_REAL_BIN="$HYDRA_FLEET_BIN"
-    HYDRA_REPAIR_FAULT_MARKER="$fixture/repair-fault"
-    HYDRA_REPAIR_FAULT_STEP=inspect
-    [ "${HYDRA_TEST_PLAN_REUSE:-0}" != 1 ] || HYDRA_REPAIR_FAULT_STEP=verify
-    export HYDRA_REPAIR_REAL_BIN HYDRA_REPAIR_FAULT_MARKER HYDRA_REPAIR_FAULT_STEP
-    cat > "$fixture/fleet-wrapper" <<'WRAPPER'
+    fault_check=part-check fault_step=inspect
+    if [ "${HYDRA_TEST_PLAN_REUSE:-0}" = 1 ]; then fault_check=final-check fault_step=verify; fi
+    cat > "$fixture/refuse-reset" <<FAULT
 #!/bin/sh
 set -eu
-if [ "${1:-}" = workflow-plan ] && [ "${2:-}" = repair ] && [ ! -f "$HYDRA_REPAIR_FAULT_MARKER" ]; then
-    # Producer reset is durable before the next step's write is refused.
-    chmod 500 "$3/steps/$HYDRA_REPAIR_FAULT_STEP"
-    result=0
-    "$HYDRA_REPAIR_REAL_BIN" "$@" || result=$?
-    chmod 700 "$3/steps/$HYDRA_REPAIR_FAULT_STEP"
-    : > "$HYDRA_REPAIR_FAULT_MARKER"
-    exit "$result"
-fi
-exec "$HYDRA_REPAIR_REAL_BIN" "$@"
-WRAPPER
-    chmod +x "$fixture/fleet-wrapper"
-    HYDRA_FLEET_BIN="$fixture/fleet-wrapper"
-    export HYDRA_FLEET_BIN
+[ "\$1" = $fault_check ] && [ ! -f "$fixture/repair-fault" ] || exit 0
+: > "$fixture/repair-fault"
+for step in "$HYDRA_HOME"/state/v2/projects/*/workflows/runs/*/steps/$fault_step; do
+    ln -s "$fixture/kept-step" "$fixture/step-link"
+    perl -e 'rename(\$ARGV[0], \$ARGV[1]) && rename(\$ARGV[2], \$ARGV[0]) or die \$!' "\$step" "$fixture/kept-step" "$fixture/step-link"
+done
+FAULT
+    sed "/^set -eu\$/a\\
+sh \"$fixture/refuse-reset\" \"\$1\"
+" check.sh > "$fixture/check"
+    mv "$fixture/check" check.sh
 }
 workflow_plan_repair_fault_resume() {
     [ "$code" != 0 ]
@@ -115,6 +114,8 @@ workflow_plan_repair_fault_resume() {
     reset_step=produce pending_step=inspect
     if [ "${HYDRA_TEST_PLAN_REUSE:-0}" = 1 ]; then reset_step=compose pending_step=verify; fi
     [ "$(cat "$run_dir/steps/$reset_step/attempts")" = 2 ]
+    rm "$run_dir/steps/$pending_step"
+    mv "$fixture/kept-step" "$run_dir/steps/$pending_step"
     [ "$(cat "$run_dir/steps/$pending_step/attempts")" = 1 ]
     cp "$run_dir/repair-2.json" "$fixture/repair-original"
     "$root/bin/hydra" workflow resume "$run" > "$fixture/resume.out" 2> "$fixture/resume.err"

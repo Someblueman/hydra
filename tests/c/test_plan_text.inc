@@ -54,31 +54,18 @@ static void long_command_cases(void) {
 }
 /* A later page that cannot be read makes the whole answer unread: what it
  * held may have failed. */
-static char checks_directory[F_PATH];
-static void print_verdict(json_object *unused) {
-    char *argv[] = {(char *)"checks-verdict", (char *)"0000000000000000000000000000000000000000", checks_directory};
-    (void)unused;
-    assert(!plan_checks_verdict_cli(3, argv));
-}
-static void expect_pages(const char *second, const char *verdict) {
-    char path[F_PATH], word[64], *text;
-    assert(!f_path(path, sizeof(path), checks_directory, "runs-2") && !f_write(path, second, strlen(second), true));
-    text = captured(print_verdict, NULL);
-    assert(!f_format(word, sizeof(word), "\"%s\"", verdict));
-    if (!strstr(text, word)) fprintf(stderr, "expected %s: %s\n", verdict, text);
-    assert(strstr(text, word));
-    free(text);
+static const char ONE_CHECK[] = "{\"total\":1,\"rows\":[{\"name\":\"a\",\"status\":\"completed\",\"conclusion\":\"success\"}]}";
+static void expect_pages(const char *second, const char *expected) {
+    json_object *none = f_parse("{\"total\":0,\"rows\":[]}"), *runs = NULL, *verdict;
+    assert(plan_checks_page(&runs, ONE_CHECK));
+    if (plan_checks_page(&runs, second)) assert(!strcmp(expected, "pass"));
+    verdict = plan_checks_verdict("0000000000000000000000000000000000000000", none, runs, none);
+    if (strcmp(f_string(verdict, "verdict"), expected)) fprintf(stderr, "expected %s: %s\n", expected, json_object_to_json_string(verdict));
+    assert(!strcmp(f_string(verdict, "verdict"), expected));
+    json_object_put(none); json_object_put(runs); json_object_put(verdict);
 }
 static void checks_pages_cases(void) {
-    static const char none[] = "{\"total\":0,\"rows\":[]}", one[] = "{\"total\":1,\"rows\":[{\"name\":\"a\",\"status\":\"completed\",\"conclusion\":\"success\"}]}";
-    static const char *const names[] = {"suites", "statuses", "runs"};
-    char path[F_PATH];
-    assert(!f_path(checks_directory, sizeof(checks_directory), f_home, "pages") && !f_mkdirs(checks_directory));
-    for (size_t i = 0; i < 3; i++) {
-        const char *text = i == 2 ? one : none;
-        assert(!f_path(path, sizeof(path), checks_directory, names[i]) && !f_write(path, text, strlen(text), true));
-    }
-    expect_pages(one, "pass");
+    expect_pages(ONE_CHECK, "pass");
     expect_pages("{\"total\":1,\"rows\":[{\"name\":", "unread");
     expect_pages("{\"total\":1}", "unread");
 }

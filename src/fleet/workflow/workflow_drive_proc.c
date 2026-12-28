@@ -15,7 +15,7 @@
 
 /* Workers are this driver's children: it learns of their exit from SIGCHLD
  * through a self-pipe and waitpid, instead of polling their state. Only
- * registered workers are reaped here; hooks and captures wait for their own
+ * registered workers are reaped here; asides and captures wait for their own
  * child, so no waitpid(-1) takes another caller's status. */
 
 static int wake_pipe[2] = {-1, -1};
@@ -81,17 +81,6 @@ static void remember(struct wdr_run *run, pid_t pid) {
     run->children[run->child_count++].exited = false;
 }
 
-pid_t wdr_spawn(struct wdr_run *run, char *const argv[]) {
-    pid_t pid = fork();
-    if (pid == 0) {
-        child_reset();
-        execvp(argv[0], argv);
-        _exit(127);
-    }
-    if (pid > 0) remember(run, pid);
-    return pid;
-}
-
 void wdr_reap(struct wdr_run *run) {
     size_t i; int status;
     for (i = 0; i < run->child_count; i++) {
@@ -126,42 +115,46 @@ static void redirect(int fd, int target) {
     if (fd >= 0 && fd != target) { (void)dup2(fd, target); close(fd); }
 }
 
-/* Runs argv with stdout captured into out (when given) or sent to
- * /dev/null (when quiet), stderr to /dev/null when muted. */
-static int run_child(char *const argv[], char *out, size_t size, bool quiet, bool muted) {
+int wdr_capture(char *const argv[], char *out, size_t size) {
     int pipe_fds[2] = {-1, -1}; pid_t pid;
-    if (out && pipe(pipe_fds)) return 1;
+    if (pipe(pipe_fds)) return 1;
     pid = fork();
     if (pid == 0) {
         child_reset();
-        if (out) { close(pipe_fds[0]); redirect(pipe_fds[1], STDOUT_FILENO); }
-        else if (quiet) redirect(open("/dev/null", O_WRONLY), STDOUT_FILENO);
-        if (muted) redirect(open("/dev/null", O_WRONLY), STDERR_FILENO);
+        close(pipe_fds[0]); redirect(pipe_fds[1], STDOUT_FILENO);
+        redirect(open("/dev/null", O_WRONLY), STDERR_FILENO);
         execvp(argv[0], argv);
         _exit(127);
     }
-    if (out) close(pipe_fds[1]);
-    if (pid < 0) { if (out) close(pipe_fds[0]); return 1; }
-    if (out) { read_output(pipe_fds[0], out, size); close(pipe_fds[0]); }
+    close(pipe_fds[1]);
+    if (pid < 0) { close(pipe_fds[0]); return 1; }
+    read_output(pipe_fds[0], out, size); close(pipe_fds[0]);
     return wait_child(pid);
 }
 
-int wdr_capture(char *const argv[], char *out, size_t size) { return run_child(argv, out, size, false, true); }
-
-/* `hydra workflow --driver-hook <operation> <run-dir> [a [b]]`. */
-int wdr_hook(struct wdr_run *run, char *out, size_t size, bool quiet, const char *operation, const char *a, const char *b) {
-    char *argv[8]; size_t n = 0;
-    argv[n++] = (char *)f_hydra; argv[n++] = (char *)"workflow"; argv[n++] = (char *)"--driver-hook";
-    argv[n++] = (char *)operation; argv[n++] = (char *)run->dir;
-    if (a) argv[n++] = (char *)a;
-    if (b) argv[n++] = (char *)b;
-    argv[n] = NULL;
-    if (out) out[0] = '\0';
-    return run_child(argv, out, size, quiet, false);
+int wdr_aside(int (*work)(const void *context), const void *context) {
+    pid_t pid;
+    (void)fflush(NULL);
+    if (!(pid = fork())) {
+        int status;
+        child_reset();
+        status = work(context);
+        _exit(fflush(stdout) && !status ? 1 : status);
+    }
+    return pid < 0 ? 1 : wait_child(pid);
+}
+pid_t wdr_worker(struct wdr_run *run, int (*work)(const void *context), const void *context) {
+    pid_t pid;
+    (void)fflush(NULL);
+    if (!(pid = fork())) {
+        child_reset();
+        _exit(work(context));
+    }
+    if (pid > 0) remember(run, pid);
+    return pid;
 }
 
-/* `hydra-fleet workflow-task next <run-dir>` in a forked child of this
- * process: the same code in a process of its own. */
+/* The next step of a run of remote tasks, decided in a process of its own. */
 int wdr_fork_next(struct wdr_run *run, char *out, size_t size) {
     int pipe_fds[2]; pid_t pid;
     out[0] = '\0';
@@ -184,18 +177,16 @@ int wdr_fork_next(struct wdr_run *run, char *out, size_t size) {
     return wait_child(pid);
 }
 
+struct questions { const char *run, *step; };
+static int ask(const void *context) {
+    const struct questions *asked = context; struct approval_run questions;
+    if (setenv("LC_ALL", "C", 1)) return 1;
+    approval_open(&questions, asked->run);
+    return (asked->step ? approval_ask(&questions, asked->step) : approval_take_up(&questions)) ? 0 : 1;
+}
 int wdr_fork_approval(struct wdr_run *run, const char *step) {
-    pid_t pid = fork();
-    if (pid == 0) {
-        struct approval_run questions; bool done;
-        child_reset();
-        setenv("LC_ALL", "C", 1);
-        approval_open(&questions, run->dir);
-        done = step ? approval_ask(&questions, step) : approval_take_up(&questions);
-        fflush(stdout);
-        _exit(done ? 0 : 1);
-    }
-    return pid < 0 ? 1 : wait_child(pid);
+    struct questions asked = {run->dir, step};
+    return wdr_aside(ask, &asked);
 }
 
 bool wdr_zombie(pid_t pid) {
@@ -205,7 +196,7 @@ bool wdr_zombie(pid_t pid) {
     return strchr(out, 'Z') != NULL;
 }
 
-/* workflow_pid_alive: a live, non-zombie process. A worker of this driver is
+/* A live, non-zombie process. A worker of this driver is
  * alive until it is reaped. */
 bool wdr_pid_alive(struct wdr_run *run, const char *pid_text) {
     long value; size_t i;

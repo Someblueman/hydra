@@ -70,14 +70,14 @@ static bool holds(json_object *(*command)(int argc, char **argv), const char *op
     json_object_put(answer);
     return ok;
 }
-static bool same_data(const char *run) {
+bool wb_same_definition_of_data(const char *run) {
     char path[F_PATH], *reference; bool declared;
     if (f_path(path, sizeof(path), run, "resolved.yml") || !(reference = definition_view(path, "data", true))) return false;
     declared = reference[strspn(reference, "\n")] != '\0';
     free(reference);
-    if (declared && !digest_recorded(run, "data.json", "data-hash")) return false;
-    return !f_record_has(run, "data.json") || holds(wd_cli, "verify", run);
+    return !declared || digest_recorded(run, "data.json", "data-hash");
 }
+static bool same_data(const char *run) { return wb_same_definition_of_data(run) && (!f_record_has(run, "data.json") || holds(wd_cli, "verify", run)); }
 bool wb_has_tasks(const char *run) {
     char path[F_PATH], *graph = f_path(path, sizeof(path), run, "graph.tsv") ? NULL : f_read(path, F_LIMIT); bool found;
     found = graph && (!strncmp(graph, "task_args", 9) || strstr(graph, "\ntask_args"));
@@ -88,4 +88,3 @@ bool wb_match(const char *run) {
     return same_start(run) && same_definition(run) && same_data(run) && (!f_record_has(run, "compiled.json") || holds(plan_cli, "guard", run)) &&
         (!wb_has_tasks(run) || holds(wt_cli, "verify", run));
 }
-int bindings_command(int argc, char **argv) { return argc != 1 ? 2 : wb_match(argv[0]) ? 0 : 1; }

@@ -200,9 +200,9 @@ cannot be combined.
   `driver=native`; a run that a release with the shell driver started carries
   `driver=shell` events, which stay readable: `hydra workflow status` reports
   the latest (`driver` in the JSON data, `unknown` when no drive recorded one)
-  and `resume` and `cancel` hand such a run to `hydra-fleet`. Step workers,
-  approvals and the other shell parts of a drive are started by the driver
-  through `hydra workflow --driver-hook`, an internal interface.
+  and `resume` and `cancel` hand such a run to `hydra-fleet`. Step workers
+  are child processes of the driver, in the same program. A step's own command
+  runs through `hydra exec`, `spawn` and the other public commands.
 - Declared outcome, observed provider status, and tmux liveness are independent.
 - Completion policies are `declared-done`, `observed-exit-zero`, and `either`.
   Session disappearance alone is not task completion.
@@ -609,7 +609,7 @@ A compiled plan is compiled once, at admission. Its run then records
 `plan-guard.json` (schema 1: the SHA-256 of `resolved.yml`, `graph.tsv`,
 `data.json`, `parallelism`, `disk-mb` and `max-heads`) once the definition is
 checked against the compiled projection. Before every step, at the finish and
-on resume, `workflow-plan guard <run-dir>` (in process, without child processes
+on resume, the driver (in process, without child processes
 except one `git rev-parse`) requires that `compiled.json` still has the digest
 in `plan-accepted`, that `data.json` equals its `data`, that those digests are
 unchanged, and that every copied input under `artifacts/` still has the digest
@@ -623,8 +623,8 @@ Resuming a compiled plan run likewise no longer requires the checkout to be at
 A compiled plan run also records `plan-repair-budget`, the repair rounds its
 plan may run (`workflow-plan repair-budget <compiled.json>`: the envelope's
 `repair_budget` for schema 2, `0` for schema 1). When it is `0` the driver does
-not call `workflow-plan repair` or `repair-resume` at all; a run without the
-record, admitted by an earlier release, still calls them. Repair rounds and
+not look for repair rounds at all; for a run without the record, admitted by
+an earlier release, it does. Repair rounds and
 sealed-artifact reuse are frozen expert features (see [workflows](workflows.md)):
 unchanged, maintained only for fixes, and never reached from `hydra plan` or the
 project's plan policy, whose repair budget is 0.

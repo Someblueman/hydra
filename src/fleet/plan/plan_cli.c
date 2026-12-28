@@ -276,14 +276,6 @@ static json_object *guard_command(char **argv, bool *printed) {
         f_success("workflow plan guard", json_object_new_object());
 }
 
-static json_object *command_report_command(char **argv, bool *printed) {
-    (void)printed;
-    return plan_command_report(argv[1], argv[2], argv[3]) ?
-        plan_failure("workflow plan command-report", "check_unbound", "the check did not start and end on the commit it checks, or its plan is not the accepted one",
-                     "inspect the worker head: a command check must not move the head it runs on") :
-        f_success("workflow plan command-report", json_object_new_object());
-}
-
 static json_object *digest_command(char **argv, const char *command, const char *key, int (*digest_of)(json_object *, const char *, char[65])) {
     json_object *compiled = plan_read(argv[1]), *result = NULL;
     json_object *errors = json_object_new_array(); char digest[65];
@@ -318,11 +310,6 @@ static json_object *step_check_command(char **argv, bool *printed) {
         f_success("workflow plan step-check", json_object_new_object());
 }
 
-static json_object *repair_command(char **argv, bool *printed) {
-    int status = plan_repair(argv[1], !strcmp(argv[0], "repair-resume"));
-    if (status < 0) return plan_failure("workflow plan repair", "repair_state_invalid", "recorded repair state is invalid; do not start replacement work", "inspect the run's repair records with hydra workflow status before resuming or abandoning the run");
-    printf("%d\n", status); *printed = true; return NULL;
-}
 static json_object *inspect_command(char **argv, bool *printed) {
     int argc = 0; (void)printed;
     while (argv[argc]) argc++;
@@ -362,10 +349,9 @@ static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
         {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli}, {"policy-review", plan_policy_review_cli},
         {"policy-protect", plan_policy_protect_cli}, {"policy-rounds", plan_policy_rounds_cli}, {"policy-push", plan_policy_push_cli},
-        {"push-target", plan_push_target_cli}, {"push-record", plan_push_record_cli}, {"pull-request-text", plan_pull_request_text_cli}, {"checks-target", plan_checks_target_cli}, {"checks-verdict", plan_checks_verdict_cli},
-        {"again", plan_again_cli}, {"judges", plan_judges_cli}, {"findings", plan_findings_cli}, {"review-record", plan_review_record_cli},
+        {"findings", plan_findings_cli},
         {"policy-text", plan_policy_text_cli}, {"policy-rows", plan_policy_rows_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
-        {"plan-host", away_wish_cli}, {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli}, {"away-plan", away_plan_cli}, {"away-rebind", away_rebind_cli}, {"away-run", away_run_cli},
+        {"plan-host", away_wish_cli}, {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli}, {"away-plan", away_plan_cli}, {"away-rebind", away_rebind_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };
     for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++)
@@ -423,15 +409,12 @@ json_object *plan_cli(int argc, char **argv) {
         {"heads", 2, heads_command},
         {"roles", 2, roles_command},
         {"head-commit", 3, head_commit_command},
-        {"command-report", 4, command_report_command},
         {"guard", 2, guard_command},
         {"guard", 3, guard_command},
         {"check-definition", 3, check_definition_command},
         {"check-recipe", 3, check_recipe_command},
         {"check-context", 3, check_context_command},
         {"step-check", 3, step_check_command},
-        {"repair", 2, repair_command},
-        {"repair-resume", 2, repair_command},
         {"observed", 2, observed_command},
     };
     json_object *result = NULL;

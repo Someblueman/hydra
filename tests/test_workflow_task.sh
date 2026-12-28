@@ -56,6 +56,11 @@ SOURCE
 [ "$(git show HEAD:marker)" = source-commit ]
 SOURCE
 fi
+if [ "${HYDRA_TEST_DAG_SOURCE_TAMPER:-0}" = 1 ]; then
+    # shellcheck source=/dev/null
+    . "$root/tests/workflow_task_source_cases.sh"
+    workflow_source_fault_setup
+fi
 if [ "${HYDRA_TEST_DAG_CRASH:-0}" != 0 ] || [ "${HYDRA_TEST_DAG_FAULT:-}" = cancel ]; then sed -i.bak 's/HYDRA_DAG_TEST_DELAY:-0/HYDRA_DAG_TEST_DELAY:-12/' produce.sh; rm produce.sh.bak; fi
 git add .
 git commit -qm 'task recipes'
@@ -126,11 +131,6 @@ if [ "${HYDRA_TEST_DAG_PARALLELISM:-0}" = 1 ]; then
 YAML
     sed 's/"steps":{/"steps":{"independent":{"inputs":{"recipe":{"input":"producer-recipe"}},"outputs":{"result":{"path":"result.txt","type":"file","max_bytes":4096}}},/' "$fixture/data.json" > "$fixture/independent.json"
     mv "$fixture/independent.json" "$fixture/data.json"
-fi
-if [ "${HYDRA_TEST_DAG_SOURCE_TAMPER:-0}" = 1 ]; then
-    # shellcheck source=/dev/null
-    . "$root/tests/workflow_task_source_cases.sh"
-    workflow_source_fault_setup
 fi
 "$root/bin/hydra" workflow validate "$fixture/workflow.yml" > "$fixture/validation"
 run_code=0

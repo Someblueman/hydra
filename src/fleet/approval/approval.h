@@ -56,8 +56,8 @@ HYDRA_MUST_USE bool approval_answer(struct approval_run *run, const char *reques
  * other workflows wait for one. */
 bool approval_wake(struct approval_run *run);
 
-/* What the parts of a run that are still shell ask for:
- * workflow-approval guard|answer|take-up|wake <run-dir> ... */
+/* What the commands that are still shell ask for:
+ * workflow-approval answer|take-up|wake <run-dir> ... */
 int approval_command(int argc, char **argv);
 /* hydra workflow <requests|decide> */
 int workflow_answers_command(int argc, char **argv);

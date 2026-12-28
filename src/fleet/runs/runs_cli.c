@@ -1,4 +1,5 @@
 #include "fleet/runs/runs.h"
+#include "fleet/steps/steps.h"
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
@@ -92,6 +93,7 @@ int run_command(int argc, char **argv) {
     static const char *const needs[][2] = {{"run", "run requires exactly one workflow ID or path"}, {"resume", "resume requires a run ID"}, {"cancel", "cancel requires a run ID"}, {"replay", "replay requires a valid run ID"}};
     struct f_caller caller = {.command = "workflow", .json = f_wants_json(argc, argv)};
     if (argc && !strcmp(argv[0], "plan")) return run_plan_command(argc - 1, argv + 1);
+    if (argc == 4 && !strcmp(argv[0], "ignored-left")) { (void)step_ignored_left(argv[1], argv[2], argv[3], NULL, 0); return 0; }
     for (size_t i = 0; argc && i < sizeof(needs) / sizeof(needs[0]); i++) {
         if (strcmp(argv[0], needs[i][0])) continue;
         if (argc != 2) return f_say_no(&caller, "invalid_arguments", HELP, "%s", needs[i][1]) ? 0 : 1;

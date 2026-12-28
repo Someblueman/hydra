@@ -1,24 +1,20 @@
 #!/bin/sh
-# Fault injection at the real consumer dispatch boundary.
+# The record of the producer's dispatch changes before the consumer uses it:
+# the producer itself changes it, once Hydra has read it.
 workflow_source_fault_setup() {
-    : "${fixture:?}" "${HYDRA_FLEET_BIN:?}"
-    HYDRA_SOURCE_REAL_BIN="$HYDRA_FLEET_BIN"
-    export HYDRA_SOURCE_REAL_BIN
-    cat > "$fixture/source-fleet" <<'WRAPPER'
+    : "${fixture:?}"
+    cat > "$fixture/change-dispatch" <<FAULT
 #!/bin/sh
 set -eu
-if [ "${1:-}" = workflow-task ] && [ "${2:-}" = run ] && [ "${4:-}" = consume ]; then
-    dispatch="$3/steps/produce/attempt-1/remote/dispatch.json"
-    sed 's/"submission_key":"[a-f0-9]*"/"submission_key":"0000000000000000000000000000000000000000000000000000000000000000"/' "$dispatch" > "$dispatch.changed"
-    mv "$dispatch.changed" "$dispatch"
-    if command -v sha256sum >/dev/null 2>&1; then digest="$(sha256sum "$dispatch")"; else digest="$(shasum -a 256 "$dispatch")"; fi
-    printf '%s' "${digest%% *}" > "$3/steps/produce/attempt-1/remote/dispatch-sha256"
-fi
-exec "$HYDRA_SOURCE_REAL_BIN" "$@"
-WRAPPER
-    chmod +x "$fixture/source-fleet"
-    HYDRA_FLEET_BIN="$fixture/source-fleet"
-    export HYDRA_FLEET_BIN
+for dispatch in "$HYDRA_HOME"/state/v2/projects/*/workflows/runs/*/steps/produce/attempt-1/remote/dispatch.json; do
+    sed 's/"submission_key":"[a-f0-9]*"/"submission_key":"0000000000000000000000000000000000000000000000000000000000000000"/' "\$dispatch" > "\$dispatch.changed"
+    ! cmp -s "\$dispatch" "\$dispatch.changed"
+    mv "\$dispatch.changed" "\$dispatch"
+    if command -v sha256sum >/dev/null 2>&1; then digest="\$(sha256sum "\$dispatch")"; else digest="\$(shasum -a 256 "\$dispatch")"; fi
+    printf '%s' "\${digest%% *}" > "\${dispatch%/*}/dispatch-sha256"
+done
+FAULT
+    printf 'sh "%s"\n' "$fixture/change-dispatch" >> produce.sh
 }
 workflow_source_fault_assert() {
     : "${run_code:?}" "${run_dir:?}"

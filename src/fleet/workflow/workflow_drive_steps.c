@@ -2,6 +2,7 @@
 #include "fleet/workflow/workflow_drive.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/steps/steps.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -11,14 +12,10 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Each function records what the shell function named beside it records, in
- * the same order: workflow_retry.sh, workflow_task.sh and the scans of
- * workflow_runtime.sh. */
-
 static long now(void) { return (long)time(NULL); }
 
-/* A cancelling signal is recorded as cancel-requested (as the removed shell
- * driver's trap did); the driver checks the request between commands. */
+/* A cancelling signal is recorded as cancel-requested; the driver checks the
+ * request between commands. */
 bool wdr_cancel_requested(struct wdr_run *run) {
     char path[F_PATH];
     if (wdr_join(path, run->dir, "cancel-requested")) return false;
@@ -53,7 +50,7 @@ static long backoff(const struct wdr_policy *policy, long attempt) {
     return delay > 86400 ? 86400 : delay;
 }
 
-/* workflow_attempt_result's retry branch: the retry time is persisted once,
+/* The retry time is persisted once,
  * so a restart does not reset the backoff clock. */
 static int schedule_retry(struct wdr_run *run, size_t step, const char *attempt_dir, long attempt) {
     char dir[F_PATH], path[F_PATH], completed[F_PATH], finished[64];
@@ -62,7 +59,7 @@ static int schedule_retry(struct wdr_run *run, size_t step, const char *attempt_
         return -1;
     if (wdr_exists(path)) return 0;
     (void)wdr_first_line(completed, finished, sizeof(finished));
-    at = (finished[0] ? wdr_shell_number(finished) : now()) + delay;
+    at = (finished[0] ? wdr_count_number(finished) : now()) + delay;
     return wdr_scalar_long(path, at);
 }
 
@@ -73,7 +70,7 @@ static bool retryable(const struct wdr_run *run, size_t step, const char *class,
         retry_allowed(wdr_policy(run, s->id), class);
 }
 
-/* workflow_attempt_result: one durable decision for a finished attempt. */
+/* One durable decision for a finished attempt. */
 int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code) {
     char attempt[64], attempt_dir[96], path[F_PATH], detail[256];
     const char *class = failure_class(code), *state;
@@ -97,7 +94,7 @@ int wdr_attempt_result(struct wdr_run *run, size_t step, const char *code) {
 }
 
 /* Records each step in the state with one of its files read in the same scan
- * ("-" when it has none), as the shell's one-pass scans list them. */
+ * ("-" when it has none). */
 static void scan(struct wdr_run *run, const char *state, const char *attempt_file) {
     size_t i;
     wdr_read_states(run);
@@ -131,7 +128,7 @@ static bool worker_alive(struct wdr_run *run, size_t step) {
     return !wdr_step_path(path, run, step, "worker-start") && wdr_same_process(run, run->steps[step].scratch, path);
 }
 
-/* workflow_recover_running_steps: a running step whose worker is gone is read
+/* A running step whose worker is gone is read
  * again, then waits for its remote task or gets the result it recorded. */
 void wdr_recover(struct wdr_run *run) {
     size_t i;
@@ -140,7 +137,7 @@ void wdr_recover(struct wdr_run *run) {
         if (run->steps[i].scratch[0] && !worker_alive(run, i)) recover_step(run, i);
 }
 
-/* workflow_retry_ready: a retrying step whose recorded time has come is ready. */
+/* A retrying step whose recorded time has come is ready. */
 void wdr_retry_ready(struct wdr_run *run) {
     size_t i;
     scan(run, "retrying", "retry-at");
@@ -181,7 +178,7 @@ static bool decide_pass(struct wdr_run *run, long *decisions, size_t *count) {
     return changed;
 }
 
-/* workflow_queued_decisions: passes until nothing changes. */
+/* Passes until nothing changes. */
 static size_t queued_decisions(struct wdr_run *run, long *decisions) {
     size_t count = 0;
     wdr_read_states(run);
@@ -244,7 +241,7 @@ void wdr_end_rejected(struct wdr_run *run) {
     }
 }
 
-/* workflow_refresh_states: the decisions are read back from disk until none is
+/* The decisions are read back from disk until none is
  * left, so a round with one that could not be recorded is the last; the next
  * poll decides again. */
 void wdr_refresh(struct wdr_run *run) {
@@ -260,10 +257,11 @@ void wdr_refresh(struct wdr_run *run) {
     free(decisions);
 }
 
+struct work { const char *run, *step, *attempt; };
+static int work(const void *context) { const struct work *work = context; return step_work(work->run, work->step, work->attempt); }
 static int start_worker(struct wdr_run *run, size_t step, const char *attempt) {
-    char *argv[] = {(char *)f_hydra, (char *)"workflow", (char *)"--driver-hook", (char *)"step-worker",
-        (char *)run->dir, run->steps[step].id, (char *)attempt, NULL};
-    char pid[32], started[WDR_START]; pid_t worker = wdr_spawn(run, argv);
+    struct work work_of = {run->dir, run->steps[step].id, attempt};
+    char pid[32], started[WDR_START]; pid_t worker = wdr_worker(run, work, &work_of);
     if (worker < 0) return 1;
     wdr_process_start(worker, started);
     (void)wdr_step_scalar(run, step, "worker-start", started);
@@ -277,14 +275,14 @@ static int attempt_mkdir(const struct wdr_run *run, size_t step, const char *att
     return wdr_step_path(dir, run, step, name) || f_mkdirs(dir) ? -1 : 0;
 }
 
-/* workflow_start_step: the driver's half; the worker does the rest. */
+/* The driver's half of a start; the worker does the rest. */
 int wdr_start_step(struct wdr_run *run, size_t step) {
     char attempts[64], attempt[32], dir[F_PATH], path[F_PATH], detail[64], started[32];
     struct wdr_step *s = &run->steps[step];
     if (same(s->kind, "approval-wait")) return wdr_fork_approval(run, s->id);
     if (same(s->kind, "task")) return wdr_task_start(run, step);
     wdr_step_line(run, step, "attempts", attempts, sizeof(attempts));
-    snprintf(attempt, sizeof(attempt), "%ld", wdr_shell_number(attempts) + 1);
+    snprintf(attempt, sizeof(attempt), "%ld", wdr_count_number(attempts) + 1);
     if (attempt_mkdir(run, step, attempt, dir)) return 1;
     (void)wdr_step_scalar(run, step, "attempts", attempt);
     (void)wdr_step_scalar(run, step, "state", "running");
@@ -306,7 +304,7 @@ static int task_started_at(struct wdr_run *run, size_t step, const char *dir, co
     return same(number, "1") ? wdr_step_scalar(run, step, "initial-started-at", started) : 0;
 }
 
-/* workflow_task_start: the driver's half for a remote task step. */
+/* The same for a step that is a remote task. */
 int wdr_task_start(struct wdr_run *run, size_t step) {
     char number[64], dir[F_PATH]; long value;
     wdr_step_line(run, step, "attempts", number, sizeof(number));
@@ -319,7 +317,6 @@ int wdr_task_start(struct wdr_run *run, size_t step) {
     return start_worker(run, step, number);
 }
 
-/* workflow_task_resume */
 int wdr_task_resume(struct wdr_run *run) {
     size_t i;
     for (i = 0; i < run->task_count; i++) {
@@ -341,7 +338,7 @@ static bool task_step(const struct wdr_run *run, const char *id) {
     return false;
 }
 
-/* workflow_task_cancel: true when the task step needs nothing else. */
+/* True when the task step needs nothing else. */
 static bool task_cancel(struct wdr_run *run, const char *id, const char *sd, const char *state) {
     char path[F_PATH]; long step;
     if (!task_step(run, id)) return false;
@@ -406,7 +403,7 @@ static int cancel_one(struct wdr_run *run, const char *id, int residual) {
     return 0;
 }
 
-/* workflow_cancel_steps: every step directory in name order; running steps
+/* Cancels every step directory in name order; running steps
  * whose worker outlives the request are listed in residual-children.tsv.
  * 1 when the list could not be opened or a line of it could not be written;
  * the driver cancels again on its next poll and rewrites the list. */
@@ -442,7 +439,7 @@ static struct wdr_tally tally(struct wdr_run *run) {
     }
     return t;
 }
-/* workflow_waiting_state: the run waits for approval or remote work when
+/* The run waits for approval or remote work when
  * nothing else can progress. */
 bool wdr_waiting_state(struct wdr_run *run) {
     struct wdr_tally t = tally(run);
@@ -471,13 +468,13 @@ static bool repository_root(struct wdr_run *run) {
     return run->root[0] != '\0';
 }
 
-/* workflow_disk_available: free space in the repository, as df -Pk reports. */
+/* Free space in the repository, as df -Pk reports it. */
 bool wdr_disk_available(struct wdr_run *run) {
     char required[64], detail[96]; struct statvfs fs; unsigned long long kb;
     wdr_run_line(run, "disk-mb", required, sizeof(required));
     if (!repository_root(run) || statvfs(run->root, &fs)) return false;
     kb = ((unsigned long long)fs.f_bavail * (unsigned long long)fs.f_frsize + 1023ULL) / 1024ULL;
-    if (kb >= (unsigned long long)wdr_shell_number(required) * 1024ULL) return true;
+    if (kb >= (unsigned long long)wdr_count_number(required) * 1024ULL) return true;
     snprintf(detail, sizeof(detail), "disk_mb=%s", required);
     (void)wdr_event(run, NULL, "run.resource_refused", detail);
     return false;
@@ -502,7 +499,6 @@ static long spawn_seconds(const struct wdr_run *run) {
     return total;
 }
 
-/* workflow_plan_expired */
 bool wdr_plan_expired(const struct wdr_run *run) {
     char deadline[64], text[64]; long value, waited;
     if (!wdr_run_has(run, "compiled.json")) return false;

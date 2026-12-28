@@ -6,20 +6,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+bool agent_run_of(const char *path, char id[64]) {
+    json_object *receipt = f_read_json(path, AGENT_OUTPUT_LIMIT), *results = f_field(f_field(receipt, "data"), "results");
+    const char *command = f_string(receipt, "command"), *run = f_string(f_field(receipt, "data"), "run_id");
+    bool valid = f_number_is(receipt, "schema_version", 1) && json_object_get_boolean(f_field(receipt, "ok")) && command && !strcmp(command, "exec") &&
+        run && !strncmp(run, "run_", 4) && f_name(run) && json_object_is_type(results, json_type_array) && json_object_array_length(results) == 1 &&
+        f_number_is(json_object_array_get_idx(results, 0), "exit_code", 0) && !f_copy(id, 64, run);
+    json_object_put(receipt);
+    return valid;
+}
 json_object *agent_profile_cli(int argc, char **argv) {
     json_object *profile = NULL, *result = NULL, *data = NULL; char digest[65];
-    if (argc == 2 && !strcmp(argv[0], "run-id")) {
-        json_object *receipt = f_read_json(argv[1], AGENT_OUTPUT_LIMIT);
-        const char *command = f_string(receipt, "command"), *run = f_string(f_field(receipt, "data"), "run_id");
-        json_object *results = f_field(f_field(receipt, "data"), "results");
-        bool valid = f_number_is(receipt, "schema_version", 1) && json_object_get_boolean(f_field(receipt, "ok")) && command && !strcmp(command, "exec") &&
-            run && !strncmp(run, "run_", 4) && f_name(run) && json_object_is_type(results, json_type_array) && json_object_array_length(results) == 1 &&
-            f_number_is(json_object_array_get_idx(results, 0), "exit_code", 0);
-        if (valid) puts(run);
-        json_object_put(receipt);
-        if (valid) return NULL;
-        goto invalid;
-    }
     if (argc == 3 && !strcmp(argv[0], "import")) {
         char root[F_PATH], directory[F_PATH], path[F_PATH]; json_object *input = f_read_json(argv[2], AGENT_PROMPT_LIMIT);
         profile = agent_profile_validate(input); json_object_put(input);

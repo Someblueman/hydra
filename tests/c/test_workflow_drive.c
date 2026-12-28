@@ -15,8 +15,7 @@
 #include "write_fault.inc"
 
 /* The native run driver's event log: sequence numbers, and the .events.lock
- * protocol it shares with workflow_event in lib/workflow_runtime.sh. The
- * cases that wait on a lock run side by side, each in its own run directory. */
+ * protocol it shares with the shell steps of earlier releases. The cases that wait on a lock run side by side, each in its own run directory. */
 
 const char *f_home, *f_hydra;
 
