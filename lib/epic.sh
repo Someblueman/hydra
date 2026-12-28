@@ -169,6 +169,34 @@ epic_plan_part() {
     return 1
 }
 
+# Usage: epic_review_part <epic-dir> <part> <worktree>
+# Starts the agent that reviews, at a milestone, whether the epic is on course.
+# It starts from the epic's branch and ends with hydra epic steer.
+epic_review_part() {
+    _erp_part="$1/parts/$2" _erp_project="$(hydra_get_project_id)" || return 1
+    hydra_private_mkdir "$_erp_part" || return 1
+    _erp_branch="${1##*/}-$2-review" _erp_try=1
+    while state_v2_find_head_by_branch "$_erp_project" "$_erp_branch" >/dev/null 2>&1 || git_branch_exists "$_erp_branch"; do
+        _erp_try=$((_erp_try + 1))
+        _erp_branch="${1##*/}-$2-review-$_erp_try"
+    done
+    _erp_profile="$(epic_scalar "$1/profile")"
+    _erp_tmp="$(mktemp -d "$1/.review.XXXXXX")" || return 1
+    if workflow_plan_tool epic-review-prompt "${1%/epics/*}" "${1##*/}" approved.json "$3" "$2" > "$_erp_tmp/prompt" &&
+        (cd "$3" && HYDRA_NO_SWITCH=1 HYDRA_NONINTERACTIVE=1 "$HYDRA_BIN_PATH" spawn "$_erp_branch" ${_erp_profile:+--profile "$_erp_profile"} \
+            --prompt-file "$_erp_tmp/prompt") > "$_erp_tmp/log" 2>&1 < /dev/null &&
+        _erp_head="$(state_v2_find_head_by_branch "$_erp_project" "$_erp_branch")" &&
+        state_v2_write_scalar "$_erp_part/head" "$_erp_head"; then
+        rm -rf "$_erp_tmp"
+        printf 'An agent now reviews the epic at the milestone %s: hydra switch %s\n' "$2" "$_erp_branch"
+        epic_tell_owner "$1" "Hydra: the epic ${1##*/} reached its milestone $2, and the agent in $_erp_branch reviews whether it is on course. Tell the user."
+        return 0
+    fi
+    epic_problem "$_erp_part" "its reviewing agent did not start: $(epic_error_text "$_erp_tmp/log")"
+    rm -rf "$_erp_tmp"
+    return 1
+}
+
 # Usage: epic_start_proposed <epic-dir> <part> <branch>
 # Starts the plan a part's agent published, when the user allowed plans to
 # start without them and this one is inside what they allowed. A plan that is
@@ -295,9 +323,10 @@ epic_advance_locked() {
     if [ ! -f "$1/paused" ]; then
         cp "$1/rows.tmp" "$1/ready.tmp" || return 1
         while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
-            if [ "$_ea_kind:$_ea_state" = P:proposed ]; then epic_start_proposed "$1" "$_ea_part" "$_ea_branch" || true; fi
+            if [ "$_ea_kind:$_ea_state:$_ea_planned" = P:proposed:open ]; then epic_start_proposed "$1" "$_ea_part" "$_ea_branch" || true; fi
             [ "$_ea_kind:$_ea_state" = P:ready ] || continue
-            if [ "$_ea_planned" = open ]; then epic_plan_part "$1" "$_ea_part" "$2" || true
+            if [ "$_ea_planned" = review ]; then epic_review_part "$1" "$_ea_part" "$2" || true
+            elif [ "$_ea_planned" = open ]; then epic_plan_part "$1" "$_ea_part" "$2" || true
             else epic_start_planned "$1" "$_ea_part" "$2" "$_ea_wish" || true; fi
         done < "$1/ready.tmp"
         rm -f "$1/ready.tmp"

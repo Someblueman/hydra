@@ -92,6 +92,7 @@ static json_object *heading_command(int argc, char **argv) {
     printf("Part %s, ", argv[2]);
     for (size_t i = 0; i < json_object_array_length(needs); i++) printf("%s%s", i ? ", " : "after ", f_text(json_object_array_get_idx(needs, i)));
     printf("%s\n", json_object_array_length(needs) ? "" : "starts at once");
+    if (json_object_get_boolean(f_field(part, "milestone"))) printf("Milestone: ");
     line_text(f_string(part, "objective"), EPIC_OBJECTIVE_LIMIT);
     putchar('\n');
     json_object_put(epic);
@@ -172,7 +173,7 @@ static json_object *rows_command(int argc, char **argv) {
         const struct epic_part *part = &epic.part[epic.order[i]];
         char missing[EPIC_PARTS * (EPIC_PART_LIMIT + 1)];
         epic_missing(&epic, epic.order[i], missing, sizeof(missing));
-        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : "open",
+        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : part->milestone ? "review" : "open",
                or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(missing), or_dash(part->wish), or_dash(part->host));
     }
     goal_rows(&epic);
@@ -208,8 +209,24 @@ static void planning_hint(const struct epic *epic, const struct epic_part *part,
     if (!part->planned) printf(part->state == EPIC_WAITING ? "; then an agent plans it%s" : "; an agent then plans it%s", alone);
 }
 
+/* What to do about a milestone. */
+static void milestone_hint(const struct epic_part *part, const char *missing) {
+    switch (part->state) {
+        case EPIC_WAITING: printf("waits for %s; then an agent reviews whether the epic is on course", missing); break;
+        case EPIC_READY: printf("can start: an agent reviews whether the epic is on course"); break;
+        case EPIC_STOPPED: printf("its reviewing head was stopped: hydra resume %s", part->branch); break;
+        case EPIC_FAILED:
+            line_text(part->problem, 700);
+            printf("; then hydra epic done %s to go on as planned, or hydra epic retry %s for another review once you changed something", part->id, part->id);
+            break;
+        case EPIC_DONE: printf("passed"); break;
+        default: printf("an agent reviews whether the epic is on course: hydra switch %s", part->branch); break;
+    }
+}
+
 static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
     const char *id = epic->id;
+    if (part->milestone) { milestone_hint(part, missing); return; }
     switch (part->state) {
         case EPIC_WAITING: case EPIC_READY: case EPIC_PLANNING: case EPIC_PROPOSED: planning_hint(epic, part, missing); break;
         case EPIC_STOPPED: printf("its planning head was stopped: hydra resume %s", part->branch); break;
@@ -288,6 +305,7 @@ static json_object *json_command(int argc, char **argv) {
         f_string_add(row, "state", epic_state_name(part->state));
         json_object_object_add(row, "needs", json_object_get(f_field(json_object_array_get_idx(epic.parts, epic.order[i]), "needs")));
         json_object_object_add(row, "planned", json_object_new_boolean(part->planned));
+        if (part->milestone) json_object_object_add(row, "milestone", json_object_new_boolean(true));
         f_nullable_add(row, "head", part->branch[0] ? part->branch : NULL);
         f_nullable_add(row, "run", part->run[0] ? part->run : NULL);
         f_nullable_add(row, "host", part->host[0] ? part->host : NULL);
@@ -374,6 +392,7 @@ json_object *epic_cli(int argc, char **argv) {
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[0], commands[i].name)) return commands[i].call(argc, argv);
     if (!strcmp(argv[0], "epic-recover")) return epic_recover_cli(argc, argv);
+    if (!strcmp(argv[0], "epic-kind") || !strcmp(argv[0], "epic-review-prompt") || !strcmp(argv[0], "epic-steer")) return epic_steer_cli(argc, argv);
     if (!strcmp(argv[0], "epic-alone") || !strcmp(argv[0], "epic-alone-took")) return epic_envelope_cli(argc, argv);
     if (!strcmp(argv[0], "epic-brief") || !strcmp(argv[0], "epic-handoff") || !strcmp(argv[0], "epic-decide") || !strcmp(argv[0], "epic-notes")) return epic_notes_cli(argc, argv);
     if (!strcmp(argv[0], "epic-criteria") || !strcmp(argv[0], "epic-tools") || !strcmp(argv[0], "epic-measure")) return epic_goal_cli(argc, argv);

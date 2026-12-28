@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- **An epic can have milestones.** A part with `milestone` is a point where an agent
+  reviews, on the epic's branch, whether the work so far leads to the goal and whether the
+  parts that remain still fit. On course, the parts that need the milestone start and hear
+  what the review said; off course, they wait for you. See
+  [Milestones](docs/workflows.md#milestones).
 - **An epic can go on without you at the parts that are planned later.**
   `hydra epic approve --plans <n>` lets up to n plans that agents write along the way start
   by themselves, when they pass the plan policy and push nothing. Any other plan waits for

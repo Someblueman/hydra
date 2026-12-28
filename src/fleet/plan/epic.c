@@ -34,17 +34,28 @@ static void part_objective(json_object *part, json_object *plan, json_object *ou
     f_string_add(out, "objective", f_text(objective) ? f_text(objective) : "");
 }
 
+/* A milestone has no work of its own: what it asks stands for its objective. */
+static void part_milestone(json_object *part, json_object *out, const char *path, json_object *errors) {
+    json_object *asks = f_field(part, "milestone"), *needs = f_field(part, "needs");
+    if (!asks) return;
+    if (!text_within(asks, EPIC_OBJECTIVE_LIMIT) || f_field(part, "plan") || f_field(part, "objective") || !plan_list(needs, 1, EPIC_PARTS))
+        plan_error(errors, path, "invalid_part", "a milestone says what to judge there in 1 to 4000 bytes, needs at least one part, and has no plan and no objective");
+    f_string_add(out, "objective", f_text(asks) ? f_text(asks) : "");
+    json_object_object_add(out, "milestone", json_object_new_boolean(true));
+}
+
 static json_object *normal_part(json_object *part, size_t index, json_object *errors) {
-    const char *const keys[] = {"id", "objective", "needs", "plan", NULL};
+    const char *const keys[] = {"id", "objective", "needs", "plan", "milestone", NULL};
     json_object *out = json_object_new_object(), *plan;
     char path[80];
     (void)f_format(path, sizeof(path), "parts[%zu]", index);
-    if (!task_keys(part, keys)) { plan_error(errors, path, "invalid_part", "a part has only id, objective, needs and plan"); return out; }
+    if (!task_keys(part, keys)) { plan_error(errors, path, "invalid_part", "a part has only id, objective, needs and plan, or milestone"); return out; }
     if (!plan_id(f_string(part, "id")) || strlen(f_string(part, "id")) > EPIC_PART_LIMIT)
         plan_error(errors, path, "invalid_part", "id must be lowercase letters and digits separated by single - or _, at most 32 characters");
     f_string_add(out, "id", f_string(part, "id") ? f_string(part, "id") : "");
     plan = part_plan(part, path, errors);
-    part_objective(part, plan, out, path, errors);
+    if (f_field(part, "milestone")) part_milestone(part, out, path, errors);
+    else part_objective(part, plan, out, path, errors);
     json_object_object_add(out, "needs", part_needs(part, path, errors));
     if (plan) json_object_object_add(out, "plan", json_object_get(plan));
     return out;
