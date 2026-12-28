@@ -40,16 +40,17 @@ static unsigned size_seconds(void) {
     seconds = strtoul(text, NULL, 10);
     return !seconds ? 2 : seconds > 86400 ? 86400 : (unsigned)seconds;
 }
+static void print_leftover_json(const char *branch, const char *size, bool dirty, const char *path, bool first) {
+    fputs(first ? "{\"branch\":" : ",{\"branch\":", stdout);
+    if (!strcmp(branch, "-")) fputs("null", stdout); else f_print_json(branch);
+    printf(",\"worktree_kib\":%s,\"uncommitted_changes\":%s,\"path\":", *size ? size : "null", dirty ? "true" : "false");
+    f_print_json(path); putchar('}');
+}
 static void print_leftover(const char *state, const char *branch, const char *path, bool json, bool first) {
-    unsigned long long kib = 0; bool measured = disk_usage(path, size_seconds(), &kib), dirty = strcmp(state, "clean") != 0;
-    if (json) {
-        fputs(first ? "{\"branch\":" : ",{\"branch\":", stdout);
-        if (!strcmp(branch, "-")) fputs("null", stdout); else f_print_json(branch);
-        fputs(",\"worktree_kib\":", stdout);
-    } else printf("-\t%s\t", branch);
-    if (measured) printf("%llu", kib); else fputs(json ? "null" : "unknown", stdout);
-    if (json) { printf(",\"uncommitted_changes\":%s,\"path\":", dirty ? "true" : "false"); f_print_json(path); putchar('}'); }
-    else printf("\t-\t%s\t%s\n", path, dirty ? "leftover-dirty" : "leftover");
+    unsigned long long kib = 0; char size[32] = ""; bool dirty = strcmp(state, "clean") != 0;
+    if (disk_usage(path, size_seconds(), &kib) && f_format(size, sizeof(size), "%llu", kib)) *size = '\0';
+    if (json) print_leftover_json(branch, size, dirty, path, first);
+    else printf("-\t%s\t%s\t-\t%s\t%s\n", branch, *size ? size : "unknown", path, dirty ? "leftover-dirty" : "leftover");
 }
 /* The rows of worktree_orphan_rows: state, branch and path between tabs. */
 static void print_leftovers(bool json) {
