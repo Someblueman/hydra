@@ -117,10 +117,12 @@ done
 column() { awk -F '\t' -v n="$1" '$1 == "T" { print $n }' "$fixture/out"; }
 [ "$(column 7)" = fresh ] || fail 'an unchanged answer is not fresh'
 before="$(column 8)"
-later() { refresh; [ "$(column 8)" -gt "$before" ]; }
-wait_for 'a later confirmation' later
+task_time() { awk -F '\t' '$1 == "O" { print $14 }' "$fixture/out"; }
+# The host takes its time before the answer is confirmed here, so the two can
+# lie on either side of a second. The time of the kept answer never moves.
+later() { refresh; [ "$(column 8)" -gt "$before" ] && [ "$(task_time)" -gt "$before" ]; }
+wait_for 'a later confirmation, and a task with the time of that answer' later
 unchanged || fail 'time alone changed the answer'
-[ "$(awk -F '\t' '$1 == "O" { print $14 }' "$fixture/out")" -gt "$before" ] || fail 'the task has the time of the kept answer'
 hydra fleet attention-data > "$fixture/out"
 grep -q '^HYDRA_ATTENTION' "$fixture/out" || fail 'attention does not work'
 
