@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- **Standing goals.** `hydra goal add <name> <goal.json> --every 1h` keeps something true
+  after the work has landed: Hydra runs the goal's commands at that interval on the commit
+  your checkout is at, and when one fails an agent starts, finds out why and publishes a
+  plan or an epic that mends it, for you to approve. `hydra goal status`, `check`, `list`
+  and `remove`. See `docs/workflows.md`.
 - **An epic inside an epic.** The agent that plans a part of an epic can publish an epic
   in the part's place when the part is too big for one plan. You approve it with
   `hydra epic approve`; it starts from the outer epic's branch, and Hydra merges its result

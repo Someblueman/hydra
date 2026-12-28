@@ -580,6 +580,19 @@ hydra wake retry triage issue-12         # try a failed one again
 hydra wake remove triage
 ```
 
+## Standing goals
+
+A standing goal is something that has to stay true of the project. Hydra measures it on
+a timer and starts an agent when it fails. See
+[standing goals](workflows.md#standing-goals).
+
+```sh
+hydra goal add health health.json --every 1h --install
+hydra goal status health
+hydra goal check health                  # measure now
+hydra goal remove health
+```
+
 ## Shell completions
 
 ```sh
