@@ -24,7 +24,7 @@ int main(void) {
     options.escape_ms = 10;
     test = kt_test_new(&gallery_app, &model, 100, 28, &options);
     if (!test) return 1;
-    CHECK(has(kt_test_screen(test), "design the interface") && has(kt_test_screen(test), "\xe2\x94\xb4"));
+    CHECK(has(kt_test_screen(test), "design the interface") && has(kt_test_screen(test), "\xe2\x94\xbc"));
     CHECK(!has(kt_test_screen(test), "done"));
     kt_test_advance(test, STEP_MS);
     CHECK(has(kt_test_screen(test), "done"));

@@ -79,6 +79,8 @@ static void paths(void) {
     PATH({10, 0}, {10, 2}, {16, 2}, {16, 4});
     CHECK(cell(10, 1)->glyph == 0x2502 && cell(10, 2)->glyph == 0x2534 && cell(16, 2)->glyph == 0x2510);
     CHECK(cell(7, 2)->glyph == 0x2500 && cell(4, 4)->glyph == 0x2502);
+    PATH({20, 0}, {20, 2}, {20, 2}, {20, 4});   /* a corner that is none */
+    CHECK(cell(20, 2)->glyph == 0x2502 && cell(20, 4)->glyph == 0x2502);
     PATH({7, 1}, {7, 3});                       /* across another edge */
     CHECK(cell(7, 2)->glyph == 0x253c);
     PATH({13, 5}, {13, 2});                     /* ends on one */
