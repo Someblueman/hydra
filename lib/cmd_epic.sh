@@ -736,6 +736,11 @@ cmd_epic_land() {
     workflow_plan_agent_guard epic 'land an epic' 'land it from your own terminal with hydra epic land' || return 1
     cmd_epic_dir "$_cela_epic" || return 1
     _cela_id="${_ce_dir##*/}"
+    # A part counts as done once its commit is on the epic's branch, a moment
+    # before what its checks ran on is recorded. Wait for whoever merges it.
+    _cela_lock="epic_$(hydra_get_project_id)_$_cela_id"
+    HYDRA_LOCK_RETRIES=200 acquire_lock "$_cela_lock" 'land an epic' 4800 || { cli_error epic busy "the epic $_cela_id is being worked on by another process" 'try again in a moment'; return 1; }
+    release_lock "$_cela_lock"
     [ ! -f "$_ce_dir/landed" ] || { cli_error epic epic_closed "$_cela_id is already landed" 'see hydra epic status'; return 1; }
     if [ -f "$_ce_dir/parent" ]; then
         _cela_outer="$(cut -f1 "$_ce_dir/parent")"
