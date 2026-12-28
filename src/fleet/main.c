@@ -10,6 +10,7 @@
 #include "fleet/exec/exec.h"
 #include "fleet/pull/pull.h"
 #include "fleet/reports/reports.h"
+#include "fleet/sessions/sessions.h"
 #include "fleet/head/head.h"
 #include "fleet/head/spawn.h"
 #include "fleet/head/start.h"
@@ -112,7 +113,7 @@ static json_object *fleet_serve_cli(void) {
 static bool printing_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
-        {"admission", admission_command}, {"events", events_command}, {"event", event_command},
+        {"admission", admission_command}, {"events", events_command}, {"event", event_command}, {"sessions", sessions_command},
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},

@@ -14,20 +14,17 @@
  * LAST" for each interval somebody watched, with tabs between. */
 #define COVERAGE_HEADER "HYDRA_ACTIVITY_COVERAGE\t1\t"
 #define TIME_MAX 4294967294LL
-struct interval { int64_t first, last; };
-struct coverage { int64_t unknown_before; struct interval *intervals; size_t count; };
 
 static bool take_interval(struct coverage *coverage, char *line) {
-    char *tab = strchr(line, '\t'); struct interval one;
+    char *tab = strchr(line, '\t'); struct coverage_interval one;
     if (!tab) return false;
     *tab = '\0';
-    one = (struct interval){event_number(line, TIME_MAX), event_number(tab + 1, TIME_MAX)};
+    one = (struct coverage_interval){event_number(line, TIME_MAX), event_number(tab + 1, TIME_MAX)};
     if (one.first < 0 || one.last < one.first || (coverage->count && one.first < coverage->intervals[coverage->count - 1].last)) return false;
     coverage->intervals[coverage->count++] = one;
     return true;
 }
-/* False for a damaged file. There is room for one interval more. */
-static bool coverage_parse(struct coverage *coverage, char *text) {
+bool coverage_parse(struct coverage *coverage, char *text) {
     size_t lines = 2; char *line = text, *end;
     for (const char *at = text; *at; at++) lines += *at == '\n';
     if (strncmp(text, COVERAGE_HEADER, strlen(COVERAGE_HEADER)) || !(coverage->intervals = calloc(lines, sizeof(*coverage->intervals)))) return false;
@@ -42,9 +39,9 @@ static bool coverage_parse(struct coverage *coverage, char *text) {
 /* The newest interval goes on while the observer keeps reporting; after a gap
  * a new one starts. */
 static void coverage_extend(struct coverage *coverage, int64_t now) {
-    struct interval *last = coverage->count ? &coverage->intervals[coverage->count - 1] : NULL;
+    struct coverage_interval *last = coverage->count ? &coverage->intervals[coverage->count - 1] : NULL;
     if (last && now >= last->last && now - last->last <= COVERAGE_STALE) last->last = now;
-    else if (!last || now > last->last) coverage->intervals[coverage->count++] = (struct interval){now, now};
+    else if (!last || now > last->last) coverage->intervals[coverage->count++] = (struct coverage_interval){now, now};
 }
 static bool coverage_save(const struct coverage *coverage, const char *path, size_t most) {
     size_t from = coverage->count > most ? coverage->count - most : 0; struct hydra_text text = {0}; char *made; bool done;
