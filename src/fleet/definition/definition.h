@@ -38,7 +38,7 @@ HYDRA_MUST_USE bool definition_load(struct definition *definition, const char *f
 void definition_free(struct definition *definition);
 
 /* What can be printed of one: "normalized" (resolved.yml), "runtime"
- * (graph.tsv), "identity", "terminal" (the steps that need tmux),
+ * (graph.tsv), "data", "identity", "terminal" (the steps that need tmux),
  * "validate" (nothing) and "dry-run". */
 /* The view, to free; NULL when the file is refused, which is said on standard
  * error unless quiet. */

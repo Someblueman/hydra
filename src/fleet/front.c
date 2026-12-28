@@ -70,15 +70,6 @@ static bool in_checkout(void) {
     free(answer);
     return inside;
 }
-/* Puts a word before the command. The list lives as long as the program. */
-static bool insert(int *argc, char ***argv, const char *word) {
-    char **longer = calloc((size_t)*argc + 2, sizeof(*longer));
-    if (!longer) return false;
-    longer[0] = (*argv)[0]; longer[1] = (char *)word;
-    for (int i = 1; i < *argc; i++) longer[i + 1] = (*argv)[i];
-    *argv = longer; (*argc)++;
-    return true;
-}
 /* Help and completions, which need no state. */
 static bool answered(int argc, char **argv, int *status) {
     static const char *const help[] = {"help", "-h", "--help", NULL}, *const asks[] = {"-h", "--help", NULL};
@@ -100,5 +91,9 @@ bool front_words(int *argc, char ***argv, int *status) {
     if (answered(*argc, *argv, status)) return false;
     *status = 1;
     if (!find_user_home() || !find_state_home()) return false;
-    return (strcmp((*argv)[1], "send") && strcmp((*argv)[1], "recv")) || insert(argc, argv, "messages");
+    if (strcmp((*argv)[1], "send") && strcmp((*argv)[1], "recv")) return true;
+    /* Both are words of hydra-fleet messages, which takes the place of "hydra". */
+    --*argv; ++*argc;
+    (*argv)[1] = (char *)"messages";
+    return true;
 }
