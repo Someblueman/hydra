@@ -104,13 +104,16 @@ static bool reserve(const char *name) {
     char locks[F_PATH], path[F_PATH];
     return !f_path(locks, sizeof(locks), f_home, "locks") && !f_mkdirs(locks) && !f_format(path, sizeof(path), "%s/%s.lock", locks, name) && f_lock_at(path, "session name", 1);
 }
+static int numbered(char session[256], const char *base, int number) {
+    if (!number) return f_copy(session, 256, base);
+    return f_format(session, 256, "%s_%d", base, number);
+}
 bool terminal_reserve(struct start *start) {
     char base[200], *at;
     if (f_copy(base, sizeof(base), start->branch)) { fputs("Error: the branch name is too long for a tmux session\n", stderr); return false; }
     for (at = base; *at; at++) if (!isalnum((unsigned char)*at) && *at != '_' && *at != '-') *at = '_';
     for (int number = 0; number <= 100; number++) {
-        if (!number && f_copy(start->session, sizeof(start->session), base)) return false;
-        if (number && f_format(start->session, sizeof(start->session), "%s_%d", base, number)) return false;
+        if (numbered(start->session, base, number)) return false;
         if (!reserve(start->session)) continue;
         if (!taken(start->session, start->head.directory)) return true;
         f_unlock(start->session);
