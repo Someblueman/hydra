@@ -163,7 +163,7 @@ src/tui/epics.c	cut	6
 src/tui/evidence.c	cut	1
 src/tui/fleet_controls.c	cut	2
 src/tui/forms.c	cut	1
-src/tui/hosts.c	cut	7
+src/tui/hosts.c	cut	6
 src/tui/hosts_detail.c	cut	10
 src/tui/hosts_machine.c	cut	1
 src/tui/inbox.c	cut	14
