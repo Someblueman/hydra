@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the goal of the epic, its criteria, what the parts it needs left for it and the
   decisions so far. `hydra epic notes` shows them and `hydra epic decide` adds one of
   yours. See [What the parts tell each other](docs/workflows.md#what-the-parts-tell-each-other).
+- **An epic recovers from a failed part.** A part whose step failed or ran out of time is
+  tried again by itself, once unless `hydra epic approve --retries` says otherwise, and
+  the new attempt hears why the one before failed. After that an agent plans the part
+  anew with you. `hydra epic status` marks a part whose run stopped moving. See
+  [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
 - The approval text of a plan shows a command that runs again in a review round in full;

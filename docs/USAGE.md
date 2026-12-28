@@ -213,7 +213,7 @@ hydra epic new "A notes app with search" [--profile AGENT] [--branch HEAD]
 hydra epic schema                     # the format an agent publishes
 hydra epic list
 hydra epic show [EPIC]                # every part with its plan
-hydra epic approve [EPIC] [--parallel N]   # one y for the whole epic
+hydra epic approve [EPIC] [--parallel N] [--retries N]   # one y for the whole epic; a failed part is tried again N times (default 1)
 hydra epic status [EPIC] [--json]
 hydra epic pause|continue [EPIC]
 hydra epic retry|replan|done PART [--epic EPIC]

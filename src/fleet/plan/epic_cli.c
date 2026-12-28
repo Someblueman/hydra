@@ -182,6 +182,7 @@ static json_object *rows_command(int argc, char **argv) {
 
 static void running_hint(const struct epic_part *part) {
     if (!part->run[0]) { printf("starting"); return; }
+    if (part->stalled) { printf("no sign of life for %ld minutes; see hydra plan status %s, and go on with hydra workflow resume %s", part->quiet / 60, part->run, part->run); return; }
     if (part->host[0]) printf("on %s; ", part->host);
     printf("follow it with hydra plan status %s", part->run);
 }
@@ -351,6 +352,7 @@ json_object *epic_cli(int argc, char **argv) {
     };
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[0], commands[i].name)) return commands[i].call(argc, argv);
+    if (!strcmp(argv[0], "epic-recover")) return epic_recover_cli(argc, argv);
     if (!strcmp(argv[0], "epic-brief") || !strcmp(argv[0], "epic-handoff") || !strcmp(argv[0], "epic-decide") || !strcmp(argv[0], "epic-notes")) return epic_notes_cli(argc, argv);
     if (!strcmp(argv[0], "epic-criteria") || !strcmp(argv[0], "epic-tools") || !strcmp(argv[0], "epic-measure")) return epic_goal_cli(argc, argv);
     return plan_failure("epic", "invalid_arguments", "unknown epic command", "run hydra epic --help");

@@ -55,7 +55,7 @@ cmd_epic_usage() {
         'Usage: hydra epic new <goal> [--profile <profile>] [--branch <head>]' \
         '       hydra epic list' \
         '       hydra epic show [<epic>]' \
-        '       hydra epic approve [<epic>] [--accept <sha256>] [--parallel <n>]' \
+        '       hydra epic approve [<epic>] [--accept <sha256>] [--parallel <n>] [--retries <n>]' \
         '       hydra epic status [<epic>] [--json]' \
         '       hydra epic pause|continue [<epic>]' \
         '       hydra epic retry|replan|done <part> [--epic <epic>]' \
@@ -69,6 +69,8 @@ cmd_epic_usage() {
         'With no <epic>, the one epic that is not landed is meant.' \
         'new starts an agent that divides the goal into parts with you. approve shows every' \
         'plan and starts the parts; two at a time unless --parallel says otherwise (1 to 8).' \
+        'A part whose plan fails is tried once more by itself, then an agent plans it anew' \
+        'with you; --retries sets how often it is tried again (0 to 3, 0 leaves it to you).' \
         'replan has an agent plan a part with you when its turn comes, instead of the plan' \
         'it carries; done takes a part as done whatever happened to its plan.' \
         'measure runs the commands of the goal'"'"'s criteria (done_when) now; Hydra does it by' \
@@ -300,12 +302,12 @@ cmd_epic_head() {
 }
 
 cmd_epic_approve() (
-    _cea_epic="" _cea_accept="" _cea_parallel=""
+    _cea_epic="" _cea_accept="" _cea_parallel="" _cea_retries=""
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --accept|--parallel)
+            --accept|--parallel|--retries)
                 [ "$#" -ge 2 ] || { cli_invalid epic "$1 needs a value" || exit 1; }
-                if [ "$1" = --accept ]; then _cea_accept="$2"; else _cea_parallel="$2"; fi
+                case "$1" in --accept) _cea_accept="$2" ;; --parallel) _cea_parallel="$2" ;; *) _cea_retries="$2" ;; esac
                 shift ;;
             -*) cli_invalid epic "unknown option '$1'" || exit 1 ;;
             *) [ -z "$_cea_epic" ] || { cli_invalid epic 'name at most one epic' || exit 1; }; _cea_epic="$1" ;;
@@ -313,6 +315,7 @@ cmd_epic_approve() (
         shift
     done
     case "$_cea_parallel" in ''|[1-8]) ;; *) cli_invalid epic '--parallel is a number from 1 to 8' || exit 1 ;; esac
+    case "$_cea_retries" in ''|[0-3]) ;; *) cli_invalid epic '--retries is a number from 0 to 3' || exit 1 ;; esac
     workflow_plan_agent_guard epic 'approve an epic' 'approve it from your own terminal with hydra epic approve' || exit 1
     if [ -z "$_cea_accept" ] && [ ! -t 0 ]; then
         cli_error epic approval_required 'approving an epic needs a terminal to answer on, or --accept <sha256>' 'run hydra epic approve in your terminal; automation passes the digest hydra epic show printed'
@@ -338,6 +341,7 @@ cmd_epic_approve() (
     fi
     cmd_epic_head "$_ce_dir" || exit 1
     # What was shown is what is stored, whatever was published meanwhile.
+    [ -z "$_cea_retries" ] || state_v2_write_scalar "$_ce_dir/retries" "$_cea_retries" || exit 1
     state_v2_write_scalar "$_ce_dir/parallel" "$_cea_parallel" &&
         mv "$_cea_tmp/policy.json" "$_ce_dir/policy.json" &&
         mv "$_cea_tmp/draft.json" "$_ce_dir/approved.json" &&
