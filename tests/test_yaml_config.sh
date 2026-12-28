@@ -29,6 +29,8 @@ setup() {
 
 teardown() {
     tmux kill-server 2>/dev/null || :
+    # What follows the agent's output records its end after its terminal closed.
+    test_stop_processes_naming "$(cat "$repo_dir/.git/hydra/project-id")"
     rm -rf "$base_dir" "$TMUX_TMPDIR"
 }
 
