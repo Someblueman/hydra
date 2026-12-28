@@ -30,6 +30,8 @@ char *f_head_field(const struct f_head *head, const char *name);
 HYDRA_MUST_USE bool f_head_put(const char *branch, const char *name, const char *value);
 /* The first line of what a command prints, to free; NULL when it failed. */
 char *f_answer_line(char *const argv[]);
+/* The same for one path, which may hold line breaks. */
+char *f_answer_path(char *const argv[]);
 /* Whether id is kind ("head_", "instance_") and hexadecimal digits. */
 bool f_valid_id(const char *id, const char *kind);
 /* The branch of the head whose tmux session this process runs in, to free. */

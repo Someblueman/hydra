@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 static char *repository(void) {
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *root = f_answer_line(argv);
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *root = f_answer_path(argv);
     if (root && *root) return root;
     free(root);
     return NULL;

@@ -48,7 +48,7 @@ assert_contains "$summary_row" "${tab}alpha${tab}none${tab}interactive${tab}ende
 # The same row is derived from the events when the summary is set aside.
 mv "$summaries/$alpha_i" "$test_root/alpha-summary"
 cp "$test_root/alpha-activity.jsonl" "$alpha_dir/instances/$alpha_i/activity.jsonl"
-assert_equal "$summary_row" "$(HYDRA_SESSIONS_NO_CACHE=1 feed_row "$alpha_i")" "the summary equals what the events add up to"
+assert_equal "$summary_row" "$(feed_row "$alpha_i")" "the summary equals what the events add up to"
 rm -f "$alpha_dir/instances/$alpha_i/activity.jsonl"
 mv "$test_root/alpha-summary" "$summaries/$alpha_i"
 
@@ -104,7 +104,7 @@ if [ -f "$summaries/$delta_i" ]; then status=1; else status=0; fi
 assert_success "$status" "a session whose coverage may still grow is not summarised yet"
 if [ -f "$delta_dir/instances/$delta_i/activity.jsonl" ]; then status=0; else status=1; fi
 assert_success "$status" "its activity is kept meanwhile"
-session_maintain_head "$project" "$(head_of delta)" $(($(date +%s) + HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS + 1 + 60))
+fleet_native sessions maintain "$(($(date +%s) + 31 + 61))" "$(head_of delta)"
 assert_success $? "a later pass runs"
 if [ -f "$summaries/$delta_i" ] && [ ! -e "$delta_dir/instances/$delta_i/activity.jsonl" ]; then status=0; else status=1; fi
 assert_success "$status" "once coverage is final the session is summarised and its activity removed"
@@ -132,7 +132,7 @@ assert_success "$status" "the activity log verifies"
 torn_down="$(grep '"type":"lifecycle.torn-down"' "$epsilon_dir/events/events.jsonl" | sed -n 's/.*"sequence":\([0-9]*\),.*/\1/p')"
 late="$( [ -f "$epsilon_log" ] && awk -v end="$torn_down" 'match($0, /"head_next_sequence":[0-9]+/) && substr($0, RSTART + 21, RLENGTH - 21) + 0 > end + 0' "$epsilon_log")"
 assert_equal "" "$late" "no activity is recorded after the session ended"
-session_maintain_head "$project" "$(head_of epsilon)" $(($(date +%s) + HYDRA_ACTIVITY_COVERAGE_STALE_SECONDS + 61))
+fleet_native sessions maintain "$(($(date +%s) + 31 + 61))" "$(head_of epsilon)"
 assert_equal ended "$(awk -F '\t' '$1 == "state" { print $2 }' "$summaries/$epsilon_i" 2>/dev/null)" "the session is summarised"
 assert_equal "" "$(find "$HYDRA_HOME/locks" -name 'activity_*' -o -name 'events_*' 2>/dev/null)" "no lock is left behind"
 

@@ -96,44 +96,24 @@ _load_libs() {
     done
 }
 
-# What the commands that run or change heads share, in this order.
-_load_runtime_libs() {
-    _load_libs output paths locks git core identity state_v2 events
-}
-
 # Load libraries required for a command
 # Usage: _load_libs_for_cmd <command> [<subcommand>]
 _load_libs_for_cmd() {
     # Subcommands that are a call of hydra-fleet and need nothing else.
     case "$1:${2:-}" in
-        workflow:status) _load_libs output cmd_fleet cmd_workflow; return ;;
-        workflow:run|workflow:resume|workflow:cancel|workflow:replay|workflow:list|workflow:show|workflow:validate|workflow:dry-run|workflow:plan)
-            _load_libs output cmd_fleet cmd_workflow; return ;;
-        workflow:requests|workflow:decide) _load_libs output cmd_fleet workflow_approval cmd_workflow; return ;;
         state:|state:verify) _load_libs output cmd_fleet cmd_foundation; return ;;
     esac
     case "$1" in
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit|pr|template|reply|fleet-local|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit|pr|template|reply|fleet-local|send|recv|workflow|tui|adapter|events)
             _load_libs output cmd_fleet
             ;;
-        state|events)
-            _load_libs output locks identity state_v2 events cmd_foundation
+        state)
+            _load_libs output locks identity state_v2 cmd_foundation cmd_fleet
             ;;
         snapshot)
             _load_libs output locks identity state_v2 core cmd_core
-            ;;
-        workflow)
-            _load_runtime_libs
-            _load_libs cmd_fleet workflow_approval workflow_data \
-                workflow_plan workflow_runtime workflow_review cmd_workflow
-            ;;
-        adapter)
-            _load_libs output cmd_fleet cmd_evidence
-            ;;
-        tui)
-            _load_libs output paths locks identity git core state_v2 tui_native tui
             ;;
         *)
             # An unknown command needs no library: main reports it and exits 1.

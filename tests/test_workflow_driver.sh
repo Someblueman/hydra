@@ -247,10 +247,9 @@ assert_equal 0 "$(grep -c '"type":"run.recovered"' "$plan_dir/events.jsonl")" "t
 assert_equal 1 "$(grep -c '"type":"run.succeeded"' "$plan_dir/events.jsonl")" "the run records one terminal event"
 cd "$repo" || exit 1
 
-# Workflows need hydra-fleet: the native driver is the only run driver. Without
-# a hydra-fleet that implements this run layout, or under HYDRA_NATIVE_DRIVER=0,
-# `workflow run` exits non-zero with one error before any run record exists.
-# Every drive records its driver in its run.running event.
+# Workflows need hydra-fleet. Without it `workflow run` exits non-zero with one
+# error before any run record exists. Every drive records its driver in its
+# run.running event.
 cat > "$test_root/choice.yml" <<'EOF'
 version: 1
 id: driver-choice
@@ -268,28 +267,6 @@ steps:
       head: driver-head
       argv: ["true"]
 EOF
-# Two helpers that must not be asked to drive: a hydra-fleet from before the
-# run driver, and one for another run layout. Each logs its workflow-drive
-# calls; everything else is the real helper.
-cat > "$test_root/old-fleet" <<EOF
-#!/bin/sh
-if [ "\${1:-}" = workflow-drive ]; then
-    printf '%s\n' "\$*" >> "$test_root/old-fleet.calls"
-    echo 'unknown command' >&2
-    exit 2
-fi
-exec "$HYDRA_FLEET_BIN" "\$@"
-EOF
-cat > "$test_root/other-layout-fleet" <<EOF
-#!/bin/sh
-if [ "\${1:-}" = workflow-drive ]; then
-    printf '%s\n' "\$*" >> "$test_root/other-layout-fleet.calls"
-    if [ "\${2:-}" = --capability ]; then echo 'workflow-drive 2'; exit 0; fi
-    exit 2
-fi
-exec "$HYDRA_FLEET_BIN" "\$@"
-EOF
-chmod +x "$test_root/old-fleet" "$test_root/other-layout-fleet"
 # The driver of each drive of a run, in order, as its run.running events name them.
 run_drivers() {
     sed -n 's/.*"type":"run.running","detail":"driver=\([a-z]*\)".*/\1/p' "$1/events.jsonl" | tr '\n' ' '
@@ -298,56 +275,18 @@ run_drivers() {
 run_count() {
     find "$HYDRA_HOME/state/v2/projects" -type d -path "*/workflows/runs/run_*" -prune -print | wc -l | tr -d ' '
 }
-# Usage: choice_run <label> [<variable>=<value>...]
-# One run of the workflow, with HYDRA_NATIVE_DRIVER unset and the assignments
-# exported; it must succeed under the native driver.
-choice_run() {
-    choice_label="$1"
-    shift
-    (
-        unset HYDRA_NATIVE_DRIVER
-        for choice_assignment in "$@"; do export "${choice_assignment?}"; done
-        exec "$HYDRA_BIN" workflow run "$test_root/choice.yml"
-    ) > "$test_root/choice.out" 2> "$test_root/choice.err"
-    assert_success $? "$choice_label: the run succeeds"
-    choice_dir="$(test_run_dir "$(sed -n '1p' "$test_root/choice.out")")"
-    assert_equal "native " "$(run_drivers "$choice_dir")" "$choice_label: the native driver drives the run"
-    assert_equal succeeded "$(sed -n '1p' "$choice_dir/state")" "$choice_label: the run records success"
-}
-# Usage: refused_run <label> <expected message fragment> [<variable>=<value>...]
-# One run that must be refused: non-zero, no stdout, one error on stderr that
-# names the helper and how to get it, and no run record created.
-refused_run() {
-    refused_label="$1" refused_fragment="$2"
-    shift 2
-    refused_before="$(run_count)"
-    (
-        unset HYDRA_NATIVE_DRIVER
-        for refused_assignment in "$@"; do export "${refused_assignment?}"; done
-        exec "$HYDRA_BIN" workflow run "$test_root/choice.yml"
-    ) > "$test_root/refused.out" 2> "$test_root/refused.err"
-    assert_failure $? "$refused_label: the run is refused"
-    assert_equal "" "$(cat "$test_root/refused.out")" "$refused_label: no run ID is printed"
-    assert_equal "$refused_before" "$(run_count)" "$refused_label: no run record is created"
-    assert_equal 1 "$(grep -c '^Error:' "$test_root/refused.err")" "$refused_label: one error"
-    assert_equal 1 "$(grep -c '^Next:' "$test_root/refused.err")" "$refused_label: one next step"
-    grep -q 'workflows need the hydra-fleet helper' "$test_root/refused.err"
-    assert_success $? "$refused_label: the error says workflows need hydra-fleet"
-    grep -q "$refused_fragment" "$test_root/refused.err"
-    assert_success $? "$refused_label: the error says why"
-    grep 'make build-fleet' "$test_root/refused.err" | grep -q 'JSON-C' && grep 'make build-fleet' "$test_root/refused.err" | grep -q 'pkg-config'
-    assert_success $? "$refused_label: the next step names make build-fleet and its build dependencies"
-    grep -q 'libexec/hydra/hydra-fleet' "$test_root/refused.err"
-    assert_success $? "$refused_label: the next step names the install path"
-}
-choice_run "no setting"
-choice_run "an empty HYDRA_NATIVE_DRIVER" HYDRA_NATIVE_DRIVER=
-refused_run "HYDRA_NATIVE_DRIVER=0 with a capable helper still refuses" 'HYDRA_NATIVE_DRIVER=0 no longer selects it' HYDRA_NATIVE_DRIVER=0 "HYDRA_FLEET_BIN=$HYDRA_FLEET_BIN"
-refused_run "no hydra-fleet" 'was not found' "HYDRA_FLEET_BIN=$test_root/no-hydra-fleet"
-refused_run "a hydra-fleet without the run driver" 'too old or for another run layout' "HYDRA_FLEET_BIN=$test_root/old-fleet"
-assert_equal 'workflow-drive --capability' "$(cat "$test_root/old-fleet.calls")" "a helper that fails the probe is never asked to drive"
-refused_run "a hydra-fleet for another run layout" 'too old or for another run layout' "HYDRA_FLEET_BIN=$test_root/other-layout-fleet"
-assert_equal 'workflow-drive --capability' "$(cat "$test_root/other-layout-fleet.calls")" "a helper for another run layout is never asked to drive"
+"$HYDRA_BIN" workflow run "$test_root/choice.yml" > "$test_root/choice.out" 2> "$test_root/choice.err"
+assert_success $? "the run succeeds"
+choice_dir="$(test_run_dir "$(sed -n '1p' "$test_root/choice.out")")"
+assert_equal "native " "$(run_drivers "$choice_dir")" "the run records what drove it"
+refused_before="$(run_count)"
+HYDRA_FLEET_BIN="$test_root/no-hydra-fleet" "$HYDRA_BIN" workflow run "$test_root/choice.yml" > "$test_root/refused.out" 2> "$test_root/refused.err"
+assert_failure $? "without hydra-fleet the run is refused"
+assert_equal "" "$(cat "$test_root/refused.out")" "no run ID is printed"
+assert_equal "$refused_before" "$(run_count)" "no run record is created"
+assert_equal 1 "$(grep -c '^Error: the hydra-fleet executable is unavailable' "$test_root/refused.err")" "one error says what is missing"
+grep '^Next:.*make build-fleet' "$test_root/refused.err" | grep 'JSON-C' | grep -q 'pkg-config'
+assert_success $? "the next step names make build-fleet and what it needs"
 
 # Runs that an earlier release's shell driver started. Their records say
 # driver=shell in a run.running event. status reads them as ever; resume and
@@ -415,13 +354,13 @@ assert_success $? "the request is approved"
 shell_events="$(events_of "$shell_run_dir")"
 HYDRA_FLEET_BIN="$test_root/no-hydra-fleet" "$HYDRA_BIN" workflow resume "$shell_run_id" > "$test_root/handover-resume.out" 2> "$test_root/handover-resume.err"
 assert_failure $? "resume of a shell-driven run without hydra-fleet is refused"
-grep -q 'workflows need the hydra-fleet helper' "$test_root/handover-resume.err"
+grep -q 'the hydra-fleet executable is unavailable' "$test_root/handover-resume.err"
 assert_success $? "resume names hydra-fleet as the reason"
 assert_equal waiting-approval "$(sed -n '1p' "$shell_run_dir/state")" "a refused resume leaves the run state alone"
 assert_equal "$shell_events" "$(events_of "$shell_run_dir")" "a refused resume appends no event"
 HYDRA_FLEET_BIN="$test_root/no-hydra-fleet" "$HYDRA_BIN" workflow cancel "$shell_run_id" > "$test_root/handover-cancel.out" 2> "$test_root/handover-cancel.err"
 assert_failure $? "cancel of a shell-driven run without hydra-fleet is refused"
-grep -q 'workflows need the hydra-fleet helper' "$test_root/handover-cancel.err"
+grep -q 'the hydra-fleet executable is unavailable' "$test_root/handover-cancel.err"
 assert_success $? "cancel names hydra-fleet as the reason"
 if [ -e "$shell_run_dir/cancel-requested" ]; then cancel_marked=1; else cancel_marked=0; fi
 assert_success "$cancel_marked" "a refused cancel records no cancellation request"
@@ -440,8 +379,8 @@ assert_success "$finished_hint" "status of a finished run has no shell driver no
 # Cancelling a shell-driven run waiting for approval: with hydra-fleet it is
 # cancelled by the native driver.
 shell_run
-HYDRA_FLEET_BIN="$test_root/old-fleet" "$HYDRA_BIN" workflow cancel "$shell_run_id" > /dev/null 2>&1
-assert_failure $? "cancel with a helper that cannot drive is refused"
+HYDRA_FLEET_BIN="$test_root/no-hydra-fleet" "$HYDRA_BIN" workflow cancel "$shell_run_id" > /dev/null 2>&1
+assert_failure $? "cancel without hydra-fleet is refused"
 assert_equal waiting-approval "$(sed -n '1p' "$shell_run_dir/state")" "the refused cancel leaves the run waiting"
 "$HYDRA_BIN" workflow cancel "$shell_run_id" > "$test_root/handover-cancel.out" 2>&1
 assert_success $? "hydra-fleet cancels a run the shell driver started"

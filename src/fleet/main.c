@@ -10,11 +10,13 @@
 #include "fleet/exec/exec.h"
 #include "fleet/pull/pull.h"
 #include "fleet/reports/reports.h"
+#include "fleet/sessions/sessions.h"
 #include "fleet/head/head.h"
 #include "fleet/head/spawn.h"
 #include "fleet/head/start.h"
 #include "fleet/launch/launch.h"
 #include "fleet/list/list.h"
+#include "fleet/centre/centre.h"
 #include "fleet/claims/claims.h"
 #include "fleet/gate/gate.h"
 #include "fleet/integrate/integrate.h"
@@ -40,7 +42,6 @@
 #include "fleet/workflow/workflow_data.h"
 #include "fleet/agent/agent.h"
 #include "fleet/plan/plan.h"
-#include "fleet/workflow/workflow_statistics.h"
 #include "fleet/workflow/workflow_task.h"
 #include "fleet/runs/runs.h"
 #include "fleet/workflow/workflow_drive.h"
@@ -78,7 +79,6 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
     if (argc != 4 || strcmp(argv[1], "workflow-task")) return false;
     if (!strcmp(argv[2], "metrics-tsv")) *status = wt_metrics_tsv(argv[3]);
     else if (!strcmp(argv[2], "remote-tsv")) *status = wt_remote_tsv(argv[3]);
-    else if (!strcmp(argv[2], "statistics-tsv")) *status = ws_statistics_tsv(argv[3]);
     else return false;
     return true;
 }
@@ -89,7 +89,8 @@ static bool early_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
         {"workflow-drive", wdr_main}, {"kill", kill_command}, {"doctor", doctor_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr", pull_command}, {"template", template_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command},
-        {"switch", switch_command}, {"cycle-layout", cycle_layout_command}, {"tail", tail_command}, {"broadcast", broadcast_command}, {"wait-idle", wait_idle_command}, {"group", group_command}, {"dashboard", dashboard_command}, {"dashboard-exit", dashboard_exit_command}, {"fleet-local", fleet_local_command}};
+        {"switch", switch_command}, {"cycle-layout", cycle_layout_command}, {"tail", tail_command}, {"broadcast", broadcast_command}, {"wait-idle", wait_idle_command}, {"group", group_command}, {"dashboard", dashboard_command}, {"dashboard-exit", dashboard_exit_command}, {"fleet-local", fleet_local_command},
+        {"tui", tui_command}, {"workspace-control", workflow_control_command}, {"workflow-plan-run", workflow_plan_run_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }
@@ -112,7 +113,7 @@ static json_object *fleet_serve_cli(void) {
 static bool printing_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
-        {"admission", admission_command}, {"events", events_command}, {"event", event_command},
+        {"admission", admission_command}, {"events", events_command}, {"event", event_command}, {"sessions", sessions_command},
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
@@ -120,6 +121,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"state-verify", state_verify_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"leftover-rows", leftover_rows_command}, {"du", du_command},
         {"init", init_command}, {"path", path_command}, {"agent", agent_command}, {"capabilities", capabilities_command}, {"settings-rows", settings_rows_command}, {"settings-set", settings_set_command},
         {"messages", messages_cli}, {"reply", reply_command}, {"diff", diff_command}, {"review", review_command}, {"provenance", provenance_command}, {"workflow-review-data", review_workflow_data_cli},
+        {"workflow", workflow_command}, {"tui-data", tui_data_command},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }
@@ -148,6 +150,7 @@ static int dispatch(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "help")) return help_command(argc - 2, argv + 2);
     if (argc >= 2 && !strcmp(argv[1], "completion")) return completion_command(argc - 2, argv + 2);
     if (!init_home()) return 1;
+    centre_words(&argc, &argv);
     if (early_command(argc, argv, &status)) return status;
     signal(SIGINT, stopped); signal(SIGTERM, stopped); signal(SIGHUP, stopped); signal(SIGPIPE, SIG_IGN);
     if (!f_locale_c()) return 1;

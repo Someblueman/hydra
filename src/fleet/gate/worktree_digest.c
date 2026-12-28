@@ -9,27 +9,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* A path that git gives relative to the worktree. */
-static bool git_path(const char *tree, const char *name, char path[F_PATH]) {
-    char *answer = git_answer(tree, (const char *const[]){"rev-parse", "--git-path", name, NULL}); bool good = answer && *answer;
-    if (good) good = *answer == '/' ? !f_copy(path, F_PATH, answer) : !f_path(path, F_PATH, tree, answer);
-    free(answer);
-    return good;
-}
-/* The copy keeps the time of the index, by which git knows the entries that may
- * have changed since. Whole seconds, which every system has under the same
- * name, only make git read a few files more. A new repository has no index. */
-static bool copy_index(const char *from, const char *to) {
-    int in = open(from, O_RDONLY | O_CLOEXEC), out; struct stat info; char bytes[65536]; ssize_t count = -1; bool good;
-    if (in < 0) return f_present(from) == F_MISSING;
-    out = open(to, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    good = out >= 0 && !fstat(in, &info);
-    while (good && (count = read(in, bytes, sizeof(bytes))) > 0) good = !f_write_all(out, bytes, (size_t)count);
-    good = good && !count && !futimens(out, (struct timespec[]){{.tv_sec = info.st_mtime}, {.tv_sec = info.st_mtime}});
-    if (out >= 0 && close(out)) good = false;
-    (void)close(in);
-    return good;
-}
 static bool own_run(const char *tree, const struct git_own *own, const char *const args[], char *line, size_t size) {
     struct git git; bool good;
     if (!git_open_own(&git, tree, own, -1, args)) return false;
@@ -67,10 +46,9 @@ static bool digest_with(const char *tree, const struct git_own *own, char digest
     return good;
 }
 bool worktree_digest(const char *tree, char digest[GATE_DIGEST]) {
-    const char *directory = getenv("TMPDIR"); char scratch[F_PATH], index[F_PATH]; struct git_own own; bool good;
+    const char *directory = getenv("TMPDIR"); char scratch[F_PATH]; struct git_own own; bool good;
     if (f_format(scratch, sizeof(scratch), "%s/hydra-worktree.XXXXXX", directory && *directory ? directory : "/tmp") || !mkdtemp(scratch)) return false;
-    good = git_path(tree, "index", index) && git_path(tree, "objects", own.others) && !f_path(own.index, F_PATH, scratch, "index") &&
-        !f_path(own.objects, F_PATH, scratch, "objects") && !mkdir(own.objects, 0700) && copy_index(index, own.index) && digest_with(tree, &own, digest);
+    good = git_own_start(&own, tree, scratch) && digest_with(tree, &own, digest);
     (void)f_remove_tree(scratch);
     return good;
 }

@@ -18,7 +18,7 @@ bool plan_project_policy(char file[F_PATH]) {
 }
 /* The project's own default, then the one for every project. */
 void plan_steps_profile(char profile[65]) {
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_line(argv), agents[F_PATH];
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}, *common = f_answer_path(argv), agents[F_PATH];
     *profile = '\0';
     if (common) f_record_copy(common, "hydra/default-step-profile", profile, 65);
     if (!*profile && !f_path(agents, sizeof(agents), f_home, "agents")) f_record_copy(agents, "default-step-profile", profile, 65);

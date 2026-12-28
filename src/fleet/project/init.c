@@ -25,10 +25,11 @@ struct init {
 /* --- checks, before anything is written --- */
 
 static bool find_checkout(struct init *init) {
-    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *top = f_answer_line(argv), path[F_PATH]; struct stat info;
+    char *argv[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *top = f_answer_path(argv), path[F_PATH]; struct stat info;
     bool found = top && *top && !f_copy(init->root, sizeof(init->root), top) && !f_path(path, sizeof(path), init->root, ".hydra");
     free(top);
     if (!found) return f_say_no(&init->by, "not_git_repository", "cd into a repository and retry", "hydra init must run inside a Git repository");
+    if (strchr(init->root, '\n')) return f_say_no(&init->by, "unsafe_configuration", "rename the directory and retry", "the path of the repository holds a line break");
     if (!lstat(path, &info) && S_ISLNK(info.st_mode))
         return f_say_no(&init->by, "unsafe_configuration", "replace the link with reviewed regular configuration files", "repository .hydra must not be a symbolic link");
     return true;

@@ -29,11 +29,15 @@ HYDRA_MUST_USE bool report_activity(const struct report_activity *report, bool *
 
 /* While an observer watches a project it keeps activity/coverage current, so
  * that time nobody watched can be told from quiet time. One that has not
- * reported for COVERAGE_STALE seconds has stopped; lib/workflow_sessions.sh
- * has the same number. Dropping old intervals makes the time before them
- * unknown, which the first line says. */
+ * reported for COVERAGE_STALE seconds has stopped. Dropping old intervals makes
+ * the time before them unknown, which the first line says. */
 #define COVERAGE_STALE 45
 #define COVERAGE_INTERVALS 512U
+struct coverage_interval { int64_t first, last; };
+struct coverage { int64_t unknown_before; struct coverage_interval *intervals; size_t count; };
+/* Reads the file's text, which it changes. False for a damaged one; the caller
+ * frees intervals either way. There is room for one interval more. */
+HYDRA_MUST_USE bool coverage_parse(struct coverage *coverage, char *text);
 HYDRA_MUST_USE bool coverage_beat(const char *project, int64_t now, size_t most);
 
 /* hydra outcome and hydra adapter <ingest|activity|watch>. */

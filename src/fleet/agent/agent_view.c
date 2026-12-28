@@ -9,9 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* Read-only projections of one headless agent step for the native TUI:
- *   receipt-view RECEIPT        one tab-separated summary row of agent.json
- *   stream-view PROFILE FILE N  the last N provider events as readable lines
+/* Read-only projections of one headless agent step for the control centre.
  * Every printed field is single-line text; unknown values print as "-" so a
  * reader can keep unknown distinct from zero. Nothing here is evidence. */
 
@@ -49,23 +47,23 @@ static void view_clean(char *out, size_t size, const char *text) {
     out[used] = '\0';
 }
 
-static void view_field(const char *text) {
+static void view_field(struct hydra_text *row, const char *text) {
     char clean[VIEW_FIELD];
     view_clean(clean, sizeof(clean), text);
-    fputs(clean[0] ? clean : "-", stdout);
+    hydra_text_add(row, clean[0] ? clean : "-");
 }
 
-static void view_integer(json_object *value) {
+static void view_integer(struct hydra_text *row, json_object *value) {
     if (json_object_is_type(value, json_type_int) && json_object_get_int64(value) >= 0)
-        printf("%" PRId64, json_object_get_int64(value));
-    else putchar('-');
+        hydra_text_format(row, "%" PRId64, json_object_get_int64(value));
+    else hydra_text_add(row, "-");
 }
 
-static void view_cost(json_object *value) {
+static void view_cost(struct hydra_text *row, json_object *value) {
     double cost = json_object_get_double(value);
     if ((json_object_is_type(value, json_type_double) || json_object_is_type(value, json_type_int)) && isfinite(cost) && cost >= 0)
-        printf("%.4f", cost);
-    else putchar('-');
+        hydra_text_format(row, "%.4f", cost);
+    else hydra_text_add(row, "-");
 }
 
 /* Observed evidence wins; configuration is labelled as such, never merged. */
@@ -73,37 +71,29 @@ const char *agent_receipt_setting(json_object *receipt, const char *configured) 
     const char *observed = f_string(receipt, !strcmp(configured, "model") ? "observed_model" : "observed_reasoning_effort");
     return observed ? observed : f_string(f_field(f_field(receipt, "configuration"), configured), "value");
 }
-static void view_setting(json_object *receipt, const char *observed, const char *configured) {
+static void view_setting(struct hydra_text *row, json_object *receipt, const char *observed, const char *configured) {
     const char *value = agent_receipt_setting(receipt, configured);
-    if (!value) { fputs("-\t-\t", stdout); return; }
-    view_field(value); fputs(f_string(receipt, observed) ? "\tobserved\t" : "\tconfigured\t", stdout);
+    if (!value) { hydra_text_add(row, "-\t-\t"); return; }
+    view_field(row, value); hydra_text_add(row, f_string(receipt, observed) ? "\tobserved\t" : "\tconfigured\t");
 }
 
-static json_object *receipt_view(const char *path) {
-    json_object *receipt = f_read_json(path, AGENT_OUTPUT_LIMIT), *usage;
-    json_object *model_source;
-    if (!f_number_is(receipt, "schema_version", 1)) {
-        json_object_put(receipt);
-        return f_error("agent-view", "invalid_receipt", "the agent receipt is unavailable or has an unsupported schema");
+bool agent_receipt_row(const char *path, struct hydra_text *row) {
+    static const char *const numbers[] = {"exit_status", "started_at", "finished_at"}, *const tokens[] = {"input_tokens", "cached_input_tokens", "output_tokens"};
+    json_object *receipt = f_read_json(path, AGENT_OUTPUT_LIMIT), *configuration = f_field(receipt, "configuration"), *usage = f_field(receipt, "usage"), *source = f_field(configuration, "model");
+    bool known = f_number_is(receipt, "schema_version", 1);
+    if (known) {
+        view_field(row, f_string(receipt, "profile")); hydra_text_add(row, "\t");
+        view_field(row, f_string(receipt, "state")); hydra_text_add(row, "\t");
+        for (size_t i = 0; i < 3; i++) { view_integer(row, f_field(receipt, numbers[i])); hydra_text_add(row, "\t"); }
+        view_field(row, f_string(f_field(receipt, "probe"), "executable_version")); hydra_text_add(row, "\t");
+        view_setting(row, receipt, "observed_model", "model");
+        view_setting(row, receipt, "observed_reasoning_effort", "reasoning_effort");
+        for (size_t i = 0; i < 3; i++) { view_integer(row, f_field(usage, tokens[i])); hydra_text_add(row, "\t"); }
+        view_cost(row, f_field(usage, "cost_usd")); hydra_text_add(row, "\t");
+        view_field(row, f_string(source ? source : f_field(configuration, "reasoning_effort"), "source"));
     }
-    usage = f_field(receipt, "usage");
-    view_field(f_string(receipt, "profile")); putchar('\t');
-    view_field(f_string(receipt, "state")); putchar('\t');
-    view_integer(f_field(receipt, "exit_status")); putchar('\t');
-    view_integer(f_field(receipt, "started_at")); putchar('\t');
-    view_integer(f_field(receipt, "finished_at")); putchar('\t');
-    view_field(f_string(f_field(receipt, "probe"), "executable_version")); putchar('\t');
-    view_setting(receipt, "observed_model", "model");
-    view_setting(receipt, "observed_reasoning_effort", "reasoning_effort");
-    view_integer(f_field(usage, "input_tokens")); putchar('\t');
-    view_integer(f_field(usage, "cached_input_tokens")); putchar('\t');
-    view_integer(f_field(usage, "output_tokens")); putchar('\t');
-    view_cost(f_field(usage, "cost_usd")); putchar('\t');
-    model_source = f_field(f_field(receipt, "configuration"), "model");
-    view_field(f_string(model_source ? model_source : f_field(f_field(receipt, "configuration"), "reasoning_effort"), "source"));
-    putchar('\n');
     json_object_put(receipt);
-    return NULL;
+    return known;
 }
 
 /* The bounded tail of a regular file, starting at a line boundary. */
@@ -302,24 +292,20 @@ static char *view_adapter(const char *source) {
     return adapter;
 }
 
-static json_object *stream_view(const char *source, const char *path, const char *limit_text) {
-    char *text, *save = NULL, *line, *adapter;
-    char (*lines)[VIEW_LINE];
-    size_t count = 0, i, limit = strtoul(limit_text, NULL, 10);
-    if (!limit || limit > VIEW_LINES) limit = VIEW_LINES;
-    text = view_tail(path);
-    if (!text) return f_error("agent-view", "stream_unavailable", "the live provider output is unavailable");
-    lines = calloc(VIEW_LINES, VIEW_LINE);
-    adapter = view_adapter(source);
-    if (!lines || !adapter) { free(lines); free(adapter); free(text); return f_error("agent-view", "stream_unavailable", "cannot allocate the output view"); }
-    for (line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) view_line(lines, &count, adapter, line);
-    for (i = count > limit ? count - limit : 0; i < count; i++) puts(lines[i]);
+bool agent_stream_lines(const char *source, const char *path, size_t limit, struct hydra_text *out) {
+    char *text = view_tail(path), *save = NULL, *adapter = text ? view_adapter(source) : NULL; char (*lines)[VIEW_LINE] = adapter ? calloc(VIEW_LINES, VIEW_LINE) : NULL; size_t count = 0; bool readable = lines;
+    for (char *line = lines ? strtok_r(text, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) view_line(lines, &count, adapter, line);
+    for (size_t i = count > limit ? count - limit : 0; i < count; i++) hydra_text_format(out, "%s\n", lines[i]);
     free(lines); free(text); free(adapter);
-    return NULL;
+    return readable;
 }
 
 json_object *agent_view_cli(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[0], "receipt-view")) return receipt_view(argv[1]);
-    if (argc == 4 && !strcmp(argv[0], "stream-view")) return stream_view(argv[1], argv[2], argv[3]);
-    return f_error("agent-view", "invalid_input", "use receipt-view RECEIPT or stream-view PROFILE FILE LINES");
+    struct hydra_text out = {0}; char *text; bool shown;
+    if (argc != 4 || strcmp(argv[0], "stream-view")) return f_error("agent-view", "invalid_input", "use stream-view PROFILE FILE LINES");
+    shown = agent_stream_lines(argv[1], argv[2], strtoul(argv[3], NULL, 10), &out);
+    if ((text = hydra_text_take(&out)) && shown) fputs(text, stdout);
+    shown = shown && text;
+    free(text);
+    return shown ? NULL : f_error("agent-view", "stream_unavailable", "the live provider output is unavailable");
 }

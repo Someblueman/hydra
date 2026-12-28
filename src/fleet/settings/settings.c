@@ -65,7 +65,7 @@ static void print_agents(void) {
 /* --- the project's, when Hydra was started in a checkout --- */
 
 static void print_notices(void) {
-    char *common = f_answer_line((char *[]){(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}), path[F_PATH], *rules, *rest = NULL;
+    char *common = f_answer_path((char *[]){(char *)"git", (char *)"rev-parse", (char *)"--git-common-dir", NULL}), path[F_PATH], *rules, *rest = NULL;
     rules = common && !f_path(path, sizeof(path), common, "hydra/notifications") ? f_read(path, F_LIMIT) : NULL;
     for (char *line = rules ? strtok_r(rules, "\n", &rest) : NULL; line; line = strtok_r(NULL, "\n", &rest)) {
         char *event = line, *how = strchr(line, ' ');
@@ -86,9 +86,9 @@ static void print_policy(void) {
     json_object_put(policy);
 }
 static void print_project(void) {
-    char *root = f_answer_line((char *[]){(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}), *name = root ? strrchr(root, '/') : NULL, project[64];
+    char *root = f_answer_path((char *[]){(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}), *name = root ? strrchr(root, '/') : NULL, project[64];
     if (name) {
-        for (char *at = ++name; *at; at++) if (*at == '\t') *at = ' ';
+        for (char *at = ++name; *at; at++) if (*at == '\t' || *at == '\n') *at = ' ';
         printf("P\t%s\t%s\n", f_project_id(project) ? "registered" : "new", name);
         take("project.heads", f_project_setting(DEFAULT_HEADS)); take("project.steps", f_project_setting(DEFAULT_STEPS));
         print_notices(); print_policy();

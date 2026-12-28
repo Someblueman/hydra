@@ -140,14 +140,14 @@ static json_object *aggregate_action(const char *action, const struct fleet_opti
     if (!strcmp(action, "list") || !strcmp(action, "doctor")) return f_aggregate(action, options->seconds, options->jobs);
     return NULL;
 }
+json_object *f_attention_remote(void) { return attention_of(f_observation_control(HYDRA_FLEET_TUI_REQUEST_SECONDS, false, NULL)); }
 static json_object *attention_data_action(void)
 {
-    json_object *attention = attention_of(f_observation_control(HYDRA_FLEET_TUI_REQUEST_SECONDS, false, NULL));
-    int status;
+    json_object *attention = f_attention_remote(); struct f_attention all = {0}; bool shown;
     if (!json_object_get_boolean(f_field(attention, "ok"))) return attention;
-    status = f_attention_tui_data(attention);
-    json_object_put(attention);
-    return status ? f_error("fleet-attention", "projection_failed", "attention snapshot could not be encoded for the native TUI") : NULL;
+    shown = f_attention_add(&all, attention) && f_attention_print(&all);
+    hydra_text_free(&all.rows); json_object_put(attention);
+    return shown ? NULL : f_error("fleet-attention", "projection_failed", "attention snapshot could not be encoded for the native TUI");
 }
 
 /* A handled command may return NULL after writing its raw output. */

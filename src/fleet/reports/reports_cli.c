@@ -1,4 +1,5 @@
 #include "fleet/reports/reports.h"
+#include "fleet/sessions/sessions.h"
 #include "fleet/definition/definition.h"
 #include "fleet/events/events.h"
 #include "fleet/messages/messages.h"
@@ -95,17 +96,9 @@ static int ingest(int argc, char **argv) {
 }
 
 /* An observer's report is the cheap moment to bound the activity logs and to
- * summarise sessions that ended while it watched. The shell does that, and at
- * most every ten minutes; it is only started when that time is over. */
-#define MAINTAIN_SECONDS 600
+ * summarise sessions that ended while it watched. */
 static void maintain_sessions(const char *project) {
-    char *argv[] = {(char *)f_hydra, (char *)"adapter", (char *)"maintain-sessions", NULL}, directory[F_PATH]; struct f_capture cap = {0};
-    int64_t last, now = (int64_t)time(NULL);
-    if (f_format(directory, sizeof(directory), "%s/projects/%s/activity", f_state_root(), project) || f_present(directory) != F_FOUND) return;
-    last = f_record_number(directory, "maintained");
-    if (last && last <= now && now - last < MAINTAIN_SECONDS) return;
-    if (f_run(argv, NULL, 0, 300, &cap)) fputs("Warning: session summaries were not brought up to date\n", stderr);
-    f_capture_free(&cap);
+    if (!sessions_maintain(project, (int64_t)time(NULL))) fputs("Warning: session summaries were not brought up to date\n", stderr);
 }
 static bool activity_input(struct report_activity *report, char instance[WORD], char state[WORD]) {
     char text[1025], since[WORD]; struct matching m = {.at = text};

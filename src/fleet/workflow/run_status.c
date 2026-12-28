@@ -18,7 +18,7 @@ bool run_owner_active(const char *directory) {
     free(pid);
     return active;
 }
-static bool owner_fresh(const char *directory) {
+bool run_owner_fresh(const char *directory) {
     char *heartbeat = f_record_text(directory, "heartbeat-at"); bool fresh;
     fresh = heartbeat && run_owner_active(directory) && number(heartbeat) && (long long)time(NULL) - strtoll(heartbeat, NULL, 10) <= HEARTBEAT_SECONDS;
     free(heartbeat);
@@ -48,7 +48,7 @@ static bool status_load(struct status *status, const char *directory, const char
     char path[F_PATH];
     *status = (struct status){.directory = directory, .run = run, .state = f_record_text(directory, "state")};
     if (!status->state) return false;
-    if (!strcmp(status->state, "running") && !owner_fresh(directory)) { free(status->state); if (!(status->state = strdup("stale"))) return false; }
+    if (!strcmp(status->state, "running") && !run_owner_fresh(directory)) { free(status->state); if (!(status->state = strdup("stale"))) return false; }
     if (!f_path(path, sizeof(path), directory, "retention.json")) status->expired = f_present(path) != F_MISSING;
     if (!f_path(path, sizeof(path), directory, "graph.tsv")) status->graph = f_read(path, F_LIMIT);
     driver_of(directory, status->driver);

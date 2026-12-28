@@ -176,10 +176,10 @@ assert_equal "128 128 128 128 128 128 128 128" "$(grep '^S' "$base/many" | cut -
 assert_equal 9 "$(grep -c '^X Step limit reached; partial sample$' "$base/many")" "and the feed says so"
 assert_equal "Z 9 1024 0" "$(tail -n 1 "$base/many")" "with the number of steps it read"
 
-# ---- without a helper that can read them ----
+# ---- without hydra-fleet ----
 HYDRA_FLEET_BIN="$base/none" "$root/bin/hydra" workflow statistics-data > "$base/none.tsv" 2>/dev/null
-assert_success $? "without hydra-fleet the feed is still whole"
-assert_equal "X${tab}Recorded runs need hydra-fleet, which is not installed Z${tab}0${tab}0${tab}0" "$(sed 1d "$base/none.tsv" | tr '\n' ' ' | sed 's/ $//')" "and says what is missing"
+assert_failure $? "without hydra-fleet there is no feed"
+assert_equal "" "$(cat "$base/none.tsv")" "and nothing that passes for one"
 printf '#!/bin/sh\nexit 3\n' > "$base/bin/broken"; chmod +x "$base/bin/broken"
 HYDRA_FLEET_BIN="$base/bin/broken" "$root/bin/hydra" workflow statistics-data > "$base/broken.tsv" 2>/dev/null
 assert_failure $? "a read that fails is a failure"

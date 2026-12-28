@@ -2,6 +2,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define ATTENTION_LIMIT 512U
@@ -128,33 +129,34 @@ static void item_detail(json_object *item, char detail[ATTENTION_DETAIL])
         if (!detail_append(detail, &used, json_object_get_string(json_object_array_get_idx(requirements, i)))) break;
     if (!used) (void)snprintf(detail, ATTENTION_DETAIL, "-");
 }
-static void output_item(json_object *item, const char *revision, const char *identity)
+static void item_row(json_object *item, struct hydra_text *rows)
 {
-    char detail[ATTENTION_DETAIL];
+    static const char *const fields[] = {"source", "kind", "reason", "project_id", "host", "task_id", "run_id", "step_id", "attempt_id", "head_id", "current_instance", "request_id"};
+    char detail[ATTENTION_DETAIL], revision[ATTENTION_HASH], identity[ATTENTION_HASH];
     json_object *route = f_field(item, "route");
-    printf("ITEM\t"); fputs(f_text_or_dash(item, "source"), stdout); printf("\t"); fputs(f_text_or_dash(item, "kind"), stdout); printf("\t"); fputs(f_text_or_dash(item, "reason"), stdout); printf("\t"); fputs(f_text_or_dash(item, "project_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "host"), stdout); printf("\t"); fputs(f_text_or_dash(item, "task_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "run_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "step_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "attempt_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "head_id"), stdout); printf("\t"); fputs(f_text_or_dash(item, "current_instance"), stdout); printf("\t"); fputs(f_text_or_dash(item, "request_id"), stdout); printf("\t"); fputs(item_binding(item), stdout); printf("\t%s\t%s\t", revision, identity); fputs(f_text_or_dash(item, "freshness"), stdout); printf("\t"); fputs(f_text_or_dash(route, "kind"), stdout); printf("\t%d\t", json_object_get_boolean(f_field(route, "navigable")) ? 1 : 0); fputs(item_label(item), stdout); item_detail(item, detail); printf("\t%s\n", detail);
+    item_hashes(item, revision, identity); item_detail(item, detail);
+    hydra_text_add(rows, "ITEM");
+    for (size_t i = 0U; i < sizeof(fields) / sizeof(fields[0]); i++) hydra_text_format(rows, "\t%s", f_text_or_dash(item, fields[i]));
+    hydra_text_format(rows, "\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", item_binding(item), revision, identity, f_text_or_dash(item, "freshness"),
+        f_text_or_dash(route, "kind"), json_object_get_boolean(f_field(route, "navigable")) ? 1 : 0, item_label(item), detail);
 }
-int f_attention_tui_data(json_object *aggregate)
+bool f_attention_add(struct f_attention *all, json_object *aggregate)
 {
-    json_object *data = f_field(aggregate, "data");
-    json_object *array = f_field(data, "items");
-    json_object *partial_value = f_field(data, "partial");
-    json_object *truncated_value = f_field(data, "truncated");
+    json_object *data = f_field(aggregate, "data"), *array = f_field(data, "items"), *partial = f_field(data, "partial"), *truncated = f_field(data, "truncated");
     json_object *items[ATTENTION_LIMIT];
-    char revision[ATTENTION_HASH], identity[ATTENTION_HASH];
-    size_t count = 0U, i;
-    bool partial, truncated;
-    if (!json_object_is_type(array, json_type_array) ||
-        !json_object_is_type(partial_value, json_type_boolean) ||
-        !json_object_is_type(truncated_value, json_type_boolean) ||
-        !valid_items(array, items, &count)) return 1;
-    truncated = json_object_get_boolean(truncated_value);
-    partial = json_object_get_boolean(partial_value) || truncated;
-    puts("HYDRA_ATTENTION\t3");
-    for (i = 0U; i < count; i++) {
-        item_hashes(items[i], revision, identity);
-        output_item(items[i], revision, identity);
-    }
-    printf("END\t%zu\t%d\t%d\n", count, partial ? 1 : 0, truncated ? 1 : 0);
-    return ferror(stdout) ? 1 : 0;
+    size_t count = 0U;
+    if (!json_object_get_boolean(f_field(aggregate, "ok")) || !json_object_is_type(array, json_type_array) || !json_object_is_type(partial, json_type_boolean) ||
+        !json_object_is_type(truncated, json_type_boolean) || !valid_items(array, items, &count)) return false;
+    for (size_t i = 0U; i < count; i++) item_row(items[i], &all->rows);
+    all->count += count;
+    if (json_object_get_boolean(truncated)) all->partial = all->truncated = true;
+    if (json_object_get_boolean(partial)) all->partial = true;
+    return true;
+}
+bool f_attention_print(struct f_attention *all)
+{
+    char *rows = hydra_text_take(&all->rows);
+    if (rows) printf("HYDRA_ATTENTION\t3\n%sEND\t%zu\t%d\t%d\n", rows, all->count, all->partial ? 1 : 0, all->truncated ? 1 : 0);
+    free(rows);
+    return rows && !ferror(stdout);
 }

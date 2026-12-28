@@ -328,6 +328,10 @@ int main(void) {
      * from the planning head to the worker at a time that depends on the
      * machine, and the keys of the pane change with it. */
     wait_plan_pane_on_worker(&s);
+    /* The end of the run is told in the line that answers a key, so an answer
+     * just before it can be gone before it is read. */
+    kt_format(expected, sizeof(expected), "Run %s / launch owner finished", run_id);
+    U(expected, 40);
     press_e_expect(&s, "This revision was already submitted");
     /* With the list focused the footer does not offer E, and E says which pane
      * it works in instead of doing nothing; Tab twice is back on the Plan pane. */

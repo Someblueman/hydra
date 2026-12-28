@@ -1,5 +1,6 @@
 #include "fleet/head/start.h"
 #include "fleet/events/events.h"
+#include "fleet/sessions/sessions.h"
 #include "fleet/head/head.h"
 #include "fleet/reports/reports.h"
 #include "fleet/state/locks.h"
@@ -149,7 +150,7 @@ static int run(struct resuming *r, const char *claim) {
     }
     if (started ? !start->profile.agent : !ran) admission_owner_leave(&start->place); else if (!started) admission_owner_lose(&start->place);
     if (!started) return 1;
-    (void)event_sessions_summarise(start->head.project, start->head.id);
+    session_ended_maintain(start->head.project, start->head.id);
     printf("Resumed %s %s%s (instance %s)\n", start->branch, start->headless ? "headlessly" : "in ", start->headless ? "" : start->session, start->instance);
     return 0;
 }

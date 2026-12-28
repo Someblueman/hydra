@@ -1,4 +1,5 @@
 #include "fleet/events/events.h"
+#include "fleet/sessions/sessions.h"
 #include "fleet/state/heads.h"
 #include "fleet/support/answer.h"
 #include "fleet/support/files.h"
@@ -113,12 +114,6 @@ static int repair_command(const struct event_stream *stream, const struct option
     if (!done) fputs("Error: the events could not be repaired\n", stderr);
     return done ? 0 : 1;
 }
-bool event_sessions_summarise(const char *project, const char *head) {
-    char *argv[] = {(char *)f_hydra, (char *)"adapter", (char *)"sessions", (char *)project, (char *)head, NULL}; struct f_capture cap = {0};
-    bool done = !f_run(argv, NULL, 0, 300, &cap) && !cap.status;
-    f_capture_free(&cap);
-    return done;
-}
 static int retain_command(const struct event_stream *stream, const struct options *o) {
     struct event_limits limits = {event_number(o->max_events, EVENT_SEQUENCE_MAX), event_number(o->archives, 256), event_number(o->archive_bytes, 67108864), event_number(o->archive_seconds, 31536000), o->dry_run};
     bool done;
@@ -131,7 +126,7 @@ static int retain_command(const struct event_stream *stream, const struct option
     event_unlock(stream);
     /* Activity events are in the instances' own logs. They are removed once the
      * summary of their session covers them. */
-    if (done && !limits.dry_run && !event_sessions_summarise(stream->project, stream->head)) fputs("Warning: session summaries were not brought up to date\n", stderr);
+    if (done && !limits.dry_run && !sessions_maintain_head(stream->project, stream->head, (int64_t)time(NULL))) fputs("Warning: session summaries were not brought up to date\n", stderr);
     return done ? 0 : 1;
 }
 int events_command(int argc, char **argv) {
@@ -156,25 +151,21 @@ static int record(int argc, char **argv) {
     if (done) puts(id);
     return done ? 0 : 1;
 }
-/* drop FILE THROUGH: removes the events up to a number, which another record
- * now represents. The caller holds the lock. A log without events goes. */
-static int drop(const char *file, const char *last) {
-    struct event_log log; int64_t through = event_number(last, EVENT_SEQUENCE_MAX); size_t first = 0; bool done;
-    if (through < 0) return 1;
-    if (f_present(file) == F_MISSING) return 0;
+bool event_drop(const char *file, int64_t through) {
+    struct event_log log; size_t first = 0; bool done;
+    if (f_present(file) == F_MISSING) return true;
     if ((done = event_log_read(&log, file, true))) {
         while (first < log.count && log.lines[first].sequence <= through) first++;
         if (first) done = event_log_keep_from(&log, file, first);
         if (done && first == log.count) done = !unlink(file);
     }
     event_log_free(&log);
-    return done ? 0 : 1;
+    return done;
 }
 int event_command(int argc, char **argv) {
     if (argc == 8 && !strcmp(argv[0], "emit")) return record(7, argv + 1);
     if (argc == 5 && !strcmp(argv[0], "activity")) return record(4, argv + 1);
     if (argc == 2 && !strcmp(argv[0], "verify")) return verify(argv[1]);
-    if (argc == 3 && !strcmp(argv[0], "drop")) return drop(argv[1], argv[2]);
     fputs("Usage: hydra-fleet event <emit|activity|verify|drop> <arguments>\n", stderr);
     return 1;
 }

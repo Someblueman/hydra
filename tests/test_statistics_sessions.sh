@@ -1,7 +1,7 @@
 #!/bin/sh
 # Head sessions in the statistics feed, from constructed event logs: ended,
 # open and superseded sessions, gaps in observer coverage, adapter reports
-# that override inferred activity, limits, malformed input and checkpoints.
+# that override inferred activity, limits, malformed input and summaries.
 set -u
 
 test_root="$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")"
@@ -12,7 +12,7 @@ hydra="$root/bin/hydra"
 mkdir -p "$repo" "$HYDRA_HOME"
 # shellcheck source=/dev/null
 . "$root/tests/helpers.sh"
-for library in output locks identity state_v2 events workflow_sessions cmd_fleet; do
+for library in output locks identity state_v2 events cmd_fleet; do
     # shellcheck source=/dev/null
     . "$root/lib/$library.sh"
 done
@@ -58,7 +58,7 @@ coverage() {
       while [ $# -ge 2 ]; do printf '%s\t%s\n' $((base + $1)) $((base + $2)); shift 2; done
     } > "$project_dir/activity/coverage"
 }
-rows() { workflow_sessions_rows $((base + $1)); }
+rows() { fleet_native sessions rows $((base + $1)); }
 row_for() { printf '%s\n' "$2" | awk -F '\t' -v branch="$1" '$1 == "H" && $4 == branch' ; }
 assert_row() {
     assert_equal "$2" "$(row_for "$1" "$feed" | cut -f 5-)" "$3"
@@ -119,7 +119,7 @@ event_offset=0
 
 coverage 0 50 300 350 1000 1050 1450
 state_before="$(find "$HYDRA_HOME/state" -type f -exec cksum {} \; | sort | cksum)"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+feed="$(rows 2500)"
 assert_equal 7 "$(printf '%s\n' "$feed" | grep -c "^H$tab")" "one row per session"
 assert_equal "" "$(printf '%s\n' "$feed" | grep "^X$tab")" "complete history carries no warning"
 assert_row alpha "codex${tab}interactive${tab}ended${tab}$base${tab}$((base + 600))${tab}done${tab}250${tab}250${tab}100${tab}0" \
@@ -139,37 +139,37 @@ assert_equal "$gamma_3" "$(printf '%s\n' "$feed" | sed -n '1p' | cut -f 3)" "the
 assert_equal "$state_before" "$(find "$HYDRA_HOME/state" -type f -exec cksum {} \; | sort | cksum)" "reading sessions leaves state untouched"
 
 # An open session grows with the clock; nothing observed after the last report.
-assert_equal "250${tab}150${tab}1600${tab}300" "$(row_for beta "$(HYDRA_SESSIONS_NO_CACHE=1 rows 3000)" | cut -f 11-)" \
+assert_equal "250${tab}150${tab}1600${tab}300" "$(row_for beta "$(rows 3000)" | cut -f 11-)" \
     "an open session is measured up to now"
 
 # Coverage: without a file nothing was watched; time before the history
 # begins is unknown; a damaged or symlinked file is never trusted.
 mv "$project_dir/activity/coverage" "$test_root/coverage"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+feed="$(rows 2500)"
 assert_row alpha "codex${tab}interactive${tab}ended${tab}$base${tab}$((base + 600))${tab}done${tab}-${tab}-${tab}600${tab}0" \
     "without coverage the session is unobserved and its activity unknown"
 assert_row beta "claude${tab}interactive${tab}open${tab}$((base + 1000))${tab}-${tab}-${tab}200${tab}100${tab}1200${tab}300" \
     "adapter reports count without coverage"
 coverage $((base + 700)) 50 300 350 1000 1050 1450
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+feed="$(rows 2500)"
 assert_row alpha "codex${tab}interactive${tab}ended${tab}$base${tab}$((base + 600))${tab}done${tab}-${tab}-${tab}-${tab}-" \
     "a session older than the coverage history has unknown times"
 assert_row beta "claude${tab}interactive${tab}open${tab}$((base + 1000))${tab}-${tab}-${tab}250${tab}150${tab}1100${tab}300" \
     "a session inside the coverage history is measured"
 printf 'HYDRA_ACTIVITY_COVERAGE\t1\t0\n%s\t%s\n' $((base + 300)) $((base + 50)) > "$project_dir/activity/coverage"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+feed="$(rows 2500)"
 assert_contains "$feed" "X${tab}Activity coverage unreadable" "damaged coverage is reported"
 assert_row alpha "codex${tab}interactive${tab}ended${tab}$base${tab}$((base + 600))${tab}done${tab}-${tab}-${tab}-${tab}-" \
     "damaged coverage makes times unknown"
 rm -f "$project_dir/activity/coverage"
 ln -s "$test_root/coverage" "$project_dir/activity/coverage"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+feed="$(rows 2500)"
 assert_contains "$feed" "X${tab}Skipped symlinked activity coverage" "symlinked coverage is not followed"
 assert_row alpha "codex${tab}interactive${tab}ended${tab}$base${tab}$((base + 600))${tab}done${tab}-${tab}-${tab}600${tab}0" \
     "symlinked coverage counts as none"
 rm -f "$project_dir/activity/coverage"
 coverage 0 50 300 350 1000 1050 1450
-settled_rows="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+settled_rows="$(rows 2500)"
 
 # Malformed input: a torn last line, garbage, a bad time, an oversized line
 # and unrelated events are skipped; the rest still counts.
@@ -182,25 +182,18 @@ cp "$alpha_log" "$test_root/alpha.jsonl"
     printf '{"schema_version":1,"event_id":"evt_z","sequence":92,"occurred_at":"%s","instance_id":"%s","type":"exec.completed","actor":{"kind":"hydra","id":"local"},"payload":{"padding":"%s"}}\n' "$(iso $((base + 5)))" "$alpha_i" "$(awk 'BEGIN { for (i = 0; i < 33000; i++) printf "x" }')"
     printf '{"schema_version":1,"event_id":"evt_w","sequence":93,"occurred_at":"%s","instance_id":"%s","type":"activity.changed","actor":{"kind":"observer","id":"tmux"},"payload":{"state":"acti' "$(iso $((base + 550)))" "$alpha_i"
 } >> "$alpha_log"
-assert_equal "$settled_rows" "$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)" "malformed and torn lines are discarded"
+assert_equal "$settled_rows" "$(rows 2500)" "malformed and torn lines are discarded"
 cp "$test_root/alpha.jsonl" "$alpha_log"
 
 # Symbolic links are not followed: a linked log contributes no session.
 mv "$alpha_log" "$test_root/alpha-real.jsonl"
 ln -s "$test_root/alpha-real.jsonl" "$alpha_log"
-assert_equal "" "$(row_for alpha "$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)")" "a symlinked event log is not read"
+assert_equal "" "$(row_for alpha "$(rows 2500)")" "a symlinked event log is not read"
 rm -f "$alpha_log"
 mv "$test_root/alpha-real.jsonl" "$alpha_log"
 
-# Limits: the newest sessions are kept and the cut is announced.
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 HYDRA_SESSIONS_MAX_ROWS=2 rows 2500)"
-assert_equal 2 "$(printf '%s\n' "$feed" | grep -c "^H$tab")" "the row limit holds"
-assert_contains "$feed" "X${tab}More than 2 head sessions; showing the newest" "exceeding the row limit is announced"
-assert_equal "$gamma_3 $gamma_2" "$(printf '%s\n' "$feed" | grep "^H$tab" | cut -f 3 | tr '\n' ' ' | sed 's/ $//')" "the newest sessions are the ones kept"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 HYDRA_SESSIONS_MAX_HEADS=3 rows 2500)"
-assert_contains "$feed" "X${tab}More than 3 heads; sessions are a partial sample" "exceeding the head limit is announced"
 dd if=/dev/zero bs=1024 count=9000 2>/dev/null | tr '\0' 'x' > "$(dirname "$alpha_log")/archive/events-big.jsonl"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)"
+feed="$(rows 2500)"
 assert_contains "$feed" "X${tab}Skipped an event log over 8 MiB" "an oversized event file is skipped and announced"
 assert_equal "$(row_for alpha "$settled_rows")" "$(row_for alpha "$feed")" "the head's other files still count"
 rm -f "$(dirname "$alpha_log")/archive/events-big.jsonl"
@@ -209,38 +202,13 @@ rm -f "$(dirname "$alpha_log")/archive/events-big.jsonl"
 "$hydra" events retain --project "$project" --head "$alpha" --max-events 2 --archive-keep-seconds 3600 --apply >/dev/null 2>&1
 assert_success $? "the head's older events are archived"
 assert_equal 2 "$(wc -l < "$alpha_log" | tr -d ' ')" "the live log holds only its tail"
-assert_equal "$settled_rows" "$(HYDRA_SESSIONS_NO_CACHE=1 rows 2500)" "sessions read archived events"
+assert_equal "$settled_rows" "$(rows 2500)" "sessions read archived events"
 
-# Checkpoints: the same rows with and without them, when they are first
-# written, reused, extended by new events, damaged, or outrun by a repair.
-# shellcheck disable=SC2034 # Read by workflow_sessions_rows.
-HYDRA_SESSIONS_CHECKPOINT_EVENTS=1
-cache="$HYDRA_HOME/cache/sessions/$project"
-assert_equal "$settled_rows" "$(rows 2500)" "the first cached read agrees"
-if [ -f "$cache/$alpha.tsv" ] && [ -f "$cache/$beta.tsv" ]; then status=0; else status=1; fi
-assert_success "$status" "settled history is checkpointed"
-assert_equal 600 "$(test_file_mode "$cache/$alpha.tsv")" "checkpoints are private"
-assert_equal "" "$(find "$cache" -name '*.next.*')" "no partial checkpoint is left"
-assert_equal "$settled_rows" "$(rows 2500)" "a read from checkpoints agrees"
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9000)" "$(rows 9000)" "checkpoints agree at a later time"
 activity "$beta" "$beta_i" 8000 quiet 7990
 observed "$beta" "$beta_i" 8200 adapter running reported
 event "$gamma" "$gamma_3" 8300 lifecycle.torn-down local '{}'
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9000)" "$(rows 9000)" "events after a checkpoint are added to it"
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9100)" "$(rows 9100)" "and are checkpointed in turn"
-printf 'HYDRA_SESSION_CHECKPOINT\t1\t3\nI\tgarbage\nZ\t1\n' > "$cache/$beta.tsv"
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9100)" "$(rows 9100)" "a damaged checkpoint is ignored"
-sed '$d' "$cache/$gamma.tsv" > "$cache/$gamma.tsv.cut" && mv "$cache/$gamma.tsv.cut" "$cache/$gamma.tsv"
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9100)" "$(rows 9100)" "a torn checkpoint is ignored"
 beta_log="$(state_v2_head_dir "$project" "$beta")/events/events.jsonl"
 sed -n '1,3p' "$beta_log" > "$beta_log.cut" && mv "$beta_log.cut" "$beta_log"
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9100)" "$(rows 9100)" "a log shorter than its checkpoint is read again"
-rm -rf "$HYDRA_HOME/cache"
-ln -s "$test_root/elsewhere" "$HYDRA_HOME/cache"
-assert_equal "$(HYDRA_SESSIONS_NO_CACHE=1 rows 9100)" "$(rows 9100)" "a symlinked cache is not used"
-if [ -e "$test_root/elsewhere" ]; then status=1; else status=0; fi
-assert_success "$status" "nothing is written through a symlinked cache"
-rm -f "$HYDRA_HOME/cache"
 
 # The command: schema 5, session rows before the closing counts, and the
 # native reader and exporter accept it.
@@ -306,10 +274,9 @@ watched_hours() {
 }
 pair() { printf '%s\n%s\n' "$(row_for long "$1" | cut -f 5-)" "$(row_for twin "$1" | cut -f 5-)"; }
 same() { [ "$(row_for long "$1" | cut -f 5-)" = "$(row_for twin "$1" | cut -f 5-)" ] && [ -n "$(row_for long "$1")" ]; }
-maintain() { session_maintain_head "$project" "$1" $((base + $2)); }
+maintain() { fleet_native sessions maintain $((base + $2)) "$1"; }
 t0=200000
 hour=3600
-rm -rf "$HYDRA_HOME/cache"
 new_head long; long=$head_id; long_i=$instance_id
 new_head twin; twin=$head_id; twin_i=$instance_id
 long_log="$(event_activity_file "$project" "$long" "$long_i")"
@@ -319,7 +286,7 @@ simulate "$long" "$long_i" "$t0" $((100 * hour))
 simulate "$twin" "$twin_i" "$t0" $((100 * hour))
 watched_hours "$t0" 101
 at=$((t0 + 100 * hour))
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows "$at")"
+feed="$(rows "$at")"
 if same "$feed"; then status=0; else status=1; pair "$feed"; fi
 assert_success "$status" "two heads with the same events have the same row"
 before_bytes="$(wc -c < "$long_log" | tr -d ' ')"
@@ -340,18 +307,15 @@ if [ -x "${HYDRA_CORE:-}" ]; then
 fi
 assert_equal "$before_events" "$(($(sed -n '1p' "$long_log.next-sequence") - 1))" "the sequence cursor still counts every event"
 assert_equal "HYDRA_SESSION_CHECKPOINT${tab}2" "$(sed -n '1p' "$(dirname "$long_log")/session-checkpoint" | cut -f 1-2)" "the removed activity is folded into a session checkpoint"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows "$at")"
+feed="$(rows "$at")"
 if same "$feed"; then status=0; else status=1; pair "$feed"; fi
 assert_success "$status" "the row is the same after the activity log is trimmed"
-feed="$(rows "$at")"
-if same "$feed" && same "$(rows "$at")"; then status=0; else status=1; pair "$feed"; fi
-assert_success "$status" "and with the feed's own checkpoints"
 simulate "$long" "$long_i" $((t0 + 100 * hour)) "$hour"
 simulate "$twin" "$twin_i" $((t0 + 100 * hour)) "$hour"
 at=$((t0 + 101 * hour))
 maintain "$long" "$at"
 feed="$(rows "$at")"
-if same "$feed" && same "$(HYDRA_SESSIONS_NO_CACHE=1 rows "$at")"; then status=0; else status=1; pair "$feed"; fi
+if same "$feed"; then status=0; else status=1; pair "$feed"; fi
 assert_success "$status" "a second pass extends the checkpoint and the row still agrees"
 if [ "$(wc -l < "$long_log" | tr -d ' ')" -le 40 ]; then status=0; else status=1; fi
 assert_success "$status" "the log stays bounded"
@@ -371,17 +335,17 @@ assert_success "$status" "it is summarised once its coverage is final"
 if [ ! -e "$long_log" ] && [ ! -e "$(dirname "$long_log")/session-checkpoint" ]; then status=0; else status=1; fi
 assert_success "$status" "the summary replaces its checkpoint and activity log"
 feed="$(rows $((end + 60)))"
-if same "$feed" && same "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 60)))"; then status=0; else status=1; pair "$feed"; fi
+if same "$feed"; then status=0; else status=1; pair "$feed"; fi
 assert_success "$status" "the summarised row equals the one derived from every event"
 summarised_row="$(row_for long "$feed")"
 twin_row="$(row_for twin "$feed")"
 long_events="$(state_v2_head_dir "$project" "$long")/events/events.jsonl"
 mv "$long_events" "$test_root/long-events.jsonl"
-assert_equal "$summarised_row" "$(row_for long "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 9000)))")" "the summary is the row with no events left"
+assert_equal "$summarised_row" "$(row_for long "$(rows $((end + 9000)))")" "the summary is the row with no events left"
 mv "$test_root/long-events.jsonl" "$long_events"
 cp "$project_dir/activity/coverage" "$test_root/coverage-kept"
 printf 'HYDRA_ACTIVITY_COVERAGE\t1\t%s\n' $((base + end + 100)) > "$project_dir/activity/coverage"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 200)))"
+feed="$(rows $((end + 200)))"
 assert_equal "-${tab}-${tab}-${tab}-" "$(row_for twin "$feed" | cut -f 11-)" "once coverage history moves past a session its events no longer say"
 assert_equal "$summarised_row" "$(row_for long "$feed")" "but its summary keeps the times"
 cp "$test_root/coverage-kept" "$project_dir/activity/coverage"
@@ -393,25 +357,18 @@ if [ -f "$project_dir/sessions/$alpha_i" ]; then status=0; else status=1; fi
 assert_success "$status" "event retention summarises the head's finished sessions"
 if [ -e "$project_dir/sessions/$delta_i" ]; then status=1; else status=0; fi
 assert_success "$status" "an old session has no summary"
-old_row="$(row_for delta "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 60)))")"
+old_row="$(row_for delta "$(rows $((end + 60)))")"
 assert_contains "$old_row" "${tab}ended${tab}" "and is derived from its events"
 maintain "$delta" $((end + 60))
 if [ -f "$project_dir/sessions/$delta_i" ]; then status=0; else status=1; fi
 assert_success "$status" "a pass over its head summarises it"
-assert_equal "$old_row" "$(row_for delta "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 60)))")" "with the row it had"
-
-# Summaries read are bounded, most recently written first; the rest are
-# announced and never derived again from what is left of their events.
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 HYDRA_SESSIONS_MAX_SUMMARIES=1 rows $((end + 60)))"
-assert_contains "$feed" "X${tab}More than 1 finished sessions summarised; reading the most recent" "the summary limit is announced"
-assert_equal "$delta_i" "$(printf '%s\n' "$feed" | awk -F '\t' '$1 == "H" && ($3 == a || $3 == l || $3 == d) { print $3 }' \
-    a="$alpha_i" l="$long_i" d="$delta_i")" "the most recent summary is read and the others are not re-derived"
+assert_equal "$old_row" "$(row_for delta "$(rows $((end + 60)))")" "with the row it had"
 
 # A summary or session checkpoint that cannot be read is announced; the
 # session's times are never made up from what remains.
 cp "$project_dir/sessions/$long_i" "$test_root/long-summary"
 printf 'HYDRA_SESSION_SUMMARY\t1\nhead\tnot-a-head\n' > "$project_dir/sessions/$long_i"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 60)))"
+feed="$(rows $((end + 60)))"
 assert_contains "$feed" "X${tab}Skipped an unreadable session summary" "an unreadable summary is announced"
 assert_equal "" "$(row_for long "$feed")" "and its session is not derived from what remains"
 cp "$test_root/long-summary" "$project_dir/sessions/$long_i"
@@ -421,26 +378,51 @@ simulate "$open" "$open_i" "$t0" $((3 * hour))
 maintain "$open" $((t0 + 3 * hour))
 open_checkpoint="$(state_v2_head_dir "$project" "$open")/instances/$open_i/session-checkpoint"
 printf 'HYDRA_SESSION_CHECKPOINT\t2\t1\nI\tgarbage\nZ\t1\n' > "$open_checkpoint"
-feed="$(HYDRA_SESSIONS_NO_CACHE=1 rows $((t0 + 3 * hour)))"
+feed="$(rows $((t0 + 3 * hour)))"
 assert_contains "$feed" "X${tab}A session checkpoint is missing or unreadable; its times are unknown" "an unreadable checkpoint is announced"
 assert_equal "-${tab}-${tab}-${tab}-" "$(row_for open "$feed" | cut -f 11-)" "and the session's times are unknown"
 rm -f "$open_checkpoint"
-assert_equal "-${tab}-${tab}-${tab}-" "$(row_for open "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((t0 + 3 * hour)))" | cut -f 11-)" \
+assert_equal "-${tab}-${tab}-${tab}-" "$(row_for open "$(rows $((t0 + 3 * hour)))" | cut -f 11-)" \
     "a missing checkpoint leaves them unknown too"
 
-# The recorder's pass is throttled and takes heads in turn: with room for one
-# head per pass, the two heads that keep activity logs (open and twin) are
-# each maintained once over two passes.
+# The recorder's pass is throttled, and takes the heads that keep an activity
+# log in turn: 64 a pass. 70 heads of the same open session, open and twin last.
 stamp="$project_dir/activity/maintained"
+heads="$project_dir/heads"
+copy_heads() { # <count> <first number>: heads as open is, each with its own ID
+    awk -v count="$1" -v first="$2" 'BEGIN { for (i = 0; i < count; i++) printf "head_%020x\n", first + i }' | while read -r copy; do
+        cp -R "$heads/$open" "$heads/$copy"
+        printf '%s\n' "$copy" > "$heads/$copy/head-id"
+    done
+}
+copy_heads 70 1
 rm -f "$stamp"
-HYDRA_SESSIONS_MAINTAIN_HEADS=1 session_maintain_due "$project" $((base + end + 1000))
-assert_equal "$((base + end + 1000)) 1" "$(tr '\n' ' ' < "$stamp" | sed 's/ $//')" "a pass records when it ran and where the next starts"
-HYDRA_SESSIONS_MAINTAIN_HEADS=1 session_maintain_due "$project" $((base + end + 1010))
-assert_equal "$((base + end + 1000)) 1" "$(tr '\n' ' ' < "$stamp" | sed 's/ $//')" "no pass runs within the interval"
-HYDRA_SESSIONS_MAINTAIN_HEADS=1 session_maintain_due "$project" $((base + end + 1000 + HYDRA_SESSIONS_MAINTAIN_SECONDS))
-assert_equal 2 "$(sed -n '2p' "$stamp")" "the next pass takes the next head"
+fleet_native sessions maintain $((base + end + 1000))
+assert_equal "$((base + end + 1000)) 64" "$(tr '\n' ' ' < "$stamp" | sed 's/ $//')" "a pass records when it ran and where the next starts"
+if [ -f "$project_dir/sessions/$twin_i" ]; then status=1; else status=0; fi
+assert_success "$status" "a pass takes no more heads than that"
+fleet_native sessions maintain $((base + end + 1010))
+assert_equal "$((base + end + 1000)) 64" "$(tr '\n' ' ' < "$stamp" | sed 's/ $//')" "no pass runs within the interval"
+fleet_native sessions maintain $((base + end + 1600))
 if [ -f "$project_dir/sessions/$twin_i" ] && [ ! -e "$(event_activity_file "$project" "$twin" "$twin_i")" ]; then status=0; else status=1; fi
-assert_success "$status" "between them both heads are maintained"
-assert_equal "$twin_row" "$(row_for twin "$(HYDRA_SESSIONS_NO_CACHE=1 rows $((end + 60)))")" "and the summarised twin keeps its row"
+assert_success "$status" "the next pass goes on with the heads after them"
+assert_equal "$twin_row" "$(row_for twin "$(rows $((end + 60)))")" "and the summarised twin keeps its row"
+
+# Limits: the newest sessions are kept, the newest summaries read, and what is
+# left out is announced.
+awk -v log_file="$alpha_log" -v project="$project" -v head="$alpha" 'BEGIN {
+    for (i = 1; i <= 300; i++) printf "{\"schema_version\":1,\"event_id\":\"evt_c%019d\",\"sequence\":%d,\"occurred_at\":\"2023-11-%02dT%02d:%02d:00Z\",\"project_id\":\"%s\",\"head_id\":\"%s\",\"instance_id\":\"instance_%020x\",\"run_id\":null,\"type\":\"lifecycle.started\",\"actor\":{\"kind\":\"hydra\",\"id\":\"local\"},\"payload\":{\"profile\":\"codex\"}}\n", i, 1000 + i, 25 + int(i / 200), int(i % 200 / 60), i % 200 % 60, project, head, 4096 + i >> log_file
+}'
+feed="$(rows $((end + 60)))"
+assert_equal 256 "$(printf '%s\n' "$feed" | grep -c "^H$tab")" "the row limit holds"
+assert_contains "$feed" "X${tab}More than 256 head sessions; showing the newest" "exceeding the row limit is announced"
+assert_equal "$(printf 'instance_%020x' 4396)" "$(printf '%s\n' "$feed" | grep "^H$tab" | cut -f 3,8 | sort -t "$tab" -k 2n | tail -n 1 | cut -f 1)" "the newest sessions are the ones kept"
+touch -t 202001010000 "$project_dir/sessions/$long_i"
+awk -v directory="$project_dir/sessions" 'BEGIN { for (i = 0; i < 4100; i++) { file = sprintf("%s/instance_%020x", directory, 65536 + i); print "HYDRA_SESSION_SUMMARY\t1" > file; close(file) } }'
+feed="$(rows $((end + 60)))"
+assert_contains "$feed" "X${tab}More than 4096 finished sessions summarised; reading the most recent" "the summary limit is announced"
+assert_equal "" "$(printf '%s\n' "$feed" | awk -F '\t' -v id="$long_i" '$3 == id')" "a summary that is left out is not derived again"
+copy_heads 450 1000
+assert_contains "$(rows $((end + 60)))" "X${tab}More than 512 heads; sessions are a partial sample" "exceeding the head limit is announced"
 
 test_summary

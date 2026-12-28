@@ -22,8 +22,7 @@ void f_say_data(const struct f_caller *caller, const char *action);
 
 /* Refuses to do what only the user does ("answer a run's question") inside an
  * agent's head or a step of a run, unless HYDRA_PLAN_ALLOW_AGENT=1. It stops an
- * obedient agent, and is no security boundary (lib/workflow_plan.sh has the
- * same for commands that are still shell). */
+ * obedient agent, and is no security boundary. */
 HYDRA_MUST_USE bool f_by_user(const struct f_caller *caller, const char *action, const char *next);
 
 /* Whether --json or -j is among the words. */

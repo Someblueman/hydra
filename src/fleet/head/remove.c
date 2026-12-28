@@ -2,6 +2,7 @@
 #include "fleet/head/head.h"
 #include "fleet/admission/admission.h"
 #include "fleet/events/events.h"
+#include "fleet/sessions/sessions.h"
 #include "fleet/messages/messages.h"
 #include "fleet/reports/reports.h"
 #include "fleet/state/locks.h"
@@ -78,7 +79,7 @@ static bool finish(const struct going *g) {
     if (!set_state(g, "stopped")) return false;
     if (!*g->instance) return true;
     if (report_observed(&ended) != REPORT_DONE || !leave_admission(g) || !add_event(g, "lifecycle.torn-down", "{}")) return false;
-    (void)event_sessions_summarise(g->head.project, g->head.id);
+    session_ended_maintain(g->head.project, g->head.id);
     tell_hook(g, "post-teardown", "");
     return true;
 }
@@ -193,7 +194,7 @@ static bool mark_ended(const struct going *g) {
     if (!set_state(g, "stopped")) return false;
     if (add_event(g, "lifecycle.torn-down", "{\"reconciled\":true}") && *g->instance) {
         (void)leave_admission(g);
-        (void)event_sessions_summarise(g->head.project, g->head.id);
+        session_ended_maintain(g->head.project, g->head.id);
     }
     (void)message_archive(g->branch);
     return true;
