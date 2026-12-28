@@ -58,16 +58,27 @@ static char *next_column(char **rest) {
     *rest = *end ? end + 1 : end; *end = '\0';
     return column;
 }
+/* Why a step was not run, "" when it was. */
+static char *skipped(const char *directory, const char *attempts) {
+    char name[128];
+    return f_format(name, sizeof(name), "attempt-%s/skipped", attempts) ? strdup("") : f_record_text(directory, name);
+}
+static void print_step_text(const char *directory, const char *id, const char *kind, const char *state, const char *attempts) {
+    char *why = skipped(directory, attempts); bool ran = !why || !*why;
+    printf("  %s [%s]: %s%s (attempts=%s)\n", id, kind, ran ? "" : "skipped, ", ran ? state : why, attempts);
+    free(why);
+}
+static void print_step_json(const char *id, const char *state, const char *attempts, bool first) {
+    fputs(first ? "{\"step_id\":" : ",{\"step_id\":", stdout); f_print_json(id); fputs(",\"state\":", stdout); f_print_json(state);
+    printf(",\"attempts\":%s}", number(attempts) ? attempts : "null");
+}
 static void print_step(const struct status *status, const char *id, const char *kind, bool json, bool first) {
-    char directory[F_PATH], attempt[128], *state, *attempts, *why;
+    char directory[F_PATH], *state, *attempts;
     if (f_format(directory, sizeof(directory), "%s/steps/%s", status->directory, id)) return;
     state = f_record_text(directory, "state"); attempts = f_record_text(directory, "attempts");
-    why = !json && attempts && !f_format(attempt, sizeof(attempt), "attempt-%s/skipped", attempts) ? f_record_text(directory, attempt) : NULL;
-    if (state && attempts && json) {
-        fputs(first ? "{\"step_id\":" : ",{\"step_id\":", stdout); f_print_json(id); fputs(",\"state\":", stdout); f_print_json(state);
-        printf(",\"attempts\":%s}", number(attempts) ? attempts : "null");
-    } else if (state && attempts) printf("  %s [%s]: %s%s (attempts=%s)\n", id, kind, why && *why ? "skipped, " : "", why && *why ? why : state, attempts);
-    free(state); free(attempts); free(why);
+    if (state && attempts && json) print_step_json(id, state, attempts, first);
+    else if (state && attempts) print_step_text(directory, id, kind, state, attempts);
+    free(state); free(attempts);
 }
 static void print_steps(const struct status *status, bool json) {
     char *rest = NULL; bool first = true;

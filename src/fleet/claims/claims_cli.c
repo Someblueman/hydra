@@ -31,13 +31,17 @@ static bool print_claim(const char *claim, const char *id, bool json, bool first
     for (size_t i = 0; i < FIELDS; i++) free(fields[i]);
     return read;
 }
+/* Leaves out an expired claim that is now deleted; one that cannot be deleted
+ * is still shown. */
+static bool current(const char *directory, const char *id, char claim[F_PATH]) {
+    if (!f_record_directory(directory, id) || f_path(claim, F_PATH, directory, id)) return false;
+    return !expired(claim) || (f_remove_tree(claim) && f_record_directory(directory, id));
+}
 static int print_claims(const char *directory, bool json) {
     struct f_names claims; char claim[F_PATH]; bool any = false; int status = f_names_load(&claims, directory, "claim_") ? 0 : 1;
     if (json) fputs("{\"schema_version\":1,\"ok\":true,\"command\":\"claim list\",\"data\":{\"claims\":[", stdout);
     for (size_t i = 0; !status && i < claims.count; i++) {
-        if (!f_record_directory(directory, claims.names[i]) || f_path(claim, sizeof(claim), directory, claims.names[i])) continue;
-        /* One that cannot be deleted is still shown. */
-        if (expired(claim) && (!f_remove_tree(claim) || !f_record_directory(directory, claims.names[i]))) continue;
+        if (!current(directory, claims.names[i], claim)) continue;
         if (print_claim(claim, claims.names[i], json, !any)) any = true; else status = 1;
     }
     if (json) puts("]}}"); else if (!any && !status) puts("No active claims");
