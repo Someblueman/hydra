@@ -78,6 +78,8 @@ pid_t wdr_spawn(struct wdr_run *run, char *const argv[]);
 int wdr_hook(struct wdr_run *run, char *out, size_t size, bool quiet, const char *operation, const char *a, const char *b);
 int wdr_capture(char *const argv[], char *out, size_t size);
 int wdr_fork_next(struct wdr_run *run, char *out, size_t size);
+/* Makes step ask its question, or, with NULL, takes up the answers to all. */
+int wdr_fork_approval(struct wdr_run *run, const char *step);
 void wdr_reap(struct wdr_run *run);
 bool wdr_pid_alive(struct wdr_run *run, const char *pid_text);
 /* "<pid> <when it started>", which tells a process from a later one with its

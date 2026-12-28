@@ -281,7 +281,7 @@ static int attempt_mkdir(const struct wdr_run *run, size_t step, const char *att
 int wdr_start_step(struct wdr_run *run, size_t step) {
     char attempts[64], attempt[32], dir[F_PATH], path[F_PATH], detail[64], started[32];
     struct wdr_step *s = &run->steps[step];
-    if (same(s->kind, "approval-wait")) return wdr_hook(run, NULL, 0, false, "approval-create", s->id, NULL);
+    if (same(s->kind, "approval-wait")) return wdr_fork_approval(run, s->id);
     if (same(s->kind, "task")) return wdr_task_start(run, step);
     wdr_step_line(run, step, "attempts", attempts, sizeof(attempts));
     snprintf(attempt, sizeof(attempt), "%ld", wdr_shell_number(attempts) + 1);

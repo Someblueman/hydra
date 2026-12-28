@@ -242,45 +242,37 @@ static void gate_question(json_object *verdict, const char *commit, char *out, s
         (void)snprintf(out, size, "%s gave no verdict on commit %.12s. Go on without a review?", who, commit);
 }
 /* What a protected-paths gate asks about the work of the whole run. */
-static bool protected_answer(const char *run, json_object *step, char *const argv[], char *text, size_t size) {
+static int protected_question(const char *run, json_object *step, const char *commit, const char *worktree, char *text, size_t size) {
     char *base = f_read_line(run, "base-commit", 128);
-    int asks = base ? plan_protect_question(step, argv[1], base, argv[0], text, size) : -1;
+    int asks = base ? plan_protect_question(step, worktree, base, commit, text, size) : -1;
     free(base);
-    if (!asks) puts("pass\tprotected.unchanged");
-    else if (asks > 0) printf("ask\t%s\n", text);
-    return asks >= 0;
+    return asks;
 }
-/* What a gate asks about the checks of the pushed commit. */
-static bool checks_answer(const char *run, json_object *step, const char *commit, char *text, size_t size) {
-    int asks = plan_checks_question(run, step, commit, text, size);
-    if (!asks) puts("pass\tchecks.passed");
-    else if (asks > 0) printf("ask\t%s\n", text);
-    return asks >= 0;
+static bool approved(json_object *verdict, const char *commit) {
+    json_object *independent = NULL;
+    bool same = json_object_object_get_ex(verdict, "independent", &independent) && independent && !json_object_get_boolean(independent);
+    return is(f_string(verdict, "verdict"), "approve") && is(f_string(verdict, "commit"), commit) && !same;
 }
-/* question <run> <step> <commit> <worktree>: "ask<TAB>question" for what a gate
- * asks the user about the commit its head is on, or "pass<TAB>event" when the
- * run may go on without an answer. */
-json_object *plan_question_cli(int argc, char **argv) {
-    char path[F_PATH], text[PLAN_QUESTION_LIMIT + 1];
-    json_object *compiled = NULL, *step = NULL, *verdict = NULL, *independent = NULL;
-    bool printed = false;
-    if (argc == 5 && !f_path(path, sizeof(path), argv[1], "compiled.json") && (compiled = plan_read(path)))
-        step = plan_find(f_field(f_field(compiled, "plan"), "steps"), argv[2]);
-    if (plan_review_gate(step) && (verdict = plan_review_read(argv[1], f_string(args_of(step), "review")))) {
-        bool same = json_object_object_get_ex(verdict, "independent", &independent) && independent && !json_object_get_boolean(independent);
-        gate_question(verdict, argv[3], text, sizeof(text));
-        if (is(f_string(verdict, "verdict"), "approve") && is(f_string(verdict, "commit"), argv[3]) && !same)
-            puts("pass\treview.approved");
-        else printf("ask\t%s\n", text);
-        printed = true;
-    } else if (plan_protect_gate(step)) {
-        printed = protected_answer(argv[1], step, argv + 3, text, sizeof(text));
-    } else if (plan_checks_gate(step)) {
-        printed = checks_answer(argv[1], step, argv[3], text, sizeof(text));
-    } else if (plan_human(step) && plan_question(f_field(args_of(step), "question"))) {
-        printf("ask\t%s\n", f_string(args_of(step), "question"));
-        printed = true;
-    }
-    json_object_put(verdict); json_object_put(compiled);
-    return printed ? NULL : plan_failure("workflow plan question", "no_question", "the step has no question or its review was not recorded", "inspect the run directory");
+/* 1 with a question, 0 when the review approves the commit, -1 without one. */
+static int review_question(const char *run, json_object *step, const char *commit, char *text, size_t size) {
+    json_object *verdict = plan_review_read(run, f_string(args_of(step), "review"));
+    int asks = !verdict ? -1 : approved(verdict, commit) ? 0 : 1;
+    if (asks > 0) gate_question(verdict, commit, text, size);
+    json_object_put(verdict);
+    return asks;
+}
+bool plan_question_ask(const char *run, const char *id, const char *commit, const char *worktree, char text[PLAN_QUESTION_LIMIT + 1], bool *asks) {
+    char path[F_PATH]; const char *event = "";
+    json_object *compiled = f_path(path, sizeof(path), run, "compiled.json") ? NULL : plan_read(path), *step = compiled ? plan_find(f_field(f_field(compiled, "plan"), "steps"), id) : NULL;
+    size_t size = PLAN_QUESTION_LIMIT + 1U;
+    int result = -1;
+    if (plan_review_gate(step)) { event = "review.approved"; result = review_question(run, step, commit, text, size); }
+    if (result >= 0) goto done;
+    if (plan_protect_gate(step)) { event = "protected.unchanged"; result = protected_question(run, step, commit, worktree, text, size); }
+    else if (plan_checks_gate(step)) { event = "checks.passed"; result = plan_checks_question(run, step, commit, text, size); }
+    else if (plan_human(step) && plan_question(f_field(args_of(step), "question"))) result = f_copy(text, size, f_string(args_of(step), "question")) ? -1 : 1;
+done:
+    json_object_put(compiled);
+    *asks = result > 0;
+    return result > 0 || (!result && !f_copy(text, size, event));
 }

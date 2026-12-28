@@ -3,6 +3,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
 #include "fleet/workflow/workflow_schedule.h"
+#include "fleet/approval/approval.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -181,6 +182,20 @@ int wdr_fork_next(struct wdr_run *run, char *out, size_t size) {
     read_output(pipe_fds[0], out, size);
     close(pipe_fds[0]);
     return wait_child(pid);
+}
+
+int wdr_fork_approval(struct wdr_run *run, const char *step) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        struct approval_run questions; bool done;
+        child_reset();
+        setenv("LC_ALL", "C", 1);
+        approval_open(&questions, run->dir);
+        done = step ? approval_ask(&questions, step) : approval_take_up(&questions);
+        fflush(stdout);
+        _exit(done ? 0 : 1);
+    }
+    return pid < 0 ? 1 : wait_child(pid);
 }
 
 bool wdr_zombie(pid_t pid) {

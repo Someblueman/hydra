@@ -99,7 +99,7 @@ grep -q "hydra plan decide approve|reject $run --step look" "$root/status.out"
 assert_success $? 'and how to answer'
 question_lock="$HYDRA_HOME/locks/workflow_approval_${run}_look.lock"
 mkdir "$question_lock" && printf '%s\n' "$$" > "$question_lock/pid" && uname -n > "$question_lock/host"
-HYDRA_LOCK_RETRIES=1 hydra workflow --driver-hook approval-resume "$run_dir"
+HYDRA_LOCK_RETRIES=1 "$BUILD_DIR/hydra-fleet" workflow-approval take-up "$run_dir"
 assert_success $? 'a run that looks at a question while it is being answered goes on'
 rm -r "$question_lock"
 assert_equal "$question" "$(hydra workflow attention-data | grep approval_pending | awk -F '\t' '{print $NF}' | head -n 1)" 'Inbox gets the question'

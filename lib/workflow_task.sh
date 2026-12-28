@@ -11,10 +11,6 @@ workflow_task_initialize() {
     hydra_private_touch "$1/task-initialization.json" || return 1
     workflow_task_tool init "$1" "$(get_repo_root 2>/dev/null)" > "$1/task-initialization.json"
 }
-workflow_task_bindings_match() {
-    grep -q '^task_args' "$1/graph.tsv" || return 0
-    workflow_task_tool verify "$1" >/dev/null
-}
 # Usage: workflow_task_worker <run-dir> <step> <attempt>
 # The worker of one task attempt, a process of its own started by the driver.
 workflow_task_worker() {

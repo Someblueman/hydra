@@ -35,6 +35,18 @@ void f_say_data(const struct f_caller *caller, const char *action) {
     printf("{\"schema_version\":1,\"ok\":true,\"command\":\"%s %s\",\"data\":", caller->command, action);
 }
 
+static bool is_set(const char *name) { const char *value = getenv(name); return value && *value; }
+bool f_by_user(const struct f_caller *caller, const char *action, const char *next) {
+    const char *allowed = getenv("HYDRA_PLAN_ALLOW_AGENT"); bool head = is_set("HYDRA_HEAD_ID") || is_set("HYDRA_INSTANCE_ID"); struct hydra_text text = {0}; char *recovery;
+    if ((!head && !is_set("HYDRA_WORKFLOW_STEP")) || (allowed && !strcmp(allowed, "1"))) return true;
+    hydra_text_format(&text, "%s; experts can set HYDRA_PLAN_ALLOW_AGENT=1", next);
+    recovery = hydra_text_take(&text);
+    (void)f_say_no(caller, "agent_environment", recovery ? recovery : next, "refusing to %s from inside %s: the user approves plans", action,
+        head ? "an agent's head (HYDRA_HEAD_ID or HYDRA_INSTANCE_ID is set)" : "a step of a run (HYDRA_WORKFLOW_STEP is set)");
+    free(recovery);
+    return false;
+}
+
 void f_caller_json(struct f_caller *caller, int *argc, char **argv) {
     int kept = 0, at = 0;
     for (; at < *argc && strcmp(argv[at], "--"); at++) {

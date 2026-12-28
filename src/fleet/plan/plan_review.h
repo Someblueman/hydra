@@ -17,5 +17,8 @@ const char *plan_review_verdict(const char *text, char *reason, size_t size);
 /* The verdict a review step recorded, owned by the caller, or NULL. */
 json_object *plan_review_read(const char *run, const char *step);
 json_object *plan_review_record_cli(int argc, char **argv);
-json_object *plan_question_cli(int argc, char **argv);
+/* What a gate asks the user about the commit its head is on, in text, or, when
+ * the run may go on without an answer, the event that says why. False when the
+ * step has no question or its review was not recorded. */
+bool plan_question_ask(const char *run, const char *step, const char *commit, const char *worktree, char text[PLAN_QUESTION_LIMIT + 1], bool *asks);
 #endif

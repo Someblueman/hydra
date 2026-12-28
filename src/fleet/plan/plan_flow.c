@@ -250,14 +250,7 @@ json_object *plan_detach_cli(int argc, char **argv) {
     int input = argc >= 3 ? open(argv[1], O_RDONLY | O_NOFOLLOW) : -1;
     pid_t pid;
     if (input < 0) return plan_failure("workflow plan detach", "invalid_arguments", "use detach <stdin-file> <program> [<argument>...] with a readable file", "run hydra plan approve");
-    pid = fork();
-    if (pid == 0) {
-        int null = open("/dev/null", O_WRONLY);
-        if (setsid() < 0 || null < 0 || dup2(input, STDIN_FILENO) < 0 || dup2(null, STDOUT_FILENO) < 0 || dup2(null, STDERR_FILENO) < 0) _exit(127);
-        (void)signal(SIGHUP, SIG_IGN); (void)signal(SIGINT, SIG_DFL); (void)signal(SIGTERM, SIG_DFL); (void)signal(SIGPIPE, SIG_DFL);
-        execvp(argv[2], argv + 2);
-        _exit(127);
-    }
+    pid = f_detach(NULL, input, argv + 2);
     close(input);
     if (pid < 0) return plan_failure("workflow plan detach", "spawn_failed", "could not start the detached process", "check the process limit, then approve again");
     printf("%ld\n", (long)pid);

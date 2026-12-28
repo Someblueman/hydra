@@ -20,6 +20,12 @@ bool f_say_failed(const struct f_caller *caller);
 /* Prints the start of a JSON answer up to its data; "}" ends it. */
 void f_say_data(const struct f_caller *caller, const char *action);
 
+/* Refuses to do what only the user does ("answer a run's question") inside an
+ * agent's head or a step of a run, unless HYDRA_PLAN_ALLOW_AGENT=1. It stops an
+ * obedient agent, and is no security boundary (lib/workflow_plan.sh has the
+ * same for commands that are still shell). */
+HYDRA_MUST_USE bool f_by_user(const struct f_caller *caller, const char *action, const char *next);
+
 /* Takes --json and -j out of the words before "--". */
 void f_caller_json(struct f_caller *caller, int *argc, char **argv);
 /* An option: a text, a number between least and most, or a flag that is there

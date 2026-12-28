@@ -147,20 +147,10 @@ workflow_run_owner_fresh() {
     [ "$(($(date +%s) - _wrof_heartbeat))" -le 15 ]
 }
 
-workflow_bindings_match() {
-    _wbm_dir="$1"
-    _wbm_base="$(sed -n '1p' "$_wbm_dir/base-commit")"
-    [ "$(sed -n '1p' "$_wbm_dir/schema-version")" = 1 ] &&
-    [ "$(sed -n '1p' "$_wbm_dir/project-id")" = "$(hydra_get_project_id)" ] &&
-    git cat-file -e "$_wbm_base^{commit}" 2>/dev/null &&
-    # A compiled plan guards what it copied at admission instead of the checkout.
-    { [ -f "$_wbm_dir/compiled.json" ] || [ "$(git rev-parse HEAD 2>/dev/null || true)" = "$_wbm_base" ]; } &&
-    [ "$(git hash-object "$_wbm_dir/resolved.yml")" = "$(sed -n '1p' "$_wbm_dir/definition-hash")" ] &&
-    [ "$(workflow_parse "$_wbm_dir/resolved.yml" runtime | git hash-object --stdin)" = "$(git hash-object "$_wbm_dir/graph.tsv")" ] &&
-    workflow_data_bindings_match "$_wbm_dir" &&
-    workflow_plan_bindings_match "$_wbm_dir" &&
-    workflow_task_bindings_match "$_wbm_dir"
-}
+# Whether a run still is what was started (src/fleet/workflow/workflow_bindings.h).
+workflow_bindings_match() (
+    cmd_fleet_dispatch workflow-bindings "$1"
+)
 
 # The profile handoff needs durable run/step bindings as well as execution options.
 workflow_profile_command() {
@@ -269,10 +259,9 @@ workflow_step_command() {
     "$HYDRA_BIN_PATH" "$@"
 }
 
-# Usage: workflow_start_step <run-dir> <step> [<attempt>]
-# The shell half of a native drive (workflow_driver_hook): creates an approval
-# request, or, given the attempt number the driver recorded, runs that
-# attempt's worker in the foreground. The driver records each start itself.
+# Usage: workflow_start_step <run-dir> <step> <attempt>
+# The shell half of a native drive (workflow_driver_hook): runs the worker of the
+# attempt that the driver recorded, in the foreground.
 workflow_start_step() {
     _wss_dir="$1"
     _wss_id="$2"
@@ -292,10 +281,6 @@ workflow_start_step() {
     _wss_retry="$4"
     _wss_idem="$5"
     shift 5
-    if [ "$_wss_kind" = approval-wait ]; then
-        workflow_approval_create "$_wss_dir" "$_wss_id" "$1" "$7" "$6" "${11}"
-        return $?
-    fi
     # A worker is started only by the driver, which names its attempt.
     [ -n "$_wss_worker" ] || return 2
     if [ "$_wss_kind" = task ]; then
@@ -505,8 +490,6 @@ workflow_driver_hook() {
     case "${HYDRA_DRIVER_SHELL_FLAGS:-e}" in *e*) ;; *) set +e ;; esac
     case "$_wdh_op:$#" in
         step-worker:2) workflow_start_step "$_wdh_dir" "$1" "$2" ;;
-        approval-create:1) workflow_start_step "$_wdh_dir" "$1" ;;
-        approval-resume:0) workflow_approval_resume "$_wdh_dir" ;;
         repair:1) workflow_plan_repair "$_wdh_dir" "$1" ;;
         finish:0) workflow_plan_finish "$_wdh_dir" ;;
         retire:0) _load_lib workflow_retire; workflow_retire_verifiers "$_wdh_dir" ;;
