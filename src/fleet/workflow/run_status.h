@@ -7,6 +7,8 @@ int run_status_command(int argc, char **argv);
 /* The same as text for a caller that found the run itself. False when the
  * steps could not be read. */
 bool run_status_print_text(const char *directory, const char *run);
+/* Whether the process that last drove the run still is there. */
+bool run_owner_active(const char *directory);
 /* The directory of the project's runs, or false after saying why not. */
 bool run_status_runs(char directory[F_PATH], const char *command, bool json);
 #endif

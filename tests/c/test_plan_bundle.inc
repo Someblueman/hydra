@@ -138,14 +138,13 @@ static void materialized_bundle(json_object *compiled, const char *root) {
     assert(!f_path(path, sizeof(path), directory, "bundle/prompts/compose") && (text = f_read(path, 1024)) && !strcmp(text, bundle_prompt)); free(text);
     assert(!f_path(path, sizeof(path), directory, "bundle/assets/verifier") && (text = f_read(path, 1024)) && !strcmp(text, "echo one\n")); free(text);
 }
-/* Runs admit through the CLI and checks the error code it reports ("ok" on success). */
+/* Admits an artifact and checks the error code it reports ("ok" on success). */
 static void expect_admit(const char *artifact, const char *repo, const char *accepted, const char *stage, const char *code) {
-    char *argv[] = {"admit", (char *)artifact, (char *)repo, (char *)accepted, (char *)stage, NULL};
-    json_object *result = plan_cli(5, argv);
+    json_object *compiled = plan_read(artifact), *result = plan_admit(compiled, repo, accepted, stage);
     const char *actual = json_object_get_boolean(f_field(result, "ok")) ? "ok" : f_string(f_field(result, "error"), "code");
     if (!actual || strcmp(actual, code)) fprintf(stderr, "%s\n", json_object_to_json_string(result));
     assert(actual && !strcmp(actual, code) && (!strcmp(code, "ok") || f_string(f_field(result, "error"), "recovery")));
-    json_object_put(result);
+    json_object_put(result); json_object_put(compiled);
 }
 /* Each admission refusal reports its own cause. */
 static void admission_cases(const char *root, const char *repo, json_object *compiled, const char *digest) {

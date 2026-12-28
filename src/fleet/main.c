@@ -25,6 +25,7 @@
 #include "fleet/plan/plan.h"
 #include "fleet/workflow/workflow_statistics.h"
 #include "fleet/workflow/workflow_task.h"
+#include "fleet/runs/runs.h"
 #include "fleet/workflow/workflow_drive.h"
 #include "fleet/review.h"
 #include "fleet/review_task.h"
@@ -76,6 +77,7 @@ static bool early_command(int argc, char **argv, int *status) {
     if (argc >= 2 && !strcmp(argv[1], "wake")) { *status = wake_main(argc - 2, argv + 2); return true; }
     if (argc >= 2 && !strcmp(argv[1], "pool")) { *status = pool_command(argc - 2, argv + 2); return true; }
     if (argc >= 2 && !strcmp(argv[1], "schedule")) { *status = schedule_command(argc - 2, argv + 2); return true; }
+    if (argc >= 2 && !strcmp(argv[1], "workflow-run")) { *status = run_command(argc - 2, argv + 2); return true; }
     if (argc < 2 || strcmp(argv[1], "workflow-drive")) return false;
     *status = wdr_main(argc - 2, argv + 2);
     return true;

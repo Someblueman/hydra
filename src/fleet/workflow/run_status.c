@@ -12,12 +12,16 @@
 #define HEARTBEAT_SECONDS 15
 
 static bool number(const char *text) { return *text && strspn(text, "0123456789") == strlen(text); }
+bool run_owner_active(const char *directory) {
+    char started[F_PATH], *pid = f_record_text(directory, "owner-pid"); struct wdr_run none = {0}; bool active;
+    active = pid && !f_path(started, sizeof(started), directory, "owner-start") && wdr_same_process(&none, pid, started);
+    free(pid);
+    return active;
+}
 static bool owner_fresh(const char *directory) {
-    char started[F_PATH], *pid = f_record_text(directory, "owner-pid"), *heartbeat = f_record_text(directory, "heartbeat-at");
-    struct wdr_run *none = calloc(1, sizeof(*none)); bool fresh;
-    fresh = none && pid && heartbeat && !f_path(started, sizeof(started), directory, "owner-start") && wdr_same_process(none, pid, started) &&
-        number(heartbeat) && (long long)time(NULL) - strtoll(heartbeat, NULL, 10) <= HEARTBEAT_SECONDS;
-    free(pid); free(heartbeat); free(none);
+    char *heartbeat = f_record_text(directory, "heartbeat-at"); bool fresh;
+    fresh = heartbeat && run_owner_active(directory) && number(heartbeat) && (long long)time(NULL) - strtoll(heartbeat, NULL, 10) <= HEARTBEAT_SECONDS;
+    free(heartbeat);
     return fresh;
 }
 /* The driver of the latest drive, as its run.running event names it: native

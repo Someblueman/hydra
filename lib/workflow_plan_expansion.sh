@@ -78,33 +78,3 @@ workflow_plan_expansion() (
         workflow_plan_tool expansion-view "$_wpx_dir" "$_wpx_runs/$_wpx_run" "$_wpx_runs"
     fi
 )
-
-# Usage: workflow_plan_expansion_bind <compiled.json> <accepted-sha256> <stage-dir>
-# Sets _workflow_plan_expansion to the round directory when the artifact is an
-# admitted round; refuses a changed round, a changed dependency or a round that
-# already executed. Called inside cmd_workflow_plan's run subshell.
-workflow_plan_expansion_bind() {
-    _wpxb_round="$(dirname "$1")"
-    [ -f "$_wpxb_round/expansion.json" ] || return 0
-    _wpxb_runs="$(workflow_runs_dir)" || return 1
-    workflow_plan_tool expansion-bind "$_wpxb_round" "$2" "$_wpxb_runs" > "$3/expansion-bind.json" || {
-        cat "$3/expansion-bind.json" >&2
-        return 1
-    }
-    # A link to a run that was never published is cleared: no work started.
-    [ ! -f "$_wpxb_round/run-id" ] || rm -f "$_wpxb_round/run-id" || return 1
-    _workflow_plan_expansion="$_wpxb_round"
-}
-
-# Usage: workflow_plan_expansion_link <run-dir>
-# Records the round in the run and the run in the round. The link is created
-# exclusively, so a round never gets two runs.
-workflow_plan_expansion_link() {
-    cp "$_workflow_plan_expansion/expansion.json" "$1/plan-expansion.json" || return 1
-    _wpxl_run="$(awk -F '\t' '$1 == "run_id" { print $2; exit }' "$1/manifest.tsv")"
-    hydra_valid_id "$_wpxl_run" || return 1
-    (umask 077; set -C; printf '%s\n' "$_wpxl_run" > "$_workflow_plan_expansion/run-id") 2>/dev/null || {
-        echo 'Error: this expansion round already has a run; a version executes once' >&2
-        return 1
-    }
-}

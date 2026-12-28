@@ -1,8 +1,5 @@
 #!/bin/sh
 # Optional planning projections feed the existing workflow runtime.
-# Initialization is called inside cmd_workflow_plan's subshell, where these
-# private variables are intentionally scoped for the nested cmd_workflow call.
-# shellcheck disable=SC2030,SC2031
 
 workflow_plan_tool() (
     cmd_fleet_dispatch workflow-plan "$@"
@@ -99,37 +96,11 @@ cmd_workflow_plan() (
             workflow_plan_tool result "$(workflow_runs_dir)/$2"
             ;;
         run)
-            if [ "$#" -ne 4 ] || [ "$3" != --accept ]; then
-                cli_error 'workflow plan' acceptance_required 'run requires <compiled.json> --accept <sha256>' 'review workflow plan show and accept its exact digest'
-                exit 1
-            fi
-            # A launch owner was already checked when it started.
-            [ -n "${_workflow_plan_launch:-}" ] || workflow_plan_agent_guard 'workflow plan' 'run a plan' || exit 1
-            # Nor do the run's own agents get the override.
-            unset HYDRA_PLAN_ALLOW_AGENT
-            _cwp_root="$(get_repo_root 2>/dev/null)" || exit 1
-            _workflow_plan_stage="$(mktemp -d)" || exit 1
-            trap 'rm -rf "$_workflow_plan_stage"' EXIT
-            trap 'exit 130' INT
-            trap 'exit 143' TERM
-            trap 'exit 129' HUP
-            # An admitted expansion round executes once, with its admitted digest.
-            _load_lib workflow_plan_expansion
-            workflow_plan_expansion_bind "$2" "$4" "$_workflow_plan_stage" || exit 1
-            workflow_plan_tool admit "$2" "$_cwp_root" "$4" "$_workflow_plan_stage" > "$_workflow_plan_stage/admission.json" || {
-                cat "$_workflow_plan_stage/admission.json" >&2
-                exit 1
-            }
-            _cwp_project="$(hydra_get_project_id)" || exit 1
-            workflow_plan_tool heads "$_workflow_plan_stage/compiled.json" > "$_workflow_plan_stage/heads" || exit 1
-            while IFS= read -r _cwp_head; do
-                if state_v2_find_head_by_branch "$_cwp_project" "$_cwp_head" >/dev/null 2>&1; then
-                    cli_error 'workflow plan' head_exists "durable head state exists for $_cwp_head" 'use fresh head names in a newly compiled and accepted plan'
-                    exit 1
-                fi
-            done < "$_workflow_plan_stage/heads"
-            _workflow_plan_accepted="$4"
-            cmd_workflow run "$_workflow_plan_stage/workflow.yml"
+            # A launch owner names its record of the launch.
+            shift
+            if [ -n "${_workflow_plan_launch:-}" ]; then set -- "$@" --launch "$_workflow_plan_launch"; fi
+            workflow_native_driver > /dev/null || exit 1
+            cmd_fleet_dispatch workflow-run plan "$@"
             ;;
         ''|-h|--help)
             printf '%s\n' \
@@ -168,44 +139,6 @@ cmd_workflow_plan() (
     esac
 )
 
-workflow_plan_initialize() {
-    [ -n "${_workflow_plan_stage:-}" ] || return 0
-    cp "$_workflow_plan_stage/compiled.json" "$1/compiled.json" || return 1
-    state_v2_write_scalar "$1/plan-accepted" "$_workflow_plan_accepted" || return 1
-    # The launch owner's planning association travels with the run it creates.
-    for _wpi_name in planning-head planning-instance planning-branch epic; do
-        [ ! -f "${_workflow_plan_launch:-}/$_wpi_name" ] || cp "$_workflow_plan_launch/$_wpi_name" "$1/$_wpi_name" || return 1
-    done
-    if [ -n "${_workflow_plan_launch:-}" ]; then
-        _load_lib plan_away
-        plan_away_record "$_workflow_plan_launch" "$1" || return 1
-    fi
-    # Step roles (work, compose, verify) and heads, for display and for
-    # retiring verifier heads when the run finishes.
-    hydra_private_touch "$1/plan-roles.tsv" || return 1
-    workflow_plan_tool roles "$1/compiled.json" > "$1/plan-roles.tsv" || return 1
-    # Exec steps on the plan's own heads: agent steps are followed by a commit,
-    # commands record the commit they ran on (see workflow_plan_step_hook).
-    hydra_private_touch "$1/plan-hooks.tsv" || return 1
-    workflow_plan_tool hooks "$1/compiled.json" > "$1/plan-hooks.tsv" || return 1
-    # The one head whose verified commit is the run's result, when there is one.
-    _wpi_result="$(workflow_plan_tool result-head "$1/compiled.json")" || return 1
-    [ "$_wpi_result" = - ] || state_v2_write_scalar "$1/result-head" "$_wpi_result" || return 1
-    _wpi_timeout="$(workflow_plan_tool timeout "$1/compiled.json")" || return 1
-    # Repair rounds are an advanced schema 2 feature; a run that has none
-    # never enters them (see workflow_plan_repair).
-    state_v2_write_scalar "$1/plan-repair-budget" "$(workflow_plan_tool repair-budget "$1/compiled.json")" || return 1
-    state_v2_write_scalar "$1/plan-deadline" "$(($(date +%s) + _wpi_timeout))" || return 1
-    if [ -n "${_workflow_plan_expansion:-}" ]; then
-        _load_lib workflow_plan_expansion
-        workflow_plan_expansion_link "$1" || return 1
-    fi
-    # Admission compiled the plan afresh against the source moments ago; the
-    # run's definition must be exactly that plan's projection. Its digests are
-    # then recorded for the guard before every step.
-    workflow_plan_projection_match "$1" && workflow_plan_tool guard "$1" --record >/dev/null
-}
-
 # Usage: workflow_plan_bindings_match <run-dir>
 # The check before each step, at the finish and on resume: the plan as it was
 # approved and the inputs the run copied, never the live checkout (see
@@ -215,25 +148,6 @@ workflow_plan_bindings_match() {
     [ -f "$1/compiled.json" ] || return 0
     workflow_plan_tool guard "$1" >/dev/null
 }
-
-workflow_plan_projection_match() (
-    _wpb_dir="$1"
-    workflow_plan_tool data-match "$_wpb_dir/compiled.json" "$_wpb_dir" >/dev/null || exit 1
-    _wpb_tmp="$(mktemp -d)" || exit 1
-    trap 'rm -rf "$_wpb_tmp"' EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    trap 'exit 129' HUP
-    workflow_plan_tool projection "$_wpb_dir/compiled.json" > "$_wpb_tmp/workflow.yml" || exit 1
-    workflow_parse "$_wpb_tmp/workflow.yml" normalized > "$_wpb_tmp/expected.yml" || exit 1
-    workflow_parse "$_wpb_tmp/workflow.yml" runtime > "$_wpb_tmp/expected.tsv" || exit 1
-    cmp -s "$_wpb_tmp/expected.yml" "$_wpb_dir/resolved.yml" &&
-        cmp -s "$_wpb_tmp/expected.tsv" "$_wpb_dir/graph.tsv" || exit 1
-    IFS="$(printf '\t')" read -r _wpb_header _wpb_id _wpb_parallel _wpb_disk _wpb_heads < "$_wpb_tmp/expected.tsv"
-    [ "$(sed -n '1p' "$_wpb_dir/parallelism")" = "$_wpb_parallel" ] &&
-        [ "$(sed -n '1p' "$_wpb_dir/disk-mb")" = "$_wpb_disk" ] &&
-        [ "$(sed -n '1p' "$_wpb_dir/max-heads")" = "$_wpb_heads" ]
-)
 
 # Usage: workflow_plan_step_hook <run-dir> <step>
 # Prints "<kind><TAB><head>[<TAB><check or merged steps>]" for an exec step on

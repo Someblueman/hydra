@@ -75,11 +75,6 @@ json_string_or_null() {
     fi
 }
 
-# The same for a state field, where '-' also means unset.
-json_field_or_null() {
-    if [ "${1:-}" = - ]; then printf 'null'; else json_string_or_null "${1:-}"; fi
-}
-
 # Print the lines of a file as the elements of a JSON array.
 # Usage: json_join_lines <file>
 json_join_lines() {

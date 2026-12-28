@@ -2,6 +2,7 @@
 # Project-scoped head queries and mutations over authoritative state v2 records.
 
 # Sets STATE_DURATION to a duration in seconds as short text ("5m", "2h 3m").
+# shellcheck disable=SC2034 # read by hydra reply
 state_load_duration() {
     _fd_seconds="$1"
     case "$_fd_seconds" in ''|-|*[!0-9]*) STATE_DURATION=-; return 0 ;; esac
@@ -14,11 +15,6 @@ state_load_duration() {
     else
         STATE_DURATION="$((_fd_seconds / 86400))d $((_fd_seconds % 86400 / 3600))h"
     fi
-}
-
-format_duration() {
-    state_load_duration "$1"
-    printf '%s' "$STATE_DURATION"
 }
 
 # Sets STATE_PROJECT_ID and STATE_PROJECT_DIR for this repository's project.

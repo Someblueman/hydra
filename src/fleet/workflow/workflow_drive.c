@@ -6,9 +6,8 @@
 #include <time.h>
 #include <unistd.h>
 
-/* The loop of the run driver after the shell (workflow_drive in
- * lib/workflow_runtime.sh) has taken the run's drive lock and recorded the
- * statistics start. Each poll sleeps until a worker exits or a second passes. */
+/* The loop of the run driver after run_drive (fleet/runs/drive.c)
+ * has taken the run's drive lock and recorded the statistics start. Each poll sleeps until a worker exits or a second passes. */
 
 #define CONTINUE (-1)
 

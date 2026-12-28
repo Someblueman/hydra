@@ -95,7 +95,8 @@ definition still match. Completed attempts are authoritative and are not repeate
 ### The run driver
 
 One implementation runs every workflow: `hydra-fleet workflow-drive`, the
-native run driver. It schedules steps, retries, recovers, cancels and decides
+native run driver, which `hydra workflow run`, `resume` and `cancel` and a plan
+run start in their own process or a child (`src/fleet/runs`). It schedules steps, retries, recovers, cancels and decides
 the terminal state, and writes the run records: files with private modes,
 single-line scalars replaced by rename, and `events.jsonl` lines under
 `.events.lock`. Step workers, approval requests and decisions, plan checks,
@@ -104,7 +105,8 @@ remain shell code, run as child processes of the driver through the internal
 `hydra workflow --driver-hook`. `owner-pid` names the driver process: when
 `hydra workflow run` or `resume` itself drives the run, that process becomes
 the driver; a plan run drives in a child that outlives the CLI process, and
-`resume` refuses while it lives. The driver wakes as soon as a worker exits
+`resume` refuses while it lives. The driver holds `.drive.lock`; of several
+resumes at once, one drives and the others refuse. The driver wakes as soon as a worker exits
 instead of polling once a second.
 
 **Workflows need the `hydra-fleet` helper.** `hydra workflow run` (plan runs
@@ -120,8 +122,7 @@ Error: workflows need the hydra-fleet helper, which was not found: workflows are
 Next: build it with make build-fleet (it needs JSON-C development files and pkg-config) and install it with ./install.sh, which puts it at <prefix>/libexec/hydra/hydra-fleet, or point HYDRA_FLEET_BIN at one
 ```
 
-`validate`, `dry-run`, `show`, `status` and the other commands that only read
-run records work without the helper. `hydra doctor` reports a missing helper
+The other workflow commands need the helper as well. `hydra doctor` reports a missing helper
 as `workflows unavailable`, and `install.sh` prints the same when it installs
 no helper (see [fleet setup](FLEET.md)); neither fails.
 

@@ -438,56 +438,11 @@ EOF
     fi
 }
 
-# Usage: workflow_native_driver
-# Prints the hydra-fleet that drives runs. Every run is driven by
-# `hydra-fleet workflow-drive`; there is no shell driver. Without a hydra-fleet
-# that answers the capability probe (none installed, or one built before the
-# native driver or for another run layout), or with HYDRA_NATIVE_DRIVER=0, which
-# once selected the removed shell driver, it prints one error and returns 1.
-# No other value of HYDRA_NATIVE_DRIVER has an effect.
-workflow_native_driver() {
-    _wnd_next="build it with make build-fleet (it needs JSON-C development files and pkg-config) and install it with ./install.sh, which puts it at <prefix>/libexec/hydra/hydra-fleet, or point HYDRA_FLEET_BIN at one"
-    if [ "${HYDRA_NATIVE_DRIVER:-}" = 0 ]; then
-        cli_error workflow helper_missing "workflows need the hydra-fleet helper: the shell workflow driver was removed, so HYDRA_NATIVE_DRIVER=0 no longer selects it, and nothing was started" "unset HYDRA_NATIVE_DRIVER; $_wnd_next"
-        return 1
-    fi
-    if ! _wnd_binary="$(fleet_binary 2>/dev/null)"; then
-        cli_error workflow helper_missing "workflows need the hydra-fleet helper, which was not found: workflows are unavailable and nothing was started" "$_wnd_next"
-        return 1
-    fi
-    if [ "$("$_wnd_binary" workflow-drive --capability 2>/dev/null)" != 'workflow-drive 1' ]; then
-        cli_error workflow helper_unsupported "workflows need the hydra-fleet helper, and $_wnd_binary is too old or for another run layout (it does not answer workflow-drive 1): workflows are unavailable and nothing was started" "$_wnd_next"
-        return 1
-    fi
-    printf '%s\n' "$_wnd_binary"
-}
-
-# Usage: workflow_drive_native <run-dir> <hydra-fleet> [tail]
-# Hands a run whose drive lock this shell holds to the native driver. When the
-# drive is the last thing this CLI process does ("tail") and no subshell runs
-# it, the process becomes the driver (its PID is the run's owner-pid);
-# otherwise the driver is a child that outlives this shell if it dies.
-workflow_drive_native() {
-    # The driver's shell workers keep this shell's errexit setting.
-    HYDRA_DRIVER_SHELL_FLAGS="$-"
-    export HYDRA_DRIVER_SHELL_FLAGS
-    if [ "${3:-}" = tail ] && [ "$$" = "$(exec sh -c 'printf %s "$PPID"')" ]; then
-        exec "$2" workflow-drive "$1"
-    fi
-    # A terminal's interrupt reaches the driver too, which records the
-    # cancellation; this shell waits for the driver to finish it.
-    trap ':' HUP INT TERM
-    if "$2" workflow-drive "$1"; then _wdn_status=0; else _wdn_status=$?; fi
-    trap - HUP INT TERM
-    return "$_wdn_status"
-}
-
 # Usage: workflow_driver_hook <operation> <run-dir> [<argument>...]
 # The parts of a drive that the native driver runs as shell processes.
 workflow_driver_hook() {
     _wdh_op="$1" _wdh_dir="$2"
     shift 2
-    case "${HYDRA_DRIVER_SHELL_FLAGS:-e}" in *e*) ;; *) set +e ;; esac
     case "$_wdh_op:$#" in
         step-worker:2) workflow_start_step "$_wdh_dir" "$1" "$2" ;;
         repair:1) workflow_plan_repair "$_wdh_dir" "$1" ;;
@@ -496,25 +451,4 @@ workflow_driver_hook() {
         notify:2) _load_lib workflow_plan_notify; workflow_plan_notify "$_wdh_dir" "$1" "$2" ;;
         *) return 2 ;;
     esac
-}
-
-# Usage: workflow_drive <run-dir> [tail]
-# Returns 1 with one error, and changes nothing, when no hydra-fleet can drive
-# the run (see workflow_native_driver).
-workflow_drive() {
-    _wd_dir="$1"
-    if workflow_task_needs_owner "$_wd_dir"; then workflow_task_tool drive "$_wd_dir"; return $?; fi
-    _wd_native="$(workflow_native_driver)" || return 1
-    _wd_drive_lock="$_wd_dir/.drive.lock"
-    if ! (umask 077; hydra_exclusive_mkdir "$_wd_drive_lock") 2>/dev/null; then
-        workflow_run_owner_active "$_wd_dir" && {
-            cli_error workflow already_running "workflow owner is still alive" "wait or cancel the run"
-            return 1
-        }
-        rm -rf "$_wd_drive_lock"
-        (umask 077; hydra_exclusive_mkdir "$_wd_drive_lock") || return 1
-    fi
-    _load_lib workflow_statistics
-    workflow_statistics_begin "$_wd_dir" || true
-    workflow_drive_native "$_wd_dir" "$_wd_native" "${2:-}"
 }

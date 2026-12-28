@@ -4,8 +4,8 @@
 #include <sys/types.h>
 
 /* The native workflow run driver (`hydra-fleet workflow-drive <run-dir>`).
- * It is the only run driver. It drives a run whose drive lock the shell
- * (workflow_drive in lib/workflow_runtime.sh) already holds: files written by
+ * It is the only run driver. It drives a run whose drive lock run_drive
+ * (fleet/runs/drive.c) already holds: files written by
  * atomic rename with private modes, and events under the .events.lock
  * protocol that shell writers share. It also drives runs that the shell driver
  * of earlier releases started, which left the same files. Step workers and

@@ -200,22 +200,21 @@ static json_object *heads_error(int status, const char *source, const char *ref)
     return run_failure("branch_exists", message, recovery);
 }
 /* Admission refuses before anything runs; each refusal names its own cause. */
-static json_object *admit_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *errors, *fresh = NULL, *result;
+json_object *plan_admit(json_object *compiled, const char *source, const char *accepted, const char *stage) {
+    json_object *errors, *fresh = NULL, *result;
     enum plan_admission status; char conflict[PLAN_REF] = ""; int heads;
-    (void)printed;
     if (!compiled)
         return run_failure("invalid_or_stale_plan", "the compiled artifact is missing, is not a bounded JSON object without duplicate members, or exceeds 256 KiB",
                             "pass the file workflow plan compile wrote");
     errors = json_object_new_array();
-    status = plan_admission(compiled, argv[2], argv[3], errors, &fresh);
-    if (status != PLAN_ADMITTED) result = admission_error(status, compiled, fresh, errors, argv[3]);
-    else if ((heads = plan_heads_available(compiled, argv[2], conflict))) result = heads_error(heads, argv[2], conflict);
-    else if (plan_materialize(compiled, argv[4]))
+    status = plan_admission(compiled, source, accepted, errors, &fresh);
+    if (status != PLAN_ADMITTED) result = admission_error(status, compiled, fresh, errors, accepted);
+    else if ((heads = plan_heads_available(compiled, source, conflict))) result = heads_error(heads, source, conflict);
+    else if (plan_materialize(compiled, stage))
         result = run_failure("materialize_failed", "could not stage the admitted definition, data and inputs for the run",
                               "check free space and permissions in the temporary directory, then run the plan again");
     else result = f_success("workflow plan admit", json_object_new_object());
-    json_object_put(fresh); json_object_put(errors); json_object_put(compiled);
+    json_object_put(fresh); json_object_put(errors);
     return result;
 }
 
@@ -238,36 +237,22 @@ static json_object *heads_command(char **argv, bool *printed) {
     return NULL;
 }
 
-/* One "step<TAB>role<TAB>kind<TAB>head" line per step: the head is the branch
- * a spawn step creates or the branch another step runs on, "-" otherwise. */
+/* The head is the branch a spawn step creates or the branch another step runs on. */
+int plan_roles(json_object *compiled, FILE *out) {
+    json_object *steps = f_field(f_field(compiled, "plan"), "steps");
+    if (!plan_list(steps, 1, PLAN_STEPS)) return -1;
+    for (size_t i = 0; i < json_object_array_length(steps); i++) {
+        json_object *step = json_object_array_get_idx(steps, i), *args = f_field(step, "args");
+        const char *id = f_string(step, "id"), *role = f_string(step, "role"), *kind = f_string(step, "kind");
+        const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
+        if (!plan_id(id) || !role || !kind) continue;
+        fprintf(out, "%s\t%s\t%s\t%s\n", id, role, kind, head && plan_id(head) ? head : "-");
+    }
+    return 0;
+}
 static json_object *roles_command(char **argv, bool *printed) {
     json_object *compiled = plan_read(argv[1]);
-    json_object *steps = f_field(f_field(compiled, "plan"), "steps");
-    if (plan_list(steps, 1, PLAN_STEPS)) {
-        for (size_t i = 0; i < json_object_array_length(steps); i++) {
-            json_object *step = json_object_array_get_idx(steps, i), *args = f_field(step, "args");
-            const char *id = f_string(step, "id"), *role = f_string(step, "role"), *kind = f_string(step, "kind");
-            const char *head = f_string(args, "head") ? f_string(args, "head") : f_string(args, "branch");
-            if (!plan_id(id) || !role || !kind) continue;
-            printf("%s\t%s\t%s\t%s\n", id, role, kind, head && plan_id(head) ? head : "-");
-        }
-        *printed = true;
-    }
-    json_object_put(compiled);
-    return NULL;
-}
-
-static json_object *hooks_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]);
-    if (compiled && !plan_hooks(compiled, stdout)) *printed = true;
-    json_object_put(compiled);
-    return NULL;
-}
-
-static json_object *result_head_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]);
-    const char *head = plan_result_head(f_field(compiled, "plan"));
-    if (compiled) { puts(head ? head : "-"); *printed = true; }
+    *printed = !plan_roles(compiled, stdout);
     json_object_put(compiled);
     return NULL;
 }
@@ -297,30 +282,6 @@ static json_object *command_report_command(char **argv, bool *printed) {
         plan_failure("workflow plan command-report", "check_unbound", "the check did not start and end on the commit it checks, or its plan is not the accepted one",
                      "inspect the worker head: a command check must not move the head it runs on") :
         f_success("workflow plan command-report", json_object_new_object());
-}
-
-static json_object *timeout_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *envelope = f_field(f_field(compiled, "plan"), "envelope");
-    if (envelope) { printf("%d\n", json_object_get_int(f_field(envelope, "timeout_seconds"))); *printed = true; }
-    json_object_put(compiled);
-    return NULL;
-}
-
-static json_object *projection_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]);
-    if (f_string(compiled, "workflow")) { fputs(f_string(compiled, "workflow"), stdout); *printed = true; }
-    json_object_put(compiled);
-    return NULL;
-}
-
-static json_object *data_match_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *data = NULL, *result = NULL;
-    char path[F_PATH];
-    (void)printed;
-    if (!f_path(path, sizeof(path), argv[2], "data.json")) data = plan_read(path);
-    if (compiled && data && json_object_equal(f_field(compiled, "data"), data)) result = f_success("workflow plan data-match", json_object_new_object());
-    json_object_put(compiled); json_object_put(data);
-    return result;
 }
 
 static json_object *digest_command(char **argv, const char *command, const char *key, int (*digest_of)(json_object *, const char *, char[65])) {
@@ -357,17 +318,6 @@ static json_object *step_check_command(char **argv, bool *printed) {
         f_success("workflow plan step-check", json_object_new_object());
 }
 
-/* The repair rounds a compiled plan may run: its repair_budget for schema 2,
- * and 0 for schema 1, which has no repair rounds. */
-static json_object *repair_budget_command(char **argv, bool *printed) {
-    json_object *compiled = plan_read(argv[1]), *plan = f_field(compiled, "plan");
-    json_object *envelope = f_field(plan, "envelope");
-    if (envelope) {
-        printf("%d\n", f_number_is(plan, "schema_version", 2) ? json_object_get_int(f_field(envelope, "repair_budget")) : 0);
-        *printed = true;
-    }
-    json_object_put(compiled); return NULL;
-}
 static json_object *repair_command(char **argv, bool *printed) {
     int status = plan_repair(argv[1], !strcmp(argv[0], "repair-resume"));
     if (status < 0) return plan_failure("workflow plan repair", "repair_state_invalid", "recorded repair state is invalid; do not start replacement work", "inspect the run's repair records with hydra workflow status before resuming or abandoning the run");
@@ -469,26 +419,19 @@ json_object *plan_cli(int argc, char **argv) {
         {"compare", 5, inspect_command},
         {"evaluate", 3, inspect_command},
         {"evaluate", 5, inspect_command},
-        {"admit", 5, admit_command},
         {"finish", 2, finish_command},
         {"heads", 2, heads_command},
         {"roles", 2, roles_command},
-        {"hooks", 2, hooks_command},
-        {"result-head", 2, result_head_command},
         {"head-commit", 3, head_commit_command},
         {"command-report", 4, command_report_command},
         {"guard", 2, guard_command},
         {"guard", 3, guard_command},
-        {"timeout", 2, timeout_command},
-        {"projection", 2, projection_command},
-        {"data-match", 3, data_match_command},
         {"check-definition", 3, check_definition_command},
         {"check-recipe", 3, check_recipe_command},
         {"check-context", 3, check_context_command},
         {"step-check", 3, step_check_command},
         {"repair", 2, repair_command},
         {"repair-resume", 2, repair_command},
-        {"repair-budget", 2, repair_budget_command},
         {"observed", 2, observed_command},
     };
     json_object *result = NULL;
