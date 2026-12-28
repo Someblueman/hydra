@@ -102,6 +102,11 @@ void terminal_close(const struct start *start);
 bool terminal_do(const char *const args[]);
 /* The first line it prints, to free, or NULL. */
 char *terminal_ask(const char *const args[]);
+/* All it prints. */
+char *terminal_text(const char *const args[]);
+/* Gives 30% of a pane to a new one beside ("-h") or below ("-v") it; the ID of
+ * the new one, to free, or NULL. */
+char *terminal_split(const char *pane, const char *direction, const char *directory);
 /* Types a line into a pane and presses Enter. */
 bool terminal_type(const char *target, const char *line);
 /* "=<session>:<window>.<pane>", which is exactly this one. */

@@ -3,11 +3,7 @@
 # shellcheck disable=SC2317
 
 test_dashboard_creation() {
-    # state_v2.sh needs HYDRA_HOME, which setup_test_repo has just set.
-    for library in output locks identity state_v2 tmux state dashboard; do
-        # shellcheck source=/dev/null
-        . "$SCRIPT_DIR/../lib/$library.sh"
-    done
+    DASHBOARD_RESTORE_MAP="$HYDRA_HOME/.dashboard_restore"
     print_status "Testing dashboard creation..."
     cd "$TEST_REPO_DIR" || exit 1
     for branch in $TEST_BRANCHES; do
@@ -45,85 +41,36 @@ dashboard_test_ensure_panes() {
     done
 }
 
+dashboard_pane_count() { tmux list-panes -s -t "=hydra-dashboard" 2>/dev/null | wc -l | tr -d ' '; }
+
 # test_pane_collection_and_restore [PANES_PER_SESSION]; empty means the default of one.
 test_pane_collection_and_restore() {
     panes_per_session="${1:-}"
     print_status "Testing pane collection and restoration (panes per session: ${panes_per_session:-default})..."
     cd "$TEST_REPO_DIR" || exit 1
 
-    state_rows="$(state_list_heads)"
-    if [ -z "$state_rows" ]; then
-        print_error "No active Hydra heads found"
+    # Three panes in each session, so that collection leaves one behind.
+    expected=0
+    for branch in $TEST_BRANCHES; do
+        expected=$((expected + ${panes_per_session:-1}))
+        dashboard_test_ensure_panes "=$(printf '%s' "$branch" | tr / _):" || return 1
+    done
+    before="$(dashboard_pane_owners)"
+
+    if ! output="$(HYDRA_DASHBOARD_NO_ATTACH=1 HYDRA_DASHBOARD_PANES_PER_SESSION="$panes_per_session" "$HYDRA_BIN" dashboard 2>&1)"; then
+        print_error "The dashboard did not open: $output"
         return 1
     fi
-
-    # Ensure each source session has at least 3 panes, so that collection leaves one behind
-    expected_sessions=0
-    while IFS=' ' read -r branch session _ai _group _ts; do
-        if tmux_session_exists "$session"; then
-            expected_sessions=$((expected_sessions + 1))
-            dashboard_test_ensure_panes "$session" || return 1
-        fi
-    done <<EOF
-$state_rows
-EOF
-    if [ "$expected_sessions" -lt 1 ]; then
-        print_error "No active sessions found"
+    if [ "$(wc -l < "$DASHBOARD_RESTORE_MAP" | tr -d ' ')" -ne "$expected" ] || [ "$(dashboard_pane_count)" -ne $((expected + 1)) ]; then
+        print_error "Expected $expected collected panes beside the dashboard's own, got $(dashboard_pane_count) panes: $output"
         return 1
     fi
-
-    # Create a new dashboard session
-    if ! create_dashboard_session; then
-        print_error "Failed to create dashboard session"
+    # Inside no terminal there is nothing to switch to, so only the closing counts.
+    "$HYDRA_BIN" dashboard-exit > /dev/null 2>&1 || true
+    if ! dashboard_gone || [ -e "$DASHBOARD_RESTORE_MAP" ] || [ "$(dashboard_pane_owners)" != "$before" ]; then
+        print_error "dashboard-exit did not return every pane"
+        dashboard_pane_owners
         return 1
     fi
-
-    # Every pane collected halves the one before it, so a detached 80x24 window
-    # has no room for a fourth; six need a taller one.
-    tmux resize-window -t "$DASHBOARD_SESSION" -x 200 -y 400
-    initial_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
-
-    [ -z "$panes_per_session" ] || export HYDRA_DASHBOARD_PANES_PER_SESSION="$panes_per_session"
-    if ! collect_session_panes; then
-        print_error "collect_session_panes failed"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    collected_lines=$(wc -l < "$DASHBOARD_RESTORE_MAP" | tr -d ' ')
-    expected_collected=$((expected_sessions * ${panes_per_session:-1}))
-    if [ "$collected_lines" -ne "$expected_collected" ]; then
-        print_error "Expected to collect $expected_collected panes, got $collected_lines"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    after_collect_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
-    expected_after=$((initial_panes + collected_lines))
-    if [ "$after_collect_panes" -ne "$expected_after" ]; then
-        print_error "Unexpected pane count in dashboard (got $after_collect_panes, expected $expected_after)"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    # Restore
-    if ! restore_panes; then
-        print_error "restore_panes reported failures"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    # After restore, initial pane count persists
-    after_restore_panes=$(tmux list-panes -t "$DASHBOARD_SESSION" 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$after_restore_panes" -ne "$initial_panes" ]; then
-        print_error "Dashboard pane count after restore is $after_restore_panes (expected $initial_panes)"
-        tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-        return 1
-    fi
-
-    # Clean up dashboard session
-    tmux kill-session -t "$DASHBOARD_SESSION" 2>/dev/null || true
-    unset HYDRA_DASHBOARD_PANES_PER_SESSION
     print_status "Pane collection and restoration verified"
-    return 0
 }

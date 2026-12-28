@@ -106,7 +106,7 @@ _load_runtime_libs() {
 _load_libs_for_cmd() {
     # Subcommands that are a call of hydra-fleet and need nothing else.
     case "$1:${2:-}" in
-        group:status|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
+        workflow:status) _load_libs output cmd_fleet cmd_workflow; return ;;
         workflow:run|workflow:resume|workflow:cancel|workflow:replay|workflow:list|workflow:show|workflow:validate|workflow:dry-run|workflow:plan)
             _load_libs output cmd_fleet cmd_workflow; return ;;
         workflow:requests|workflow:decide) _load_libs output cmd_fleet workflow_approval cmd_workflow; return ;;
@@ -115,7 +115,7 @@ _load_libs_for_cmd() {
     case "$1" in
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -138,20 +138,8 @@ _load_libs_for_cmd() {
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
             ;;
-        switch|cycle-layout)
-            _load_libs output locks state tmux core identity state_v2 lifecycle layout cmd_session
-            ;;
-        group)
-            _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group
-            ;;
         pr|template)
             _load_libs output locks core state identity state_v2 cmd_fleet pull_requests template cmd_github
-            ;;
-        tail|broadcast|wait-idle)
-            _load_libs locks state tmux identity state_v2 cmd_session_ops
-            ;;
-        dashboard|dashboard-exit)
-            _load_libs locks state tmux identity state_v2 dashboard
             ;;
         tui)
             _load_libs output paths locks identity git tmux core state state_v2 tui_native tui

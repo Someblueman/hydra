@@ -11,4 +11,7 @@ HYDRA_MUST_USE bool helper_find(const char *program, const char *variable, char 
 bool usage_refused(const char *command, const char *format, ...) HYDRA_PRINTF(2, 3);
 /* Runs a program in the user's terminal and waits; its exit status. */
 int helper_run(char *const argv[]);
+/* The same for a program that the user chooses with: it reads input, and what
+ * it prints goes to answer, to free. */
+int helper_choose(char *const argv[], const char *input, char **answer);
 #endif

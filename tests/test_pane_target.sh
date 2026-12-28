@@ -1,147 +1,90 @@
 #!/bin/sh
-# Pane targeting tests using tests/bin/tmux
+# Which pane hydra broadcast types into, with tests/bin/tmux as tmux.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATH="$SCRIPT_DIR/bin:$PATH"
-export PATH
-
 HYDRA_LIB_DIR="$(cd "$SCRIPT_DIR/../lib" && pwd)"
-# shellcheck disable=SC1091
-. "$HYDRA_LIB_DIR/tmux.sh"
+export PATH HYDRA_LIB_DIR
+HYDRA_BIN="$SCRIPT_DIR/../bin/hydra"
+unset TMUX TMUX_PANE
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/helpers.sh"
 
-test_find_broadcast_pane_prefers_shell() {
-    echo "Testing find_broadcast_pane skips agent pane..."
+TEST_HOME="$(test_mktemp_dir)"
+trap 'rm -rf "$TEST_HOME"' EXIT
+test_exit_on_signals
+HYDRA_HOME="$TEST_HOME/home"
+HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
+HYDRA_TEST_TMUX_LOG="$TEST_HOME/tmux.log"
+export HYDRA_HOME HYDRA_STATE_V2_ROOT HYDRA_TEST_TMUX_LOG
+(umask 077; mkdir -p "$HYDRA_HOME")
+mkdir "$TEST_HOME/repo"
+cd "$TEST_HOME/repo" || exit 1
+test_git_repo .
+git commit --allow-empty -qm init
+for library in output locks identity state_v2; do
+    # shellcheck source=/dev/null
+    . "$HYDRA_LIB_DIR/$library.sh"
+done
+project_id="$(hydra_ensure_project_id)"
+state_v2_create_head "$project_id" with-agent hydra-feat claude - 100 - - "$PWD" >/dev/null
 
-    HYDRA_TEST_TMUX_SESSIONS="hydra-feat"
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 claude 0 \
-        hydra-feat 0 1 1700000000 bash 0)"
-    export HYDRA_TEST_TMUX_SESSIONS HYDRA_TEST_TMUX_PANES
-
-    result="$(find_broadcast_pane "hydra-feat" "claude")"
-    assert_equal "hydra-feat:0.1" "$result" "broadcast prefers non-agent shell pane"
-}
-
-test_find_broadcast_pane_refuses_agent_only() {
-    echo "Testing find_broadcast_pane refuses agent-only session..."
-
-    HYDRA_TEST_TMUX_SESSIONS="hydra-feat"
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 claude 0)"
-    export HYDRA_TEST_TMUX_SESSIONS HYDRA_TEST_TMUX_PANES
-
-    find_broadcast_pane "hydra-feat" "claude" >/dev/null 2>&1
-    assert_failure $? "broadcast refuses when only the agent pane exists"
-}
-
-test_find_broadcast_pane_detects_live_agent_when_map_blank() {
-    echo "Testing find_broadcast_pane detects agent on :0.0 when map AI is -..."
-
-    HYDRA_TEST_TMUX_SESSIONS="hydra-feat"
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 claude 0)"
-    export HYDRA_TEST_TMUX_SESSIONS HYDRA_TEST_TMUX_PANES
-
-    find_broadcast_pane "hydra-feat" "-" >/dev/null 2>&1
-    assert_failure $? "broadcast refuses agent-only session even when map AI is -"
-
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 claude 0 \
-        hydra-feat 0 1 1700000000 bash 0)"
-    export HYDRA_TEST_TMUX_PANES
-    result="$(find_broadcast_pane "hydra-feat" "-")"
-    assert_equal "hydra-feat:0.1" "$result" "blank map AI still prefers non-agent shell pane"
-
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 bash 0)"
-    export HYDRA_TEST_TMUX_PANES
-    result="$(find_broadcast_pane "hydra-feat" "-")"
-    assert_equal "hydra-feat:0.0" "$result" "no live agent allows :0.0 when map AI is -"
-}
-
-test_find_broadcast_pane_uses_shell_after_agent_exits() {
-    echo "Testing find_broadcast_pane uses :0.0 after agent exits..."
-
-    HYDRA_TEST_TMUX_SESSIONS="hydra-feat"
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 bash 0)"
-    export HYDRA_TEST_TMUX_SESSIONS HYDRA_TEST_TMUX_PANES
-
-    result="$(find_broadcast_pane "hydra-feat" "claude")"
-    assert_equal "hydra-feat:0.0" "$result" "stored AI does not skip a live shell on :0.0"
-}
-
-test_find_broadcast_pane_refuses_non_shell() {
-    echo "Testing find_broadcast_pane refuses vim/repl panes..."
-
-    HYDRA_TEST_TMUX_SESSIONS="hydra-feat"
-    HYDRA_TEST_TMUX_PANES="$(printf '%s\t%s\t%s\t%s\t%s\t%s\n%s\t%s\t%s\t%s\t%s\t%s\n' \
-        hydra-feat 0 0 1700000000 claude 0 \
-        hydra-feat 0 1 1700000000 vim 0)"
-    export HYDRA_TEST_TMUX_SESSIONS HYDRA_TEST_TMUX_PANES
-
-    find_broadcast_pane "hydra-feat" "claude" >/dev/null 2>&1
-    assert_failure $? "broadcast refuses when the other pane is not a shell"
-}
-
-test_broadcast_session_qualified_pane() {
-    echo "Testing broadcast --pane session:target stays on that session..."
-
-    TEST_HOME="$(test_mktemp_dir)"
-    HYDRA_HOME="$TEST_HOME"
-    HYDRA_STATE_V2_ROOT="$HYDRA_HOME/state/v2"
-    export HYDRA_HOME HYDRA_STATE_V2_ROOT
-
-    for library in output locks identity state_v2 state cmd_session_ops; do
-        # shellcheck source=/dev/null
-        . "$HYDRA_LIB_DIR/$library.sh"
+# broadcast_to "<window> <pane> <command>"...: sets target to the pane the line
+# went to, or to nothing.
+broadcast_to() {
+    HYDRA_TEST_TMUX_SESSIONS=hydra-feat
+    HYDRA_TEST_TMUX_PANES=
+    for pane in "$@"; do
+        # shellcheck disable=SC2086 # Three words.
+        set -- $pane
+        HYDRA_TEST_TMUX_PANES="$HYDRA_TEST_TMUX_PANES$(printf 'hydra-feat\t%s\t%s\t1700000000\t%s\t0' "$1" "$2" "$3")
+"
     done
-
-    TEST_PROJECT_ID=project_0123456789abcdefabcd
-    export HYDRA_HOME HYDRA_STATE_V2_ROOT TEST_PROJECT_ID
-    # shellcheck disable=SC2317,SC2329
-    hydra_get_project_id() { printf '%s\n' "$TEST_PROJECT_ID"; }
-    # The libraries resolve the project through this loader.
-    # shellcheck disable=SC2034,SC2317,SC2329
-    hydra_load_project_id() { HYDRA_LOADED_PROJECT_ID="$TEST_PROJECT_ID"; }
-    state_v2_create_head "$TEST_PROJECT_ID" b1 hydra-a - - 100 - - "$TEST_HOME/repo" >/dev/null
-    state_v2_create_head "$TEST_PROJECT_ID" b2 hydra-b - - 100 - - "$TEST_HOME/repo" >/dev/null
-
-    log="$(test_mktemp_file)"
-    HYDRA_TEST_TMUX_LOG="$log"
-    HYDRA_TEST_TMUX_SESSIONS="$(printf '%s\n%s\n' hydra-a hydra-b)"
-    export HYDRA_TEST_TMUX_LOG HYDRA_TEST_TMUX_SESSIONS
-
-    cmd_broadcast --pane hydra-a:0.1 "echo hi" >/dev/null
-
-    hits="$(grep -c 'send-keys -t =hydra-a:0.1 -l -- ' "$log" || true)"
-    assert_equal "1" "$hits" "session-qualified --pane sends once to that session"
-    grep -q 'send-keys -t =*hydra-b' "$log"
-    assert_failure $? "session-qualified --pane must not target other sessions"
-
-    # One rejected delivery must not erase the successful send or return success.
-    # shellcheck disable=SC2317,SC2329
-    tmux() {
-        if [ "$1" = send-keys ] && [ "$3" = =hydra-b:0.1 ]; then return 1; fi
-        command tmux "$@"
-    }
-    result="$(cmd_broadcast --pane 0.1 'echo partial' 2>/dev/null)"
-    assert_failure $? "partial broadcast failure returns nonzero"
-    assert_contains "$result" 'Sent to 1 session(s)' "partial broadcast counts only confirmed delivery"
-    unset -f tmux
-
-    rm -f "$log"
-    rm -rf "$TEST_HOME"
+    export HYDRA_TEST_TMUX_SESSIONS HYDRA_TEST_TMUX_PANES
+    : > "$HYDRA_TEST_TMUX_LOG"
+    output="$("$HYDRA_BIN" broadcast "echo hi" 2>&1)"
+    target="$(sed -n 's/^send-keys -t \([^ ]*\) -l -- echo hi$/\1/p' "$HYDRA_TEST_TMUX_LOG")"
 }
 
 echo "Running pane targeting tests..."
 echo "================================"
-test_find_broadcast_pane_prefers_shell
-test_find_broadcast_pane_refuses_agent_only
-test_find_broadcast_pane_detects_live_agent_when_map_blank
-test_find_broadcast_pane_uses_shell_after_agent_exits
-test_find_broadcast_pane_refuses_non_shell
-test_broadcast_session_qualified_pane
+
+broadcast_to "0 0 claude" "0 1 bash"
+assert_equal "=hydra-feat:0.1" "$target" "broadcast prefers the shell beside the agent"
+broadcast_to "0 0 claude"
+assert_equal "" "$target" "broadcast does not type into an agent"
+assert_contains "$output" "no shell pane" "and says why"
+broadcast_to "0 0 renamed-agent"
+assert_equal "" "$target" "an unknown program in a head with an agent may be the agent"
+broadcast_to "0 0 bash"
+assert_equal "=hydra-feat:0.0" "$target" "the first pane is a shell again once the agent exited"
+broadcast_to "0 0 claude" "0 1 vim"
+assert_equal "" "$target" "an editor is no shell"
+
+printf '%s\n' - > "$(state_v2_head_dir "$project_id" "$(state_v2_find_head_by_branch "$project_id" with-agent)")/profile"
+broadcast_to "0 0 claude"
+assert_equal "" "$target" "a running agent is seen when none is on record"
+broadcast_to "0 0 claude" "0 1 bash"
+assert_equal "=hydra-feat:0.1" "$target" "and the shell beside it is used"
+broadcast_to "0 0 bash"
+assert_equal "=hydra-feat:0.0" "$target" "without an agent the first pane is used"
+
+echo "Testing broadcast --pane..."
+state_v2_create_head "$project_id" b1 hydra-a - - 100 - - "$PWD" >/dev/null
+state_v2_create_head "$project_id" b2 hydra-b - - 100 - - "$PWD" >/dev/null
+HYDRA_TEST_TMUX_SESSIONS="$(printf '%s\n%s\n' hydra-a hydra-b)"
+: > "$HYDRA_TEST_TMUX_LOG"
+"$HYDRA_BIN" broadcast --pane hydra-a:0.1 "echo hi" >/dev/null
+assert_equal 1 "$(grep -c 'send-keys -t =hydra-a:0.1 -l -- ' "$HYDRA_TEST_TMUX_LOG")" "a pane with a session gets the line once"
+grep -q 'send-keys -t =*hydra-b' "$HYDRA_TEST_TMUX_LOG"
+assert_failure $? "and no other session does"
+
+# One delivery that fails must not hide the one that worked, or succeed.
+mkdir "$TEST_HOME/bin"
+# shellcheck disable=SC2016 # Expanded by the script.
+printf '#!/bin/sh\n[ "$1 $3" != "send-keys =hydra-b:0.1" ] || exit 1\nexec "%s/bin/tmux" "$@"\n' "$SCRIPT_DIR" > "$TEST_HOME/bin/tmux"
+chmod +x "$TEST_HOME/bin/tmux"
+output="$(PATH="$TEST_HOME/bin:$PATH" "$HYDRA_BIN" broadcast --pane 0.1 'echo partial' 2>/dev/null)"
+assert_failure $? "a broadcast that failed for one head fails"
+assert_contains "$output" 'Sent to 1 session(s)' "and counts only what was delivered"
 test_summary

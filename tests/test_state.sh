@@ -48,17 +48,11 @@ assert_equal feature-two "$(get_branch_for_session session-two)" "branch lookup 
 assert_equal "feature-one session-one claude backend 100 dep-a 7" \
     "$(printf '%s\n' "$rows" | awk '$1 == "feature-one"')" \
     "a listed row carries profile, group, creation time, dependencies and PR"
-assert_equal backend "$(get_group_for_branch feature-one)" "group lookup uses durable state"
 assert_equal 7 "$(get_pr_for_branch feature-one)" "PR lookup uses durable state"
 
-set_group feature-two frontend
-assert_success $? "group mutation succeeds"
 set_pr_for_branch feature-two 12
 assert_success $? "PR mutation succeeds"
-assert_equal frontend "$(get_group_for_branch feature-two)" "group mutation persists"
 assert_equal 12 "$(get_pr_for_branch feature-two)" "PR mutation persists"
-
-assert_equal feature-two "$(state_list_heads_for_group frontend | awk '{print $1}')" "group filtering is exact"
 
 head_one="$(state_v2_find_head_by_branch "$project_id" feature-one)"
 state_v2_write_scalar "$(state_v2_head_dir "$project_id" "$head_one")/desired-state" stopped
@@ -67,9 +61,9 @@ assert_equal feature-two "$(state_list_heads | awk '{print $1}')" "stopped recor
 acquire_lock "state_${project_id}" "test contention" 1
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
-set_group feature-two blocked >/dev/null 2>&1
+set_pr_for_branch feature-two 13 >/dev/null 2>&1
 assert_failure $? "mutation fails closed during state-lock contention"
-assert_equal frontend "$(get_group_for_branch feature-two)" "failed mutation preserves durable state"
+assert_equal 12 "$(get_pr_for_branch feature-two)" "failed mutation preserves durable state"
 release_lock "state_${project_id}"
 unset HYDRA_LOCK_RETRIES
 

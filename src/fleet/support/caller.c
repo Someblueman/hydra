@@ -89,17 +89,28 @@ static bool option_value(const struct f_caller *caller, const struct f_option *o
     if (number_read(value, option)) return true;
     return !f_format(rule, sizeof(rule), "%s must be an integer between %" PRId64 " and %" PRId64, option->name, option->least, option->most) && bad_option(caller, "%s", rule);
 }
+int f_option_take(const struct f_caller *caller, const struct f_option *options, int argc, char **argv) {
+    const struct f_option *option = options;
+    while (option->name && strcmp(option->name, argv[0])) option++;
+    if (!option->name) return bad_option(caller, "unknown option '%s'", argv[0]), 0;
+    if (option->flag) { *option->flag = true; return 1; }
+    return option_value(caller, option, argc > 1 ? argv[1] : "") ? 2 : 0;
+}
 bool f_options_until(const struct f_caller *caller, const struct f_option *options, int argc, char **argv, int *used) {
-    int at = 0;
-    while (at < argc && strcmp(argv[at], "--")) {
-        const struct f_option *option = options;
-        while (option->name && strcmp(option->name, argv[at])) option++;
-        if (!option->name) return bad_option(caller, "unknown option '%s'", argv[at]);
-        if (option->flag) { *option->flag = true; at++; continue; }
-        if (!option_value(caller, option, at + 1 < argc ? argv[at + 1] : "")) return false;
-        at += 2;
-    }
+    int at = 0, taken;
+    for (; at < argc && strcmp(argv[at], "--"); at += taken) if (!(taken = f_option_take(caller, options, argc - at, argv + at))) return false;
     *used = at;
+    return true;
+}
+bool f_options_among(const struct f_caller *caller, const struct f_option *options, int *argc, char **argv) {
+    int kept = 0, at = 0, taken;
+    while (at < *argc && strcmp(argv[at], "--")) {
+        if (argv[at][0] != '-' || !argv[at][1]) { argv[kept++] = argv[at++]; continue; }
+        if (!(taken = f_option_take(caller, options, *argc - at, argv + at))) return false;
+        at += taken;
+    }
+    while (++at < *argc) argv[kept++] = argv[at];
+    *argc = kept;
     return true;
 }
 bool f_options(const struct f_caller *caller, const struct f_option *options, int argc, char **argv) {

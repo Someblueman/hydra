@@ -34,6 +34,11 @@ void f_caller_json(struct f_caller *caller, int *argc, char **argv);
  * or not. words, unless NULL, are the only texts it takes. A list ends with an
  * option without a name. */
 struct f_option { const char *name; const char **text; int64_t *number; bool *flag; int64_t least, most; const char *const *words; };
+/* Reads the option at argv[0]; how many words that was, or 0 when it refused. */
+HYDRA_MUST_USE int f_option_take(const struct f_caller *caller, const struct f_option *options, int argc, char **argv);
+/* Takes the options out of the words, where they stand between the others;
+ * what follows "--" is no option. */
+HYDRA_MUST_USE bool f_options_among(const struct f_caller *caller, const struct f_option *options, int *argc, char **argv);
 /* Reads options up to the end or "--"; *used is how many words that was. */
 HYDRA_MUST_USE bool f_options_until(const struct f_caller *caller, const struct f_option *options, int argc, char **argv, int *used);
 /* The same for an action that takes nothing else. */

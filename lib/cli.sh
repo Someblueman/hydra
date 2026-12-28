@@ -50,27 +50,19 @@ main() {
 
     case "${1:-}" in
         # All of it is native.
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|init|agent|capabilities|path|switch|cycle-layout|tail|broadcast|wait-idle|group|dashboard|dashboard-exit)
             cmd_fleet_dispatch "$@" ;;
         send|recv) cmd_fleet_dispatch messages "$@" ;;
         fleet-local) shift; cmd_fleet_local "$@" ;;
         workflow) shift; cmd_workflow "$@" ;;
         adapter) shift; cmd_adapter "$@" ;;
         snapshot) shift; cmd_snapshot "$@" ;;
-        switch) shift; cmd_switch "$@" ;;
-        group) shift; cmd_group "$@" ;;
         reply) shift; cmd_reply "$@" ;;
         pr) shift; cmd_pr "$@" ;;
         template) shift; cmd_template "$@" ;;
-        tail) shift; cmd_tail "$@" ;;
-        broadcast) shift; cmd_broadcast "$@" ;;
-        wait-idle) shift; cmd_wait_idle "$@" ;;
         state) shift; cmd_state "$@" ;;
         events) shift; cmd_events "$@" ;;
-        dashboard) shift; cmd_dashboard "$@" ;;
-        dashboard-exit) shift; cmd_dashboard_exit "$@" ;;
         tui) shift; cmd_tui "$@" ;;
-        cycle-layout) shift; cmd_cycle_layout "$@" ;;
         version|-v|--version)
             echo "Hydra version $HYDRA_VERSION"
             ;;

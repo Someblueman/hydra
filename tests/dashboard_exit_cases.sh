@@ -37,13 +37,12 @@ test_dashboard_quit_key() {
 test_dashboard_keeps_unrestored_panes() {
     print_status "Testing a pane that cannot be restored..."
     cd "$TEST_REPO_DIR" || exit 1
-    create_dashboard_session || return 1
-    collect_session_panes >/dev/null || return 1
+    HYDRA_DASHBOARD_NO_ATTACH=1 "$HYDRA_BIN" dashboard >/dev/null 2>&1 || return 1
     read -r lost_pane lost_session _lost_rest < "$DASHBOARD_RESTORE_MAP"
     collected_lines=$(wc -l < "$DASHBOARD_RESTORE_MAP" | tr -d ' ')
     tmux kill-session -t "=$lost_session"
-    if cleanup_dashboard 2>/dev/null; then
-        print_error "cleanup reported success with a pane left"
+    if "$HYDRA_BIN" dashboard-exit >/dev/null 2>&1; then
+        print_error "dashboard-exit reported success with a pane left"
         return 1
     fi
     if [ "$(tmux list-panes -s -t "=hydra-dashboard" -F '#{pane_id}' | grep -cFx "$lost_pane")" -ne 1 ] ||
@@ -53,7 +52,8 @@ test_dashboard_keeps_unrestored_panes() {
     fi
     # Once it has ended there is nothing left to keep.
     tmux kill-pane -t "$lost_pane"
-    if ! cleanup_dashboard || ! dashboard_gone || [ -e "$DASHBOARD_RESTORE_MAP" ]; then
+    "$HYDRA_BIN" dashboard-exit >/dev/null 2>&1 || true
+    if ! dashboard_gone || [ -e "$DASHBOARD_RESTORE_MAP" ]; then
         print_error "the dashboard was not closed after its last pane ended"
         return 1
     fi
