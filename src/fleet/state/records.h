@@ -1,0 +1,30 @@
+#ifndef HYDRA_FLEET_STATE_RECORDS_H
+#define HYDRA_FLEET_STATE_RECORDS_H
+#include "fleet/fleet.h"
+#include "hydra_text.h"
+#include <stdint.h>
+
+/* Records that are directories with one value per file, as lib/state_v2.sh
+ * keeps them, and the log beside them. */
+
+/* The value, to free; "" when the record has none. NULL only without memory. */
+char *f_record_text(const char *directory, const char *name);
+/* The value in a buffer; "" when there is none or it does not fit. */
+void f_record_copy(const char *directory, const char *name, char *out, size_t size);
+/* A decimal value; 0 for anything else. */
+int64_t f_record_number(const char *directory, const char *name);
+bool f_record_is(const char *directory, const char *name, const char *value);
+bool f_record_has(const char *directory, const char *name);
+/* Saves a value in place of the old one, whole or not at all. */
+HYDRA_MUST_USE bool f_record_put(const char *directory, const char *name, const char *value);
+HYDRA_MUST_USE bool f_record_put_number(const char *directory, const char *name, int64_t value);
+/* A new, private directory. */
+HYDRA_MUST_USE bool f_record_make(const char *directory, const char *name);
+
+/* Adds a line to directory/events.jsonl: its number, the time, subject (the
+ * JSON members that name the record), the type and the detail. The caller
+ * holds the record's lock. */
+HYDRA_MUST_USE bool f_record_log(const char *directory, const char *subject, const char *type, const char *detail);
+/* Adds a JSON string to a text. */
+void f_add_json(struct hydra_text *text, const char *value);
+#endif

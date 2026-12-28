@@ -1,3 +1,4 @@
+#include "fleet/pool/pool.h"
 #include "fleet/messages/messages.h"
 #include "fleet/admission/admission.h"
 #include "fleet/events/events.h"
@@ -58,12 +59,13 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
     else return false;
     return true;
 }
-/* Commands that need none of the process settings below. The run driver and
- * wakes keep the caller's locale and signal dispositions for the workers and
+/* Commands that need none of the process settings below. The run driver, pool
+ * workers and wakes keep the caller's locale and signal dispositions for the workers and
  * agents they start. */
 static bool early_command(int argc, char **argv, int *status) {
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
     if (argc >= 2 && !strcmp(argv[1], "wake")) { *status = wake_main(argc - 2, argv + 2); return true; }
+    if (argc >= 2 && !strcmp(argv[1], "pool")) { *status = pool_command(argc - 2, argv + 2); return true; }
     if (argc < 2 || strcmp(argv[1], "workflow-drive")) return false;
     *status = wdr_main(argc - 2, argv + 2);
     return true;

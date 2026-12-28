@@ -10,6 +10,36 @@
 # Results are handed to callers through SCHEDULE_* variables.
 # shellcheck disable=SC2034
 
+# Names, numbers and records, with the names they had in the pool library.
+pool_valid_name() {
+    case "${1:-}" in ''|*[!a-z0-9_-]*|[!a-z]*|*__*|*--*) return 1 ;; esac
+    [ "${#1}" -le 64 ]
+}
+
+pool_valid_number() {
+    case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
+}
+
+pool_project() {
+    POOL_PROJECT="$(hydra_get_project_id 2>/dev/null)" || {
+        cli_error pool not_initialized "Hydra project identity is unavailable" "run hydra init inside the repository"
+        return 1
+    }
+    POOL_PROJECT_DIR="$(state_v2_project_dir "$POOL_PROJECT")" || return 1
+    [ -d "$POOL_PROJECT_DIR" ] || {
+        cli_error pool not_initialized "Hydra project state is missing" "run hydra init inside the repository"
+        return 1
+    }
+    POOL_ROOT="$POOL_PROJECT_DIR/pools"
+    POOL_REPO_ROOT="$(sed -n '1p' "$POOL_PROJECT_DIR/repo-root" 2>/dev/null || true)"
+    export POOL_PROJECT POOL_PROJECT_DIR POOL_ROOT POOL_REPO_ROOT
+}
+
+pool_read() {
+    sed -n '1p' "$1" 2>/dev/null || true
+}
+
 schedule_root() {
     pool_project || return 1
     SCHEDULE_ROOT="$POOL_PROJECT_DIR/schedules"

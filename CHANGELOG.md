@@ -65,6 +65,9 @@ If you installed a timer entry before, install it again to get these fixes.
   `hydra events repair` no longer takes seconds on a long log.
 - `hydra admission` runs in `hydra-fleet`. Commands that wait for a place cost almost
   nothing: four of them used 11 seconds of processor time in a minute, now 0.03.
+- `hydra pool` runs in `hydra-fleet` and needs it. A worker notices the end of a task within
+  a fifth of a second instead of one, and with `--json` a command that names an unknown pool
+  says so instead of printing nothing.
 - A workflow run that ends right after its last steps no longer leaves their
   `step.succeeded` out of its events.
 - When a host answers with a status Hydra cannot use, the error names the part that is wrong.

@@ -138,7 +138,10 @@ cmd_schedule_add() {
         (cd "$POOL_REPO_ROOT" && workflow_require_trust "$_csa_workflow") || return 1
     fi
     if [ -n "$_csa_pool" ]; then
-        pool_dir "$_csa_pool" >/dev/null || return 1
+        if ! pool_valid_name "$_csa_pool" || [ ! -d "$POOL_PROJECT_DIR/pools/$_csa_pool" ]; then
+            cli_error pool not_found "pool '$_csa_pool' does not exist" "create it with hydra pool create $_csa_pool"
+            return 1
+        fi
         if [ -n "$_csa_workflow" ]; then _csa_kind=pool-add; else _csa_kind=pool-run; fi
     elif [ -n "$_csa_workflow" ]; then
         _csa_kind=workflow

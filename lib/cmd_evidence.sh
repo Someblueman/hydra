@@ -37,6 +37,10 @@ cmd_adapter() {
         watch) shift; _cmd_adapter_watch "$@"; return $? ;;
         # From hydra events retain: summarise a head's finished sessions.
         sessions) [ $# -eq 3 ] || return 1; _load_lib workflow_sessions; session_maintain_head "$2" "$3"; return $? ;;
+        # From hydra pool: the file of a workflow, if this project trusts it.
+        workflow-path) [ "${3:-}" != --json ] || export HYDRA_JSON_REQUESTED=1
+            _load_lib workflow; _ca_file="$(workflow_resolve "${2:-}")" || { printf '%s\n' "$_ca_file"; return 1; }
+            workflow_require_trust "$_ca_file" && printf '%s\n' "$_ca_file"; return $? ;;
         claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@"; return $? ;;
         agent-output|agent-status) _load_lib agent_status; agent_status_ingest "$@"; return $? ;;
     esac
