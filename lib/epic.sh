@@ -212,6 +212,7 @@ epic_recover() {
     while IFS="$(printf '\t')" read -r _er_kind _er_part _er_a _er_b _er_why; do
         case "$_er_kind" in
             retry) _er_text="the part $_er_part failed and is tried again, attempt $((_er_a + 1)) of $((_er_b + 1)): $_er_why" ;;
+            conflict) _er_text="the result of the part $_er_part conflicts with what other parts merged, so the part is done again on the epic's branch as it is now, attempt $((_er_a + 1)) of $((_er_b + 1))" ;;
             replan) _er_text="the part $_er_part failed after $((_er_a + 1)) attempts, so an agent plans it anew with the user, who approves that plan: $_er_why" ;;
             stalled) _er_text="the part $_er_part gave no sign of life for a while; see hydra plan status $_er_a, and go on with hydra workflow resume $_er_a" ;;
             *) continue ;;
@@ -226,12 +227,13 @@ epic_recover() {
 # Merges what succeeded, then starts what became ready. With again, results
 # that could not be merged before are tried once more.
 epic_advance_locked() {
-    [ -f "$1/paused" ] || epic_recover "$1" "$2"
     epic_view rows "$1" > "$1/rows.tmp" || return 1
     while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
         [ "$_ea_kind" = P ] || continue
         case "$_ea_state:$3" in merging:*|conflict:1) epic_merge "$1" "$_ea_part" "$_ea_worker" "$2" || true ;; esac
     done < "$1/rows.tmp"
+    # A part that failed, or whose result did not merge, may start over.
+    [ -f "$1/paused" ] || epic_recover "$1" "$2"
     # Merging can change what is ready.
     epic_view rows "$1" > "$1/rows.tmp" || return 1
     if [ ! -f "$1/paused" ]; then

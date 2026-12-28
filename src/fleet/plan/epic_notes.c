@@ -118,13 +118,14 @@ static void brief_decisions(struct hydra_text *out, const char *directory, size_
     free(all);
 }
 
-/* Why the attempt before this one failed, when Hydra started the part over. */
+/* Why the attempt before this one did not get through, when Hydra started the
+ * part over. */
 static void brief_failure(struct hydra_text *out, const char *directory, const char *part) {
     char path[F_PATH], *why = !directory || f_format(path, sizeof(path), "%s/parts/%s/failure", directory, part) ? NULL : f_read(path, 8192);
     if (why && why[0]) {
-        hydra_text_add(out, "An earlier attempt at this part failed: ");
+        hydra_text_add(out, "The attempt before this one did not get through: ");
         add_cut(out, why, 1200);
-        hydra_text_add(out, "\nYou start again from the epic's branch, without that attempt's changes. Find out why it failed before you repeat its way.\n");
+        hydra_text_add(out, "\nYou start again from the epic's branch as it is now, without that attempt's changes. Do not repeat what went wrong.\n");
     }
     free(why);
 }

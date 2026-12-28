@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An epic recovers from a failed part.** A part whose step failed or ran out of time is
   tried again by itself, once unless `hydra epic approve --retries` says otherwise, and
   the new attempt hears why the one before failed. After that an agent plans the part
-  anew with you. `hydra epic status` marks a part whose run stopped moving. See
+  anew with you. A result that conflicts with what another part merged is done again on
+  the epic's branch as it is now. `hydra epic status` marks a part whose run stopped moving. See
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed

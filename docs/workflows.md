@@ -641,6 +641,12 @@ When the tries are used up, Hydra has an agent plan the part anew with you, as
 its plan runs before you approve it. The conversation that proposed the epic is
 told each time.
 
+The same tries cover a result that no longer merges, because another part
+changed the same files first: instead of waiting for you with a conflict, Hydra
+has the part done again on the epic's branch as it is now, and its agents hear
+on which branch the earlier work is. When the tries are used up, the conflict
+waits for you, as before.
+
 Hydra leaves alone what you ended yourself: a run you cancelled, work you
 rejected at a `human` step, and a part whose plan could not start. Those stay
 failed until you retry or replan them. A paused epic recovers nothing.
