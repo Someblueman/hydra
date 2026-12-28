@@ -139,7 +139,7 @@ _load_libs_for_cmd() {
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow
             ;;
-        plan|fleet-away)
+        plan)
             _load_runtime_libs
             _load_libs operations parallel messages workflow cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow cmd_plan plan_away

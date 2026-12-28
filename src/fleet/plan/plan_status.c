@@ -66,23 +66,28 @@ static size_t line_count(const char *text) {
     for (; (text = strchr(text, '\n')); text++) lines++;
     return lines;
 }
-static void print_findings(const char *run, const char *gate) {
-    char *review = plan_judged_review(run, gate), step[F_PATH], path[F_PATH], *attempt = NULL, *text = NULL;
+/* Adds the review's first lines, and where all of it is when that is cut. */
+static void add_review(struct hydra_text *out, char *text, const char *path) {
+    size_t lines = line_count(text), shown = 0; char *end = text;
+    plan_clean(text, true); hydra_text_add(out, "The review:\n");
+    for (; *end && shown < FINDING_LINES; shown++) { end += strcspn(end, "\n"); if (*end) end++; }
+    *end = '\0'; hydra_text_add(out, text);
+    if (end > text && end[-1] != '\n') hydra_text_add(out, "\n");
+    if (lines > FINDING_LINES) hydra_text_format(out, "[...] (all of it: %s)\n", path);
+}
+char *plan_findings(const char *run, const char *gate) {
+    char *review = plan_judged_review(run, gate), step[F_PATH], path[F_PATH], *attempt = NULL, *text = NULL; struct hydra_text out = {0};
     if (review && !f_format(step, sizeof(step), "%s/steps/%s", run, review)) attempt = field(step, "authoritative-attempt");
     if (attempt && !f_format(path, sizeof(path), "%s/attempt-%s/artifacts/review", step, attempt)) text = f_read(path, FINDING_BYTES);
-    if (text) {
-        size_t lines = line_count(text);
-        plan_clean(text, true); puts("The review:"); put_indented(text, FINDING_LINES);
-        if (lines > FINDING_LINES) printf("  [...] (all of it: %s)\n", path);
-    }
+    if (text) add_review(&out, text, path);
     free(review); free(attempt); free(text);
+    return hydra_text_take(&out);
 }
-json_object *plan_findings_cli(int argc, char **argv) {
-    if (argc != 3) return plan_failure("workflow plan findings", "invalid_arguments", "findings needs a run directory and a step", "run hydra workflow plan --help");
-    print_findings(argv[1], argv[2]);
-    return NULL;
+static void print_findings(const char *run, const char *gate) {
+    char *text = plan_findings(run, gate), *rest = text ? strchr(text, '\n') : NULL;
+    if (rest) { *rest++ = '\0'; puts(text); put_indented(rest, SIZE_MAX); }
+    free(text);
 }
-
 /* An open question with the commit it is about and how to answer it. */
 static void print_question(const char *run, const char *id, const char *step, const char *request) {
     char *commit = field(request, "commit"), *base = field(run, "base-commit");

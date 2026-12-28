@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 /* The receiving side: what this host can do for a plan, the commits it lacks,
- * and the plan's run, which lib/plan_away.sh starts and reads. What was sent
+ * and the plan's run, which away_receive.c starts and reads. What was sent
  * for a plan stays in $HYDRA_HOME/fleet/away/<id>. */
 
 #define AWAY_NAME "fleet-away"
@@ -189,34 +189,6 @@ static json_object *get(json_object *args, const char *directory) {
     return out ? f_success(AWAY_NAME, out) : refuse("io_failed", "the host could not read the result");
 }
 
-/* What the shell printed, "key<TAB>value" a line, as an object. */
-static json_object *pairs(char *text) {
-    json_object *out = json_object_new_object();
-    for (char *line = text, *next; line && *line; line = next) {
-        char *value;
-        if ((next = strchr(line, '\n'))) *next++ = '\0';
-        if (!(value = strchr(line, '\t'))) continue;
-        *value++ = '\0';
-        f_string_add(out, line, value);
-    }
-    return out;
-}
-static json_object *shell(const char *op, const char *directory, const char *word, const char *step) {
-    char *argv[] = {(char *)f_hydra, "fleet-away", (char *)op, (char *)directory, (char *)word, (char *)step, NULL};
-    struct f_capture cap = {0};
-    json_object *result;
-    unsetenv("HYDRA_WORKTREE"); setenv("HYDRA_NONINTERACTIVE", "1", 1); setenv("HYDRA_NO_SWITCH", "1", 1);
-    if (f_run(argv, NULL, 0, 280, &cap)) result = refuse("exec_failed", "the host could not run Hydra");
-    else if (cap.status) {
-        const char *error = strstr(cap.err, "Error: ");
-        char text[1024];
-        size_t length = strcspn(error ? error + 7 : cap.err, "\n");
-        (void)f_format(text, sizeof(text), "%.*s", (int)(length < 1000 ? length : 1000), error ? error + 7 : cap.err);
-        result = refuse(cap.timeout ? "timeout" : "refused", text[0] ? text : "the host refused, without saying why");
-    } else result = f_success(AWAY_NAME, pairs(cap.out));
-    f_capture_free(&cap);
-    return result;
-}
 static json_object *start(json_object *args, const char *directory) {
     const char *commit = f_string(args, "commit"), *digest = f_string(args, "bundle_sha256");
     char path[F_PATH], actual[65];
@@ -225,13 +197,13 @@ static json_object *start(json_object *args, const char *directory) {
      * were unpacked. */
     if (digest && !has_commit(".", commit) && (f_path(path, sizeof(path), directory, "source.bundle") || f_hash(path, actual) || strcmp(actual, digest))) return refuse("damaged", "the commits did not arrive whole");
     if (task_write_json(directory, "compiled.json", f_field(args, "compiled"), true)) return refuse("io_failed", "the host could not store the plan");
-    return shell("start", directory, commit, NULL);
+    return away_receive("start", directory, commit, NULL);
 }
 
 static json_object *decide(json_object *args, const char *directory) {
     const char *decision = f_string(args, "decision"), *step = f_string(args, "step");
     if (!decision || (strcmp(decision, "approve") && strcmp(decision, "reject")) || !plan_id(step)) return refuse("invalid_input", "the answer is approve or reject, to one step");
-    return shell("decide", directory, decision, step);
+    return away_receive("decide", directory, decision, step);
 }
 
 json_object *away_serve(json_object *request) {
@@ -247,6 +219,6 @@ json_object *away_serve(json_object *request) {
     if (!strcmp(op, "get")) return get(args, directory);
     if (!strcmp(op, "start")) return start(args, directory);
     if (!strcmp(op, "decide")) return decide(args, directory);
-    if (!strcmp(op, "status") || !strcmp(op, "result") || !strcmp(op, "cancel") || !strcmp(op, "done")) return shell(op, directory, NULL, NULL);
+    if (!strcmp(op, "status") || !strcmp(op, "result") || !strcmp(op, "cancel") || !strcmp(op, "done")) return away_receive(op, directory, NULL, NULL);
     return refuse("invalid_input", "unknown operation");
 }

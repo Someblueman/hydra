@@ -80,21 +80,16 @@ static void policy_allow(json_object *policy, const char *profile) {
     if (snprintf(tool, sizeof(tool), "profile:%s", profile) < (int)sizeof(tool) && !plan_has(tools, tool))
         json_object_array_add(tools, json_object_new_string(tool));
 }
-/* policy-for <policy.json> <profile|-> [<profile|->]: the policy a planning
- * head plans under, which also authorizes that head's own agent profile and
- * the user's default for steps. The latter does the steps that name no agent,
- * unless it reviews: a reviewer never writes. */
-json_object *plan_policy_for_cli(int argc, char **argv) {
-    json_object *policy = argc == 3 || argc == 4 ? plan_read(argv[1]) : NULL, *result;
-    const char *steps = argc == 4 && plan_id(argv[3]) ? argv[3] : NULL;
-    if (!policy_shape(policy)) { json_object_put(policy); return plan_failure("workflow plan policy", "invalid_policy", "the plan policy is not a schema 1 policy with an envelope", "reset it with hydra plan policy --reset"); }
-    if (plan_id(argv[2])) policy_allow(policy, argv[2]);
-    if (steps && (!f_string(policy, "review") || strcmp(f_string(policy, "review"), steps))) {
+/* The latter does the steps that name no agent, unless it reviews: a reviewer
+ * never writes. */
+json_object *plan_policy_for(const char *file, const char *profile, const char *steps) {
+    json_object *policy = plan_read(file);
+    if (!policy_shape(policy)) { json_object_put(policy); return NULL; }
+    if (plan_id(profile)) policy_allow(policy, profile);
+    if (plan_id(steps) && (!f_string(policy, "review") || strcmp(f_string(policy, "review"), steps))) {
         policy_allow(policy, steps); json_object_object_del(policy, "agent"); f_string_add(policy, "agent", steps);
     }
-    result = policy_print(policy);
-    json_object_put(policy);
-    return result;
+    return policy;
 }
 
 /* policy-tool <policy.json> allow|remove <tool>: the edited policy. */
@@ -257,29 +252,29 @@ json_object *plan_detach_cli(int argc, char **argv) {
     return NULL;
 }
 
-/* verified-commit <run-dir> <branch>: "commit<TAB>plan-id" when the run
- * succeeded, its delivery verifies now, and every command after the last agent
- * step on branch ran on that agent step's commit: the only commit landing
- * accepts as the run's result. */
-json_object *plan_verified_commit_cli(int argc, char **argv) {
-    char path[F_PATH], commit[65], *state = NULL;
+json_object *plan_verified_commit(const char *run, const char *branch, char commit[65], char id[65]) {
+    char path[F_PATH], *state = f_path(path, sizeof(path), run, "state") ? NULL : f_read(path, 64);
     json_object *delivery = NULL, *compiled = NULL, *result = NULL;
     int bound = -1;
-    if (argc != 3) return plan_failure("workflow plan verified-commit", "invalid_arguments", "use verified-commit <run-dir> <branch>", "run hydra land <worker>");
-    if (!f_path(path, sizeof(path), argv[1], "state")) state = f_read(path, 64);
-    if (state && !strcmp(state, "succeeded\n")) delivery = plan_delivery(argv[1]);
-    if (delivery && !f_path(path, sizeof(path), argv[1], "compiled.json")) compiled = plan_read(path);
-    if (compiled) bound = plan_head_commit(argv[1], f_field(compiled, "plan"), argv[2], commit);
+    if (state && !strcmp(state, "succeeded\n")) delivery = plan_delivery(run);
+    if (delivery && !f_path(path, sizeof(path), run, "compiled.json")) compiled = plan_read(path);
+    if (compiled) bound = plan_head_commit(run, f_field(compiled, "plan"), branch, commit);
     if (!delivery)
         result = plan_failure("workflow plan verified-commit", "not_verified", "the run did not succeed with a verified result", "review it with hydra plan review; only a verified result can be landed");
     else if (bound == -2)
         result = plan_failure("workflow plan verified-commit", "checks_elsewhere", "a command on this branch ran on another commit than the agent step left, or a check ran on uncommitted changes", "run the plan again; its checks must run on the committed result");
     else if (bound == -3)
         result = plan_failure("workflow plan verified-commit", "unchecked_commit", "no check of this run covers the last agent step's commit on this branch", "land the branch whose commit a check examined, or run a plan that checks this one");
-    else if (bound)
+    else if (bound || f_copy(id, 65, f_string(f_field(compiled, "plan"), "id")))
         result = plan_failure("workflow plan verified-commit", "no_commit", "no agent step of this run committed on that branch", "land the branch a plan's agent step worked on");
-    else printf("%s\t%s\n", commit, f_string(f_field(compiled, "plan"), "id"));
     free(state); json_object_put(delivery); json_object_put(compiled);
+    return result;
+}
+/* verified-commit <run-dir> <branch>: "commit<TAB>plan-id" */
+json_object *plan_verified_commit_cli(int argc, char **argv) {
+    char commit[65], id[65]; json_object *result;
+    if (argc != 3) return plan_failure("workflow plan verified-commit", "invalid_arguments", "use verified-commit <run-dir> <branch>", "run hydra land <worker>");
+    if (!(result = plan_verified_commit(argv[1], argv[2], commit, id))) printf("%s\t%s\n", commit, id);
     return result;
 }
 

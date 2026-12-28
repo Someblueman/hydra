@@ -197,7 +197,10 @@ json_object *plan_lowered(json_object *draft, json_object *policy, json_object *
 int plan_command_report(const char *run, const char *step, const char *attempt);
 /* The short flow's commands (plan_flow.c); each borrows argv. */
 json_object *plan_check_cli(int argc, char **argv);
-json_object *plan_policy_for_cli(int argc, char **argv);
+/* The policy in the file for one planning head: it also authorizes that head's
+ * own agent profile and steps, the user's default for the steps of plans.
+ * NULL when the file holds no policy. */
+json_object *plan_policy_for(const char *file, const char *profile, const char *steps);
 json_object *plan_policy_tool_cli(int argc, char **argv);
 json_object *plan_policy_limit_cli(int argc, char **argv);
 json_object *plan_policy_review_cli(int argc, char **argv);
@@ -207,6 +210,11 @@ json_object *plan_policy_rows_cli(int argc, char **argv);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_detach_cli(int argc, char **argv);
 json_object *plan_verified_commit_cli(int argc, char **argv);
+/* The commit of a run on a branch and the plan's ID, when the run succeeded,
+ * its delivery verifies now, and every command after the last agent step on
+ * the branch ran on that agent step's commit: the only commit landing accepts
+ * as the run's result. NULL then, or an answer that says why not. */
+json_object *plan_verified_commit(const char *run, const char *branch, char commit[65], char id[65]);
 /* The readable plan (plan_summary.c): a caller-owned schema 1 projection of a
  * valid compiled artifact, or NULL; its text; and the summary command. */
 json_object *plan_summary(json_object *compiled);

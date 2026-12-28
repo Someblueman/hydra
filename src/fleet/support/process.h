@@ -41,7 +41,7 @@ int f_run_controlled(char *const argv[], const char *input, size_t size, unsigne
 /* The pause schedule of run while it waits for a child that closed its streams. */
 long f_reap_pause_us(long previous);
 /* Starts argv in directory (NULL: here) in a session of its own, with stdin from
- * input, nothing to print to and hangups ignored. A terminal that closes
+ * input, nothing to print to, hangups ignored and the caller's locale back. A terminal that closes
  * afterwards cannot signal it. The PID, or -1. */
 pid_t f_detach(const char *directory, int input, char *const argv[]);
 char *f_quote(const char *value);

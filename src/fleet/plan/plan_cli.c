@@ -323,14 +323,6 @@ static json_object *observed_command(char **argv, bool *printed) {
     printf("%s\n", json_object_to_json_string_ext(document, JSON_C_TO_STRING_PLAIN));
     json_object_put(document); *printed = true; return NULL;
 }
-static json_object *proposal_command(char **argv, bool *printed) {
-    (void)printed;
-    return plan_proposal_copy(argv[1], argv[2], argv[3]);
-}
-static json_object *proposal_asset_command(char **argv, bool *printed) {
-    (void)printed;
-    return plan_proposal_asset(argv[1], argv[2], argv[3]);
-}
 /* validate <plan> <policy> <source> and compile ... <output>, each with an
  * optional trailing --assets-dir <directory>. */
 static json_object *compile_dispatch(int argc, char **argv, bool *matched) {
@@ -347,11 +339,10 @@ static json_object *compile_dispatch(int argc, char **argv, bool *matched) {
 typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
-        {"check", plan_check_cli}, {"policy-for", plan_policy_for_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli}, {"policy-review", plan_policy_review_cli},
+        {"check", plan_check_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli}, {"policy-review", plan_policy_review_cli},
         {"policy-protect", plan_policy_protect_cli}, {"policy-rounds", plan_policy_rounds_cli}, {"policy-push", plan_policy_push_cli},
-        {"findings", plan_findings_cli},
         {"policy-text", plan_policy_text_cli}, {"policy-rows", plan_policy_rows_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
-        {"plan-host", away_wish_cli}, {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli}, {"away-plan", away_plan_cli}, {"away-rebind", away_rebind_cli},
+        {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };
     for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++)
@@ -388,9 +379,6 @@ json_object *plan_cli(int argc, char **argv) {
         int argc;
         json_object *(*call)(char **argv, bool *printed);
     } commands[] = {
-        {"proposal-copy", 3, proposal_command},
-        {"proposal-copy", 4, proposal_command},
-        {"proposal-asset", 4, proposal_asset_command},
         {"preview", 2, preview_command},
         {"tui-data", 2, tui_command},
         {"clean", 2, clean_command},

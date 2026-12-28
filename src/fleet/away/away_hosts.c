@@ -171,15 +171,14 @@ static json_object *best(json_object *rows) {
     }
     return chosen;
 }
-static void print_why_none(json_object *rows) {
-    printf("local\t");
-    if (!away_length(rows)) printf("no other computer is set up");
+static void why_none(json_object *rows, struct hydra_text *out) {
+    hydra_text_add(out, "local\t");
+    if (!away_length(rows)) hydra_text_add(out, "no other computer is set up");
     for (size_t i = 0; i < away_length(rows); i++) {
         json_object *row = json_object_array_get_idx(rows, i);
         const char *problem = f_string(row, "problem");
-        printf("%s%s %.200s", i ? "; " : "", f_string(row, "host"), problem ? problem : "is busy");
+        hydra_text_format(out, "%s%s %.200s", i ? "; " : "", f_string(row, "host"), problem ? problem : "is busy");
     }
-    putchar('\n');
 }
 /* Hosts that are not to be chosen, whatever they could take. */
 static void leave_out(json_object *rows, char **hosts, int count) {
@@ -192,35 +191,41 @@ static void leave_out(json_object *rows, char **hosts, int count) {
     }
 }
 /* The free computer that takes a plan for any, or why there is none. */
-static void place_any(json_object *rows, const char *runs, char **out, int count) {
+static void place_any(json_object *rows, const char *runs, char **out, int count, struct hydra_text *place) {
     json_object *chosen;
     add_on_the_way(rows, runs);
     leave_out(rows, out, count);
-    if ((chosen = best(rows))) puts(f_string(chosen, "host")); else print_why_none(rows);
+    if ((chosen = best(rows))) hydra_text_add(place, f_string(chosen, "host")); else why_none(rows, place);
+}
+static json_object *unusable(const char *host, json_object *row) {
+    char message[1400];
+    (void)f_format(message, sizeof(message), "%s %s", host, f_string(row, "problem"));
+    return plan_failure("workflow plan", "host_unusable", message, "see hydra plan hosts; or let the agent publish the plan with another host");
+}
+json_object *away_choose(const struct away_wish *wish, char **place) {
+    json_object *plan = f_field(wish->compiled, "plan"), *rows, *result = NULL; struct hydra_text text = {0};
+    const char *bound = away_bound(plan);
+    bool any = !strcmp(wish->host, AWAY_ANY);
+    *place = NULL;
+    if (bound && !any) return plan_failure("workflow plan", "not_movable", bound, "leave host out of the plan");
+    if (bound) hydra_text_format(&text, "local\t%s", bound);
+    else {
+        rows = host_rows(wish->source, any ? NULL : wish->host, f_field(f_field(plan, "envelope"), "tools"));
+        if (any) place_any(rows, wish->runs, wish->without, wish->count, &text);
+        else if (json_object_get_boolean(f_field(json_object_array_get_idx(rows, 0), "usable"))) hydra_text_add(&text, wish->host);
+        else result = unusable(wish->host, json_object_array_get_idx(rows, 0));
+        json_object_put(rows);
+    }
+    *place = hydra_text_take(&text);
+    return *place || result ? result : plan_failure("workflow plan", "out_of_memory", "no computer could be chosen", "try again");
 }
 
-/* away-place <compiled> <host> <source> <runs> [<host left out>...]: "<host>"
- * for a computer that takes the plan, or "local<TAB>why" when any was asked for
- * and none does. */
+/* away-place <compiled> <host> <source> <runs> [<host left out>...] */
 json_object *away_place_cli(int argc, char **argv) {
-    json_object *compiled = argc >= 5 ? plan_read(argv[1]) : NULL, *plan = f_field(compiled, "plan"), *rows, *result = NULL;
-    const char *bound = compiled ? away_bound(plan) : NULL;
-    bool any = argc >= 5 && !strcmp(argv[2], AWAY_ANY);
+    json_object *compiled = argc >= 5 ? plan_read(argv[1]) : NULL, *result; char *place;
     if (!compiled || !away_host_name(argv[2])) { json_object_put(compiled); return plan_failure("workflow plan", "invalid_arguments", "use away-place <compiled> <host> <source> <runs> [<host left out>...]", "run hydra plan --help"); }
-    if (bound) {
-        if (any) printf("local\t%s\n", bound);
-        else result = plan_failure("workflow plan", "not_movable", bound, "leave host out of the plan");
-        json_object_put(compiled);
-        return result;
-    }
-    rows = host_rows(argv[3], any ? NULL : argv[2], f_field(f_field(plan, "envelope"), "tools"));
-    if (any) place_any(rows, argv[4], argv + 5, argc - 5);
-    else if (json_object_get_boolean(f_field(json_object_array_get_idx(rows, 0), "usable"))) puts(argv[2]);
-    else {
-        char message[1400];
-        (void)f_format(message, sizeof(message), "%s %s", argv[2], f_string(json_object_array_get_idx(rows, 0), "problem"));
-        result = plan_failure("workflow plan", "host_unusable", message, "see hydra plan hosts; or let the agent publish the plan with another host");
-    }
-    json_object_put(rows); json_object_put(compiled);
+    result = away_choose(&(struct away_wish){compiled, argv[2], argv[3], argv[4], argv + 5, argc - 5}, &place);
+    if (!result) puts(place);
+    free(place); json_object_put(compiled);
     return result;
 }
