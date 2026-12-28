@@ -120,19 +120,36 @@ static bool start_over(const char *own, const struct epic_part *part, const char
     return true;
 }
 
-/* One failed part: tried again, handed to an agent that plans it anew, or left
- * as it is. Prints what was done, for the caller to tell. */
+/* Why a part in trouble can be started over, caller-owned, and under which
+ * name the caller tells it; NULL when it is left as it is. A result that no
+ * longer merges is done again on the branch as the other parts left it. */
+static char *trouble(const struct epic_part *part, const char *run, const char **kind) {
+    struct hydra_text why = {0};
+    *kind = "retry";
+    if (part->state == EPIC_FAILED && !part->problem[0]) return run_failure(run);
+    if (part->state != EPIC_CONFLICT || !strstr(part->problem, "conflict") || !part->worker[0]) return NULL;
+    *kind = "conflict";
+    hydra_text_format(&why, "its work was finished, but it no longer merges onto the epic's branch, because other parts changed the same files meanwhile. "
+                      "That work is on the branch %s: bring it onto the branch you start from, by merging it and resolving the conflicts or by doing it again there, "
+                      "and keep what the other parts did", part->worker);
+    return hydra_text_take(&why);
+}
+
+/* One part in trouble: tried again, handed to an agent that plans it anew, or
+ * left as it is. Prints what was done, for the caller to tell. A conflict is
+ * never planned anew: when the tries are used up it waits for the user. */
 static void recover_part(const struct epic_part *part, const char *project, const char *directory, long retries) {
     char own[F_PATH], run[F_PATH], *why;
+    const char *kind = "";
     long tried;
-    if (part->state != EPIC_FAILED || !part->planned || !part->run[0] || part->problem[0]) return;
+    if (!part->planned || !part->run[0]) return;
     if (f_format(own, sizeof(own), "%s/parts/%s", directory, part->id) || f_format(run, sizeof(run), "%s/workflows/runs/%s", project, part->run)) return;
-    if (f_mkdirs(own) || !(why = run_failure(run))) return;
+    if (f_mkdirs(own) || !(why = trouble(part, run, &kind))) return;
     tried = number_in(own, "auto", 0);
     if (tried < retries) {
         if (start_over(own, part, why) && write_number(own, "attempt", number_in(own, "attempt", 1) + 1) && write_number(own, "auto", tried + 1))
-            printf("retry\t%s\t%ld\t%ld\t%s\n", part->id, tried + 1, retries, why);
-    } else if (write_number(own, "replan", (long)time(NULL)) && start_over(own, part, why)) {
+            printf("%s\t%s\t%ld\t%ld\t%s\n", kind, part->id, tried + 1, retries, why);
+    } else if (part->state == EPIC_FAILED && write_number(own, "replan", (long)time(NULL)) && start_over(own, part, why)) {
         printf("replan\t%s\t%ld\t%ld\t%s\n", part->id, tried, retries, why);
     }
     free(why);
@@ -149,7 +166,7 @@ static void stalled_part(const struct epic_part *part, const char *directory) {
 
 /* epic-recover <project> <epic> <worktree> <retries>: starts failed parts over
  * as far as the user allows, and prints one row for each thing done:
- * retry|replan|stalled, the part, and what the caller says about it. */
+ * retry|conflict|replan|stalled, the part, and what the caller says about it. */
 static json_object *recover_command(int argc, char **argv) {
     struct epic epic;
     char directory[F_PATH], *end = NULL;

@@ -53,9 +53,9 @@ assert_success $? 'and approved with one more try for a failed part'
 
 wait_part notes store 'done'
 assert_equal 1 "$(cat "$store/epics/notes/parts/store/auto")" 'a part that failed is tried again by itself'
-grep -q 'An earlier attempt at this part failed: its step check failed (exit 2)' "$root/told/store.txt.2"
+grep -q 'The attempt before this one did not get through: its step check failed (exit 2)' "$root/told/store.txt.2"
 assert_success $? 'and the new attempt hears which step failed' || cat "$root/told/store.txt.2"
-grep -q 'An earlier attempt' "$root/told/store.txt.1"
+grep -q 'The attempt before' "$root/told/store.txt.1"
 assert_failure $? 'the first attempt hears of no failure'
 grep -q 'the part store failed and is tried again, attempt 2 of 2' "$store/epics/notes/advance.log"
 assert_success $? 'what Hydra did is written down' || cat "$store/epics/notes/advance.log"
@@ -87,6 +87,24 @@ hydra epic status notes > "$root/out" 2>&1
 assert_equal failed "$(state notes ui)" 'and Hydra does not start it again'
 find "$store/epics/notes/parts/ui" -name auto -o -name replan | grep -q .
 assert_failure $? 'nor hands it to an agent'
+
+# Two parts that change the same file: the result of the second no longer
+# merges, so the part is done again on the branch as the first left it.
+cat <<JSON | propose > "$root/out" 2>&1
+{"epic":"epic-1","id":"app","goal":"An app","parts":[
+{"id":"one","plan":$(plan 'write same.txt one' same)},
+{"id":"two","plan":$(plan 'hold go\nwrite same.txt two' same)}]}
+JSON
+accept app > "$root/out" 2>&1
+assert_success $? 'an epic whose parts change the same file is approved' || cat "$root/out"
+wait_part app one 'done'
+: > "$root/go"
+wait_part app two 'done'
+assert_equal two "$(cat "$(hydra path app-epic)/same.txt")" 'a result that conflicts is done again and merged'
+grep -q 'the result of the part two conflicts with what other parts merged' "$store/epics/app/advance.log"
+assert_success $? 'what Hydra did is written down' || cat "$store/epics/app/advance.log"
+grep -q 'no longer merges onto the epic.s branch' "$root/told/same.txt.3" && grep -q 'That work is on the branch app-two:' "$root/told/same.txt.3"
+assert_success $? 'and the new attempt hears where the work that conflicted is' || cat "$root/told/same.txt.3"
 
 # Steps of one plan can end differently. Records made by hand: one step failed
 # and another was rejected by the user, which leaves no failure class.
