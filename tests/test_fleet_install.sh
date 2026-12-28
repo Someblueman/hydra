@@ -136,7 +136,7 @@ assert_success $? "and says what is missing and how to get it"
     cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$fixture/optional/bin/hydra" workflow run nothing.yml > "$fixture/optional-run.out" 2> "$fixture/optional-run.err"
 )
 assert_failure $? "an installation without fleet refuses workflow run"
-grep -q 'workflows need the hydra-fleet helper' "$fixture/optional-run.err"
+grep -q 'the hydra-fleet executable is unavailable' "$fixture/optional-run.err"
 assert_success $? "the refusal names the helper"
 test ! -e "$fixture/optional/libexec/hydra/hydra-fleet"
 assert_success $? "missing optional helper is not installed"
