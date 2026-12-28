@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch after every merge and `hydra epic status`, the Epic page and `hydra epic land`
   say which pass. `hydra epic measure` runs them at once. See
   [Measuring the goal](docs/workflows.md#measuring-the-goal).
+- **An epic inside an epic.** The agent that plans a part of an epic can publish an epic
+  in the part's place when the part is too big for one plan. You approve it with
+  `hydra epic approve`; it starts from the outer epic's branch, and Hydra merges its result
+  there as the result of the part when its parts are done. One level deep. See
+  `docs/workflows.md`.
 - **One part of an epic can stand for many.** `"each": [...]` on a part makes a copy of it
   for every item of the list, with `{each}` in its plan naming the item, and a part that
   needs it waits for all the copies. An epic now holds up to 63 parts instead of 32. See

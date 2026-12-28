@@ -32,10 +32,10 @@ parts   1 to 63 parts. Each is one plan with one result. Each has a unique id
                      and worker, which Hydra names. The user approves it with the
                      epic, and it starts by itself when its turn comes.
           objective  what the part achieves. Needed without a plan: the epic stops
-                     there, an agent plans the part with the user on the code
-                     written so far, and the user approves that plan, unless
-                     the user let plans start alone (hydra epic approve --plans).
-                     Parts that do not need it go on.
+                     there and an agent plans the part with the user on the code
+                     written so far, or makes it an epic of its own. The user
+                     approves that, unless plans may start alone (hydra epic
+                     approve --plans). Parts that do not need it go on.
           each       a list of 1 to 32 items: the part stands for one part for
                      every item, named <id>-<item>. An item is an id, or
                      {"id": ..., "value": ...} when the text is no id, such as a
@@ -177,6 +177,30 @@ cmd_epic_check() {
     return "$_cec_status"
 }
 
+# Usage: cmd_epic_inner <id> <epic-dir> <outer epic> <part>
+# Whether the head that plans a part of an epic may publish this epic in the
+# part's place.
+cmd_epic_inner() {
+    _cei_outer="${2%/*}/$3"
+    if [ "$1" = "$3" ]; then
+        cli_error epic epic_exists "the epic $3 is the one this part belongs to" 'give the epic for the part another id'
+        return 1
+    fi
+    if [ -f "$_cei_outer/parent" ]; then
+        cli_error epic too_deep "the epic $3 is itself a part of the epic $(cut -f1 "$_cei_outer/parent"), and an epic inside another holds none" "publish a plan for the part $4 with hydra plan propose"
+        return 1
+    fi
+    if [ -f "$2/draft.json" ] && [ "$(epic_scalar "$2/parent")" != "$(printf '%s\t%s' "$3" "$4")" ]; then
+        cli_error epic epic_exists "an epic named $1 exists already" 'give the epic for the part another id'
+        return 1
+    fi
+    _cei_had="$(epic_scalar "$_cei_outer/parts/$4/child")"
+    if [ -n "$_cei_had" ] && [ "$_cei_had" != "$1" ] && [ -f "${2%/*}/$_cei_had/draft.json" ] && [ ! -f "${2%/*}/$_cei_had/removed" ]; then
+        cli_error epic part_has_epic "the part $4 of the epic $3 is the epic $_cei_had already" "publish it again under the id $_cei_had, or ask the user to remove it with hydra epic remove $_cei_had"
+        return 1
+    fi
+}
+
 cmd_epic_propose() (
     _cep_file="" _cep_branch=""
     while [ "$#" -gt 0 ]; do
@@ -218,6 +242,15 @@ cmd_epic_propose() (
         cli_error epic not_owner "the epic $_cep_id was proposed by another head" 'give yours another id'
         exit 1
     fi
+    # The head plans a part of another epic: this epic takes the part's place.
+    _cep_parent="" _cep_part=""
+    if [ -n "$_cep_owner" ] && [ -f "$PARALLEL_HEAD_DIR/epic" ]; then
+        _cep_parent="$(cut -f1 "$PARALLEL_HEAD_DIR/epic")" _cep_part="$(cut -f2 "$PARALLEL_HEAD_DIR/epic")"
+        cmd_epic_inner "$_cep_id" "$_cep_dir" "$_cep_parent" "$_cep_part" || exit 1
+    elif [ -f "$_cep_dir/parent" ]; then
+        cli_error epic not_owner "the epic $_cep_id is a part of the epic $(cut -f1 "$_cep_dir/parent")" 'give yours another id'
+        exit 1
+    fi
     if [ -d "$_cep_dir/parts" ]; then
         # Parts that started stay part of the epic.
         # shellcheck disable=SC2046
@@ -233,6 +266,11 @@ cmd_epic_propose() (
         state_v2_write_scalar "$_cep_dir/owner" "$_cep_owner" || exit 1
         state_v2_write_scalar "$_cep_dir/profile" "$(workflow_plan_local_profile "$PARALLEL_HEAD_DIR")" || exit 1
     fi
+    if [ -n "$_cep_parent" ]; then
+        hydra_private_mkdir "${_cep_dir%/*}/$_cep_parent/parts/$_cep_part" || exit 1
+        state_v2_write_scalar "$_cep_dir/parent" "$(printf '%s\t%s' "$_cep_parent" "$_cep_part")" || exit 1
+        state_v2_write_scalar "${_cep_dir%/*}/$_cep_parent/parts/$_cep_part/child" "$_cep_id" || exit 1
+    fi
     epic_policy "$_cep_dir" "$_cep_tmp" || exit 1
     _cep_status=0
     cmd_epic_check "$_cep_dir/draft.json" "$_cep_tmp" "$_cep_tmp" || _cep_status=$?
@@ -241,6 +279,10 @@ cmd_epic_propose() (
         exit "$_cep_status"
     fi
     printf 'Epic %s saved; its plans pass the project'"'"'s plan policy. The user reviews it with hydra epic show and approves it with hydra epic approve. Nothing has run.\n' "$_cep_id"
+    [ -z "$_cep_parent" ] || {
+        printf 'It stands for the part %s of the epic %s: its parts start from that epic'"'"'s branch, and its result goes there when they are done.\n' "$_cep_part" "$_cep_parent"
+        epic_tell_owner "${_cep_dir%/*}/$_cep_parent" "Hydra: in the epic $_cep_parent, the agent that plans the part $_cep_part made it an epic of its own, $_cep_id. The user reviews it with hydra epic show $_cep_id and approves it with hydra epic approve $_cep_id. Tell the user; do not approve it yourself."
+    }
 )
 
 # Usage: cmd_epic_review <epic-dir> <scratch-dir> <parallel> [<plans>]
@@ -322,7 +364,16 @@ cmd_epic_head() {
         cli_error epic branch_exists "a branch named ${1##*/}-epic exists already" 'rename or delete it, or ask the agent to give the epic another id'
         return 1
     fi
-    (cd "$(epic_checkout)" && HYDRA_NO_SWITCH=1 "$HYDRA_BIN_PATH" spawn "${1##*/}-epic" --headless) > "$1/spawn.log" 2>&1 < /dev/null || {
+    _ceh_from="$(epic_checkout)" || return 1
+    if [ -f "$1/parent" ]; then
+        # An epic that is a part of another starts from that one's branch.
+        _ceh_outer="$(cut -f1 "$1/parent")"
+        if [ -f "${1%/*}/$_ceh_outer/landed" ] || [ -f "${1%/*}/$_ceh_outer/removed" ] || ! _ceh_from="$(epic_worktree "${1%/*}/$_ceh_outer")"; then
+            cli_error epic outer_missing "the epic $_ceh_outer, which ${1##*/} is a part of, has no branch to start from" "see hydra epic status $_ceh_outer"
+            return 1
+        fi
+    fi
+    (cd "$_ceh_from" && HYDRA_NO_SWITCH=1 "$HYDRA_BIN_PATH" spawn "${1##*/}-epic" --headless) > "$1/spawn.log" 2>&1 < /dev/null || {
         cli_error epic branch_failed "the branch ${1##*/}-epic could not be made: $(epic_error_text "$1/spawn.log")" 'fix the cause and approve again'
         return 1
     }
@@ -686,6 +737,11 @@ cmd_epic_land() {
     cmd_epic_dir "$_cela_epic" || return 1
     _cela_id="${_ce_dir##*/}" _cela_branch="${_ce_dir##*/}-epic"
     [ ! -f "$_ce_dir/landed" ] || { cli_error epic epic_closed "$_cela_id is already landed" 'see hydra epic status'; return 1; }
+    if [ -f "$_ce_dir/parent" ]; then
+        _cela_outer="$(cut -f1 "$_ce_dir/parent")"
+        cli_error epic inner_epic "$_cela_id is the part $(cut -f2 "$_ce_dir/parent") of the epic $_cela_outer: Hydra merges it onto that epic's branch when its parts are done" "land the whole with hydra epic land $_cela_outer"
+        return 1
+    fi
     _cela_tree="$(epic_worktree "$_ce_dir")" || { cli_error epic not_approved "$_cela_id has no branch with results" "see hydra epic status $_cela_id"; return 1; }
     _cela_open="$(epic_view rows "$_ce_dir" | awk -F '\t' '$1 == "P" && $3 != "done" { printf "%s%s", n++ ? ", " : "", $2 }')"
     if [ -n "$_cela_open" ] && [ "$_cela_partial" -eq 0 ]; then

@@ -150,11 +150,51 @@ static enum epic_state milestone_state(struct epic_part *part, const char *proje
     return part->head[0] ? head_state(part, project, "") : EPIC_READY;
 }
 
+/* The worktree of an epic's branch; "" when it has none. */
+static void tree_of(const char *project, const char *directory, char *tree, size_t size) {
+    char head[EPIC_TEXT], path[F_PATH];
+    tree[0] = '\0';
+    scalar(directory, "head", head, sizeof(head));
+    if (head[0] && !f_format(path, sizeof(path), "%s/heads/%s", project, head)) scalar(path, "worktree", tree, size);
+}
+
+/* A part that is an epic of its own: the user approves that epic, its parts
+ * run, and its branch is merged like the result of a plan. */
+static enum epic_state child_state(struct epic_part *part, const char *project) {
+    char directory[F_PATH], tree[F_PATH];
+    struct epic *child;
+    enum epic_state state = EPIC_RUNNING;
+    if (f_format(directory, sizeof(directory), "%s/epics/%s", project, part->child)) return EPIC_FAILED;
+    if (exists(directory, "landed")) return EPIC_DONE;
+    if (!exists(directory, "approved.json")) return EPIC_PROPOSED;
+    tree_of(project, directory, tree, sizeof(tree));
+    if (!tree[0] || !(child = calloc(1, sizeof(*child)))) return EPIC_RUNNING;
+    if (epic_load(child, project, part->child, "approved.json", tree)) {
+        if (child->done == child->count) state = part->problem[0] ? EPIC_CONFLICT : EPIC_MERGING;
+        epic_free(child);
+    }
+    free(child);
+    if (f_format(part->worker, sizeof(part->worker), "%s-epic", part->child)) return EPIC_FAILED;
+    return state;
+}
+
+/* The epic the part's planning agent published for it, unless the user
+ * removed that epic. An epic inside another holds none: one level is enough to
+ * reach thousands of plans, and each level asks the user for an approval. */
+static void open_child(struct epic_part *part, const char *project, const char *directory, const char *own) {
+    char child[F_PATH];
+    if (part->planned || part->milestone || exists(directory, "parent")) return;
+    scalar(own, "child", part->child, sizeof(part->child));
+    if (!part->child[0]) return;
+    if (!plan_id(part->child) || f_format(child, sizeof(child), "%s/epics/%s", project, part->child) || exists(child, "removed") || !exists(child, "draft.json")) part->child[0] = '\0';
+}
+
 /* What was started last for the part: a launch, a planning head or a run. */
 static enum epic_state part_state(struct epic_part *part, const char *project, const char *worktree) {
     char run[F_PATH], launch[F_PATH], accepted[EPIC_TEXT] = "";
     enum epic_state state = part->problem[0] ? EPIC_FAILED : EPIC_READY;
     if (part->milestone) return milestone_state(part, project);
+    if (part->child[0]) return child_state(part, project);
     if (f_format(run, sizeof(run), "%s/workflows/runs/%s", project, part->run) ||
         f_format(launch, sizeof(launch), "%s/workflows/launches/%s", project, part->launch)) return EPIC_FAILED;
     if (part->run[0]) {
@@ -210,6 +250,7 @@ static bool open_part(struct epic *epic, size_t i, const char *project, const ch
     scalar(own, "launch", part->launch, sizeof(part->launch));
     scalar(own, "problem", part->problem, sizeof(part->problem));
     if (part->head[0] && !f_format(head, sizeof(head), "%s/heads/%s", project, part->head)) scalar(head, "branch", part->branch, sizeof(part->branch));
+    open_child(part, project, directory, own);
     part->state = exists(own, "done") ? EPIC_DONE : EPIC_READY;
     return true;
 }

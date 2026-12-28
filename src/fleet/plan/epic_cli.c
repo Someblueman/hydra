@@ -5,6 +5,7 @@
 #include "planning_prompt.h"
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* The epic commands of hydra-fleet workflow-plan, which lib/epic.sh calls.
  * Each borrows argv and returns caller-owned JSON, or prints and returns NULL. */
@@ -173,7 +174,7 @@ static json_object *rows_command(int argc, char **argv) {
         const struct epic_part *part = &epic.part[epic.order[i]];
         char missing[EPIC_PARTS * (EPIC_PART_LIMIT + 1)];
         epic_missing(&epic, epic.order[i], missing, sizeof(missing));
-        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : part->milestone ? "review" : "open",
+        printf("P\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", part->id, epic_state_name(part->state), part->planned ? "planned" : part->milestone ? "review" : part->child[0] ? "epic" : "open",
                or_dash(part->branch), or_dash(part->run), or_dash(part->worker), or_dash(missing), or_dash(part->wish), or_dash(part->host));
     }
     goal_rows(&epic);
@@ -209,6 +210,18 @@ static void planning_hint(const struct epic *epic, const struct epic_part *part,
     if (!part->planned) printf(part->state == EPIC_WAITING ? "; then an agent plans it%s" : "; an agent then plans it%s", alone);
 }
 
+/* What to do about a part that is an epic of its own; false when the usual
+ * words fit. */
+static bool child_hint(const struct epic_part *part) {
+    const char *child = part->child;
+    switch (part->state) {
+        case EPIC_PROPOSED: printf("its agent made it an epic of its own, which waits for you: hydra epic show %s, then hydra epic approve %s", child, child); return true;
+        case EPIC_RUNNING: printf("is the epic %s: hydra epic status %s", child, child); return true;
+        case EPIC_MERGING: printf("the epic %s is done, and its branch goes onto this epic's branch next", child); return true;
+        default: return false;
+    }
+}
+
 /* What to do about a milestone. */
 static void milestone_hint(const struct epic_part *part, const char *missing) {
     switch (part->state) {
@@ -227,6 +240,7 @@ static void milestone_hint(const struct epic_part *part, const char *missing) {
 static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
     const char *id = epic->id;
     if (part->milestone) { milestone_hint(part, missing); return; }
+    if (part->child[0] && child_hint(part)) return;
     switch (part->state) {
         case EPIC_WAITING: case EPIC_READY: case EPIC_PLANNING: case EPIC_PROPOSED: planning_hint(epic, part, missing); break;
         case EPIC_STOPPED: printf("its planning head was stopped: hydra resume %s", part->branch); break;
@@ -306,6 +320,7 @@ static json_object *json_command(int argc, char **argv) {
         json_object_object_add(row, "needs", json_object_get(f_field(json_object_array_get_idx(epic.parts, epic.order[i]), "needs")));
         json_object_object_add(row, "planned", json_object_new_boolean(part->planned));
         if (part->milestone) json_object_object_add(row, "milestone", json_object_new_boolean(true));
+        if (part->child[0]) f_string_add(row, "epic", part->child);
         f_nullable_add(row, "head", part->branch[0] ? part->branch : NULL);
         f_nullable_add(row, "run", part->run[0] ? part->run : NULL);
         f_nullable_add(row, "host", part->host[0] ? part->host : NULL);
@@ -319,6 +334,12 @@ static json_object *json_command(int argc, char **argv) {
 }
 
 #define PROMPT_LIMIT 60000U
+/* Whether the epic is itself a part of another, and so holds no epic. */
+static bool exists_parent(const char *directory) {
+    char path[F_PATH];
+    return f_path(path, sizeof(path), directory, "parent") || !access(path, F_OK);
+}
+
 /* What the planner of one part has to know about the others. */
 static char *part_context(const struct epic *epic, size_t at, const char *directory) {
     struct hydra_text notes = {0};
@@ -337,6 +358,9 @@ static char *part_context(const struct epic *epic, size_t at, const char *direct
     free(known);
     if (epic->part[at].run[0]) fprintf(out, "An earlier plan of this part failed; hydra plan review %s shows why.\n", epic->part[at].run);
     fprintf(out, "Plan only this part. Its plan starts from the epic's branch, and Hydra merges the result there when the checks pass. Give the plan no id and no worker branch that another part could use.");
+    if (!exists_parent(directory))
+        fprintf(out, " When the part is too big for one plan, publish an epic for it in its place, from this head with hydra epic propose: hydra epic schema prints the format. "
+                     "The user approves that epic, its parts start from this epic's branch, and Hydra merges its result there as the result of this part.");
     if (epic_plans_left(directory))
         fprintf(out, " The user is not here to plan with you, and allowed this plan to start without them: ask nothing and do not wait. Read the code, write the plan and publish it at once. "
                      "Hydra starts it by itself when it passes the plan policy and pushes nothing; when Hydra prints what to fix, fix it and publish again.");

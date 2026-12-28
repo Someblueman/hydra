@@ -683,6 +683,36 @@ is the item's id, so `"needs": ["prepare-{each}"]` makes each copy follow the
 matching copy of another such part. An epic has at most 63 parts, counting the
 copies.
 
+### An epic inside an epic
+
+Some parts turn out to be too big for one plan once the code they build on is
+there. The agent that plans such a part can publish an epic in its place, with
+`hydra epic propose` from its own head. Nothing starts until you approve it:
+
+```sh
+hydra epic show views      # the epic the agent made of the part "screens"
+hydra epic approve views
+```
+
+The inner epic starts from the outer epic's branch as it is then, and its parts
+run and merge like those of any epic, with their own `--parallel`, `--retries`
+and `--plans`. Meanwhile `hydra epic status` of the outer epic shows the part
+as running and points to the inner one. When every part of the inner epic is
+done, Hydra merges its branch onto the outer epic's branch as the result of the
+part, and the parts that need it start. You land only the outer epic. An inner
+epic with `done_when` is measured like any other; when its last measurement is
+still open at the merge, its worktree is kept for it, and `hydra kill` on its
+branch removes it afterwards.
+
+If the inner epic does not merge because another part changed the same files,
+status says so: merge the outer epic's branch into the inner epic's worktree,
+commit there, and run `hydra epic continue` on the outer epic. `hydra epic
+remove` on the inner epic hands the part back to its planning agent.
+
+An epic inside another holds no further epic. With 63 parts on each level that
+is room for some four thousand plans, and every inner epic is one more approval
+you give.
+
 ### Milestones
 
 A long epic can go wrong early and only show it at the end. A milestone is a

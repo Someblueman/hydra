@@ -51,6 +51,7 @@ struct epic_part {
     char wish[EPIC_TEXT], host[EPIC_TEXT];
     char head[EPIC_TEXT], branch[EPIC_TEXT], launch[EPIC_TEXT], run[EPIC_TEXT], worker[EPIC_TEXT], retried[EPIC_TEXT], problem[1024];
     char held[EPIC_TEXT];       /* why the plan its agent published does not start without the user; "" when it may */
+    char child[EPIC_TEXT];      /* the epic its planning agent published for it in place of a plan; "" when none */
 };
 enum epic_verdict { EPIC_UNMEASURED, EPIC_PASS, EPIC_FAIL };
 struct epic_criterion {
