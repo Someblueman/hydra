@@ -72,7 +72,7 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra schedule` runs in `hydra-fleet` and needs it. Its status shows `-` for a firing
   without a run or task, as meant.
 - `hydra pool` runs in `hydra-fleet` and needs it. A worker notices the end of a task within
-  a fifth of a second instead of one, and with `--json` a command that names an unknown pool
+  hundredths of a second instead of one second, and with `--json` a command that names an unknown pool
   says so instead of printing nothing.
 - A workflow run that ends right after its last steps no longer leaves their
   `step.succeeded` out of its events.
