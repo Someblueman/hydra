@@ -8,7 +8,6 @@ static bool is(const char *text, const char *value) { return !strcmp(text, value
 static const char *or_dash(const char *text) { return *text ? text : "-"; }
 static const step_t *placed(const struct definition *definition, size_t at) { return &definition->steps[definition->order[at]]; }
 
-static void print_data(const struct definition *definition, struct hydra_text *out) { if (*definition->data) hydra_text_format(out, "%s\n", definition->data); }
 static void print_identity(const struct definition *definition, struct hydra_text *out) { hydra_text_format(out, "%s\n", definition->id); }
 static void print_nothing(const struct definition *definition, struct hydra_text *out) { (void)definition; (void)out; }
 static void print_terminal(const struct definition *definition, struct hydra_text *out) {
@@ -83,13 +82,12 @@ static void print_dry_run(const struct definition *definition, struct hydra_text
 }
 
 static const struct view { const char *mode; void (*print)(const struct definition *definition, struct hydra_text *out); } views[] = {
-    {"normalized", print_normalized}, {"runtime", print_runtime}, {"data", print_data}, {"identity", print_identity}, {"terminal", print_terminal},
+    {"normalized", print_normalized}, {"runtime", print_runtime}, {"identity", print_identity}, {"terminal", print_terminal},
     {"validate", print_nothing}, {"dry-run", print_dry_run}};
 static const struct view *view_of(const char *mode) {
     for (size_t i = 0; i < sizeof(views) / sizeof(views[0]); i++) if (is(views[i].mode, mode)) return &views[i];
     return NULL;
 }
-bool definition_mode(const char *mode) { return view_of(mode) != NULL; }
 char *definition_print(const struct definition *definition, const char *mode) {
     const struct view *view = view_of(mode); struct hydra_text out = {0};
     if (!view) return NULL;

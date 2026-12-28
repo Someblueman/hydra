@@ -148,9 +148,3 @@ int kill_command(int argc, char **argv) {
     free(chosen.is); f_heads_free(&chosen.heads);
     return status;
 }
-/* head-remove BRANCH [--protect-untracked]: after a landing. */
-int head_remove_command(int argc, char **argv) {
-    struct removal how = {argc == 2 && !strcmp(argv[1], "--protect-untracked") ? TREE_PROTECT : TREE_ASK, "none"};
-    (void)setvbuf(stdout, NULL, _IOLBF, 0);
-    return argc >= 1 && argc <= 2 && head_remove(argv[0], &how) ? 0 : 1;
-}

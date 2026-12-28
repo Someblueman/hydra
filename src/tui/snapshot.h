@@ -4,7 +4,7 @@
 #include <stdio.h>
 struct store_location;
 
-/* The local head snapshot without the shell CLI (snapshot.c): Hydra's state
+/* The local head snapshot without the hydra command (snapshot.c): Hydra's state
  * store is read in this process (store.h), live sessions come from one tmux
  * command, and the uncommitted-file count that is on screen from git.
  * Nothing here waits: begin starts a refresh and step is called until it has

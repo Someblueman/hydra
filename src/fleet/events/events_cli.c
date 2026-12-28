@@ -166,6 +166,6 @@ int event_command(int argc, char **argv) {
     if (argc == 8 && !strcmp(argv[0], "emit")) return record(7, argv + 1);
     if (argc == 5 && !strcmp(argv[0], "activity")) return record(4, argv + 1);
     if (argc == 2 && !strcmp(argv[0], "verify")) return verify(argv[1]);
-    fputs("Usage: hydra-fleet event <emit|activity|verify|drop> <arguments>\n", stderr);
+    fputs("Usage: hydra-fleet event <emit|activity|verify> <arguments>\n", stderr);
     return 1;
 }

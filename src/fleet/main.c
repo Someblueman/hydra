@@ -23,7 +23,6 @@
 #include "fleet/planning/planning.h"
 #include "fleet/profiles/profiles.h"
 #include "fleet/project/project.h"
-#include "fleet/settings/settings.h"
 #include "fleet/state/verify.h"
 #include "fleet/workflow/run_status.h"
 #include "fleet/terminal/terminal.h"
@@ -88,7 +87,7 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
 static bool early_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
-        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"doctor", doctor_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr", pull_command}, {"template", template_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command},
+        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"doctor", doctor_command}, {"resume", resume_command}, {"regenerate", regenerate_command}, {"spawn", spawn_command}, {"pr", pull_command}, {"template", template_command}, {"exec", exec_command}, {"gate", gate_command}, {"land", land_command}, {"sync", sync_command}, {"integrate", integrate_command},
         {"switch", switch_command}, {"cycle-layout", cycle_layout_command}, {"tail", tail_command}, {"broadcast", broadcast_command}, {"wait-idle", wait_idle_command}, {"group", group_command}, {"dashboard", dashboard_command}, {"dashboard-exit", dashboard_exit_command}, {"fleet-local", fleet_local_command},
         {"tui", tui_command}, {"workspace-control", workflow_control_command}, {"workflow-plan-run", workflow_plan_run_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
@@ -117,9 +116,9 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
-        {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"epic", epic_command}, {"goal", goal_command},
-        {"state", state_command}, {"snapshot", snapshot_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"leftover-rows", leftover_rows_command}, {"du", du_command},
-        {"init", init_command}, {"path", path_command}, {"agent", agent_command}, {"capabilities", capabilities_command}, {"settings-rows", settings_rows_command}, {"settings-set", settings_set_command},
+        {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"epic", epic_command}, {"goal", goal_command},
+        {"state", state_command}, {"snapshot", snapshot_command}, {"gc", gc_command}, {"cleanup", cleanup_command}, {"worktree", worktree_command}, {"du", du_command},
+        {"init", init_command}, {"path", path_command}, {"agent", agent_command}, {"capabilities", capabilities_command},
         {"messages", messages_cli}, {"reply", reply_command}, {"diff", diff_command}, {"review", review_command}, {"provenance", provenance_command}, {"workflow-review-data", review_workflow_data_cli},
         {"workflow", workflow_command}, {"tui-data", tui_data_command},
     };
@@ -131,7 +130,7 @@ typedef json_object *(*route_fn)(int argc, char **argv);
 static const struct route { const char *name, *alias; route_fn run; int skip; } routes[] = {
     {"workflow-plan", NULL, plan_cli, 2}, {"workflow-review", NULL, review_cli, 2},
     {"workflow-task", NULL, wt_cli, 2}, {"workflow-data", NULL, wd_cli, 2},
-    {"agent-profile", NULL, agent_profile_cli, 2}, {"agent-run", NULL, agent_run_cli, 2},
+    {"agent-run", NULL, agent_run_cli, 2},
     {"agent-view", NULL, agent_view_cli, 2}, {"remote", NULL, f_remote_cli, 2},
     {"install", "install-check", f_install_cli, 1},
 };

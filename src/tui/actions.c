@@ -130,7 +130,7 @@ static bool removal_confirmed(struct app *app, size_t count, const char *names) 
     return false;
 }
 
-/* Remove one head through the shell CLI, recording the outcome. */
+/* Remove one head through the hydra command, recording the outcome. */
 static void remove_one(struct app *app, char *target, size_t index, struct removal *r) {
     const struct head *head = head_for_branch(app, target);
     char *argv[] = {(char *)app->hydra, (char *)"kill", target, (char *)"--protect-untracked", NULL};
@@ -201,7 +201,7 @@ static void select_survivor(struct app *app, char targets[][TEXT], const struct 
 }
 
 /* Remove marked heads, or the selected head, after an in-app confirmation.
- * The shell CLI keeps its dirty-worktree refusal; the UI never adds --force. */
+ * The hydra command keeps its dirty-worktree refusal; the UI never adds --force. */
 void remove_heads_action(struct app *app) {
     char targets[MAX_HEADS][TEXT], names[512];
     struct removal r;

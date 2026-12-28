@@ -3,7 +3,7 @@
 #include "store.h"
 #include "wake.h"
 /* Observes whether each interactive head's terminal is producing output and
- * hands every change to the shell CLI, which appends it to the head's event
+ * hands every change to the hydra command, which appends it to the head's event
  * log. The only signal is tmux's window activity time: the last moment a
  * window's panes wrote anything. Agent CLIs redraw while they work and are
  * silent while they wait, so "active" and "quiet" here are inferences about
@@ -17,7 +17,7 @@
  * which is not the same as quiet. Headless, remote and fleet heads are left to
  * their owners, which report exact evidence.
  *
- * A recorder is the shell CLI, a tenth of a second of processor time or more,
+ * A recorder is a hydra command, a tenth of a second of processor time or more,
  * so none is started to learn nothing, and opening the control centre does
  * not start one per head. The recorder keeps the last state it recorded
  * beside the instance and drops a report equal to it; that record is read

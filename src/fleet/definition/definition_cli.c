@@ -41,8 +41,8 @@ static bool show(const struct f_caller *caller, const char *action, const char *
     free(text); definition_free(&definition);
     return good;
 }
-static bool parse(const char *file, const char *mode) {
-    char *text = definition_mode(mode) ? definition_view(file, mode, false) : NULL;
+static bool identify(const char *file) {
+    char *text = definition_view(file, "identity", false);
     if (text) { fputs(text, stdout); (void)fflush(stdout); }
     free(text);
     return text != NULL;
@@ -55,7 +55,7 @@ static bool list(const struct f_caller *caller) {
     char directory[F_PATH], file[F_PATH]; struct f_names names; bool good = definition_directory(caller, directory) && f_names_load(&names, directory, "");
     if (!good) return false;
     for (size_t i = 0; good && i < names.count; i++)
-        if (is_definition(names.names[i]) && !f_path(file, sizeof(file), directory, names.names[i]) && definition_regular(file)) good = definition_trusted(caller, file) && parse(file, "identity");
+        if (is_definition(names.names[i]) && !f_path(file, sizeof(file), directory, names.names[i]) && definition_regular(file)) good = definition_trusted(caller, file) && identify(file);
     f_names_free(&names);
     return good;
 }
@@ -69,8 +69,7 @@ static bool about_file(const struct f_caller *caller, int argc, char **argv) {
 int definition_command(int argc, char **argv) {
     struct f_caller caller = {.command = "workflow", .json = f_wants_json(argc, argv)}; bool good;
     if (!argc) return 2;
-    if (argc == 3 && !strcmp(argv[0], "parse")) good = parse(argv[1], argv[2]);
-    else if (strcmp(argv[0], "list")) good = about_file(&caller, argc, argv);
+    if (strcmp(argv[0], "list")) good = about_file(&caller, argc, argv);
     else good = argc == 1 ? list(&caller) : f_say_no(&caller, "invalid_arguments", HELP, "list accepts no arguments");
     return good ? 0 : 1;
 }

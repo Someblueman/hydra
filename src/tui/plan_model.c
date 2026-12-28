@@ -1,7 +1,7 @@
 #include "internal.h"
 #include <dirent.h>
 #include <fcntl.h>
-/* Planning presentation only. The shell CLI compiles and admits execution. */
+/* Planning presentation only. The hydra command compiles and admits execution. */
 
 /* A draft's assets (published with propose --asset) sit in assets/ beside it. */
 static bool native_plan_assets_dir(const char *draft, char out[4096]) {

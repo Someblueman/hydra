@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 /* The files of a run: one value in each, private to the user, and replaced
- * by a rename. The commands that are still shell read them. */
+ * by a rename. */
 
 int wdr_join(char *out, const char *dir, const char *name) { return f_path(out, F_PATH, dir, name); }
 
