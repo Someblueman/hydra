@@ -576,6 +576,8 @@ You then approve the whole epic once:
 - **Parts without a plan are stops.** When such a part's turn comes, an agent plans
   it with you, in a head that starts from the code the epic has by then. You
   approve that plan like any other. Parts that do not need it go on meanwhile.
+  With `hydra epic approve --plans <n>` up to n of these plans
+  [start without you](#plans-that-start-without-you).
 
 Results collect on a branch of the epic's own, `<id>-epic`, with its own
 worktree. Hydra merges each part there once its checks passed, and later parts
@@ -628,6 +630,30 @@ agents of the plan it writes. A step that
 fixes work a review rejected keeps the words Hydra gives it. A part that ran on
 another computer hands over only the files it changed.
 
+### Plans that start without you
+
+An epic with parts that are planned later stops at each of them until you
+approved the plan its agent wrote. For a long epic you can agree to that once:
+`hydra epic approve --plans <n>` lets up to n plans (1 to 32) that are written
+along the way start by themselves. The approval shows it at each such part.
+
+A plan starts without you only when
+
+- it passes the plan policy the epic was approved under, which limits its
+  tools, its time and its steps, as for any plan;
+- it is in the short form and has no `push` or `checks` step, so nothing leaves
+  this computer's repository;
+- fewer than n plans started so in this epic.
+
+The agent that plans such a part is told that you are not there: it reads the
+code and what the other parts left, writes the plan and publishes it. Hydra
+then starts it, merges its result when the checks pass, and tells the
+conversation that proposed the epic. A plan outside these limits waits for you
+as before, `hydra epic status` says why, and you approve it with
+`hydra plan approve`. A plan that Hydra writes after a part [failed](#when-a-part-fails)
+counts in the same way. Without `--plans`, or with `--plans 0`, every plan waits
+for you. Approving the epic again with `--plans` sets the number anew.
+
 ### When a part fails
 
 A part whose plan fails does not have to wait for you. When a step of it failed
@@ -638,7 +664,8 @@ to 3; with 0 a failed part waits for you, as before.
 
 When the tries are used up, Hydra has an agent plan the part anew with you, as
 `hydra epic replan` does: the agent hears why the attempts failed, and nothing of
-its plan runs before you approve it. The conversation that proposed the epic is
+its plan runs before you approve it, unless you allowed
+[plans that start without you](#plans-that-start-without-you). The conversation that proposed the epic is
 told each time.
 
 The same tries cover a result that no longer merges, because another part

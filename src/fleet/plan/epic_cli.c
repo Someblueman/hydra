@@ -187,13 +187,29 @@ static void running_hint(const struct epic_part *part) {
     printf("follow it with hydra plan status %s", part->run);
 }
 /* What the state means and what the user can do about it. */
+/* What to do about a part before its plan runs. */
+static void planning_hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
+    const char *alone = epic->plans_left ? ", and its plan can start without you" : " with you";
+    if (part->state == EPIC_WAITING) {
+        printf("waits for %s", missing);
+        if (!part->planned) printf("; then an agent plans it%s", alone);
+    } else if (part->state == EPIC_READY) {
+        printf("can start");
+        if (!part->planned) printf("; an agent then plans it%s", alone);
+    } else if (part->state == EPIC_PLANNING) {
+        if (epic->plans_left) printf("its agent plans it%s: hydra switch %s", alone, part->branch);
+        else printf("plan it with its agent: hydra switch %s", part->branch);
+    } else {
+        printf("its plan waits for you");
+        if (part->held[0]) printf(", because %s", part->held);
+        printf(": hydra plan show %s, then hydra plan approve %s", part->branch, part->branch);
+    }
+}
+
 static void hint(const struct epic *epic, const struct epic_part *part, const char *missing) {
     const char *id = epic->id;
     switch (part->state) {
-        case EPIC_WAITING: printf("waits for %s", missing); if (!part->planned) printf("; then an agent plans it with you"); break;
-        case EPIC_READY: printf("%s", part->planned ? "can start" : "can start; an agent then plans it with you"); break;
-        case EPIC_PLANNING: printf("plan it with its agent: hydra switch %s", part->branch); break;
-        case EPIC_PROPOSED: printf("its plan waits for you: hydra plan show %s, then hydra plan approve %s", part->branch, part->branch); break;
+        case EPIC_WAITING: case EPIC_READY: case EPIC_PLANNING: case EPIC_PROPOSED: planning_hint(epic, part, missing); break;
         case EPIC_STOPPED: printf("its planning head was stopped: hydra resume %s", part->branch); break;
         case EPIC_RUNNING: running_hint(part); break;
         case EPIC_ASKING: printf("asks you something: hydra plan status %s", part->run); break;
@@ -301,6 +317,9 @@ static char *part_context(const struct epic *epic, size_t at, const char *direct
     free(known);
     if (epic->part[at].run[0]) fprintf(out, "An earlier plan of this part failed; hydra plan review %s shows why.\n", epic->part[at].run);
     fprintf(out, "Plan only this part. Its plan starts from the epic's branch, and Hydra merges the result there when the checks pass. Give the plan no id and no worker branch that another part could use.");
+    if (epic_plans_left(directory))
+        fprintf(out, " The user is not here to plan with you, and allowed this plan to start without them: ask nothing and do not wait. Read the code, write the plan and publish it at once. "
+                     "Hydra starts it by itself when it passes the plan policy and pushes nothing; when Hydra prints what to fix, fix it and publish again.");
     if (fclose(out)) { free(text); return NULL; }
     return text;
 }
@@ -353,6 +372,7 @@ json_object *epic_cli(int argc, char **argv) {
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[0], commands[i].name)) return commands[i].call(argc, argv);
     if (!strcmp(argv[0], "epic-recover")) return epic_recover_cli(argc, argv);
+    if (!strcmp(argv[0], "epic-alone") || !strcmp(argv[0], "epic-alone-took")) return epic_envelope_cli(argc, argv);
     if (!strcmp(argv[0], "epic-brief") || !strcmp(argv[0], "epic-handoff") || !strcmp(argv[0], "epic-decide") || !strcmp(argv[0], "epic-notes")) return epic_notes_cli(argc, argv);
     if (!strcmp(argv[0], "epic-criteria") || !strcmp(argv[0], "epic-tools") || !strcmp(argv[0], "epic-measure")) return epic_goal_cli(argc, argv);
     return plan_failure("epic", "invalid_arguments", "unknown epic command", "run hydra epic --help");

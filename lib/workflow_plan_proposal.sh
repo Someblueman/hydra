@@ -232,8 +232,11 @@ EOF
             state_v2_write_scalar "$_wpp_dir/revision" "$_wpp_revision" || exit 1
             _wpp_saved="$_wpp_branch as revision $_wpp_revision"
             [ "$_wpp_asset_count" -eq 0 ] || _wpp_saved="$_wpp_saved with $_wpp_asset_count asset(s)"
-            workflow_plan_proposal_check "$_wpp_dir" "$_wpp_tmp" "$_wpp_saved"
-            exit $?
+            _wpp_status=0
+            workflow_plan_proposal_check "$_wpp_dir" "$_wpp_tmp" "$_wpp_saved" || _wpp_status=$?
+            # The plan of an epic's part may start without the user.
+            if [ -f "$PARALLEL_HEAD_DIR/epic" ]; then _load_lib epic; epic_proposed "$PARALLEL_HEAD_DIR" || true; fi
+            exit "$_wpp_status"
         fi
         if [ -n "$_wpp_return" ]; then
             workflow_plan_return "$_wpp_dir" "$_wpp_return" "$_wpp_branch"

@@ -156,6 +156,40 @@ epic_plan_part() {
     return 1
 }
 
+# Usage: epic_start_proposed <epic-dir> <part> <branch>
+# Starts the plan a part's agent published, when the user allowed plans to
+# start without them and this one is inside what they allowed. A plan that is
+# not waits for the user, and the conversation that proposed the epic hears why.
+epic_start_proposed() {
+    [ -f "$1/plans" ] || return 0
+    _load_libs cmd_plan workflow_plan_proposal
+    parallel_head_load "$3" >/dev/null 2>&1 || return 0
+    _esd_head="$PARALLEL_HEAD_ID" _esd_dir="$PARALLEL_HEAD_DIR"
+    _esd_instance="$(epic_scalar "$_esd_dir/current-instance")"
+    hydra_valid_id "$_esd_instance" || return 0
+    _esd_tmp="$(cmd_plan_scratch "$_esd_dir")" || return 1
+    cp "$_esd_dir/planning/draft.json" "$_esd_tmp/draft.json" || { rm -rf "$_esd_tmp"; return 1; }
+    _esd_compiled="$_esd_tmp/compiled.json"
+    cmd_plan_compile "$3" "$_esd_tmp" > "$_esd_tmp/log" 2>&1 || _esd_compiled=-
+    _esd_answer="$(workflow_plan_tool epic-alone "$1" "$2" "$_esd_tmp/draft.json" "$_esd_compiled" 2>/dev/null)" || _esd_answer=""
+    case "$_esd_answer" in
+        start)
+            # What was checked is what starts, whatever was published meanwhile.
+            # shellcheck disable=SC2154 # cmd_plan_compile sets _cpc_digest and _cpc_root.
+            if [ "$(_event_digest "$_esd_dir/planning/draft.json" 2>/dev/null)" = "$(_event_digest "$_esd_tmp/draft.json")" ] &&
+                cmd_plan_launch "$_cpc_digest" "$_esd_head" "$_esd_instance" "$_esd_tmp/compiled.json" "$_cpc_root" > "$_esd_tmp/log" 2>&1 &&
+                workflow_plan_tool epic-alone-took "$1" "$2" "$_esd_tmp/draft.json" > /dev/null; then
+                printf 'Started the plan %s wrote for %s, as you allowed.\n' "$3" "$2"
+                epic_tell_owner "$1" "Hydra: in the epic ${1##*/}, the plan that $3 wrote for the part $2 started without the user, as the user allowed. Tell the user."
+            fi ;;
+        held*)
+            _esd_why="$(printf '%s\n' "$_esd_answer" | cut -f2)"
+            printf 'The plan %s wrote for %s waits for you, because %s.\n' "$3" "$2" "$_esd_why"
+            epic_tell_owner "$1" "Hydra: in the epic ${1##*/}, the plan that $3 wrote for the part $2 waits for the user, because $_esd_why. The user reviews it with hydra plan show $3. Tell the user; do not approve it yourself." ;;
+    esac
+    rm -rf "$_esd_tmp"
+}
+
 # Usage: epic_merge <epic-dir> <part> <worker> <worktree>
 # Merges a part's verified result into the epic's branch, and keeps what the
 # part leaves for the others.
@@ -239,6 +273,7 @@ epic_advance_locked() {
     if [ ! -f "$1/paused" ]; then
         cp "$1/rows.tmp" "$1/ready.tmp" || return 1
         while IFS="$(printf '\t')" read -r _ea_kind _ea_part _ea_state _ea_planned _ea_branch _ea_run _ea_worker _ea_missing _ea_wish _ea_host; do
+            if [ "$_ea_kind:$_ea_state" = P:proposed ]; then epic_start_proposed "$1" "$_ea_part" "$_ea_branch" || true; fi
             [ "$_ea_kind:$_ea_state" = P:ready ] || continue
             if [ "$_ea_planned" = open ]; then epic_plan_part "$1" "$_ea_part" "$2" || true
             else epic_start_planned "$1" "$_ea_part" "$2" "$_ea_wish" || true; fi
@@ -387,6 +422,15 @@ epic_advance_detached() (
     unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
     cd "$(epic_checkout)" || exit 1
     workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_eav_epic" "${2##*/}" > /dev/null
+)
+
+# Usage: epic_proposed <head-dir>
+# A head that plans a part published its plan: the epic may start it.
+epic_proposed() (
+    _epd_epic="$(cut -f1 "$1/epic")" && _epd_dir="$(epic_dir "$_epd_epic")" && [ -f "$_epd_dir/plans" ] || exit 0
+    unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
+    cd "$(epic_checkout)" || exit 1
+    workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_epd_epic" - > /dev/null
 )
 
 # Usage: epic_advance_after <epic-id> <run-id>
