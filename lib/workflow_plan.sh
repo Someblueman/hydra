@@ -96,9 +96,7 @@ cmd_workflow_plan() (
             workflow_plan_tool result "$(workflow_runs_dir)/$2"
             ;;
         run)
-            # A launch owner names its record of the launch.
             shift
-            if [ -n "${_workflow_plan_launch:-}" ]; then set -- "$@" --launch "$_workflow_plan_launch"; fi
             workflow_native_driver > /dev/null || exit 1
             cmd_fleet_dispatch workflow-run plan "$@"
             ;;

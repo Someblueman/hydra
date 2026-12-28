@@ -368,7 +368,6 @@ main() {
         agent) shift; cmd_agent "$@" ;;
         admission) shift; cmd_admission "$@" ;;
         fleet-local) shift; cmd_fleet_local "$@" ;;
-        fleet-away) shift; cmd_fleet_away "$@" ;;
         remote|fleet) cmd_fleet_dispatch "$@" ;;
         capabilities) shift; cmd_capabilities "$@" ;;
         path) shift; cmd_path "$@" ;;

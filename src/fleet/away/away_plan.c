@@ -31,16 +31,6 @@ const char *away_bound(json_object *plan) {
     return NULL;
 }
 
-/* plan-host <compiled>: the host the plan names, or - */
-json_object *away_wish_cli(int argc, char **argv) {
-    json_object *compiled = argc == 2 ? plan_read(argv[1]) : NULL;
-    const char *host = away_host(f_field(compiled, "plan"));
-    if (!compiled) return plan_failure("workflow plan", "invalid_arguments", "use plan-host <compiled.json>", "run hydra plan --help");
-    puts(host ? host : "-");
-    json_object_put(compiled);
-    return NULL;
-}
-
 static json_object *list(const char *first, const char *second) {
     json_object *array = json_object_new_array();
     if (first) json_object_array_add(array, json_object_new_string(first));
@@ -126,11 +116,9 @@ static json_object *local_plan(json_object *plan, const char *host, const char *
     return out;
 }
 
-static json_object *compile(json_object *plan, json_object *policy, json_object *assets, const char *root, const char *output) {
-    json_object *errors = json_object_new_array(), *compiled = plan_compile(plan, policy, root, assets, errors), *result;
-    char digest[65];
-    if (compiled && !away_length(errors) && !plan_write_canonical(compiled, output, digest)) { puts(digest); result = NULL; }
-    else {
+static json_object *compile(json_object *plan, json_object *policy, json_object *assets, const char *root, const char *output, char digest[65]) {
+    json_object *errors = json_object_new_array(), *compiled = plan_compile(plan, policy, root, assets, errors), *result = NULL;
+    if (!compiled || away_length(errors) || plan_write_canonical(compiled, output, digest)) {
         json_object *first = json_object_array_get_idx(errors, 0);
         result = plan_failure("workflow plan", f_string(first, "code") ? f_string(first, "code") : "compile_failed",
                               f_string(first, "message") ? f_string(first, "message") : "the plan could not be compiled for this checkout",
@@ -140,28 +128,16 @@ static json_object *compile(json_object *plan, json_object *policy, json_object 
     return result;
 }
 
-/* away-plan <compiled> <host> <root> <output>: compiles the run that follows
- * the plan from here and prints its digest. */
-json_object *away_plan_cli(int argc, char **argv) {
-    json_object *compiled = argc == 5 ? plan_read(argv[1]) : NULL, *plan = f_field(compiled, "plan"), *local, *policy, *result;
-    char digest[65];
-    if (!compiled || !away_host_name(argv[2]) || away_bound(plan) || plan_digest(compiled, digest)) {
-        json_object_put(compiled);
-        return plan_failure("workflow plan", "not_movable", "this plan cannot run on another computer", "leave host out of the plan");
-    }
-    local = local_plan(plan, argv[2], digest); policy = json_object_new_object();
+json_object *away_follow(json_object *compiled, const char *host, const char *root, const char *output, char digest[65]) {
+    json_object *plan = f_field(compiled, "plan"), *local, *policy, *result;
+    char approved[65];
+    if (!away_host_name(host) || away_bound(plan) || plan_digest(compiled, approved)) return plan_failure("workflow plan", "not_movable", "this plan cannot run on another computer", "leave host out of the plan");
+    local = local_plan(plan, host, approved); policy = json_object_new_object();
     f_int_add(policy, "schema_version", 1); json_object_object_add(policy, "envelope", json_object_get(f_field(local, "envelope")));
-    result = compile(local, policy, NULL, argv[3], argv[4]);
-    json_object_put(local); json_object_put(policy); json_object_put(compiled);
+    result = compile(local, policy, NULL, root, output, digest);
+    json_object_put(local); json_object_put(policy);
     return result;
 }
-
-/* away-rebind <compiled> <root> <output>: the same plan, compiled for the
- * checkout at root on this host, which has to be at the plan's commit. */
-json_object *away_rebind_cli(int argc, char **argv) {
-    json_object *compiled = argc == 4 ? plan_read(argv[1]) : NULL, *result;
-    if (!compiled) return plan_failure("workflow plan", "invalid_arguments", "use away-rebind <compiled.json> <root> <output>", "send the plan again");
-    result = compile(f_field(compiled, "plan"), f_field(compiled, "policy"), f_field(compiled, "assets"), argv[2], argv[3]);
-    json_object_put(compiled);
-    return result;
+json_object *away_rebind(json_object *compiled, const char *root, const char *output, char digest[65]) {
+    return compile(f_field(compiled, "plan"), f_field(compiled, "policy"), f_field(compiled, "assets"), root, output, digest);
 }

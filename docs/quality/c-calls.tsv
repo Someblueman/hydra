@@ -12,7 +12,6 @@ src/fleet/auth/agent_auth_files.c	cut	2
 src/fleet/away/away_hosts.c	cut	2
 src/fleet/away/away_plan.c	cut	4
 src/fleet/away/away_run.c	cut	3
-src/fleet/away/away_server.c	cut	1
 src/fleet/discovery/hostkey.c	cut	2
 src/fleet/discovery/live.c	cut	3
 src/fleet/discovery/live_ansible.c	cut	1

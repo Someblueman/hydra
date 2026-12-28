@@ -35,11 +35,24 @@ json_object *away_roots(const char *source);
  * other computer and brings its result to the worktree. Says on standard error
  * why not. A stop (f_stopped) ends it early. */
 bool away_run(const char *run, const char *tree, long seconds);
-/* away-hosts, away-place, away-plan and plan-host of hydra-fleet
- * workflow-plan. */
+/* Chooses the computer for a plan that asks for host: its name, or
+ * "local\t<why>" when any was asked for and none takes it, in *place, to free.
+ * Otherwise an answer that says why the host does not take it. without are the
+ * hosts not to choose; runs is the directory of the runs from here. */
+struct away_wish { json_object *compiled; const char *host, *source, *runs; char **without; int count; };
+json_object *away_choose(const struct away_wish *wish, char **place);
+/* Compiles into the file output the run that follows an approved plan on host
+ * from the checkout root here. NULL and its digest, or what went wrong. */
+json_object *away_follow(json_object *compiled, const char *host, const char *root, const char *output, char digest[65]);
+/* The same plan, compiled for the checkout at root on this host, which has to
+ * be at the plan's commit. */
+json_object *away_rebind(json_object *compiled, const char *root, const char *output, char digest[65]);
+/* Starts, follows, answers, ends and tidies up a plan that arrived here: op is
+ * "start", "status", "result", "decide", "cancel" or "done", directory what was
+ * sent for the plan, in the project's checkout. word is the commit to start
+ * from or the answer, step the step that asked; NULL for the others. */
+json_object *away_receive(const char *op, const char *directory, const char *word, const char *step);
+/* away-hosts and away-place of hydra-fleet workflow-plan. */
 json_object *away_hosts_cli(int argc, char **argv);
 json_object *away_place_cli(int argc, char **argv);
-json_object *away_plan_cli(int argc, char **argv);
-json_object *away_wish_cli(int argc, char **argv);
-json_object *away_rebind_cli(int argc, char **argv);
 #endif

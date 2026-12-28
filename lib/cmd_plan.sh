@@ -202,49 +202,10 @@ cmd_plan_show() {
 }
 
 # Usage: cmd_plan_launch <digest> <head-id|""> <instance-id> <compiled> <root>
-# Starts the detached launch owner for an approved revision and waits for its
-# run receipt. Sets _cpl_run.
+# Starts the launch of an approved revision, which outlives this command, and
+# waits for its run. Sets _cpl_run.
 cmd_plan_launch() {
-    _load_lib workflow_plan_launch
-    _cpl_status="$(workflow_plan_launch_status "$1" | sed -n '2p')"
-    _cpl_run="$(printf '%s\n' "$_cpl_status" | cut -f4)"
-    if [ -n "$_cpl_run" ] && [ "$_cpl_run" != - ]; then
-        cli_error plan already_run "this revision already ran as $_cpl_run" 'review it with hydra plan review; to run the plan again, ask the agent to publish a new revision'
-        return 1
-    fi
-    case "$(printf '%s\n' "$_cpl_status" | cut -f3)" in
-        starting|unknown)
-            cli_error plan launch_in_progress 'this revision is already being launched' 'follow it with hydra plan status'
-            return 1 ;;
-    esac
-    # The owner outlives this command in a session of its own, ignoring
-    # hangups and holding no terminal descriptors, so closing this terminal
-    # cannot stop it. Approval from here already passed the agent-environment
-    # guard, so the owner is not refused for it.
-    (
-        cd "$5" || exit 1
-        HYDRA_PLAN_ALLOW_AGENT=1 workflow_plan_tool detach "$4" "$HYDRA_BIN_PATH" workflow plan --workspace-owner "$1" ${2:+"$2" "$3"}
-    ) > /dev/null || {
-        cli_error plan launch_failed 'the plan could not be started' 'approve it again'
-        return 1
-    }
-    _cpl_tries=0
-    while [ "$_cpl_tries" -lt 120 ]; do
-        _cpl_status="$(workflow_plan_launch_status "$1")"
-        _cpl_run="$(printf '%s\n' "$_cpl_status" | sed -n '2p' | cut -f4)"
-        [ "$_cpl_run" = - ] || return 0
-        case "$(printf '%s\n' "$_cpl_status" | sed -n '2p' | cut -f3)" in
-            failed|finished)
-                _cpl_failure="$(printf '%s\n' "$_cpl_status" | awk -F '\t' '$1 == "F" { sub(/^F\t/, ""); print }')"
-                cli_error plan launch_failed "the plan did not start: $(printf '%s' "$_cpl_failure" | cut -f2)" \
-                    "$(printf '%s' "$_cpl_failure" | cut -f3 | sed 's/^-$/approve it again once the cause is fixed/')"
-                return 1 ;;
-        esac
-        _cpl_tries=$((_cpl_tries + 1))
-        sleep 1
-    done
-    cli_error plan launch_unconfirmed 'the plan was approved but its run has not started yet' 'follow it with hydra plan status'
-    return 1
+    _cpl_run="$(cmd_fleet_dispatch plan-launch start "$1" "$4" "$5" ${2:+"$2" "$3"})"
 }
 
 cmd_plan_approve() {
@@ -331,10 +292,6 @@ cmd_plan_open_questions() {
         printf '%s\n' "${_cpoq_step##*/}"
     done
 }
-
-# Usage: cmd_plan_review_findings <run-dir> <gate>
-# What the reviewer wrote, when the question is about a review.
-cmd_plan_review_findings() { workflow_plan_tool findings "$1" "$2"; }
 
 cmd_plan_decide() {
     _cpdc_action="" _cpdc_run="" _cpdc_step=""

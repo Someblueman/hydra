@@ -6,6 +6,7 @@
 #include "fleet/definition/definition.h"
 #include "fleet/events/events.h"
 #include "fleet/reports/reports.h"
+#include "fleet/launch/launch.h"
 #include "fleet/list/list.h"
 #include "fleet/claims/claims.h"
 #include "fleet/plan/plan_status.h"
@@ -13,6 +14,7 @@
 #include "fleet/workflow/run_status.h"
 #include "fleet/worktree/worktree.h"
 #include "fleet/support/json.h"
+#include "fleet/support/locale.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
 #include "fleet/transport/server.h"
@@ -72,6 +74,7 @@ static bool early_command(int argc, char **argv, int *status) {
     if (argc >= 2 && !strcmp(argv[1], "wake")) { *status = wake_main(argc - 2, argv + 2); return true; }
     if (argc >= 2 && !strcmp(argv[1], "pool")) { *status = pool_command(argc - 2, argv + 2); return true; }
     if (argc >= 2 && !strcmp(argv[1], "schedule")) { *status = schedule_command(argc - 2, argv + 2); return true; }
+    if (argc >= 2 && !strcmp(argv[1], "plan-launch")) { *status = launch_command(argc - 2, argv + 2); return true; }
     if (argc >= 2 && !strcmp(argv[1], "workflow-run")) { *status = run_command(argc - 2, argv + 2); return true; }
     if (argc < 2 || strcmp(argv[1], "workflow-drive")) return false;
     *status = wdr_main(argc - 2, argv + 2);
@@ -98,7 +101,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command}, {"head-report", head_report_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"group-status", group_status_command}, {"claim-list", claim_list_command},
-        {"workflow-status", run_status_command}, {"plan-status", plan_status_command},
+        {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan-status", plan_status_command},
         {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"du", du_command},
         {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
     };
@@ -129,7 +132,7 @@ static int dispatch(int argc, char **argv) {
     if (!init_home()) return 1;
     if (early_command(argc, argv, &status)) return status;
     signal(SIGINT, stopped); signal(SIGTERM, stopped); signal(SIGHUP, stopped); signal(SIGPIPE, SIG_IGN);
-    setenv("LC_ALL", "C", 1);
+    if (!f_locale_c()) return 1;
     if (raw_workflow_task(argc, argv, &status)) return status;
     if (printing_command(argc, argv, &status)) return status;
     result = route_command(argc, argv);

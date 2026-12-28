@@ -1639,8 +1639,8 @@ published.
 The project's plan policy is `projects/<project>/plan-policy.json`, written
 once with the guided policy above (without an agent profile) the first time a
 planning command needs it. A planning head plans under it plus
-`profile:<name>` for the head's own recorded profile (`workflow-plan
-policy-for`); `proposal --local-policy` now writes exactly that, which equals
+`profile:<name>` for the head's own recorded profile; `proposal --local-policy`
+now writes exactly that, which equals
 the guided policy until the user edits the project policy. `hydra plan policy`
 shows it in words (`--json` prints the file); `--allow-tool <tool>`,
 `--remove-tool <tool>`, `--review <profile>|off` and `--reset` edit it. The optional
@@ -1666,9 +1666,8 @@ that head is the commit in `refs/hydra/away/<digest>`. The run records under `aw
 `plan` (the approved digest), `compiled.json` (the approved plan), `run` (the run there) and,
 while the plan asks something, `question`, `question-step`, `about` and `review`; `decision`
 is the user's answer until it was passed on. A plan for any host that stayed here records
-why in `placed`. `workflow-plan plan-host <compiled>` prints the host, or `-`.
-`hydra plan hosts --json` returns `hosts[]` with `host`, `usable`, `problem`, `free`,
-`project`, `platform`, `agents` and `load` (`capacity`, `busy`, `disk_free_kb`,
+why in `placed`. `hydra plan hosts --json` returns `hosts[]` with `host`, `usable`, `problem`,
+`free`, `project`, `platform`, `agents` and `load` (`capacity`, `busy`, `disk_free_kb`,
 `disk_floor_kb`, `processors`).
 
 The receiver advertises `plan-away` and answers the action `away`, whose `args` name an

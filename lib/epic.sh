@@ -537,15 +537,6 @@ epic_advance_detached() (
     workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_eav_epic" "${2##*/}" > /dev/null
 )
 
-# Usage: epic_proposed <head-dir>
-# A head that plans a part published its plan: the epic may start it.
-epic_proposed() (
-    _epd_epic="$(cut -f1 "$1/epic")" && _epd_dir="$(epic_dir "$_epd_epic")" && [ -f "$_epd_dir/plans" ] || exit 0
-    unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
-    cd "$(epic_checkout)" || exit 1
-    workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "$_epd_epic" - > /dev/null
-)
-
 # Usage: epic_advance_after <epic-id> <run-id>
 epic_advance_after() {
     _eaa_dir="$(epic_dir "$1")" || return 1

@@ -6,6 +6,7 @@
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
+#include "fleet/support/locale.h"
 #include "fleet/task/task.h"
 #include "fleet/workflow/run_status.h"
 #include <fcntl.h>
@@ -40,7 +41,7 @@ static bool put_limits(const struct run_record *record, json_object *plan) {
         (!head || run_put(record, "result-head", head)) && run_put(record, "plan-repair-budget", rounds) && run_put(record, "plan-deadline", deadline);
 }
 /* The launch's planning conversation travels with the run, and so does why a
- * plan for any computer stayed here (lib/plan_away.sh). A plan that runs on
+ * plan for any computer stayed here (owner.c of a launch). A plan that runs on
  * another computer is kept as it was approved, whose digest names it to the user. */
 static bool put_launch(const struct run_record *record, const char *launch) {
     static const char *const names[] = {"planning-head", "planning-instance", "planning-branch", "epic", "placed"}; char away[F_PATH];
@@ -95,16 +96,11 @@ static bool heads_new(const struct f_caller *caller, json_object *compiled) {
     }
     return true;
 }
-/* Admission compares the environment with the one the artifact was compiled in,
- * and hydra-fleet compiles with LC_ALL=C (main.c). The run itself, which comes
- * after, keeps the caller's locale for the agents it starts. */
+/* The run itself, which comes after, keeps the caller's locale for the agents
+ * it starts. */
 static bool admitted(const struct run_plan *plan, const char *root, const char *stage) {
-    const char *locale = getenv("LC_ALL"); char *before = locale ? strdup(locale) : NULL; bool good;
-    if (locale && !before) return false;
-    good = !setenv("LC_ALL", "C", 1) && passed(plan_admit(plan->compiled, root, plan->accepted, stage));
-    if (before ? setenv("LC_ALL", before, 1) : unsetenv("LC_ALL")) good = false;
-    free(before);
-    return good;
+    bool good = f_locale_c() && passed(plan_admit(plan->compiled, root, plan->accepted, stage));
+    return f_locale_back() && good;
 }
 static int run_admitted(const struct f_caller *caller, struct run_plan *plan, const char *root) {
     const char *parent = getenv("TMPDIR"); char stage[F_PATH], file[F_PATH]; int status = 1;
