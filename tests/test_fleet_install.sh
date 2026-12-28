@@ -128,9 +128,9 @@ assert_success $? "auto mode without fleet says that workflows are unavailable a
     unset HYDRA_ROOT HYDRA_FLEET_BIN
     cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$fixture/optional/bin/hydra" doctor > "$fixture/optional-doctor.log" 2>&1
 )
-assert_success $? "doctor of an installation without fleet still succeeds"
-grep -q 'hydra-fleet helper not found: workflows unavailable' "$fixture/optional-doctor.log"
-assert_success $? "doctor reports workflows unavailable without the helper"
+assert_failure $? "doctor fails in an installation without fleet, where next to nothing works"
+grep -q 'the hydra-fleet executable is unavailable' "$fixture/optional-doctor.log" && grep -q 'Next: install the latest release' "$fixture/optional-doctor.log"
+assert_success $? "and says what is missing and how to get it"
 (
     unset HYDRA_ROOT HYDRA_FLEET_BIN
     cd "$test_home" && HOME="$test_home" HYDRA_HOME="$test_home/state" "$fixture/optional/bin/hydra" workflow run nothing.yml > "$fixture/optional-run.out" 2> "$fixture/optional-run.err"

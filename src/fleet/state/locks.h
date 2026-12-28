@@ -23,6 +23,8 @@ void f_unlock_at(const char *path);
 /* Whether a lock directory, or a record with the same pid and host files, is of
  * a process of this host that is gone. */
 bool f_lock_stale(const char *path);
+/* Removes such a lock, unless another process is doing it. */
+HYDRA_MUST_USE bool f_lock_break(const char *path);
 /* Whether pid, a decimal number, is a process that is gone for sure. One that
  * ended but was never reaped counts as gone; one that cannot be asked about
  * does not. */

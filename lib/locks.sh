@@ -47,22 +47,6 @@ hydra_private_mkdir_one() {
     fi
 }
 
-# Remove group and other write from your own regular files and directories
-# under a Hydra-owned directory, such as outputs a step command wrote with the
-# user's umask. Symbolic links are never followed; other owners' entries are
-# left unchanged.
-# Usage: hydra_private_tree <directory>...
-hydra_private_tree() {
-    _hptr_uid="$(id -u)"
-    _hptr_status=0
-    for _hptr_root in "$@"; do
-        if [ ! -d "$_hptr_root" ] || [ -L "$_hptr_root" ]; then continue; fi
-        find "$_hptr_root" \( -type f -o -type d \) -user "$_hptr_uid" \
-            \( -perm -0020 -o -perm -0002 \) -exec chmod go-w {} + 2>/dev/null || _hptr_status=1
-    done
-    return "$_hptr_status"
-}
-
 # Create missing regular files empty and private; existing files keep their
 # content and mode, so later redirections into them stay private.
 # Usage: hydra_private_touch <file>...
@@ -413,28 +397,4 @@ remove_stale_lock_dir() {
     fi
     rm -f "$_rsld_claim"
     return "$_rsld_status"
-}
-
-# Remove lock directories with dead same-host owner evidence.
-# Usage: clean_stale_locks
-# Returns: Number removed on stdout
-clean_stale_locks() {
-    if [ -z "${HYDRA_HOME:-}" ] || [ ! -d "$HYDRA_HOME/locks" ]; then
-        printf '%s' "0"
-        return 0
-    fi
-    _cleaned=0
-    # Collect paths first; removal rechecks owner evidence to avoid a race.
-    _stale_list="$(find "$HYDRA_HOME/locks" -name "*.lock" -type d 2>/dev/null || true)"
-    if [ -n "$_stale_list" ]; then
-        while IFS= read -r _lock_dir; do
-            [ -n "$_lock_dir" ] || continue
-            if remove_stale_lock_dir "$_lock_dir" 2>/dev/null; then
-                _cleaned=$((_cleaned + 1))
-            fi
-        done <<EOF
-$_stale_list
-EOF
-    fi
-    printf '%s' "$_cleaned"
 }

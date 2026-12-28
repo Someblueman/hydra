@@ -115,7 +115,7 @@ _load_libs_for_cmd() {
     case "$1" in
         version|-v|--version)
             ;;
-        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|send|recv)
+        spawn|kill|resume|regenerate|list|status|lifecycle|wait|outcome|notify|exec|diff|review|provenance|claim|scope|collision|resource|gate|context|sync|land|integrate|plan|epic|goal|admission|remote|fleet|pool|schedule|wake|du|gc|worktree|doctor|cleanup|send|recv)
             _load_libs output cmd_fleet
             ;;
         fleet-local)
@@ -132,7 +132,7 @@ _load_libs_for_cmd() {
             ;;
         workflow)
             _load_runtime_libs
-            _load_libs parallel messages cmd_fleet workflow_approval workflow_data \
+            _load_libs messages cmd_fleet workflow_approval workflow_data \
                 workflow_plan workflow_runtime workflow_review cmd_workflow
             ;;
         adapter)
@@ -140,10 +140,6 @@ _load_libs_for_cmd() {
             ;;
         reply)
             _load_libs output locks state tmux identity state_v2 lifecycle agent_hooks agent_reply cmd_reply
-            ;;
-        du|gc|worktree)
-            _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
-                worktree_ops cmd_fleet cmd_worktree_ops
             ;;
         switch|cycle-layout)
             _load_libs output locks state tmux core identity state_v2 lifecycle layout cmd_session
@@ -157,16 +153,11 @@ _load_libs_for_cmd() {
         tail|broadcast|wait-idle)
             _load_libs locks state tmux identity state_v2 cmd_session_ops
             ;;
-        doctor|cleanup)
-            _load_libs paths maintenance tmux core state git locks identity state_v2 events lifecycle output messages \
-                profiles project parallel worktree_ops cmd_maintenance
-            ;;
         dashboard|dashboard-exit)
             _load_libs locks state tmux identity state_v2 dashboard
             ;;
         tui)
-            _load_libs output paths locks identity git tmux core state state_v2 project profiles \
-                parallel worktree_ops maintenance tui_native tui
+            _load_libs output paths locks identity git tmux core state state_v2 project profiles tui_native tui
             ;;
         *)
             # An unknown command needs no library: main reports it and exits 1.

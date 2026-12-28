@@ -42,7 +42,8 @@ cmd_tui() {
         --orphan-rows)
             shift
             [ $# -eq 0 ] || return 2
-            tui_native_emit_orphans
+            _load_lib cmd_fleet
+            fleet_native leftover-rows
             ;;
         --diff-data)
             shift

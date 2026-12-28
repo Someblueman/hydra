@@ -138,6 +138,7 @@ src/fleet/workflow/workflow_task_execute.c	cut	1
 src/fleet/workflow/workflow_task_execute.c	reason	1
 src/fleet/workflow/workflow_task_metrics.c	cut	1
 src/fleet/workflow/workflow_task_source.c	reason	1
+src/fleet/worktree/leftover.c	cut	1
 src/hydra_statistics_cohorts.c	cut	1
 src/kettle/form.c	cut	1
 src/kettle/keymap.c	cut	6

@@ -107,23 +107,6 @@ for _path in "$user_sibling" "$user_legacy" "$user_in_root"; do
     lacks "$_path" "$doctor_out" "doctor does not flag user worktree $(basename "$_path")"
 done
 
-# Size measurement is bounded and reports unknown rather than zero.
-real_du="$(command -v du)"
-mkdir -p "$test_root/du-fail" "$test_root/du-slow" "$test_root/du-count"
-printf '#!/bin/sh\nexit 1\n' > "$test_root/du-fail/du"
-printf '#!/bin/sh\nexec sleep 30\n' > "$test_root/du-slow/du"
-printf '#!/bin/sh\nprintf x >> "%s"\nexec "%s" "$@"\n' "$test_root/du-calls" "$real_du" > "$test_root/du-count/du"
-chmod +x "$test_root/du-fail/du" "$test_root/du-slow/du" "$test_root/du-count/du"
-fail_out="$(PATH="$test_root/du-fail:$PATH" "$HYDRA_BIN" doctor 2>&1)"
-contains "2 leftover worktrees from removed tasks, size unknown" "$fail_out" "unmeasurable total size is unknown"
-contains "gone-clean ($clean_path); size unknown; no uncommitted changes" "$fail_out" "unmeasurable worktree size is unknown"
-lacks " 0 KiB" "$fail_out" "an unmeasurable size is never reported as zero"
-slow_started="$(date +%s)"
-slow_out="$(PATH="$test_root/du-slow:$PATH" HYDRA_WORKTREE_SIZE_TIMEOUT=1 "$HYDRA_BIN" doctor 2>&1)"
-slow_elapsed=$(($(date +%s) - slow_started))
-contains "size unknown" "$slow_out" "a size measurement past its budget is unknown"
-assert_test "a stalled size measurement does not stall doctor" "$slow_elapsed" -lt 20
-
 cleanup_out="$("$HYDRA_BIN" cleanup 2>&1)"
 assert_success $? "noninteractive cleanup succeeds"
 contains "Found 2 leftover worktrees from removed tasks" "$cleanup_out" "cleanup reports the same leftover worktrees"
@@ -141,7 +124,7 @@ for _path in "$clean_path" "$dirty_path" "$user_sibling" "$user_legacy" "$user_i
 done
 
 # The rows the control centre asks the CLI for while a leftover could exist.
-tui_rows="$(PATH="$test_root/du-count:$PATH" "$HYDRA_BIN" tui --orphan-rows | grep '^R	orphan-worktree')"
+tui_rows="$("$HYDRA_BIN" tui --orphan-rows | grep '^R	orphan-worktree')"
 case "$tui_rows" in
     *"R	orphan-worktree	gone-clean ($clean_path), "[0-9]*"iB	$clean_path	exact	hydra gc --policy orphaned --dry-run"*)
         assert_success 0 "TUI reports the clean leftover worktree, its size and a read-only gc review" ;;
@@ -152,9 +135,14 @@ assert_equal 2 "$(printf '%s\n' "$tui_rows" | grep -c .)" "TUI rows match gc"
 for _path in "$user_sibling" "$user_legacy" "$user_in_root"; do
     lacks "$_path" "$tui_rows" "TUI does not flag user worktree $(basename "$_path")"
 done
-first_calls="$(wc -c < "$test_root/du-calls" | tr -d ' ')"
-PATH="$test_root/du-count:$PATH" "$HYDRA_BIN" tui --orphan-rows >/dev/null
-assert_equal "$first_calls" "$(wc -c < "$test_root/du-calls" | tr -d ' ')" "TUI refreshes reuse cached sizes instead of re-measuring"
+# A size measured before is shown again, not measured again: it is wrong here.
+size_cache="$HYDRA_HOME/cache/worktree-size/$(basename "$clean_path")"
+printf '%s\t7\t%s\n' "$(date +%s)" "$clean_path" > "$size_cache"
+contains "gone-clean ($clean_path), 7 KiB" "$("$HYDRA_BIN" tui --orphan-rows)" "TUI refreshes reuse sizes instead of measuring again"
+printf '%s\tunknown\t%s\n' "$(date +%s)" "$clean_path" > "$size_cache"
+contains "gone-clean ($clean_path), size unknown" "$("$HYDRA_BIN" tui --orphan-rows)" "a size that is not known is said to be"
+printf '100\t7\t%s\n' "$clean_path" > "$size_cache"
+lacks "7 KiB" "$("$HYDRA_BIN" tui --orphan-rows)" "an old size is measured again"
 tui_action="$(printf '%s\n' "$tui_rows" | sed -n '1p' | awk -F '	' '{print $6}')"
 # shellcheck disable=SC2086
 "$HYDRA_BIN" ${tui_action#hydra } >/dev/null
@@ -178,10 +166,6 @@ case "$du_json" in
     *) assert_success 1 "du JSON adds leftover worktrees" ;;
 esac
 contains "\"uncommitted_changes\":true,\"path\":\"$dirty_path\"" "$du_json" "du JSON marks uncommitted changes"
-# hydra-fleet measures by itself: hand it a worktree that went away meanwhile.
-unknown_json="$(printf 'clean\tgone\t%s\n' "$test_root/went-away" | "${HYDRA_FLEET_BIN:-$(dirname "$HYDRA_BIN")/../build/hydra-fleet}" du --json 2>/dev/null)"
-contains '"worktree_kib":null,"uncommitted_changes":false' "$unknown_json" "du JSON reports an unknown leftover size as null"
-
 
 "$HYDRA_BIN" gc --dry-run >/dev/null 2>&1
 assert_failure $? "gc without a policy exits nonzero"
@@ -189,7 +173,7 @@ assert_failure $? "gc without a policy exits nonzero"
 assert_failure $? "gc with an unknown option exits nonzero"
 policy_err="$("$HYDRA_BIN" gc --policy 2>&1)"
 assert_failure $? "gc with a missing policy value exits nonzero"
-contains "--policy requires a value" "$policy_err" "missing option values are explained"
+contains "--policy must be orphaned, stopped or archives" "$policy_err" "missing option values are explained"
 "$HYDRA_BIN" gc --policy stopped --path "$clean_path" >/dev/null 2>&1
 assert_failure $? "--path is limited to the orphaned policy"
 

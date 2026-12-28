@@ -82,23 +82,6 @@ _lifecycle_release_head_lock() {
     [ "$LIFECYCLE_STATE_LOCK_OWNED" -eq 0 ] || release_lock "$LIFECYCLE_STATE_LOCK"
 }
 
-# Session summaries live with the statistics feed; the CLI loads them on use.
-_lifecycle_sessions_loaded() {
-    command -v session_maintain_head >/dev/null 2>&1 && return 0
-    command -v _load_lib >/dev/null 2>&1 || return 1
-    _load_lib workflow_sessions
-    command -v session_maintain_head >/dev/null 2>&1
-}
-
-# Summarises the head's finished sessions and trims the activity they cover
-# (see session_maintain_head). A session whose observer coverage may still
-# grow is summarised by a later pass. Never fails the step that ended it.
-# Usage: lifecycle_summarise_sessions <project-id> <head-id>
-lifecycle_summarise_sessions() {
-    _lifecycle_sessions_loaded || return 0
-    session_maintain_head "$1" "$2" >/dev/null 2>&1 || true
-}
-
 # Sets LIFECYCLE_LIVENESS (live, stopped or unavailable) for the head that
 # lifecycle_load_head loaded. Prints nothing.
 # shellcheck disable=SC2034 # LIFECYCLE_LIVENESS is read by lib/agent_reply.sh.
@@ -172,13 +155,4 @@ lifecycle_waiting_reply() {
     case "$STATE_V2_SCALAR" in ''|0*|*[!0-9]*) return 0 ;; esac
     kill -0 "$STATE_V2_SCALAR" 2>/dev/null || return 0
     if [ "$1" = question ]; then LIFECYCLE_WAITING_REPLY=answers; else LIFECYCLE_WAITING_REPLY=decision; fi
-}
-
-# Gives back the place in the host's limit that an instance holds. Only for an
-# instance whose agent is known to have ended.
-# Usage: lifecycle_release_admission <instance-dir>
-lifecycle_release_admission() {
-    [ -f "$1/admission-id" ] || return 0
-    state_v2_read_scalar "$1/admission-id"
-    "$HYDRA_BIN_PATH" admission release "$STATE_V2_SCALAR" --confirmed >/dev/null
 }

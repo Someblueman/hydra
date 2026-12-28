@@ -8,7 +8,7 @@ fleet_binary() {
         done
     fi
     if [ -z "$_fd_binary" ] || [ ! -x "$_fd_binary" ]; then
-        cli_error fleet missing_dependency 'the hydra-fleet executable is unavailable' 'run make build-fleet with a C compiler and JSON-C development files'
+        cli_error fleet missing_dependency 'the hydra-fleet executable is unavailable' 'install the latest release (see Installation in the README), or in a checkout run make build-fleet with a C compiler, JSON-C development files and pkg-config'
         return 1
     fi
     printf '%s\n' "$_fd_binary"

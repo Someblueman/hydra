@@ -61,10 +61,14 @@ struct removal { enum tree_untracked untracked; const char *transcript; };
  * stopped, unless work would be lost. Can be repeated after a failure. */
 HYDRA_MUST_USE bool head_remove(const char *branch, const struct removal *how);
 
-/* hydra kill; head-remove and head-unkept for what is still shell. */
+/* Whether the head should run in a terminal that is gone. */
+bool head_lost(const char *branch);
+/* Marks such a head as stopped, unless another command brings it back. */
+HYDRA_MUST_USE bool head_end_lost(const char *branch);
+
+/* hydra kill; head-remove for what is still shell. */
 int kill_command(int argc, char **argv);
 int head_remove_command(int argc, char **argv);
-int head_unkept_command(int argc, char **argv);
 /* kill --dry-run: what would be removed, for each head. */
 void removal_preview(const struct f_heads *heads, const bool *chosen);
 #endif

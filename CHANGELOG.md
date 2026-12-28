@@ -104,6 +104,10 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra plan` and `hydra workflow plan` run in `hydra-fleet`. Refusals that printed nothing,
   such as a tool name with a space for `hydra plan policy --allow-tool` or a plan that
   another command is changing, now say what was wrong and what to do.
+- `hydra doctor`, `cleanup`, `gc`, `du` and `worktree` run in `hydra-fleet`. `hydra doctor`
+  fails when the helper is missing, because next to nothing works without it, and says how to
+  get it. Refusals say what to do next. A stopped head whose worktree Git cannot read counts
+  as having changes, so `hydra gc` keeps it, and `--dry-run` wins over `--apply`.
 - `hydra epic` and `hydra goal` run in `hydra-fleet`. A refusal says what to do next, and an
   epic whose goal has no criteria no longer gets a checkout to measure it in. The parts of an
   epic inside another stay done once it is merged; they could look unfinished.

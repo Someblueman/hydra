@@ -183,3 +183,31 @@ bool head_remove(const char *branch, const struct removal *how) {
     f_unlock(lock);
     return done;
 }
+
+/* --- a head whose terminal went away by itself --- */
+
+static bool terminal_gone(const struct going *g) { return *g->session && strcmp(g->state, "stopped") && !f_session_there(g->session, g->head.project); }
+/* That it ended is recorded as when it is removed, so that its session ends
+ * then and is summarised. */
+static bool mark_ended(const struct going *g) {
+    if (!set_state(g, "stopped")) return false;
+    if (add_event(g, "lifecycle.torn-down", "{\"reconciled\":true}") && *g->instance) {
+        (void)leave_admission(g);
+        (void)event_sessions_summarise(g->head.project, g->head.id);
+    }
+    (void)message_archive(g->branch);
+    return true;
+}
+bool head_lost(const char *branch) {
+    struct going going;
+    return load(&going, branch) && terminal_gone(&going);
+}
+bool head_end_lost(const char *branch) {
+    struct going going; char lock[160]; bool done;
+    if (!load(&going, branch) || !terminal_gone(&going)) return false;
+    /* Whoever starts it again holds this lock until it has a terminal. */
+    if (!lock_named(&going, "resume", going.head.id, "stop dead head", lock)) return false;
+    done = load(&going, branch) && terminal_gone(&going) && mark_ended(&going);
+    f_unlock(lock);
+    return done;
+}

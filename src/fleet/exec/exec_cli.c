@@ -67,7 +67,7 @@ static bool agent_ready(const struct f_caller *caller, struct wish *wish) {
     char *argv[] = {wish->fleet, (char *)"agent-run", (char *)"preflight", (char *)wish->profile, wish->prompt_path, (char *)(wish->capabilities ? wish->capabilities : ""), NULL}; char here[F_PATH]; struct f_capture cap = {0}; bool ready;
     if (*wish->words || wish->shell || !wish->prompt) return no(caller, "use hydra agent contract <profile>", "profile execution requires --prompt-file and no command argv");
     if (*wish->prompt == '/' ? f_copy(wish->prompt_path, F_PATH, wish->prompt) : !getcwd(here, sizeof(here)) || f_path(wish->prompt_path, F_PATH, here, wish->prompt)) return no(caller, "pass an existing file", "the path of the prompt is too long");
-    if (!helper_find("hydra-fleet", "HYDRA_FLEET_BIN", wish->fleet)) return f_say_no(caller, "missing_dependency", "run make build-fleet with a C compiler and JSON-C development files", "the hydra-fleet executable is unavailable");
+    if (!helper_find("hydra-fleet", "HYDRA_FLEET_BIN", wish->fleet)) return f_say_no(caller, "missing_dependency", "install the latest release, or in a checkout run make build-fleet with a C compiler, JSON-C development files and pkg-config", "the hydra-fleet executable is unavailable");
     ready = !f_run(argv, NULL, 0, PREFLIGHT_SECONDS, &cap) && !cap.status;
     if (!ready && cap.err) fputs(cap.err, stderr);
     f_capture_free(&cap);

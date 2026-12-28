@@ -180,10 +180,3 @@ bool tree_remove(const char *tree) {
     (void)fflush(stdout);
     return !git_run(NULL, STDERR_FILENO, args);
 }
-int head_unkept_command(int argc, char **argv) {
-    struct hydra_text lines = {0}; bool known = argc == 1 && tree_unkept(argv[0], &lines); char *text = hydra_text_take(&lines);
-    if (known && text) fputs(text, stdout);
-    known = known && text;
-    free(text);
-    return known ? 0 : 1;
-}

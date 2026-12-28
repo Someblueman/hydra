@@ -405,9 +405,18 @@ const struct command_entry command_table[] = {
              "       hydra integrate promote <integration-run>\n"
              "       hydra integrate cleanup <integration-run> --apply\n"
              "Use \"integrate train\" for per-candidate guarded gates\n"},
-    {.name = "du", .about = "Report per-head worktree and durable-state disk usage", .own_help = true, .options = json_only},
-    {.name = "gc", .about = "Apply explicit orphaned, stopped, or archive cleanup policies", .own_help = true, .options = gc_options},
-    {.name = "worktree", .argument = "doctor", .about = "Inspect, lock, unlock, move, repair, or prune Git worktrees", .own_help = true, .first = "doctor", .options = worktree_options, .commands = worktree_commands},
+    {.name = "du", .about = "Report per-head worktree and durable-state disk usage", .options = json_only,
+     .more = "Lists head worktrees, then leftover worktrees from removed tasks (KIND leftover).\n"},
+    {.name = "gc", .about = "Apply explicit orphaned, stopped, or archive cleanup policies", .options = gc_options,
+     .more = "Usage: hydra gc --policy orphaned|stopped|archives [--dry-run|--apply] [--include-dirty] [--older-than <days>] [--path <worktree>]\n"
+             "Without --apply it only says what it would remove.\n"},
+    {.name = "worktree", .argument = "doctor", .about = "Inspect, lock, unlock, move, repair, or prune Git worktrees", .first = "doctor", .options = worktree_options, .commands = worktree_commands,
+     .more = "Usage: hydra worktree doctor status\n"
+             "       hydra worktree doctor lock <head> [--reason <text>] [--dry-run]\n"
+             "       hydra worktree doctor unlock <head> [--dry-run]\n"
+             "       hydra worktree doctor move <head> <path> [--dry-run]\n"
+             "       hydra worktree doctor repair [--dry-run|--apply]\n"
+             "       hydra worktree doctor prune [--apply]\n"},
     {.name = "snapshot", .about = "Emit canonical state JSON", .own_help = true, .options = snapshot_options,
      .more = "--native says why the core was not used, --shell never runs it\n"},
     {.name = "list", .about = "List all active Hydra heads (branch, agent, session state, reported outcome, age)", .options = list_options},

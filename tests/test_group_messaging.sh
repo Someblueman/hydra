@@ -305,7 +305,7 @@ test_receipts_and_failures() {
         assert_failure "$status" "recv fails when its output cannot be written"
         assert_test "the message stays queued" -f "$(message_dir target)/queue/$first"
     fi
-    cleanup_messages_for_branch target
+    fleet_native messages archive target
     assert_test "a head that ends archives its messages" -f "$(message_dir target)/archive/$first"
     cleanup_test_env
 }

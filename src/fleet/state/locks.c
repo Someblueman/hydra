@@ -107,7 +107,7 @@ static bool bury(const char *path) {
 }
 /* Announce, look for others who did, look at the owner again, and only then
  * remove. remove_stale_lock_dir in lib/locks.sh explains why each is needed. */
-static bool break_stale(const char *path) {
+bool f_lock_break(const char *path) {
     char claim[F_PATH]; int fd; bool broken;
     if (!f_lock_stale(path) || f_format(claim, sizeof(claim), "%s.breaking.%ld", path, (long)getpid())) return false;
     if ((fd = open(claim, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)) < 0) return false;
@@ -124,7 +124,7 @@ static long tries(long usual) {
 bool f_lock_at(const char *path, const char *operation, long attempts) {
     const struct timespec pause = {0, RETRY_MS * 1000000L};
     for (long left = attempts; left > 0 && !f_stopped; left--) {
-        if (take(path, operation) || (break_stale(path) && take(path, operation))) return true;
+        if (take(path, operation) || (f_lock_break(path) && take(path, operation))) return true;
         if (left > 1) nanosleep(&pause, NULL);
     }
     return false;

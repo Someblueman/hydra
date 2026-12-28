@@ -12,8 +12,3 @@ get_repo_root() {
     fi
     git rev-parse --show-toplevel
 }
-
-# Physical form of an existing directory, or the path unchanged.
-worktree_physical_path() {
-    (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
-}
