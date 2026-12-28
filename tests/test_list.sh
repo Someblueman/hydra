@@ -30,6 +30,7 @@ project="$(sed -n '1p' .git/hydra/project-id)"
 # and waits until all requests that the file "meet" names have come in.
 cat > "$test_root/bin/tmux" <<EOF
 #!/bin/sh
+echo "\$1" >> "$test_root/tmux-calls"
 case "\$1" in
     list-sessions) cat "$test_root/sessions" ;;
     display-message) echo now-here ;;
@@ -52,9 +53,9 @@ EOF
 chmod +x "$test_root/bin/tmux" "$test_root/bin/gh"
 PATH="$test_root/bin:$PATH"
 
-# add_head BRANCH SESSION [PROFILE [GROUP [DEPENDENCIES [PR]]]]; sets head and instance.
+# add_head BRANCH SESSION [PROFILE [GROUP [DEPENDENCIES [PR [WORKTREE [BASE [MODE]]]]]]]; sets head and instance.
 add_head() {
-    head="$(state_v2_create_head "$project" "$1" "$2" "${3:--}" "${4:--}" 100 "${5:--}" "${6:--}" "$test_root/repo" '' '' "${7:-}" '' "${8:-}")"
+    head="$(state_v2_create_head "$project" "$1" "$2" "${3:--}" "${4:--}" 100 "${5:--}" "${6:--}" "$test_root/repo" '' '' "${7:-}" '' "${8:-}" '' '' declared-done "${9:-interactive}")"
     head="$HYDRA_HOME/state/v2/projects/$project/heads/$head"
     instance="$head/instances/$(cat "$head/current-instance")"
     echo running > "$instance/observed-status"
@@ -111,6 +112,25 @@ api
     [wait] plain-aaa:outcome=terminal
     [done] zed:liveness=live
     [wait] nobody" "$("$HYDRA_BIN" list --deps)" "each dependency says whether its condition holds"
+
+# One group's status: every head is looked at, tmux only once.
+add_head api-two api-two codex team - 14
+add_head api-three - - team - - '' '' headless
+echo "api:" >> "$test_root/sessions"
+: > "$test_root/tmux-calls"
+status="$("$HYDRA_BIN" group status team --json | sed 's/"duration_seconds": [0-9]*/"duration_seconds": N/g; s/{"branch"/\
+&/g')"
+assert_contains "$status" '{"branch": "api", "session": "api", "terminal_mode": "interactive", "status": "active", "ai": "claude", "duration_seconds": N, "deps": "zed,plain-aaa:outcome=terminal,zed:liveness=live,nobody", "pr": 12}' "group status describes a head with a terminal"
+assert_contains "$status" '{"branch": "api-two", "session": "api-two", "terminal_mode": "interactive", "status": "dead", "ai": "codex", "duration_seconds": N, "deps": null, "pr": 14}' "one whose terminal is gone"
+assert_contains "$status" '{"branch": "api-three", "session": "-", "terminal_mode": "headless", "status": "active", "ai": null, "duration_seconds": N, "deps": null, "pr": null}' "and one without a terminal"
+assert_contains "$status" '],"total":3,"active":2,"dead":1}}' "and counts them"
+assert_equal 1 "$(grep -c list-sessions "$test_root/tmux-calls")" "tmux is asked once, not once for each head"
+assert_equal 0 "$(grep -c has-session "$test_root/tmux-calls")" "and never about a single session"
+assert_contains "$("$HYDRA_BIN" group status team)" "  [DEAD] api-two -> api-two [interactive] (" "the text names each head"
+for head in "$HYDRA_HOME/state/v2/projects/$project"/heads/head_*; do
+    case "$(cat "$head/branch")" in api-two|api-three) echo stopped > "$head/desired-state" ;; esac
+done
+printf 'zed:\nnow-here:\n' > "$test_root/sessions"
 
 # Pull requests: asked all at once, saved, and the last answer kept.
 pulls() { "$HYDRA_BIN" list --json "$@" | tr '{' '\n' | sed -n 's/.*"pr": \([0-9]*\), "pr_status": \([^,]*\),.*/\1 \2/p' | sort; }

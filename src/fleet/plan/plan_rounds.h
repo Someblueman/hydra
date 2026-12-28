@@ -31,6 +31,8 @@ void plan_rounds_graph(json_object *plan, bool reach[PLAN_STEPS][PLAN_STEPS], js
 json_object *plan_again_cli(int argc, char **argv);
 /* judges <run> <step>: the review whose verdict a gate reads, or nothing. */
 json_object *plan_judges_cli(int argc, char **argv);
+/* The same for a caller in this process, to free; NULL when it reads none. */
+char *plan_judged_review(const char *run, const char *gate);
 /* policy-rounds <policy.json> <0 to 5>: the edited policy. */
 json_object *plan_policy_rounds_cli(int argc, char **argv);
 #endif

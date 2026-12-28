@@ -5,6 +5,11 @@
 #include "fleet/events/events.h"
 #include "fleet/reports/reports.h"
 #include "fleet/list/list.h"
+#include "fleet/claims/claims.h"
+#include "fleet/plan/plan_status.h"
+#include "fleet/state/verify.h"
+#include "fleet/workflow/run_status.h"
+#include "fleet/worktree/worktree.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/transport/remote.h"
@@ -92,6 +97,9 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
         {"admission", admission_command}, {"events", events_command}, {"event", event_command},
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command}, {"head-report", head_report_command},
+        {"group-status", group_status_command}, {"claim-list", claim_list_command},
+        {"workflow-status", run_status_command}, {"plan-status", plan_status_command},
+        {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"du", du_command},
         {"messages", messages_cli}, {"workflow-review-data", review_workflow_data_cli},
     };
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)

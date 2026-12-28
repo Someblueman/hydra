@@ -1,6 +1,7 @@
 #include "fleet/state/records.h"
 #include "fleet/state/heads.h"
 #include "fleet/support/files.h"
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -13,6 +14,14 @@
 
 #define VALUE_LIMIT (2U * 1024U * 1024U)
 
+bool f_id(const char *text) {
+    static const char *const kinds[] = {"project_", "head_", "instance_", "run_", "step_", "evt_", "claim_", "pack_"};
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        size_t length = strlen(kinds[i]);
+        if (!strncmp(text, kinds[i], length)) return text[length] && text[length + strspn(text + length, "0123456789abcdef")] == '\0';
+    }
+    return false;
+}
 char *f_record_text(const char *directory, const char *name) {
     char *value = f_read_line(directory, name, VALUE_LIMIT);
     return value ? value : calloc(1, 1);
@@ -97,4 +106,38 @@ bool f_record_log(const char *directory, const char *subject, const char *type, 
     done = line && !f_append(fd, line, strlen(line), false);
     free(line);
     return !close(fd) && done;
+}
+
+static bool entry(const char *directory, const char *name, struct stat *info) {
+    char path[F_PATH];
+    return !f_path(path, sizeof(path), directory, name) && !stat(path, info);
+}
+bool f_record_file(const char *directory, const char *name) { struct stat info; return entry(directory, name, &info) && S_ISREG(info.st_mode); }
+bool f_record_directory(const char *directory, const char *name) { struct stat info; return entry(directory, name, &info) && S_ISDIR(info.st_mode); }
+
+static bool add(struct f_names *names, size_t *room, const char *name) {
+    if (names->count == *room) {
+        size_t wanted = *room ? *room * 2U : 64U; char **grown = realloc(names->names, wanted * sizeof(*grown));
+        if (!grown) return false;
+        names->names = grown; *room = wanted;
+    }
+    if (!(names->names[names->count] = strdup(name))) return false;
+    names->count++;
+    return true;
+}
+static int by_name(const void *left, const void *right) { return strcmp(*(char *const *)left, *(char *const *)right); }
+bool f_names_load(struct f_names *names, const char *directory, const char *prefix) {
+    size_t length = strlen(prefix), room = 0; struct dirent *found; DIR *dir = opendir(directory); bool loaded = true;
+    *names = (struct f_names){0};
+    if (!dir) return true;
+    while (loaded && (found = readdir(dir)))
+        if (found->d_name[0] != '.' && !strncmp(found->d_name, prefix, length)) loaded = add(names, &room, found->d_name);
+    closedir(dir);
+    if (names->count) qsort(names->names, names->count, sizeof(*names->names), by_name);
+    return loaded;
+}
+void f_names_free(struct f_names *names) {
+    for (size_t i = 0; i < names->count; i++) free(names->names[i]);
+    free(names->names);
+    *names = (struct f_names){0};
 }

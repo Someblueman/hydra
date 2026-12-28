@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define FIELD_LIMIT 65536U
 
@@ -28,6 +29,10 @@ bool f_project_id(char id[64]) {
     bool known = recorded && f_valid_id(recorded, "project_") && !f_copy(id, 64, recorded);
     free(common); free(recorded);
     return known;
+}
+bool f_project_directory(char directory[F_PATH], char project[64]) {
+    struct stat info;
+    return f_project_id(project) && !f_format(directory, F_PATH, "%s/projects/%s", f_state_root(), project) && !stat(directory, &info) && S_ISDIR(info.st_mode);
 }
 char *f_head_field(const struct f_head *head, const char *name) {
     char *value = f_read_line(head->directory, name, FIELD_LIMIT);

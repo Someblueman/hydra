@@ -102,8 +102,14 @@ _load_runtime_libs() {
 }
 
 # Load libraries required for a command
-# Usage: _load_libs_for_cmd <command>
+# Usage: _load_libs_for_cmd <command> [<subcommand>]
 _load_libs_for_cmd() {
+    # Subcommands that are a call of hydra-fleet and need nothing else.
+    case "$1:${2:-}" in
+        group:status|plan:status|pool:status|pool:list|workflow:status) _load_libs output cmd_fleet "cmd_$1"; return ;;
+        claim:list) _load_libs output cmd_fleet cmd_parallel; return ;;
+        state:|state:verify) _load_libs output cmd_fleet cmd_foundation; return ;;
+    esac
     case "$1" in
         admission)
             _load_libs output cmd_fleet admission
@@ -156,7 +162,7 @@ _load_libs_for_cmd() {
             ;;
         claim|scope|collision|resource|gate)
             _load_runtime_libs
-            _load_libs operations parallel cmd_parallel
+            _load_libs operations parallel cmd_fleet cmd_parallel
             ;;
         context|sync|land|integrate)
             _load_runtime_libs
@@ -165,7 +171,7 @@ _load_libs_for_cmd() {
             ;;
         du|gc|worktree)
             _load_libs output paths locks git tmux core state identity state_v2 project profiles lifecycle parallel \
-                integration worktree_ops cmd_worktree_ops
+                integration worktree_ops cmd_fleet cmd_worktree_ops
             ;;
         spawn)
             _load_runtime_libs layout
@@ -182,7 +188,7 @@ _load_libs_for_cmd() {
                 hooks messages kill spawn cmd_session
             ;;
         group|send|recv)
-            _load_libs output state tmux locks identity state_v2 messages cmd_group cmd_messages
+            _load_libs output state tmux locks identity state_v2 messages cmd_fleet cmd_group cmd_messages
             ;;
         pr|template)
             _load_libs output locks core state identity state_v2 github pull_requests template cmd_github

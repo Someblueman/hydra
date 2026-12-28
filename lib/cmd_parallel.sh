@@ -36,33 +36,7 @@ cmd_claim() {
             echo "Claim $_cc_id removed"
             ;;
         list)
-            _cc_json=0
-            [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --json ]; } || { cli_error claim invalid_input "unexpected arguments" "run hydra claim list --json"; return 1; }
-            [ $# -eq 0 ] || _cc_json=1
-            _cc_rows="$(parallel_claim_rows)" || return 1
-            _cc_tab="$(printf '\t')"
-            if [ "$_cc_json" -eq 1 ]; then
-                printf '{"schema_version":1,"ok":true,"command":"claim list","data":{"claims":['
-                _cc_first=1
-                while IFS="$_cc_tab" read -r _cc_id _cc_head _cc_path _cc_access _cc_expiry _cc_reason; do
-                    [ -n "$_cc_id" ] || continue
-                    [ "$_cc_first" -eq 1 ] || printf ','
-                    _cc_first=0
-                    printf '{"claim_id":"%s","owner_head":"%s","path_pattern":"%s","access":"%s","expires_at":%s,"reason":"%s"}' \
-                        "$_cc_id" "$_cc_head" "$(json_escape "$_cc_path")" "$_cc_access" "$_cc_expiry" "$(json_escape "$_cc_reason")"
-                done <<EOF
-$_cc_rows
-EOF
-                printf ']}}\n'
-            else
-                if [ -z "$_cc_rows" ]; then
-                    echo "No active claims"
-                else
-                    printf '%s\n' "$_cc_rows" | while IFS="$_cc_tab" read -r _cc_id _cc_head _cc_path _cc_access _cc_expiry _cc_reason; do
-                        printf '%s  %s  %s  %s  expires=%s  %s\n' "$_cc_id" "$_cc_head" "$_cc_access" "$_cc_path" "$_cc_expiry" "$_cc_reason"
-                    done
-                fi
-            fi
+            fleet_native claim-list "$@"
             ;;
         *) cli_error claim invalid_input "unknown action '$_cc_action'" "use add, list, or remove"; return 1 ;;
     esac

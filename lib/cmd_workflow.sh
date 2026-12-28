@@ -1,27 +1,5 @@
 #!/bin/sh
 
-# Prints every step's recorded state and attempt count in graph order, as
-# JSON array members (json) or indented lines (text), in one awk pass.
-workflow_status_steps() {
-    WORKFLOW_RUN_DIR="$1" awk -F '\t' -v format="$2" '
-        BEGIN { dir = ENVIRON["WORKFLOW_RUN_DIR"] }
-        $1 == "step" {
-            state = ""; file = dir "/steps/" $2 "/state"
-            getline state < file; close(file)
-            attempts = ""; file = dir "/steps/" $2 "/attempts"
-            getline attempts < file; close(file)
-            if (format == "json") {
-                printf "%s{\"step_id\":\"%s\",\"state\":\"%s\",\"attempts\":%s}", separator, $2, state, attempts
-                separator = ","
-            } else {
-                why = ""; file = dir "/steps/" $2 "/attempt-" attempts "/skipped"
-                getline why < file; close(file)
-                if (why != "") state = "skipped, " why
-                printf "  %s [%s]: %s (attempts=%s)\n", $2, $3, state, attempts
-            }
-        }' "$1/graph.tsv"
-}
-
 cmd_workflow() {
     _cw_action="${1:-}"
     case "$_cw_action" in
@@ -210,32 +188,8 @@ cmd_workflow() {
             workflow_drive "$_cw_dir" tail
             ;;
         status)
-            if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-                cli_error "workflow status" invalid_arguments "status requires a run ID and optional --json" "run hydra workflow --help"
-                return 1
-            fi
-            hydra_valid_id "$2" || { cli_error "workflow status" invalid_run_id "invalid workflow run ID: $2" "use a run ID reported by hydra workflow run"; return 1; }
-            _cw_runs="$(workflow_runs_dir)" || return 1; _cw_dir="$_cw_runs/$2"; [ -d "$_cw_dir" ] || { cli_error "workflow status" run_not_found "workflow run not found: $2" "inspect the project workflow runs"; return 1; }
-            _cw_state="$(sed -n '1p' "$_cw_dir/state")"; _cw_owner="$(sed -n '1p' "$_cw_dir/owner-pid" 2>/dev/null || true)"
-            if [ "$_cw_state" = running ] && ! workflow_run_owner_fresh "$_cw_dir"; then _cw_state=stale; fi
-            _cw_expired=false
-            [ ! -e "$_cw_dir/retention.json" ] && [ ! -L "$_cw_dir/retention.json" ] || _cw_expired=true
-            # The driver of the latest drive, as its run.running event names
-            # it: native (hydra-fleet workflow-drive) or shell. A run that was
-            # never driven, or only by a release that did not record it, has none.
-            _cw_driver="$(sed -n 's/.*"type":"run\.running","detail":"driver=\([a-z]*\)".*/\1/p' "$_cw_dir/events.jsonl" 2>/dev/null | sed -n '$p')"
-            if [ "${3:-}" = --json ]; then
-                printf '{"schema_version":1,"ok":true,"command":"workflow status","data":{"run_id":"%s","state":"%s","source":"recorded","driver":"%s","evidence_expired":%s,"steps":[' "$2" "$_cw_state" "${_cw_driver:-unknown}" "$_cw_expired"
-                workflow_status_steps "$_cw_dir" json; printf ']}}\n'
-            else
-                printf 'Workflow %s: %s (source: recorded%s)\n' "$2" "$_cw_state" "${_cw_driver:+, driver: $_cw_driver}"
-                [ "$_cw_expired" != true ] || printf '  Evidence expired; this historical state is not a verified outcome.\n'
-                workflow_status_steps "$_cw_dir" text
-                case "$_cw_driver:$_cw_state" in
-                    shell:succeeded|shell:failed|shell:cancelled) ;;
-                    shell:*) printf '  Started by the removed shell driver; hydra workflow resume %s continues it with hydra-fleet.\n' "$2" ;;
-                esac
-            fi
+            shift
+            fleet_native workflow-status "$@" # src/fleet/workflow/run_status.c
             ;;
         replay)
             if [ "$#" -ne 2 ] || ! hydra_valid_id "$2"; then
