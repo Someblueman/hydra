@@ -103,10 +103,6 @@ static int numbered(char session[256], const char *base, int number) {
     if (!number) return f_copy(session, 256, base);
     return f_format(session, 256, "%s_%d", base, number);
 }
-static int numbered(char session[256], const char *base, int number) {
-    if (!number) return f_copy(session, 256, base);
-    return f_format(session, 256, "%s_%d", base, number);
-}
 bool terminal_reserve(struct start *start) {
     char base[200], *at;
     if (f_copy(base, sizeof(base), start->branch)) { fputs("Error: the branch name is too long for a tmux session\n", stderr); return false; }
