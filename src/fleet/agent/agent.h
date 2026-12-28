@@ -25,8 +25,8 @@ bool agent_builtin(const char *name);
 /* The built-in agents in order; NULL after the last. */
 const char *agent_builtin_name(size_t at);
 bool agent_name(const char *name);
-/* Recorded agent locations ($HYDRA_HOME/agents/locations/EXECUTABLE), shared
- * with lib/profiles.sh. A path is valid when it is absolute, ends in
+/* Recorded agent locations ($HYDRA_HOME/agents/locations/EXECUTABLE), which
+ * hydra agent locate shows and changes. A path is valid when it is absolute, ends in
  * /executable, names an executable regular file (symlinks are followed but the
  * invoked name is kept), the entry and its target belong to the user or root,
  * and the target is not group- or world-writable. The record file itself must
@@ -34,12 +34,18 @@ bool agent_name(const char *name);
  * world-writable. Executable resolution is PATH first, then a valid record. */
 bool agent_location_name(const char *executable);
 bool agent_location_valid(const char *executable, const char *path);
+/* Why the path is not valid for the executable, or NULL when it is. */
+const char *agent_location_wrong(const char *executable, const char *path);
+/* Whether path is a file that can run. */
+bool agent_program(const char *path);
 /* Caller-owned recorded path, or NULL. */
 char *agent_location_recorded(const char *executable);
 /* Where the program is: the first executable file in PATH, else its recorded
  * location; an absolute path when that can run. The directory is the one PATH
  * names, or without its links when canonical. Caller-owned, or NULL. */
 char *agent_executable(const char *executable, bool canonical);
+/* The same in PATH only. */
+char *agent_on_path(const char *executable, bool canonical);
 /* Remote inventory client (agent_inventory.c). remote is borrowed.
  * agent_remote_inventory returns a caller-owned copy of the receiver's
  * agent-inventory data, or NULL when the receiver lacks the capability or

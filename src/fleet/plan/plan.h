@@ -211,7 +211,9 @@ json_object *plan_policy_for(const char *file, const char *profile, const char *
 json_object *plan_policy_edit(json_object *policy, const char *option, const char *value);
 /* Prints the policy in the file for people; NULL, or why it cannot. */
 json_object *plan_policy_text(const char *file);
-json_object *plan_policy_rows_cli(int argc, char **argv);
+/* Prints it as the rows that the control centre's Settings screen reads,
+ * "V<TAB>name<TAB>value" and "L<TAB>list<TAB>entry"; nothing for a damaged one. */
+void plan_policy_rows(json_object *policy);
 json_object *plan_review_text_cli(int argc, char **argv);
 json_object *plan_verified_commit_cli(int argc, char **argv);
 /* The commit of a run on a branch and the plan's ID, when the run succeeded,

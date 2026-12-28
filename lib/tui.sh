@@ -53,18 +53,13 @@ cmd_tui() {
             ;;
         --settings-data)
             shift
-            [ $# -eq 0 ] || return 2
-            _load_libs cmd_fleet workflow_plan tui_settings
-            tui_settings_data
+            _load_lib cmd_fleet
+            fleet_native settings-rows "$@"
             ;;
         --set)
             shift
-            if [ $# -ne 2 ]; then
-                echo "Usage: hydra tui --set theme|motion|pull-requests VALUE|default" >&2
-                return 2
-            fi
-            _load_lib tui_settings
-            tui_settings_set "$1" "$2"
+            _load_lib cmd_fleet
+            fleet_native settings-set "$@"
             ;;
         --head-output)
             shift

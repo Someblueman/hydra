@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- Of several `hydra workflow resume` at the same moment after a driver was killed, two could
+  drive the run, and its steps ran twice.
 - `hydra tui` no longer reads the project's ended runs again at every refresh. It compared
   their state with a word no run has, so one successful run cost a CLI start every two
   seconds for as long as the control centre was open. They are read again when their
@@ -104,6 +106,10 @@ If you installed a timer entry before, install it again to get these fixes.
 - `hydra plan` and `hydra workflow plan` run in `hydra-fleet`. Refusals that printed nothing,
   such as a tool name with a space for `hydra plan policy --allow-tool` or a plan that
   another command is changing, now say what was wrong and what to do.
+- `hydra init`, `agent`, `capabilities` and `path` run in `hydra-fleet`. `hydra agent locate
+  --json` and `hydra agent doctor` ask all agents for their version at once and not one after
+  the other. An option that lacks its value is refused: `hydra init --worktree-root --json`
+  put worktrees into a directory called `--json`.
 - `hydra doctor`, `cleanup`, `gc`, `du` and `worktree` run in `hydra-fleet`. `hydra doctor`
   fails when the helper is missing, because next to nothing works without it, and says how to
   get it. Refusals say what to do next. A stopped head whose worktree Git cannot read counts

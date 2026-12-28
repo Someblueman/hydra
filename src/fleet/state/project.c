@@ -5,6 +5,7 @@
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/sha256.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -38,6 +39,13 @@ char *f_project_setting(const char *name) {
     char *common = common_directory(), directory[F_PATH], *value = common && !f_path(directory, sizeof(directory), common, "hydra") ? f_record_text(directory, name) : calloc(1, 1);
     free(common);
     return value;
+}
+bool f_project_set(const char *name, const char *value) {
+    char *common = common_directory(), directory[F_PATH], path[F_PATH]; bool done = common && !f_path(directory, sizeof(directory), common, "hydra");
+    free(common);
+    if (!done) return false;
+    if (value) return !f_mkdirs(directory) && f_record_put(directory, name, value);
+    return !f_path(path, sizeof(path), directory, name) && (!unlink(path) || errno == ENOENT);
 }
 
 /* --- its ID --- */
@@ -108,15 +116,14 @@ void f_project_root(const char *id, char root[F_PATH]) {
 
 /* --- worktrees --- */
 
-/* Beside the checkout, unless the user named another directory. */
+bool f_project_trees(const char *root, const char *project, char path[F_PATH]) {
+    const char *slash = strrchr(root, '/');
+    return slash && !f_format(path, F_PATH, "%.*s/.hydra-worktrees/%s", (int)(slash - root), root, project);
+}
 bool f_project_tree(const char *project, const char *head, char path[F_PATH]) {
-    char *set = f_project_setting("worktree-root"), root[F_PATH]; bool made;
+    char *set = f_project_setting("worktree-root"), root[F_PATH], trees[F_PATH]; bool made;
     if (set && *set) made = !f_path(path, F_PATH, set, head);
-    else {
-        made = f_project_checkout(root);
-        if (made) *strrchr(root, '/') = '\0';
-        made = made && !f_format(path, F_PATH, "%s/.hydra-worktrees/%s/%s", root, project, head);
-    }
+    else made = f_project_checkout(root) && f_project_trees(root, project, trees) && !f_path(path, F_PATH, trees, head);
     free(set);
     return made;
 }

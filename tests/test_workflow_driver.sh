@@ -469,8 +469,11 @@ assert_success $? "the recovered run can be cancelled"
 # Several resumes of a run whose driver was killed: one of them drives it. The
 # others say so; two drivers would run its steps twice. The lock may also be
 # one that names no process, or another host, which has since been renamed.
-sed 's/id: driver-choice/id: driver-crowd/; s/argv: .*/argv: [sleep, "1"]/' "$test_root/choice.yml" > "$test_root/crowd.yml"
+printf 'until [ -e "%s/crowd-go" ]; do sleep 0.1; done\n' "$test_root" > "$test_root/crowd-step"
+sed "s/id: driver-choice/id: driver-crowd/; s|argv: .*|argv: [sh, $test_root/crowd-step]|" "$test_root/choice.yml" > "$test_root/crowd.yml"
+crowd_refused() { [ "$(cat "$test_root"/crowd.[1-5] | grep -c '^Error:')" -ge 4 ]; }
 for crowd_lock in named unnamed elsewhere; do
+    rm -f "$test_root/crowd-go" "$test_root"/crowd.[1-5]
     "$HYDRA_BIN" workflow run "$test_root/crowd.yml" > "$test_root/crowd.out" 2>/dev/null &
     crowd_driver=$!
     wait_for "the ID of the $crowd_lock run" test -s "$test_root/crowd.out" || exit 1
@@ -488,6 +491,9 @@ for crowd_lock in named unnamed elsewhere; do
         "$HYDRA_BIN" workflow resume "$crowd_id" > /dev/null 2> "$test_root/crowd.$crowd_one" &
         crowd_pids="$crowd_pids $!"
     done
+    # The step goes on once four gave up, so none of them comes too late.
+    wait_for "four of the resumes to give up" crowd_refused
+    : > "$test_root/crowd-go"
     for crowd_pid in $crowd_pids; do
         if wait "$crowd_pid"; then crowd_drove=$((crowd_drove + 1)); fi
     done

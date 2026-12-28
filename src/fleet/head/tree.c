@@ -163,7 +163,7 @@ bool tree_make(const char *branch, const char *path, const char *base) {
 
 /* --- removal --- */
 
-static const char *wrong_path(const char *path) {
+const char *tree_path_wrong(const char *path) {
     static const char *const system[] = {"/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/etc/", "/boot/", "/sys/", "/proc/"};
     char whole[F_PATH + 2];
     if (!strcmp(path, "/")) return "Path cannot be root '/'";
@@ -175,7 +175,7 @@ static const char *wrong_path(const char *path) {
     return NULL;
 }
 bool tree_remove(const char *tree) {
-    const char *const args[] = {"worktree", "remove", "--force", "--", tree, NULL}, *wrong = wrong_path(tree);
+    const char *const args[] = {"worktree", "remove", "--force", "--", tree, NULL}, *wrong = tree_path_wrong(tree);
     if (wrong) { fprintf(stderr, "Error: %s: %s\n", wrong, tree); return false; }
     (void)fflush(stdout);
     return !git_run(NULL, STDERR_FILENO, args);

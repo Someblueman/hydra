@@ -214,7 +214,8 @@ _agent_status_current() {
 agent_status_ingest() {
     _asi_from="$1"
     shift
-    if [ $# -ne 4 ] || ! profile_validate_name "$1" || ! hydra_valid_id "$2" || ! hydra_valid_id "$3" || ! hydra_valid_id "$4"; then
+    case "${1:-}" in ''|*[!a-z0-9_-]*) set -- ;; esac
+    if [ $# -ne 4 ] || ! hydra_valid_id "$2" || ! hydra_valid_id "$3" || ! hydra_valid_id "$4"; then
         echo "Usage: hydra adapter $_asi_from <profile> <project-id> <head-id> <instance-id>" >&2
         return 1
     fi

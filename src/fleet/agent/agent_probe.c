@@ -16,14 +16,22 @@ bool agent_location_name(const char *executable) {
         strspn(executable, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == length;
 }
 static bool location_owner(const struct stat *st) { return st->st_uid == geteuid() || st->st_uid == 0; }
-bool agent_location_valid(const char *executable, const char *path) {
-    struct stat entry, target; const char *base;
-    if (!agent_location_name(executable) || !path || path[0] != '/' || strlen(path) >= F_PATH || strchr(path, '\n')) return false;
-    base = strrchr(path, '/') + 1;
-    if (strcmp(base, executable) || lstat(path, &entry) || !location_owner(&entry)) return false;
-    if (stat(path, &target) || !S_ISREG(target.st_mode) || !location_owner(&target) || (target.st_mode & 0022)) return false;
-    return access(path, X_OK) == 0;
+bool agent_program(const char *path) {
+    struct stat st;
+    return !stat(path, &st) && S_ISREG(st.st_mode) && !access(path, X_OK);
 }
+const char *agent_location_wrong(const char *executable, const char *path) {
+    struct stat entry, target;
+    if (!agent_location_name(executable)) return "invalid executable name";
+    if (strchr(path, '\n')) return "path contains a newline";
+    if (*path != '/') return "path is not absolute";
+    if (strlen(path) >= F_PATH) return "path is too long";
+    if (strcmp(strrchr(path, '/') + 1, executable)) return "file name is not that of the executable";
+    if (!agent_program(path)) return "not an executable file";
+    if (lstat(path, &entry) || stat(path, &target) || !location_owner(&entry) || !location_owner(&target) || (target.st_mode & 0022)) return "owned by another user, or group/world-writable";
+    return NULL;
+}
+bool agent_location_valid(const char *executable, const char *path) { return path && !agent_location_wrong(executable, path); }
 char *agent_location_recorded(const char *executable) {
     char path[F_PATH], text[F_PATH + 1]; struct stat st; ssize_t n; int fd;
     if (!agent_location_name(executable) || snprintf(path, sizeof(path), "%s/agents/locations/%s", f_home, executable) >= (int)sizeof(path)) return NULL;
@@ -35,26 +43,26 @@ char *agent_location_recorded(const char *executable) {
     text[n] = '\0'; text[strcspn(text, "\n")] = '\0';
     return agent_location_valid(executable, text) ? strdup(text) : NULL;
 }
-static bool executable_file(const char *path) {
-    struct stat st;
-    return !stat(path, &st) && S_ISREG(st.st_mode) && !access(path, X_OK);
-}
 static bool program_in(const char *directory, const char *executable, bool canonical, char path[F_PATH]) {
     char real[F_PATH];
     if (canonical || *directory != '/') directory = realpath(*directory ? directory : ".", real);
-    return directory && !f_path(path, F_PATH, directory, executable) && executable_file(path);
+    return directory && !f_path(path, F_PATH, directory, executable) && agent_program(path);
 }
-char *agent_executable(const char *executable, bool canonical) {
+/* Preserves the invoked basename: symlink dispatchers such as mise use it. */
+char *agent_on_path(const char *executable, bool canonical) {
     char path[F_PATH], *paths, *next; const char *set = getenv("PATH"); bool found = false;
-    /* Preserve the invoked basename: symlink dispatchers such as mise use it. */
-    if (executable[0] == '/') return !access(executable, X_OK) ? strdup(executable) : NULL;
     if (!(paths = strdup(set ? set : ""))) return NULL;
     for (char *directory = paths; directory && !found; directory = next) {
         if ((next = strchr(directory, ':'))) *next++ = '\0';
         found = program_in(directory, executable, canonical, path);
     }
     free(paths);
-    return found ? strdup(path) : agent_location_recorded(executable);
+    return found ? strdup(path) : NULL;
+}
+char *agent_executable(const char *executable, bool canonical) {
+    char *path;
+    if (executable[0] == '/') return !access(executable, X_OK) ? strdup(executable) : NULL;
+    return (path = agent_on_path(executable, canonical)) ? path : agent_location_recorded(executable);
 }
 json_object *agent_probe(json_object *profile) {
     json_object *evidence = json_object_new_object(), *probed = json_object_new_object(), *args = NULL;
