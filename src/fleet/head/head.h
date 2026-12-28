@@ -23,6 +23,13 @@ enum tree_untracked { TREE_ASK, TREE_PROTECT, TREE_ANSWERED };
 HYDRA_MUST_USE bool tree_removable(const char *tree, enum tree_untracked untracked);
 /* Removes it with all that is in it. The branch stays. */
 HYDRA_MUST_USE bool tree_remove(const char *tree);
+/* Whether git and Hydra take the name; says why not. */
+HYDRA_MUST_USE bool branch_valid(const char *name);
+/* Whether there is such a branch here or, unless local, at origin. */
+bool branch_there(const char *name, bool local);
+/* Checks out the branch in a new worktree; a branch that is new starts at the
+ * commit base. */
+HYDRA_MUST_USE bool tree_make(const char *branch, const char *path, const char *base);
 /* Whether nobody is there to answer, as HYDRA_NONINTERACTIVE or CI say. */
 bool unattended(void);
 /* Asks; only y and yes are a yes. */

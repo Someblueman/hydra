@@ -193,27 +193,6 @@ wait "$observer"
 race_observed="$(sed -n '1p' "$head_dir/instances/$replacement_instance/observed-status")"
 assert_equal idle "$race_observed" "observation resolves the current instance after taking the state lock"
 
-replacement_resume=instance_bbbbbbbbbbbbbbbb
-race_previous="$(
-    cp -R "$head_dir/instances/$stable_instance" "$head_dir/instances/$replacement_resume"
-    state_v2_write_scalar "$head_dir/instances/$replacement_resume/instance-id" "$replacement_resume"
-    state_v2_write_scalar "$head_dir/current-instance" "$stable_instance"
-    race_hook=0
-    # shellcheck disable=SC2317,SC2329
-    acquire_lock() {
-        if [ "$race_hook" -eq 0 ]; then
-            state_v2_write_scalar "$head_dir/current-instance" "$replacement_resume"
-            race_hook=1
-        fi
-        return 0
-    }
-    # shellcheck disable=SC2317,SC2329
-    release_lock() { :; }
-    lifecycle_new_instance lifecycle-test race-session '' resume >/dev/null
-    printf '%s\n' "$LIFECYCLE_PREVIOUS_INSTANCE"
-)"
-assert_equal "$replacement_resume" "$race_previous" "resume resolves the previous instance after taking the state lock"
-
 # A live probe names the session exactly: a longer name is not its session.
 state_v2_create_head "$project_id" snap-zed zed - - 100 - - "$repo" >/dev/null
 tmux_calls="$test_root/tmux-calls"
@@ -241,6 +220,34 @@ grep -q 'Created: 1' "$test_root/regenerate.out"
 assert_success $? "regenerate counts the restored head"
 tmux has-session -t '=regenerate-test' 2>/dev/null
 assert_success $? "the regenerated head has a session again"
+
+# A resume that cannot open its terminal leaves the head as it was; the next one
+# goes on with the agent's last conversation.
+real_tmux="$(command -v tmux)"
+mkdir -p "$test_root/failing"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\ncase "$1" in new-session) echo "no room" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' "$real_tmux" > "$test_root/failing/tmux"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\n[ "$1" != --version ] || { echo codex 1.0.0; exit 0; }\nexec sleep 60\n' > "$test_root/failing/codex"
+chmod +x "$test_root/failing/tmux" "$test_root/failing/codex"
+"$HYDRA_BIN" spawn resumed --no-agent >/dev/null 2>&1
+resumed_dir="$(dirname "$(grep -lx resumed "$HYDRA_HOME"/state/v2/projects/*/heads/*/branch)")"
+printf 'codex\n' > "$resumed_dir/profile"
+tmux kill-session -t '=resumed'
+resumed_before="$(cat "$resumed_dir/current-instance" "$resumed_dir/session" "$resumed_dir/desired-state"; ls "$resumed_dir/instances" "$resumed_dir"/instances/*)"
+output="$(PATH="$test_root/failing:$PATH" "$HYDRA_BIN" resume resumed 2>&1)"
+assert_failure $? "a resume without a terminal fails"
+assert_contains "$output" "no room" "it says what tmux said"
+assert_equal "$resumed_before" "$(cat "$resumed_dir/current-instance" "$resumed_dir/session" "$resumed_dir/desired-state"; ls "$resumed_dir/instances" "$resumed_dir"/instances/*)" \
+    "a resume that failed leaves the previous instance"
+rm "$test_root/failing/tmux"
+output="$(PATH="$test_root/failing:$PATH" "$HYDRA_BIN" resume resumed 2>&1)"
+assert_success $? "the head can be resumed after that"
+assert_contains "$(cat "$resumed_dir/instances/$(cat "$resumed_dir/current-instance")/launcher")" "'$test_root/failing/codex' resume --last" \
+    "the agent goes on with its last conversation"
+output="$("$HYDRA_BIN" resume resumed 2>&1)"
+assert_failure $? "a live head is not resumed"
 "$HYDRA_BIN" kill regenerate-test --force >/dev/null 2>&1
+"$HYDRA_BIN" kill resumed --force >/dev/null 2>&1
 
 test_summary

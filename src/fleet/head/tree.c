@@ -113,6 +113,54 @@ bool tree_removable(const char *tree, enum tree_untracked untracked) {
     return nothing_unkept(tree) && untracked_given_up(tree, untracked);
 }
 
+/* --- branches --- */
+
+static bool any_of(const char *name, int (*is)(int byte)) {
+    while (*name && !is((unsigned char)*name)) name++;
+    return *name;
+}
+static bool ends_with(const char *name, const char *end) {
+    size_t length = strlen(name), last = strlen(end);
+    return length >= last && !strcmp(name + length - last, end);
+}
+static const char *wrong_branch(const char *name) {
+    static const char safe[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-"; const char *advanced = getenv("HYDRA_ALLOW_ADVANCED_REFS");
+    const struct { bool is; const char *what; } wrong[] = {
+        {!*name, "cannot be empty"}, {any_of(name, isspace), "cannot contain whitespace"}, {any_of(name, iscntrl), "contains control characters"},
+        {*name == '-', "cannot start with '-'"}, {*name == '/' || ends_with(name, "/"), "cannot start or end with '/'"}, {strstr(name, "//"), "cannot contain consecutive '/'"},
+        {strstr(name, "/./") || ends_with(name, "/."), "contains self-reference '.'"}, {strstr(name, ".."), "cannot contain '..'"}, {ends_with(name, "."), "cannot end with '.'"},
+        {strstr(name, "@{"), "cannot contain '@{'"}, {ends_with(name, ".lock"), "cannot end with '.lock'"},
+        {!(advanced && *advanced) && name[strspn(name, safe)], "contains unsupported characters"}, {strlen(name) > 255, "is too long (max 255 characters)"}};
+    size_t at = 0;
+    while (at < sizeof(wrong) / sizeof(*wrong) && !wrong[at].is) at++;
+    return at < sizeof(wrong) / sizeof(*wrong) ? wrong[at].what : NULL;
+}
+bool branch_valid(const char *name) {
+    const char *wrong = wrong_branch(name);
+    if (wrong) fprintf(stderr, "Error: Branch name %s%s%s\n", wrong, *name ? ": " : "", name);
+    return !wrong;
+}
+static bool ref_there(const char *before, const char *name) {
+    char ref[F_PATH]; const char *const args[] = {"rev-parse", "--verify", "--quiet", ref, NULL};
+    return !f_format(ref, sizeof(ref), "%s%s", before, name) && !git_run(NULL, -1, args);
+}
+bool branch_there(const char *name, bool local) { return ref_there("refs/heads/", name) || (!local && ref_there("refs/remotes/origin/", name)); }
+
+/* --- making one --- */
+
+static bool parent_ready(const char *path) {
+    char parent[F_PATH]; char *slash;
+    if (f_copy(parent, sizeof(parent), path) || !(slash = strrchr(parent, '/'))) return false;
+    *slash = '\0';
+    return slash == parent || !f_mkdirs(parent);
+}
+bool tree_make(const char *branch, const char *path, const char *base) {
+    const char *const known[] = {"worktree", "add", "--", path, branch, NULL}, *const new[] = {"worktree", "add", "-b", branch, "--", path, base, NULL};
+    if (!branch_valid(branch)) return false;
+    if (f_present(path) != F_MISSING) { fprintf(stderr, "Error: Worktree path already exists: %s\n", path); return false; }
+    return parent_ready(path) && !git_run(NULL, STDERR_FILENO, branch_there(branch, false) ? known : new);
+}
+
 /* --- removal --- */
 
 static const char *wrong_path(const char *path) {

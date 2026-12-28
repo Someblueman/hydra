@@ -7,6 +7,7 @@
 #include "fleet/events/events.h"
 #include "fleet/reports/reports.h"
 #include "fleet/head/head.h"
+#include "fleet/head/start.h"
 #include "fleet/launch/launch.h"
 #include "fleet/list/list.h"
 #include "fleet/claims/claims.h"
@@ -73,7 +74,7 @@ static bool raw_workflow_task(int argc, char **argv, int *status) {
 static bool early_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"wake", wake_main}, {"pool", pool_command}, {"schedule", schedule_command}, {"plan-launch", launch_command}, {"workflow-run", run_command},
-        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"head-remove", head_remove_command}};
+        {"workflow-drive", wdr_main}, {"kill", kill_command}, {"head-remove", head_remove_command}, {"resume", resume_command}, {"regenerate", regenerate_command}};
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("Hydra fleet protocol 1"); *status = 0; return true; }
     for (size_t i = 0; argc >= 2 && i < sizeof(commands) / sizeof(commands[0]); i++)
         if (!strcmp(argv[1], commands[i].name)) { *status = commands[i].run(argc - 2, argv + 2); return true; }

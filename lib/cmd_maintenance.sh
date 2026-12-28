@@ -286,7 +286,7 @@ cmd_doctor() {
 
             if [ "$dead_count" -gt 0 ]; then
                 echo "Regenerating dead sessions..."
-                cmd_regenerate
+                fleet_native regenerate
                 echo ""
             fi
 

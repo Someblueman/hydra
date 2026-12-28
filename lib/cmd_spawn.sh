@@ -540,7 +540,7 @@ spawn_report_existing_head() {
 # Resume a stopped head from `spawn --resume` instead of refusing it. The
 # durable resume path owns admission and instance creation, so this never
 # creates a second execution owner: a live head is rejected before we get here
-# and again inside cmd_resume.
+# and again by hydra resume.
 # Usage: spawn_resume_existing <branch> <dry_run>
 spawn_resume_existing() {
     _sre_branch="$1"
@@ -557,8 +557,7 @@ spawn_resume_existing() {
         echo "  state: create a new instance from durable resume metadata, then emit lifecycle.resumed"
         return 0
     fi
-    _load_lib cmd_evidence
-    cmd_resume "$_sre_branch" || return 1
+    fleet_native resume "$_sre_branch" || return 1
     _sre_session="$(get_session_for_branch "$_sre_branch" 2>/dev/null || true)"
     _sre_profile="$(spawn_existing_profile "$_sre_branch")"
     spawn_finish_launch "$_sre_branch" "$_sre_session" "$_sre_profile" "$_sre_mode" resumed
