@@ -36,6 +36,13 @@ parts   1 to 32 parts. Each is one plan with one result. Each has a unique id
                      written so far, and the user approves that plan, unless
                      the user let plans start alone (hydra epic approve --plans).
                      Parts that do not need it go on.
+          milestone  instead of plan and objective: what to judge at this point
+                     of the epic. When the parts it needs are done, an agent
+                     reviews whether the work so far leads to the goal and
+                     whether the remaining parts still fit. The parts that need
+                     the milestone start when it finds the epic on course, and
+                     wait for the user when it does not. Put one where a wrong
+                     turn would be costly; it needs at least one part.
 done_when  Optional: 1 to 32 criteria of the goal itself. Each has a unique id,
         criterion (what has to hold) and run (the command that shows it, as a
         list of strings), and may have timeout (seconds, default 600). Hydra
@@ -63,6 +70,7 @@ cmd_epic_usage() {
         '       hydra epic measure [<epic>]' \
         '       hydra epic notes [<epic>]' \
         '       hydra epic decide <text> [--epic <epic>]' \
+        '       hydra epic steer <milestone> --on-course|--off-course <text> [--epic <epic>]' \
         '       hydra epic land [<epic>] [--so-far] [--keep-head]' \
         '       hydra epic remove <epic>' \
         '       hydra epic schema' \
@@ -81,6 +89,9 @@ cmd_epic_usage() {
         'itself after every merge, and status shows which pass.' \
         'Every agent of a part hears the goal, its criteria, what the parts it needs left for' \
         'it and the decisions so far: notes shows those, and decide adds one of your own.' \
+        'At a milestone an agent reviews whether the epic is on course and gives its verdict' \
+        'with steer. Off course, the parts that need the milestone wait: done lets them go on' \
+        'as planned, retry has it reviewed again.' \
         'propose exits 0 when the epic it published passes the plan policy, 3 when it is' \
         'published but fails it; any other failure published nothing.'
 }
@@ -242,6 +253,10 @@ cmd_epic_review() {
             continue
         fi
         workflow_plan_tool epic-plan "$2/draft.json" "$_cer_part" 1 > "$2/plan.json" || return 1
+        if [ "$(workflow_plan_tool epic-kind "$2/draft.json" "$_cer_part")" = milestone ]; then
+            echo 'A milestone: an agent reviews here whether the epic is on course. The parts that need it start when it says so, and wait for you when it does not.'
+            continue
+        fi
         if [ ! -s "$2/plan.json" ]; then
             if [ "${4:-0}" -gt 0 ]; then echo "An agent plans this part when its turn comes. Its plan starts without you when it passes the plan policy and pushes nothing; at most ${4} plans start so."
             else echo 'The epic stops here: an agent plans this part with you, and you approve that plan.'; fi
@@ -471,6 +486,13 @@ cmd_epic_part() {
     hydra_private_mkdir "$_cept_own" || return 1
     case "$_cept_action:$_cept_state" in
         retry:failed)
+            # A milestone is reviewed again.
+            if [ "$(printf '%s\n' "$_cept_row" | cut -f4)" = review ]; then
+                rm -f "$_cept_own/problem" "$_cept_own/head"
+                epic_advance "$_ce_dir" || return 1
+                cmd_epic_status "${_ce_dir##*/}"
+                return 0
+            fi
             if [ "$(printf '%s\n' "$_cept_row" | cut -f4)" = open ] && [ -f "$_cept_own/head" ]; then
                 cli_error epic no_plan "$_cept_part has no plan of its own to run again" "ask its agent for a new plan with hydra switch $(printf '%s\n' "$_cept_row" | cut -f5), or start over with hydra epic replan $_cept_part"
                 return 1
@@ -479,6 +501,10 @@ cmd_epic_part() {
             _cept_attempt="$(epic_scalar "$_cept_own/attempt")"
             state_v2_write_scalar "$_cept_own/attempt" "$((${_cept_attempt:-1} + 1))" || return 1 ;;
         replan:failed|replan:stopped|replan:waiting|replan:ready)
+            if [ "$(printf '%s\n' "$_cept_row" | cut -f4)" = review ]; then
+                cli_error epic milestone "$_cept_part is a milestone, which has no plan" "have it reviewed again with hydra epic retry $_cept_part, or pass it with hydra epic done $_cept_part"
+                return 1
+            fi
             state_v2_write_scalar "$_cept_own/replan" "$(date +%s)" || return 1
             cmd_epic_again "$_cept_own" "$_cept_row" || return 1 ;;
         done:done) ;;
@@ -577,6 +603,66 @@ cmd_epic_decide() {
     printf 'Noted for the epic %s. The parts that start from now on hear it.\n' "${_ce_dir##*/}"
 }
 
+# hydra epic steer <milestone> --on-course|--off-course <text>: the verdict of
+# the review at a milestone, from the agent that reviews it or from the user.
+cmd_epic_steer() {
+    _cest_part="" _cest_epic="" _cest_verdict="" _cest_text=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --epic) [ "$#" -ge 2 ] || { cli_invalid epic '--epic needs an epic' || return 1; }; _cest_epic="$2"; shift ;;
+            --on-course|--off-course)
+                if [ "$#" -lt 2 ] || [ -n "$_cest_verdict" ]; then cli_invalid epic 'give one verdict, --on-course or --off-course, with its text in quotes' || return 1; fi
+                _cest_verdict="${1#--}" _cest_text="$2"; shift ;;
+            -*) cli_invalid epic "unknown option '$1'" || return 1 ;;
+            *) [ -z "$_cest_part" ] || { cli_invalid epic 'name one milestone' || return 1; }; _cest_part="$1" ;;
+        esac
+        shift
+    done
+    if [ -z "$_cest_part" ] || [ -z "$_cest_verdict" ]; then cli_invalid epic 'steer needs a milestone and --on-course or --off-course with its text' || return 1; fi
+    cmd_epic_dir "$_cest_epic" || return 1
+    [ -f "$_ce_dir/approved.json" ] || { cli_error epic not_approved 'this epic is not approved yet' "hydra epic approve ${_ce_dir##*/}"; return 1; }
+    _cest_row="$(epic_view rows "$_ce_dir" | awk -F '\t' -v id="$_cest_part" '$1 == "P" && $2 == id')"
+    [ "$(printf '%s\n' "$_cest_row" | cut -f4)" = review ] || { cli_error epic not_a_milestone "the epic ${_ce_dir##*/} has no milestone $_cest_part" "see hydra epic status ${_ce_dir##*/}"; return 1; }
+    _cest_state="$(printf '%s\n' "$_cest_row" | cut -f3)"
+    # Of the agents, only the one that reviews this milestone gives its verdict,
+    # and only once: after "off course" the user decides.
+    if [ -n "${HYDRA_HEAD_ID:-}${HYDRA_INSTANCE_ID:-}${HYDRA_WORKFLOW_STEP:-}" ] && [ "${HYDRA_PLAN_ALLOW_AGENT:-}" != 1 ]; then
+        if [ -z "${HYDRA_HEAD_ID:-}" ] || [ "$HYDRA_HEAD_ID" != "$(epic_scalar "$_ce_dir/parts/$_cest_part/head")" ]; then
+            cli_error epic agent_environment "refusing a verdict on the milestone $_cest_part from an agent that does not review it" 'the reviewing agent or the user gives it'
+            return 1
+        fi
+        if [ "$_cest_state" = failed ]; then
+            cli_error epic agent_environment "the review of the milestone $_cest_part found the epic off course, so the user decides" 'the user passes it with hydra epic done, or has it reviewed again with hydra epic retry'
+            return 1
+        fi
+    fi
+    case "$_cest_state" in
+        planning|stopped|failed) ;;
+        *) cli_error epic part_state "the milestone $_cest_part is $_cest_state, so it takes no verdict now" "see hydra epic status ${_ce_dir##*/}"; return 1 ;;
+    esac
+    _cest_lock="epic_$(hydra_get_project_id)_${_ce_dir##*/}"
+    HYDRA_LOCK_RETRIES=200 acquire_lock "$_cest_lock" 'note the verdict of a review' 4800 || { cli_error epic busy "the epic ${_ce_dir##*/} is being worked on by another process" 'try again in a moment'; return 1; }
+    _cest_out="$(workflow_plan_tool epic-steer "$_ce_dir" "$_cest_part" "${_cest_verdict%-course}" "$_cest_text" 2>&1)" && _cest_status=0 || _cest_status=1
+    release_lock "$_cest_lock"
+    if [ "$_cest_status" -ne 0 ]; then
+        _load_lib workflow_plan_proposal
+        cli_error epic invalid_verdict "$(printf '%s\n' "$_cest_out" | workflow_plan_diagnostics)" 'a verdict has 1 to 2000 bytes of text'
+        return 1
+    fi
+    if [ "$_cest_verdict" = on-course ]; then
+        printf 'Noted: the epic %s is on course at %s. The parts that need this milestone can start.\n' "${_ce_dir##*/}" "$_cest_part"
+        epic_tell_owner "$_ce_dir" "Hydra: the review at the milestone $_cest_part of the epic ${_ce_dir##*/} found it on course; hydra epic notes ${_ce_dir##*/} shows what it said. Tell the user."
+    else
+        printf 'Noted: the epic %s is off course at %s. The parts that need this milestone wait for the user.\n' "${_ce_dir##*/}" "$_cest_part"
+        epic_tell_owner "$_ce_dir" "Hydra: the review at the milestone $_cest_part of the epic ${_ce_dir##*/} found it off course, and the parts that need the milestone wait. hydra epic status ${_ce_dir##*/} shows why. Tell the user, who decides; do not change the epic yourself."
+    fi
+    # The verdict comes from an agent's head; what starts next must not inherit it.
+    (
+        unset HYDRA_HEAD_ID HYDRA_INSTANCE_ID HYDRA_WORKFLOW_STEP HYDRA_PLAN_ALLOW_AGENT
+        cd "$(epic_checkout)" && workflow_plan_tool detach /dev/null "$HYDRA_BIN_PATH" epic --advance "${_ce_dir##*/}" - > /dev/null
+    ) || true
+}
+
 cmd_epic_land() {
     _cela_epic="" _cela_partial=0 _cela_keep=0
     while [ "$#" -gt 0 ]; do
@@ -668,6 +754,7 @@ cmd_epic() {
         measure) cmd_epic_measure "$@" ;;
         notes) cmd_epic_notes "$@" ;;
         decide) cmd_epic_decide "$@" ;;
+        steer) cmd_epic_steer "$@" ;;
         remove) cmd_epic_remove "$@" ;;
         --tui-data) cmd_epic_tui_data ;;
         # Internal: the end of a part's run takes the epic on.
