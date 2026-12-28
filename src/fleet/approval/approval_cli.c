@@ -82,12 +82,8 @@ static bool find_run(struct f_caller *caller, const char *name, char directory[F
     return (!f_format(directory, F_PATH, "%s/workflows/runs/%s", caller->records, name) && wdr_is_dir(directory)) ||
         f_say_no(caller, "run_not_found", "use a recorded run ID", "workflow run not found");
 }
-static bool asks_json(int argc, char **argv) {
-    for (int i = 0; i < argc; i++) if (!strcmp(argv[i], "--json") || !strcmp(argv[i], "-j")) return true;
-    return false;
-}
 int workflow_answers_command(int argc, char **argv) {
-    struct f_caller caller = {.command = "workflow", .json = asks_json(argc, argv)}; struct approval_run run; char directory[F_PATH];
+    struct f_caller caller = {.command = "workflow", .json = f_wants_json(argc, argv)}; struct approval_run run; char directory[F_PATH];
     bool list = argc && !strcmp(argv[0], "requests");
     if (!find_run(&caller, argc > 1 ? argv[1] : "", directory)) return 1;
     approval_open(&run, directory);

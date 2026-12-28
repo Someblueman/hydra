@@ -9,11 +9,9 @@
 HYDRA_MUST_USE bool wb_match(const char *run);
 /* The same for the shell: workflow-bindings <run-dir>. */
 int bindings_command(int argc, char **argv);
-/* What the strict parser of workflow files makes of one, to free, or NULL.
- * mode is "normalized", "runtime" or "data". */
-char *wb_parse(const char *file, const char *mode);
-/* The names git gives to files, in their order, or to a text. */
+/* The names git gives to files, in their order, or to a text. filters: as they
+ * would be committed, with line ends converted where git is told to. */
 #define WB_DIGEST 72
-HYDRA_MUST_USE bool wb_digests(char *const paths[], size_t count, char (*digests)[WB_DIGEST]);
+HYDRA_MUST_USE bool wb_digests(char *const paths[], size_t count, bool filters, char (*digests)[WB_DIGEST]);
 HYDRA_MUST_USE bool wb_text_digest(const char *text, char digest[WB_DIGEST]);
 #endif

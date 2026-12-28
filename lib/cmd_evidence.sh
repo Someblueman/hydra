@@ -24,9 +24,7 @@ cmd_adapter() {
         # From an observer's report: bound the activity logs of the project.
         maintain-sessions) _load_lib workflow_sessions; session_maintain_due "$(hydra_get_project_id 2>/dev/null)" ;;
         # From hydra pool: the file of a workflow, if this project trusts it.
-        workflow-path) [ "${3:-}" != --json ] || export HYDRA_JSON_REQUESTED=1
-            _load_lib workflow; _ca_file="$(workflow_resolve "${2:-}")" || { [ -z "$_ca_file" ] || printf '%s\n' "$_ca_file"; return 1; }
-            workflow_require_trust "$_ca_file" && printf '%s\n' "$_ca_file" ;;
+        workflow-path) shift; cmd_fleet_dispatch workflow-definition path "$@" ;;
         claude-hook) shift; _load_lib agent_hooks; agent_hook_ingest "$@" ;;
         agent-output|agent-status) _load_lib agent_status; agent_status_ingest "$@" ;;
     esac
