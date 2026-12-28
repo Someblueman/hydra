@@ -92,8 +92,7 @@ static void profiles(struct evidence *made, const struct graph *graph) {
 }
 static void dependency(struct evidence *made, const char *run, const char *id) {
     static const char *const files[] = {"exit-code", "stdout", "stderr", "outputs.json"}; char step[F_PATH], attempt[F_PATH]; int64_t number;
-    if (f_format(step, sizeof(step), "%s/steps/%s", run, id) || !f_record_is(step, "state", "succeeded") || (number = f_record_number(step, "authoritative-attempt")) < 1 ||
-        f_format(attempt, sizeof(attempt), "%s/attempt-%lld", step, (long long)number)) { made->failed = true; return; }
+    if (f_format(step, sizeof(step), "%s/steps/%s", run, id) || !f_record_is(step, "state", "succeeded") || (number = f_record_number(step, "authoritative-attempt")) < 1 || f_format(attempt, sizeof(attempt), "%s/attempt-%lld", step, (long long)number)) { made->failed = true; return; }
     hydra_text_format(&made->text, "dependency\t%s\t%lld\n", id, (long long)number);
     for (size_t i = 0; i < 4; i++) if (f_record_has(attempt, files[i])) digest_line(made, attempt, files[i]);
 }

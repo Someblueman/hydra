@@ -76,8 +76,8 @@ static bool write_request(const struct question *question, const char *id, const
 }
 static bool publish(struct approval_run *run, const struct question *question) {
     char stage[F_PATH], place[F_PATH], step[F_PATH], id[64], detail[256];
-    if (!f_record_make(run->directory, "approvals") || !approval_step(run, question->step, step) ||
-        f_format(stage, sizeof(stage), "%s/approvals/.request.XXXXXX", run->directory) || !mkdtemp(stage)) return false;
+    if (!f_record_make(run->directory, "approvals") || !approval_step(run, question->step, step) || f_format(stage, sizeof(stage), "%s/approvals/.request.XXXXXX", run->directory) ||
+        !mkdtemp(stage)) return false;
     if (!new_id(run, question, stage, id) || !write_request(question, id, stage) || f_format(place, sizeof(place), "%s/approvals/%s", run->directory, id) || rename(stage, place)) {
         (void)f_remove_tree(stage);
         return false;
@@ -88,11 +88,11 @@ static bool publish(struct approval_run *run, const struct question *question) {
 /* The workflow syntax cannot hold a plan's question; the plan can. No answer is
  * needed when a review approves this very commit, or when no protected path
  * changed. */
-static bool plan_asks(struct approval_run *run, struct question *question, const char *worktree) {
-    char text[PLAN_QUESTION_LIMIT + 1]; bool asks;
+static bool plan_asks(struct approval_run *run, const struct question *question, const char *worktree) {
+    char text[PLAN_QUESTION_LIMIT + 1]; struct question worded = *question; bool asks;
     if (!plan_question_ask(run->directory, question->step, question->commit, worktree, text, &asks)) return false;
-    question->message = text;
-    return asks ? publish(run, question) : pass(run, question, text);
+    worded.message = text;
+    return asks ? publish(run, &worded) : pass(run, question, text);
 }
 static bool ask(struct approval_run *run, struct question *question) {
     char worktree[F_PATH], *argv[] = {(char *)"git", (char *)"-C", worktree, (char *)"rev-parse", (char *)"HEAD", NULL}, *commit; struct report_head head; bool known;

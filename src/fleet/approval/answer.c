@@ -21,8 +21,8 @@ static bool answered(const struct approval_request *request, const char *answer)
 }
 static bool record_answer(struct approval_run *run, const struct approval_request *request, const char *answer, const char *by) {
     char stage[F_PATH], place[F_PATH], more[64];
-    if (f_format(stage, sizeof(stage), "%s/.decision.XXXXXX", request->directory) || f_path(place, sizeof(place), request->directory, "decision") ||
-        f_format(more, sizeof(more), " action=%s source=local-cli", answer) || !mkdtemp(stage)) return false;
+    if (f_format(stage, sizeof(stage), "%s/.decision.XXXXXX", request->directory) || f_path(place, sizeof(place), request->directory, "decision") || f_format(more, sizeof(more), " action=%s source=local-cli", answer) ||
+        !mkdtemp(stage)) return false;
     /* The rename fails when an answer was recorded meanwhile. */
     if (!write_answer(request, answer, by, stage) || rename(stage, place)) {
         (void)f_remove_tree(stage);
