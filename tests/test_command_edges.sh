@@ -67,6 +67,12 @@ echo "Testing HOME..."
 out="$(HOME="$base/none" "$HYDRA_BIN" version 2>&1)"
 assert_success $? "a missing HOME does not matter when HYDRA_HOME is set"
 
+echo "Testing library names..."
+missing="$(cat "$root/bin/hydra" "$root"/lib/*.sh | sed -e ':join' -e '/\\$/{N;s/\\\n//;b join' -e '}' |
+    sed -n 's/^.*_load_libs\{0,1\} \([a-z_0-9 ]*\).*/\1/p' | tr ' ' '\n' | sort -u |
+    while read -r library; do [ -z "$library" ] || [ -f "$root/lib/$library.sh" ] || echo "$library"; done)"
+assert_equal '' "$missing" "every library that a command loads exists"
+
 echo "Testing JSON escaping..."
 # shellcheck disable=SC1091
 . "$root/lib/output.sh"
@@ -76,21 +82,6 @@ e$(printf '\001')é")" "quotes, backslashes, control characters and UTF-8"
 assert_equal 'end\n\n' "$(json_escape 'end
 
 ')" "trailing newlines are kept"
-
-echo "Testing dependency cycles..."
-# shellcheck disable=SC1091
-. "$root/lib/deps.sh"
-get_deps_for_branch() {
-    case "$1" in
-        shared-a) echo shared-c ;;
-        back-b) echo back-x:observed=exited ;;
-        *) echo - ;;
-    esac
-}
-check_circular_deps shared-x shared-c,shared-a 2>/dev/null
-assert_success $? "a dependency two others share is no cycle"
-check_circular_deps back-x shared-a,back-b 2>/dev/null
-assert_failure $? "a cycle through a later dependency is found"
 
 echo "Testing bulk spawn failures..."
 hydra spawn bulk-2 --headless

@@ -112,32 +112,3 @@ agent_usage_rows() {
             }
         }'
 }
-
-# The status line of a head's Claude Code, as the end of its settings file. The
-# script is written beside that file, and looks up the user's own command each
-# time, so a change to it shows at once.
-# Usage: agent_usage_status_line <instance-dir> <worktree>
-agent_usage_status_line() {
-    _ausl_core="$(agent_usage_core)" || return 0
-    _ausl_file="$1/claude-status-line"
-    _ausl_quoted_core="$(profile_shell_quote "$_ausl_core")"
-    _ausl_limits="$(profile_shell_quote "$HYDRA_HOME/limits")"
-    _ausl_project="$(profile_shell_quote "$2/.claude")"
-    cat > "$_ausl_file" <<EOF || return 0
-#!/bin/sh
-# Written by Hydra: keeps the limits Claude Code reports, then runs the status
-# line of the user's own settings.
-core=$_ausl_quoted_core limits=$_ausl_limits project=$_ausl_project
-input="\$(cat)"
-rows="\$({ printf '%s\n' "\$input" | "\$core" agent-limits claude
-    [ -L "\$limits/claude" ] || cat "\$limits/claude"; } 2>/dev/null | "\$core" agent-limits merge 2>/dev/null)"
-if [ -n "\$rows" ] && [ ! -L "\$limits" ]; then
-    umask 077
-    mkdir -p "\$limits" && printf '%s\n' "\$rows" > "\$limits/claude.\$\$" && mv -f "\$limits/claude.\$\$" "\$limits/claude"
-fi
-own="\$("\$core" claude-status-line command "\$project/settings.local.json" "\$project/settings.json" "\${CLAUDE_CONFIG_DIR:-\$HOME/.claude}/settings.json" 2>/dev/null)"
-[ -z "\$own" ] || printf '%s\n' "\$input" | sh -c "\$own"
-EOF
-    printf ',"statusLine":{"type":"command","command":"%s"%s}' "$(json_escape "sh $(profile_shell_quote "$_ausl_file")")" \
-        "$("$_ausl_core" claude-status-line options "$2/.claude/settings.local.json" "$2/.claude/settings.json" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" 2>/dev/null)"
-}

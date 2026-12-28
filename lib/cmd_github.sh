@@ -38,12 +38,8 @@ cmd_pr() {
         return
     fi
 
-    if ! check_gh_cli; then
-        return 1
-    fi
-
     echo "Creating PR for branch '$branch'..."
-    new_pr="$(create_pr_for_branch "$branch")" || return 1
+    new_pr="$(fleet_native pr-create "$branch")" || return 1
 
     set_pr_for_branch "$branch" "$new_pr"
 

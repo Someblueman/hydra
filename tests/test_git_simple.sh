@@ -25,34 +25,6 @@ test_git_branch_exists_edge_cases() {
     assert_failure $? "git_branch_exists should return failure for whitespace-only branch name"
 }
 
-# Test create_worktree parameter validation
-test_create_worktree_validation() {
-    echo "Testing create_worktree parameter validation..."
-    
-    # Test empty parameters
-    create_worktree "" "" 2>/dev/null
-    assert_failure $? "create_worktree should fail with empty branch and path"
-    
-    create_worktree "branch" "" 2>/dev/null
-    assert_failure $? "create_worktree should fail with empty path"
-    
-    create_worktree "" "/some/path" 2>/dev/null
-    assert_failure $? "create_worktree should fail with empty branch"
-}
-
-# Test delete_worktree parameter validation
-test_delete_worktree_validation() {
-    echo "Testing delete_worktree parameter validation..."
-    
-    # Test empty path
-    delete_worktree "" 2>/dev/null
-    assert_failure $? "delete_worktree should fail with empty path"
-    
-    # Test non-existent path
-    delete_worktree "/definitely/does/not/exist" 2>/dev/null
-    assert_failure $? "delete_worktree should fail with non-existent path"
-}
-
 # Integration test that actually creates a git repo
 test_git_functions_integration() {
     echo "Testing git functions integration..."
@@ -94,8 +66,6 @@ echo "Running git.sh unit tests (edge cases and validation)..."
 echo "================================================"
 
 test_git_branch_exists_edge_cases
-test_create_worktree_validation
-test_delete_worktree_validation
 test_git_functions_integration
 test_advanced_refs_mode
 

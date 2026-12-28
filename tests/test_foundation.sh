@@ -174,7 +174,7 @@ event_verify_file "$event_file"
 assert_success $? "event stream verifies schema and sequence"
 assert_equal "2" "$(wc -l < "$event_file" | tr -d ' ')" "event stream contains both events"
 event_lock="events_${project_id}_${head_id}"
-try_lock "$event_lock" "test held event writer"
+acquire_lock "$event_lock" "test held event writer" 1
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
 "$HYDRA_BIN" events retain --project "$project_id" --head "$head_id" --max-events 1 >/dev/null 2>&1
@@ -189,7 +189,7 @@ assert_success $? "retained stream preserves valid sequence"
 printf 'partial' >> "$event_file"
 event_verify_file "$event_file" >/dev/null 2>&1
 assert_failure $? "partial event is detected"
-try_lock "$event_lock" "test held event writer"
+acquire_lock "$event_lock" "test held event writer" 1
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
 "$HYDRA_BIN" events repair --project "$project_id" --head "$head_id" >/dev/null 2>&1
@@ -257,7 +257,7 @@ mkdir -p "$incomplete_backup"
 state_v2_rollback "$incomplete_backup" >/dev/null 2>&1
 assert_failure $? "rollback rejects a backup without durable state"
 assert_equal 2 "$(sed -n '1p' "$HYDRA_STATE_V2_ROOT/schema-version")" "incomplete backup rejection preserves current state"
-try_lock "state_${project_id}" "test active state writer"
+acquire_lock "state_${project_id}" "test active state writer" 1
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
 state_v2_rollback "$backup_path" >/dev/null 2>&1

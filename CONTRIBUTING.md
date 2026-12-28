@@ -68,7 +68,7 @@ private headers are tracked through compiler dependency files.
 
 | Change | Entry point and implementation | Focused verification |
 |---|---|---|
-| Shell command | `lib/cli.sh`, its `lib/cmd_*.sh` handler, and the domain library; declare shared dependencies in `lib/deps.sh` | `make lint` and the affected `tests/test_*.sh` |
+| Shell command | `lib/cli.sh`, its `lib/cmd_*.sh` handler, and the domain library, named in `_load_libs_for_cmd` of `bin/hydra` | `make lint` and the affected `tests/test_*.sh` |
 | Native TUI action | `src/tui/actions.c` palette table: label, literal command/subcommand, and selection scope; interactive prompts stay in action code | `make test-tui test-tui-pty`; argv cases in `tests/c/test_tui_palette.inc` |
 | Native TUI data or presentation | `model.c` parses records, `adapter.c` fetches snapshots, `selection.c` selects heads, `render.c` draws, and `input.c` handles keys | TUI fixture and PTY suites; `make sanitize-tui` for native changes |
 | Plan operation | `src/fleet/plan/plan_cli.c` operation table and the corresponding plan module | `make test-fleet`, especially workflow plan/approval acceptance |

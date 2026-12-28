@@ -28,12 +28,6 @@ lifecycle_load_head() {
     export LIFECYCLE_INSTANCE_ID LIFECYCLE_INSTANCE_DIR LIFECYCLE_BRANCH
 }
 
-lifecycle_read() {
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/$1"
-    _lr_value="$STATE_V2_SCALAR"
-    [ -z "$_lr_value" ] || printf '%s\n' "$_lr_value"
-}
-
 # Sets LIFECYCLE_TERMINAL_MODE to the loaded head's terminal mode. A record
 # without one (written before optional terminals) is interactive.
 _lifecycle_load_terminal_mode() {
@@ -88,16 +82,6 @@ _lifecycle_release_head_lock() {
     [ "$LIFECYCLE_STATE_LOCK_OWNED" -eq 0 ] || release_lock "$LIFECYCLE_STATE_LOCK"
 }
 
-# Usage: lifecycle_write_head_scalar <branch> <name> <value>
-lifecycle_write_head_scalar() {
-    case "$2" in ''|*[!a-z0-9-]*) return 1 ;; esac
-    _lifecycle_load_head_locked "$1" "update lifecycle head" || return 1
-    _lws_status=0
-    state_v2_write_scalar "$LIFECYCLE_HEAD_DIR/$2" "$3" || _lws_status=1
-    _lifecycle_release_head_lock
-    return "$_lws_status"
-}
-
 # Session summaries live with the statistics feed; the CLI loads them on use.
 _lifecycle_sessions_loaded() {
     command -v session_maintain_head >/dev/null 2>&1 && return 0
@@ -115,17 +99,9 @@ lifecycle_summarise_sessions() {
     session_maintain_head "$1" "$2" >/dev/null 2>&1 || true
 }
 
-# Records what Hydra or an adapter saw of a head's current instance, and the
-# event of it. With an expected instance it is refused for any other.
-# Usage: lifecycle_set_observed <branch> <status> [source] [confidence] [exit-code] [expected-instance]
-lifecycle_set_observed() {
-    _lso_held=
-    [ -z "${HYDRA_HELD_STATE_LOCK:-}" ] || _lso_held=held
-    _event_native head-report observed "$1" "$2" "${3:-hydra}" "${4:-exact}" "${5:-}" "${6:-}" ${_lso_held:+"$_lso_held"}
-}
-
 # Sets LIFECYCLE_LIVENESS (live, stopped or unavailable) for the head that
 # lifecycle_load_head loaded. Prints nothing.
+# shellcheck disable=SC2034 # LIFECYCLE_LIVENESS is read by lib/agent_reply.sh.
 _lifecycle_load_liveness() {
     state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/session"
     _ll_session="$STATE_V2_SCALAR"
@@ -151,12 +127,6 @@ _lifecycle_load_liveness() {
     if tmux_session_exists "$_ll_session"; then
         LIFECYCLE_LIVENESS=live
     fi
-}
-
-lifecycle_liveness() {
-    lifecycle_load_head "$1" || return 1
-    _lifecycle_load_liveness
-    printf '%s\n' "$LIFECYCLE_LIVENESS"
 }
 
 # Sets what the loaded head's agent waits for: LIFECYCLE_WAITING_KIND
@@ -202,40 +172,6 @@ lifecycle_waiting_reply() {
     case "$STATE_V2_SCALAR" in ''|0*|*[!0-9]*) return 0 ;; esac
     kill -0 "$STATE_V2_SCALAR" 2>/dev/null || return 0
     if [ "$1" = question ]; then LIFECYCLE_WAITING_REPLY=answers; else LIFECYCLE_WAITING_REPLY=decision; fi
-}
-
-# True when the head that lifecycle_load_head loaded meets its completion policy.
-_lifecycle_completion_loaded() {
-    state_v2_read_scalar "$LIFECYCLE_HEAD_DIR/completion-policy"
-    _lcs_policy="$STATE_V2_SCALAR"
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/declared-outcome"
-    _lcs_outcome="$STATE_V2_SCALAR"
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/observed-status"
-    _lcs_observed="$STATE_V2_SCALAR"
-    state_v2_read_scalar "$LIFECYCLE_INSTANCE_DIR/observed-exit-code"
-    _lcs_exit="$STATE_V2_SCALAR"
-    case "${_lcs_policy:-declared-done}" in
-        declared|declared-done) [ "$_lcs_outcome" = "done" ] ;;
-        observed-exit-zero) [ "$_lcs_observed" = exited ] && [ "$_lcs_exit" = 0 ] ;;
-        either) [ "$_lcs_outcome" = "done" ] || { [ "$_lcs_observed" = exited ] && [ "$_lcs_exit" = 0 ]; } ;;
-        *) return 1 ;;
-    esac
-}
-
-lifecycle_condition_met() {
-    _lcm_branch="$1"
-    _lcm_condition="${2:-complete}"
-    lifecycle_load_head "$_lcm_branch" || return 1
-    case "$_lcm_condition" in
-        complete) _lifecycle_completion_loaded ;;
-        outcome=terminal)
-            case "$(lifecycle_read declared-outcome)" in done|failed|blocked|abandoned|canceled) return 0 ;; *) return 1 ;; esac
-            ;;
-        outcome=*) [ "$(lifecycle_read declared-outcome)" = "${_lcm_condition#outcome=}" ] ;;
-        observed=*) [ "$(lifecycle_read observed-status)" = "${_lcm_condition#observed=}" ] ;;
-        liveness=*) [ "$(lifecycle_liveness "$_lcm_branch")" = "${_lcm_condition#liveness=}" ] ;;
-        *) echo "Error: unsupported lifecycle condition '$_lcm_condition'" >&2; return 2 ;;
-    esac
 }
 
 # Gives back the place in the host's limit that an instance holds. Only for an

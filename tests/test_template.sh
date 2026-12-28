@@ -146,11 +146,11 @@ test_list_templates() {
 }
 
 # =============================================================================
-# Test: get_template_path and template_exists
+# Test: get_template_path
 # =============================================================================
 test_get_template_path() {
     echo ""
-    echo "Testing get_template_path and template_exists..."
+    echo "Testing get_template_path..."
     setup_test_env
     init_templates_dir
 
@@ -166,13 +166,6 @@ test_get_template_path() {
 
     get_template_path "nonexistent" >/dev/null 2>&1
     assert_failure $? "get_template_path fails for missing template"
-
-    # Test template_exists
-    template_exists "mytest"
-    assert_success $? "template_exists returns true for existing"
-
-    template_exists "nonexistent"
-    assert_failure $? "template_exists returns false for missing"
 
     # Test .yaml extension support
     printf 'layout: dev\n' > "$HYDRA_TEMPLATES_DIR/yamltest.yaml"
@@ -265,70 +258,6 @@ EOF
 }
 
 # =============================================================================
-# Test: expand_template_vars
-# =============================================================================
-test_expand_template_vars() {
-    echo ""
-    echo "Testing expand_template_vars..."
-    setup_test_env
-    init_templates_dir
-
-    # Create template with variables
-    cat > "$HYDRA_TEMPLATES_DIR/vars.yml" << 'EOF'
-description: "Template for ${BRANCH}"
-worktree: "${WORKTREE}"
-session: "${SESSION}"
-repo: "${REPO_ROOT}"
-home: "${HYDRA_HOME}"
-EOF
-
-    result="$(expand_template_vars "$HYDRA_TEMPLATES_DIR/vars.yml" "my-branch" "my-session" "/path/to/wt" "/path/to/repo")"
-
-    assert_contains "$result" "Template for my-branch" "expand_template_vars expands BRANCH"
-
-    assert_contains "$result" "worktree: \"/path/to/wt\"" "expand_template_vars expands WORKTREE"
-
-    assert_contains "$result" "session: \"my-session\"" "expand_template_vars expands SESSION"
-
-    cleanup_test_env
-}
-
-# =============================================================================
-# Test: apply_template
-# =============================================================================
-test_apply_template() {
-    echo ""
-    echo "Testing apply_template..."
-    setup_test_env
-    init_templates_dir
-
-    # Create template
-    cat > "$HYDRA_TEMPLATES_DIR/apply.yml" << 'EOF'
-layout: dev
-ai_tool: claude
-branch_var: "${BRANCH}"
-EOF
-
-    # Apply template
-    merged_file="$(apply_template "apply" "/tmp/wt" "/tmp/repo" "test-branch" "test-session")"
-    [ -f "$merged_file" ]
-    assert_success $? "apply_template creates merged file"
-
-    # Check variables are expanded
-    grep -q "branch_var: \"test-branch\"" "$merged_file"
-    assert_success $? "apply_template expands variables in merged file"
-
-    # Cleanup merged file
-    rm -f "$merged_file"
-
-    # Non-existent template
-    apply_template "nonexistent" "/tmp/wt" "/tmp/repo" "branch" "session" >/dev/null 2>&1
-    assert_failure $? "apply_template fails for missing template"
-
-    cleanup_test_env
-}
-
-# =============================================================================
 # Run all tests
 # =============================================================================
 # Test: "hydra template create" from a head's session copies that head's config
@@ -380,8 +309,6 @@ test_get_template_path
 test_show_template
 test_delete_template
 test_get_template_field
-test_expand_template_vars
-test_apply_template
 test_template_create_from_head_session
 
 test_summary

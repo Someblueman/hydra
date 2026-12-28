@@ -130,7 +130,6 @@ get_terminal_mode_for_branch() {
     printf '%s\n' "$STATE_TERMINAL_MODE"
 }
 get_group_for_branch() { [ -n "${1:-}" ] && _state_read_field "$1" group; }
-get_deps_for_branch() { [ -n "${1:-}" ] && _state_read_field "$1" dependencies; }
 get_pr_for_branch() { [ -n "${1:-}" ] && _state_read_field "$1" pr; }
 
 get_branch_for_session() {
@@ -203,49 +202,6 @@ set_group() {
     state_update_field "$1" group "${2:--}"
 }
 set_pr_for_branch() { state_update_field "$1" pr "${2:--}"; }
-
-# True while an active head of any project of this Hydra home, other than the
-# given one, has the session name on record. Its terminal may be gone (tmux
-# ended), but the record still leads to the name.
-# Usage: _session_name_recorded <session> [head-id]
-_session_name_recorded() {
-    while IFS= read -r _snr_file; do
-        [ -n "$_snr_file" ] || continue
-        [ "${_snr_file%/*}" != "${_snr_file%/heads/*}/heads/${2:-}" ] || continue
-        if _state_head_is_active "${_snr_file%/*}"; then return 0; fi
-    done <<EOF
-$(grep -lFx -e "$1" "$HYDRA_STATE_V2_ROOT"/projects/*/heads/head_*/session 2>/dev/null)
-EOF
-    return 1
-}
-
-# Reserves a free session name for a branch and prints it. The head that is
-# resumed keeps the name it has on record.
-# Usage: generate_session_name <branch> [head-id]
-generate_session_name() {
-    _gsn_branch="$1"
-    [ -n "$_gsn_branch" ] || { echo "Error: Branch is required" >&2; return 1; }
-    _gsn_base="$(printf '%s' "$_gsn_branch" | sed 's/[^a-zA-Z0-9_-]/_/g')"
-    # "=name:" is tmux's exact session match; a bare name would also report a
-    # longer session it is a prefix of. (Inline: this file loads without
-    # lib/tmux.sh and its tmux_exact_target for some commands.)
-    _gsn_number=0
-    _gsn_candidate="$_gsn_base"
-    while [ "$_gsn_number" -le 100 ]; do
-        if try_lock "$_gsn_candidate"; then
-            if ! tmux has-session -t "=$_gsn_candidate:" 2>/dev/null && ! _session_name_recorded "$_gsn_candidate" "${2:-}"; then
-                printf '%s\n' "$_gsn_candidate"
-                return 0
-            fi
-            release_lock "$_gsn_candidate"
-        fi
-        _gsn_number=$((_gsn_number + 1))
-        _gsn_candidate="${_gsn_base}_${_gsn_number}"
-    done
-    _gsn_candidate="${_gsn_base}_$(date +%s 2>/dev/null || printf '%s' "$$")"
-    try_lock "$_gsn_candidate" 2>/dev/null || true
-    printf '%s\n' "$_gsn_candidate"
-}
 
 state_list_heads_for_group() {
     _slhfg_group="$1"

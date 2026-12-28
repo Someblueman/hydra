@@ -137,18 +137,6 @@ lock_load_self_pid() {
     esac
 }
 
-# Try once to take a lock, recording the top-level shell ($$) as its owner.
-# Usage: try_lock <name> [operation]
-# Returns: 0 if the lock was taken, 1 if not
-# The owner is $$ because callers of try_lock reserve a name for the whole
-# command: generate_session_name runs in a command substitution, and the lock
-# it takes is kept by the command after that substitution has ended. A lock
-# that guards a section of code is taken with acquire_lock, which records the
-# process that runs the section.
-try_lock() {
-    lock_take "$1" "${2:-$1}" "$$"
-}
-
 # Usage: lock_take <name> <operation> <owner-pid>
 lock_take() {
     candidate="$1"
@@ -190,10 +178,10 @@ lock_take() {
 # Release a lock this process holds.
 # Usage: release_lock <name>
 # Returns: 0 always (best-effort cleanup)
-# The lock is removed when its owner record names this process: $$ for a lock
-# of try_lock or of acquire_lock in the top-level shell, or the PID of this
-# subshell for a lock acquire_lock took here. Another process's lock is left
-# alone. A subshell asks for its own PID only when the record is not $$.
+# The lock is removed when its owner record names this process: $$ for a lock of
+# the top-level shell, or the PID of this subshell for one taken here. Another
+# process's lock is left alone. A subshell asks for its own PID only when the
+# record is not $$.
 release_lock() {
     candidate="$1"
     if [ -n "${HYDRA_HOME:-}" ] && [ -d "$HYDRA_HOME/locks/$candidate.lock" ]; then

@@ -56,7 +56,7 @@ static bool add_event(const struct going *g, const char *type, const char *paylo
     return !*g->instance || (event_stream_of(&stream, g->head.project, g->head.id) && event_record(&stream, &(struct event_new){g->instance, type, "hydra", "local", payload, ""}, NULL));
 }
 static void tell_hook(const struct going *g, const char *name, const char *tree) {
-    hook_run(name, &(struct hook_about){tree, g->repository, *g->session ? g->session : "-", g->branch, g->head.project, g->head.id, g->instance});
+    (void)hook_run(name, &(struct hook_about){tree, g->repository, *g->session ? g->session : "-", g->branch, g->head.project, g->head.id, g->instance});
 }
 static bool announce(const struct going *g, const char *transcript) {
     char payload[64];
@@ -74,7 +74,7 @@ static bool leave_admission(const struct going *g) {
     return admission_give_back(id, false);
 }
 static bool finish(const struct going *g) {
-    const struct report_status ended = {g->branch, "exited", "hydra", "exact", "", "", false};
+    const struct report_status ended = {g->branch, "exited", "hydra", "exact", "", ""};
     if (!set_state(g, "stopped")) return false;
     if (!*g->instance) return true;
     if (report_observed(&ended) != REPORT_DONE || !leave_admission(g) || !add_event(g, "lifecycle.torn-down", "{}")) return false;

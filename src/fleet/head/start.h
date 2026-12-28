@@ -99,7 +99,7 @@ char *terminal_ask(const char *const args[]);
 bool terminal_type(const char *target, const char *line);
 /* "=<session>:<window>.<pane>", which is exactly this one. */
 HYDRA_MUST_USE bool terminal_target(const char *session, const char *place, char target[F_TMUX_TARGET]);
-/* Shows the session in the user's terminal; ends when the user leaves it. */
+/* Shows the session in the user's terminal until the user leaves it. */
 HYDRA_MUST_USE bool terminal_show(const char *session);
 
 /* --- record.c: the record of a head and its instances --- */

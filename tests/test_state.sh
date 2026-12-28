@@ -49,7 +49,6 @@ assert_equal "feature-one session-one claude backend 100 dep-a 7" \
     "$(printf '%s\n' "$rows" | awk '$1 == "feature-one"')" \
     "a listed row carries profile, group, creation time, dependencies and PR"
 assert_equal backend "$(get_group_for_branch feature-one)" "group lookup uses durable state"
-assert_equal dep-a "$(get_deps_for_branch feature-one)" "dependency lookup uses durable state"
 assert_equal 7 "$(get_pr_for_branch feature-one)" "PR lookup uses durable state"
 
 set_group feature-two frontend
@@ -65,7 +64,7 @@ head_one="$(state_v2_find_head_by_branch "$project_id" feature-one)"
 state_v2_write_scalar "$(state_v2_head_dir "$project_id" "$head_one")/desired-state" stopped
 assert_equal feature-two "$(state_list_heads | awk '{print $1}')" "stopped records are excluded"
 
-try_lock "state_${project_id}" "test contention"
+acquire_lock "state_${project_id}" "test contention" 1
 HYDRA_LOCK_RETRIES=1
 export HYDRA_LOCK_RETRIES
 set_group feature-two blocked >/dev/null 2>&1

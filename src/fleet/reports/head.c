@@ -32,9 +32,9 @@ bool report_head_load(struct report_head *found, const char *branch) {
 /* Saves something about the head's current instance under the project's state
  * lock. The head is looked for before the wait, so the lock is short; what may
  * have changed meanwhile is read again. */
-struct change { const char *operation, *instance; bool state_held; bool (*save)(const char *directory, const void *report); const void *report; };
+struct change { const char *operation, *instance; bool (*save)(const char *directory, const void *report); const void *report; };
 static bool state_lock(const struct report_head *found, const struct change *change, char name[96]) {
-    return !f_format(name, 96, "state_%s", found->head.project) && (change->state_held || f_lock_within(name, change->operation, STATE_TRIES));
+    return !f_format(name, 96, "state_%s", found->head.project) && f_lock_within(name, change->operation, STATE_TRIES);
 }
 static enum report_result change_head(struct report_head *found, const char *branch, const struct change *change) {
     char lock[96]; bool done;
@@ -42,7 +42,7 @@ static enum report_result change_head(struct report_head *found, const char *bra
     if (!state_lock(found, change, lock)) return REPORT_BUSY;
     done = (f_record_is(found->head.directory, "branch", branch) || report_head_load(found, branch)) && current_instance(found) &&
         (!*change->instance || !strcmp(change->instance, found->instance)) && change->save(found->directory, change->report);
-    if (!change->state_held) f_unlock(lock);
+    f_unlock(lock);
     return done ? REPORT_DONE : REPORT_FAILED;
 }
 static bool record_event(const struct report_head *found, const struct event_new *event) {
@@ -63,7 +63,7 @@ static bool save_observed(const char *directory, const void *of) {
 enum report_result report_observed(const struct report_status *report) {
     static const char *const statuses[] = {"starting", "running", "idle", "exited", "failed", "unavailable", NULL};
     static const char *const trust[] = {"exact", "reported", "inferred", "unavailable", NULL};
-    const struct change change = {"record observed lifecycle", report->instance, report->state_held, save_observed, report};
+    const struct change change = {"record observed lifecycle", report->instance, save_observed, report};
     struct report_head found; char payload[160]; enum report_result result;
     if (!f_listed(statuses, report->status) || !f_listed(trust, report->confidence) || !token(report->source) || (*report->exit_code && event_number(report->exit_code, 4294967295LL) < 0)) return REPORT_FAILED;
     if ((result = change_head(&found, report->branch, &change)) != REPORT_DONE) return result;
@@ -100,7 +100,7 @@ static bool update_summary(const struct report_head *found, const char *outcome)
 }
 enum report_result report_declared(const struct report_outcome *report) {
     static const char *const outcomes[] = {"done", "failed", "blocked", "abandoned", "canceled", NULL}, *const actors[] = {"human", "agent", "adapter", "hydra", NULL};
-    const struct change change = {"declare lifecycle outcome", report->instance, false, save_declared, report};
+    const struct change change = {"declare lifecycle outcome", report->instance, save_declared, report};
     struct report_head found; char payload[64]; enum report_result result;
     if (!f_listed(outcomes, report->outcome) || !f_listed(actors, report->actor_kind)) return REPORT_FAILED;
     if ((result = change_head(&found, report->branch, &change)) != REPORT_DONE) return result;

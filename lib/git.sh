@@ -164,44 +164,6 @@ git_branch_exists() {
         git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null 2>&1
 }
 
-# Create a new git worktree
-# Usage: create_worktree <branch> <path> [<start-commit>]
-# A new branch starts at <start-commit>, by default the current HEAD.
-# Returns: 0 on success, 1 on failure
-create_worktree() {
-    branch="$1"
-    path="$2"
-    
-    if [ -z "$branch" ] || [ -z "$path" ]; then
-        echo "Error: Branch and path are required" >&2
-        return 1
-    fi
-    
-    if ! validate_branch_name "$branch"; then
-        return 1
-    fi
-    
-    if [ -d "$path" ]; then
-        echo "Error: Worktree path already exists: $path" >&2
-        return 1
-    fi
-    
-    parent_dir="$(dirname "$path")"
-    if [ ! -d "$parent_dir" ]; then
-        mkdir -p "$parent_dir" || return 1
-    fi
-    
-    if git_branch_exists "$branch"; then
-        # Branch exists, create worktree from it
-        git worktree add -- "$path" "$branch" >&2 || return 1
-    else
-        # Branch doesn't exist, create new branch
-        git worktree add -b "$branch" -- "$path" "${3:-HEAD}" >&2 || return 1
-    fi
-
-    return 0
-}
-
 # Usage: worktree_unkept_work <path>
 # Says which committed or half-done work removing the worktree would lose,
 # although git status shows a clean tree (tree_unkept in src/fleet/head/tree.c).
@@ -209,28 +171,4 @@ create_worktree() {
 worktree_unkept_work() {
     command -v fleet_native >/dev/null 2>&1 || _load_lib cmd_fleet
     fleet_native head-unkept "$1" || echo "its commits could not be checked"
-}
-
-# Remove a git worktree with all that is in it. Nothing is checked: this is
-# for one that Hydra has just made (src/fleet/head removes those with work).
-# Usage: delete_worktree <path>
-# Returns: 0 on success, 1 on failure
-delete_worktree() {
-    path="$1"
-    
-    if [ -z "$path" ]; then
-        echo "Error: Worktree path is required" >&2
-        return 1
-    fi
-    
-    if ! validate_worktree_path "$path"; then
-        return 1
-    fi
-    
-    if [ ! -d "$path" ]; then
-        echo "Error: Worktree path does not exist: $path" >&2
-        return 1
-    fi
-    
-    git worktree remove --force -- "$path" || return 1
 }

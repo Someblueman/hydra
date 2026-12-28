@@ -67,24 +67,22 @@ test_post_commit_rollback_retires_head() {
     echo "Testing rollback after durable head commit..."
     setup
     branch="postcommit-rollback"
-    "$HYDRA_BIN" spawn "$branch" --no-agent >/dev/null
-    worktree_path="$("$HYDRA_BIN" path "$branch")"
-
-    HYDRA_LIB_DIR="$REPO_ROOT/lib"
-    export HYDRA_LIB_DIR
-    for library in locks identity state_v2 state tmux git lifecycle events cmd_fleet spawn; do
-        # shellcheck source=/dev/null
-        . "$HYDRA_LIB_DIR/$library.sh"
-    done
-
-    session_name="$(get_session_for_branch "$branch")"
-    spawn_rollback_session "$session_name" "$branch" "$worktree_path"
-    assert_success $? "post-commit rollback succeeds"
+    mkdir "$test_base_dir/bin"
+    # shellcheck disable=SC2016 # expanded by the stand-in
+    printf '#!/bin/sh\ncase " $* " in *" new-session "*) echo "$*" > "%s/asked"; exit 1 ;; esac\nexec "%s" "$@"\n' \
+        "$test_base_dir" "$(command -v tmux)" > "$test_base_dir/bin/tmux"
+    chmod +x "$test_base_dir/bin/tmux"
+    PATH="$test_base_dir/bin:$PATH" "$HYDRA_BIN" spawn "$branch" --no-agent >/dev/null 2>&1
+    assert_failure $? "a spawn whose terminal does not open fails"
+    worktree_path="$(sed -n 's/.* -c \([^ ]*\) .*/\1/p' "$test_base_dir/asked")"
+    [ -n "$worktree_path" ] && [ ! -d "$worktree_path" ]
+    assert_success $? "its worktree is removed"
+    ! git show-ref --verify --quiet "refs/heads/$branch"
+    assert_success $? "and the branch it made"
     "$HYDRA_BIN" list --json | grep -Fq "\"branch\": \"$branch\""
-    assert_failure $? "post-commit rollback removes the head from active state"
-    ! tmux has-session -t "$session_name" 2>/dev/null && [ ! -d "$worktree_path" ]
-    assert_success $? "post-commit rollback removes runtime resources"
-
+    assert_failure $? "no active head is left"
+    grep -rq 'lifecycle.spawn-failed' "$HYDRA_HOME/state/v2/projects/$project_id"
+    assert_success $? "its record says that it did not start"
     cleanup
 }
 

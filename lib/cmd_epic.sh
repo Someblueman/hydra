@@ -748,7 +748,7 @@ cmd_epic_land() {
         cli_error epic not_finished "these parts are not done: $_cela_open" "see hydra epic status $_cela_id, or land what is there with hydra epic land $_cela_id --so-far"
         return 1
     fi
-    _load_libs hooks integration integration_plan
+    _load_libs integration integration_plan
     if ! integration_plan_tracked_clean "$_cela_tree"; then
         cli_error epic dirty_epic "the epic's worktree $_cela_tree has uncommitted changes" 'commit them there or undo them, then land again'
         return 1

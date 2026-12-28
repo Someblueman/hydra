@@ -445,10 +445,3 @@ _agent_reply_plain_prompt() {
         /|!) _agent_reply_refuse invalid_input "Claude Code would run a text that starts with / or ! as a command" "start with a word, or type it in the terminal" ;;
     esac
 }
-
-# For other commands: writes a file's text to an agent whose turn is over.
-# Fails with AGENT_REPLY_CODE and AGENT_REPLY_MESSAGE set.
-# Usage: agent_reply_turn <branch> <file> [id]
-agent_reply_turn() {
-    agent_reply_check_text "$2" && _agent_reply_plain_prompt "$2" && agent_reply_load "$1" "${3:-}" && agent_reply_text "$1" "$2"
-}

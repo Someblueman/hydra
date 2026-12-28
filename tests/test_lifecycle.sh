@@ -86,7 +86,7 @@ assert_success $? "local lifecycle notification is configured"
 notify_output="$("$HYDRA_BIN" outcome lifecycle-test "done" --actor agent --summary "tests passed" 2>&1)"
 assert_success $? "current instance declares an outcome"
 assert_contains "$notify_output" '[notify]' "named lifecycle event reaches the local sink"
-try_lock "state_${project_id}" "test outcome contention"
+acquire_lock "state_${project_id}" "test outcome contention" 1
 HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" outcome lifecycle-test failed --actor agent >/dev/null 2>&1
 assert_failure $? "explicit short outcome contention policy remains fail closed"
 release_lock "state_${project_id}"
@@ -171,7 +171,7 @@ assert_test "default teardown persists no transcript" ! -f "$head_dir/transcript
 
 stable_instance="$(sed -n '1p' "$head_dir/current-instance")"
 stable_ended="$(sed -n '1p' "$head_dir/instances/$stable_instance/ended-at" 2>/dev/null || true)"
-try_lock "state_${project_id}" "test resume state failure"
+acquire_lock "state_${project_id}" "test resume state failure" 1
 HYDRA_LOCK_RETRIES=1 "$HYDRA_BIN" resume lifecycle-test >/dev/null 2>&1
 assert_failure $? "resume fails when durable state cannot commit"
 release_lock "state_${project_id}"
@@ -183,27 +183,23 @@ assert_success $? "failed resume leaves no ghost successor or session"
 replacement_instance=instance_aaaaaaaaaaaaaaaa
 cp -R "$head_dir/instances/$stable_instance" "$head_dir/instances/$replacement_instance"
 state_v2_write_scalar "$head_dir/instances/$replacement_instance/instance-id" "$replacement_instance"
-try_lock "state_${project_id}" "test a replaced instance"
-HYDRA_LOCK_RETRIES=200 lifecycle_set_observed lifecycle-test idle race exact >/dev/null &
+acquire_lock "state_${project_id}" "test a replaced instance" 1
+printf '{"schema_version":1,"instance_id":"%s","kind":"observed","status":"failed"}\n' "$stable_instance" |
+    HYDRA_LOCK_RETRIES=200 "$HYDRA_BIN" adapter ingest lifecycle-test > "$test_root/race" 2>&1 &
 observer=$!
 sleep 0.5
 state_v2_write_scalar "$head_dir/current-instance" "$replacement_instance"
 release_lock "state_${project_id}"
 wait "$observer"
-race_observed="$(sed -n '1p' "$head_dir/instances/$replacement_instance/observed-status")"
-assert_equal idle "$race_observed" "observation resolves the current instance after taking the state lock"
+assert_failure $? "a report about an instance that was replaced meanwhile is refused"
+assert_contains "$(cat "$test_root/race")" 'the instance changed' "after the state lock is taken"
+assert_test "and does not reach the new instance" "$(sed -n '1p' "$head_dir/instances/$replacement_instance/observed-status")" != failed
 
 # A live probe names the session exactly: a longer name is not its session.
 state_v2_create_head "$project_id" snap-zed zed - - 100 - - "$repo" >/dev/null
-tmux_calls="$test_root/tmux-calls"
-mkdir -p "$test_root/bin"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexit 1\n' "$tmux_calls" > "$test_root/bin/tmux"
-chmod +x "$test_root/bin/tmux"
-saved_path="$PATH"
-PATH="$test_root/bin:$PATH"
-assert_equal stopped "$(lifecycle_liveness snap-zed)" "a head whose session tmux does not have is stopped"
-assert_equal "has-session -t =zed:" "$(cat "$tmux_calls")" "the live probe names the session exactly"
-PATH="$saved_path"
+tmux new-session -d -s zed-longer
+assert_contains "$("$HYDRA_BIN" lifecycle snap-zed --json)" '"liveness":"stopped"' "a head whose session tmux does not have is stopped"
+tmux kill-session -t '=zed-longer:'
 
 # regenerate restores a head whose session is gone. A repository and a home of
 # its own: the heads above are left in states regenerate reports as failures.

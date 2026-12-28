@@ -40,13 +40,6 @@ get_template_path() {
     return 1
 }
 
-# Check if template exists
-# Usage: template_exists <name>
-# Returns: 0 if exists, 1 otherwise
-template_exists() {
-    get_template_path "$1" >/dev/null 2>&1
-}
-
 # Show template contents
 # Usage: show_template <name>
 # Returns: Template contents on stdout
@@ -172,67 +165,4 @@ get_template_field() {
             exit
         }
     ' "$_tpl"
-}
-
-# Expand template variables
-# Usage: expand_template_vars <template_path> <branch> <session> <worktree> <repo_root>
-# Returns: Expanded content on stdout
-expand_template_vars() {
-    _tpl="$1"
-    _branch="$2"
-    _session="$3"
-    _wt="$4"
-    _repo="$5"
-
-    sed \
-        -e "s|\${BRANCH}|$(template_sed_value "$_branch")|g" \
-        -e "s|\${SESSION}|$(template_sed_value "$_session")|g" \
-        -e "s|\${WORKTREE}|$(template_sed_value "$_wt")|g" \
-        -e "s|\${REPO_ROOT}|$(template_sed_value "$_repo")|g" \
-        -e "s|\${HYDRA_HOME}|$(template_sed_value "${HYDRA_HOME:-$HOME/.hydra}")|g" \
-        "$_tpl"
-}
-
-# Escape a value for the replacement side of the expressions above.
-template_sed_value() {
-    printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
-}
-
-# Apply template to create merged config
-# Usage: apply_template <template_name> <worktree> <repo_root> <branch> <session>
-# Returns: Path to merged config file on stdout
-apply_template() {
-    _tpl_name="$1"
-    _wt="$2"
-    _repo="$3"
-    _branch="$4"
-    _session="$5"
-
-    _tpl_path="$(get_template_path "$_tpl_name")" || return 1
-
-    _merged="$(mktemp)"
-
-    expand_template_vars "$_tpl_path" "$_branch" "$_session" "$_wt" "$_repo" > "$_merged"
-
-    # If session-level config exists, append it (later entries override)
-    _session_cfg=""
-    if [ -f "$_wt/.hydra/config.yml" ]; then
-        _session_cfg="$_wt/.hydra/config.yml"
-    elif [ -f "$_wt/.hydra/config.yaml" ]; then
-        _session_cfg="$_wt/.hydra/config.yaml"
-    fi
-
-    if [ -n "$_session_cfg" ]; then
-        if command -v project_is_trusted >/dev/null 2>&1 && ! project_is_trusted "$_wt"; then
-            echo "Warning: skipped untrusted repository template overrides" >&2
-        else
-            {
-                echo ""
-                echo "# Session-level overrides from: $_session_cfg"
-                cat "$_session_cfg"
-            } >> "$_merged"
-        fi
-    fi
-
-    printf '%s' "$_merged"
 }

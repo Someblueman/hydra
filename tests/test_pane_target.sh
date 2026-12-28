@@ -11,21 +11,6 @@ HYDRA_LIB_DIR="$(cd "$SCRIPT_DIR/../lib" && pwd)"
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/helpers.sh"
 
-test_send_keys_uses_primary_pane() {
-    echo "Testing send_keys_to_session targets :0.0..."
-
-    log="$(test_mktemp_file)"
-    HYDRA_TEST_TMUX_LOG="$log"
-    HYDRA_TEST_TMUX_SESSIONS="hydra-feat"
-    export HYDRA_TEST_TMUX_LOG HYDRA_TEST_TMUX_SESSIONS
-
-    send_keys_to_session "hydra-feat" "claude"
-    assert_success $? "send_keys_to_session should succeed against stub"
-
-    assert_contains "$(cat "$log")" "send-keys -t =hydra-feat:0.0 -l -- claude" "Agent/startup keys go to session:0.0"
-    rm -f "$log"
-}
-
 test_find_broadcast_pane_prefers_shell() {
     echo "Testing find_broadcast_pane skips agent pane..."
 
@@ -101,25 +86,6 @@ test_find_broadcast_pane_refuses_non_shell() {
     assert_failure $? "broadcast refuses when the other pane is not a shell"
 }
 
-test_send_keys_ignores_stale_snapshot() {
-    echo "Testing send_keys_to_session live-probes after snapshot..."
-
-    log="$(test_mktemp_file)"
-    HYDRA_TEST_TMUX_LOG="$log"
-    HYDRA_TEST_TMUX_SESSIONS="hydra-old"
-    export HYDRA_TEST_TMUX_LOG HYDRA_TEST_TMUX_SESSIONS
-    tmux_load_snapshot
-
-    HYDRA_TEST_TMUX_SESSIONS="$(printf '%s\n%s\n' hydra-old hydra-new)"
-    export HYDRA_TEST_TMUX_SESSIONS
-    send_keys_to_session "hydra-new" "claude"
-    assert_success $? "send_keys should see a session created after the snapshot"
-
-    assert_contains "$(cat "$log")" "send-keys -t =hydra-new:0.0 -l -- claude" "send-keys reached the newly created session"
-    tmux_clear_snapshot
-    rm -f "$log"
-}
-
 test_broadcast_session_qualified_pane() {
     echo "Testing broadcast --pane session:target stays on that session..."
 
@@ -172,12 +138,10 @@ test_broadcast_session_qualified_pane() {
 
 echo "Running pane targeting tests..."
 echo "================================"
-test_send_keys_uses_primary_pane
 test_find_broadcast_pane_prefers_shell
 test_find_broadcast_pane_refuses_agent_only
 test_find_broadcast_pane_detects_live_agent_when_map_blank
 test_find_broadcast_pane_uses_shell_after_agent_exits
 test_find_broadcast_pane_refuses_non_shell
-test_send_keys_ignores_stale_snapshot
 test_broadcast_session_qualified_pane
 test_summary

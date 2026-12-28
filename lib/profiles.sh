@@ -145,20 +145,6 @@ profile_resolve() {
     esac
 }
 
-profile_new_provider_id() {
-    _pnpi_hash="$(printf '%s|%s|%s\n' "$1" "$2" "$(date +%s)-$$" | hydra_hash)" || return 1
-    printf '%s-%s-4%s-8%s-%s\n' \
-        "$(printf '%.8s' "$_pnpi_hash")" \
-        "$(printf '%s' "$_pnpi_hash" | cut -c9-12)" \
-        "$(printf '%s' "$_pnpi_hash" | cut -c14-16)" \
-        "$(printf '%s' "$_pnpi_hash" | cut -c18-20)" \
-        "$(printf '%s' "$_pnpi_hash" | cut -c21-32)"
-}
-
-profile_shell_quote() {
-    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
-}
-
 # First line of `PATH --version`, bounded to five seconds and printable ASCII.
 agent_executable_version() {
     _aev_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydra-agent-version.XXXXXX")" || return 0
@@ -166,42 +152,6 @@ agent_executable_version() {
         sed -n '1p' "$_aev_dir/stdout" | LC_ALL=C tr -cd ' -~' | cut -c1-200
     fi
     rm -rf "${_aev_dir:?}"
-}
-
-# Usage: profile_launch_command <profile> [task_file] [provider_id] [executable] [settings_file]
-# An explicit executable (normally the absolute path from
-# profile_executable_path) replaces the profile's declared command name so the
-# recipe runs exactly what `hydra agent list` reported, whatever PATH the
-# launching shell ends up with. The settings file is one agent_hooks_write makes
-# for Claude Code.
-profile_launch_command() {
-    _plc_name="$1"
-    _plc_task_file="${2:-}"
-    _plc_provider_id="${3:-}"
-    _plc_executable="$(profile_field "$_plc_name" executable)" || return 1
-    [ "$_plc_name" != none ] || return 0
-    [ -z "${4:-}" ] || _plc_executable="$4"
-    _plc_command="$(profile_shell_quote "$_plc_executable")"
-    if [ "$_plc_name" = claude ] && [ -n "$_plc_provider_id" ]; then
-        _plc_command="$_plc_command --session-id $(profile_shell_quote "$_plc_provider_id")"
-    fi
-    [ -z "${5:-}" ] || _plc_command="$_plc_command --settings $(profile_shell_quote "$5")"
-    if [ -n "$_plc_task_file" ]; then
-        [ "$(profile_field "$_plc_name" prompt_mode)" = task-file ] || {
-            echo "Error: profile '$_plc_name' does not support safe task injection" >&2
-            return 1
-        }
-        _plc_prompt_option=""
-        if [ ! -f "$HYDRA_HOME/profiles/$_plc_name/executable" ]; then
-            case "$_plc_name" in
-                agy) _plc_prompt_option="--prompt-interactive=" ;;
-                opencode) _plc_prompt_option="--prompt=" ;;
-                cursor) _plc_prompt_option="-- " ;;
-            esac
-        fi
-        _plc_command="$_plc_command $_plc_prompt_option\"\$(cat $(profile_shell_quote "$_plc_task_file"))\""
-    fi
-    printf '%s\n' "$_plc_command"
 }
 
 profile_create_custom() {
