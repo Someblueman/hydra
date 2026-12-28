@@ -12,14 +12,3 @@ workflow_approval_dispatch() {
 workflow_answers_dispatch() {
     workflow_approval_dispatch workflow-answers "$@"
 }
-
-# Usage: workflow_approval_decide <run-dir> <request> approve|reject <label>
-workflow_approval_decide() (
-    workflow_approval_dispatch workflow-approval answer "$@"
-)
-
-# Usage: workflow_approval_wake <run-dir>
-# Makes a plan run take up an answer, or ask again about code that changed.
-workflow_approval_wake() (
-    workflow_approval_dispatch workflow-approval wake "$1"
-)

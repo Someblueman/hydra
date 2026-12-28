@@ -315,22 +315,17 @@ static json_object *notes_command(int argc, char **argv) {
     return NULL;
 }
 
-/* epic-brief <plan.json> <epic-dir> <part>: a plan that was written for the
- * part later, as its agents hear it. */
-static json_object *brief_command(int argc, char **argv) {
+json_object *epic_briefed(const char *plan, const char *directory, const char *part) {
     char path[F_PATH];
-    json_object *plan = argc == 4 ? plan_read(argv[1]) : NULL, *epic = plan && !f_path(path, sizeof(path), argv[2], "approved.json") ? plan_read(path) : NULL;
-    bool known = epic && plan_index(f_field(epic, "parts"), argv[3]) >= 0;
-    if (known) {
-        epic_brief(plan, epic, argv[2], argv[3]);
-        puts(json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN));
-    }
-    json_object_put(plan); json_object_put(epic);
-    return known ? NULL : unreadable();
+    json_object *document = plan_read(plan), *epic = document && !f_path(path, sizeof(path), directory, "approved.json") ? plan_read(path) : NULL;
+    bool known = epic && plan_index(f_field(epic, "parts"), part) >= 0;
+    if (known) epic_brief(document, epic, directory, part);
+    else { json_object_put(document); document = NULL; }
+    json_object_put(epic);
+    return document;
 }
 
 json_object *epic_notes_cli(int argc, char **argv) {
-    if (!strcmp(argv[0], "epic-brief")) return brief_command(argc, argv);
     if (!strcmp(argv[0], "epic-handoff")) return handoff_command(argc, argv);
     if (!strcmp(argv[0], "epic-decide")) return decide_command(argc, argv);
     return notes_command(argc, argv);

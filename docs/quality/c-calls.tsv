@@ -39,7 +39,6 @@ src/fleet/plan/plan_cli.c	cut	7
 src/fleet/plan/plan_decision.c	cut	2
 src/fleet/plan/plan_expansion_admit.c	cut	1
 src/fleet/plan/plan_expansion_evidence.c	cut	3
-src/fleet/plan/plan_flow.c	cut	3
 src/fleet/plan/plan_graph.c	cut	2
 src/fleet/plan/plan_inspect.c	cut	1
 src/fleet/plan/plan_obligations.c	cut	10

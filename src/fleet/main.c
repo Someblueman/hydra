@@ -17,7 +17,7 @@
 #include "fleet/gate/gate.h"
 #include "fleet/integrate/integrate.h"
 #include "fleet/land/land.h"
-#include "fleet/plan/plan_status.h"
+#include "fleet/planning/planning.h"
 #include "fleet/state/verify.h"
 #include "fleet/workflow/run_status.h"
 #include "fleet/worktree/worktree.h"
@@ -107,7 +107,7 @@ static bool printing_command(int argc, char **argv, int *status) {
         {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"group-status", group_status_command}, {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
-        {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan-status", plan_status_command},
+        {"plan-proposal", plan_proposal_command}, {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"plan-draft", plan_draft_command},
         {"state-verify", state_verify_command}, {"gc-archives", gc_archives_command}, {"head-unkept", head_unkept_command}, {"du", du_command},
         {"messages", messages_cli}, {"diff", diff_command}, {"review", review_command}, {"provenance", provenance_command}, {"workflow-review-data", review_workflow_data_cli},
     };

@@ -30,22 +30,19 @@ PATH="$root/bin:$PATH"
 export PATH
 hydra() { "$HYDRA_BIN" "$@"; }
 : "${HYDRA_FLEET_BIN:?HYDRA_FLEET_BIN is required}"
-# Answers an interactive prompt on a terminal.
+# Answers an interactive prompt on a terminal, once the typescript shows it:
+# what is typed before belongs to whatever runs then. The input stays open for
+# a moment, because BSD script sends end-of-file as soon as it ends.
 on_terminal() {
     _answer="$1"; shift
-    case "$(uname -s)" in
-        Darwin)
-            # BSD script sends end-of-file to the terminal as soon as its input
-            # ends, ahead of an answer typed before the command asks. Type it
-            # once the typescript shows the prompt, and keep the input open
-            # for a moment so the answer is read before the end-of-file.
-            rm -f "$root/tty.log"
-            {
-                WAIT_FOR_TIMEOUT=20 wait_for 'the y/N prompt' grep -q 'y/N\]' "$root/tty.log" || :
-                printf '%s\n' "$_answer"
-                sleep 1
-            } | (unset HYDRA_NONINTERACTIVE; script -q "$root/tty.log" "$@") ;;
-        *) printf '%s\n' "$_answer" | (unset HYDRA_NONINTERACTIVE; script -q -e -c "$*" "$root/tty.log") ;;
+    rm -f "$root/tty.log"
+    {
+        WAIT_FOR_TIMEOUT=20 wait_for 'the y/N prompt' grep -q 'y/N\]' "$root/tty.log" >&2 || :
+        printf '%s\n' "$_answer"
+        sleep 1
+    } | case "$(uname -s)" in
+        Darwin) (unset HYDRA_NONINTERACTIVE; script -q "$root/tty.log" "$@") ;;
+        *) (unset HYDRA_NONINTERACTIVE; script -q -f -e -c "$*" "$root/tty.log") ;;
     esac
 }
 cp "$bundle/repo/Makefile" "$bundle/repo/README" "$root/repo/"
@@ -146,6 +143,10 @@ assert_success "$check" 'no run exists after refused approvals'
 on_terminal n "$HYDRA_BIN" plan approve > "$root/declined.out" 2>&1
 grep -q 'Run revision 3 of this plan? \[y/N\]' "$root/declined.out" && grep -q 'Not approved; nothing ran.' "$root/declined.out"
 assert_success $? 'declining at the prompt runs nothing'
+# Ctrl-C ends the question; what is typed after it is no answer.
+on_terminal "$(printf '\003')y" "$HYDRA_BIN" plan approve > "$root/interrupted.out" 2>&1
+if [ ! -d "$runs" ] && [ ! -d "$launches" ]; then check=0; else check=1; fi
+assert_success "$check" 'Ctrl-C at the prompt runs nothing'
 on_terminal y "$HYDRA_BIN" plan approve > "$root/approved.out" 2>&1
 run="$(sed -n 's/.*Run \(run_[0-9a-f]*\) started.*/\1/p' "$root/approved.out" | head -n 1)"
 if [ -n "$run" ]; then check=0; else check=1; cat "$root/approved.out" >&2; fi

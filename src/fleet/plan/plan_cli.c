@@ -49,7 +49,7 @@ static json_object *compile_plan(json_object *plan, json_object *policy, const c
     if (!json_object_array_length(errors)) compiled = plan_compile(plan, policy, source, assets, errors);
     json_object_put(assets); return compiled;
 }
-static json_object *compile_command(const char *plan_path, const char *policy_path, const char *source, const char *output, const char *assets_dir) {
+json_object *plan_compile_files(const char *plan_path, const char *policy_path, const char *source, const char *output, const char *assets_dir) {
     json_object *plan, *policy, *compiled = NULL, *errors = json_object_new_array(), *result;
     char digest[65]; int written;
     plan = plan_read(plan_path); policy = plan_read(policy_path);
@@ -332,16 +332,14 @@ static json_object *compile_dispatch(int argc, char **argv, bool *matched) {
     if (!*matched) return NULL;
     if (argc == base + 2 && !strcmp(argv[base], "--assets-dir")) assets = argv[base + 1];
     else if (argc != base) return NULL;
-    return compile_command(argv[1], argv[2], argv[3], compile ? argv[4] : NULL, assets);
+    return plan_compile_files(argv[1], argv[2], argv[3], compile ? argv[4] : NULL, assets);
 }
 
 /* The short planning flow's commands take their own argument counts. */
 typedef json_object *(*flow_call)(int argc, char **argv);
 static flow_call flow_command(const char *name) {
     static const struct { const char *name; flow_call call; } flows[] = {
-        {"check", plan_check_cli}, {"policy-tool", plan_policy_tool_cli}, {"policy-limit", plan_policy_limit_cli}, {"policy-review", plan_policy_review_cli},
-        {"policy-protect", plan_policy_protect_cli}, {"policy-rounds", plan_policy_rounds_cli}, {"policy-push", plan_policy_push_cli},
-        {"policy-text", plan_policy_text_cli}, {"policy-rows", plan_policy_rows_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
+        {"check", plan_check_cli}, {"policy-rows", plan_policy_rows_cli}, {"review-text", plan_review_text_cli}, {"summary", plan_summary_cli},
         {"away-hosts", away_hosts_cli}, {"away-place", away_place_cli},
         {"detach", plan_detach_cli}, {"verified-commit", plan_verified_commit_cli},
     };

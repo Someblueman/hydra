@@ -45,6 +45,9 @@ long f_reap_pause_us(long previous);
  * afterwards cannot signal it. The PID, or -1. */
 pid_t f_detach(const char *directory, int input, char *const argv[]);
 char *f_quote(const char *value);
+/* Reads the answer to a yes or no question; only y and yes are a yes. Ctrl-C
+ * ends the wait and is a no, also for a command that handles it itself. */
+bool f_answered_yes(void);
 /* Removes Git configuration injected through the environment from this process. */
 void f_git_isolate_config(void);
 #endif

@@ -53,16 +53,21 @@ json_object *launch_start(const struct launch_wish *wish, char run[64]) {
     close(input);
     return owner > 0 ? follow(&launch, run) : problem("launch_failed", "the plan could not be started", "approve it again");
 }
-/* start <digest> <compiled.json> <root> [<head-id> <instance-id>]: the run's ID */
-static int start(int argc, char **argv) {
-    struct launch_wish wish; json_object *refused, *error; char run[64];
-    if (argc != 3 && argc != 5) return 2;
-    wish = (struct launch_wish){argv[0], argv[1], argv[2], argc == 5 ? argv[3] : NULL, argc == 5 ? argv[4] : NULL};
-    if (!(refused = launch_start(&wish, run))) { puts(run); return 0; }
-    error = f_field(refused, "error");
+bool launch_begin(const struct launch_wish *wish, char run[64]) {
+    json_object *refused = launch_start(wish, run), *error = f_field(refused, "error");
+    if (!refused) return true;
     (void)f_refuse(false, "plan", f_string(error, "code"), f_string(error, "message"), f_string(error, "recovery"));
     json_object_put(refused);
-    return 1;
+    return false;
+}
+/* start <digest> <compiled.json> <root> [<head-id> <instance-id>]: the run's ID */
+static int start(int argc, char **argv) {
+    struct launch_wish wish; char run[64];
+    if (argc != 3 && argc != 5) return 2;
+    wish = (struct launch_wish){argv[0], argv[1], argv[2], argc == 5 ? argv[3] : NULL, argc == 5 ? argv[4] : NULL};
+    if (!launch_begin(&wish, run)) return 1;
+    puts(run);
+    return 0;
 }
 int launch_command(int argc, char **argv) {
     if (argc && !strcmp(argv[0], "owner")) return launch_owner(argc - 1, argv + 1);

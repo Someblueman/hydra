@@ -231,13 +231,3 @@ char *plan_judged_review(const char *run, const char *gate) {
     json_object_put(compiled);
     return copy;
 }
-json_object *plan_policy_rounds_cli(int argc, char **argv) {
-    json_object *policy = argc == 3 ? plan_read(argv[1]) : NULL;
-    bool valid = policy && strlen(argv[2]) == 1 && argv[2][0] >= '0' && argv[2][0] <= '0' + PLAN_ROUNDS;
-    if (valid) {
-        f_int_add(policy, "rounds", argv[2][0] - '0');
-        puts(json_object_to_json_string_ext(policy, JSON_C_TO_STRING_PLAIN));
-    }
-    json_object_put(policy);
-    return valid ? NULL : plan_failure("workflow plan policy", "invalid_arguments", "the number of rounds is a whole number from 0 to 5", "run hydra plan policy --rounds <n>");
-}

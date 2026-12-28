@@ -34,6 +34,4 @@ struct plan_round { enum plan_turn turn; char why[128], source[80], result[256];
 bool plan_round(const char *run, const char *step, const char *commit, struct plan_round *round);
 /* The review whose verdict a gate reads, to free; NULL when it reads none. */
 char *plan_judged_review(const char *run, const char *gate);
-/* policy-rounds <policy.json> <0 to 5>: the edited policy. */
-json_object *plan_policy_rounds_cli(int argc, char **argv);
 #endif
