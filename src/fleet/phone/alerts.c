@@ -1,4 +1,5 @@
 #include "fleet/phone/phone.h"
+#include "fleet/phone/serve.h"
 #include "fleet/state/project.h"
 #include "fleet/state/records.h"
 #include "fleet/support/answer.h"
@@ -72,13 +73,17 @@ static void add_quoted(struct hydra_text *out, const char *text) {
  * of the computer to read. The topic is a member, as ntfy takes JSON at the
  * server's own address. */
 static char *request_text(const char *directory, const char *address, const char *title, const char *message) {
-    struct hydra_text text = {0}, body = {0}; char server[F_PATH], token[1024], header[1100], *json; const char *topic = strrchr(address, '/') + 1;
+    struct hydra_text text = {0}, body = {0}; char server[F_PATH], page[F_PATH], token[1024], header[1100], *json; const char *topic = strrchr(address, '/') + 1;
     f_record_copy(directory, "token", token, sizeof(token));
     if (f_copy(server, sizeof(server), address) || f_format(header, sizeof(header), "Authorization: Bearer %s", token)) return NULL;
     server[topic - address] = '\0';
     hydra_text_add(&body, "{\"topic\":"); f_add_json(&body, topic);
     hydra_text_add(&body, ",\"title\":"); f_add_json(&body, title);
-    hydra_text_add(&body, ",\"message\":"); f_add_json(&body, message); hydra_text_add(&body, "}");
+    hydra_text_add(&body, ",\"message\":"); f_add_json(&body, message);
+    /* A tap on the alert opens the page to answer from. */
+    page_address(page);
+    if (*page) { hydra_text_add(&body, ",\"click\":"); f_add_json(&body, page); }
+    hydra_text_add(&body, "}");
     if (!(json = hydra_text_take(&body))) return NULL;
     hydra_text_add(&text, "url = "); add_quoted(&text, server);
     hydra_text_add(&text, "header = \"Content-Type: application/json\"\n");

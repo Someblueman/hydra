@@ -86,6 +86,13 @@ this computer), `token`, `command` (a program that is given a title and a text i
 standard input, never as arguments. When a wait begins, a detached
 `hydra notify --phone-wait` (internal) sleeps that long and sends one alert if exactly that
 wait is still open; there is no other rate limit.
+`phone/page/` belongs to `hydra phone`: `port`, `url` (what `--url` named), `address` (what phones
+open), `login` (the Tailscale user the page is for; empty with another proxy or on a tagged
+computer), `lock` (locked by the process that serves, `hydra phone --serve`, internal),
+`pairing/` (`code`, `until`, `tries`) and `phones/<name>/` (`key`, the SHA-256 of the secret in
+that phone's cookie, and `since`). The page binds `127.0.0.1` only and refuses a request with another
+`Host`, from another Tailscale user, or that changes something without its own `Origin`. Its paths and
+JSON are internal to the page of the same version. While it runs, alerts to ntfy have it as `click`.
 
 A leftover (orphaned) worktree is a registered `head_<id>` worktree directly under
 the project's recorded worktree root whose head record is gone. `hydra gc --policy

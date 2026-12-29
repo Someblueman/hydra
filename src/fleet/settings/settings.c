@@ -5,6 +5,7 @@
 #include "fleet/head/start.h"
 #include "fleet/launch/launch.h"
 #include "fleet/phone/phone.h"
+#include "fleet/phone/serve.h"
 #include "fleet/plan/plan.h"
 #include "fleet/profiles/profiles.h"
 #include "fleet/setup/setup.h"
@@ -37,6 +38,8 @@ static void print_phone(void) {
     char target[F_PATH];
     phone_target(target);
     value("phone.alerts", target);
+    page_address(target);
+    value("phone.page", target);
 }
 /* The run limits; without a policy, those that admission starts with. */
 static void print_limits(void) {

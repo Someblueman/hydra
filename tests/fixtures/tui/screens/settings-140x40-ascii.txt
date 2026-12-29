@@ -18,6 +18,7 @@ FRAME 1 140x40
                                                                                                                                            
   Your phone                                                                                                                               
     Alerts on your phone       off                                                                                                         
+    Page for your phone        off                                                                                                         
                                                                                                                                            
   Agents in shop-api                                                                                                                       
     New tasks here             as everywhere (claude)                                                                                      
@@ -36,6 +37,5 @@ FRAME 1 140x40
     Tools                      sh, git, make, npm                                                                                          
     Protected files            migrations/, *.sql                                                                                          
     Branches a plan may push   none                                                                                                        
-                                                                                                                                           
   * live                                                                                                                                   
  ^/v select | enter change | : commands | esc back | ? help | q quit                                                                       

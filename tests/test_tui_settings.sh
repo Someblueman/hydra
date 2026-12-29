@@ -75,7 +75,7 @@ press() { tmux send-keys -t "=view:0.0" "$@"; }
 # select_setting <name>: moves down to it, as shown by the title beside the list.
 select_setting() {
     press PgUp PgUp PgUp
-    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do
         sleep 0.1
         if view | sed -n 3p | grep -qF -- " $1 "; then return 0; fi
         press Down

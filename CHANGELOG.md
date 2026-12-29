@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your own or a program of yours, and names the project and the branch, never the command
   or the question. Settings has a switch for it. See
   [Alerts on your phone](docs/USAGE.md#alerts-on-your-phone).
+- **Answer agents from your phone.** `hydra phone start` serves a private page with every
+  agent that waits for you, in any project: allow or refuse, answer its question, write the
+  next message, or look at its terminal first. Tailscale carries it to your own devices, and
+  each phone is paired with a code. With phone alerts on, a tap on an alert opens it. See
+  [Answer from your phone](docs/USAGE.md#answer-from-your-phone).
 - The terminal library behind `hydra tui` has its own repository,
   [Kettle](https://github.com/Someblueman/kettle), under the MIT license.
   `scripts/sync-kettle.sh` copies changes between it and `src/kettle`; it replaces

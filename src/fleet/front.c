@@ -56,7 +56,7 @@ static bool known(const char *name) {
     static const char *const names[] = {
         "adapter", "admission", "agent", "broadcast", "capabilities", "claim", "cleanup", "collision", "context", "cycle-layout", "dashboard", "dashboard-exit",
         "diff", "doctor", "du", "epic", "events", "exec", "fleet", "fleet-local", "gate", "gc", "goal", "group", "init", "integrate", "kill", "land", "lifecycle",
-        "list", "notify", "outcome", "path", "plan", "pool", "pr", "provenance", "recv", "regenerate", "remote", "reply", "resource", "resume", "review",
+        "list", "notify", "outcome", "path", "phone", "plan", "pool", "pr", "provenance", "recv", "regenerate", "remote", "reply", "resource", "resume", "review",
         "schedule", "scope", "send", "snapshot", "spawn", "state", "status", "switch", "sync", "tail", "template", "tui", "wait", "wait-idle", "wake", "workflow", "worktree"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (!strcmp(name, names[i])) return true;
     return false;

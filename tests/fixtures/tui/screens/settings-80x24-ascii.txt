@@ -2,9 +2,9 @@ FRAME 1 80x24
  # hydra  1 Work  2 Inbox .  3 Hosts  4 Stats  5 Settings           1 running  
                                                                                
  Settings -------------------------------------------------------------------- 
-    Check pull requests        every 5 minutes                                 
   Your phone                                                                   
     Alerts on your phone       off                                             
+    Page for your phone        off                                             
   Agents in shop-api                                                           
     New tasks here             as everywhere (claude)                          
     Steps of plans here        as everywhere (codex)                           

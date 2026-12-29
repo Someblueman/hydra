@@ -31,6 +31,9 @@ const struct setting settings_table[SETTINGS] = {
     [SETTING_PHONE] = {"phone.alerts", GROUP_PHONE, SET_SWITCH, "Alerts on your phone",
         "An alert on your phone when an agent asked something and nobody answered for a while. Install the ntfy app and subscribe to the address shown here once it is on. An alert names the project and the task, never the question.",
         "hydra notify phone on", "", 0, 0},
+    [SETTING_PHONE_PAGE] = {"phone.page", GROUP_PHONE, SET_SWITCH, "Page for your phone",
+        "A private page where you answer agents from your phone. It needs Tailscale on this computer and on your phone. Once it is on, run hydra phone in a terminal: it says what is left to do and pairs your phone.",
+        "hydra phone start", "", 0, 0},
     [SETTING_PROJECT_HEADS] = {"project.heads", GROUP_PROJECT, SET_AGENT, "New tasks here",
         "The agent new tasks start with in this project only. It goes before the choice for every project.",
         "hydra agent default <name> --project", "", 0, 0},
@@ -179,7 +182,7 @@ void settings_value(const struct settings_model *m, enum setting_id id, char *ou
     switch (settings_table[id].kind) {
     case SET_AGENT: agent_text(m, id, out, size); break;
     case SET_SWITCH:
-        if (id == SETTING_PHONE && m->value[id][0]) text_set(out, size, "on, %s", m->value[id]);
+        if (settings_table[id].group == GROUP_PHONE && m->value[id][0]) text_set(out, size, "on, %s", m->value[id]);
         else copy_text(out, size, switched_on(m, id) ? "on" : "off");
         break;
     case SET_CHOICE: choice_text(m, id, out, size); break;
@@ -264,6 +267,10 @@ static void plan_command(struct settings_command *c, enum setting_id id, const c
     add(c, value[0] ? value : "off");
 }
 
+static void phone_command(struct settings_command *c, enum setting_id id, const char *value) {
+    if (id == SETTING_PHONE_PAGE) { add(c, "phone"); add(c, value[0] ? "start" : "stop"); return; }
+    add(c, "notify"); add(c, "phone"); add(c, value[0] ? "on" : "off");
+}
 void settings_command(struct settings_command *c, const char *hydra, const struct settings_model *m, enum setting_id id,
                       const char *value, bool remove) {
     memset(c, 0, sizeof(*c));
@@ -272,7 +279,7 @@ void settings_command(struct settings_command *c, const char *hydra, const struc
     case GROUP_AGENTS: case GROUP_PROJECT: agent_command(c, id, value); break;
     case GROUP_LIMITS: limit_command(c, m, id, value); break;
     case GROUP_SCREEN: screen_command(c, id, value); break;
-    case GROUP_PHONE: add(c, "notify"); add(c, "phone"); add(c, value[0] ? "on" : "off"); break;
+    case GROUP_PHONE: phone_command(c, id, value); break;
     case GROUP_NOTIFY: notify_command(c, id, value); break;
     default: plan_command(c, id, value, remove); break;
     }

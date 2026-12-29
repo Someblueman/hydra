@@ -15,10 +15,11 @@ FRAME 1 100x30
     Check pull requests       every 5 minutes              For everything Hydra runs on this       
   Your phone                                               computer.                               
     Alerts on your phone      off                                                                  
-  Agents in shop-api                                       Enter   change it                       
-    New tasks here            as everywhere (claude)                                               
-    Steps of plans here       as everywhere (codex)        In a terminal: hydra admission          
-  Notifications in shop-api                                configure                               
+    Page for your phone       off                          Enter   change it                       
+  Agents in shop-api                                                                               
+    New tasks here            as everywhere (claude)       In a terminal: hydra admission          
+    Steps of plans here       as everywhere (codex)        configure                               
+  Notifications in shop-api                                                                        
     When an agent needs you   on                                                                   
     When an agent is done     off                                                                  
   Plans in shop-api                                                                                
@@ -26,6 +27,5 @@ FRAME 1 100x30
     Rounds after a rejection  1                                                                    
     Steps at once             2                                                                    
     Minutes for a plan        120                                                                  
-    Branches for a plan       4                                                                    
   * live                                                                                           
  ^/v select | enter change | : commands | esc back | ? help | q quit                               
