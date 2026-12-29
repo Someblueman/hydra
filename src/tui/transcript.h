@@ -2,8 +2,8 @@
 #define HYDRA_TUI_TRANSCRIPT_H
 #include "../kettle/kettle.h"
 #include "../kettle/terminal.h"
-/* Read-only transcripts of captured terminal output (tmux capture-pane -e,
- * provider streams, command logs). Each logical line is interpreted by a
+/* Read-only transcripts of captured terminal output (tmux_screen with
+ * colours, provider streams, command logs). Each logical line is interpreted by a
  * kettle terminal model, so UTF-8 widths, joined emoji, SGR colors, CR/BS/TAB
  * and DEC graphics follow the attached pane exactly, while cursor movement,
  * OSC/DCS payloads and other control sequences never reach the outer terminal.

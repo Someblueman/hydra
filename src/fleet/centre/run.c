@@ -94,15 +94,14 @@ int tui_run(int argc, char **argv) {
 
 /* --- one instance in a terminal of its own --- */
 
-static char *tmux_says(const char *socket, const char *const words[]) {
-    const char *args[10] = {"-S", socket}; size_t at = *socket ? 2 : 0;
-    for (size_t i = 0; words[i] && at < 9; i++) args[at++] = words[i];
-    return terminal_ask(args);
+static char *tmux_says(const char *socket, struct tmux_call call) {
+    call.socket = socket;
+    return terminal_ask(call);
 }
 /* A session is known by its ID once its environment says whose it is: a name
  * could mean another one, and nothing may be typed into that. */
 static bool belongs(const char *socket, const char *id, const char *name, const char *value) {
-    char wanted[160], *found = tmux_says(socket, (const char *const[]){"show-environment", "-t", id, name, NULL}); bool same;
+    char wanted[160], *found = tmux_says(socket, tmux_setting(id, name)); bool same;
     same = found && !f_format(wanted, sizeof(wanted), "%s=%s", name, value) && !strcmp(found, wanted);
     free(found);
     if (!same) fprintf(stderr, "Attachment refused: tmux %s does not match the selected instance\n", name);
@@ -116,25 +115,25 @@ static char *session_of_instance(const struct f_head *head, const char *instance
         fputs("Attachment refused: the selected instance is no longer current\n", stderr);
         return NULL;
     }
-    if ((session = f_record_text(record, "session")) && *session && !f_format(target, sizeof(target), "=%s:", session)) id = tmux_says(socket, (const char *const[]){"display-message", "-p", "-t", target, "#{session_id}", NULL});
+    if ((session = f_record_text(record, "session")) && *session && !f_format(target, sizeof(target), "=%s:", session)) id = tmux_says(socket, tmux_ask(target, TMUX_SESSION_ID));
     free(session);
     if (id && *id && belongs(socket, id, "HYDRA_PROJECT_ID", head->project) && belongs(socket, id, "HYDRA_HEAD_ID", head->id) && belongs(socket, id, "HYDRA_INSTANCE_ID", instance) && current(head, instance)) return id;
     free(id);
     return NULL;
 }
 int tui_attach(int argc, char **argv) {
-    const char *inside = getenv("TMUX"); struct f_head head; char *asked = NULL, *id; const char *socket = argc == 3 ? argv[2] : "";
+    struct f_head head; struct tmux_call call; char *asked = NULL, *id; const char *socket = argc == 3 ? argv[2] : "";
     if ((argc != 2 && argc != 3) || !f_valid_id(argv[0], "head_") || !f_valid_id(argv[1], "instance_")) return 2;
-    if (!*socket && inside && *inside) {
-        if (!(asked = terminal_ask((const char *const[]){"display-message", "-p", "#{socket_path}", NULL}))) return 1;
+    if (!*socket && tmux_inside()) {
+        if (!(asked = terminal_ask(tmux_ask(NULL, TMUX_SOCKET)))) return 1;
         socket = asked;
     }
     if (*socket && *socket != '/') { free(asked); return 2; }
     if (!f_project_id(head.project) || f_copy(head.id, sizeof(head.id), argv[0]) || f_format(head.directory, sizeof(head.directory), "%s/projects/%s/heads/%s", f_state_root(), head.project, head.id) ||
         !(id = session_of_instance(&head, argv[1], socket))) { free(asked); return 1; }
     (void)unsetenv("TMUX");
-    if (*socket) (void)execlp("tmux", "tmux", "-S", socket, "attach-session", "-t", id, (char *)NULL);
-    else (void)execlp("tmux", "tmux", "attach-session", "-t", id, (char *)NULL);
+    call = tmux_attach(id); call.socket = socket;
+    (void)execvp("tmux", tmux_argv(&call));
     free(id); free(asked);
     return 127;
 }

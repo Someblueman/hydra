@@ -1,6 +1,7 @@
 #include "fleet/list/list.h"
 #include "fleet/support/answer.h"
 #include "fleet/support/json.h"
+#include "hydra_tmux.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,10 +9,10 @@
 struct surroundings { char *tmux, *git, *path, *branch; };
 static char *answer_or(char *answer, const char *otherwise) { return answer ? answer : strdup(otherwise); }
 static bool look_around(struct surroundings *here) {
-    char *tmux[] = {(char *)"tmux", (char *)"-V", NULL}, *git[] = {(char *)"git", (char *)"--version", NULL};
+    struct tmux_call tmux = tmux_version(); char *git[] = {(char *)"git", (char *)"--version", NULL};
     char *root[] = {(char *)"git", (char *)"rev-parse", (char *)"--show-toplevel", NULL}, *branch[] = {(char *)"git", (char *)"branch", (char *)"--show-current", NULL};
     static const char prefix[] = "git version ";
-    here->tmux = answer_or(f_answer_line(tmux), "Not installed"); here->git = answer_or(f_answer_line(git), "Not installed");
+    here->tmux = answer_or(f_answer_line(tmux_argv(&tmux)), "Not installed"); here->git = answer_or(f_answer_line(git), "Not installed");
     here->path = answer_or(f_answer_path(root), "");
     here->branch = here->path && *here->path ? answer_or(f_answer_line(branch), "Unknown") : strdup("");
     if (here->git && !strncmp(here->git, prefix, sizeof(prefix) - 1)) memmove(here->git, here->git + sizeof(prefix) - 1, strlen(here->git) - sizeof(prefix) + 2);
