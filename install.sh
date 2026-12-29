@@ -122,11 +122,15 @@ can_build() {
     command -v make >/dev/null 2>&1 && command -v "${_cb_compiler%% *}" >/dev/null 2>&1
 }
 
+# One compiler for each processor: compiling one file at a time takes most of the
+# time of an installation from source.
+build_jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" || build_jobs=2
+
 # hydra-fleet is Hydra: bin/hydra only starts it. So it is there, and of this
 # version, before anything is written.
 if [ -f "$SCRIPT_DIR/Makefile" ] && can_build; then
     # make skips a build that is up to date with the sources.
-    make -C "$SCRIPT_DIR" WERROR= build-fleet || echo "Warning: hydra-fleet build failed" >&2
+    make -j"$build_jobs" -C "$SCRIPT_DIR" WERROR= build-fleet || echo "Warning: hydra-fleet build failed" >&2
 fi
 if [ ! -x "$FLEET_SOURCE" ]; then
     echo "Error: hydra-fleet is missing: $FLEET_SOURCE" >&2
@@ -282,7 +286,7 @@ CORE_ORIGIN=local
 if [ "$CORE_MODE" != never ]; then
     if [ "${HYDRA_BUILD_CORE:-0}" = 1 ]; then
         echo "Building optional read-only native helper..."
-        make -C "$SCRIPT_DIR" WERROR= build-core
+        make -j"$build_jobs" -C "$SCRIPT_DIR" WERROR= build-core
         CORE_ORIGIN=built
     fi
     if [ -n "${HYDRA_CORE_ARTIFACT:-}" ]; then
@@ -291,7 +295,7 @@ if [ "$CORE_MODE" != never ]; then
     elif [ -x "$SCRIPT_DIR/build/hydra-core" ]; then
         # An earlier build may be of older sources; make knows.
         if can_build; then
-            if make -C "$SCRIPT_DIR" WERROR= build-core; then
+            if make -j"$build_jobs" -C "$SCRIPT_DIR" WERROR= build-core; then
                 CORE_ORIGIN=built
             else
                 echo "Warning: native helper build failed" >&2
@@ -330,12 +334,12 @@ fi
 if [ "$TUI_MODE" != never ]; then
     if [ "${HYDRA_BUILD_TUI:-0}" = 1 ]; then
         echo "Building native mission-control TUI..."
-        make -C "$SCRIPT_DIR" WERROR= build-tui
+        make -j"$build_jobs" -C "$SCRIPT_DIR" WERROR= build-tui
         TUI_ORIGIN=built
     elif [ -z "${HYDRA_TUI_ARTIFACT:-}" ] && can_build; then
         # make skips a build that is up to date with the sources.
         echo "Building native mission-control TUI by default..."
-        if make -C "$SCRIPT_DIR" WERROR= build-tui; then
+        if make -j"$build_jobs" -C "$SCRIPT_DIR" WERROR= build-tui; then
             TUI_ORIGIN=built
         else
             echo "Warning: native TUI build failed" >&2

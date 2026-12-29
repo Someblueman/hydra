@@ -53,6 +53,11 @@ alone tui-pty-refresh-cost-quiet hydra-tui native-tests/pty-refresh-cost
 alone fleet-case-native-plan test-plan
 alone shell-case-kill hydra-fleet hydra-tui hydra-core test-shell-exec
 
+# A test asks for a helper by its whole path (tests/fixture-tools.sh).
+root="$(pwd)"
+assert_contains "$(would BUILD_DIR="$root/build-of-none" "$root/build-of-none/native-tests/statistics-evidence")" \
+    "-o build-of-none/native-tests/statistics-evidence" "a program named by its whole path is built"
+
 fast="$(would test-fast-native)"
 names="$(sed -n 's/^FLEET_TEST_NAMES = //p' Makefile)"
 for name in $names; do

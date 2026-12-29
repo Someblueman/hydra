@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700 /* realpath */
 /* Remote setup foundation: private state, plan approval gate, exit statuses
  * and the interactive SSH helper. Runs every case under umask 022 and 002. */
 #include "fleet/setup/setup.h"

@@ -240,7 +240,7 @@ test-statistics-export: build-core $(BUILD_DIR)/test-statistics-export
 # Sources of test programs and examples that are linked with others. Those that
 # read JSON-C name it here, so the others build without pkg-config.
 TEST_JSON_SOURCES = tests/native/% tests/fixture/% examples/planning/% \
-	$(addprefix tests/kettle/test_,plan_workspace.c plan_launch.c plan_conversation.c plan_assets.c fleet_recovery.c)
+	tests/kettle/fleet_recovery_support.c $(addprefix tests/kettle/test_,plan_workspace.c plan_launch.c plan_conversation.c plan_assets.c fleet_recovery.c)
 $(BUILD_DIR)/test-support/%.o: %.c
 	@mkdir -p "$(@D)"
 	$(Q)$(CC) $(CORE_CFLAGS) $(if $(filter examples/workspace%,$<),-Isrc/kettle) $(if $(filter $(TEST_JSON_SOURCES),$<),$(FLEET_JSON_CFLAGS)) $(DEPFLAGS) -c $< -o $@
@@ -647,7 +647,8 @@ test-plan-inspection: build-fleet
 # C analysis and reviewed complexity ceiling; use the native build flags.
 CLANG_TIDY ?= scripts/clang-tidy.sh
 QUALITY_C_SYSROOT = $(shell if [ "$$(uname -s)" = Darwin ]; then xcrun --show-sdk-path; fi)
-QUALITY_C_FLAGS = $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
+# glibc writes tolower as a macro with branches, which would count; macOS does not.
+QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
 .PHONY: quality-c test-quality-c
 .PHONY: quality-c-flags
 quality-c-flags:
@@ -857,3 +858,10 @@ test-u10-loopback: build-fleet build-tui build-core $(BUILD_DIR)/kettle-cells
 ACCEPTANCE_OUTPUT ?= $(BUILD_DIR)/acceptance-$(shell date +%Y%m%d-%H%M%S)
 test-acceptance: build-core build-tui build-fleet $(BUILD_DIR)/test-tui-pty
 	PYTHONPATH=scripts python3 -m acceptance --output "$(ACCEPTANCE_OUTPUT)" $(ACCEPTANCE_ARGS)
+
+# A test names a program by its whole path: the rules know the relative one.
+ABSOLUTE_GOALS := $(filter $(CURDIR)/%,$(MAKECMDGOALS))
+ifneq ($(ABSOLUTE_GOALS),)
+.PHONY: $(ABSOLUTE_GOALS)
+$(ABSOLUTE_GOALS): $(CURDIR)/%: %
+endif
