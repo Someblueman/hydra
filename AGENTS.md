@@ -6,7 +6,9 @@ Hydra is a C99 program that orchestrates one tmux session + one git worktree per
 branch ("head"). Every command runs in `hydra-fleet` (`src/fleet`); `bin/hydra` is
 a short POSIX shell script that finds that program and becomes it, and there are no
 shell libraries. The user's words arrive in `src/fleet/front.c`; the tables in
-`src/fleet/main.c` name the function of each command.
+`src/fleet/main.c` name the function of each command. `make command-index` lists the
+file and line of each command and the tests that run it; `make command-index
+C=workflow` lists one command's own words the same way.
 Tests are POSIX shell scripts in `tests/*.sh` plus C tests in `tests/c/`.
 Build with `make build-fleet`, which needs JSON-C development files and pkg-config,
 and `make build-core build-tui` for the token usage helper and the control centre.
@@ -29,7 +31,8 @@ Without the `build-tui` program `hydra tui` prints how to get it and exits 1
 
 ### Lint / Test / Run (standard commands, see `Makefile` and `README.md`)
 - First check for a pull request: `make test-fast` — lint, a fixed selection of shell
-  cases and the native unit tests (`CONTRIBUTING.md`).
+  cases and the native unit tests (`CONTRIBUTING.md`). It prints one line per case and
+  keeps the full output in `$BUILD_DIR/test-logs/`; `V=1` prints compiler commands too.
 - Lint: `make lint` — runs ShellCheck (`--shell=sh --severity=style`) plus `dash -n`
   syntax checks on every shell file, `ruff check` (rules in `ruff.toml`) on every
   Python file and `actionlint` on `.github/workflows/*.yml` (`scripts/lint-extra.sh`).

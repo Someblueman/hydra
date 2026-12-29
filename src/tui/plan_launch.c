@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "../hydra_statistics.h"
+#include "capture.h"
+#include "plan_view.h"
+#include "work.h"
 /* Detached launch transport; all admission and execution remain in the CLI. */
 /* An agent proposal binds its launch to the exact planning head instance, so
  * run notices reach the conversation that proposed the plan and no other. */

@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "work.h"
 bool text_matches(const char *text, const char *search) {
     size_t length = strlen(search);
     if (length == 0U) return true;

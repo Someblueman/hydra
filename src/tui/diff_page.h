@@ -1,6 +1,7 @@
 #ifndef HYDRA_DIFF_PAGE_H
 #define HYDRA_DIFF_PAGE_H
 #include "internal.h"
+#include "capture.h"
 #include "diff_model.h"
 #include "../kettle/components.h"
 /* What a head changed, a screen of its own over Work (VIEW_DIFF): its files

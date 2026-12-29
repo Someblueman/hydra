@@ -71,6 +71,29 @@ static void capture_reap_schedule(void) {
     assert(f_reap_pause_us(50000L) == 50000L && f_reap_pause_us(-5) == f_reap_pause_us(0));
     assert(f_reap_pause_us(1L << 40) == 50000L);
 }
+/* A quiet child is looked at less and less often, never less than every
+ * second, and its deadline is not overslept. */
+static void capture_quiet_schedule(void) {
+    long quiet = 0, looks = 0, tick;
+    assert(f_quiet_tick_ms(0, 60000) == 50 && f_quiet_tick_ms(1000, 60000) == 50 && f_quiet_tick_ms(-5, 60000) == 50);
+    assert(f_quiet_tick_ms(10000, 60000) == 500 && f_quiet_tick_ms(3600000, 60000) == 1000);
+    assert(f_quiet_tick_ms(3600000, 300) == 300 && f_quiet_tick_ms(3600000, 3) == 50 && f_quiet_tick_ms(3600000, -1) == 50);
+    for (; quiet < 600000; quiet += tick, looks++) tick = f_quiet_tick_ms(quiet, 1L << 30);
+    assert(looks < 700); /* 12,000 at a steady 50 ms */
+}
+/* A small record takes no more memory than it needs, whatever its limit allows, and the limit holds. */
+static void small_reads(void) {
+    char path[] = "/tmp/hydra-read.XXXXXX", *text; int fd = mkstemp(path);
+    assert(fd >= 0 && write(fd, "ready\n", 6) == 6);
+    text = f_read(path, (size_t)1 << 46); assert(text && !strcmp(text, "ready\n")); free(text);
+    text = f_read(path, 6); assert(text && !strcmp(text, "ready\n")); free(text);
+    assert(!f_read(path, 5));
+    assert(!ftruncate(fd, 0)); text = f_read(path, 0); assert(text && !*text); free(text);
+    assert(!close(fd) && !unlink(path));
+    /* What gives no size is read to its end, or refused at the limit. */
+    text = f_read("/dev/null", 100); assert(text && !*text); free(text);
+    assert(!f_read("/dev/zero", 1000));
+}
 /* Stands in for the child's exit: once the child reports that it closed both
  * streams it waits CAPTURE_EXIT_AFTER_MS, then releases it, and sends the
  * moment of the release down the pipe. The child blocks on the release, so
@@ -129,6 +152,8 @@ static void capture_prompt_reap(const char *dir) {
     long best = -1;
     int i;
     capture_reap_schedule();
+    capture_quiet_schedule();
+    small_reads();
     assert(snprintf(ready, sizeof(ready), "%s/reap-ready", dir) < (int)sizeof(ready));
     assert(snprintf(go, sizeof(go), "%s/reap-go", dir) < (int)sizeof(go));
     for (i = 0; i < 10; i++) {

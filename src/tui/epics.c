@@ -1,4 +1,9 @@
 #include "internal.h"
+#include "actions.h"
+#include "capture.h"
+#include "observations.h"
+#include "remote_view.h"
+#include "work.h"
 #include "epics.h"
 #include "step_graph.h"
 /* The epics of this project and the actions on them: see epics.h. */

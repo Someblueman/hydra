@@ -3,6 +3,8 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "statistics.h"
+#include "../hydra_statistics.h"
+#include "statistics_view.h"
 /* The runs page's metric pages (M): one recorded metric, how much of it is
  * known, its trend and the selected run's samples, under the same strip. */
 

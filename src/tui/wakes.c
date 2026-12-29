@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "actions.h"
+#include "capture.h"
+#include "observations.h"
+#include "remote_view.h"
 #include "attention.h"
 #include "inbox.h"
 #include "../hydra_text.h"

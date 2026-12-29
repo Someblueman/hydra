@@ -58,7 +58,7 @@ static int retain_prune(const char *root, const char *run) {
 }
 
 /* Only completed, explicitly retained provider payloads live in this directory.
- * Per-head shell execution locking serializes publication and pruning. */
+ * The execution lock of the head serializes publication and pruning. */
 int agent_retain(const char *head, const char *run, const struct f_capture *capture) {
     char root[F_PATH], stage[F_PATH];
     struct stat st; bool fresh;

@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "hosts.h"
+#include "remote_view.h"
+#include "setup.h"
+#include "work.h"
 #include "pane.h"
 /* The detail beside the Hosts list: This machine, one observed host with the
  * work on it, a setup, or what adding a host does. Each ends with what one

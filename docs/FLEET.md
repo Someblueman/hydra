@@ -883,7 +883,7 @@ hydra fleet admission build -- inspect task_ID
 ```
 
 Initialized-host snapshots include capacity and observation timestamps. These are
-observations; the receiving shell authority grants every reservation against live
+observations; the receiving host grants every reservation against live
 policy. See [Contracts](CONTRACTS.md#durable-state-v2) for limits, labels, queue
 deadlines, and retained claims after owner loss.
 

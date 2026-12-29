@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "../hydra_statistics.h"
+#include "run_text.h"
+#include "work.h"
 /* Strict, bounded read model. Dependency semantics remain recorded evidence. */
 size_t workflow_nodes(const struct workflow_model *m, size_t run, size_t *indices) {
     size_t i, n = 0;

@@ -5,13 +5,15 @@ root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 HYDRA_SHELL_EXEC=${HYDRA_SHELL_EXEC:?HYDRA_SHELL_EXEC is required: run via make test or make test-one T=shell_runner}
 export HYDRA_SHELL_EXEC
 for option in --jobserver-fds --jobserver-auth; do
+    # shellcheck disable=SC2016 # The case's shell expands it.
     MAKEFLAGS="$option=8,9" "$HYDRA_SHELL_EXEC" sh -c '
         if ( : <&8 ) 2>/dev/null; then exit 1; fi
         if ( : >&9 ) 2>/dev/null; then exit 1; fi
         if ( : <&7 ) 2>/dev/null; then exit 1; fi
+        [ -z "${MAKEFLAGS+set}${MFLAGS+set}${MAKELEVEL+set}" ]
     ' 8</dev/null 9>/dev/null 7<&8
 done
-echo 'PASS shell runner: detached cases cannot inherit Make jobserver pipes'
+echo 'PASS shell runner: detached cases cannot inherit Make jobserver pipes or options'
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
 trap 'exit 130' INT

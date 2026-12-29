@@ -4,6 +4,11 @@
 #endif
 #include "statistics.h"
 #include "../kettle/components.h"
+#include "../hydra_statistics.h"
+#include "observations.h"
+#include "run_text.h"
+#include "statistics_view.h"
+#include "work.h"
 /* Statistics are a view over recorded evidence, never a telemetry collector.
  * This file draws the frame every Stats page shares and the workflow runs
  * page; statistics_sessions.c draws head sessions. */

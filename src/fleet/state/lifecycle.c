@@ -8,7 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* src/tui/store_rows.c reads the same records. */
+/* src/tui/store_heads.c reads the same records. */
 static bool is(const char *value, const char *wanted) { return value && !strcmp(value, wanted); }
 
 static bool has_bytes(const struct f_head *instance, const char *name) {

@@ -4,7 +4,7 @@ $(BUILD_DIR)/fixture-lock: tests/fixture/lock.c
 	$(Q)$(CC) -std=c99 -Wall -Wextra $(WERROR) -pedantic $(DEPFLAGS) $< -o $@
 
 $(BUILD_DIR)/fixture-bundle $(BUILD_DIR)/fixture-epic: $(BUILD_DIR)/fixture-%: tests/fixture/%.c $(BUILD_DIR)/libhydra-fleet.a
-	$(Q)$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(DEPFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(DEPFLAGS) $< $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
 
 # Support shared by many cases is compiled once (test_objects in the Makefile).
 PTY_SUPPORT_OBJECTS = $(call test_objects,tests/kettle/pty_support.c tests/kettle/screen_support.c tests/kettle/fixture_support.c)

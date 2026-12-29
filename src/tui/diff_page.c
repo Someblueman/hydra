@@ -1,4 +1,13 @@
 #include "diff_page.h"
+#include "actions.h"
+#include "capture.h"
+#include "diff.h"
+#include "outline.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "terminals.h"
+#include "work.h"
 /* The diff page: which head it shows, reading its changes while it is open,
  * and its keys. See diff_page.h. */
 

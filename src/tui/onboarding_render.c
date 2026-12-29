@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "onboarding_view.h"
 #include "pen.h"
 #include "onboarding_flow.h"
 /* Onboarding screens. Values come from the CLI envelopes; the fixed

@@ -10,26 +10,8 @@
  * err repeats before the child's own stderr. shared_peer is the host key that
  * the shared connection offered to the session checked, else "". */
 struct f_capture { char *out, *err, *log; size_t in_bytes, out_bytes, err_bytes; int status; bool input_complete, measurement_complete, timeout, cancelled, stop_unknown; char shared_peer[256]; };
-/* Borrowed log descriptors and stop context; remaining budgets span invocations. */
-struct f_control {
-    bool (*stop)(void *context);
-    void (*observe)(void *context, const char *stdout_text, size_t size);
-    /* Optional, for a child whose output may be longer than a capture holds.
-     * Called after each read of a stream (0 stdout, 1 stderr) that has used
-     * bytes captured: answers how many of them, starting at *from, are no
-     * longer needed. They leave the capture, so the context counts them. */
-    size_t (*release)(void *context, int stream, size_t used, size_t *from);
-    void *context;
-    unsigned grace_seconds;
-    int log_fd[2];
-    size_t remaining[2];
-    bool truncated, log_error, stop_unknown;
-    /* The child leaves a daemon behind that keeps its standard error open
-     * (an OpenSSH master): its own exit ends the output, without a grace. */
-    bool detaches;
-};
 extern volatile sig_atomic_t f_stopped;
-/* argv/input/control are borrowed. Run initializes caller-owned cap; release its
+/* argv and input are borrowed. Run initializes caller-owned cap; release its
  * buffers with f_capture_free, including after failure. Free the f_quote result. */
 /* The monotonic clock. */
 long f_milliseconds(void);
@@ -37,7 +19,6 @@ long f_milliseconds(void);
 void f_pause(long milliseconds);
 void f_capture_free(struct f_capture *cap);
 int f_run(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap);
-int f_run_controlled(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap, struct f_control *control);
 /* The pause schedule of run while it waits for a child that closed its streams. */
 long f_reap_pause_us(long previous);
 /* Starts argv in directory (NULL: here) in a session of its own, with stdin from

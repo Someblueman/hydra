@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "actions.h"
+#include "observations.h"
+#include "remote_view.h"
 #include "onboarding.h"
 
 /* Why a decision or control on this remote task cannot be sent now, or NULL:

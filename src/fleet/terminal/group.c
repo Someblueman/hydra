@@ -23,14 +23,18 @@ static bool name_valid(const char *name) {
 static bool has_head(const char *branch) { struct f_head head; return f_head_of_branch(branch, &head) && f_record_has(head.directory, "session"); }
 
 static int create(int argc, char **argv) {
-    size_t added = 0, skipped = 0; const char *name = argc ? argv[0] : "";
+    size_t added = 0, skipped = 0; const char *name = argc ? argv[0] : ""; struct f_heads heads;
     if (argc < 2) { (void)f_say_no(&by, "invalid_input", "run hydra group create <group-name> <branch> [branch...]", "Group name and at least one branch required"); return 1; }
     if (!name_valid(name)) return 1;
+    /* The heads are looked up once, not again for each branch. */
+    (void)!f_heads_load(&heads);
     for (int i = 1; i < argc; i++) {
-        if (!has_head(argv[i])) { fprintf(stderr, "Warning: No session found for branch '%s', skipping\n", argv[i]); skipped++; }
-        else if (f_head_put(argv[i], "group", name)) { printf("Added '%s' to group '%s'\n", argv[i], name); added++; }
+        const struct f_head *head = f_heads_find(&heads, argv[i]);
+        if (!head || !f_record_has(head->directory, "session")) { fprintf(stderr, "Warning: No session found for branch '%s', skipping\n", argv[i]); skipped++; }
+        else if (f_head_set(head, argv[i], "group", name)) { printf("Added '%s' to group '%s'\n", argv[i], name); added++; }
         else { fprintf(stderr, "Error: Failed to add '%s' to group\n", argv[i]); skipped++; }
     }
+    f_heads_free(&heads);
     printf("\nGroup '%s': %zu added, %zu skipped\n", name, added, skipped);
     return !added;
 }

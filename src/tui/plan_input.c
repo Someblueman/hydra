@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "actions.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "work.h"
 #include "task_name.h"
 
 /* Import plan files (the palette's "import plan files"): a draft and a

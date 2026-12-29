@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "observations.h"
+#include "work.h"
 /* Wrapped documents share painting and clamp scroll when their length changes. */
 static void native_workspace_text(struct kt_canvas *c, const char *text, size_t length, size_t *scroll) {
     int pass;

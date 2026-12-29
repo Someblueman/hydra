@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "outline.h"
+#include "plan_view.h"
+#include "run_text.h"
+#include "work.h"
 #include "attention.h"
 #include "inbox.h"
 #include "epics.h"

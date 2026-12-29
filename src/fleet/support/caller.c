@@ -154,7 +154,7 @@ bool f_caller_hydra(const struct f_caller *caller, const char *const arguments[]
     f_capture_free(&cap);
     return done;
 }
-/* The shell still finds workflow files and checks that they are trusted. */
+/* hydra adapter workflow-path finds workflow files and checks that they are trusted. */
 char *f_caller_workflow(const struct f_caller *caller, const char *name) {
     const char *const ask[] = {"adapter", "workflow-path", name, NULL}; char *answer = NULL;
     if (!f_caller_hydra(caller, ask, &answer)) return NULL;

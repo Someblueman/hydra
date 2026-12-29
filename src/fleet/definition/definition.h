@@ -28,6 +28,7 @@ struct definition {
     char *id, *description, *data;
     long parallelism, disk_mb, max_heads;
     struct definition_step *steps; size_t count, room;
+    size_t *by_id;           /* the steps, sorted by ID; those with the same one as listed */
     size_t *order;           /* the steps, each after what it needs */
     char *error;             /* what is wrong, or NULL */
     char **texts; size_t text_count, text_room;

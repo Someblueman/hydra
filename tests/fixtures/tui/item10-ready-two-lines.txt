@@ -1,0 +1,40 @@
+ # hydra  1 Work   2 Inbox   3 Hosts   4 Stats   5 Settings                  repo / this machine / 1 head / 1 running   
+                                                                                                                        
+ Heads ----------------------- 1  i10-h00 ----- latest output / enter to talk  Details ------------------------------   
+ >* i10-h00                       * running / item10-worker                    Agent       item10-worker                
+ >  item10-worker / running                                                    Session     running (the live            
+                                  Hydra head i10-h00 | agent item10-worker |               terminal)                    
+                                  >repo repo                                   Objective   {"token": "I104729H00",      
+                                  Details: hydra provenance i10-h00                        "control": "/tmp/xx1/worke   
+                                  {"schema_version":1,"type":"observation","s              r-0.fifo", "receipt":        
+                                  >tatus":"running"}                                       "/tmp/xx1/worker-0.jsonl",   
+                                                                                           "mode": "interactive"}       
+                                                                               Reported    nothing yet; declared when   
+                                                                                           done: done or blocked        
+                                                                               Where       this machine / /tm.../repo   
+                                                                                                                        
+                                                                               CHANGES                                  
+                                                                               Changed     0 files in the worktree,     
+                                                                                           not yet committed            
+                                                                               Full diff   d (everything since the      
+                                                                                           branch base)                 
+                                                                                                                        
+                                                                               CHECKS                                   
+                                                                               Approvals   none                         
+                                                                               Messages    0 exchanged with other       
+                                                                                           heads                        
+                                                                               Coordinate  0 claims / 0 scopes / 0      
+                                                                                           queued / 0 resources         
+                                                                               Claims are files a head means to         
+                                                                               change and scopes the areas it stays     
+                                                                               within; Hydra flags overlap between      
+                                                                               heads before they conflict.              
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  1 head                                                                                                                
+  * live   i10-h00 / running                                                                                            
+ ^/v select | enter/a talk | x remove | n new task | / filter | d diff | tab/shift+tab pane | ? help | q quit           

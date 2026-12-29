@@ -10,14 +10,35 @@ from typing import Any
 from bench_i1_fixture import Fixture, json_lines
 
 
+# The clients' processes are sampled first and the view actions timed after
+# that. The workers keep working through both: a response measured once they are
+# quiet says nothing about a busy project.
+SAMPLED_NS = 30_000_000_000
+ACTIONS_NS = 20_000_000_000
+WORKLOAD_NS = SAMPLED_NS + ACTIONS_NS
+
+
+def interval_ns(case: str) -> int:
+    return 31_250_000 if case in ("sustained-output", "result-output") else 2_000_000_000
+
+
+def scheduled_events(case: str, duration_ns: int) -> int:
+    interval = interval_ns(case)
+    return (duration_ns + interval - 1) // interval
+
+
+def require_busy_actions(actions: list[dict[str, Any]], end_ns: int) -> None:
+    """Every timed action has to end while the workload still runs."""
+    if not actions or any(row["scheduled_deadline_ns"] > end_ns for row in actions):
+        raise RuntimeError("a view action was timed after the workload had ended")
+
+
 def phase_proof(
     fixture: Fixture, case: str, start_ns: int, duration_ns: int
 ) -> list[dict[str, Any]]:
     proofs = []
-    interval = (
-        31_250_000 if case in ("sustained-output", "result-output") else 2_000_000_000
-    )
-    count = (duration_ns + interval - 1) // interval
+    interval = interval_ns(case)
+    count = scheduled_events(case, duration_ns)
     for index, worker in enumerate(fixture.workers):
         records = json_lines(Path(worker["receipt"]))
         armed = [row for row in records if row["event"] == "phase-armed"]

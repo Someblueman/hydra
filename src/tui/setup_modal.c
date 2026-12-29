@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "setup.h"
 #include "setup_flow.h"
 #include "setup_labels.h"
 /* The setup flow's modals over Hosts: the add-host form, the host key (a

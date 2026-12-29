@@ -1,4 +1,9 @@
 #include "internal.h"
+#include "observations.h"
+#include "outline.h"
+#include "run_text.h"
+#include "statistics_view.h"
+#include "work.h"
 #include "step_graph.h"
 /* The Run page: the run in one line, its whole graph, when each step ran,
  * then the selected step with its recorded evidence. */

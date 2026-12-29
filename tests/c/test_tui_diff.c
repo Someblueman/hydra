@@ -1,6 +1,10 @@
 /* The diff page: reading git's output, moving through it, and notes that stay
  * on their lines while the agent goes on (src/tui/diff_*.c). */
 #include "../../src/tui/diff_page.h"
+#include "../../src/tui/diff.h"
+#include "../../src/tui/loop.h"
+#include "../../src/tui/observations.h"
+#include "../../src/tui/work.h"
 
 static int failures;
 static void check(bool ok, const char *name) {

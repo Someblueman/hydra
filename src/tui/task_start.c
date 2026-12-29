@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "actions.h"
+#include "observations.h"
+#include "terminals.h"
+#include "work.h"
 #include "setup_json.h"
 #include "setup_model.h"
 #include "planning_prompt.h"

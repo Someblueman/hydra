@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "observations.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "run_text.h"
 #include "pull_requests.h"
 /* Details of one head. A headless head is described by the steps that run
  * on it (agent, model, tokens, live output), never as a terminal that is

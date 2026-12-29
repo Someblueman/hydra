@@ -1,6 +1,7 @@
 #ifndef HYDRA_TUI_SETTINGS_H
 #define HYDRA_TUI_SETTINGS_H
 #include "internal.h"
+#include "capture.h"
 /* The Settings screen: what `hydra tui --settings-data` says is set
  * (settings_model.c), drawn as one list with the selected setting beside it
  * (settings_draw.c), and changed through the same commands a user would type

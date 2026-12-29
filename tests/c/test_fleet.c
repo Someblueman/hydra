@@ -10,7 +10,7 @@
 #include "fleet/enrollment/receiver.h"
 #include "fleet/placement/placement.h"
 #include "fleet/revocation/revocation.h"
-#include "fleet/task/task.h"
+#include "fleet/task/task_control.h"
 #include "fleet/agent/agent.h"
 #include "fleet/workflow/workflow_drive.h"
 #include "fleet/fleet.h"

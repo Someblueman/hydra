@@ -9,7 +9,7 @@
  * bytes, compiled by the one compiler under the base run's own policy and
  * recorded as version N+1 beside the earlier rounds. Nothing here executes:
  * execution is the ordinary exact-digest `workflow plan run` path, and the
- * shell owns every directory this module writes into. */
+ * caller owns every directory this module writes into. */
 #define PLAN_EXPANSION "hydra-plan-expansion-1"
 #define PLAN_EXPANSION_RECORD "hydra-plan-expansion-record-1"
 #define PLAN_EXPANSION_ROUNDS 16U
@@ -71,7 +71,7 @@ json_object *px_classify_claims(const struct px_chain *chain, json_object *propo
 json_object *px_resolve_dependencies(const struct px_chain *chain, json_object *proposal, json_object **rows, json_object **assets, json_object **inputs);
 /* Admits one proposal into directory (proposal.json, compiled.json, then
  * expansion.json last) as round chain->count. expansions names the chain
- * directory the shell publishes the round into. Returns the envelope result. */
+ * directory the caller publishes the round into. Returns the envelope result. */
 json_object *px_admit(const char *directory, const char *expansions, const struct px_chain *chain, json_object *proposal, const char *source, long recorded_at);
 /* Read-only view of the chain with claim, dependency and run states. */
 json_object *px_show(const struct px_chain *chain);

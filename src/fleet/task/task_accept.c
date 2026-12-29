@@ -136,7 +136,7 @@ json_object *task_accept(json_object *package, const char *key, int generation) 
         result = f_error("fleet-task-submit", "capability_unavailable", "the task requires a capability this receiver does not implement"); goto done;
     }
     if (!executable("git", "--version") || !executable(f_hydra, "version")) {
-        result = f_error("fleet-task-submit", "missing_dependency", "the receiving host requires working Git and the Hydra shell CLI"); goto done;
+        result = f_error("fleet-task-submit", "missing_dependency", "the receiving host requires working Git and the hydra command"); goto done;
     }
     if (f_stopped) { result = f_error("fleet-task-submit", "cancelled", "submission was interrupted before acceptance"); goto done; }
     accepted = json_object_new_object(); json_object_object_add(accepted, "schema_version", json_object_new_int(1));

@@ -2,6 +2,7 @@
 #define HYDRA_TUI_WAKES_H
 /* What wakes (hydra wake) want from the user, for Inbox: events that
  * could not start an agent, and wakes whose check fails. Read with hydra wake tui-data. Include after internal.h. */
+#include "capture.h"
 #include "keys.h"
 #include <time.h>
 

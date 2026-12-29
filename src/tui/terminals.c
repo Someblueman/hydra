@@ -1,14 +1,19 @@
 #include "internal.h"
+#include "../kettle/pty_posix.h"
+#include "../kettle/terminal.h"
+#include "actions.h"
+#include "capture.h"
+#include "diff.h"
+#include "observations.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "terminals.h"
 #include "wake.h"
 #include "../hydra_tmux.h"
 #include <poll.h>
 #define TERMINAL_BACKLOG (8U*1024U*1024U)
 /* Hydra owns the attachment set. Each PTY owns only an attach client; tmux
  * continues owning the agent session when a client is closed or the UI exits. */
-
-
-
-
 
 struct native_terminal *native_terminal_selected(struct app *app) {
     if (!app->terminals) return NULL;

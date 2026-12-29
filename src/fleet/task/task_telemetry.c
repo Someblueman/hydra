@@ -1,6 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "fleet/support/json.h"
-#include "fleet/task/task.h"
+#include "fleet/task/task_control.h"
 #include <string.h>
 #include <sys/resource.h>
 #include <time.h>

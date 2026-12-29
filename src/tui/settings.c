@@ -1,5 +1,8 @@
 #include "settings.h"
 #include "pull_requests.h"
+#include "actions.h"
+#include "capture.h"
+#include "settings_page.h"
 /* The Settings screen: reading what is set, its keys, and changing a setting
  * through the command a user would type for it. See settings.h. */
 

@@ -1,5 +1,8 @@
 #ifndef HYDRA_TUI_ATTENTION_H
 #define HYDRA_TUI_ATTENTION_H
+
+#define NATIVE_ATTENTION_ITEMS 512U
+#define NATIVE_ATTENTION_SEEN 512U
 /* The attention read (`hydra workflow attention-data`, or the fleet's) and
  * the per-user seen store (attention.c). Inbox (inbox.c) lists the items;
  * this module owns their parsing, wording and seen markers. Include it after

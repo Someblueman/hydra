@@ -1,4 +1,12 @@
 #include "internal.h"
+#include "hosts.h"
+#include "loop.h"
+#include "observations.h"
+#include "onboarding_view.h"
+#include "setup.h"
+#include "terminal.h"
+#include "terminals.h"
+#include "work.h"
 #include "fleet_budget.h"
 #include "wake.h"
 #include <poll.h>

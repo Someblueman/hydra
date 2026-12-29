@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "plan_view.h"
+#include "terminals.h"
+#include "work.h"
 /* Hydra-authored messages typed into the planning agent's conversation. The
  * agent reads its terminal, not Hydra's inbox, so interactive heads receive
  * text as input. Typing text is not evidence that the agent acted on it. */

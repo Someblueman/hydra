@@ -6,8 +6,8 @@
 #include <sys/types.h>
 
 /* The local head snapshot read straight from Hydra's state store, as
- * protocol rows (`hydra-tui --data` prints them), without starting the shell
- * CLI. This file knows only the store's files; what tmux and git alone can
+ * protocol rows (`hydra-tui --data` prints them), without starting the
+ * hydra command. This file knows only the store's files; what tmux and git alone can
  * say (live sessions, uncommitted files) is handed in by the caller. The rows
  * of records of every kind are pinned by tests/test_tui_store_rows.sh. */
 

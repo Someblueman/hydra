@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "run_text.h"
 #include "step_graph.h"
 /* A recorded run as a step graph, and the branch its result is on. */
 

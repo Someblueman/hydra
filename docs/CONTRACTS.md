@@ -21,9 +21,8 @@ delivered through the tmux session and a per-instance launcher.
 See the [3.0.0 changelog](../CHANGELOG.md#300---2026-10-17).
 Interactive Codex restore retains cwd-scoped latest-session selection; headless
 resume binds an exact recorded session.
-Internal shell function names,
-module layout, renderer details, caches, and on-disk temporary files are not public
-contracts.
+Internal function names, module layout, renderer details, caches, and on-disk
+temporary files are not public contracts.
 
 ## Compatibility and negotiation
 
@@ -158,7 +157,7 @@ There is one now; both options are accepted and change nothing.
   breaker announces itself in `.events.lock.breaking.<pid>` beside the lock,
   gives way to any other live process's announcement, checks again that the
   lock is still the stale one, renames it to `.events.lock.dead.<pid>` and
-  deletes it under that name. A shell writer that is watching a lock without
+  deletes it under that name. A writer of an earlier release that is watching a lock without
   an owner record keeps `.events.lock.watch.<pid>` meanwhile. A writer that is
   killed can leave one of these entries behind; the announcement of a dead
   process does not count and other writers never delete it.
@@ -456,8 +455,8 @@ that is the cause, or no longer compiles, with the compile `diagnostics` in
 `data`), `branch_exists` (a spawn branch already exists locally or on `origin`,
 named), `invalid_source` (spawn branches cannot be checked), `materialize_failed`
 (the admitted definition cannot be staged) and `invalid_or_stale_plan` (the
-artifact cannot be read or is not a supported compilation). The shell's
-`head_exists` (durable head state) is unchanged. Every planning error carries a
+artifact cannot be read or is not a supported compilation). `head_exists`
+(durable head state) is unchanged. Every planning error carries a
 `recovery` for its own command; `invalid_or_stale_plan` remains the catch-all of
 commands that fail without a specific reason.
 Structured v3 reports require each obligation's `measurements` evidence to contain
@@ -1346,7 +1345,7 @@ for local preparation and validation. Task protocol 1 advertises `task-accept`
 and `task-status`: receiver-owned receipts and pending launch intent are published
 durably, and keys deduplicate across projects in one receiving-host state directory.
 `task-start` adds an explicitly authorized detached owner, permanent launch claim,
-and existing shell exec/workflow attempt identity. Loss of the owner is unknown,
+and existing exec/workflow attempt identity. Loss of the owner is unknown,
 never permission to replay. `task-cancel` records cancellation independently from
 transport acknowledgment; `task-logs` returns bounded byte ranges from owner or
 recorded worker streams with stable run/step/attempt selectors. Cancellation
@@ -1470,7 +1469,7 @@ is an observation, not verification or approval. Remote task packages bind an ex
 source commit, selected regular-file inputs, output declarations, capabilities, and
 deadlines; checksums detect changes but do not replace SSH authentication.
 
-Admission is enforced by the receiving host's shell authority under one lock. FIFO
+Admission is enforced by the receiving host under one lock. FIFO
 queue deadlines, host/project limits, labels, disk floors, and retained unknown
 reservations apply to exec, gates, heads, resume, workflows, and remote tasks. A
 capacity snapshot is observational and never grants a slot; a reservation is not an

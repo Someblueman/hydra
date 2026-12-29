@@ -117,6 +117,12 @@ test-one: $(SHELL_TEST_PREREQS)
 	BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "test-one-$$name" "tests/test_$$name.sh" && \
 		cat "$(BUILD_DIR)/test-logs/test-one-$$name.log"
 
+# Where a command is: its function and the tests that run it. All commands, or
+# with C=<name> that one with each of its words.
+.PHONY: command-index
+command-index:
+	@sh scripts/command-index.sh $(C)
+
 # Group-writable umask lane (Ubuntu's default 002): Hydra state stays private
 # and readers keep refusing shared state, while worktrees follow the umask.
 UMASK_FLEET_CASES = dag-crash-2 dag-parallelism-1
@@ -126,7 +132,7 @@ test-umask: fleet-test-build
 	@umask 002 && $(MAKE) $(addprefix fleet-case-,$(UMASK_FLEET_CASES))
 	@umask 002 && $(MAKE) test-one T=umask_state
 
-# Optional read-only native helper. The shell CLI remains the mutation authority.
+# The token usage helper. It only reads.
 build-core: $(BUILD_DIR)/hydra-core
 
 build-tui: $(BUILD_DIR)/hydra-tui
@@ -301,7 +307,7 @@ $(BUILD_DIR)/test-tui-wakes: $(call test_objects,tests/c/test_tui_wakes.c tests/
 	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
 # Includes the sources whose dialogs and commands it stands in for.
-TUI_HELD = actions inbox commands task_start plan_decide
+TUI_HELD = actions inbox inbox_repairs commands task_start plan_decide
 $(BUILD_DIR)/test-tui-held: $(call test_objects,tests/c/test_tui_held.c tests/c/tui_no_snapshot.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o $(TUI_HELD:%=%.o)),$(TUI_OBJECTS))
 	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
@@ -348,7 +354,7 @@ TUI_PTY_PARTS = review screens failures endings workspace
 ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
 TUI_PTY_PARTS = selected
 endif
-REFRESH_COST_CASES = activity rationing quiet inbox workflow-reads slow-read slow-git cost
+REFRESH_COST_CASES = activity rationing quiet inbox workflow-reads slow-read slow-git cost empty-output
 TUI_PTY_CASES = $(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)) $(addprefix tui-pty-part-,$(TUI_PTY_PARTS))
 test-tui-pty: build-tui $(BUILD_DIR)/test-tui-pty
 	+@$(call run_parallel,$(PTY_JOBS),test-tui-pty-cases)
@@ -647,16 +653,18 @@ test-plan-inspection: build-fleet
 # C analysis and reviewed complexity ceiling; use the native build flags.
 CLANG_TIDY ?= scripts/clang-tidy.sh
 QUALITY_C_SYSROOT = $(shell if [ "$$(uname -s)" = Darwin ]; then xcrun --show-sdk-path; fi)
-# glibc writes tolower as a macro with branches, which would count; macOS does not.
-QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
-.PHONY: quality-c test-quality-c
+# System headers write some functions as macros with branches, which would count:
+# tolower in glibc, snprintf and its like in macOS. These flags take those away; the
+# end of the baseline has the functions that still score higher on macOS.
+QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
+.PHONY: quality-c quality-c-lower test-quality-c
 .PHONY: quality-c-flags
 quality-c-flags:
 	@printf '%s\n' $(QUALITY_C_FLAGS)
 
-quality-c:
+quality-c quality-c-lower:
 	@pkg-config --exists json-c
-	@sh scripts/quality-c.sh docs/quality/cognitive-complexity.tsv $(CLANG_TIDY) $(NATIVE_SOURCES) $(wildcard tests/c/*.c tests/native/*.c tests/fixture/*.c tests/kettle/*.c examples/planning/native/*.c examples/planning/feature/*.c) -- $(QUALITY_C_FLAGS)
+	@sh scripts/quality-c.sh $(if $(filter quality-c-lower,$@),--lower) docs/quality/cognitive-complexity.tsv $(CLANG_TIDY) $(NATIVE_SOURCES) $(wildcard tests/c/*.c tests/native/*.c tests/fixture/*.c tests/kettle/*.c examples/planning/native/*.c examples/planning/feature/*.c) -- $(QUALITY_C_FLAGS)
 
 test-quality-c:
 	@sh tests/quality_c_cases.sh "$(CLANG_TIDY)"

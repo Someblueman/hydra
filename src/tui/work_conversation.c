@@ -1,4 +1,12 @@
 #include "internal.h"
+#include "observations.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "statistics_view.h"
+#include "terminals.h"
+#include "transcript.h"
+#include "work.h"
 #include "pull_requests.h"
 /* Work's conversation: the selected head's agent. Not attached, it shows the
  * head's latest output read-only (one capture of that head per refresh); a

@@ -40,4 +40,21 @@ printf 'old.c\tcut\n' >> baseline.tsv
 if check old.c; then fail 'a broken baseline was accepted'; fi
 rm baseline.tsv
 if check old.c; then fail 'a missing baseline was accepted'; fi
+# A call that goes on with a condition has its result looked at.
+cat > joined.c <<'C'
+    if (f_copy(a, size, text) ||
+        f_copy(b, size, text) ||
+        snprintf(c, size, "%s", text) >= (int)size) return -1;
+    ok = first &&
+        snprintf(c, size, "%s", text) < (int)size;
+    switch (kind) {
+    case ONE:
+        snprintf(c, size, "one");
+    }
+done:
+    snprintf(c, size, "two");
+C
+printf 'joined.c\tcut\t0\n' > baseline.tsv
+if check joined.c; then fail 'the call after a label was missed'; fi
+grep -q 'joined.c: 2 calls that can cut text' check.log || fail 'a call in a condition was counted'
 echo 'C call limits: ok'

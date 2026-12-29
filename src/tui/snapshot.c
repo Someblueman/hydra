@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "internal.h"
+#include "capture.h"
 #include "fleet_budget.h"
 #include "snapshot.h"
 #include "store.h"
@@ -13,8 +14,8 @@
 /* A refresh of the local head snapshot (snapshot.h). In order: the project is
  * located once (one git command for the life of the process), the store is
  * read in this process, and then, side by side, tmux lists the live sessions,
- * git counts the uncommitted files that are on screen, and the shell
- * CLI describes leftover worktrees if the store shows any could exist. The
+ * git counts the uncommitted files that are on screen, and the hydra
+ * command describes leftover worktrees if the store shows any could exist. The
  * rows are written when the last of them has ended.
  *
  * git reads a whole worktree to count its uncommitted files, so it is asked

@@ -219,6 +219,21 @@ assert_equal 2 "$(pane_count templated)" "a template's layout is applied"
 hydra spawn plain --template two --layout default
 assert_equal 1 "$(pane_count plain)" "--layout wins over the template"
 
+echo "Testing what a terminal shows..."
+tmux send-keys -t "=plain:" 'printf "mark-%s\n" 42' Enter
+tries=0
+hydra tail plain -n 20
+until [ "$tries" -ge 50 ] || printf '%s' "$out" | grep -q mark-42; do
+    tries=$((tries + 1))
+    sleep 0.1
+    hydra tail plain -n 20
+done
+assert_success "$status" "tail reads a head's terminal"
+assert_contains "$out" "last 20 lines" "tail says how much it shows"
+assert_contains "$out" "mark-42" "tail shows what the terminal does"
+hydra wait-idle -s 1 -t 20
+assert_success "$status" "wait-idle returns once every terminal is quiet"
+
 echo "Testing output that cannot be written..."
 if [ -c /dev/full ] && [ -x "${HYDRA_CORE:-}" ]; then
     status=0

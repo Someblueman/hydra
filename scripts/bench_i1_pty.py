@@ -22,6 +22,8 @@ from bench_i1_process import ProcessCounters
 # ">" in ASCII or the block bar in UTF-8), then its footer ("50 heads").
 LIST_RULE = re.compile(r" Heads [-─]+ (\d+)  (\S+) [-─]")
 LIST_ROW = re.compile(r" ([> ▌])\S (\S+)(?: +\S+)* *")
+# With room, a second line under a head or run says what it does.
+LIST_DETAIL = re.compile(r" [> \u258c] {2,6}\S.*")
 # A run row ("> * run NAME  1/4", collapsed or expanded) is not a head.
 LIST_RUN = re.compile(r" [> \u258c][>v\u25b8\u25be] \S run .*")
 LIST_FOOTER = re.compile(r"  (\d+) heads?(?: (?:/|·) .*)? *")
@@ -63,6 +65,8 @@ def owned_heads_visible(
             ended = True
             continue
         if not ended and LIST_RUN.fullmatch(part):
+            continue
+        if not ended and rows and LIST_DETAIL.fullmatch(part):
             continue
         match = LIST_ROW.fullmatch(part)
         if ended or not match:

@@ -3,6 +3,8 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "statistics.h"
+#include "../hydra_statistics.h"
+#include "statistics_view.h"
 /* Remote cohorts are a view over the recorded task evidence of the matched
  * runs. Nothing here samples processes or hosts; a cohort without a
  * measurement says so and why. */

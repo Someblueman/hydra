@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "plan_view.h"
+#include "run_text.h"
+#include "work.h"
 #include "plan_draft.h"
 #include "plan_summary.h"
 #include "step_graph.h"

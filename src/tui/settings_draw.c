@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "pane.h"
+#include "settings_page.h"
 /* The Settings screen's drawing: the list under its headings, and beside it
  * (from 90 columns; beneath it on a narrower screen, where there is room)
  * what the selected setting does, what it applies to and how it was set. */

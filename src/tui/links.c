@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "../hydra_statistics.h"
+#include "observations.h"
 /* Read-only association snapshot; workflow and head identities remain authoritative. */
 
 

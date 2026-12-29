@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "capture.h"
+#include "plan_view.h"
 #include <dirent.h>
 #include <fcntl.h>
 /* Planning presentation only. The hydra command compiles and admits execution. */

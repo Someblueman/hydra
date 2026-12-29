@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "outline.h"
+#include "remote_view.h"
 /* Execution location is an attribute of every row and one filter over the
  * same views: all work, local work, remote work, or one host. The filter
  * never changes what Hydra knows; it changes what the list shows. */

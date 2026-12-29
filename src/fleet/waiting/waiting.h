@@ -25,7 +25,7 @@
  *   turn        the agent finished its turn and has nothing else running
  * Keys are <agent>/<tool>/<digest of the input> for Claude Code, where `-` is
  * the main agent and a subagent has its own ID, `notice` and `turn`; for the
- * others status/<id>. state/lifecycle.c and src/tui/store_rows.c read it.
+ * others status/<id>. state/lifecycle.c and src/tui/store_heads.c read it.
  *
  * Claude Code shows its own prompt while the hook of a permission still runs,
  * and takes whichever answers first. So the hook that records a wait stays, and

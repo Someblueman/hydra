@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "actions.h"
+#include "capture.h"
+#include "review.h"
+#include "run_text.h"
 
 #define REVIEW_LIMIT (1024U * 1024U)
 #define REVIEW_LINE 8192U

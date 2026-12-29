@@ -1,6 +1,9 @@
 #!/bin/sh
 # Compare cognitive complexity by source/function, independent of line numbers.
-# Usage: quality-c.sh <baseline> <clang-tidy> <source>... -- <compiler flag>...
+# Usage: quality-c.sh [--lower] <baseline> <clang-tidy> <source>... -- <compiler flag>...
+#
+# --lower takes back what the baseline allows beyond the scores of today. It
+# never allows more: that is a reviewer's decision, made by hand.
 #
 # Sources are analysed several at a time. A clean analysis depends only on the
 # tool, this script, the checks, the flags and the source with everything it
@@ -107,6 +110,8 @@ if [ "${1:-}" = --analyze ]; then
     exit 0
 fi
 
+lower=0
+if [ "${1:-}" = --lower ]; then lower=1; shift; fi
 baseline="$1" tool="$2"; shift 2
 if [ "$#" -eq 0 ] || [ "$1" = -- ]; then
     echo 'C analysis requires source files' >&2
@@ -249,9 +254,21 @@ awk '
         printf "%s\t%s\t%d\n", path, name, score
     }
 ' "$report" | LC_ALL=C sort -u > "$metrics"
+if [ "$lower" = 1 ]; then
+    awk -F '\t' '
+        FILENAME==ARGV[1] { score[$1,$2]=$3; next }
+        /^# macOS scores/ { kept=1 }
+        kept { print; next }
+        /^[[:space:]]*#/ || NF==0 { print; next }
+        { now=score[$1,$2]; if (now>15) print $1 "\t" $2 "\t" (now<$3 ? now : $3) }
+    ' "$metrics" "$baseline" > "$QUALITY_C_WORK/baseline"
+    cat "$QUALITY_C_WORK/baseline" > "$baseline"
+fi
 awk -F '\t' '
+    /^# macOS scores/ { kept=1 }
     /^[[:space:]]*#/ || NF==0 { next }
     FILENAME==ARGV[1] {
+        if (kept) higher[$1,$2]=1
         if (NF!=3 || $3 !~ /^[0-9]+$/ || $3<=15 || (($1 SUBSEP $2) in allowed)) {
             print "Invalid complexity baseline record: " $0; failed=1
         }
@@ -263,10 +280,13 @@ awk -F '\t' '
             printf "COMPLEXITY %s:%s increased from %d to %d\n", $1, $2, previous, $3
             failed=1
         }
+        if ($3>15) now[key]=$3
         count++
     }
     END {
         if (failed) exit 1
+        for (key in allowed) if (!(key in higher) && now[key]+0<allowed[key]) loose++
+        if (loose) printf "%d functions are simpler than the baseline allows: make quality-c-lower takes that back\n", loose
         printf "C complexity: %d advisory functions, no regressions against the reviewed baseline\n", count
     }
 ' "$baseline" "$metrics"

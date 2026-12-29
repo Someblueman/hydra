@@ -3,6 +3,9 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "statistics.h"
+#include "../hydra_statistics.h"
+#include "run_text.h"
+#include "statistics_view.h"
 /* The head sessions page of the statistics view: every start or resume of a
  * head, how long it lasted and how much of that time its terminal was active
  * or quiet. Active and quiet are inferred from terminal output while a control

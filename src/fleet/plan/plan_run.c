@@ -11,6 +11,7 @@
 #include "fleet/plan/plan_push.h"
 #include "fleet/task/task.h"
 #include "fleet/workflow/workflow_data.h"
+#include "hydra_text.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -231,14 +232,15 @@ static json_object *owned_requirements(json_object *plan, const char *check) {
     return ids;
 }
 void plan_argv_text(json_object *argv, char *out, size_t size) {
-    size_t used = 0;
-    out[0] = '\0';
-    for (size_t i = 0; i < json_object_array_length(argv) && used < size; i++) {
+    struct hydra_text text = {0};
+    char *whole;
+    for (size_t i = 0; i < json_object_array_length(argv); i++) {
         const char *word = f_text(json_object_array_get_idx(argv, i));
-        int n = snprintf(out + used, size - used, "%s%s", i ? " " : "", word ? word : "?");
-        if (n < 0) break;
-        used += (size_t)n;
+        hydra_text_format(&text, "%s%s", i ? " " : "", word ? word : "?");
     }
+    whole = hydra_text_take(&text);
+    (void)hydra_text_show(out, size, whole ? whole : "?");
+    free(whole);
 }
 static bool recorded_equals(const char *attempt, const char *name, const char *commit) {
     char recorded[65];
@@ -252,23 +254,28 @@ static bool subject_commit(const char *attempt, const char *input, char commit[6
 }
 /* Untracked files are not in the commit, and a build may leave them, so they
  * do not fail a check: its evidence says that they were there. */
-static void untracked_note(const char *attempt, char *out, size_t size) {
+static void untracked_note(const char *attempt, struct hydra_text *out) {
     char *count = f_read_line(attempt, "head-untracked", 32), *ignored = f_read_line(attempt, "head-ignored", 512);
-    out[0] = '\0';
-    if (count) (void)snprintf(out, size, "; untracked files not in that commit were present: %s", count);
-    if (ignored) (void)snprintf(out + strlen(out), size - strlen(out), "; ignored files the agent made, not in that commit, were present: %s", ignored);
+    if (count) hydra_text_format(out, "; untracked files not in that commit were present: %s", count);
+    if (ignored) hydra_text_format(out, "; ignored files the agent made, not in that commit, were present: %s", ignored);
     free(count); free(ignored);
 }
-static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject, const char *note) {
-    json_object *report = json_object_new_object();
-    char command[1024], evidence[1700];
+/* NULL when the evidence cannot be written down whole. */
+static json_object *command_evidence(json_object *plan, json_object *check, json_object *step, const char *commit, const char *subject, const char *attempt) {
+    json_object *report;
+    struct hydra_text text = {0};
+    char command[1024], *evidence;
     plan_argv_text(f_field(f_field(step, "args"), "argv"), command, sizeof(command));
-    (void)snprintf(evidence, sizeof(evidence), "%s exited 0 on commit %s%s", command, commit, note);
+    hydra_text_format(&text, "%s exited 0 on commit %s", command, commit);
+    untracked_note(attempt, &text);
+    if (!(evidence = hydra_text_take(&text))) return NULL;
+    report = json_object_new_object();
     json_object_object_add(report, "schema_version", json_object_new_int(1));
     f_string_add(report, "verdict", "pass");
     f_string_add(report, "subject_sha256", subject);
     json_object_object_add(report, "requirements", owned_requirements(plan, f_string(check, "id")));
     f_string_add(report, "evidence", evidence);
+    free(evidence);
     return report;
 }
 static int write_report(json_object *report, const char *path) {
@@ -280,7 +287,7 @@ static int write_report(json_object *report, const char *path) {
  * first, so whatever the command wrote there never stands as the report. */
 int plan_command_report(const char *run, const char *step, const char *attempt) {
     json_object *compiled = plan_run_definition(run), *plan = f_field(compiled, "plan"), *check, *declaration, *report = NULL;
-    char path[F_PATH], input[F_PATH], commit[65], subject[65], note[500];
+    char path[F_PATH], input[F_PATH], commit[65], subject[65];
     const char *id = plan_command_check(plan, step), *file, *name;
     int status = -1, index = plan_index(f_field(plan, "steps"), step);
     check = id ? plan_find(f_field(plan, "checks"), id) : NULL;
@@ -291,9 +298,8 @@ int plan_command_report(const char *run, const char *step, const char *attempt) 
     if (unlink(path) && errno != ENOENT) goto done;
     if (!plan_id(name) || !subject_commit(attempt, name, commit) ||
         snprintf(input, sizeof(input), "%s/inputs/%s", attempt, name) >= (int)sizeof(input) || f_hash(input, subject)) goto done;
-    untracked_note(attempt, note, sizeof(note));
-    report = command_evidence(plan, check, json_object_array_get_idx(f_field(plan, "steps"), (size_t)index), commit, subject, note);
-    status = write_report(report, path);
+    report = command_evidence(plan, check, json_object_array_get_idx(f_field(plan, "steps"), (size_t)index), commit, subject, attempt);
+    if (report) status = write_report(report, path);
 done:
     json_object_put(report); json_object_put(compiled);
     return status;

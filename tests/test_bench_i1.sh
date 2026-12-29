@@ -79,9 +79,21 @@ try:
 finally:
     completed_cleanup = fixture.cleanup()
     assert completed_cleanup['cleanup_ok'], completed_cleanup
-from bench_i1_workload import phase_proof, retain_sink_evidence
+from bench_i1_workload import SAMPLED_NS, WORKLOAD_NS, phase_proof, require_busy_actions, retain_sink_evidence, scheduled_events
 from bench_i1_actions import wait_until
 import time
+# The view actions of a measurement start when sampling ends and each has four
+# seconds; the workload has to last longer than the last of them.
+last = SAMPLED_NS + 16_000_000_000
+require_busy_actions([{'scheduled_deadline_ns': last}], WORKLOAD_NS)
+for actions, end in (([{'scheduled_deadline_ns': last}], SAMPLED_NS), ([], WORKLOAD_NS)):
+    try:
+        require_busy_actions(actions, end)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('actions timed after the workload were accepted')
+assert scheduled_events('result-output', WORKLOAD_NS) == 1600
 pressure = out/'pressure-control'
 pressure.mkdir()
 fixture = Fixture(source, build, pressure, 1, 'headless')

@@ -1,4 +1,16 @@
 #include "internal.h"
+#include "actions.h"
+#include "capture.h"
+#include "diff.h"
+#include "observations.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "review.h"
+#include "run_text.h"
+#include "settings_page.h"
+#include "setup.h"
+#include "statistics_view.h"
+#include "work.h"
 #include "epics.h"
 #include "wakes.h"
 #include "fleet_budget.h"
@@ -275,7 +287,7 @@ static void observation_tick(struct app *app, size_t source, bool request) {
 }
 
 /* `hydra fleet tui` (the compatibility entry) reads the fleet helper's own
- * stream; `hydra tui` reads it through the shell, which answers with an empty
+ * stream; `hydra tui` reads it through the hydra command, which answers with an empty
  * stream when no host is registered or the helper is not built. */
 static void remote_source_tick(struct app *app, bool request) {
     struct native_capture *p=&app->observations->jobs[OBSERVE_REMOTE];

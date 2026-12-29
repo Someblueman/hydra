@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "actions.h"
 #include "setup_flow.h"
 /* What a ready host offers: put a project on it, start a task in that
  * project, or show its work. The CLI plans and copies the project

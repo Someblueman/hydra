@@ -1,7 +1,7 @@
 #include "fleet/messages/messages.h"
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
-#include "fleet/support/process.h"
+#include "fleet/support/process_control.h"
 #include "fleet/agent/agent.h"
 #include "fleet/task/task.h"
 #include <errno.h>
@@ -12,7 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Borrowed strings from the unchanged shell/native argv transport. */
+/* Borrowed strings from the argv of hydra-fleet agent-run. */
 struct run_request {
     const char *profile, *prompt_path, *directory, *project, *head, *instance;
     const char *resume_run, *answer_path, *seconds_text, *required, *retain_text;
@@ -190,12 +190,57 @@ static bool invoke_agent(json_object *profile, json_object *args, const char *pr
     return !f_run_controlled(command, stdin_prompt ? prompt : NULL, stdin_prompt ? strlen(prompt) : 0, seconds ? seconds : 86400, cap, &control) && cap->status != 127;
 }
 
-/* Internal argv transport, invoked only by the shell exec supervisor. */
 static void record_events(json_object *record, const struct agent_stream *stream) {
     json_object_object_add(record, "events", json_object_get(stream->events));
     if (stream->events_truncated) json_object_object_add(record, "events_truncated", json_object_new_boolean(true));
 }
 
+static bool limits_valid(const struct run_request *request) {
+    const char *seconds = request->seconds_text;
+    return *seconds && strspn(seconds, "0123456789") == strlen(seconds) && strtoul(seconds, NULL, 10) <= 86400 &&
+        (!strcmp(request->retain_text, "0") || !strcmp(request->retain_text, "1"));
+}
+/* The head that the agent runs for: its directory, where its current instance
+ * is recorded, and its branch, which the caller frees. */
+static bool run_head(const struct run_request *request, char root[F_PATH], char current[F_PATH], char **branch) {
+    char path[F_PATH];
+    if (!identity(request->project, "project_") || !identity(request->head, "head_") || !identity(request->instance, "instance_") ||
+        f_format(root, F_PATH, "%s/projects/%s/heads/%s", f_state_root(), request->project, request->head) ||
+        f_path(current, F_PATH, root, "current-instance") || f_path(path, sizeof(path), root, "branch") || !(*branch = f_read(path, 512))) return false;
+    (*branch)[strcspn(*branch, "\r\n")] = '\0';
+    return true;
+}
+/* The one of hydra exec (src/fleet/exec) may reach the same deadline before this helper does.
+ * Its durable marker distinguishes deadline signals from user cancellation. */
+static void deadline_marker(const char *directory, struct f_capture *cap) {
+    char path[F_PATH]; struct stat timed;
+    if (f_path(path, sizeof(path), directory, ".timed-out") || lstat(path, &timed) || !S_ISREG(timed.st_mode)) return;
+    cap->timeout = true; cap->status = 124;
+}
+static int run_status(struct agent_stream *stream, struct f_capture *cap, bool invoked) {
+    if (strcmp(stream->adapter, "none") && stream->received != stream->consumed && !cap->cancelled && !f_stopped && !cap->timeout) stream->malformed = true;
+    /* The provider's final status may have arrived while the store was busy. */
+    if (invoked && !cap->cancelled && !cap->timeout) agent_observe_final(stream);
+    if (stream->stale || stream->malformed) return 125;
+    return stream->permission ? 3 : ended_status(stream, cap);
+}
+static bool write_answer(const char *path, const struct agent_stream *stream, const struct f_capture *cap) {
+    bool plain = !strcmp(stream->adapter, "none"); const char *answer = plain ? cap->out : stream->answer;
+    size_t bytes = plain ? cap->out_bytes + stream->dropped[0] : answer ? strlen(answer) : 0;
+    return answer && bytes <= AGENT_OUTPUT_LIMIT && !f_write(path, answer, bytes, false);
+}
+/* Keeps the raw output below the head, under the name of the run: the
+ * directory above the one of the agent. False when there is no such place. */
+static bool retain_output(json_object *record, const char *directory, const char *root, const struct agent_stream *stream, const struct f_capture *cap, int *status) {
+    char parent[F_PATH], *slash; bool retained;
+    if (f_copy(parent, sizeof(parent), directory) || !(slash = strrchr(parent, '/'))) return false;
+    *slash = '\0'; slash = strrchr(parent, '/');
+    retained = slash && !agent_retain(root, slash + 1, cap);
+    if (!retained) *status = 125;
+    json_object_object_add(record, "raw_retained", json_object_new_boolean(retained));
+    json_object_object_add(record, "raw_truncated", json_object_new_boolean(cap->out_bytes + stream->dropped[0] > AGENT_OUTPUT_LIMIT || cap->err_bytes + stream->dropped[1] > AGENT_OUTPUT_LIMIT));
+    return true;
+}
 json_object *agent_run_cli(int argc, char **argv) {
     json_object *profile = NULL, *probe = NULL, *result = NULL, *record = NULL, *values = NULL, *args = NULL, *prior = NULL, *added = NULL;
     char *prompt = NULL, *branch = NULL, root[F_PATH], current[F_PATH], path[F_PATH], worktree[F_PATH], hash[65], prompt_hash[65];
@@ -209,12 +254,7 @@ json_object *agent_run_cli(int argc, char **argv) {
     if (!json_object_get_boolean(f_field(f_field(probe, "probed"), "executable_available")) ||
         !json_object_get_boolean(f_field(f_field(probe, "probed"), "invocation_help"))) goto invalid;
     if (request.preflight) { result = f_success("agent-preflight", json_object_get(probe)); goto done; }
-    if (!*request.seconds_text || strspn(request.seconds_text, "0123456789") != strlen(request.seconds_text) || strtoul(request.seconds_text, NULL, 10) > 86400 ||
-        (strcmp(request.retain_text, "0") && strcmp(request.retain_text, "1"))) goto invalid;
-    if (!getcwd(worktree, sizeof(worktree)) || !identity(request.project, "project_") || !identity(request.head, "head_") || !identity(request.instance, "instance_") ||
-        snprintf(root, sizeof(root), "%s/projects/%s/heads/%s", f_state_root(), request.project, request.head) >= (int)sizeof(root) ||
-        f_path(current, sizeof(current), root, "current-instance") || f_path(path, sizeof(path), root, "branch") || !(branch = f_read(path, 512))) goto invalid;
-    branch[strcspn(branch, "\r\n")] = '\0';
+    if (!limits_valid(&request) || !getcwd(worktree, sizeof(worktree)) || !run_head(&request, root, current, &branch)) goto invalid;
     stream.adapter = f_string(profile, "adapter"); stream.branch = branch; stream.instance = request.instance; stream.current_path = current;
     stream.events = json_object_new_array();
     if (agent_stop(&stream)) goto invalid;
@@ -242,36 +282,11 @@ json_object *agent_run_cli(int argc, char **argv) {
     live_fd = live_stream_open(request.directory);
     invoked = invoke_agent(profile, args, prompt, (unsigned)strtoul(request.seconds_text, NULL, 10), &stream, &cap, live_fd);
     live_stream_close(live_fd, request.directory);
-
     unlink(path);
-    /* The one of hydra exec (src/fleet/exec) may reach the same deadline before this helper does.
-     * Its durable marker distinguishes deadline signals from user cancellation. */
-    {
-        struct stat timed;
-        if (!f_path(path, sizeof(path), request.directory, ".timed-out") && !lstat(path, &timed) && S_ISREG(timed.st_mode)) {
-            cap.timeout = true; cap.status = 124;
-        }
-    }
-    if (strcmp(stream.adapter, "none") && stream.received != stream.consumed && !cap.cancelled && !f_stopped && !cap.timeout) stream.malformed = true;
-    /* The provider's final status may have arrived while the store was busy. */
-    if (invoked && !cap.cancelled && !cap.timeout) agent_observe_final(&stream);
-    if (stream.stale || stream.malformed) status = 125;
-    else if (stream.permission) status = 3;
-    else status = ended_status(&stream, &cap);
-    if (!status && *request.answer_path) {
-        const char *answer = !strcmp(stream.adapter, "none") ? cap.out : stream.answer;
-        size_t bytes = !strcmp(stream.adapter, "none") ? cap.out_bytes + stream.dropped[0] : (answer ? strlen(answer) : 0);
-        if (!answer || bytes > AGENT_OUTPUT_LIMIT || f_write(request.answer_path, answer, bytes, false)) status = 125;
-    }
-    if (!strcmp(request.retain_text, "1")) {
-        char parent[F_PATH], *slash;
-        if (f_copy(parent, sizeof(parent), request.directory) || !(slash = strrchr(parent, '/'))) goto invalid;
-        *slash = '\0'; slash = strrchr(parent, '/');
-        bool retained = slash && !agent_retain(root, slash + 1, &cap);
-        if (!retained) status = 125;
-        json_object_object_add(record, "raw_retained", json_object_new_boolean(retained));
-        json_object_object_add(record, "raw_truncated", json_object_new_boolean(cap.out_bytes + stream.dropped[0] > AGENT_OUTPUT_LIMIT || cap.err_bytes + stream.dropped[1] > AGENT_OUTPUT_LIMIT));
-    }
+    deadline_marker(request.directory, &cap);
+    status = run_status(&stream, &cap, invoked);
+    if (!status && *request.answer_path && !write_answer(request.answer_path, &stream, &cap)) status = 125;
+    if (!strcmp(request.retain_text, "1") && !retain_output(record, request.directory, root, &stream, &cap, &status)) goto invalid;
     json_object_object_add(record, "exit_status", json_object_new_int(status));
     f_string_add(record, "state", end_state(status, &cap, &stream));
     json_object_object_add(record, "finished_at", json_object_new_int64((int64_t)time(NULL)));

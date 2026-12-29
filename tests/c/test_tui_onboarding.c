@@ -8,6 +8,9 @@
 #endif
 #include "test_tui_screen.inc"
 #include "../../src/tui/onboarding_flow.h"
+#include "../../src/tui/loop.h"
+#include "../../src/tui/onboarding_view.h"
+#include "../../src/tui/transcript.h"
 
 static bool load(struct onb_model *m, const char *name) {
     char path[4096];

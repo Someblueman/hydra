@@ -3,6 +3,9 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "statistics.h"
+#include "../hydra_statistics.h"
+#include "observations.h"
+#include "statistics_view.h"
 /* View state is caller-owned and independent of head/graph selection. */
 
 

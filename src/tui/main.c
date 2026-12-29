@@ -1,4 +1,19 @@
 #include "internal.h"
+#include "diff.h"
+#include "hosts.h"
+#include "loop.h"
+#include "observations.h"
+#include "onboarding_view.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "settings_page.h"
+#include "setup.h"
+#include "statistics_view.h"
+#include "terminal.h"
+#include "terminals.h"
+#include "transcript.h"
+#include "work.h"
 #include "snapshot.h"
 #include "attention.h"
 #include "inbox.h"
@@ -102,14 +117,6 @@ static void app_release(struct app *app) {
     model_release(app);
 }
 
-/* Where the file of an option that names one document goes; NULL for others. */
-static const char **document_option(struct screen_fixtures *f, const char *option) {
-    if (!strcmp(option, "--review-fixture")) return &f->review;
-    if (!strcmp(option, "--limits-fixture")) return &f->limits;
-    if (!strcmp(option, "--settings-fixture")) return &f->settings;
-    return strcmp(option, "--diff-fixture") ? NULL : &f->diff;
-}
-
 static bool prepare_screen(struct app *app, const struct screen_fixtures *f) {
     size_t i;
     /* An unreadable stream is a screen too: unavailable, or stale after a good one. */
@@ -132,12 +139,21 @@ static bool prepare_screen(struct app *app, const struct screen_fixtures *f) {
 }
 
 
-static int render_fixture(struct app *app, const char *fixture, const char *remote_fixture, const char *workflow_fixture,
-                      const char *statistics_fixture, const struct onboarding_fixtures *onboarding,
-                      const struct screen_fixtures *screen, unsigned frames, int page) {
+/* What the command line asks for besides what it sets in the app itself. */
+struct startup {
+    const char *fixture, *remote_fixture, *workflow_fixture, *statistics_fixture, *theme;
+    struct onboarding_fixtures onboarding;
+    struct screen_fixtures screen;
+    unsigned frames;
+    int page;
+    bool explicit_view, print_keys, print_data;
+};
+
+static int render_fixture(struct app *app, const struct startup *start) {
+    const struct onboarding_fixtures *onboarding = &start->onboarding;
     unsigned frame;
-    int status = accept_fixture(app, fixture);
-    if (!status && remote_fixture) status = accept_fixture(app, remote_fixture);
+    int status = accept_fixture(app, start->fixture);
+    if (!status && start->remote_fixture) status = accept_fixture(app, start->remote_fixture);
     if (!status && (onboarding->export_file || onboarding->intent_file)) {
         app->view = 6;
         status = native_onboarding_fixture(app, onboarding->export_file, onboarding->intent_file, onboarding->screen);
@@ -145,7 +161,7 @@ static int render_fixture(struct app *app, const char *fixture, const char *remo
     }
     if (status) return status;
     record_snapshot(app, true);
-    if (workflow_fixture && load_workflow_fixture(app, workflow_fixture)) return 2;
+    if (start->workflow_fixture && load_workflow_fixture(app, start->workflow_fixture)) return 2;
     /* --task selects a head, as it does when the interactive view opens; a
      * remote task is selected by its task id. */
     if (app->pending_task[0] && head_for_branch(app, app->pending_task))
@@ -155,10 +171,10 @@ static int render_fixture(struct app *app, const char *fixture, const char *remo
         for (i = 0; i < app->model.task_count; i++)
             if (!strcmp(app->model.tasks[i].task_id, app->pending_task)) { app->task_row = true; app->task_selected = i; }
     }
-    if (statistics_fixture && load_statistics_fixture(app, statistics_fixture)) return 2;
-    start_page(app, page);
-    if (!prepare_screen(app, screen)) return 2;
-    for (frame = 1U; frame <= frames && !terminal_stopped(); frame++) render(app, frame, true);
+    if (start->statistics_fixture && load_statistics_fixture(app, start->statistics_fixture)) return 2;
+    start_page(app, start->page);
+    if (!prepare_screen(app, &start->screen)) return 2;
+    for (frame = 1U; frame <= start->frames && !terminal_stopped(); frame++) render(app, frame, true);
     app_release(app);
     if (terminal_stopped()) return terminal_exit_status();
     return ferror(stdout) ? 3 : 0;
@@ -205,9 +221,9 @@ static bool frame_option(const char *value, unsigned *frames) {
     return parse_unsigned(value, frames) && *frames > 0U && *frames <= 100U;
 }
 
-static void diagnostic_option(struct app *app, bool explicit_view, int *page) {
+static void diagnostic_option(struct app *app, struct startup *start) {
     app->diagnostics = true;
-    if (!explicit_view) { app->view = 7; *page = WORK_DETAILS; }
+    if (!start->explicit_view) { app->view = 7; start->page = WORK_DETAILS; }
 }
 
 /* Prints the keys in effect as a keys file. A file that was not applied as
@@ -220,16 +236,96 @@ static int print_keys_option(struct app *app) {
     return keys->problem[0] ? 1 : 0;
 }
 
-/* Options that only set a flag; false for anything else. --data prints the
- * head snapshot read from the state store and exits. */
-static bool flag_option(struct app *app, const char *option, bool *print_keys, bool *print_data) {
-    if (strcmp(option, "--no-color") == 0) app->no_color = true;
-    else if (strcmp(option, "--no-motion") == 0) app->still = true;
-    else if (strcmp(option, "--ascii") == 0) app->ascii = true;
-    else if (strcmp(option, "--print-keys") == 0) *print_keys = true;
-    else if (strcmp(option, "--data") == 0) *print_data = true;
-    else return false;
+/* How an option was received: refused means that the reason is on stderr. */
+enum option_end { OPTION_TAKEN, OPTION_WRONG, OPTION_REFUSED };
+
+/* Options without a value. --data prints the head snapshot read from the
+ * state store and exits. */
+static enum option_end flag_option(struct app *app, struct startup *start, const char *option) {
+    const struct { const char *name; bool *flag; } flags[] = {
+        {"--no-color", &app->no_color}, {"--no-motion", &app->still}, {"--ascii", &app->ascii},
+        {"--print-keys", &start->print_keys}, {"--data", &start->print_data}, {"--onboarding-dump", &start->onboarding.dump}};
+    size_t i;
+    for (i = 0; i < sizeof(flags) / sizeof(flags[0]); i++)
+        if (!strcmp(option, flags[i].name)) { *flags[i].flag = true; return OPTION_TAKEN; }
+    if (!strcmp(option, "--diagnostics")) { diagnostic_option(app, start); return OPTION_TAKEN; }
+    if (!strcmp(option, "--fleet")) { app->fleet = true; copy_text(app->location, sizeof(app->location), "remote"); return OPTION_TAKEN; }
+    if (strcmp(option, "--store")) return OPTION_WRONG;
+    fputs("hydra-tui: --store was removed: the state store is always read; start it without the option\n", stderr);
+    return OPTION_REFUSED;
+}
+
+/* Where the text of an option goes that is kept as it is; NULL for others. */
+static const char **text_option(struct app *app, struct startup *start, const char *option) {
+    const struct { const char *name, **text; } texts[] = {
+        {"--hydra", &app->hydra}, {"--theme", &start->theme}, {"--headless-fixture", &start->fixture},
+        {"--remote-fixture", &start->remote_fixture}, {"--workflow-fixture", &start->workflow_fixture},
+        {"--statistics-fixture", &start->statistics_fixture}, {"--onboarding-fixture", &start->onboarding.export_file},
+        {"--onboarding-intent", &start->onboarding.intent_file}, {"--onboarding-screen", &start->onboarding.screen},
+        {"--review-fixture", &start->screen.review}, {"--limits-fixture", &start->screen.limits},
+        {"--settings-fixture", &start->screen.settings}, {"--diff-fixture", &start->screen.diff}};
+    size_t i;
+    for (i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) if (!strcmp(option, texts[i].name)) return texts[i].text;
+    return NULL;
+}
+
+/* An option that may be given twice. */
+static bool one_more(const char *kept[2], size_t *count, const char *value) {
+    if (*count == 2U) return false;
+    kept[(*count)++] = value;
     return true;
+}
+
+static enum option_end value_option(struct app *app, struct startup *start, const char *option, const char *value) {
+    const char **text = text_option(app, start, option);
+    bool right;
+    if (text) { *text = value; return OPTION_TAKEN; }
+    if (!strcmp(option, "--task")) return task_option(app, value) ? OPTION_TAKEN : OPTION_REFUSED;
+    if (!strcmp(option, "--frames")) return frame_option(value, &start->frames) ? OPTION_TAKEN : OPTION_REFUSED;
+    if (!strcmp(option, "--view")) {
+        start->explicit_view = true;
+        app->view = parse_view(value, &start->page);
+        return app->view < 0 ? OPTION_REFUSED : OPTION_TAKEN;
+    }
+    if (!strcmp(option, "--location")) right = location_option(app, value);
+    else if (!strcmp(option, "--attention-fixture")) right = one_more(start->screen.attention, &start->screen.attention_count, value);
+    else if (!strcmp(option, "--keys")) right = one_more(start->screen.keys, &start->screen.key_count, value);
+    else right = parse_size(value, &app->cols, &app->rows) == 0; /* --size */
+    return right ? OPTION_TAKEN : OPTION_WRONG;
+}
+
+static bool takes_value(struct app *app, struct startup *start, const char *option) {
+    static const char *const names[] = {"--task", "--frames", "--view", "--location", "--attention-fixture", "--keys", "--size"};
+    size_t i;
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (!strcmp(option, names[i])) return true;
+    return text_option(app, start, option) != NULL;
+}
+
+/* Reads the command line. False when the program ends with *status. */
+static bool read_options(struct app *app, struct startup *start, int argc, char **argv, int *status) {
+    enum option_end end;
+    int i;
+    for (i = 1; i < argc; i++) {
+        bool version = !strcmp(argv[i], "--version");
+        if (version) printf("Hydra TUI %s protocol %d\n", HYDRA_TUI_VERSION, HYDRA_TUI_PROTOCOL);
+        else if (!strcmp(argv[i], "--protocol-version")) { printf("%d\n", HYDRA_TUI_PROTOCOL); version = true; }
+        if (version) { *status = 0; return false; }
+        if (i + 1 < argc && takes_value(app, start, argv[i])) { end = value_option(app, start, argv[i], argv[i + 1]); i++; }
+        else end = flag_option(app, start, argv[i]);
+        if (end == OPTION_TAKEN) continue;
+        if (end == OPTION_WRONG) usage(stderr);
+        *status = 2;
+        return false;
+    }
+    return true;
+}
+
+/* Whether a fixture was named that only a headless rendering reads. */
+static bool stray_fixture(const struct startup *start) {
+    const struct screen_fixtures *screen = &start->screen;
+    return start->remote_fixture || start->workflow_fixture || start->statistics_fixture || start->onboarding.export_file ||
+        start->onboarding.intent_file || screen->attention_count || screen->review || screen->diff || screen->settings ||
+        screen->limits || screen->key_count;
 }
 
 static bool theme_option(struct app *app, const char *theme) {
@@ -242,78 +338,22 @@ int main(int argc, char **argv) {
     /* Static, not automatic: the model is several megabytes, more than a
      * lowered stack limit (ulimit -s) leaves room for. */
     static struct app app;
-    const char *fixture = NULL, *remote_fixture = NULL;
-    const char *workflow_fixture = NULL;
-    const char *statistics_fixture = NULL;
-    struct onboarding_fixtures onboarding = {NULL, NULL, NULL, false};
-    struct screen_fixtures screen = {{NULL, NULL}, NULL, NULL, NULL, NULL, {NULL, NULL}, 0, 0};
-    unsigned frames = 1U;
-    int index;
-    bool explicit_view = false, print_keys = false, print_data = false;
-    int page = -1;
-    const char *theme = getenv("HYDRA_TUI_THEME");
+    static struct startup start;
+    int status;
+    start.frames = 1U; start.page = -1; start.theme = getenv("HYDRA_TUI_THEME");
     initialize_app(&app);
-    for (index = 1; index < argc; index++) {
-        if (strcmp(argv[index], "--version") == 0) {
-            printf("Hydra TUI %s protocol %d\n", HYDRA_TUI_VERSION, HYDRA_TUI_PROTOCOL); return 0;
-        } else if (strcmp(argv[index], "--protocol-version") == 0) {
-            printf("%d\n", HYDRA_TUI_PROTOCOL); return 0;
-        } else if (strcmp(argv[index], "--hydra") == 0 && index + 1 < argc) app.hydra = argv[++index];
-        else if (strcmp(argv[index], "--task") == 0 && index + 1 < argc) {
-            if (!task_option(&app, argv[++index])) return 2;
-        }
-        else if (strcmp(argv[index], "--fleet") == 0) { app.fleet = true; copy_text(app.location, sizeof(app.location), "remote"); }
-        else if (strcmp(argv[index], "--location") == 0 && index + 1 < argc) {
-            if (!location_option(&app, argv[++index])) { usage(stderr); return 2; }
-        }
-        else if (strcmp(argv[index], "--headless-fixture") == 0 && index + 1 < argc) fixture = argv[++index];
-        else if (strcmp(argv[index], "--remote-fixture") == 0 && index + 1 < argc) remote_fixture = argv[++index];
-        else if (strcmp(argv[index], "--workflow-fixture") == 0 && index + 1 < argc) workflow_fixture = argv[++index];
-        else if (strcmp(argv[index], "--statistics-fixture") == 0 && index + 1 < argc) statistics_fixture = argv[++index];
-        else if (strcmp(argv[index], "--onboarding-fixture") == 0 && index + 1 < argc) onboarding.export_file = argv[++index];
-        else if (strcmp(argv[index], "--onboarding-intent") == 0 && index + 1 < argc) onboarding.intent_file = argv[++index];
-        else if (strcmp(argv[index], "--onboarding-screen") == 0 && index + 1 < argc) onboarding.screen = argv[++index];
-        else if (strcmp(argv[index], "--onboarding-dump") == 0) onboarding.dump = true;
-        else if (strcmp(argv[index], "--attention-fixture") == 0 && index + 1 < argc) {
-            if (screen.attention_count == 2U) { usage(stderr); return 2; }
-            screen.attention[screen.attention_count++] = argv[++index];
-        }
-        else if (document_option(&screen, argv[index]) && index + 1 < argc) *document_option(&screen, argv[index]) = argv[index + 1], index++;
-        else if (strcmp(argv[index], "--keys") == 0 && index + 1 < argc) {
-            if (screen.key_count == 2U) { usage(stderr); return 2; }
-            screen.keys[screen.key_count++] = argv[++index];
-        }
-        else if (strcmp(argv[index], "--size") == 0 && index + 1 < argc) {
-            if (parse_size(argv[++index], &app.cols, &app.rows) != 0) { usage(stderr); return 2; }
-        } else if (strcmp(argv[index], "--frames") == 0 && index + 1 < argc) {
-            if (!frame_option(argv[++index], &frames)) return 2;
-        } else if (strcmp(argv[index], "--view") == 0 && index + 1 < argc) {
-            const char *view = argv[++index];
-            explicit_view = true;
-            app.view = parse_view(view, &page);
-            if (app.view < 0) return 2;
-        } else if (strcmp(argv[index], "--diagnostics") == 0) diagnostic_option(&app, explicit_view, &page);
-        else if (strcmp(argv[index], "--theme") == 0 && index + 1 < argc) theme = argv[++index];
-        else if (strcmp(argv[index], "--store") == 0) {
-            fputs("hydra-tui: --store was removed: the state store is always read; start it without the option\n", stderr);
-            return 2;
-        }
-        else if (!flag_option(&app, argv[index], &print_keys, &print_data)) { usage(stderr); return 2; }
-    }
-    if (print_data) return snapshot_print(app.hydra, stdout);
-    if (!theme_option(&app, theme)) return 2;
+    if (!read_options(&app, &start, argc, argv, &status)) return status;
+    if (start.print_data) return snapshot_print(app.hydra, stdout);
+    if (!theme_option(&app, start.theme)) return 2;
     /* Deterministic rendering reads a keys file only when one is named. */
-    native_keys_load(&app, fixture == NULL);
-    if (print_keys) return print_keys_option(&app);
-    if (fixture != NULL) {
-        return render_fixture(&app, fixture, remote_fixture, workflow_fixture, statistics_fixture, &onboarding, &screen, frames, page);
-    }
-    if (remote_fixture || workflow_fixture || statistics_fixture || onboarding.export_file || onboarding.intent_file ||
-        screen.attention_count || screen.review || screen.diff || screen.settings || screen.limits || screen.key_count) { usage(stderr); return 2; }
+    native_keys_load(&app, start.fixture == NULL);
+    if (start.print_keys) return print_keys_option(&app);
+    if (start.fixture != NULL) return render_fixture(&app, &start);
+    if (stray_fixture(&start)) { usage(stderr); return 2; }
     /* Work is the view unless --view named another (initialize_app). */
-    settings_restore(&app, theme != NULL);
-    start_page(&app, page);
-    index = interactive_main(&app);
+    settings_restore(&app, start.theme != NULL);
+    start_page(&app, start.page);
+    status = interactive_main(&app);
     app_release(&app);
-    return index;
+    return status;
 }

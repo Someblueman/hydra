@@ -1,4 +1,10 @@
 #include "internal.h"
+#include "actions.h"
+#include "hosts.h"
+#include "onboarding_view.h"
+#include "remote_view.h"
+#include "setup.h"
+#include "work.h"
 #include "pane.h"
 #include "onboarding_flow.h"
 /* Hosts on screen and its keys. From 90 columns the list (44 columns from

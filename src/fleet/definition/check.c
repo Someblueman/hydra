@@ -24,6 +24,37 @@ static bool need(struct definition *definition, const step_t *step, size_t arg) 
     return false;
 }
 
+/* --- finding a step --- */
+
+struct key { const step_t *step; size_t at; };
+static int by_id(const void *left, const void *right) {
+    const struct key *a = left, *b = right; int order = strcmp(a->step->id, b->step->id);
+    return order ? order : (a->at > b->at) - (a->at < b->at);
+}
+static bool index_steps(struct definition *definition) {
+    size_t count = definition->count; struct key *keys = calloc(count + 1, sizeof(*keys));
+    definition->by_id = calloc(count + 1, sizeof(*definition->by_id));
+    if (keys && definition->by_id) {
+        for (size_t i = 0; i < count; i++) keys[i] = (struct key){&definition->steps[i], i};
+        qsort(keys, count, sizeof(*keys), by_id);
+        for (size_t i = 0; i < count; i++) definition->by_id[i] = keys[i].at;
+    }
+    if (!keys || !definition->by_id) (void)definition_refuse(definition, "file", "out of memory");
+    free(keys);
+    return !definition->error;
+}
+/* The first step whose ID is the length characters at id, or NULL. */
+static const step_t *step_named(const struct definition *definition, const char *id, size_t length) {
+    size_t low = 0, high = definition->count; const step_t *found;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2; const char *other = definition->steps[definition->by_id[middle]].id; int order = strncmp(other, id, length);
+        if (order < 0) low = middle + 1; else high = middle;
+    }
+    if (low == definition->count) return NULL;
+    found = &definition->steps[definition->by_id[low]];
+    return !strncmp(found->id, id, length) && !found->id[length] ? found : NULL;
+}
+
 /* --- the kinds of steps --- */
 
 static bool check_spawn(struct definition *definition, const step_t *step) { return need(definition, step, ARG_BRANCH); }
@@ -72,7 +103,7 @@ static const struct kind *kind_of(const step_t *step) {
 static bool check_fields(struct definition *definition, size_t at) {
     step_t *step = &definition->steps[at]; char number[32];
     if (!*step->id) return !f_format(number, sizeof(number), "steps[%zu].id", at + 1) && definition_refuse(definition, number, "required");
-    for (size_t i = 0; i < at; i++) if (is(definition->steps[i].id, step->id)) return definition_refuse_step(definition, step, ".id", "duplicate ID");
+    if (step_named(definition, step->id, strlen(step->id)) != step) return definition_refuse_step(definition, step, ".id", "duplicate ID");
     if (!kind_of(step)) return definition_refuse_step(definition, step, ".kind", "unsupported step kind %s", step->kind);
     if (!step->has[FIELD_RETRY_ON]) step->retry_on = definition_keep(definition, strdup("failure,timeout,interrupted,configuration"));
     if (!*step->idempotent) return definition_refuse_step(definition, step, ".idempotent", "required");
@@ -110,10 +141,6 @@ static bool check_step(struct definition *definition, size_t at) {
 
 /* --- how they depend on each other --- */
 
-static const step_t *step_named(const struct definition *definition, const char *id, size_t length) {
-    for (size_t i = 0; i < definition->count; i++) if (strlen(definition->steps[i].id) == length && !strncmp(definition->steps[i].id, id, length)) return &definition->steps[i];
-    return NULL;
-}
 static bool check_needs(struct definition *definition, const step_t *step) {
     for (const char *at = step->needs; *at; at += strcspn(at, ","), at += *at == ',') {
         size_t length = strcspn(at, ","); const step_t *needed = step_named(definition, at, length);
@@ -128,14 +155,26 @@ static bool check_resume(struct definition *definition, const step_t *step) {
     return (earlier && is(earlier->kind, "exec") && is(earlier->args[ARG_PROFILE], step->args[ARG_PROFILE]) && is(earlier->args[ARG_HEAD], step->args[ARG_HEAD]) &&
         definition_names(step->needs, from)) || refuse_arg(definition, step, ARG_RESUME_FROM, "must name a direct exec dependency with the same head and profile");
 }
-/* Puts step after all that it needs. */
+/* Puts step after all that it needs, and those in the order they are listed. */
 struct walk { struct definition *definition; char *mark; size_t placed; };
+static int by_position(const void *left, const void *right) { const size_t a = *(const size_t *)left, b = *(const size_t *)right; return (a > b) - (a < b); }
+static size_t *needed_by(const struct definition *definition, const step_t *step, size_t *count) {
+    size_t room = 1, *needed; *count = 0;
+    for (const char *at = step->needs; *at; at++) room += *at == ',';
+    if (!(needed = calloc(room, sizeof(*needed)))) return NULL;
+    for (const char *at = step->needs; *at; at += strcspn(at, ","), at += *at == ',') needed[(*count)++] = (size_t)(step_named(definition, at, strcspn(at, ",")) - definition->steps);
+    qsort(needed, *count, sizeof(*needed), by_position);
+    return needed;
+}
 static bool place(struct walk *walk, size_t at) {
-    struct definition *definition = walk->definition; const step_t *step = &definition->steps[at];
+    struct definition *definition = walk->definition; const step_t *step = &definition->steps[at]; size_t count, *needed; bool good = true;
     if (walk->mark[at] == 1) return definition_refuse_step(definition, step, ".needs", "dependency cycle");
     if (walk->mark[at]) return true;
     walk->mark[at] = 1;
-    for (size_t i = 0; *step->needs && i < definition->count; i++) if (definition_names(step->needs, definition->steps[i].id) && !place(walk, i)) return false;
+    if (!(needed = needed_by(definition, step, &count))) return definition_refuse(definition, "file", "out of memory");
+    for (size_t i = 0; good && i < count; i++) good = place(walk, needed[i]);
+    free(needed);
+    if (!good) return false;
     walk->mark[at] = 2;
     definition->order[walk->placed++] = at;
     return true;
@@ -149,7 +188,7 @@ static bool put_in_order(struct definition *definition) {
     return good;
 }
 bool definition_check(struct definition *definition) {
-    long spawns = 0; bool good = true; size_t i;
+    long spawns = 0; bool good = index_steps(definition); size_t i;
     for (i = 0; good && i < definition->count; i++) { good = check_step(definition, i); spawns += good && is(definition->steps[i].kind, "spawn"); }
     if (good && spawns > definition->max_heads) return definition_refuse(definition, "resources.max_heads", "is smaller than the number of spawn steps");
     for (i = 0; good && i < definition->count; i++) good = check_needs(definition, &definition->steps[i]);

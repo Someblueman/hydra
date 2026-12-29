@@ -3,6 +3,7 @@
  * fixture directory. The functions are inline because not every test uses all
  * of them. */
 #include "../../src/tui/internal.h"
+#include "../../src/tui/../hydra_statistics.h"
 #include "../../src/tui/setup_flow.h"
 
 static int failures;

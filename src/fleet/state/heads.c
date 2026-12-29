@@ -94,12 +94,16 @@ bool f_head_of_branch(const char *branch, struct f_head *head) {
     f_heads_free(&heads);
     return known;
 }
-bool f_head_put(const char *branch, const char *name, const char *value) {
-    struct f_head head; char lock[96]; bool done;
-    if (!f_head_of_branch(branch, &head) || f_format(lock, sizeof(lock), "state_%s", head.project) || !f_lock(lock, "head state mutation")) return false;
-    done = f_record_is(head.directory, "branch", branch) && f_record_put(head.directory, name, value);
+bool f_head_set(const struct f_head *head, const char *branch, const char *name, const char *value) {
+    char lock[96]; bool done;
+    if (f_format(lock, sizeof(lock), "state_%s", head->project) || !f_lock(lock, "head state mutation")) return false;
+    done = f_record_is(head->directory, "branch", branch) && f_record_put(head->directory, name, value);
     f_unlock(lock);
     return done;
+}
+bool f_head_put(const char *branch, const char *name, const char *value) {
+    struct f_head head;
+    return f_head_of_branch(branch, &head) && f_head_set(&head, branch, name, value);
 }
 char *f_branch_of_session(const char *session) {
     struct f_heads heads; char *branch = NULL;

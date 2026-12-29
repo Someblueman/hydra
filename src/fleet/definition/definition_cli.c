@@ -52,10 +52,14 @@ static bool is_definition(const char *name) {
     return (length > 4 && !strcmp(name + length - 4, ".yml")) || (length > 5 && !strcmp(name + length - 5, ".yaml"));
 }
 static bool list(const struct f_caller *caller) {
-    char directory[F_PATH], file[F_PATH]; struct f_names names; bool good = definition_directory(caller, directory) && f_names_load(&names, directory, "");
+    char directory[F_PATH], file[F_PATH]; struct f_names names; bool trusted = false, good = definition_directory(caller, directory) && f_names_load(&names, directory, "");
     if (!good) return false;
+    /* Trust is about all of .hydra, where every one of them is: one look will do. */
     for (size_t i = 0; good && i < names.count; i++)
-        if (is_definition(names.names[i]) && !f_path(file, sizeof(file), directory, names.names[i]) && definition_regular(file)) good = definition_trusted(caller, file) && identify(file);
+        if (is_definition(names.names[i]) && !f_path(file, sizeof(file), directory, names.names[i]) && definition_regular(file)) {
+            trusted = trusted || definition_trusted(caller, file);
+            good = trusted && identify(file);
+        }
     f_names_free(&names);
     return good;
 }

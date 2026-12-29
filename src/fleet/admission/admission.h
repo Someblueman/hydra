@@ -83,6 +83,6 @@ void admission_owner_lose(const struct admission_owner *owner);
 HYDRA_MUST_USE int admission_owner_take_recorded(const struct admission_owner *owner, const char *file);
 void admission_owner_end_recorded(const struct admission_owner *owner, bool ended, const char *file);
 
-/* hydra admission; also `wait ID PROJECT SECONDS LABELS` for the shell. */
+/* hydra admission; also `wait ID PROJECT SECONDS LABELS`, which waits for a place. */
 int admission_command(int argc, char **argv);
 #endif
