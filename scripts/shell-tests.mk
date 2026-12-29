@@ -51,7 +51,7 @@ SHELL_TEST_ORDER = $(filter $(SHELL_TEST_NAMES),$(SHELL_TEST_SLOW)) \
 shell-tests: $(addprefix shell-case-,$(SHELL_TEST_ORDER))
 
 $(BUILD_DIR)/test-shell-exec: tests/c/test_shell_exec.c | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) $< -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) $< -o $@
 
-$(addprefix shell-case-,$(SHELL_TEST_NAMES)): shell-case-%: $(BUILD_DIR)/test-shell-exec
+$(addprefix shell-case-,$(SHELL_TEST_NAMES)): shell-case-%: $(SHELL_TEST_PREREQS)
 	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" "tests/test_$*.sh"

@@ -17,8 +17,24 @@
 #   such as ~/.zshrc, which tmux panes read, and ~/.hydra out of the run too.
 #
 # The private directory belongs to one run; the caller removes it.
+# Hydra: the caller's own HYDRA_* settings (HYDRA_SKIP_AI, HYDRA_NO_AGENT_HOOKS,
+#   HYDRA_HEAD_ID of the head it runs in) would change what a case sees, so all
+#   go except HYDRA_TEST_* and what make recipes pass on purpose. So does the
+#   commit identity, and Git configuration given through the environment.
+test_env_unset() {
+    for test_env_name in $(env | sed -n 's/^\(HYDRA_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(GIT_[A-Z0-9_]*\)=.*/\1/p'); do
+        case "$test_env_name" in
+            HYDRA_TEST_*|HYDRA_FLEET_BIN|HYDRA_TUI_BIN|HYDRA_CORE|HYDRA_SHELL_EXEC|HYDRA_HOME) ;;
+            HYDRA_PLAN_EXAMPLE_BIN|HYDRA_PLAN_PRECOMPILE_BIN) ;;
+            HYDRA_*|GIT_AUTHOR_*|GIT_COMMITTER_*) unset "$test_env_name" ;;
+            GIT_CONFIG_COUNT|GIT_CONFIG_KEY_*|GIT_CONFIG_VALUE_*|GIT_CONFIG_PARAMETERS) unset "$test_env_name" ;;
+        esac
+    done
+}
+
 test_env_apply() {
     (umask 077 && mkdir -p "$2/home/.config") || return 1
+    test_env_unset
     HOME="$2/home"
     XDG_CONFIG_HOME="$2/home/.config"
     GIT_CONFIG_NOSYSTEM=1

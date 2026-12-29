@@ -216,7 +216,7 @@ assert_success $? "the plan fixture compiles"
 plan_digest="$(sed -n 's/.*"sha256":"\([a-f0-9]*\)".*/\1/p' "$plan_root/compile.json")"
 "$HYDRA_BIN" workflow plan run "$plan_root/compiled.json" --accept "$plan_digest" > "$plan_root/run.out" 2> "$plan_root/run.err" &
 plan_cli=$!
-WAIT_FOR_TIMEOUT=60 wait_for "the compose step to start" test -f "$plan_root/compose-started"
+test_with WAIT_FOR_TIMEOUT=60 wait_for "the compose step to start" test -f "$plan_root/compose-started"
 plan_run="$(sed -n '1p' "$plan_root/run.out")"
 plan_dir="$(test_run_dir "$plan_run")"
 plan_owner="$(sed -n '1p' "$plan_dir/owner-pid")"
@@ -236,12 +236,12 @@ grep -q 'workflow owner is still active' "$plan_root/resume.out"
 assert_success $? "resume names the live owner as the reason"
 : > "$plan_root/compose-release"
 plan_succeeded() { [ "$(sed -n '1p' "$plan_dir/state")" = succeeded ]; }
-WAIT_FOR_TIMEOUT=120 wait_for "the plan run to finish" plan_succeeded
+test_with WAIT_FOR_TIMEOUT=120 wait_for "the plan run to finish" plan_succeeded
 assert_success $? "the original driver completes the run"
 wait "$plan_resume" 2>/dev/null || true
 # The driver publishes the state before it appends the terminal event.
 plan_terminal_event() { grep -q '"type":"run.succeeded"' "$plan_dir/events.jsonl"; }
-WAIT_FOR_TIMEOUT=30 wait_for "the run's terminal event" plan_terminal_event
+test_with WAIT_FOR_TIMEOUT=30 wait_for "the run's terminal event" plan_terminal_event
 assert_equal 1 "$(grep -c '"type":"run.running"' "$plan_dir/events.jsonl")" "one driver ran the plan"
 assert_equal 0 "$(grep -c '"type":"run.recovered"' "$plan_dir/events.jsonl")" "the live run was never recovered by another driver"
 assert_equal 1 "$(grep -c '"type":"run.succeeded"' "$plan_dir/events.jsonl")" "the run records one terminal event"

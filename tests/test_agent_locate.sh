@@ -210,7 +210,7 @@ cases() {
     ) || fail "spawn with a recorded agent failed"
     wait_for "the spawned agent to launch" test -s "$fixture/launched" || fail "spawn never launched the agent"
     [ "$(sed -n 1p "$fixture/launched")" = "$local_bin/claude" ] || fail "spawn did not launch the recorded claude"
-    (cd "$repo" && HYDRA_NONINTERACTIVE=1 hydra kill "locate-$1" --force > /dev/null 2>&1) || :
+    (cd "$repo" && test_with HYDRA_NONINTERACTIVE=1 hydra kill "locate-$1" --force > /dev/null 2>&1) || :
 }
 
 (umask 022; cases 022)

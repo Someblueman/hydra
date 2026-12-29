@@ -186,7 +186,7 @@ clone_cases() {
     seed c1
     run 3 "$out" project c1 --from "$repo" --to "$PROJECT_REMOTE_HOME/cloned" --json; has "$out" '"method":"clone"'
     # Without access the same request sends the history instead.
-    PROJECT_NO_ACCESS=1 run 3 "$out" project c1 --from "$repo" --to "$PROJECT_REMOTE_HOME/cloned" --json; has "$out" '"method":"send"'
+    test_with PROJECT_NO_ACCESS=1 run 3 "$out" project c1 --from "$repo" --to "$PROJECT_REMOTE_HOME/cloned" --json; has "$out" '"method":"send"'
     approve c1 --from "$repo" --to "$PROJECT_REMOTE_HOME/cloned"
     [ "$(git -C "$PROJECT_REMOTE_HOME/cloned" rev-parse HEAD origin/trunk | sort -u)" = "$(git -C "$repo" rev-parse HEAD)" ] || fail "the clone has another commit"
     # A commit that origin does not have is sent.

@@ -70,10 +70,10 @@ start_plan() {
     digest="$(hydra plan show planner --json | sed -n 's/.*"sha256": *"\([a-f0-9]*\)".*/\1/p' | head -n 1)"
     run="$(hydra plan approve planner --accept "$digest" 2>&1 | grep -o 'run_[0-9a-f]*' | head -n 1)"
     run_dir="$store/workflows/runs/$run"
-    WAIT_FOR_TIMEOUT=120 wait_for 'the question' test -f "$run_dir/steps/look/request-id"
-    [ "${1:-}" = running ] || WAIT_FOR_TIMEOUT=60 wait_for 'the run to wait' grep -q waiting-approval "$run_dir/state"
+    test_with WAIT_FOR_TIMEOUT=120 wait_for 'the question' test -f "$run_dir/steps/look/request-id"
+    [ "${1:-}" = running ] || test_with WAIT_FOR_TIMEOUT=60 wait_for 'the run to wait' grep -q waiting-approval "$run_dir/state"
 }
-ended() { WAIT_FOR_TIMEOUT=120 wait_for 'the run to end' grep -q 'succeeded\|failed\|cancelled\|recovery' "$run_dir/state"; }
+ended() { test_with WAIT_FOR_TIMEOUT=120 wait_for 'the run to end' grep -q 'succeeded\|failed\|cancelled\|recovery' "$run_dir/state"; }
 request() { cat "$run_dir/steps/look/request-id"; }
 
 start_plan <<'EOF'
@@ -132,7 +132,7 @@ assert_failure $? 'an answer about code that changed is refused'
 grep -q 'code changed' "$root/stale.out"
 assert_success $? 'and it says why'
 new_question() { [ "$(request)" != "$old" ] && grep -q waiting-approval "$run_dir/state"; }
-WAIT_FOR_TIMEOUT=60 wait_for 'a new question' new_question
+test_with WAIT_FOR_TIMEOUT=60 wait_for 'a new question' new_question
 assert_equal "$moved" "$(cat "$run_dir/approvals/$(request)/commit")" 'the step asks again about the new commit'
 
 # A long wait does not use up the time of the plan.
@@ -151,7 +151,7 @@ assert_success $? 'the review shows the question and the answer'
 main="$(git rev-parse HEAD)"
 target_lock="$HYDRA_HOME/locks/integration_target_$project.lock"
 mkdir "$target_lock" && printf '%s\n' "$$" > "$target_lock/pid" && uname -n > "$target_lock/host"
-HYDRA_LOCK_RETRIES=1 hydra land ask > "$root/land.out" 2>&1
+test_with HYDRA_LOCK_RETRIES=1 hydra land ask > "$root/land.out" 2>&1
 assert_failure $? 'a landing waits for another one'
 grep -q "another landing.*process $$" "$root/land.out"
 assert_success $? 'and says who holds it up'
@@ -222,7 +222,7 @@ start_plan running <<'EOF'
 EOF
 assert_equal running "$(cat "$run_dir/state")" 'other steps run on while the question is open'
 : > "$root/go"
-WAIT_FOR_TIMEOUT=60 wait_for 'the agent to try' test -s "$root/agent-status"
+test_with WAIT_FOR_TIMEOUT=60 wait_for 'the agent to try' test -s "$root/agent-status"
 assert_equal 1 "$(cat "$root/agent-status")" "an agent of the run cannot answer the run's question"
 grep -q "refusing to answer a run's question from inside a step of a run" "$root/agent-answer"
 assert_success $? 'because it is an agent'
@@ -243,7 +243,7 @@ start_plan running <<'EOF'
   {"id": "name", "human": "Is the name right?", "needs": ["check"]}],
  "done_when": [{"criterion": "make check passes", "check": "check"}]}
 EOF
-WAIT_FOR_TIMEOUT=60 wait_for 'both questions' test -f "$run_dir/steps/name/request-id"
+test_with WAIT_FOR_TIMEOUT=60 wait_for 'both questions' test -f "$run_dir/steps/name/request-id"
 hydra plan decide reject --step look >/dev/null
 ended
 assert_equal 'failed cancelled' "$(cat "$run_dir/state") $(cat "$run_dir/steps/name/state")" 'rejecting one of two questions ends the run'

@@ -85,7 +85,7 @@ export PATH
 # would reach the terminal before Hydra asks).
 feed() {
     [ -n "$1" ] || return 0
-    WAIT_FOR_TIMEOUT=20 wait_for "a y/N prompt" grep -q "y/N\]" "$2" || :
+    test_with WAIT_FOR_TIMEOUT=20 wait_for "a y/N prompt" grep -q "y/N\]" "$2" || :
     printf '%s' "$1"
     sleep 1
 }
@@ -186,7 +186,7 @@ cases() {
     # remote account's umask is 002 (the Ubuntu default); the approved umask
     # 022 prefix keeps the new executable from being group-writable, so the
     # inventory and probe accept it.
-    AGENTS_REMOTE_UMASK=002 run 0 "$out" install-agent n1 --agent claude --approve "$hash" --json
+    test_with AGENTS_REMOTE_UMASK=002 run 0 "$out" install-agent n1 --agent claude --approve "$hash" --json
     path="$AGENTS_REMOTE_HOME/.local/bin/claude"
     [ -x "$path" ] || fail "installer did not create claude"
     [ -n "$(find "$path" -prune -perm 755)" ] || fail "installer under remote umask 002 left claude group-writable"

@@ -109,7 +109,7 @@ grep -q '+beta change' "$fixture/review.tsv"
 [ "$(wc -c < "$fixture/review.tsv" | tr -d ' ')" -le 1048576 ]
 # Git configuration injected through the environment neither stops the review
 # nor changes its diffs.
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true review review > "$fixture/review-injected.json"
+(export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true; review review) > "$fixture/review-injected.json"
 jq -e '.ok and .data.readiness=="ready"' "$fixture/review-injected.json" >/dev/null
 jq -S '.data.diffs' "$fixture/review.json" > "$fixture/review-diffs"
 jq -S '.data.diffs' "$fixture/review-injected.json" > "$fixture/review-injected-diffs"
@@ -180,7 +180,7 @@ touch "$fixture/malformed"
 review review > "$fixture/malformed.json"
 jq -e '.data.readiness=="unavailable" and .data.unavailable_reason=="invalid_response"' "$fixture/malformed.json" >/dev/null
 rm "$fixture/malformed"
-(GIT_DIR="$fixture/source/.git" review review) > "$fixture/git-environment.json"
+(export GIT_DIR="$fixture/source/.git"; review review) > "$fixture/git-environment.json"
 jq -e '.data.readiness=="unavailable" and .data.unavailable_reason=="git_environment_redirect"' "$fixture/git-environment.json" >/dev/null
 # shellcheck source=/dev/null
 . "$root/tests/fixtures/fleet-review/retained-cases.sh"

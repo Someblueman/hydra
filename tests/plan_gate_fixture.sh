@@ -84,9 +84,9 @@ start_plan() {
     run="$(grep -o 'run_[0-9a-f]*' "$root/approve.out" | head -n 1)"
     [ -n "$run" ] || { cat "$root/approve.out" >&2; exit 1; }
     run_dir="$store/workflows/runs/$run"
-    if [ "${1:-}" = asks ]; then WAIT_FOR_TIMEOUT=120 wait_for 'the run to ask' grep -q waiting-approval "$run_dir/state"; else ended; fi
+    if [ "${1:-}" = asks ]; then test_with WAIT_FOR_TIMEOUT=120 wait_for 'the run to ask' grep -q waiting-approval "$run_dir/state"; else ended; fi
 }
-ended() { WAIT_FOR_TIMEOUT=120 wait_for 'the run to end' grep -q 'succeeded\|failed\|cancelled\|recovery' "$run_dir/state"; }
+ended() { test_with WAIT_FOR_TIMEOUT=120 wait_for 'the run to end' grep -q 'succeeded\|failed\|cancelled\|recovery' "$run_dir/state"; }
 # message <step>: what the step asked.
 message() { cat "$run_dir/approvals/$(cat "$run_dir/steps/$1/request-id")/message"; }
 # plan <worker> [<step after the review>]

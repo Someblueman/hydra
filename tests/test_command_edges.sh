@@ -147,7 +147,10 @@ lock="$HYDRA_HOME/locks/messages_$(basename "$(dirname "$(dirname "$dirty")")")_
 mkdir -p "$lock"
 echo $$ > "$lock/pid"
 hostname > "$lock/host"
-HYDRA_LOCK_RETRIES=1 recv
+HYDRA_LOCK_RETRIES=1
+export HYDRA_LOCK_RETRIES
+recv
+unset HYDRA_LOCK_RETRIES
 assert_equal 1 "$status" "recv fails while the queue is locked"
 assert_contains "$out" "in use" "and says why"
 rm "$lock/pid" "$lock/host"

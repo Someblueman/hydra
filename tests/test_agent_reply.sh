@@ -9,7 +9,11 @@ if ! command -v tmux >/dev/null 2>&1; then
     exit 0
 fi
 # A short private socket path: macOS rejects long socket paths.
-test_root="$(mktemp -d /tmp/hydra-reply.XXXXXX)"
+# The real path, since Hydra records it and /tmp is a link there.
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
+test_root="$(test_mktemp_dir)"
+test_root="$(cd "$test_root" && pwd -P)"
 repo="$test_root/it's a repo"
 export HYDRA_HOME="$test_root/it's home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 export FAKE_CLAUDE="$test_root/fake"
@@ -18,11 +22,9 @@ export TMUX_TMPDIR
 unset TMUX HYDRA_NO_AGENT_HOOKS HYDRA_STATE_V2_ROOT
 mkdir "$TMUX_TMPDIR" "$test_root/bin" "$repo" "$FAKE_CLAUDE"
 
-# shellcheck disable=SC1091
-. "$(dirname "$0")/helpers.sh"
-
 cleanup() {
     tmux kill-server 2>/dev/null || : # This test's private socket only.
+    test_stop_processes_naming "$test_root"
     rm -rf "$test_root"
 }
 trap cleanup EXIT
@@ -144,8 +146,11 @@ assert_equal wait_mismatch "$(refusal asks --answer 1)" "every question needs it
 assert_equal wait_mismatch "$(refusal asks --allow)" "a question is not allowed or refused"
 "$HYDRA_BIN" reply asks --answer 2 --answer "2, 1" >/dev/null
 questions="$(printf '%s' "$question" | sed 's/.*"tool_input":\(.*\)}$/\1/')"
-assert_equal "$(decision "{\"behavior\":\"allow\",\"updatedInput\":$questions,\"answers\":{\"Which \\\"colour\\\"?\":\"Dark \\\"blue\\\"\",\"Which sizes?\":\"Small, Big\"}}}")" \
-    "$(hook_ended)" "numbers stand for the options, in the input Claude Code sent"
+# Put together outside the command substitution: bash 3.2, the sh of macOS,
+# expands the braces of a quoted argument inside "$(...)".
+answers='"answers":{"Which \"colour\"?":"Dark \"blue\"","Which sizes?":"Small, Big"}'
+allowed="{\"behavior\":\"allow\",\"updatedInput\":$questions,$answers}}"
+assert_equal "$(decision "$allowed")" "$(hook_ended)" "numbers stand for the options, in the input Claude Code sent"
 asks "$question" answers
 "$HYDRA_BIN" reply asks --answer 'a "warm" one' --answer 7 >/dev/null
 assert_contains "$(hook_ended)" '"answers":{"Which \"colour\"?":"a \"warm\" one","Which sizes?":"7"}' "anything else is the user's own answer"

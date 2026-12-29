@@ -11,7 +11,11 @@ if ! command -v tmux >/dev/null 2>&1; then
 fi
 # A short private socket path: macOS rejects long socket paths. The quote in it
 # must survive every level of quoting between Hydra and the hook's shell.
-test_root="$(mktemp -d /tmp/hydra-waiting.XXXXXX)"
+# The real path, since Hydra records it and /tmp is a link there.
+# shellcheck disable=SC1091
+. "$(dirname "$0")/helpers.sh"
+test_root="$(test_mktemp_dir)"
+test_root="$(cd "$test_root" && pwd -P)"
 repo="$test_root/it's a repo"
 export HYDRA_HOME="$test_root/it's home" HYDRA_NONINTERACTIVE=1 HYDRA_NO_SWITCH=1
 export FAKE_CLAUDE_ARGS="$test_root/args" FAKE_CLAUDE_VERSION="2.1.358 (Claude Code)"
@@ -20,11 +24,9 @@ export TMUX_TMPDIR
 unset TMUX HYDRA_NO_AGENT_HOOKS HYDRA_STATE_V2_ROOT
 mkdir "$TMUX_TMPDIR" "$test_root/bin" "$repo"
 
-# shellcheck disable=SC1091
-. "$(dirname "$0")/helpers.sh"
-
 cleanup() {
     tmux kill-server 2>/dev/null || : # This test's private socket only.
+    test_stop_processes_naming "$test_root"
     rm -rf "$test_root"
 }
 trap cleanup EXIT

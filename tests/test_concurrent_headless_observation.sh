@@ -113,7 +113,7 @@ i=1
 while [ "$i" -le "$heads" ]; do
     run_exec "obs-$i" &
     pids="$pids $!"
-    WAIT_FOR_TIMEOUT=60 wait_for "worker obs-$i ready" ready_count "$i" && started=$((started + 1))
+    test_with WAIT_FOR_TIMEOUT=60 wait_for "worker obs-$i ready" ready_count "$i" && started=$((started + 1))
     i=$((i + 1))
 done
 assert_equal "$heads" "$started" "every supervised worker reached the shared start"

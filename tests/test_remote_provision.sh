@@ -116,7 +116,7 @@ cases() {
 
     # A download that differs from the pinned digest is refused and not cached.
     seed p1 "$fixture/remote-$mask-a"
-    HYDRA_FLEET_ASSETS_FILE="$fixture/bad-assets.tsv" run 1 "$out" provision p1 --json
+    test_with HYDRA_FLEET_ASSETS_FILE="$fixture/bad-assets.tsv" run 1 "$out" provision p1 --json
     has "$out" '"code":"hash_mismatch"'
     [ -z "$(ls -A "$HYDRA_HOME/fleet/assets")" ] || fail "a mismatching asset was cached"
     [ ! -s "$PROVISION_SSH_LOG" ] || fail "a refused asset reached the remote"
@@ -198,20 +198,20 @@ cases() {
     : > "$PROVISION_DROP"
     run 4 "$out" provision p12 --approve "$hash" --json
     rm -f "$HYDRA_HOME"/fleet/packages/*.json
-    HYDRA_FLEET_ASSETS_FILE="$fixture/bad-assets.tsv" run 4 "$out" provision p12 --json
+    test_with HYDRA_FLEET_ASSETS_FILE="$fixture/bad-assets.tsv" run 4 "$out" provision p12 --json
     has "$out" '"code":"outcome_unknown"'; has "$out" 'local package is gone'
     stuck="$(sed -n 's/.*"data":{"prefix":"\([^"]*\)".*/\1/p' "$out" | sed 's#\\/#/#g')"
     [ -d "$stuck" ] || fail "outcome_unknown did not name the installed prefix"
     [ "$(installs)" -eq 1 ] || fail "an unconfirmed install was retried"
     rm -rf "$stuck"
-    HYDRA_FLEET_ASSETS_FILE="$fixture/bad-assets.tsv" run 1 "$out" provision p12 --json; has "$out" '"code":"install_failed"'
+    test_with HYDRA_FLEET_ASSETS_FILE="$fixture/bad-assets.tsv" run 1 "$out" provision p12 --json; has "$out" '"code":"install_failed"'
     run 3 "$out" provision p12 --json; has "$out" '"code":"approval_required"'
 
     # A remote whose uname disagrees with the package is refused by the
     # bootstrap guard before the package binary runs; nothing is installed.
     seed p5 "$fixture/remote-$mask-c"
     run 3 "$out" provision p5 --json; hash="$(plan_hash "$out")"
-    PROVISION_UNAME="$fixture/uname" run 1 "$out" provision p5 --approve "$hash" --json
+    test_with PROVISION_UNAME="$fixture/uname" run 1 "$out" provision p5 --approve "$hash" --json
     has "$out" '"code":"platform_mismatch"'; has "$out" '"id":"provision","status":"failed"'
     test ! -e "$(pins_dir "$fixture/remote-$mask-c")" || fail "a mismatched platform created remote files"
     # Failure is definitive: the next attempt needs a fresh approval.
@@ -232,10 +232,10 @@ cases() {
     # Without a pinned row: the identical local platform uses this host's
     # helper (unpinned); another platform has no asset and names the fix.
     seed p7 "$fixture/remote-$mask-e"
-    HYDRA_FLEET_BIN="$package_fleet" HYDRA_FLEET_ASSETS_FILE="$fixture/empty-assets.tsv" run 3 "$out" provision p7 --json
+    test_with HYDRA_FLEET_BIN="$package_fleet" HYDRA_FLEET_ASSETS_FILE="$fixture/empty-assets.tsv" run 3 "$out" provision p7 --json
     has "$out" '"source":"local-helper"'; has "$out" '"trust":"unpinned"'
     seed p8 "$fixture/remote-$mask-e" "${other%%-*}" "${other#*-}"
-    HYDRA_FLEET_ASSETS_FILE="$fixture/empty-assets.tsv" run 1 "$out" provision p8 --json
+    test_with HYDRA_FLEET_ASSETS_FILE="$fixture/empty-assets.tsv" run 1 "$out" provision p8 --json
     has "$out" '"code":"asset_unavailable"'; has "$out" 'make build-fleet-static ARCH='
     seed p9 "$fixture/remote-$mask-e" Linux riscv64
     run 1 "$out" provision p9 --json; has "$out" '"code":"platform_unsupported"'

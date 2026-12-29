@@ -41,14 +41,12 @@ require_tool() {
 
 if require_tool ruff 'pipx install ruff, or pip install ruff'; then
     version_warning ruff "$(ruff --version | sed -n 's/^ruff //p')"
-    printf 'Checking Python with ruff...\n'
     git ls-files -z --cached --others --exclude-standard -- '*.py' |
         xargs -0 ruff check --quiet -- || failed=1
 fi
 
 if require_tool actionlint 'brew install actionlint, or https://github.com/rhysd/actionlint/releases'; then
     version_warning actionlint "$(actionlint --version | sed -n '1p')"
-    printf 'Checking GitHub workflows with actionlint...\n'
     git ls-files -z --cached --others --exclude-standard -- '.github/workflows/*.yml' '.github/workflows/*.yaml' |
         xargs -0 actionlint || failed=1
 fi

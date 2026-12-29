@@ -99,7 +99,7 @@ goal add health "$base/bad.json" --every 1h > "$base/out" 2>&1
 assert_failure $? "a criterion with a tool the plan policy does not allow is refused"
 grep -q 'hydra plan policy --allow-tool no-such-tool-here' "$base/out"
 assert_success $? "and says how to allow it" || cat "$base/out"
-HYDRA_HEAD_ID=head_x goal add health "$base/goal.json" --every 1h >/dev/null 2>&1
+test_with HYDRA_HEAD_ID=head_x goal add health "$base/goal.json" --every 1h >/dev/null 2>&1
 assert_failure $? "an agent in a head adds no goal"
 
 echo "Testing a goal that holds..."
@@ -111,7 +111,7 @@ goal add health "$base/goal.json" --every 1h >/dev/null 2>&1
 assert_failure $? "the same name is not added twice"
 wake status goal-health > /dev/null 2>&1
 assert_success $? "its wake is there"
-WAIT_FOR_TIMEOUT=30 wait_for 'the first measurement' measured health
+test_with WAIT_FOR_TIMEOUT=30 wait_for 'the first measurement' measured health
 assert_success $? "adding it measures it once"
 goal status health > "$base/out" 2>&1
 grep -q "Measured just now on $(git branch --show-current) at commit $(git rev-parse --short=12 HEAD): 2 of 2 criteria hold" "$base/out" && grep -q '  pass  state  The state is ok' "$base/out"
@@ -151,7 +151,7 @@ assert_failure $? "a measurement that cannot run says so"
 mv "$base/kept.json" "$store/goals/health/goal.json"
 goal status health | grep -q '1 of 2 criteria hold'
 assert_success $? "and the results of the one before are still there"
-HYDRA_HEAD_ID=head_x goal status health > /dev/null 2>&1
+test_with HYDRA_HEAD_ID=head_x goal status health > /dev/null 2>&1
 assert_success $? "an agent can read the state of a goal"
 
 echo "Testing a goal that holds again..."
@@ -164,7 +164,7 @@ out="$(wake run goal-health --json)"
 assert_equal "[]" "$(value "$out" "d['started']")" "and starts no agent"
 
 echo "Testing remove..."
-HYDRA_HEAD_ID=head_x goal remove health > /dev/null 2>&1
+test_with HYDRA_HEAD_ID=head_x goal remove health > /dev/null 2>&1
 assert_failure $? "an agent removes no goal"
 goal remove health > "$base/out" 2>&1
 assert_success $? "the user removes the goal" || cat "$base/out"

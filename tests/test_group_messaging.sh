@@ -166,7 +166,7 @@ test_shared_locks() {
     setup_test_env
     lock="messages_${TEST_PROJECT_ID}_$(state_v2_find_head_by_branch "$TEST_PROJECT_ID" target)"
     acquire_lock "$lock" "held by the shell"
-    HYDRA_LOCK_RETRIES=2 send_message target "too early" sender >/dev/null 2>&1 && result=0 || result=1
+    test_with HYDRA_LOCK_RETRIES=2 send_message target "too early" sender >/dev/null 2>&1 && result=0 || result=1
     assert_failure "$result" "a send waits for a lock the shell holds"
     release_lock "$lock"
 

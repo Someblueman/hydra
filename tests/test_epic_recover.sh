@@ -73,7 +73,7 @@ assert_success $? 'on a head of its own'
 
 wait_part notes ui 'running'
 # Its run exists once its agent was told.
-WAIT_FOR_TIMEOUT=60 wait_for 'the agent of ui to start' test -f "$root/told/ui.txt.1"
+test_with WAIT_FOR_TIMEOUT=60 wait_for 'the agent of ui to start' test -f "$root/told/ui.txt.1"
 run="$(hydra epic status notes --json | python3 -c '
 import json, sys
 epic = json.load(sys.stdin)
@@ -117,7 +117,7 @@ for step in a b; do echo failed > "$made/workflows/runs/run_1/steps/$step/state"
 echo failure > "$made/workflows/runs/run_1/steps/a/attempt-1/failure-class"
 echo 2 > "$made/workflows/runs/run_1/steps/a/attempt-1/exit-code"
 echo 'no such file' > "$made/workflows/runs/run_1/steps/a/attempt-1/stderr"
-recover() { HYDRA_TEST_ROOT="$REPO" fixture_epic recover "$made" e "$root/repo" "$1"; }
+recover() { test_with HYDRA_TEST_ROOT="$REPO" fixture_epic recover "$made" e "$root/repo" "$1"; }
 recover 1 | grep -q .
 assert_failure $? 'a plan with a step the user rejected is not tried again, whatever else failed'
 rm -rf "$made/workflows/runs/run_1/steps/b"

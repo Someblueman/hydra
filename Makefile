@@ -13,18 +13,35 @@ CFLAGS ?= -O2
 WERROR ?= -Werror
 CORE_CFLAGS = $(CFLAGS) -std=c99 -Wall -Wextra $(WERROR) -pedantic -Isrc
 BUILD_DIR ?= build
+# One spelling for one directory. The dependency files name their targets as they
+# were built, so with `build` and its absolute path in turn make would take each
+# other's programs for up to date.
+override BUILD_DIR := $(patsubst $(CURDIR)/%,%,$(abspath $(BUILD_DIR)))
 # $(call run_parallel,<jobs>,<goals>): the goals side by side in a sub-make. Under
 # a caller's own `make -j` they take their workers from it.
 run_parallel = case "$(MAKEFLAGS)" in \
-	*jobserver*) $(MAKE) $(2) ;; \
-	*) $(MAKE) -j$(1) $(2) ;; \
+	*jobserver*) $(MAKE) --no-print-directory $(2) ;; \
+	*) $(MAKE) --no-print-directory -j$(1) $(2) ;; \
 	esac
+# Compile commands are shown with V=1; a failing one shows its diagnostics and
+# its target either way.
+Q = $(if $(V),,@)
+# $(RUN_CASE) <name> <command>...: one line per case, and the end of the log of one
+# that fails. All its output stays in $(BUILD_DIR)/test-logs/<name>.log.
+RUN_CASE = sh scripts/run-test.sh "$(BUILD_DIR)/test-logs"
+# Writes the headers a compile read to <target>.d, which make reads at its next
+# start: no header list is kept by hand. For a recipe that compiles one source.
+DEPFLAGS = -MMD -MP -MF $@.d -MT $@
+# Test and example sources that are linked with others compile to an object of
+# their own, since one compile writes one dependency file.
+test_objects = $(patsubst %.c,$(BUILD_DIR)/test-support/%.o,$(1))
 # Terminal cases wait on timers far more than they compute, so more of them run
 # at once than there are processors.
 PTY_JOBS ?= 8
 # Build and analysis share recursive discovery so domain directories cannot
 # silently omit native sources from the quality gate.
-NATIVE_SOURCES = $(shell find src -type f -name '*.c' | LC_ALL=C sort)
+# Expanded here, once: with `=` make would run the search at every use.
+NATIVE_SOURCES := $(shell find src -type f -name '*.c' | LC_ALL=C sort)
 # Named in prerequisite lists below, which make expands as it reads them.
 # src/kettle/tools holds standalone programs with their own main(); they
 # link the library but are never part of it.
@@ -64,6 +81,7 @@ all: lint
 lint:
 	@sh scripts/lint-shell.sh
 	@sh scripts/lint-extra.sh
+	@sh scripts/lint-function-env.sh $(wildcard tests/*.sh scripts/*.sh) install.sh uninstall.sh get-hydra.sh
 	@sh scripts/check-fleet-assets.sh release/fleet-assets.tsv
 	@$(MAKE) --no-print-directory quality-c-calls
 	@echo "All checks passed!"
@@ -85,21 +103,6 @@ SHELL_TEST_PREREQS = build-fleet build-tui build-core build-test-fixture $(BUILD
 test: $(SHELL_TEST_PREREQS)
 	@echo "Running tests..."
 	+@$(call run_parallel,$(TEST_JOBS),shell-tests)
-
-# Fixed PR feedback lane. Keep the shell and native selection explicit so this
-# target remains useful for every change and does not depend on changed-file
-# heuristics. Shared prerequisites are built before any stateful test starts.
-FAST_SHELL_TESTS = foundation state json_output git_simple project_trust spawn_settings lifecycle
-# test-task-result only decodes what the shell cases hand it.
-FAST_NATIVE_CASES = $(addprefix fleet-case-native-,$(filter-out task-result,$(FLEET_TEST_NAMES)))
-.PHONY: test-fast-native
-test-fast:
-	+@$(call run_parallel,$(TEST_JOBS),build-fast-tests)
-	+@$(call run_parallel,$(TEST_JOBS),lint $(addprefix shell-case-,$(FAST_SHELL_TESTS)) test-fast-native)
-
-# What test-fast runs beside lint and the shell cases.
-test-fast-native: test-c test-tui test-parity test-kettle $(FAST_NATIVE_CASES) $(BUILD_DIR)/test-statistics
-	@$(BUILD_DIR)/test-statistics
 
 # Run one shell test file the way make test does: make test-one T=kill
 # (T may also be test_kill or tests/test_kill.sh). The case log is printed.
@@ -133,8 +136,8 @@ test-visualization: build-tui test-kettle $(BUILD_DIR)/test-statistics
 # Its tests and examples link the archive, so each takes only the members it
 # references; hydra-tui does the same.
 $(KETTLE_LIB): $(KETTLE_OBJECTS)
-	rm -f $@
-	$(AR) rcs $@ $(KETTLE_OBJECTS)
+	$(Q)rm -f $@
+	$(Q)$(AR) rcs $@ $(KETTLE_OBJECTS)
 
 # One translation unit per binary (an example's test #includes its example).
 # The compiler writes $@.d, so every header, .inc and included .c is tracked;
@@ -162,37 +165,37 @@ $(BUILD_DIR)/kettle-program-fixture: tests/kettle/program_fixture.c
 $(KETTLE_EXAMPLE_TESTS) $(KETTLE_EXAMPLE_BINS): KETTLE_INCLUDES = -Isrc/kettle
 
 $(KETTLE_LINKED_BINS): $(KETTLE_LIB) | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) $(KETTLE_INCLUDES) -MMD -MP -MF $@.d -MT $@ $(firstword $(filter %.c,$^)) $(KETTLE_LIB) -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(KETTLE_INCLUDES) -MMD -MP -MF $@.d -MT $@ $(firstword $(filter %.c,$^)) $(KETTLE_LIB) -o $@
 
 # workspace.c stands alone: this case links that one object, not the archive.
 $(BUILD_DIR)/test-kettle-workspace: tests/c/test_kettle_workspace.c $(BUILD_DIR)/kettle/workspace.o
-	$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_kettle_workspace.c $(BUILD_DIR)/kettle/workspace.o -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_kettle_workspace.c $(BUILD_DIR)/kettle/workspace.o -o $@
 
-$(BUILD_DIR)/kettle-workspace: examples/workspace.c examples/workspace_view.c examples/workspace_input.c examples/workspace_demo.h $(KETTLE_HEADERS) $(KETTLE_LIB)
-	$(CC) $(CORE_CFLAGS) -Isrc/kettle $(filter %.c,$^) $(KETTLE_LIB) -o $@
+$(BUILD_DIR)/kettle-workspace: $(call test_objects,examples/workspace.c examples/workspace_view.c examples/workspace_input.c) $(KETTLE_LIB)
+	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
--include $(KETTLE_LINKED_BINS:%=%.d) $(BUILD_DIR)/test-kettle-workspace.d
+-include $(KETTLE_EXAMPLE_BINS:%=%.d) $(BUILD_DIR)/kettle-program-fixture.d
 
 test-kettle: $(KETTLE_TEST_BINS)
-	@for test in $^; do echo "$$test"; "$$test" || exit 1; done
+	@for test in $^; do $(RUN_CASE) "$${test##*/}" "$$test" || exit 1; done
 
 test-program-pty pty-case-program-pty: $(BUILD_DIR)/kettle-program-fixture $(BUILD_DIR)/kettle-components
 test-program-pty: pty-case-program-pty
 
 $(BUILD_DIR)/test-workspace-child: tests/c/test_workspace_child.c | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) tests/c/test_workspace_child.c -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) tests/c/test_workspace_child.c -o $@
 
 pty-case-pty: example-workspace $(BUILD_DIR)/test-workspace-child
 pty-case-tui-panes: build-tui
 test-workspace-pty: pty-case-program-pty pty-case-pty pty-case-tui-panes
 
-$(BUILD_DIR)/test-statistics: tests/c/test_statistics.c src/hydra_statistics.h $(TUI_DATA_OBJECTS) | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) tests/c/test_statistics.c $(TUI_DATA_OBJECTS) -o $@
+$(BUILD_DIR)/test-statistics: tests/c/test_statistics.c $(TUI_DATA_OBJECTS) | $(BUILD_DIR)
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) tests/c/test_statistics.c $(TUI_DATA_OBJECTS) -o $@
 
 .PHONY: test-statistics
 pty-case-statistics-pty: build-tui
 test-statistics: $(BUILD_DIR)/test-statistics pty-case-statistics-pty
-	$(BUILD_DIR)/test-statistics
+	@$(RUN_CASE) test-statistics $(BUILD_DIR)/test-statistics
 
 .PHONY: examples
 examples: example-kettle example-counter example-themes example-components example-gallery example-workspace
@@ -208,29 +211,40 @@ example-gallery: $(BUILD_DIR)/kettle-gallery
 example-components: $(BUILD_DIR)/kettle-components
 
 $(BUILD_DIR):
-	mkdir -p $(BUILD_DIR)
+	$(Q)mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/libhydra.o: src/libhydra.c src/libhydra.h | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) -c src/libhydra.c -o $@
+$(BUILD_DIR)/libhydra.o: src/libhydra.c | $(BUILD_DIR)
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) -c src/libhydra.c -o $@
 
 $(BUILD_DIR)/libhydra.a: $(BUILD_DIR)/libhydra.o
-	$(AR) rcs $@ $<
+	$(Q)$(AR) rcs $@ $<
 
 # The statistics sources are compiled once and shared by hydra-core, hydra-tui
 # and both statistics tests.
-$(CORE_STATS_OBJECTS): $(BUILD_DIR)/%.o: src/%.c src/hydra_statistics.h | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
+$(CORE_STATS_OBJECTS): $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD_DIR)/hydra-core: src/hydra_core.c src/libhydra.h src/hydra_statistics.h src/hydra_usage.h $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a
-	$(CC) $(CORE_CFLAGS) src/hydra_core.c $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
+$(BUILD_DIR)/hydra-core: src/hydra_core.c $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) src/hydra_core.c $(CORE_STATS_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
 
-$(BUILD_DIR)/test-statistics-export: tests/c/test_statistics_export.c src/hydra_statistics.h $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) tests/c/test_statistics_export.c $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
+$(BUILD_DIR)/test-statistics-export: tests/c/test_statistics_export.c $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a | $(BUILD_DIR)
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) tests/c/test_statistics_export.c $(STATS_EXPORT_OBJECTS) $(BUILD_DIR)/libhydra.a -o $@
 
 .PHONY: test-statistics-export
 test-statistics-export: build-core $(BUILD_DIR)/test-statistics-export
-	$(BUILD_DIR)/test-statistics-export
-	"$(BUILD_DIR)/native-tests/test-statistics-export" $(BUILD_DIR)/hydra-core
+	@$(RUN_CASE) test-statistics-export $(BUILD_DIR)/test-statistics-export
+	@$(RUN_CASE) test-statistics-export-native "$(BUILD_DIR)/native-tests/test-statistics-export" $(BUILD_DIR)/hydra-core
+
+# Sources of test programs and examples that are linked with others. Those that
+# read JSON-C name it here, so the others build without pkg-config.
+TEST_JSON_SOURCES = tests/native/% tests/fixture/% examples/planning/% \
+	$(addprefix tests/kettle/test_,plan_workspace.c plan_launch.c plan_conversation.c plan_assets.c fleet_recovery.c)
+$(BUILD_DIR)/test-support/%.o: %.c
+	@mkdir -p "$(@D)"
+	$(Q)$(CC) $(CORE_CFLAGS) $(if $(filter examples/workspace%,$<),-Isrc/kettle) $(if $(filter $(TEST_JSON_SOURCES),$<),$(FLEET_JSON_CFLAGS)) $(DEPFLAGS) -c $< -o $@
+-include $(wildcard $(BUILD_DIR)/test-support/*/*.d $(BUILD_DIR)/test-support/*/*/*.d $(BUILD_DIR)/test-support/*/*/*/*.d)
+# Objects and programs built with DEPFLAGS.
+-include $(wildcard $(BUILD_DIR)/libhydra.o.d $(BUILD_DIR)/hydra-core.d $(BUILD_DIR)/test-*.d $(BUILD_DIR)/kettle-cells.d $(BUILD_DIR)/fixture-*.d $(BUILD_DIR)/native-tests/*.d)
 
 TUI_SOURCES = $(filter src/tui/%.c,$(NATIVE_SOURCES))
 # Text helpers that hydra-tui and hydra-fleet share.
@@ -238,88 +252,86 @@ TEXT_OBJECT = $(BUILD_DIR)/hydra_text.o
 TUI_OBJECTS = $(patsubst src/tui/%.c,$(BUILD_DIR)/tui/%.o,$(TUI_SOURCES)) $(TEXT_OBJECT)
 
 $(TEXT_OBJECT): src/hydra_text.c | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/tui/%.o: src/tui/%.c
 	@mkdir -p "$(@D)"
-	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/kettle/%.o: src/kettle/%.c
 	@mkdir -p "$(@D)"
-	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
 # Linking the archive rather than every object leaves out kettle code the app
 # never references (unused components, the headless test driver).
 $(BUILD_DIR)/hydra-tui: $(TUI_OBJECTS) $(TUI_DATA_OBJECTS) $(KETTLE_LIB)
-	$(CC) $(CORE_CFLAGS) $(TUI_OBJECTS) $(TUI_DATA_OBJECTS) $(KETTLE_LIB) -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(TUI_OBJECTS) $(TUI_DATA_OBJECTS) $(KETTLE_LIB) -o $@
 
 -include $(TUI_OBJECTS:.o=.d) $(KETTLE_OBJECTS:.o=.d) $(CORE_STATS_OBJECTS:.o=.d)
 
-$(BUILD_DIR)/test-libhydra: tests/c/test_libhydra.c src/libhydra.h $(BUILD_DIR)/libhydra.a
-	$(CC) $(CORE_CFLAGS) tests/c/test_libhydra.c $(BUILD_DIR)/libhydra.a -o $@
+$(BUILD_DIR)/test-libhydra: tests/c/test_libhydra.c $(BUILD_DIR)/libhydra.a
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) tests/c/test_libhydra.c $(BUILD_DIR)/libhydra.a -o $@
 
-$(BUILD_DIR)/test-tui-pty: tests/c/test_tui_pty.c tests/c/test_tui_mouse.inc tests/c/test_tui_themes.inc tests/c/test_tui_palette.inc tests/c/test_tui_visualization.inc tests/c/test_tui_attention.inc tests/c/test_tui_review.inc tests/c/test_tui_measure.inc tests/c/test_tui_measure_session.inc tests/c/test_tui_layout.inc tests/c/test_tui_remote.inc $(KETTLE_OBJECTS) | $(BUILD_DIR)
-	$(CC) $(CORE_CFLAGS) tests/c/test_tui_pty.c $(KETTLE_OBJECTS) -o $@
+$(BUILD_DIR)/test-tui-pty: tests/c/test_tui_pty.c $(KETTLE_OBJECTS) | $(BUILD_DIR)
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) tests/c/test_tui_pty.c $(KETTLE_OBJECTS) -o $@
 
-$(BUILD_DIR)/test-hydra-text: tests/c/test_hydra_text.c src/hydra_text.h $(TEXT_OBJECT)
-	$(CC) $(CORE_CFLAGS) tests/c/test_hydra_text.c $(TEXT_OBJECT) -o $@
+$(BUILD_DIR)/test-hydra-text: tests/c/test_hydra_text.c $(TEXT_OBJECT)
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) tests/c/test_hydra_text.c $(TEXT_OBJECT) -o $@
 
 test-c: $(BUILD_DIR)/test-libhydra $(BUILD_DIR)/test-hydra-text
-	$(BUILD_DIR)/test-libhydra
-	$(BUILD_DIR)/test-hydra-text
+	@$(RUN_CASE) test-libhydra $(BUILD_DIR)/test-libhydra
+	@$(RUN_CASE) test-hydra-text $(BUILD_DIR)/test-hydra-text
 
 # The loop runs over a model the test builds by hand: no state store is read
 # (tests/c/tui_no_snapshot.c takes the place of the snapshot).
-$(BUILD_DIR)/test-tui-input: tests/c/test_tui_input.c tests/c/tui_no_snapshot.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/snapshot.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
+$(BUILD_DIR)/test-tui-input: $(call test_objects,tests/c/test_tui_input.c tests/c/tui_no_snapshot.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/snapshot.o,$(TUI_OBJECTS))
+	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
-$(BUILD_DIR)/test-tui-epics: tests/c/test_tui_epics.c tests/c/tui_no_snapshot.c src/tui/epics.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o epics.o),$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
+$(BUILD_DIR)/test-tui-epics: $(call test_objects,tests/c/test_tui_epics.c tests/c/tui_no_snapshot.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o epics.o),$(TUI_OBJECTS))
+	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
-$(BUILD_DIR)/test-tui-wakes: tests/c/test_tui_wakes.c tests/c/tui_no_snapshot.c src/tui/wakes.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o wakes.o),$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
+$(BUILD_DIR)/test-tui-wakes: $(call test_objects,tests/c/test_tui_wakes.c tests/c/tui_no_snapshot.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o wakes.o),$(TUI_OBJECTS))
+	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
 # Includes the sources whose dialogs and commands it stands in for.
 TUI_HELD = actions inbox commands task_start plan_decide
-$(BUILD_DIR)/test-tui-held: tests/c/test_tui_held.c tests/c/tui_no_snapshot.c $(TUI_HELD:%=src/tui/%.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o $(TUI_HELD:%=%.o)),$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $(filter tests/%.c,$^) $(filter %.o,$^) -o $@
+$(BUILD_DIR)/test-tui-held: $(call test_objects,tests/c/test_tui_held.c tests/c/tui_no_snapshot.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o $(TUI_HELD:%=%.o)),$(TUI_OBJECTS))
+	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
-$(BUILD_DIR)/test-tui-actions: tests/c/test_tui_actions.c src/tui/actions.c src/tui/action_capture.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/actions.o $(BUILD_DIR)/tui/action_capture.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $< $(filter %.o,$^) -o $@
+$(BUILD_DIR)/test-tui-actions: tests/c/test_tui_actions.c $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o $(BUILD_DIR)/tui/actions.o $(BUILD_DIR)/tui/action_capture.o,$(TUI_OBJECTS))
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) $< $(filter %.o,$^) -o $@
 
 # These two link only the named app objects, already compiled for hydra-tui.
 TUI_PLANNING_OBJECTS = $(addprefix $(BUILD_DIR)/tui/,task_name.o plan_diagnostics.o plan_summary.o plan_draft.o setup_json.o) $(TEXT_OBJECT)
 $(BUILD_DIR)/test-tui-planning: tests/c/test_tui_planning.c $(TUI_PLANNING_OBJECTS)
-	$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_tui_planning.c $(TUI_PLANNING_OBJECTS) -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_tui_planning.c $(TUI_PLANNING_OBJECTS) -o $@
 
 $(BUILD_DIR)/test-tui-transcript: tests/c/test_tui_transcript.c $(BUILD_DIR)/tui/transcript.o $(KETTLE_OBJECTS)
-	$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_tui_transcript.c $(BUILD_DIR)/tui/transcript.o $(KETTLE_OBJECTS) -o $@
-
--include $(BUILD_DIR)/test-tui-planning.d $(BUILD_DIR)/test-tui-transcript.d
+	$(Q)$(CC) $(CORE_CFLAGS) -MMD -MP -MF $@.d -MT $@ tests/c/test_tui_transcript.c $(BUILD_DIR)/tui/transcript.o $(KETTLE_OBJECTS) -o $@
 
 TUI_APP_TESTS = setup keymap setup-upgrade onboarding step-graph diff settings
 $(foreach n,$(TUI_APP_TESTS),$(eval $(BUILD_DIR)/test-tui-$(n): tests/c/test_tui_$(subst -,_,$(n)).c))
 $(addprefix $(BUILD_DIR)/test-tui-,$(TUI_APP_TESTS)): $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(BUILD_DIR)/tui/main.o,$(TUI_OBJECTS))
-	$(CC) $(CORE_CFLAGS) $(filter %.c,$^) $(filter %.o,$^) -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) $(firstword $(filter tests/%.c,$^)) $(filter %.o,$^) -o $@
 
 TUI_TEST_BINS = $(addprefix $(BUILD_DIR)/test-tui-,input keymap epics wakes actions held planning step-graph diff settings transcript setup setup-upgrade onboarding)
 test-tui: build-tui $(TUI_TEST_BINS)
-	$(BUILD_DIR)/test-tui-input
-	$(BUILD_DIR)/test-tui-keymap
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-epics $(BUILD_DIR)/test-tui-epics
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-wakes $(BUILD_DIR)/test-tui-wakes
-	$(BUILD_DIR)/test-tui-actions
-	@sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" test-tui-held $(BUILD_DIR)/test-tui-held
-	$(BUILD_DIR)/test-tui-planning
-	$(BUILD_DIR)/test-tui-step-graph
-	$(BUILD_DIR)/test-tui-diff tests/fixtures/tui/diff-v1.txt
-	$(BUILD_DIR)/test-tui-settings
-	$(BUILD_DIR)/test-tui-transcript
-	$(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup
-	$(BUILD_DIR)/test-tui-setup-upgrade tests/fixtures/tui/setup
-	$(BUILD_DIR)/test-tui-onboarding tests/fixtures/tui/onboarding
-	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui.sh
-	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_native_tui_i4.sh
+	@$(RUN_CASE) test-tui-input $(BUILD_DIR)/test-tui-input
+	@$(RUN_CASE) test-tui-keymap $(BUILD_DIR)/test-tui-keymap
+	@$(RUN_CASE) test-tui-epics $(BUILD_DIR)/test-tui-epics
+	@$(RUN_CASE) test-tui-wakes $(BUILD_DIR)/test-tui-wakes
+	@$(RUN_CASE) test-tui-actions $(BUILD_DIR)/test-tui-actions
+	@$(RUN_CASE) test-tui-held $(BUILD_DIR)/test-tui-held
+	@$(RUN_CASE) test-tui-planning $(BUILD_DIR)/test-tui-planning
+	@$(RUN_CASE) test-tui-step-graph $(BUILD_DIR)/test-tui-step-graph
+	@$(RUN_CASE) test-tui-diff $(BUILD_DIR)/test-tui-diff tests/fixtures/tui/diff-v1.txt
+	@$(RUN_CASE) test-tui-settings $(BUILD_DIR)/test-tui-settings
+	@$(RUN_CASE) test-tui-transcript $(BUILD_DIR)/test-tui-transcript
+	@$(RUN_CASE) test-tui-setup $(BUILD_DIR)/test-tui-setup tests/fixtures/tui/setup
+	@$(RUN_CASE) test-tui-setup-upgrade $(BUILD_DIR)/test-tui-setup-upgrade tests/fixtures/tui/setup
+	@$(RUN_CASE) test-tui-onboarding $(BUILD_DIR)/test-tui-onboarding tests/fixtures/tui/onboarding
+	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" $(RUN_CASE) test-native-tui sh tests/test_native_tui.sh
+	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" $(RUN_CASE) test-native-tui-i4 sh tests/test_native_tui_i4.sh
 
 # The cases wait on timers far more than they compute and share no files, so
 # they run side by side, longest first. scripts/run-test.sh prints one line per
@@ -338,7 +350,7 @@ test-tui-pty: build-tui $(BUILD_DIR)/test-tui-pty
 test-tui-pty-cases: $(TUI_PTY_CASES) pty-case-remote-setup pty-case-onboarding pty-case-responsive-reads
 
 # A part must leave its state directory as it found it, native crash included.
-$(addprefix tui-pty-part-,$(TUI_PTY_PARTS)): tui-pty-part-%:
+$(addprefix tui-pty-part-,$(TUI_PTY_PARTS)): tui-pty-part-%: build-tui $(BUILD_DIR)/test-tui-pty
 	@home="$(abspath $(BUILD_DIR))/test-tui-home/$*"; mkdir -p "$$home"; echo sentinel > "$$home/sentinel"; \
 	before="$$(find "$$home" -type f -exec cksum {} \; | sort | cksum)"; status=0; \
 	HYDRA_HOME="$$home" HYDRA_TEST_PART="$*" \
@@ -353,12 +365,12 @@ $(addprefix tui-pty-part-,$(TUI_PTY_PARTS)): tui-pty-part-%:
 	if [ "$$before" != "$$after" ]; then echo "$@: the cases changed Hydra state" >&2; exit 1; fi; \
 	exit $$status
 
-$(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)): tui-pty-refresh-cost-%:
+$(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)): tui-pty-refresh-cost-%: build-tui $(BUILD_DIR)/native-tests/pty-refresh-cost
 	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@" "$(BUILD_DIR)/native-tests/pty-refresh-cost" $*
 
 test-parity: build-core build-tui
-	@HYDRA_CORE="$(abspath $(BUILD_DIR))/hydra-core" sh tests/test_core.sh
-	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" sh tests/test_tui_store_rows.sh
+	@HYDRA_CORE="$(abspath $(BUILD_DIR))/hydra-core" $(RUN_CASE) test-core sh tests/test_core.sh
+	@HYDRA_TUI_BIN="$(abspath $(BUILD_DIR))/hydra-tui" $(RUN_CASE) test-tui-store-rows sh tests/test_tui_store_rows.sh
 
 # Sanitizer lanes. Every lane compiles with the same flags, so they share one
 # tree, $(BUILD_DIR)/sanitize, and each object is built once. A lane is the
@@ -508,8 +520,9 @@ help:
 
 # Optional fleet coordinator; JSON-C is statically linked into this executable.
 FLEET_SOURCES = $(filter src/fleet/%.c,$(NATIVE_SOURCES))
-FLEET_JSON_CFLAGS = $(shell pkg-config --cflags json-c)
-FLEET_JSON_LIB = $(shell pkg-config --variable=libdir json-c)/libjson-c.a
+# Asked once, at the first use, so that targets without JSON-C need no pkg-config.
+FLEET_JSON_CFLAGS = $(eval FLEET_JSON_CFLAGS := $$(shell pkg-config --cflags json-c))$(FLEET_JSON_CFLAGS)
+FLEET_JSON_LIB = $(eval FLEET_JSON_LIB := $$(shell pkg-config --variable=libdir json-c)/libjson-c.a)$(FLEET_JSON_LIB)
 
 .PHONY: build-fleet test-fleet test-workflow-contracts build-fleet-static
 build-fleet: $(BUILD_DIR)/hydra-fleet
@@ -526,13 +539,13 @@ build-fleet-static:
 .PHONY: build-test-fixture
 build-test-fixture: $(BUILD_DIR)/native-tests/fixture-json
 FIXTURE_JSON_SOURCES = $(filter-out tests/fixture/lock.c tests/fixture/bundle.c tests/fixture/epic.c,$(wildcard tests/fixture/*.c))
-$(BUILD_DIR)/native-tests/fixture-json: $(FIXTURE_JSON_SOURCES) tests/fixture/fixture.h $(BUILD_DIR)/libhydra-fleet.a
+$(BUILD_DIR)/native-tests/fixture-json: $(call test_objects,$(FIXTURE_JSON_SOURCES)) $(BUILD_DIR)/libhydra-fleet.a
 	@mkdir -p "$(@D)"
-	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(FIXTURE_JSON_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
 
 $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.c
 	@mkdir -p "$(@D)"
-	$(CC) $(CORE_CFLAGS) $< -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) $< -o $@
 
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
@@ -542,34 +555,34 @@ FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 
 $(BUILD_DIR)/fleet/%.o: src/fleet/%.c
 	@mkdir -p "$(@D)"
-	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) -MMD -MP -c $< -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/libhydra-fleet.a: $(FLEET_OBJECTS)
-	rm -f $@
-	$(AR) rcs $@ $(FLEET_OBJECTS)
+	$(Q)rm -f $@
+	$(Q)$(AR) rcs $@ $(FLEET_OBJECTS)
 
 $(BUILD_DIR)/hydra-fleet: $(BUILD_DIR)/fleet/main.o $(BUILD_DIR)/libhydra-fleet.a
-	$(CC) $(CORE_CFLAGS) $(FLEET_LDFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(FLEET_LDFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
 
 .PHONY: build-plan-precompile
 build-plan-precompile: $(BUILD_DIR)/plan-precompile
 
 # Shared native precompiler for the finite planning examples; not installed.
 PLAN_PRECOMPILE_SOURCES = examples/planning/native/precompile.c examples/planning/native/lower.c examples/planning/native/staged.c examples/planning/native/example_support.c
-$(BUILD_DIR)/plan-precompile: $(PLAN_PRECOMPILE_SOURCES) examples/planning/native/precompile.h examples/planning/native/example.h $(BUILD_DIR)/libhydra-fleet.a
-	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(PLAN_PRECOMPILE_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
+$(BUILD_DIR)/plan-precompile: $(call test_objects,$(PLAN_PRECOMPILE_SOURCES)) $(BUILD_DIR)/libhydra-fleet.a
+	$(Q)$(CC) $(CORE_CFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
 
 .PHONY: build-plan-example
 build-plan-example: $(BUILD_DIR)/plan-example
 PLAN_EXAMPLE_SOURCES = $(wildcard examples/planning/native/example*.c)
-$(BUILD_DIR)/plan-example: $(PLAN_EXAMPLE_SOURCES) $(wildcard examples/planning/native/example*.h) $(BUILD_DIR)/libhydra-fleet.a
-	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(PLAN_EXAMPLE_SOURCES) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
+$(BUILD_DIR)/plan-example: $(call test_objects,$(PLAN_EXAMPLE_SOURCES)) $(BUILD_DIR)/libhydra-fleet.a
+	$(Q)$(CC) $(CORE_CFLAGS) $^ $(FLEET_JSON_LIB) -lm -o $@
 
 $(foreach t,$(FLEET_TEST_BINS),$(eval $(t): tests/c/$(subst -,_,$(notdir $(t))).c))
 $(FLEET_TEST_BINS): $(BUILD_DIR)/libhydra-fleet.a
-	$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) -MMD -MP -MF $@.d -MT $@ $(filter %.c,$^) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
+	$(Q)$(CC) $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) -MMD -MP -MF $@.d -MT $@ $(filter %.c,$^) $(BUILD_DIR)/libhydra-fleet.a $(FLEET_JSON_LIB) -lm -o $@
 
--include $(FLEET_OBJECTS:.o=.d) $(BUILD_DIR)/fleet/main.d $(FLEET_TEST_BINS:%=%.d)
+-include $(FLEET_OBJECTS:.o=.d) $(BUILD_DIR)/fleet/main.d
 
 # Local names for fleet cases of scripts/fleet-tests.mk: the recipe lives there.
 test-workflow-contracts: build-fleet $(BUILD_DIR)/native-tests/workflow-contract-cases
@@ -737,6 +750,30 @@ include scripts/native-tests.mk
 include scripts/fleet-tests.mk
 include scripts/shell-tests.mk
 
+# Fixed PR feedback lane. Keep the shell and native selection explicit so this
+# target remains useful for every change and does not depend on changed-file
+# heuristics. Shared prerequisites are built before any stateful test starts.
+FAST_SHELL_TESTS = foundation state json_output git_simple project_trust spawn_settings lifecycle
+# test-task-result only decodes what the shell cases hand it.
+FAST_NATIVE_TESTS = $(filter-out task-result,$(FLEET_TEST_NAMES))
+FAST_NATIVE_CASES = $(addprefix fleet-case-native-,$(FAST_NATIVE_TESTS))
+# Make expands prerequisites as it reads them, so a list named above its own
+# definition is empty there and its tests are skipped without a word. This block
+# stands after the includes for that reason. A test program that no case runs is
+# an error too.
+UNRUN_FLEET_TESTS = $(filter-out $(FLEET_CASES),$(addprefix native-,$(FAST_NATIVE_TESTS)))
+ifneq ($(strip $(UNRUN_FLEET_TESTS)),)
+$(error no case in FLEET_CASES runs: $(UNRUN_FLEET_TESTS))
+endif
+.PHONY: test-fast-native
+test-fast:
+	+@$(call run_parallel,$(TEST_JOBS),build-fast-tests)
+	+@$(call run_parallel,$(TEST_JOBS),lint $(addprefix shell-case-,$(FAST_SHELL_TESTS)) test-fast-native)
+
+# What test-fast runs beside lint and the shell cases.
+test-fast-native: test-c test-tui test-parity test-kettle $(FAST_NATIVE_CASES) $(BUILD_DIR)/test-statistics
+	@$(RUN_CASE) test-statistics $(BUILD_DIR)/test-statistics
+
 # Everything test-all runs beside lint is built first, so no case is timed
 # against the compiler, and then runs in one pool of TEST_ALL_JOBS workers.
 .PHONY: build-tests build-native-tests
@@ -768,8 +805,8 @@ test-usability: build-core build-tui build-fleet $(BUILD_DIR)/test-tui-pty
 
 # Replays captured terminal bytes through the product's own terminal
 # interpreter (src/kettle) and prints exact cells; see docs/TUI-REVIEW.md.
-$(BUILD_DIR)/kettle-cells: src/kettle/tools/cells.c $(KETTLE_OBJECTS) src/kettle/terminal.h
-	$(CC) $(CORE_CFLAGS) src/kettle/tools/cells.c $(KETTLE_OBJECTS) -o $@
+$(BUILD_DIR)/kettle-cells: src/kettle/tools/cells.c $(KETTLE_OBJECTS)
+	$(Q)$(CC) $(CORE_CFLAGS) $(DEPFLAGS) src/kettle/tools/cells.c $(KETTLE_OBJECTS) -o $@
 
 # Visual review without manual runs (U4, I4, 2.9.0 Hosts screens): drives the
 # prefix-installed native TUI over a PTY through fixture states at 80x24 and

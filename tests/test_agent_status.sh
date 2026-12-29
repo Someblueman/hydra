@@ -27,7 +27,7 @@ mkdir "$TMUX_TMPDIR" "$test_root/bin" "$repo" "$FAKE_AGENT"
 cleanup() {
     tmux kill-server 2>/dev/null || : # This test's private socket only.
     # The readers notice that their pane is gone a moment later.
-    WAIT_FOR_TIMEOUT=10 wait_for "the test directory to go" rm -rf "$test_root"
+    test_with WAIT_FOR_TIMEOUT=10 wait_for "the test directory to go" rm -rf "$test_root"
 }
 trap cleanup EXIT
 test_exit_on_signals
@@ -74,7 +74,7 @@ say_to() {
 # Usage: says <head> <text> <kind or empty> <description>
 says() {
     say_to "$1" "$2"
-    WAIT_FOR_TIMEOUT=15 wait_for "$1 to be '$3'" is_kind "$1" "$3"
+    test_with WAIT_FOR_TIMEOUT=15 wait_for "$1 to be '$3'" is_kind "$1" "$3"
     assert_equal "$3" "$(kind_of "$1")" "$4"
 }
 start() {
@@ -196,7 +196,7 @@ EOS
     emits() {
         printf '%s' "$1" > "$test_root/events.next"
         mv "$test_root/events.next" "$test_root/events"
-        WAIT_FOR_TIMEOUT=15 wait_for "opencode1 to be '$2'" is_kind opencode1 "$2"
+        test_with WAIT_FOR_TIMEOUT=15 wait_for "opencode1 to be '$2'" is_kind opencode1 "$2"
         assert_equal "$2" "$(kind_of opencode1)" "$3"
     }
     busy='["session.status",{"sessionID":"s","status":{"type":"busy"}}]'
@@ -245,10 +245,10 @@ for ending in "codex st" "agy bel" "mine st" "mine bel"; do
     unset opened
     # shellcheck disable=SC1003 # ends as Codex ends it
     if [ "${ending#* }" = st ]; then printf '\033\\' >&9; else printf '\007' >&9; fi
-    WAIT_FOR_TIMEOUT=10 wait_for "${ending% *} to be heard" row_is "$(printf 'question\tstatus/a_b\té')"
+    test_with WAIT_FOR_TIMEOUT=10 wait_for "${ending% *} to be heard" row_is "$(printf 'question\tstatus/a_b\té')"
     assert_equal "$(printf 'question\tstatus/a_b\té')" "$(cut -f2- "$record")" "a report of ${ending% *} (${ending#* }) in pieces is heard at once"
     printf '%b' "$("${ending#* }" 'state=nonsense')$("${ending#* }" 'state=error')" >&9
-    WAIT_FOR_TIMEOUT=10 wait_for "the end of the turn" row_is "$(printf 'question\tstatus/a_b\té\nturn\tstatus/turn\t-')"
+    test_with WAIT_FOR_TIMEOUT=10 wait_for "the end of the turn" row_is "$(printf 'question\tstatus/a_b\té\nturn\tstatus/turn\t-')"
     assert_success $? "an error ends the turn, and what is no state is passed over"
     exec 9>&-
     wait

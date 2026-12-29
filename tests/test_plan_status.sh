@@ -56,12 +56,12 @@ grep -q 'two' "$root/plan.out" && ! grep -q "$(printf '\033')" "$root/plan.out"
 assert_success $? 'the review is shown without its control bytes'
 
 test_log_programs "$root/programs" sed awk grep cat basename cut tr hydra-core
-PATH="$root/programs:$PATH" hydra plan status >/dev/null
+test_with PATH="$root/programs:$PATH" hydra plan status >/dev/null
 few="$(wc -l < "$root/programs/calls")"
 number=10
 while [ "$number" -lt 40 ]; do cp -R "$runs/run_01" "$runs/run_$number"; number=$((number + 1)); done
 : > "$root/programs/calls"
-PATH="$root/programs:$PATH" hydra plan status > "$root/many.out"
+test_with PATH="$root/programs:$PATH" hydra plan status > "$root/many.out"
 assert_equal "$few" "$(wc -l < "$root/programs/calls")" '30 more runs start no more processes'
 cmp -s "$root/plan.out" "$root/many.out"
 assert_success $? 'and leave the answer as it was'

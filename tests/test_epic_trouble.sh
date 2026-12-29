@@ -28,7 +28,7 @@ wait_part app bad failed
 assert_equal waiting "$(state app last)" 'what needs a failed part waits'
 wait_part app later planning
 assert_success $? 'the part to plan again gets an agent when its turn comes'
-(cd "$worktree" && HYDRA_HEAD_ID=head_x hydra epic pause app) > "$root/out" 2>&1
+(cd "$worktree" && test_with HYDRA_HEAD_ID=head_x hydra epic pause app) > "$root/out" 2>&1
 assert_failure $? 'an agent cannot pause an epic'
 hydra epic pause > "$root/out"
 assert_success $? 'the only open epic needs no name'

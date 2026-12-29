@@ -54,6 +54,18 @@ assert_failure() {
     fi
 }
 
+# test_with NAME=value... COMMAND...: the command, which may be a function, with
+# these variables in its environment and nowhere else. A plain `NAME=value
+# function` leaves them set for the rest of the script in the sh of macOS. The
+# command runs in a subshell, so what it assigns is lost.
+test_with() (
+    while case "$1" in *=*) true ;; *) false ;; esac; do
+        export "${1?}"
+        shift
+    done
+    "$@"
+)
+
 # assert_test MESSAGE EXPRESSION...: the expression is one that test accepts.
 assert_test() {
     _at_message="$1"
