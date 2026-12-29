@@ -49,8 +49,9 @@ Output paths must not already exist. `--heads` accepts 1, 10, or 50;
 or `result-output`. `--mode headless` uses supervised workers. `--clients`
 accepts 1 or 3; `--preview open` attaches terminal clients and is unsupported
 with headless workers. Run `python3 scripts/bench-i1.py --help` for all options.
-Measurement cells use a fixed 30-second steady phase; provisioning, readiness,
-and teardown add time. Larger cells create substantial real workloads.
+Measurement cells sample processes over a fixed 30-second steady phase and time
+four view actions in the 20 seconds after it, while the workers keep working
+through both; provisioning, readiness, and teardown add time. Larger cells create substantial real workloads.
 
 Each run retains source and binary hashes, worker receipts, results, command
 records and a `report.json`; interactive runs add observer transcripts, and

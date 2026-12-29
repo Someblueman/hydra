@@ -229,7 +229,7 @@ def main() -> int:
                         ):
                             raise ValueError("unknown workload case")
                         duration = int(command["duration_ns"])
-                        if not 0 < duration <= 30_000_000_000:
+                        if not 0 < duration <= 60_000_000_000:
                             raise ValueError(
                                 "phase exceeds the declared 30-second bound"
                             )

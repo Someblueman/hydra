@@ -18,7 +18,14 @@ from bench_i1_fixture import Fixture, json_lines
 from bench_i1_process import ProcessCounters, summarize_samples
 from bench_i1_provenance import identities, runtime_provenance
 from bench_i1_pty import Observer, region
-from bench_i1_workload import phase_proof, retain_sink_evidence
+from bench_i1_workload import (
+    SAMPLED_NS,
+    WORKLOAD_NS,
+    phase_proof,
+    require_busy_actions,
+    retain_sink_evidence,
+    scheduled_events,
+)
 
 
 def await_attachment_count(
@@ -248,7 +255,7 @@ def measure(args: argparse.Namespace, fixture: Fixture, report: dict[str, Any]) 
                     "id": "trial",
                     "case": args.case,
                     "start_ns": start,
-                    "duration_ns": 30_000_000_000,
+                    "duration_ns": WORKLOAD_NS,
                     "change": args.case == "all-changing" or index == 0,
                 },
             )
@@ -264,7 +271,7 @@ def measure(args: argparse.Namespace, fixture: Fixture, report: dict[str, Any]) 
                 "processes": before,
             }
         ]
-        for tick in range(1, 61):
+        for tick in range(1, SAMPLED_NS // 500_000_000 + 1):
             target = start + tick * 500_000_000
             wait_until(target)
             samples.append(
@@ -281,11 +288,13 @@ def measure(args: argparse.Namespace, fixture: Fixture, report: dict[str, Any]) 
         )
         report["actions"] = view_actions(
             clients[0],
-            start + 30_000_000_000,
+            start + SAMPLED_NS,
             args.output / "view-actions.json",
             from_attachment=args.preview == "open",
         )
-        wait_until(start + 50_000_000_000)
+        require_busy_actions(report["actions"], start + WORKLOAD_NS)
+        # The workers' last receipts and output arrive after the end.
+        wait_until(start + WORKLOAD_NS + 10_000_000_000)
         report["topology_by_phase"]["after_actions"] = {
             "tui_clients": len(clients),
             "terminal_clients": fixture.terminal_clients(),
@@ -293,9 +302,8 @@ def measure(args: argparse.Namespace, fixture: Fixture, report: dict[str, Any]) 
         report["steady_start_ns"], report["steady_end_ns"] = start, steady_end
         report["duration_seconds"] = (steady_end - start) / 1e9
         report["process_summary"] = summarize_samples(samples)
-        report["workload_proof"] = phase_proof(
-            fixture, args.case, start, 30_000_000_000
-        )
+        report["workload_seconds"] = WORKLOAD_NS / 1e9
+        report["workload_proof"] = phase_proof(fixture, args.case, start, WORKLOAD_NS)
         report["controller_cpu_seconds"] = (
             usage_after.ru_utime
             + usage_after.ru_stime
@@ -307,7 +315,9 @@ def measure(args: argparse.Namespace, fixture: Fixture, report: dict[str, Any]) 
             "Sampled descendants miss short-lived/exited helpers; no complete launch trace."
         )
         report["worker_results"] = fixture.finish_workers()
-        report["sink_proof"] = retain_sink_evidence(fixture, args.case, 960)
+        report["sink_proof"] = retain_sink_evidence(
+            fixture, args.case, scheduled_events(args.case, WORKLOAD_NS)
+        )
     finally:
         report["client_cleanup"] = [
             client.close(attached=args.preview == "open") for client in clients
