@@ -44,6 +44,9 @@ static void test_words(void) {
     check(shows(&m, SETTING_DISK, "512 MB"), "a limit set in a terminal to less than a GB is not rounded away");
     check(shows(&m, SETTING_WAITING, "on") && shows(&m, SETTING_TURN, "off") && shows(&m, SETTING_MOTION, "on") && shows(&m, SETTING_THEME, "dark") &&
           shows(&m, SETTING_PULLS, "every minute"), "switches and choices, also those nobody made");
+    check(shows(&m, SETTING_PHONE, "off"), "alerts on the phone are off");
+    copy_text(m.value[SETTING_PHONE], sizeof(m.value[0]), "https://ntfy.sh/a");
+    check(shows(&m, SETTING_PHONE, "on, https://ntfy.sh/a"), "and show their address when on");
     copy_text(m.value[SETTING_PULLS], sizeof(m.value[0]), "45");
     check(shows(&m, SETTING_PULLS, "every 45 seconds") && shows(&m, SETTING_TOOLS, "sh, git, make") && shows(&m, SETTING_PROTECTED, "db/"), "another interval, and lists");
     check(settings_untouched(&m, SETTING_TOOLS) && !settings_untouched(&m, SETTING_PROTECTED) && settings_untouched(&m, SETTING_PLAN_STEPS) &&
@@ -71,6 +74,7 @@ static void test_commands(void) {
     check(runs(&m, SETTING_PROJECT_LIMIT, "2", false, "hydra admission configure 4 2 10485760 9 a,b") &&
           runs(&m, SETTING_DISK, "3", false, "hydra admission configure 4 0 3145728 9 a,b"), "one run limit keeps the others");
     check(runs(&m, SETTING_WAITING, "on", false, "hydra notify enable lifecycle.waiting") && runs(&m, SETTING_TURN, "", false, "hydra notify disable lifecycle.turn-ended"), "notifications");
+    check(runs(&m, SETTING_PHONE, "on", false, "hydra notify phone on") && runs(&m, SETTING_PHONE, "", false, "hydra notify phone off"), "alerts on the phone");
     check(runs(&m, SETTING_REVIEW, "", false, "hydra plan policy --review off") && runs(&m, SETTING_PLAN_HEADS, "8", false, "hydra plan policy --heads 8") &&
           runs(&m, SETTING_TOOLS, "npm", false, "hydra plan policy --allow-tool npm") && runs(&m, SETTING_TOOLS, "sh", true, "hydra plan policy --remove-tool sh") &&
           runs(&m, SETTING_PROTECTED, "db/", true, "hydra plan policy --unprotect db/"), "plans");

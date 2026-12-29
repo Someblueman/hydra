@@ -1,4 +1,5 @@
 #include "fleet/waiting/waiting.h"
+#include "fleet/phone/phone.h"
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
@@ -85,6 +86,7 @@ static bool tell(const struct hook *hook) {
     if (!hook->event) return true;
     if (*hook->call.tool && f_format(tool, sizeof(tool), "\"%s\"", hook->call.tool)) return false;
     if (is(hook->event, "lifecycle.waiting") && f_format(payload, sizeof(payload), "{\"kind\":\"%s\",\"tool\":%s}", hook->wait.kind, tool)) return false;
+    phone_wait(&hook->instance, &hook->wait);
     instance_event(&hook->instance, hook->event, "claude", payload);
     return true;
 }

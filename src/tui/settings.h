@@ -7,14 +7,14 @@
  * (settings_draw.c), and changed through the same commands a user would type
  * (settings.c). The control centre writes no setting itself. */
 
-enum setting_group { GROUP_AGENTS, GROUP_LIMITS, GROUP_SCREEN, GROUP_PROJECT, GROUP_NOTIFY, GROUP_PLANS };
+enum setting_group { GROUP_AGENTS, GROUP_LIMITS, GROUP_SCREEN, GROUP_PHONE, GROUP_PROJECT, GROUP_NOTIFY, GROUP_PLANS };
 /* AGENT: one of the agents that can do it, or none chosen. SWITCH: Enter
  * turns it on or off. CHOICE: fixed values. NUMBER: least to most. LIST: adds
  * and removes entries. TEXT: a line. */
 enum setting_kind { SET_AGENT, SET_SWITCH, SET_CHOICE, SET_NUMBER, SET_LIST, SET_TEXT };
 enum setting_id {
     SETTING_HEADS, SETTING_STEPS, SETTING_HOST_LIMIT, SETTING_PROJECT_LIMIT, SETTING_DISK,
-    SETTING_THEME, SETTING_MOTION, SETTING_PULLS,
+    SETTING_THEME, SETTING_MOTION, SETTING_PULLS, SETTING_PHONE,
     SETTING_PROJECT_HEADS, SETTING_PROJECT_STEPS, SETTING_WAITING, SETTING_TURN,
     SETTING_REVIEW, SETTING_ROUNDS, SETTING_PLAN_STEPS, SETTING_PLAN_MINUTES, SETTING_PLAN_HEADS,
     SETTING_TOOLS, SETTING_PROTECTED, SETTING_PUSH, SETTINGS

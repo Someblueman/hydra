@@ -78,6 +78,14 @@ of the control centre that its Settings screen or `hydra tui --set NAME VALUE` s
 (`dark`, `light` or `terminal`; `on` or `off`; seconds up to 86400). It is read at
 startup, after the option and the environment variable that go before it; an
 unusable value is passed over.
+`$HYDRA_HOME/phone/` holds the alerts of `hydra notify phone`, one value per private file:
+`on` (there while they are on), `address` (`https://<server>/<topic>` of ntfy; plain `http` only for
+this computer), `token`, `command` (a program that is given a title and a text instead),
+`turns` (there when finished turns count), `after` (seconds, 20 without the file) and
+`problem` (why the last alert was not sent). The address, the token and the text reach `curl` on its
+standard input, never as arguments. When a wait begins, a detached
+`hydra notify --phone-wait` (internal) sleeps that long and sends one alert if exactly that
+wait is still open; there is no other rate limit.
 
 A leftover (orphaned) worktree is a registered `head_<id>` worktree directly under
 the project's recorded worktree root whose head record is gone. `hydra gc --policy

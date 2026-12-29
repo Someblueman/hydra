@@ -70,8 +70,15 @@ static const struct command_option resume_options[] = {
 static const struct command_option notify_enable_options[] = {
     OPTION_TAKES("--sink", "sink", "terminal desktop", "Where it is shown"),
     OPTION_TAKES("--interval", "seconds", NULL, "Shortest time between two of them"), OPTIONS_END};
+static const struct command_option notify_phone_options[] = {
+    OPTION("--new", "Send alerts to a new address"),
+    OPTION("--token-stdin", "Read the server's access token from standard input"),
+    OPTION_TAKES("--command", "program", "@files", "Send alerts with a program of yours, given a title and a text"),
+    OPTION_TAKES("--turns", "yes|no", "yes no", "Also when an agent finished its turn"),
+    OPTION_TAKES("--after", "seconds", NULL, "How long an agent waits first (default 20)"), OPTIONS_END};
 static const struct command_entry notify_commands[] = {
-    {.name = "enable", .options = notify_enable_options}, {.name = "test", .first = "terminal desktop"}, {.name = NULL}};
+    {.name = "enable", .options = notify_enable_options}, {.name = "phone", .first = "on off", .options = notify_phone_options},
+    {.name = "test", .first = "terminal desktop phone"}, {.name = NULL}};
 
 static const struct command_option exec_options[] = {
     OPTION_MANY("--branch", "head", "@heads", "Select one head (repeatable)"),
@@ -359,9 +366,10 @@ const struct command_entry command_table[] = {
              "watch: an observer is watching this project's heads\n"},
     {.name = "resume", .argument = "<head>", .about = "Create a new instance using durable resume metadata", .first = "@heads", .options = resume_options,
      .more = "--terminal requires the existing worktree and never recreates it\n"},
-    {.name = "notify", .about = "Configure rate-limited local lifecycle notifications", .first = "enable disable list test", .commands = notify_commands,
+    {.name = "notify", .about = "Tell you what your agents need, here or on your phone", .first = "enable disable list phone test", .commands = notify_commands,
      .more = "such as notify enable lifecycle.waiting (an agent needs you)\n"
-             "or lifecycle.turn-ended (an agent finished its turn)\n"},
+             "or lifecycle.turn-ended (an agent finished its turn)\n"
+             "notify phone on sends an alert to your phone when an agent of any project waits for you\n"},
     {.name = "exec", .about = "Run an out-of-band command in selected worktrees", .options = exec_options},
     {.name = "diff", .argument = "<head>", .about = "Show changes from the recorded base reference", .first = "@heads", .options = diff_options},
     {.name = "review", .argument = "<head>", .about = "Summarize Git review evidence from the recorded base", .first = "@heads", .options = json_only},

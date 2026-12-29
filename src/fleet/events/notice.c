@@ -1,4 +1,5 @@
 #include "fleet/events/events.h"
+#include "fleet/phone/phone.h"
 #include "fleet/state/heads.h"
 #include "fleet/state/locks.h"
 #include "fleet/state/records.h"
@@ -132,13 +133,15 @@ static int list(int argc, char **argv) {
     return 0;
 }
 static int test(int argc, char **argv) {
-    if (argc != 1 || !f_listed(sinks, argv[0])) return fail("Usage: hydra notify test <terminal|desktop>");
+    if (argc == 1 && !strcmp(argv[0], "phone")) return phone_test();
+    if (argc != 1 || !f_listed(sinks, argv[0])) return fail("Usage: hydra notify test <terminal|desktop|phone>");
     deliver(argv[0], "notification test");
     return 0;
 }
 int notify_command(int argc, char **argv) {
-    static const struct { const char *name; int (*run)(int argc, char **argv); } actions[] = {{"enable", enable}, {"disable", disable}, {"list", list}, {"test", test}};
+    static const struct { const char *name; int (*run)(int argc, char **argv); } actions[] = {{"enable", enable}, {"disable", disable}, {"list", list}, {"test", test},
+        {"phone", phone_command}, {"--phone-wait", phone_wait_command}};
     for (size_t i = 0; i < sizeof(actions) / sizeof(actions[0]); i++)
         if (!strcmp(argc ? argv[0] : "list", actions[i].name)) return actions[i].run(argc ? argc - 1 : 0, argv + 1);
-    return fail("Usage: hydra notify <enable|disable|list|test>");
+    return fail("Usage: hydra notify <enable|disable|list|phone|test>");
 }
