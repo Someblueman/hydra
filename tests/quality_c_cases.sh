@@ -43,6 +43,17 @@ check
 emit_probe 17 > src/probe.c
 if check; then echo 'increased complexity was accepted' >&2; exit 1; fi
 grep -q 'increased from 16 to 17' check.log
+# Allowances that are not needed any more are taken back, and never raised.
+score=$(cut -f 3 build/quality-c.tsv | head -n 1)
+printf '# kept\nsrc/probe.c\tgone\t40\nsrc/probe.c\tprobe\t%s\n' "$((score + 5))" > baseline.tsv
+check
+grep -q '^2 functions are simpler than the baseline allows' check.log || { echo 'loose allowances were not named' >&2; exit 1; }
+sh "$root/scripts/quality-c.sh" --lower baseline.tsv "$tool" src/probe.c -- -std=c99 > check.log 2>&1
+{ printf '# kept\n'; cat build/quality-c.tsv; } | cmp -s - baseline.tsv || { echo 'allowances were not lowered' >&2; cat baseline.tsv >&2; exit 1; }
+printf 'src/probe.c\tprobe\t16\n' > baseline.tsv
+if sh "$root/scripts/quality-c.sh" --lower baseline.tsv "$tool" src/probe.c -- -std=c99 > check.log 2>&1; then
+    echo 'an allowance was raised' >&2; exit 1
+fi
 # An empty baseline must not accidentally treat current records as allowances.
 : > baseline.tsv
 if check; then echo 'empty baseline hid new complexity' >&2; exit 1; fi

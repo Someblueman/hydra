@@ -197,13 +197,47 @@ static void close_pipe_ends(struct capture_stream streams[2]) {
     int i, end;
     for (i = 0; i < 2; i++) for (end = 0; end < 2; end++) if (streams[i].pipe[end] >= 0) close(streams[i].pipe[end]);
 }
+/* Waits for output, or for the next look at a child that writes nothing. */
+static void await_output(const struct capture_stream streams[2], int tick, long *heard) {
+    struct pollfd polls[2] = {{streams[0].pipe[0], POLLIN, 0}, {streams[1].pipe[0], POLLIN, 0}};
+    if (poll(polls, 2, tick) > 0) *heard = f_milliseconds();
+}
+/* A child whose output cannot be taken any more is ended. */
+static void read_output(pid_t pid, struct capture_stream streams[2], struct f_control *control, struct stopping *stopping) {
+    int i;
+    for (i = 0; i < 2; i++) {
+        if (!drain_stream(&streams[i], i, control)) continue;
+        (void)kill(-pid, SIGKILL);
+        close_stream(&streams[i]);
+        stopping->stopped = true;
+        stopping->deadline = 0;
+    }
+}
+/* Reads what the child writes until it has ended or its time is over. The child
+ * when it could not be reaped, else -1 and its status. */
+static pid_t watch_child(pid_t pid, struct capture_stream streams[2], struct f_capture *cap, struct f_control *control, struct stopping *stopping, int *status) {
+    long exited_at = -1, reap_wait = 0, heard = f_milliseconds();
+    for (;;) {
+        stop_group(pid, cap, control, stopping);
+        if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && !cap->cancelled) reap_pause(&reap_wait);
+        else if (plain_tick(control, stopping, exited_at)) await_output(streams, TICK_MS, &heard);
+        else await_output(streams, (int)f_quiet_tick_ms(f_milliseconds() - heard, stopping->deadline - f_milliseconds()), &heard);
+        read_output(pid, streams, control, stopping);
+        exited_grace(pid, streams, &exited_at, control);
+        /* Do not reap the group leader until its pipes close: its PID cannot be reused. */
+        if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && (!cap->cancelled || f_milliseconds() >= stopping->deadline - 200) &&
+            waitpid(pid, status, WNOHANG) == pid) return -1;
+        if (!cap->cancelled || f_milliseconds() < stopping->deadline) continue;
+        cap->stop_unknown = true;
+        if (control) control->stop_unknown = true;
+        return pid;
+    }
+}
 int f_run_controlled(char *const argv[], const char *input, size_t size, unsigned seconds, struct f_capture *cap, struct f_control *control) {
     struct capture_stream streams[2] = {{{-1, -1}, NULL, 0, 0, NULL, false}, {{-1, -1}, NULL, 0, 0, NULL, false}};
     int status = 0, result = -1;
     pid_t pid = -1; FILE *in = NULL;
-    long exited_at = -1; bool child_started = false;
-    struct stopping stopping = {0, 0L, false};
-    long reap_wait = 0, heard;
+    bool child_started = false; struct stopping stopping = {0, 0L, false};
     memset(cap, 0, sizeof(*cap)); cap->status = 1; cap->input_complete = size == 0;
     if (!stream_init(&streams[0], &cap->out) || !stream_init(&streams[1], &cap->err) || !(in = tmpfile())) goto done;
     if (control && control->stop && control->stop(control->context)) { cap->cancelled = true; cap->status = 130; result = 0; goto done; }
@@ -218,33 +252,8 @@ int f_run_controlled(char *const argv[], const char *input, size_t size, unsigne
     close(streams[0].pipe[1]); streams[0].pipe[1] = -1; close(streams[1].pipe[1]); streams[1].pipe[1] = -1;
     fcntl(streams[0].pipe[0], F_SETFL, O_NONBLOCK); fcntl(streams[1].pipe[0], F_SETFL, O_NONBLOCK);
     stopping.cancel_grace = control ? (long)control->grace_seconds * 1000L : 0L;
-    heard = f_milliseconds();
-    stopping.deadline = heard + (long)seconds * 1000L;
-    for (;;) {
-        struct pollfd polls[2] = {{streams[0].pipe[0], POLLIN, 0}, {streams[1].pipe[0], POLLIN, 0}};
-        int i, ready;
-        stop_group(pid, cap, control, &stopping);
-        if (polls[0].fd < 0 && polls[1].fd < 0 && !cap->cancelled) reap_pause(&reap_wait);
-        else {
-            ready = poll(polls, 2, (int)(plain_tick(control, &stopping, exited_at) ? TICK_MS : f_quiet_tick_ms(f_milliseconds() - heard, stopping.deadline - f_milliseconds())));
-            if (ready > 0) heard = f_milliseconds();
-        }
-        for (i = 0; i < 2; i++) {
-            if (drain_stream(&streams[i], i, control)) {
-                (void)kill(-pid, SIGKILL);
-                close_stream(&streams[i]);
-                stopping.stopped = true;
-                stopping.deadline = 0;
-            }
-        }
-        exited_grace(pid, streams, &exited_at, control);
-        /* Do not reap the group leader until its pipes close: its PID cannot be reused. */
-        if (streams[0].pipe[0] < 0 && streams[1].pipe[0] < 0 && (!cap->cancelled || f_milliseconds() >= stopping.deadline - 200)) {
-            pid_t waited = waitpid(pid, &status, WNOHANG);
-            if (waited == pid) { pid = -1; break; }
-        }
-        if (cap->cancelled && f_milliseconds() >= stopping.deadline) { cap->stop_unknown = true; if (control) control->stop_unknown = true; break; }
-    }
+    stopping.deadline = f_milliseconds() + (long)seconds * 1000L;
+    pid = watch_child(pid, streams, cap, control, &stopping, &status);
     cap->status = cap->timeout ? 124 : (f_stopped || cap->cancelled ? 130 : (WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status)));
     if (truncated(streams)) cap->status = 125;
     result = 0;

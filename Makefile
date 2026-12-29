@@ -653,16 +653,17 @@ test-plan-inspection: build-fleet
 # C analysis and reviewed complexity ceiling; use the native build flags.
 CLANG_TIDY ?= scripts/clang-tidy.sh
 QUALITY_C_SYSROOT = $(shell if [ "$$(uname -s)" = Darwin ]; then xcrun --show-sdk-path; fi)
-# glibc writes tolower as a macro with branches, which would count; macOS does not.
-QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
-.PHONY: quality-c test-quality-c
+# System headers write some functions as macros with branches, which would count:
+# tolower in glibc, snprintf and its like in macOS. One source has one score.
+QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
+.PHONY: quality-c quality-c-lower test-quality-c
 .PHONY: quality-c-flags
 quality-c-flags:
 	@printf '%s\n' $(QUALITY_C_FLAGS)
 
-quality-c:
+quality-c quality-c-lower:
 	@pkg-config --exists json-c
-	@sh scripts/quality-c.sh docs/quality/cognitive-complexity.tsv $(CLANG_TIDY) $(NATIVE_SOURCES) $(wildcard tests/c/*.c tests/native/*.c tests/fixture/*.c tests/kettle/*.c examples/planning/native/*.c examples/planning/feature/*.c) -- $(QUALITY_C_FLAGS)
+	@sh scripts/quality-c.sh $(if $(filter quality-c-lower,$@),--lower) docs/quality/cognitive-complexity.tsv $(CLANG_TIDY) $(NATIVE_SOURCES) $(wildcard tests/c/*.c tests/native/*.c tests/fixture/*.c tests/kettle/*.c examples/planning/native/*.c examples/planning/feature/*.c) -- $(QUALITY_C_FLAGS)
 
 test-quality-c:
 	@sh tests/quality_c_cases.sh "$(CLANG_TIDY)"

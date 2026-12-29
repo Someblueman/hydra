@@ -220,7 +220,7 @@ hydra spawn plain --template two --layout default
 assert_equal 1 "$(pane_count plain)" "--layout wins over the template"
 
 echo "Testing what a terminal shows..."
-tmux send-keys -t "=plain:" 'echo mark-$((40 + 2))' Enter
+tmux send-keys -t "=plain:" 'printf "mark-%s\n" 42' Enter
 tries=0
 hydra tail plain -n 20
 until [ "$tries" -ge 50 ] || printf '%s' "$out" | grep -q mark-42; do

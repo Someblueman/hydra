@@ -36,7 +36,13 @@ wanted=${1:-}
             }
             next
         }
-        match($0, /!strcmp\(action, "[a-z-]+"\)/) { split(substr($0, RSTART, RLENGTH), part, "\""); print "word", part[2], "=", FILENAME ":" FNR }
+        /!strcmp\((action|argv\[0\]), "[a-z-]+"\)/ {
+            text = $0
+            while (match(text, /!strcmp\((action|argv\[0\]), "[a-z-]+"\)/)) {
+                split(substr(text, RSTART, RLENGTH), part, "\""); print "word", part[2], "=", FILENAME ":" FNR
+                text = substr(text, RSTART + RLENGTH)
+            }
+        }
         { table($0, FILENAME == "src/fleet/main.c" ? "entry" : "word") }' {} +
     awk '{
         line = $0; gsub(/["'\''(){}`]/, " ", line); n = split(line, word, /[ \t]+/)

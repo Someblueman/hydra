@@ -103,13 +103,14 @@ bool f_private_entry(const char *path, bool directory) {
 /* All that fp still holds; NULL when that is more than limit bytes. Most
  * records are a few bytes and their limits far above, so room for the size
  * that the file says it has comes first, and more only when it holds more. */
-static char *read_all(FILE *fp, size_t limit) {
-    struct stat info; size_t room = 256, used = 0; char *data = NULL;
+static size_t first_room(FILE *fp, size_t limit) {
+    struct stat info; size_t room = 256;
     if (!fstat(fileno(fp), &info) && S_ISREG(info.st_mode) && info.st_size > 0) room = (uintmax_t)info.st_size < limit ? (size_t)info.st_size + 1 : limit;
-    for (;;) {
-        char *grown;
-        if (room > limit) room = limit;
-        if (!(grown = realloc(data, room + 1))) break;
+    return room < limit ? room : limit;
+}
+static char *read_all(FILE *fp, size_t limit) {
+    size_t room = first_room(fp, limit), used = 0; char *data = NULL, *grown;
+    while ((grown = realloc(data, room + 1))) {
         data = grown;
         used += fread(data + used, 1, room - used, fp);
         if (ferror(fp)) break;
