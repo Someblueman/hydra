@@ -4,6 +4,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
+#include "hydra_tmux.h"
 #include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,8 +111,7 @@ char *f_branch_of_session(const char *session) {
     return branch;
 }
 char *f_own_branch(void) {
-    char *argv[] = {(char *)"tmux", (char *)"display-message", (char *)"-p", (char *)"#{session_name}", NULL};
-    const char *inside = getenv("TMUX"); char *session = inside && *inside ? f_answer_line(argv) : NULL, *branch;
+    struct tmux_call call = tmux_ask(NULL, TMUX_SESSION_NAME); char *session = tmux_inside() ? f_answer_line(tmux_argv(&call)) : NULL, *branch;
     branch = session ? f_branch_of_session(session) : NULL;
     free(session);
     return branch;

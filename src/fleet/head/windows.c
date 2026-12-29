@@ -129,13 +129,13 @@ static bool place(const char *directory, const char *tree, char path[F_PATH]) {
 static void replace_own(const char *session, const char *window) {
     char first[F_TMUX_TARGET];
     if (!terminal_target(session, "0", first)) return;
-    (void)terminal_do((const char *const[]){"kill-window", "-a", "-t", window, NULL});
-    (void)terminal_do((const char *const[]){"move-window", "-s", window, "-t", first, NULL});
+    (void)terminal_do(tmux_only_window(window));
+    (void)terminal_do(tmux_move_window(window, first));
 }
 static char *open_window(const struct start *start, const struct window *window, size_t number, const char *directory) {
     char target[F_TMUX_TARGET], usual[32]; const char *name = window->name;
     if (!filled(name)) { if (f_format(usual, sizeof(usual), "win%zu", number)) return NULL; name = usual; }
-    return f_session_target(start->session, target) ? terminal_ask((const char *const[]){"new-window", "-P", "-F", "#{window_id}", "-t", target, "-n", name, "-c", directory, NULL}) : NULL;
+    return f_session_target(start->session, target) ? terminal_ask(tmux_new_window(target, name, directory)) : NULL;
 }
 /* For the windows and panes that follow. */
 static void share_settings(const struct words *settings, const char *session) {
@@ -144,7 +144,7 @@ static void share_settings(const struct words *settings, const char *session) {
     for (size_t i = 0; i < settings->count; i++) {
         char *value = strchr(settings->at[i], '=');
         if (!value || value == settings->at[i]) continue;
-        *value = '\0'; (void)terminal_do((const char *const[]){"set-environment", "-t", target, settings->at[i], value + 1, NULL}); *value = '=';
+        *value = '\0'; (void)terminal_do(tmux_set(target, settings->at[i], value + 1)); *value = '=';
     }
 }
 static void add_exports(struct hydra_text *line, const struct words *settings) {
@@ -162,22 +162,22 @@ static char *pane_settings(const struct windows *windows, size_t window, const s
 static void open_pane(const struct windows *windows, size_t at, const struct pane *pane, bool first, const char *window, const char *tree) {
     const struct window *in = &windows->all[at]; char directory[F_PATH], *settings; bool vertical = filled(pane->split) && !strcmp(pane->split, "v");
     if (!filled(pane->command) || !place(filled(pane->directory) ? pane->directory : in->directory, tree, directory)) return;
-    (void)terminal_do((const char *const[]){"select-window", "-t", window, NULL});
-    if (!first) (void)terminal_do((const char *const[]){"split-window", vertical ? "-v" : "-h", "-t", window, "-c", directory, NULL});
+    (void)terminal_do(tmux_select_window(window));
+    if (!first) (void)terminal_do(tmux_split(window, vertical ? "-v" : "-h", directory));
     /* The first pane came with the window, so it is in the window's directory. */
     settings = pane_settings(windows, at, pane, first && filled(pane->directory) ? directory : NULL);
     if (filled(settings)) (void)terminal_type(window, settings);
     free(settings);
     (void)terminal_type(window, pane->command);
-    (void)terminal_do((const char *const[]){"select-layout", "-t", window, "tiled", NULL});
-    if (filled(in->layout)) (void)terminal_do((const char *const[]){"select-layout", "-t", window, in->layout, NULL});
+    (void)terminal_do(tmux_arrange(window, "tiled"));
+    if (filled(in->layout)) (void)terminal_do(tmux_arrange(window, in->layout));
 }
 static void open_one(const struct windows *windows, size_t at, const struct start *start) {
     const struct window *window = &windows->all[at]; char directory[F_PATH], *id; bool first = true;
     if (!place(window->directory, start->tree, directory) || !(id = open_window(start, window, at, directory))) return;
     if (!at && !start->profile.agent) replace_own(start->session, id);
     share_settings(&window->settings, start->session);
-    if (filled(window->layout)) (void)terminal_do((const char *const[]){"set-window-option", "-t", id, "@hydra_layout", window->layout, NULL});
+    if (filled(window->layout)) (void)terminal_do(tmux_mark_layout(id, window->layout));
     for (size_t i = 0; i < window->count; i++) { open_pane(windows, at, &window->panes[i], first, id, start->tree); first = false; }
     free(id);
 }
@@ -186,10 +186,10 @@ void windows_open(const struct windows *windows, const struct start *start) {
     if (!terminal_target(start->session, "0", main_window)) return;
     for (size_t i = 0; i < windows->count; i++) open_one(windows, i, start);
     /* By its ID: the user's tmux can count the panes of a new window from 1. */
-    pane = windows->startup.count ? terminal_ask((const char *const[]){"list-panes", "-t", main_window, "-F", "#{pane_id}", NULL}) : NULL;
+    pane = windows->startup.count ? terminal_ask(tmux_panes(TMUX_OF_WINDOW, main_window, TMUX_PANE_ID)) : NULL;
     for (size_t i = 0; pane && i < windows->startup.count; i++) (void)terminal_type(pane, windows->startup.at[i]);
     free(pane);
-    if (start->profile.agent) (void)terminal_do((const char *const[]){"select-window", "-t", main_window, NULL});
+    if (start->profile.agent) (void)terminal_do(tmux_select_window(main_window));
 }
 
 /* --- built-in layouts --- */
@@ -201,5 +201,5 @@ void windows_layout(const char *layout, const struct start *start) {
     right = terminal_split(left, "-h", start->tree);
     if (full && right) free(terminal_split(right, "-v", start->tree));
     free(right);
-    (void)terminal_do((const char *const[]){"select-pane", "-t", left, NULL});
+    (void)terminal_do(tmux_select_pane(left));
 }

@@ -1,7 +1,7 @@
 #include "fleet/state/sessions.h"
 #include "fleet/state/heads.h"
 #include "fleet/support/files.h"
-#include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,11 +13,10 @@ static bool ours(const char *project, const char *head) {
 }
 /* Names are kept one per line, with a newline before the first. */
 void f_sessions_load(struct f_sessions *sessions, const char *project) {
-    char *list[] = {(char *)"tmux", (char *)"list-sessions", (char *)"-F", (char *)"#{session_name}:#{@hydra_head}", NULL};
-    char *current[] = {(char *)"tmux", (char *)"display-message", (char *)"-p", (char *)"#{session_name}", NULL};
+    struct tmux_call current = tmux_ask(NULL, TMUX_SESSION_NAME);
     struct f_capture cap = {0}; struct hydra_text names = {0}; char *rest = NULL;
     hydra_text_add(&names, "\n");
-    if (!f_run(list, NULL, 0, 10, &cap) && !cap.status && cap.out)
+    if (!f_tmux(tmux_sessions(TMUX_SESSION_HEAD), NULL, 10, &cap) && !cap.status && cap.out)
         for (char *line = strtok_r(cap.out, "\n", &rest); line; line = strtok_r(NULL, "\n", &rest)) {
             char *head = strchr(line, ':');
             if (head) *head++ = '\0';
@@ -25,7 +24,7 @@ void f_sessions_load(struct f_sessions *sessions, const char *project) {
         }
     f_capture_free(&cap);
     sessions->names = hydra_text_take(&names);
-    sessions->current = f_answer_line(current);
+    sessions->current = f_answer_line(tmux_argv(&current));
 }
 void f_sessions_free(struct f_sessions *sessions) {
     free(sessions->names); free(sessions->current);
@@ -40,16 +39,16 @@ bool f_sessions_has(const struct f_sessions *sessions, const char *name) {
 }
 bool f_session_target(const char *name, char target[F_TMUX_TARGET]) { return *name && !f_format(target, F_TMUX_TARGET, "=%s:", name); }
 bool f_session_there(const char *name, const char *project) {
-    char target[F_TMUX_TARGET], *has[] = {(char *)"tmux", (char *)"has-session", (char *)"-t", target, NULL};
-    char *owner[] = {(char *)"tmux", (char *)"show-environment", (char *)"-t", target, (char *)"HYDRA_HEAD_ID", NULL}, *head;
+    char target[F_TMUX_TARGET], *head; struct tmux_call owner;
     struct f_capture cap = {0}; bool there, mine;
     if (!f_session_target(name, target)) return false;
-    there = !f_run(has, NULL, 0, 10, &cap) && (!cap.status || cap.timeout);
+    there = !f_tmux(tmux_has_session(target), NULL, 10, &cap) && (!cap.status || cap.timeout);
     f_capture_free(&cap);
     if (!there) return false;
     /* One without the variable is taken: a dashboard, or one that a plugin of
      * tmux restored. */
-    head = f_answer_line(owner);
+    owner = tmux_setting(target, "HYDRA_HEAD_ID");
+    head = f_answer_line(tmux_argv(&owner));
     mine = !head || strncmp(head, "HYDRA_HEAD_ID=", 14) || !head[14] || ours(project, head + 14);
     free(head);
     return mine;

@@ -1,5 +1,6 @@
 #include "internal.h"
 #include "wake.h"
+#include "../hydra_tmux.h"
 #include <poll.h>
 #define TERMINAL_BACKLOG (8U*1024U*1024U)
 /* Hydra owns the attachment set. Each PTY owns only an attach client; tmux
@@ -137,12 +138,12 @@ static void history_done(struct app *app, struct native_terminal *t, int op, boo
 static void history_start(struct app *app, struct native_terminal *t, int op) {
     const struct head *h = terminal_head(app, t);
     char target[TEXT + 8U];
-    char *copy[] = {(char *)"tmux", (char *)"copy-mode", (char *)"-u", (char *)"-t", target, NULL};
-    char *cancel[] = {(char *)"tmux", (char *)"send-keys", (char *)"-t", target, (char *)"-X", (char *)"cancel", NULL};
+    struct tmux_call call;
     t->history_next = HISTORY_NONE;
     if (!h) return;
     snprintf(target, sizeof(target), "=%s:", h->session);
-    if (!native_capture_start(&t->history_job, op == HISTORY_ENTER ? copy : cancel, HISTORY_TMUX_MS)) { history_done(app, t, op, false); return; }
+    call = op == HISTORY_ENTER ? tmux_enter_history(target) : tmux_leave_history(target);
+    if (!native_capture_start(&t->history_job, tmux_argv(&call), HISTORY_TMUX_MS)) { history_done(app, t, op, false); return; }
     t->history_op = op; t->held = true;
     t->before_history = t->backlog_length - t->backlog_sent;
 }
@@ -210,21 +211,6 @@ static size_t terminal_slot(struct app *app, const struct head *h) {
     return available;
 }
 
-/* PTY children drop nesting variables. Carry the observed server explicitly. */
-static bool attachment_socket(char socket[4096]) {
-    const char *parent = getenv("TMUX");
-    socket[0] = '\0';
-    if (!parent || !parent[0]) return true;
-    if (strlen(parent) >= 4096) return false;
-    copy_text(socket, 4096, parent);
-    for (int i = 0; i < 2; i++) {
-        char *comma = strrchr(socket, ',');
-        if (!comma) return false;
-        *comma = '\0';
-    }
-    return socket[0] == '/';
-}
-
 static bool attachment_argv(const struct app *app, const struct head *h,
                             struct native_terminal *t, char *argv[12], char socket[4096]) {
     if (head_remote(h)) {
@@ -233,7 +219,8 @@ static bool attachment_argv(const struct app *app, const struct head *h,
         argv[8]=(char *)"--"; argv[9]=(char *)h->remote_branch; argv[10]=NULL;
     } else {
         argv[0]=(char *)app->hydra; argv[1]="tui"; argv[2]="--attach"; argv[3]=t->head; argv[4]=t->instance; argv[5]=NULL;
-        if (!attachment_socket(socket)) return false;
+        /* PTY children drop nesting variables. Carry the observed server explicitly. */
+        if (!tmux_own_socket(socket, 4096)) return false;
         if (socket[0]) { argv[5]=socket; argv[6]=NULL; }
     }
     return true;

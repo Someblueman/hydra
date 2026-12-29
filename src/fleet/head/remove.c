@@ -10,6 +10,7 @@
 #include "fleet/state/sessions.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -107,8 +108,8 @@ static bool release_shared(const struct going *g) {
 
 /* Whether this command runs in the terminal that is about to close. */
 static bool inside(const char *session) {
-    const char *pane = getenv("TMUX_PANE"); char *argv[] = {(char *)"tmux", (char *)"display-message", (char *)"-p", (char *)"-t", (char *)pane, (char *)"#{session_name}", NULL};
-    char *here = pane && *pane ? f_answer_line(argv) : NULL; bool same = here && !strcmp(here, session);
+    const char *pane = tmux_own_pane(); struct tmux_call call = tmux_ask(pane, TMUX_SESSION_NAME);
+    char *here = *pane ? f_answer_line(tmux_argv(&call)) : NULL; bool same = here && !strcmp(here, session);
     free(here);
     return same;
 }
@@ -122,11 +123,10 @@ static void let_go_of_terminal(void) {
     if (null > STDERR_FILENO) (void)close(null);
 }
 static bool close_session(const char *session) {
-    char target[F_TMUX_TARGET], *argv[] = {(char *)"tmux", (char *)"kill-session", (char *)"-t", target, NULL}; struct f_capture cap = {0}; bool closed;
+    char target[F_TMUX_TARGET]; bool closed;
     printf("  Killing tmux session '%s'...\n", session);
     if (inside(session)) let_go_of_terminal();
-    closed = f_session_target(session, target) && !f_run(argv, NULL, 0, 30, &cap) && !cap.status;
-    f_capture_free(&cap);
+    closed = f_session_target(session, target) && terminal_do(tmux_end_session(target));
     if (!closed) fprintf(stderr, "  Failed to kill tmux session '%s'\n", session);
     return closed;
 }

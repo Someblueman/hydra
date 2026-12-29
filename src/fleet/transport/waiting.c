@@ -1,7 +1,7 @@
 #include "fleet/transport/waiting.h"
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
-#include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include <limits.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -19,8 +19,8 @@ static bool instance_has(const char *directory, const char *name, bool content) 
 }
 static bool session_live(const char *head_directory) {
     char *session = f_read_line(head_directory, "session", 256), target[300]; struct f_capture cap = {0};
-    char *argv[] = {"tmux", "has-session", "-t", target, NULL}; bool live;
-    live = session && session[0] && !f_format(target, sizeof(target), "=%s", session) && !f_run(argv, NULL, 0, 5, &cap) && !cap.status && !cap.timeout;
+    bool live;
+    live = session && session[0] && !f_format(target, sizeof(target), "=%s", session) && !f_tmux(tmux_has_session(target), NULL, 5, &cap) && !cap.status && !cap.timeout;
     f_capture_free(&cap); free(session); return live;
 }
 /* Splits a line of the record: since, kind, key and detail. */

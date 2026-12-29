@@ -23,7 +23,7 @@ static bool shell_pane(const struct list_row *row, char place[64]) {
     static const char *const agents[] = {"claude", "codex", "cursor", "cursor-agent", "agy", "opencode", "copilot", "aider", "gemini", NULL};
     char target[F_TMUX_TARGET], *text, *rest = NULL; bool found = false, agent = false;
     if (!f_session_target(row->session, target)) return false;
-    text = terminal_text((const char *const[]){"list-panes", "-t", target, "-F", "#{window_index}.#{pane_index} #{pane_current_command}", NULL});
+    text = terminal_text(tmux_panes(TMUX_OF_WINDOW, target, TMUX_PANE_PROGRAM));
     if (!text || !*text) { free(text); return false; }
     for (char *line = strtok_r(text, "\n", &rest); line && !found; line = strtok_r(NULL, "\n", &rest)) {
         char *command = line + strcspn(line, " "); bool shell;

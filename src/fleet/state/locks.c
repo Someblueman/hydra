@@ -73,14 +73,15 @@ bool f_process_ended(const char *pid) {
     if (kill((pid_t)value, 0)) return errno == ESRCH;
     return zombie(pid);
 }
-/* Only a lock whose owner is a dead process of this host. The owner is read
- * again once it is known to be dead: finding that out takes a while, in which an
- * owner that was alive can release the lock and exit, and another take it. */
+/* Only a lock whose owner is a dead process of this host. The owner may let go
+ * and end while this reads, and the host is then the next owner's: a pid that
+ * is still there after its process was seen dead is the owner's. */
 bool f_lock_stale(const char *path) {
-    char host[256], *pid = f_read_line(path, "pid", 64), *owner = f_read_line(path, "host", 256), *still = NULL;
-    bool dead = pid && owner && this_host(host) && !strcmp(owner, host) && f_process_ended(pid) &&
-        (still = f_read_line(path, "pid", 64)) && !strcmp(still, pid);
-    free(pid); free(owner); free(still);
+    char host[256], *pid = f_read_line(path, "pid", 64), *owner = f_read_line(path, "host", 256);
+    bool dead = pid && owner && this_host(host) && !strcmp(owner, host) && f_process_ended(pid);
+    free(owner); owner = dead ? f_read_line(path, "pid", 64) : NULL;
+    dead = owner && !strcmp(owner, pid);
+    free(pid); free(owner);
     return dead;
 }
 /* Whether another live process has announced that it breaks this lock. */

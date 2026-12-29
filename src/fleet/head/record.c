@@ -41,7 +41,7 @@ static void put_answer(struct f_stage *stage, const char *name, char *answer) { 
 static void put_provenance(struct f_stage *stage, const struct start *start, const struct head_new *new) {
     static const char *const git_version[] = {"--version", NULL}; char digest[F_CONFIG_DIGEST], task[72], checkout[F_PATH]; bool config;
     put_answer(stage, "provenance/git-version", git_answer(NULL, git_version));
-    put_answer(stage, "provenance/tmux-version", start->headless ? strdup("unavailable") : terminal_ask((const char *const[]){"-V", NULL}));
+    put_answer(stage, "provenance/tmux-version", start->headless ? strdup("unavailable") : terminal_ask(tmux_version()));
     f_stage_put(stage, "provenance/hydra-version", F_VERSION); f_stage_put(stage, "provenance/base-ref", new->base);
     if (stage->failed || !f_record_digest(stage->path, "task", task)) { stage->failed = true; return; }
     f_stage_put(stage, "provenance/task-hash", task); f_stage_put_time(stage, "provenance/task-bytes", (time_t)strlen(new->task));

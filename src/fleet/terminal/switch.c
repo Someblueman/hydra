@@ -50,8 +50,8 @@ static int ask_fzf(const struct list_heads *list, long long count) {
     return status;
 }
 static int choose(const struct list_heads *list) {
-    const char *inside = getenv("TMUX"); long long count = 0; char *fzf; int status;
-    if (!inside || !*inside) { fputs("Error: Not inside a tmux session\nNext: name the head, as in 'hydra switch <branch>'\n", stderr); return 1; }
+    long long count = 0; char *fzf; int status;
+    if (!tmux_inside()) { fputs("Error: Not inside a tmux session\nNext: name the head, as in 'hydra switch <branch>'\n", stderr); return 1; }
     while (open_row(list, count + 1)) count++;
     if (!count) { puts("No active sessions found"); return 1; }
     fzf = agent_executable("fzf", false);
@@ -73,25 +73,25 @@ int switch_command(int argc, char **argv) {
 
 /* Every layout starts from the first pane alone; the others are closed. */
 static void lay_out(const char *first, bool dev, bool full) {
-    static const char here[] = "#{pane_current_path}"; char *right;
-    (void)terminal_do((const char *const[]){"kill-pane", "-a", "-t", first, NULL});
+    char *right;
+    (void)terminal_do(tmux_only_pane(first));
     if (!dev && !full) return;
-    right = terminal_split(first, "-h", here);
-    if (full && right) free(terminal_split(right, "-v", here));
+    right = terminal_split(first, "-h", TMUX_PANE_DIRECTORY);
+    if (full && right) free(terminal_split(right, "-v", TMUX_PANE_DIRECTORY));
     free(right);
-    (void)terminal_do((const char *const[]){"select-pane", "-t", first, NULL});
+    (void)terminal_do(tmux_select_pane(first));
 }
 int cycle_layout_command(int argc, char **argv) {
-    const char *inside = getenv("TMUX"), *said; char *panes; size_t count = 0;
+    const char *said; char *panes; size_t count = 0;
     (void)argv;
     if (argc) { (void)f_say_no(&(struct f_caller){.command = "cycle-layout"}, "invalid_input", "run hydra cycle-layout", "cycle-layout takes no arguments"); return 1; }
-    if (!inside || !*inside) { fputs("Error: Not in a tmux session\n", stderr); return 1; }
-    if (!(panes = terminal_text((const char *const[]){"list-panes", "-F", "#{pane_id}", NULL}))) { fputs("Error: tmux does not list the panes of this window\n", stderr); return 1; }
+    if (!tmux_inside()) { fputs("Error: Not in a tmux session\n", stderr); return 1; }
+    if (!(panes = terminal_text(tmux_panes(TMUX_OF_WINDOW, NULL, TMUX_PANE_ID)))) { fputs("Error: tmux does not list the panes of this window\n", stderr); return 1; }
     for (const char *at = panes; (at = strchr(at, '\n')); at++) count++;
     panes[strcspn(panes, "\n")] = '\0';
     said = count == 1 ? "Layout: dev" : count == 2 ? "Layout: full" : "Layout: default";
     lay_out(panes, count == 1, count == 2);
     free(panes);
-    (void)terminal_do((const char *const[]){"display-message", said, NULL});
+    (void)terminal_do(tmux_announce(said));
     return 0;
 }

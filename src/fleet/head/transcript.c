@@ -3,6 +3,7 @@
 #include "fleet/state/records.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -44,8 +45,8 @@ char *transcript_redact(const char *text) {
 }
 /* What the terminal shows; "" when it is gone. NULL only without memory. */
 static char *shown(const char *session) {
-    char pane[F_PATH], *argv[] = {(char *)"tmux", (char *)"capture-pane", (char *)"-p", (char *)"-S", (char *)"-2000", (char *)"-t", pane, NULL}, *text = NULL; struct f_capture cap = {0};
-    if (!f_format(pane, sizeof(pane), "=%s:0.0", session) && !f_run(argv, NULL, 0, 30, &cap)) { text = cap.out; cap.out = NULL; }
+    char pane[F_PATH], *text = NULL; struct f_capture cap = {0};
+    if (!f_format(pane, sizeof(pane), "=%s:0.0", session) && !f_tmux(tmux_screen(pane, (struct tmux_view){.lines = 2000}), NULL, 30, &cap)) { text = cap.out; cap.out = NULL; }
     f_capture_free(&cap);
     return text ? text : calloc(1, 1);
 }

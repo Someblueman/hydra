@@ -19,10 +19,11 @@ struct watched { const char *branch, *session; char project[64]; int64_t lines; 
 
 static void on_stop(int number) { f_stopped = number; }
 static int show_once(const struct watched *w) {
-    char target[F_TMUX_TARGET], start[32]; char *argv[] = {(char *)"tmux", (char *)"capture-pane", (char *)"-t", target, (char *)"-p", (char *)"-S", start, NULL};
-    if (!f_session_target(w->session, target) || f_format(start, sizeof(start), "-%lld", (long long)w->lines)) return 1;
+    char target[F_TMUX_TARGET]; struct tmux_call call;
+    if (!f_session_target(w->session, target)) return 1;
     printf("=== %s (%s) - last %lld lines ===\n", w->branch, w->session, (long long)w->lines);
-    return helper_run(argv);
+    call = tmux_screen(target, (struct tmux_view){.lines = w->lines});
+    return helper_run(tmux_argv(&call));
 }
 /* Draws the screen again when it changed, until Ctrl-C or the session ends. */
 static int follow(const struct watched *w) {
