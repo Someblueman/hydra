@@ -27,6 +27,10 @@ def retained_screen_controls(root: Path, output: Path) -> None:
         located = re.sub(r"(i10-h\d\d +)item10-\.\.\.", r"\1item10  here", screen)
         assert located != screen and owned_heads_visible(located, True, branches), count
         screens[count] = screen
+    # With room, each head has a second line with its agent and state.
+    two_lines = (root / "tests/fixtures/tui/item10-ready-two-lines.txt").read_text()
+    assert owned_heads_visible(two_lines, True, {"i10-h00"})
+    assert not owned_heads_visible(two_lines, True, {"not-owned"})
     screen = screens[50]
     branches = {f"i10-h{index:02d}" for index in range(50)}
     # The newest head is selected; the list scrolled it into view, so the

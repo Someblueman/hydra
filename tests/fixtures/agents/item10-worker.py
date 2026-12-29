@@ -231,7 +231,7 @@ def main() -> int:
                         duration = int(command["duration_ns"])
                         if not 0 < duration <= 60_000_000_000:
                             raise ValueError(
-                                "phase exceeds the declared 30-second bound"
+                                "phase exceeds the declared 60-second bound"
                             )
                         phase = command
                         phase["interval_ns"] = int(

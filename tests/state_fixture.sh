@@ -44,9 +44,13 @@ state_v2_init_project() (
 )
 
 # Usage: state_v2_find_head_by_branch <project> <branch>
+# Starts no program: a fixture of a hundred heads looks through all of them for
+# each one that it adds.
 state_v2_find_head_by_branch() {
     for _fhb_dir in "$HYDRA_STATE_V2_ROOT/projects/$1"/heads/head_*; do
-        [ "$(sed -n 1p "$_fhb_dir/branch" 2>/dev/null)" != "$2" ] || { printf '%s\n' "${_fhb_dir##*/}"; return 0; }
+        [ -f "$_fhb_dir/branch" ] || continue
+        IFS= read -r _fhb_branch < "$_fhb_dir/branch" || :
+        [ "$_fhb_branch" != "$2" ] || { printf '%s\n' "${_fhb_dir##*/}"; return 0; }
     done
     return 1
 }
