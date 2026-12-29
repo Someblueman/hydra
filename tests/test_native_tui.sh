@@ -403,7 +403,7 @@ done
 # Golden frames of Settings: the detail beside the list, from 90 columns, and
 # beneath it (a selection far down scrolls the list), and a screen so low that
 # the list is alone.
-for golden_case in settings:140x40: settings:100x30:jj settings:80x24:jjjjjjjjjjjj settings:60x16:j; do
+for golden_case in settings:140x40: settings:100x30:jj settings:80x24:jjjjjjjjjjjjj settings:60x16:j; do
     golden_name="${golden_case%%:*}"; golden_rest="${golden_case#*:}"; golden_size="${golden_rest%%:*}"
     golden "$golden_name-$golden_size" --keys "${golden_rest#*:}" --settings-fixture "$repo_root/tests/fixtures/tui/settings-v1.tsv" \
         --size "$golden_size" --view settings

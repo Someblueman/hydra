@@ -674,6 +674,33 @@ hydra notify test desktop
 
 The notification names the branch and what it needs, never the command or question.
 
+### Alerts on your phone
+
+```sh
+hydra notify phone on      # prints the address to subscribe to
+hydra notify test phone
+hydra notify phone         # what is set, and why the last alert failed if it did
+hydra notify phone off     # keeps the address for the next time
+```
+
+This is one setting for the agents of every project on this computer; in the control
+centre it is under Settings. Alerts go through [ntfy](https://ntfy.sh): install its app on your phone (iPhone or Android)
+and subscribe to the address that `on` prints. When an agent asks something and nobody
+has answered for 20 seconds, wherever, your phone gets an alert. An agent that you answer
+sooner at your computer sends none.
+
+- An alert holds the project, the branch and what the agent needs, never the command or
+  the question. It passes through the ntfy server and your phone maker's service, and
+  whoever knows the address can read it, so Hydra makes one that nobody can guess.
+- `--after SECONDS` changes how long an agent waits first, `--turns yes` adds an alert when
+  an agent finished its turn, and `--new` makes a new address.
+- To use a server of your own, give its topic: `hydra notify phone on
+  https://ntfy.example.org/hydra`, with `--token-stdin` when it wants an access token.
+- `--command PROGRAM` sends alerts with a program of yours, which is given a title and a
+  text, for any other service.
+- It needs `curl`, and works for the agents [listed below](#which-agents-report-it). A
+  computer that sleeps sends its alerts when it wakes. On another host, turn it on there.
+
 ### Which agents report it
 
 Hydra only uses what an agent says itself. It never guesses from the text on the
@@ -1355,6 +1382,7 @@ came with is not.
 | Agents | The agent of new tasks and of the steps of plans, for every project | `hydra agent default` |
 | Runs on this computer | How many agent runs work at once, in all and in one project, and the disk space to keep free | `hydra admission configure` |
 | Control centre | Colours, animation, how often pull requests are checked | `hydra tui --set` |
+| Your phone | Alerts when an agent needs you, and the address they go to | `hydra notify phone` |
 | Agents in this project | The same two agents for this project only | `hydra agent default --project` |
 | Notifications in this project | When an agent needs you, and when it is done | `hydra notify` |
 | Plans in this project | Reviewer, rounds after a rejection, steps at once, minutes, branches, tools, protected files, branches a plan may push | `hydra plan policy` |

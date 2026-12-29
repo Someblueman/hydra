@@ -16,6 +16,9 @@ FRAME 1 140x40
     Animation                  on                                                                                                          
     Check pull requests        every 5 minutes                            In a terminal: hydra agent default <name>                        
                                                                                                                                            
+  Your phone                                                                                                                               
+    Alerts on your phone       off                                                                                                         
+                                                                                                                                           
   Agents in shop-api                                                                                                                       
     New tasks here             as everywhere (claude)                                                                                      
     Steps of plans here        as everywhere (codex)                                                                                       
@@ -33,9 +36,6 @@ FRAME 1 140x40
     Tools                      sh, git, make, npm                                                                                          
     Protected files            migrations/, *.sql                                                                                          
     Branches a plan may push   none                                                                                                        
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                           
                                                                                                                                            
   ● live                                                                                                                                   
  ↑/↓ select • enter change • : commands • esc back • ? help • q quit                                                                       

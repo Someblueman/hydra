@@ -256,7 +256,7 @@ def settings(s: Session) -> None:
     s.escape()
     s.state("settings-number", "0 to 1000", keys="jj\r")
     s.escape()
-    s.state("settings-project", "Reviewer", "For shop-api only.", keys="jjjjjjjjjj")
+    s.state("settings-project", "Reviewer", "For shop-api only.", keys="jjjjjjjjjjj")
     s.state("settings-list", "Protected files", "Remove", keys="jjjjjj\r")
     s.escape()
 

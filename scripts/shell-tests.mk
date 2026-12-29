@@ -58,6 +58,6 @@ $(addprefix shell-case-,$(SHELL_TEST_NAMES)): shell-case-%: $(SHELL_TEST_PREREQS
 
 # The sh of macOS is bash 3.2, and its tools are not GNU's. These cases have
 # failed there and passed on Linux; CI runs them on a Mac.
-SHELL_TEST_MACOS = agent_reply agent_status agent_waiting epic_milestone goal lint plan_protect shell_runner wake
+SHELL_TEST_MACOS = agent_reply agent_status agent_waiting epic_milestone goal lint phone_alerts plan_protect shell_runner wake
 .PHONY: test-shell-macos
 test-shell-macos: $(addprefix shell-case-,$(SHELL_TEST_MACOS))

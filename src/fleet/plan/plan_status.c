@@ -7,25 +7,43 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 #define FINDING_LINES 60U
 #define FINDING_BYTES (4U * 1024U * 1024U)
 
 static int refuse(const char *code, const char *message, const char *recovery) { return f_refuse(false, "plan", code, message, recovery); }
-/* Creation times are UTC timestamps, so they sort as text. Of two runs of the
- * same second the later ID counts. */
+/* When a run was created: in seconds of UTC, which sort as text, and by its
+ * file, which tells two runs of one second apart. */
+struct created { char *text; struct timespec written; };
+static bool created_load(struct created *created, const char *directory) {
+    char path[F_PATH]; struct stat file;
+    if (f_path(path, sizeof(path), directory, "created-at") || stat(path, &file) || !(created->text = f_record_text(directory, "created-at"))) return false;
+#ifdef __APPLE__
+    created->written = file.st_mtimespec;
+#else
+    created->written = file.st_mtim;
+#endif
+    return true;
+}
+static bool created_before(const struct created *a, const struct created *b) {
+    int order = strcmp(a->text, b->text);
+    if (order) return order < 0;
+    if (a->written.tv_sec != b->written.tv_sec) return a->written.tv_sec < b->written.tv_sec;
+    return a->written.tv_nsec < b->written.tv_nsec;
+}
 static char *latest_run(const char *runs) {
-    struct f_names names; char *latest = NULL, *latest_time = NULL, directory[F_PATH];
+    struct f_names names; char *latest = NULL, directory[F_PATH]; struct created newest = {0};
     bool loaded = f_names_load(&names, runs, "run_");
     for (size_t i = 0; loaded && i < names.count; i++) {
-        char *created;
-        if (f_path(directory, sizeof(directory), runs, names.names[i]) || !f_record_file(directory, "compiled.json")) continue;
-        created = f_record_text(directory, "created-at");
-        if (!created || (latest_time && strcmp(created, latest_time) < 0)) { free(created); continue; }
-        free(latest); free(latest_time);
-        latest = strdup(names.names[i]); latest_time = created;
+        struct created created;
+        if (f_path(directory, sizeof(directory), runs, names.names[i]) || !f_record_file(directory, "compiled.json") || !created_load(&created, directory)) continue;
+        if (latest && created_before(&created, &newest)) { free(created.text); continue; }
+        free(latest); free(newest.text);
+        latest = strdup(names.names[i]); newest = created;
     }
-    free(latest_time); f_names_free(&names);
+    free(newest.text); f_names_free(&names);
     return latest;
 }
 static int no_such_run(const char *run) {

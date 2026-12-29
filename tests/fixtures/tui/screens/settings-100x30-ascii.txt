@@ -13,19 +13,19 @@ FRAME 1 100x30
     Colours                   dark                         you talk to are not counted.            
     Animation                 on                                                                   
     Check pull requests       every 5 minutes              For everything Hydra runs on this       
-  Agents in shop-api                                       computer.                               
+  Your phone                                               computer.                               
+    Alerts on your phone      off                                                                  
+  Agents in shop-api                                       Enter   change it                       
     New tasks here            as everywhere (claude)                                               
-    Steps of plans here       as everywhere (codex)        Enter   change it                       
-  Notifications in shop-api                                                                        
-    When an agent needs you   on                           In a terminal: hydra admission          
-    When an agent is done     off                          configure                               
+    Steps of plans here       as everywhere (codex)        In a terminal: hydra admission          
+  Notifications in shop-api                                configure                               
+    When an agent needs you   on                                                                   
+    When an agent is done     off                                                                  
   Plans in shop-api                                                                                
     Reviewer                  claude                                                               
     Rounds after a rejection  1                                                                    
     Steps at once             2                                                                    
     Minutes for a plan        120                                                                  
     Branches for a plan       4                                                                    
-    Tools                     sh, git, make, npm                                                   
-    Protected files           migrations/, *.sql                                                   
   * live                                                                                           
  ^/v select | enter change | : commands | esc back | ? help | q quit                               

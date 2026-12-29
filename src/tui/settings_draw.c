@@ -10,7 +10,7 @@
 #define BENEATH 8            /* rows of the detail under the list */
 
 static const char *group_name(const struct settings_model *m, enum setting_group group, char *out, size_t size) {
-    static const char *const names[] = {"Agents", "Runs on this computer", "Control centre", "", "Notifications", "Plans"};
+    static const char *const names[] = {"Agents", "Runs on this computer", "Control centre", "Your phone", "", "Notifications", "Plans"};
     const char *project = m->project_name;
     if (group < GROUP_PROJECT) copy_text(out, size, names[group]);
     else if (group == GROUP_PROJECT) text_set(out, size, "Agents in %.80s", project);
@@ -90,6 +90,7 @@ static void scope_text(const struct settings_model *m, enum setting_id id, char 
     if (group == GROUP_AGENTS) copy_text(out, size, "For every project on this computer.");
     else if (group == GROUP_LIMITS) copy_text(out, size, "For everything Hydra runs on this computer.");
     else if (group == GROUP_SCREEN) copy_text(out, size, "For the control centre, at once and the next time it opens.");
+    else if (group == GROUP_PHONE) copy_text(out, size, "For the agents of every project on this computer.");
     else if (m->registered) text_set(out, size, "For %s only.", m->project_name);
     else text_set(out, size, "For %s only. Hydra has not worked in this project yet; the first change here registers it.", m->project_name);
 }

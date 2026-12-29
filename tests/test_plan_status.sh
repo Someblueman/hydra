@@ -55,6 +55,12 @@ assert_success $? 'and how to answer it'
 grep -q 'two' "$root/plan.out" && ! grep -q "$(printf '\033')" "$root/plan.out"
 assert_success $? 'the review is shown without its control bytes'
 
+sleep 0.1
+write_run run_00 2026-01-03T00:00:00Z succeeded
+hydra plan status > "$root/tie.out"
+assert_contains "$(cat "$root/tie.out")" 'Workflow run_00: ' 'of two runs of the same second it is the one that came second'
+rm -r "$runs/run_00"
+
 test_log_programs "$root/programs" sed awk grep cat basename cut tr hydra-core
 test_with PATH="$root/programs:$PATH" hydra plan status >/dev/null
 few="$(wc -l < "$root/programs/calls")"

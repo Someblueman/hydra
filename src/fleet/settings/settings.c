@@ -4,6 +4,7 @@
 #include "fleet/agent/agent.h"
 #include "fleet/head/start.h"
 #include "fleet/launch/launch.h"
+#include "fleet/phone/phone.h"
 #include "fleet/plan/plan.h"
 #include "fleet/profiles/profiles.h"
 #include "fleet/setup/setup.h"
@@ -31,6 +32,11 @@ static void print_own(void) {
         if (!f_path(directory, sizeof(directory), f_home, "tui")) f_record_copy(directory, names[i], text, sizeof(text));
         if (!f_format(name, sizeof(name), "tui.%s", names[i])) value(name, text);
     }
+}
+static void print_phone(void) {
+    char target[F_PATH];
+    phone_target(target);
+    value("phone.alerts", target);
 }
 /* The run limits; without a policy, those that admission starts with. */
 static void print_limits(void) {
@@ -100,7 +106,7 @@ int settings_rows_command(int argc, char **argv) {
     if (argc) return 2;
     puts("HYDRA_SETTINGS\t1");
     take("agent.heads", default_everywhere(DEFAULT_HEADS)); take("agent.steps", default_everywhere(DEFAULT_STEPS));
-    print_own(); print_limits(); print_agents(); print_project();
+    print_own(); print_phone(); print_limits(); print_agents(); print_project();
     puts("END");
     return 0;
 }

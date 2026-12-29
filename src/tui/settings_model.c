@@ -28,6 +28,9 @@ const struct setting settings_table[SETTINGS] = {
     [SETTING_PULLS] = {"tui.pull-requests", GROUP_SCREEN, SET_CHOICE, "Check pull requests",
         "How often the control centre asks GitHub about the pull requests of your tasks, for their checks and reviews.",
         "hydra tui --set pull-requests <seconds>", "", 0, 0},
+    [SETTING_PHONE] = {"phone.alerts", GROUP_PHONE, SET_SWITCH, "Alerts on your phone",
+        "An alert on your phone when an agent asked something and nobody answered for a while. Install the ntfy app and subscribe to the address shown here once it is on. An alert names the project and the task, never the question.",
+        "hydra notify phone on", "", 0, 0},
     [SETTING_PROJECT_HEADS] = {"project.heads", GROUP_PROJECT, SET_AGENT, "New tasks here",
         "The agent new tasks start with in this project only. It goes before the choice for every project.",
         "hydra agent default <name> --project", "", 0, 0},
@@ -175,7 +178,10 @@ static bool switched_on(const struct settings_model *m, enum setting_id id) {
 void settings_value(const struct settings_model *m, enum setting_id id, char *out, size_t size) {
     switch (settings_table[id].kind) {
     case SET_AGENT: agent_text(m, id, out, size); break;
-    case SET_SWITCH: copy_text(out, size, switched_on(m, id) ? "on" : "off"); break;
+    case SET_SWITCH:
+        if (id == SETTING_PHONE && m->value[id][0]) text_set(out, size, "on, %s", m->value[id]);
+        else copy_text(out, size, switched_on(m, id) ? "on" : "off");
+        break;
     case SET_CHOICE: choice_text(m, id, out, size); break;
     case SET_NUMBER: number_text(m, id, out, size); break;
     case SET_LIST: list_text(settings_items(m, id), out, size); if (!out[0]) copy_text(out, size, "none"); break;
@@ -266,6 +272,7 @@ void settings_command(struct settings_command *c, const char *hydra, const struc
     case GROUP_AGENTS: case GROUP_PROJECT: agent_command(c, id, value); break;
     case GROUP_LIMITS: limit_command(c, m, id, value); break;
     case GROUP_SCREEN: screen_command(c, id, value); break;
+    case GROUP_PHONE: add(c, "notify"); add(c, "phone"); add(c, value[0] ? "on" : "off"); break;
     case GROUP_NOTIFY: notify_command(c, id, value); break;
     default: plan_command(c, id, value, remove); break;
     }

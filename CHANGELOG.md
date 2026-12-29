@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Alerts on your phone.** `hydra notify phone on` sends an alert when an agent of any
+  project needs you and nobody answered for 20 seconds. It goes through ntfy, a server of
+  your own or a program of yours, and names the project and the branch, never the command
+  or the question. Settings has a switch for it. See
+  [Alerts on your phone](docs/USAGE.md#alerts-on-your-phone).
 - The terminal library behind `hydra tui` has its own repository,
   [Kettle](https://github.com/Someblueman/kettle), under the MIT license.
   `scripts/sync-kettle.sh` copies changes between it and `src/kettle`; it replaces
@@ -61,6 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- `hydra plan status` and `hydra plan review` without a run could show an earlier one when two
+  plans started within the same second.
 - `retry_on` in a workflow no longer loses its last class when the list is at its size limit.
 - Two processes could hold the same lock for a moment. One that checked for a dead owner while
   the owner let go and ended took the next owner for dead.
