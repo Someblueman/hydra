@@ -75,7 +75,7 @@ waits() { sed -n 's/.*"waiting": \(.*\), "complete": .*/\1/p' <<EOF
 $("$HYDRA_BIN" list --json --no-pr-status | tr '{' '\n' | grep -A1 "\"branch\": \"$1\"" | tr '\n' '{')
 EOF
 }
-session_word() { "$HYDRA_BIN" list --no-pr-status | sed -n "s/^.*$1  *claude  *\\(needs you\\|your turn\\|running\\|terminal gone\\) .*/\\1/p"; }
+session_word() { "$HYDRA_BIN" list --no-pr-status | sed -nE "s/^.*$1  *claude  *(needs you|your turn|running|terminal gone) .*/\\1/p"; }
 events_of() { grep -c "\"type\":\"$1\"" "$HYDRA_HOME"/state/v2/projects/*/heads/*/events/events.jsonl; }
 kind_of() { waits "$1" | sed -n 's/.*"kind":"\([a-z]*\)".*/\1/p'; }
 
