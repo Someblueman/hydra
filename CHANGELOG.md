@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- Two processes could hold the same lock for a moment. One that checked for a dead owner while
+  the owner let go and ended took the next owner for dead.
+- A host whose tmux names a development version, such as `tmux next-3.6`, now offers
+  terminals to other hosts. It already ran heads of its own.
 - Kettle: a line of a graph that runs straight on through a corner point no longer stops there.
 - Of several `hydra workflow resume` at the same moment after a driver was killed, two could
   drive the run, and its steps ran twice.
@@ -97,6 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- Every tmux command Hydra runs is written in one file, `src/hydra_tmux.c`, for the command
+  line and the control centre alike. `make lint` refuses one anywhere else.
 - **Hydra is one C program.** Every command now runs in `hydra-fleet`; `bin/hydra` is a short
   script that starts it, and the shell libraries in `lib` are gone. An upgrade removes them
   from `PREFIX/lib/hydra`. Building from source needs a C compiler, JSON-C and pkg-config, and

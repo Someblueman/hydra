@@ -18,7 +18,6 @@ bool session_show(const char *session, const char *project) {
     return false;
 }
 char *session_text(const char *session, long long lines) {
-    char target[F_TMUX_TARGET], start[32];
-    if (!f_session_target(session, target) || f_format(start, sizeof(start), "-%lld", lines)) return NULL;
-    return terminal_text((const char *const[]){"capture-pane", "-t", target, "-p", "-S", lines ? start : "0", NULL});
+    char target[F_TMUX_TARGET];
+    return f_session_target(session, target) ? terminal_text(tmux_screen(target, (struct tmux_view){.lines = lines})) : NULL;
 }

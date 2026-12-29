@@ -66,6 +66,8 @@ lint:
 	@sh scripts/lint-extra.sh
 	@sh scripts/check-fleet-assets.sh release/fleet-assets.tsv
 	@$(MAKE) --no-print-directory quality-c-calls
+	@sh tests/check_tmux_calls_cases.sh
+	@sh scripts/check-tmux-calls.sh src
 	@echo "All checks passed!"
 
 # The limit on C calls that lose text or a reason in silence; needs no compiler.
@@ -233,11 +235,12 @@ test-statistics-export: build-core $(BUILD_DIR)/test-statistics-export
 	"$(BUILD_DIR)/native-tests/test-statistics-export" $(BUILD_DIR)/hydra-core
 
 TUI_SOURCES = $(filter src/tui/%.c,$(NATIVE_SOURCES))
-# Text helpers that hydra-tui and hydra-fleet share.
+# What hydra-tui and hydra-fleet share: text helpers and the tmux commands.
 TEXT_OBJECT = $(BUILD_DIR)/hydra_text.o
-TUI_OBJECTS = $(patsubst src/tui/%.c,$(BUILD_DIR)/tui/%.o,$(TUI_SOURCES)) $(TEXT_OBJECT)
+TMUX_OBJECT = $(BUILD_DIR)/hydra_tmux.o
+TUI_OBJECTS = $(patsubst src/tui/%.c,$(BUILD_DIR)/tui/%.o,$(TUI_SOURCES)) $(TEXT_OBJECT) $(TMUX_OBJECT)
 
-$(TEXT_OBJECT): src/hydra_text.c | $(BUILD_DIR)
+$(TEXT_OBJECT) $(TMUX_OBJECT): $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
 	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/tui/%.o: src/tui/%.c
@@ -264,9 +267,13 @@ $(BUILD_DIR)/test-tui-pty: tests/c/test_tui_pty.c tests/c/test_tui_mouse.inc tes
 $(BUILD_DIR)/test-hydra-text: tests/c/test_hydra_text.c src/hydra_text.h $(TEXT_OBJECT)
 	$(CC) $(CORE_CFLAGS) tests/c/test_hydra_text.c $(TEXT_OBJECT) -o $@
 
-test-c: $(BUILD_DIR)/test-libhydra $(BUILD_DIR)/test-hydra-text
+$(BUILD_DIR)/test-hydra-tmux: tests/c/test_hydra_tmux.c src/hydra_tmux.h $(TMUX_OBJECT) $(TEXT_OBJECT)
+	$(CC) $(CORE_CFLAGS) tests/c/test_hydra_tmux.c $(TMUX_OBJECT) $(TEXT_OBJECT) -o $@
+
+test-c: $(BUILD_DIR)/test-libhydra $(BUILD_DIR)/test-hydra-text $(BUILD_DIR)/test-hydra-tmux
 	$(BUILD_DIR)/test-libhydra
 	$(BUILD_DIR)/test-hydra-text
+	$(BUILD_DIR)/test-hydra-tmux
 
 # The loop runs over a model the test builds by hand: no state store is read
 # (tests/c/tui_no_snapshot.c takes the place of the snapshot).
@@ -536,7 +543,7 @@ $(BUILD_DIR)/native-tests/statistics-evidence: tests/native/statistics_evidence.
 
 # Compile shared fleet code once. Compiler dependency files track the actual
 # header/.inc closure for each object and test, including sanitizer builds.
-FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(BUILD_DIR)/libhydra.o $(CORE_STATS_OBJECTS)
+FLEET_OBJECTS = $(patsubst src/fleet/%.c,$(BUILD_DIR)/fleet/%.o,$(filter-out src/fleet/main.c,$(FLEET_SOURCES))) $(TEXT_OBJECT) $(TMUX_OBJECT) $(BUILD_DIR)/libhydra.o $(CORE_STATS_OBJECTS)
 FLEET_TEST_NAMES = fleet task-package task-result workflow-data workflow-schedule workflow-drive workflow-steps agent-profile agent-auth plan plan-expansion remote-setup agent-recipes fleet-assets fleet-edges placement parallel shape locks schedule-slots activity-coverage
 FLEET_TEST_BINS = $(addprefix $(BUILD_DIR)/test-,$(FLEET_TEST_NAMES))
 

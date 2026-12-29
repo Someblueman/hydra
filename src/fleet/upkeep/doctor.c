@@ -8,6 +8,7 @@
 #include "fleet/support/git.h"
 #include "fleet/support/process.h"
 #include "fleet/worktree/leftover.h"
+#include "hydra_tmux.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -43,8 +44,8 @@ static bool any_interactive(void) {
     return any;
 }
 static void tmux(struct health *health) {
-    char *argv[] = {(char *)"tmux", (char *)"-V", NULL}, *version = f_answer_line(argv);
-    if (version && atoi(version + strcspn(version, "0123456789")) >= 3) say_ok("%s (supports interactive terminals)", version);
+    struct tmux_call call = tmux_version(); char *version = f_answer_line(tmux_argv(&call));
+    if (tmux_recent(version)) say_ok("%s (supports interactive terminals)", version);
     else if (any_interactive()) {
         say_failure("Interactive heads require tmux 3.0 or newer");
         say_next("install or upgrade tmux, then re-run hydra doctor");

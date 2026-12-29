@@ -229,7 +229,11 @@ assert_contains "$(printf '%s' "$text" | "$HYDRA_BIN" reply asks --kind turn --s
 wait_for "the text" grep -q 'with' "$FAKE_CLAUDE/typed"
 assert_equal "$text" "$(cat "$FAKE_CLAUDE/typed")" "the text arrives as it is, over the prompt's suggestion"
 rm "$FAKE_CLAUDE/deaf"
-redraw '' "$mark"
+# The mark is on the old screen too; the suggestion goes once the prompt hook ended.
+empty_prompt() { ! shows Try && shows "$mark"; }
+screen ''; tmux send-keys -t "=$session:0.0" Enter
+wait_for "the empty prompt" empty_prompt
+: > "$FAKE_CLAUDE/typed"
 hook Stop '"background_tasks":[]'
 "$HYDRA_BIN" reply asks -- next step >/dev/null
 assert_success $? "a text the agent confirms is delivered"

@@ -24,8 +24,8 @@ bool moved_add(const struct moved_pane *moved) {
 bool moved_back(const struct moved_pane *moved, const char *project) {
     char target[F_TMUX_TARGET];
     if (!f_session_there(moved->session, project) || !terminal_target(moved->session, moved->window, target)) return false;
-    if (terminal_do((const char *const[]){"join-pane", "-d", "-s", moved->pane, "-t", target, NULL})) return true;
-    return f_session_target(moved->session, target) && terminal_do((const char *const[]){"break-pane", "-d", "-s", moved->pane, "-t", target, NULL});
+    if (terminal_do(tmux_return_pane(moved->pane, target))) return true;
+    return f_session_target(moved->session, target) && terminal_do(tmux_break_pane(moved->pane, target));
 }
 static bool read_line(char *line, struct moved_pane *moved) {
     char *rest = NULL;
@@ -40,7 +40,7 @@ static bool has_line(const char *text, const char *line) {
 }
 struct restored { size_t done, failed; struct hydra_text left; };
 static void restore(char *lines, const char *project, struct restored *so_far) {
-    char *rest = NULL, *running = terminal_text((const char *const[]){"list-panes", "-a", "-F", "#{pane_id}", NULL});
+    char *rest = NULL, *running = terminal_text(tmux_panes(TMUX_OF_SERVER, NULL, TMUX_PANE_ID));
     for (char *line = strtok_r(lines, "\n", &rest); line; line = strtok_r(NULL, "\n", &rest)) {
         struct moved_pane moved;
         /* What ran in the pane may have ended meanwhile. */
@@ -71,7 +71,7 @@ bool dashboard_close(const char *project) {
         fputs("The dashboard session '" DASHBOARD "' is kept because those panes are still running in it\nNext: finish or close them there, then run 'hydra dashboard-exit'\n", stderr);
         return false;
     }
-    if (f_session_there(DASHBOARD, project)) (void)terminal_do((const char *const[]){"kill-session", "-t", DASHBOARD_TARGET, NULL});
-    (void)terminal_do((const char *const[]){"unbind-key", "-T", "root", "q", NULL});
+    if (f_session_there(DASHBOARD, project)) (void)terminal_do(tmux_end_session(DASHBOARD_TARGET));
+    (void)terminal_do(tmux_unbind("q"));
     return true;
 }

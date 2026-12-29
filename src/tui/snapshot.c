@@ -8,6 +8,7 @@
 #include "store.h"
 #include "wake.h"
 #include "worktree_look.h"
+#include "../hydra_tmux.h"
 #include <sys/utsname.h>
 /* A refresh of the local head snapshot (snapshot.h). In order: the project is
  * located once (one git command for the life of the process), the store is
@@ -311,11 +312,11 @@ static void sessions_accept(struct native_snapshot *s, char *text) {
 
 /* Reads the store, then asks tmux, git and the CLI for what it cannot say. */
 static void refresh_read(struct native_snapshot *s) {
-    char *sessions[] = {(char *)"tmux", (char *)"list-sessions", (char *)"-F", (char *)"#{session_name}:#{W:#{window_activity} }:#{@hydra_head}", NULL};
+    struct tmux_call sessions = tmux_sessions(TMUX_SESSION_ACTIVITY);
     char *leftovers[] = {s->hydra, (char *)"tui", (char *)"--orphan-rows", NULL};
     s->read = true;
     if (!store_read(&s->where, &s->cache, &s->store)) { s->failed = true; return; }
-    if (s->store.interactive) (void)native_capture_start(&s->sessions, sessions, remaining_ms(s));
+    if (s->store.interactive) (void)native_capture_start(&s->sessions, tmux_argv(&sessions), remaining_ms(s));
     if (s->store.leftovers) (void)native_capture_start(&s->leftovers, leftovers, remaining_ms(s));
     diffs_plan(s);
 }

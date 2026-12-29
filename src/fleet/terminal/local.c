@@ -43,7 +43,7 @@ static bool local_send(const struct local *local) {
 }
 /* What tmux calls the session, for a client that attaches in a second call. */
 static char *session_id(const struct local *local) {
-    char *id = terminal_ask((const char *const[]){"display-message", "-p", "-t", local->target, "#{session_id}", NULL});
+    char *id = terminal_ask(tmux_ask(local->target, TMUX_SESSION_ID));
     if (id && *id) return id;
     free(id);
     (void)offline("head session identity is not available");
@@ -60,15 +60,13 @@ static bool local_session(const struct local *local) {
  * server or session that replaced it has to match all three values before it can
  * receive input. */
 static int local_attach(const struct local *local) {
-    struct hydra_text guard = {0}, attach = {0}, target = {0}; char *id = session_id(local), *argv[9]; int status = 1;
+    char *id = session_id(local); struct tmux_guard guard; struct tmux_call call; int status = 1;
     if (!id) return 1;
-    hydra_text_format(&guard, "#{&&:#{==:#{HYDRA_PROJECT_ID},%s},#{&&:#{==:#{HYDRA_HEAD_ID},%s},#{==:#{HYDRA_INSTANCE_ID},%s}}}", local->head.project, local->head.id, local->instance);
-    hydra_text_format(&attach, "attach-session -t '=%s:'", id); hydra_text_format(&target, "=%s:", id);
+    guard = tmux_guard(id, local->head.project, local->head.id, local->instance);
     free(id);
-    argv[0] = (char *)"tmux"; argv[1] = (char *)"if-shell"; argv[2] = (char *)"-F"; argv[3] = (char *)"-t"; argv[4] = hydra_text_take(&target); argv[5] = hydra_text_take(&guard); argv[6] = hydra_text_take(&attach);
-    argv[7] = (char *)"display-message -p 'Hydra attach refused: session identity changed'"; argv[8] = NULL;
-    if (argv[4] && argv[5] && argv[6]) status = helper_run(argv);
-    free(argv[4]); free(argv[5]); free(argv[6]);
+    call = tmux_attach_if(&guard);
+    if (guard.target && guard.condition && guard.attach) status = helper_run(tmux_argv(&call));
+    free(guard.target); free(guard.condition); free(guard.attach);
     return status;
 }
 
@@ -93,7 +91,7 @@ static bool local_tail(const struct local *local) {
     if (*local->argument && (*end || strspn(local->argument, "0123456789") != strlen(local->argument) || lines < 1 || lines > LOCAL_LINES)) return f_say_no(&by, "invalid_input", USAGE, "lines must be 1 to %d", LOCAL_LINES);
     /* -u: the requests of a fleet client run in the C locale, where tmux would
      * replace every character outside ASCII. */
-    text = terminal_target(local->session, "0.0", target) ? terminal_text((const char *const[]){"-u", "capture-pane", "-t", target, "-p", "-J", "-S", "-2000", NULL}) : NULL;
+    text = terminal_target(local->session, "0.0", target) ? terminal_text(tmux_screen(target, (struct tmux_view){.lines = 2000, .joined = true, .utf8 = true})) : NULL;
     if (!text) return offline("the terminal could not be read");
     add(&data, "branch", local->branch); add(&data, "instance", local->instance); add(&data, "text", last_lines(text, lines)); answer(&data);
     free(text);
@@ -102,7 +100,7 @@ static bool local_tail(const struct local *local) {
 static bool local_signal(const struct local *local) {
     char target[F_TMUX_TARGET]; struct hydra_text data = {0};
     if (*local->argument && strcmp(local->argument, "INT")) return f_say_no(&by, "unsupported_signal", "use workflow cancel for workflow cancellation", "only foreground interrupt (INT) is supported");
-    if (!terminal_target(local->session, "0.0", target) || !terminal_do((const char *const[]){"send-keys", "-t", target, "C-c", NULL})) return offline("the terminal did not take the interrupt");
+    if (!terminal_target(local->session, "0.0", target) || !terminal_do(tmux_press(target, "C-c"))) return offline("the terminal did not take the interrupt");
     add(&data, "instance", local->instance); hydra_text_add(&data, ",\"signal\":\"INT\",\"delivered\":true"); answer(&data);
     return true;
 }
@@ -114,7 +112,7 @@ static bool live(struct local *local, bool attach) {
     f_record_copy(local->head.directory, "session", local->session, sizeof(local->session));
     if (!f_record_is(local->head.directory, "desired-state", "running")) return f_say_no(&by, "stopped_head", "refresh remote lifecycle", "head is not desired running");
     there = *local->session && f_session_target(local->session, local->target) &&
-        (attach ? terminal_do((const char *const[]){"has-session", "-t", local->target, NULL}) : f_session_there(local->session, local->head.project));
+        (attach ? terminal_do(tmux_has_session(local->target)) : f_session_there(local->session, local->head.project));
     return there || offline("head session is not live");
 }
 static bool act(struct local *local, const char *action) {

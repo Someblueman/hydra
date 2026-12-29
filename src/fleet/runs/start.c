@@ -5,6 +5,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include "fleet/workflow/run_status.h"
 #include "fleet/workflow/workflow_bindings.h"
 #include "fleet/workflow/workflow_data.h"
@@ -36,15 +37,14 @@ static bool put_number(const struct run_record *record, const char *name, long v
 
 /* A run that opens terminals needs a tmux that can. */
 static bool tmux_ready(const struct f_caller *caller) {
-    char *argv[] = {(char *)"tmux", (char *)"-V", NULL}, *version; const char *number; bool ready = false; struct f_capture cap = {0};
-    if (f_run(argv, NULL, 0, 10, &cap) || cap.status || !cap.out || !*cap.out) {
+    char *version; bool ready = false; struct f_capture cap = {0};
+    if (f_tmux(tmux_version(), NULL, 10, &cap) || cap.status || !cap.out || !*cap.out) {
         f_capture_free(&cap);
         return f_say_no(caller, "tmux_missing", "install tmux 3.0 or newer (apt/brew), then run hydra doctor", "tmux is not installed, not on PATH or does not work");
     }
     version = cap.out; version[strcspn(version, "\n")] = '\0';
-    number = strpbrk(version, "0123456789");
-    if (!number) (void)f_say_no(caller, "tmux_unknown", "install tmux 3.0 or newer, then run hydra doctor", "cannot determine the tmux version from '%s'", version);
-    else if (strtol(number, NULL, 10) < 3) (void)f_say_no(caller, "tmux_old", "upgrade tmux to 3.0 or newer, then run hydra doctor", "%s is too old (need >= 3.0)", version);
+    if (!strpbrk(version, "0123456789")) (void)f_say_no(caller, "tmux_unknown", "install tmux 3.0 or newer, then run hydra doctor", "cannot determine the tmux version from '%s'", version);
+    else if (!tmux_recent(version)) (void)f_say_no(caller, "tmux_old", "upgrade tmux to 3.0 or newer, then run hydra doctor", "%s is too old (need >= 3.0)", version);
     else ready = true;
     f_capture_free(&cap);
     return ready;
