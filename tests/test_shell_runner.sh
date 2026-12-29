@@ -5,6 +5,7 @@ root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 HYDRA_SHELL_EXEC=${HYDRA_SHELL_EXEC:?HYDRA_SHELL_EXEC is required: run via make test or make test-one T=shell_runner}
 export HYDRA_SHELL_EXEC
 for option in --jobserver-fds --jobserver-auth; do
+    # shellcheck disable=SC2016 # The case's shell expands it.
     MAKEFLAGS="$option=8,9" "$HYDRA_SHELL_EXEC" sh -c '
         if ( : <&8 ) 2>/dev/null; then exit 1; fi
         if ( : >&9 ) 2>/dev/null; then exit 1; fi

@@ -19,7 +19,11 @@ while read -r header program; do
     checked=$((checked + 1))
     # The programs as they are: a tree that is behind its sources proves nothing.
     case "$(would "${BUILD_DIR}/$program")" in *"-o "*) continue ;; esac
-    assert_contains "$(would -W "$header" "$BUILD_DIR/$program")" "/$program" "$program is built again when $header changes"
+    again="$(would -W "$header" "$BUILD_DIR/$program")"
+    assert_contains "$again" "/$program" "$program is built again when $header changes"
+    # Clang refuses a header beside -o, and GCC then forgets the others.
+    case " $again " in *".h "*|*".inc "*) given=1 ;; *) given=0 ;; esac
+    assert_equal 0 "$given" "and the compiler is not given $header to compile"
 done <<'PAIRS'
 tests/fixture/fixture.h native-tests/fixture-json
 src/fleet/fleet.h native-tests/fixture-json
