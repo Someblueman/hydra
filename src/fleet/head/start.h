@@ -4,6 +4,7 @@
 #include "fleet/fleet.h"
 #include "fleet/state/heads.h"
 #include "fleet/state/sessions.h"
+#include "fleet/support/tmux.h"
 #include "hydra_text.h"
 
 /* What spawn and resume share: the agent, its terminal, and the record of the
@@ -87,7 +88,7 @@ char *listen_line(const struct start *start);
 /* The same now, for an agent that is typed into a shell. */
 void listen_attach(const struct start *start);
 
-/* --- terminal.c: tmux --- */
+/* --- terminal.c: the terminal of a head --- */
 
 /* Whether tmux can be used; says why not. */
 HYDRA_MUST_USE bool terminal_ready(void);
@@ -98,12 +99,6 @@ HYDRA_MUST_USE bool terminal_reserve(struct start *start);
  * is NULL, and then is a shell. Nothing is typed. */
 HYDRA_MUST_USE bool terminal_open(const struct start *start, const char *command);
 void terminal_close(const struct start *start);
-/* Runs a tmux command and says nothing; whether it succeeded. */
-bool terminal_do(const char *const args[]);
-/* The first line it prints, to free, or NULL. */
-char *terminal_ask(const char *const args[]);
-/* All it prints. */
-char *terminal_text(const char *const args[]);
 /* Gives 30% of a pane to a new one beside ("-h") or below ("-v") it; the ID of
  * the new one, to free, or NULL. */
 char *terminal_split(const char *pane, const char *direction, const char *directory);

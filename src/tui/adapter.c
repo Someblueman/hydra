@@ -2,6 +2,7 @@
 #include "fleet_budget.h"
 #include "attention.h"
 #include "inbox.h"
+#include "../hydra_tmux.h"
 void record_snapshot(struct app *app, bool valid) {
     app->snapshot_stale = !valid;
     if (valid) app->snapshot_at = time(NULL);
@@ -37,10 +38,9 @@ bool head_stale(const struct app *app, const struct head *h) {
  * terminal in use alone. The loop keeps running while tmux answers. */
 void refresh_current_session(struct app *app) {
     char output[TEXT] = "";
-    char *argv[] = {(char *)"tmux", (char *)"display-message", (char *)"-p",
-                    (char *)"#{session_name}", NULL};
+    struct tmux_call call = tmux_ask(NULL, TMUX_SESSION_NAME);
     app->current_session[0] = '\0';
-    if (getenv("TMUX") == NULL || run_captured(app, argv, output, sizeof(output), 1000L) != 0) return;
+    if (!tmux_inside() || run_captured(app, tmux_argv(&call), output, sizeof(output), 1000L) != 0) return;
     output[strcspn(output, "\r\n")] = '\0';
     copy_text(app->current_session, sizeof(app->current_session), output);
 }
@@ -52,18 +52,18 @@ void refresh_current_session(struct app *app) {
 static bool preview_start(struct app *app, const struct head *h) {
     struct native_observations *o = app->observations;
     char target[TEXT + 8U];
-    /* Joined lines (-J) with their colors (-e): Hydra wraps them to the view
+    /* Joined lines with their colors: Hydra wraps them to the view
      * and renders SGR itself; the pane's history before the screen gives context. */
-    char *pane[] = {(char *)"tmux", (char *)"capture-pane", (char *)"-p", (char *)"-e", (char *)"-J",
-                    (char *)"-S", (char *)"-40", (char *)"-t", target, NULL};
+    struct tmux_call pane;
     char *step[] = {(char *)app->hydra, (char *)"tui", (char *)"--head-output", (char *)h->branch, NULL};
     /* "=" makes tmux match the session name exactly; without it a head whose
      * name begins another's would show that head's pane. */
     snprintf(target, sizeof(target), "=%s:0.0", h->session);
+    pane = tmux_screen(target, (struct tmux_view){.lines = 40, .colours = true, .joined = true});
     o->preview_again = false;
     o->preview_headless = head_headless(h);
     copy_text(o->preview_branch, sizeof(o->preview_branch), h->branch);
-    return native_capture_start(&o->preview, o->preview_headless ? step : pane, o->preview_headless ? 4000L : 1000L);
+    return native_capture_start(&o->preview, o->preview_headless ? step : tmux_argv(&pane), o->preview_headless ? 4000L : 1000L);
 }
 
 /* A full buffer keeps its newest half from a line start, so a large capture

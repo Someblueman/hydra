@@ -1,6 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include "fleet/transport/server.h"
 #include "fleet/transport/bundle.h"
 #include "fleet/transport/refresh.h"
@@ -35,10 +36,8 @@ static json_object *host_platform(void) {
     return platform;
 }
 bool f_terminal_available(void) {
-    struct f_capture cap = {0}; char *argv[] = {"tmux", "-V", NULL};
-    unsigned major = 0, minor = 0;
-    bool ok = !f_run(argv, NULL, 0, 5, &cap) && !cap.status &&
-        sscanf(cap.out, "tmux %u.%u", &major, &minor) == 2 && major >= 3;
+    struct f_capture cap = {0};
+    bool ok = !f_tmux(tmux_version(), NULL, 5, &cap) && !cap.status && tmux_recent(cap.out);
     f_capture_free(&cap); return ok;
 }
 static json_object *host_capabilities(bool terminal) {

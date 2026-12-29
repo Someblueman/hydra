@@ -7,6 +7,7 @@
 #include "fleet/state/sessions.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
+#include "fleet/support/tmux.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,34 +15,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define ANSWER_SECONDS 30
+/* --- panes --- */
 
-/* --- asking tmux --- */
-
-/* Runs it; what it complains about goes to complaint, to free, unless that is
- * NULL. */
-static bool tmux_run(const char *const args[], char **out, char **complaint) {
-    char *argv[48] = {(char *)"tmux"}; size_t count = 1; struct f_capture cap = {0}; bool done;
-    while (*args && count + 1 < sizeof(argv) / sizeof(*argv)) argv[count++] = (char *)*args++;
-    if (*args) return false;
-    done = !f_run(argv, NULL, 0, ANSWER_SECONDS, &cap) && !cap.status;
-    if (out) { *out = cap.out; cap.out = NULL; }
-    if (complaint) { *complaint = cap.err; cap.err = NULL; }
-    f_capture_free(&cap);
-    return done;
-}
-bool terminal_do(const char *const args[]) { return tmux_run(args, NULL, NULL); }
-char *terminal_text(const char *const args[]) {
-    char *out;
-    if (tmux_run(args, &out, NULL)) return out;
-    free(out);
-    return NULL;
-}
-char *terminal_ask(const char *const args[]) {
-    char *out = terminal_text(args);
-    if (out) out[strcspn(out, "\n")] = '\0';
-    return out;
-}
 bool terminal_target(const char *session, const char *place, char target[F_TMUX_TARGET]) { return !f_format(target, F_TMUX_TARGET, "=%s:%s", session, place); }
 bool terminal_type(const char *target, const char *line) {
     struct hydra_text text = {0}; size_t length = strlen(line); char *whole; bool typed;
@@ -49,19 +24,19 @@ bool terminal_type(const char *target, const char *line) {
     bool ends = length && line[length - 1] == ';';
     hydra_text_format(&text, "%.*s%s", (int)(ends ? length - 1 : length), line, ends ? "\\;" : "");
     whole = hydra_text_take(&text);
-    typed = whole && terminal_do((const char *const[]){"send-keys", "-t", target, "-l", "--", whole, NULL}) && terminal_do((const char *const[]){"send-keys", "-t", target, "Enter", NULL});
+    typed = whole && terminal_do(tmux_type(target, whole)) && terminal_do(tmux_press(target, "Enter"));
     free(whole);
     return typed;
 }
-/* tmux 3.4 fails -p in a session that nobody has attached to; tmux 3.0 does
- * not know a percentage for -l. */
 char *terminal_split(const char *pane, const char *direction, const char *directory) {
-    char *made = terminal_ask((const char *const[]){"split-window", "-P", "-F", "#{pane_id}", "-l", "30%", "-t", pane, direction, "-c", directory, NULL});
-    return made ? made : terminal_ask((const char *const[]){"split-window", "-P", "-F", "#{pane_id}", "-p", "30", "-t", pane, direction, "-c", directory, NULL});
+    char *made = terminal_ask(tmux_split_part(pane, direction, directory, false));
+    return made ? made : terminal_ask(tmux_split_part(pane, direction, directory, true));
 }
 bool terminal_show(const char *session) {
-    char target[F_TMUX_TARGET]; const char *inside = getenv("TMUX"); char *argv[] = {(char *)"tmux", (char *)(inside && *inside ? "switch-client" : "attach-session"), (char *)"-t", target, NULL};
-    return f_session_target(session, target) && !helper_run(argv);
+    char target[F_TMUX_TARGET]; struct tmux_call call;
+    if (!f_session_target(session, target)) return false;
+    call = tmux_show(target);
+    return !helper_run(tmux_argv(&call));
 }
 
 /* --- its version --- */
@@ -69,7 +44,7 @@ bool terminal_show(const char *session) {
 static int not_ready(const char *what, const char *next) { fprintf(stderr, "Error: %s\nNext: %s\n", what, next); return -1; }
 /* major * 1000 + minor; -1 and why without a tmux that says it. */
 static int version_number(void) {
-    char *path = agent_executable("tmux", false), *text = path ? terminal_ask((const char *const[]){"-V", NULL}) : NULL; const char *digits; int number;
+    char *path = agent_executable("tmux", false), *text = path ? terminal_ask(tmux_version()) : NULL; const char *digits; int number;
     bool installed = path; free(path);
     if (!installed) return not_ready("tmux is not installed or not on PATH", "install tmux 3.0 or newer (apt/brew), then run hydra doctor");
     if (!text || !*text) { free(text); return not_ready("tmux is on PATH but 'tmux -V' failed", "install a working tmux 3.0 or newer, then run hydra doctor"); }
@@ -106,7 +81,7 @@ static bool recorded(const char *name, const char *except) {
 }
 static bool taken(const char *name, const char *except) {
     char target[F_TMUX_TARGET];
-    return !f_session_target(name, target) || terminal_do((const char *const[]){"has-session", "-t", target, NULL}) || recorded(name, except);
+    return !f_session_target(name, target) || terminal_do(tmux_has_session(target)) || recorded(name, except);
 }
 /* One try: a name that another command holds is taken. */
 static bool reserve(const char *name) { return f_lock_tries(name, "session name", 1); }
@@ -202,7 +177,7 @@ static void add_agent(struct hydra_text *text, const struct start *start, const 
 }
 /* What tmux would have started in this pane. */
 static void add_shell(struct hydra_text *text) {
-    char *set = terminal_ask((const char *const[]){"show-options", "-gv", "default-shell", NULL}), *command = terminal_ask((const char *const[]){"show-options", "-gqv", "default-command", NULL});
+    char *set = terminal_ask(tmux_option("default-shell", false)), *command = terminal_ask(tmux_option("default-command", true));
     const char *own = getenv("SHELL"), *shell = set && *set && !access(set, X_OK) ? set : own && *own && !access(own, X_OK) ? own : "/bin/sh";
     add_quoted(text, "exec ", shell, "");
     if (command && *command) add_quoted(text, " -c ", command, "\n"); else hydra_text_add(text, " -l\n");
@@ -230,9 +205,9 @@ static bool write_launcher(const struct start *start, const struct told *told, c
 
 /* macOS refuses a terminal device for a moment when several are opened at once;
  * nothing is left of a refused session. */
-static bool new_session(const char *const args[]) {
+static bool new_session(struct tmux_call call) {
     for (int attempt = 1;; attempt++) {
-        char *complaint; bool made = tmux_run(args, NULL, &complaint), again = !made && attempt < 3 && complaint && strstr(complaint, "fork failed: Device not configured");
+        char *complaint; bool made = terminal_try(call, &complaint), again = !made && attempt < 3 && complaint && strstr(complaint, "fork failed: Device not configured");
         if (!made && !again && complaint && *complaint) fputs(complaint, stderr);
         free(complaint);
         if (!again) return made;
@@ -241,10 +216,10 @@ static bool new_session(const char *const args[]) {
 }
 /* session:0.0 is the first pane, also when the user's tmux counts from 1. */
 static bool number_from_zero(const char *session, const char *target) {
-    char from[F_TMUX_TARGET], to[F_TMUX_TARGET], *window = terminal_ask((const char *const[]){"display-message", "-p", "-t", target, "#{window_index}", NULL});
-    bool done = window && terminal_do((const char *const[]){"set-option", "-t", target, "base-index", "0", NULL}) &&
-        terminal_do((const char *const[]){"set-window-option", "-t", target, "pane-base-index", "0", NULL}) && terminal_target(session, window, from) && terminal_target(session, "0", to) &&
-        (!strcmp(window, "0") || terminal_do((const char *const[]){"move-window", "-s", from, "-t", to, NULL}));
+    char from[F_TMUX_TARGET], to[F_TMUX_TARGET], *window = terminal_ask(tmux_ask(target, TMUX_WINDOW_NUMBER));
+    bool done = window && terminal_do(tmux_windows_from_zero(target)) &&
+        terminal_do(tmux_panes_from_zero(target)) && terminal_target(session, window, from) && terminal_target(session, "0", to) &&
+        (!strcmp(window, "0") || terminal_do(tmux_move_window(from, to)));
     free(window);
     return done;
 }
@@ -254,18 +229,16 @@ static bool set_environment(const struct told *told, const char *target) {
     for (size_t i = 0; i < TOLD; i++) {
         char *copy = strdup(told->pairs[i]), *value = copy ? strchr(copy, '=') : NULL; bool set;
         if (value) *value++ = '\0';
-        set = value && terminal_do((const char *const[]){"set-environment", "-t", target, copy, value, NULL});
+        set = value && terminal_do(tmux_set(target, copy, value));
         free(copy);
         if (!set) return false;
     }
     return true;
 }
 static bool make_session(const struct start *start, const struct told *told, const char *command, const char *target) {
-    const char *args[10 + 2 * TOLD] = {"new-session", "-d", "-s", start->session, "-c", start->tree}; size_t count = 6; int version = version_number(); bool made;
+    int version = version_number(); bool made;
     if (version < 0) return false;
-    for (size_t i = 0; version >= 3002 && i < TOLD; i++) { args[count++] = "-e"; args[count++] = told->pairs[i]; }
-    args[count] = command;
-    if (!new_session(args)) return false;
+    if (!new_session(tmux_new_session(start->session, start->tree, told->pairs, version >= 3002 ? TOLD : 0, command))) return false;
     made = (version >= 3002 || set_environment(told, target)) && number_from_zero(start->session, target);
     if (!made) terminal_close(start);
     return made;
@@ -283,11 +256,11 @@ bool terminal_open(const struct start *start, const char *command) {
     if (opened) add_quoted(&line, "exec /bin/sh ", launcher, "");
     opened = opened && (run = hydra_text_take(&line)) && make_session(start, &told, run, target);
     /* Lists of sessions show an option, not the environment. */
-    if (opened) (void)terminal_do((const char *const[]){"set-option", "-t", target, "@hydra_head", start->head.id, NULL});
+    if (opened) (void)terminal_do(tmux_mark_head(target, start->head.id));
     free(run); told_free(&told);
     return opened;
 }
 void terminal_close(const struct start *start) {
     char target[F_TMUX_TARGET];
-    if (f_session_target(start->session, target)) (void)terminal_do((const char *const[]){"kill-session", "-t", target, NULL});
+    if (f_session_target(start->session, target)) (void)terminal_do(tmux_end_session(target));
 }

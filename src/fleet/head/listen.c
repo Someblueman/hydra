@@ -220,28 +220,27 @@ bool listen_prepare(const struct start *start) {
     enum listen how = listen_how(start);
     return how == LISTEN_HOOKS ? save_settings(start) : how != LISTEN_PLUGIN || save_plugin(start);
 }
-/* tmux gives Hydra a copy of what the terminal shows; it expands formats and
- * dates in the command. */
+/* tmux gives Hydra a copy of what the terminal shows. */
 static char *reader(const struct start *start) {
-    struct hydra_text plain = {0}, line = {0}; char *command;
+    struct hydra_text plain = {0}; char *command, *literal;
     hydra_text_add(&plain, "exec env "); add_hydra(&plain);
     hydra_text_format(&plain, " adapter agent-output %s %s %s %s >/dev/null 2>&1", start->profile.name, start->head.project, start->head.id, start->instance);
     if (!(command = hydra_text_take(&plain))) return NULL;
-    for (const char *at = command; *at; at++) hydra_text_format(&line, *at == '#' || *at == '%' ? "%c%c" : "%c", *at, *at);
+    literal = tmux_literal(command);
     free(command);
-    return hydra_text_take(&line);
+    return literal;
 }
 char *listen_line(const struct start *start) {
-    struct hydra_text line = {0}; char *command;
+    struct hydra_text line = {0}; char *command, *quoted;
     if (listen_how(start) != LISTEN_OUTPUT) return calloc(1, 1);
     if (!(command = reader(start))) return NULL;
     /* It is there before the agent, so no report is missed. */
-    hydra_text_add(&line, "tmux pipe-pane -O -t \"$TMUX_PANE\" "); add_quoted(&line, command); hydra_text_add(&line, " 2>/dev/null || :\n");
-    free(command);
+    if ((quoted = f_quote(command))) tmux_copy_output_line(&line, quoted); else line.failed = true;
+    free(quoted); free(command);
     return hydra_text_take(&line);
 }
 void listen_attach(const struct start *start) {
     char target[F_TMUX_TARGET], *command = listen_how(start) == LISTEN_OUTPUT ? reader(start) : NULL;
-    if (command && terminal_target(start->session, "0.0", target)) (void)terminal_do((const char *const[]){"pipe-pane", "-O", "-t", target, command, NULL});
+    if (command && terminal_target(start->session, "0.0", target)) (void)terminal_do(tmux_copy_output(target, command));
     free(command);
 }

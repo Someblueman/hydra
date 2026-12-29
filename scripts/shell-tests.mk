@@ -55,3 +55,9 @@ $(BUILD_DIR)/test-shell-exec: tests/c/test_shell_exec.c | $(BUILD_DIR)
 
 $(addprefix shell-case-,$(SHELL_TEST_NAMES)): shell-case-%: $(SHELL_TEST_PREREQS)
 	@BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@" "tests/test_$*.sh"
+
+# The sh of macOS is bash 3.2, and its tools are not GNU's. These cases have
+# failed there and passed on Linux; CI runs them on a Mac.
+SHELL_TEST_MACOS = agent_reply agent_status agent_waiting epic_milestone goal lint plan_protect shell_runner wake
+.PHONY: test-shell-macos
+test-shell-macos: $(addprefix shell-case-,$(SHELL_TEST_MACOS))

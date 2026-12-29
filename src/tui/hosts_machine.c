@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "../hydra_tmux.h"
 /* This machine on Hosts: the tmux and Hydra it runs and the agents `hydra
  * agent list` finds, read when Hosts opens. The three reads run one after
  * another as children of the loop's tick (never on a key), each bounded;
@@ -53,10 +54,10 @@ static void read_finish(struct hosts_machine *m) {
 }
 
 static void read_start(struct app *app, struct hosts_machine *m) {
-    char *tmux[] = {(char *)"tmux", (char *)"-V", NULL};
+    struct tmux_call tmux = tmux_version();
     char *hydra[] = {(char *)app->hydra, (char *)"--version", NULL};
     char *agents[] = {(char *)app->hydra, (char *)"agent", (char *)"list", NULL};
-    char **argv = m->step == READ_TMUX ? tmux : m->step == READ_HYDRA ? hydra : agents;
+    char **argv = m->step == READ_TMUX ? tmux_argv(&tmux) : m->step == READ_HYDRA ? hydra : agents;
     if (!setup_capture_start(&m->job, argv, MACHINE_READ_BUDGET_MS)) m->step++;
 }
 

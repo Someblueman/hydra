@@ -25,24 +25,19 @@ static void add_quoted(struct hydra_text *text, const char *before, const char *
     free(quoted);
 }
 /* q in the dashboard closes it. tmux runs the command with its own environment
- * and directory, so the project and HYDRA_HOME travel with it; and it reads the
- * command inside double quotes and expands "#" formats. */
+ * and directory, so the project and HYDRA_HOME travel with it. */
 static void bind_quit(const char *directory) {
-    struct hydra_text command = {0}, bound = {0}; char *plain, *whole;
+    struct hydra_text command = {0}; char *plain, *whole;
     add_quoted(&command, "cd ", directory); add_quoted(&command, " && HYDRA_HOME=", f_home); add_quoted(&command, " ", f_hydra);
     hydra_text_add(&command, " dashboard-exit");
     if (!(plain = hydra_text_take(&command))) return;
-    hydra_text_add(&bound, "run-shell \"");
-    for (const char *at = plain; *at; at++) hydra_text_format(&bound, "%s%c", strchr("\\\"$", *at) ? "\\" : *at == '#' ? "#" : "", *at);
-    hydra_text_add(&bound, "\"");
-    if ((whole = hydra_text_take(&bound)))
-        (void)terminal_do((const char *const[]){"bind-key", "-T", "root", "q", "if-shell", "[ \"#{session_name}\" = \"" DASHBOARD "\" ]", whole, "send-keys q", NULL});
+    if ((whole = tmux_key_command(plain))) (void)terminal_do(tmux_bind("q", TMUX_IN_SESSION(DASHBOARD), whole, TMUX_PRESSED("q")));
     free(plain); free(whole);
 }
 static bool open_dashboard(const char *project) {
     char directory[F_PATH];
     if (f_session_there(DASHBOARD, project)) { fputs("Error: Dashboard session already exists\nNext: run 'hydra dashboard-exit' to restore its panes and close it\n", stderr); return false; }
-    if (!getcwd(directory, sizeof(directory)) || !terminal_do((const char *const[]){"new-session", "-d", "-s", DASHBOARD, "-c", directory, NULL})) {
+    if (!getcwd(directory, sizeof(directory)) || !terminal_do(tmux_new_session(DASHBOARD, directory, NULL, 0, NULL))) {
         fputs("Error: tmux could not open the dashboard session\nNext: run hydra doctor\n", stderr);
         return false;
     }
@@ -61,7 +56,7 @@ static size_t lines_of(const char *text) {
 static bool join(const char *pane) {
     long tries = strtol(setting("HYDRA_DASHBOARD_JOIN_RETRIES", "3"), NULL, 10);
     for (long i = 0; !f_stopped; i++) {
-        if (terminal_do((const char *const[]){"join-pane", "-s", pane, "-t", DASHBOARD_TARGET, NULL})) return true;
+        if (terminal_do(tmux_join_pane(pane, DASHBOARD_TARGET))) return true;
         if (i >= tries) return false;
         f_pause(100);
     }
@@ -73,16 +68,16 @@ static bool collect_pane(const struct list_row *row, const char *pane, const cha
     struct moved_pane moved = {pane, row->session, window, row->branch};
     if (!join(pane)) { fprintf(stderr, "Warning: Failed to collect pane from session '%s'\n", row->session); return false; }
     /* The space is shared out again, or the next pane has no room. */
-    (void)terminal_do((const char *const[]){"select-layout", "-t", DASHBOARD_TARGET, "tiled", NULL});
+    (void)terminal_do(tmux_arrange(DASHBOARD_TARGET, "tiled"));
     if (!moved_add(&moved)) { moved_back(&moved, ""); return false; }
-    (void)terminal_do((const char *const[]){"select-pane", "-t", pane, "-T", row->branch, NULL});
+    (void)terminal_do(tmux_title_pane(pane, row->branch));
     return true;
 }
 /* The last pane always stays: a session without one is gone. */
 static size_t collect_session(const struct list_row *row, size_t most) {
     char target[F_TMUX_TARGET], *panes, *rest = NULL; size_t left, collected = 0;
     if (!row_open(row) || !f_session_target(row->session, target)) return 0;
-    if (!(panes = terminal_text((const char *const[]){"list-panes", "-s", "-t", target, "-F", "#{pane_id} #{window_id}", NULL}))) return 0;
+    if (!(panes = terminal_text(tmux_panes(TMUX_OF_SESSION, target, TMUX_PANE_WINDOW)))) return 0;
     left = lines_of(panes);
     for (char *line = strtok_r(panes, "\n", &rest); line && left > 1 && collected < most && !f_stopped; line = strtok_r(NULL, "\n", &rest)) {
         char *window = strchr(line, ' ');
@@ -102,12 +97,12 @@ static bool collect(const struct list_heads *list, size_t most) {
     return true;
 }
 static void arrange(void) {
-    char *panes = terminal_text((const char *const[]){"list-panes", "-t", DASHBOARD_TARGET, NULL}), name[64]; size_t count = panes ? lines_of(panes) : 0;
+    char *panes = terminal_text(tmux_panes(TMUX_OF_WINDOW, DASHBOARD_TARGET, NULL)), name[64]; size_t count = panes ? lines_of(panes) : 0;
     const char *layout = count == 2 ? "even-horizontal" : count == 3 ? "main-horizontal" : "tiled";
     free(panes);
-    if (count > 1) (void)terminal_do((const char *const[]){"select-layout", "-t", DASHBOARD_TARGET, layout, NULL});
-    if (count == 3) (void)terminal_do((const char *const[]){"resize-pane", "-t", DASHBOARD_TARGET ".0", "-y", "20", NULL});
-    if (!f_format(name, sizeof(name), "Hydra Dashboard (%zu heads)", count)) (void)terminal_do((const char *const[]){"rename-window", "-t", DASHBOARD_TARGET, name, NULL});
+    if (count > 1) (void)terminal_do(tmux_arrange(DASHBOARD_TARGET, layout));
+    if (count == 3) (void)terminal_do(tmux_pane_rows(DASHBOARD_TARGET ".0", "20"));
+    if (!f_format(name, sizeof(name), "Hydra Dashboard (%zu heads)", count)) (void)terminal_do(tmux_rename_window(DASHBOARD_TARGET, name));
 }
 
 /* --- hydra dashboard --- */
@@ -141,7 +136,7 @@ static int run(const struct list_heads *list, size_t most) {
     for (size_t i = 0; i < sizeof(signals) / sizeof(*signals); i++) (void)sigaction(signals[i], &stop, NULL);
     done = fill(list, most);
     if (done && *setting("HYDRA_DASHBOARD_NO_ATTACH", "")) { fputs("Attach suppressed by HYDRA_DASHBOARD_NO_ATTACH=1\n", stderr); stays = true; }
-    else if (done) { done = terminal_show(DASHBOARD); stays = done && *setting("TMUX", ""); }
+    else if (done) { done = terminal_show(DASHBOARD); stays = done && tmux_inside(); }
     /* What was stopped is over; closing it runs to its end. */
     stopped = f_stopped; f_stopped = 0;
     if (!stays) dashboard_close(list->heads.project);
@@ -167,7 +162,7 @@ static bool show_first(const struct list_heads *list) {
         printf("Switching to session '%s' (%s)\n", row->session, row->branch); (void)fflush(stdout);
         return terminal_show(row->session);
     }
-    if (*setting("TMUX", "")) (void)terminal_do((const char *const[]){"detach-client", NULL});
+    if (tmux_inside()) (void)terminal_do(tmux_leave());
     return true;
 }
 int dashboard_exit_command(int argc, char **argv) {

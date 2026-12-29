@@ -1,6 +1,7 @@
 #include "fleet/messages/messages.h"
 #include "fleet/support/files.h"
 #include "fleet/support/answer.h"
+#include "hydra_tmux.h"
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,12 +118,12 @@ static struct recv_options recv_options(int argc, char **argv) {
 }
 /* recv [--peek] [--json], or recv --receipts [BRANCH] [--json] */
 static int recv_command(int argc, char **argv) {
-    struct recv_options options = recv_options(argc, argv); const char *tmux = getenv("TMUX"); char *own; int status;
+    struct recv_options options = recv_options(argc, argv); char *own; int status;
     if (options.wrong) return f_refuse_argument(options.json, "recv", options.wrong, "run hydra recv --json");
     if (options.receipts && options.branch) return receipts(options.branch, options.json);
     if (!(own = f_own_branch())) {
         if (options.receipts) return f_refuse(options.json, "receipts", "invalid_input", "receipt branch required outside a Hydra session", "pass hydra recv --receipts <branch> --json");
-        if (!tmux || !*tmux) return f_refuse(options.json, "recv", "not_in_session", "Not in a Hydra session", "run inside a Hydra tmux session");
+        if (!tmux_inside()) return f_refuse(options.json, "recv", "not_in_session", "Not in a Hydra session", "run inside a Hydra tmux session");
         return f_refuse(options.json, "recv", "state_unavailable", "Cannot determine branch for current session", "run hydra state verify");
     }
     status = options.receipts ? receipts(own, options.json) : receive(own, options.peek, options.json);

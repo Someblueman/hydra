@@ -74,6 +74,7 @@ private headers are tracked through compiler dependency files.
 | Plan operation | `src/fleet/plan/plan_cli.c` operation table and the corresponding plan module | `make test-fleet`, especially workflow plan/approval acceptance |
 | Agent provider | `src/fleet/agent/`: profile/probe, decode, stream observation, and run coordination have separate owners | `make test-fleet`, especially agent execution/auth acceptance |
 | Remote task | `src/fleet/task/`: CLI parsing, acceptance, launch/control, execution, collection, and result verification | `make test-fleet sanitize-fleet` |
+| Anything asked of tmux | `src/hydra_tmux.c`: every tmux command, format and environment variable, as calls that `src/fleet/support/tmux.c` waits for and the control centre runs beside its loop; `make lint` refuses a tmux command elsewhere | `make test-c` and the affected `tests/test_*.sh` |
 | Transport or subprocess behavior | `src/fleet/transport/` owns SSH/protocol operations; `support/process.c` owns process capture and deadlines | Fleet and sanitizer suites; preserve cancellation and uncertainty semantics |
 
 Keep one owner for resource cleanup and state transitions. Put new work beside

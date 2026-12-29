@@ -11,6 +11,7 @@ must() {
     _must_what="$1"
     shift
     "$@" && return 0
+    cat "$root/log"
     assert_success 1 "$_must_what"
     test_summary
     exit 1

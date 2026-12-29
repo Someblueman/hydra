@@ -9,6 +9,7 @@
 #include "fleet/support/files.h"
 #include "fleet/support/json.h"
 #include "fleet/support/process.h"
+#include "hydra_tmux.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -202,10 +203,6 @@ static void require_disk(json_object *rows, json_object *snapshot) {
     if (!text || !text[0] || (end && *end)) { r.status = "warning"; r.detail = "free space in HOME is unknown"; }
     else if (kb < PREFLIGHT_FREE_KB) { r.status = "missing"; r.detail = "less than 50 MB free in HOME"; }
     require(rows, &r);
-}
-static bool tmux_recent(const char *version) {
-    const char *digit = version ? strpbrk(version, "0123456789") : NULL;
-    return digit && strtol(digit, NULL, 10) >= 3;
 }
 static void require_warnings(json_object *rows, json_object *snapshot) {
     const char *umask_text = f_string(snapshot, "umask"); long mask = umask_text ? strtol(umask_text, NULL, 8) : 022;

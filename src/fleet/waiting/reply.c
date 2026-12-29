@@ -240,28 +240,28 @@ static bool answer(void) {
 /* --- a text, typed into an empty prompt --- */
 
 static bool take_text(const char *buffer) {
-    char *argv[] = {(char *)"tmux", (char *)"load-buffer", (char *)"-b", (char *)buffer, (char *)"-", NULL}; struct f_capture cap = {0};
-    bool taken = !f_run(argv, reply.text, strlen(reply.text), TMUX_SECONDS, &cap) && !cap.status;
+    struct f_capture cap = {0};
+    bool taken = !f_tmux(tmux_keep_text(buffer), reply.text, TMUX_SECONDS, &cap) && !cap.status;
     f_capture_free(&cap);
     return taken;
 }
 static bool sees_prompt(const char *pane) {
-    char *argv[] = {(char *)"tmux", (char *)"-u", (char *)"capture-pane", (char *)"-e", (char *)"-p", (char *)"-t", (char *)pane, NULL}; struct f_capture cap = {0};
-    bool empty = !f_run(argv, NULL, 0, TMUX_SECONDS, &cap) && !cap.status && cap.out && prompt_empty(cap.out);
-    f_capture_free(&cap);
+    char *text = terminal_text(tmux_screen(pane, (struct tmux_view){.lines = TMUX_VISIBLE, .colours = true, .utf8 = true}));
+    bool empty = text && prompt_empty(text);
+    free(text);
     return empty;
 }
 /* The whole text as one paste, submitted once. False when nothing was written. */
 static bool paste(const char *pane, const char *buffer) {
-    char *mode = terminal_ask((const char *const[]){"display-message", "-p", "-t", pane, "#{pane_in_mode}", NULL});
+    char *mode = terminal_ask(tmux_ask(pane, TMUX_IN_HISTORY));
     /* Keys go to a scrolled-back pane's own mode, not to the agent. */
-    if (!mode || !is(mode, "0")) (void)terminal_do((const char *const[]){"send-keys", "-t", pane, "-X", "cancel", NULL});
+    if (!mode || !is(mode, "0")) (void)terminal_do(tmux_leave_history(pane));
     free(mode);
-    if (!terminal_do((const char *const[]){"paste-buffer", "-p", "-r", "-d", "-b", buffer, "-t", pane, NULL})) {
-        (void)terminal_do((const char *const[]){"delete-buffer", "-b", buffer, NULL});
+    if (!terminal_do(tmux_paste(pane, buffer))) {
+        (void)terminal_do(tmux_drop_text(buffer));
         return false;
     }
-    (void)terminal_do((const char *const[]){"send-keys", "-t", pane, "Enter", NULL});
+    (void)terminal_do(tmux_press(pane, "Enter"));
     return true;
 }
 static bool type_text(const char *pane, const char *mark) {
