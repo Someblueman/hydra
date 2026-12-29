@@ -50,6 +50,12 @@ check
 grep -q '^2 functions are simpler than the baseline allows' check.log || { echo 'loose allowances were not named' >&2; exit 1; }
 sh "$root/scripts/quality-c.sh" --lower baseline.tsv "$tool" src/probe.c -- -std=c99 > check.log 2>&1
 { printf '# kept\n'; cat build/quality-c.tsv; } | cmp -s - baseline.tsv || { echo 'allowances were not lowered' >&2; cat baseline.tsv >&2; exit 1; }
+# A score that only macOS has stays, wherever the limits are lowered.
+printf '# macOS scores: x\nsrc/probe.c\tprobe\t%s\n' "$((score + 5))" > baseline.tsv
+cp baseline.tsv expected.tsv
+sh "$root/scripts/quality-c.sh" --lower baseline.tsv "$tool" src/probe.c -- -std=c99 > check.log 2>&1
+cmp -s expected.tsv baseline.tsv || { echo 'a macOS score was lowered' >&2; exit 1; }
+if grep -q 'simpler than' check.log; then echo 'a macOS score was called loose' >&2; exit 1; fi
 printf 'src/probe.c\tprobe\t16\n' > baseline.tsv
 if sh "$root/scripts/quality-c.sh" --lower baseline.tsv "$tool" src/probe.c -- -std=c99 > check.log 2>&1; then
     echo 'an allowance was raised' >&2; exit 1

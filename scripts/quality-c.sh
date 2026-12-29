@@ -257,14 +257,18 @@ awk '
 if [ "$lower" = 1 ]; then
     awk -F '\t' '
         FILENAME==ARGV[1] { score[$1,$2]=$3; next }
+        /^# macOS scores/ { kept=1 }
+        kept { print; next }
         /^[[:space:]]*#/ || NF==0 { print; next }
         { now=score[$1,$2]; if (now>15) print $1 "\t" $2 "\t" (now<$3 ? now : $3) }
     ' "$metrics" "$baseline" > "$QUALITY_C_WORK/baseline"
     cat "$QUALITY_C_WORK/baseline" > "$baseline"
 fi
 awk -F '\t' '
+    /^# macOS scores/ { kept=1 }
     /^[[:space:]]*#/ || NF==0 { next }
     FILENAME==ARGV[1] {
+        if (kept) higher[$1,$2]=1
         if (NF!=3 || $3 !~ /^[0-9]+$/ || $3<=15 || (($1 SUBSEP $2) in allowed)) {
             print "Invalid complexity baseline record: " $0; failed=1
         }
@@ -281,7 +285,7 @@ awk -F '\t' '
     }
     END {
         if (failed) exit 1
-        for (key in allowed) if (now[key]+0<allowed[key]) loose++
+        for (key in allowed) if (!(key in higher) && now[key]+0<allowed[key]) loose++
         if (loose) printf "%d functions are simpler than the baseline allows: make quality-c-lower takes that back\n", loose
         printf "C complexity: %d advisory functions, no regressions against the reviewed baseline\n", count
     }

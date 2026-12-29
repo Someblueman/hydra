@@ -654,7 +654,8 @@ test-plan-inspection: build-fleet
 CLANG_TIDY ?= scripts/clang-tidy.sh
 QUALITY_C_SYSROOT = $(shell if [ "$$(uname -s)" = Darwin ]; then xcrun --show-sdk-path; fi)
 # System headers write some functions as macros with branches, which would count:
-# tolower in glibc, snprintf and its like in macOS. One source has one score.
+# tolower in glibc, snprintf and its like in macOS. These flags take those away; the
+# end of the baseline has the functions that still score higher on macOS.
 QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
 .PHONY: quality-c quality-c-lower test-quality-c
 .PHONY: quality-c-flags

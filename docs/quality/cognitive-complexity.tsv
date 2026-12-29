@@ -14,7 +14,6 @@ examples/planning/native/example_main.c	main	23
 examples/planning/native/example_performance_analyze.c	ex_performance_analyze	16
 examples/planning/native/example_performance_analyze.c	samples	18
 examples/planning/native/example_performance_check.c	check_report	43
-examples/planning/native/example_performance_check.c	manifest_check	150
 examples/planning/native/example_performance_check.c	recompute	61
 examples/planning/native/example_performance_common.c	perf_csv	37
 examples/planning/native/example_performance_measure.c	ex_performance_measure	27
@@ -71,7 +70,6 @@ src/fleet/plan/plan_schema.c	policy_bounds	17
 src/fleet/plan/plan_schema.c	recipe	22
 src/fleet/revocation/revocation.c	revocation_normalize	16
 src/fleet/support/files.c	f_mkdirs	16
-src/fleet/support/json.c	finite_json	16
 src/fleet/support/process.c	f_run_controlled	28
 src/fleet/task/task_accept.c	dependencies	19
 src/fleet/task/task_accept.c	receipt	18
@@ -131,7 +129,6 @@ src/kettle/canvas.c	kt_bar	21
 src/kettle/graph.c	kt_graph	59
 src/kettle/graph.c	kt_graph_layout	29
 src/kettle/input.c	mouse	16
-src/kettle/plot.c	kt_plot	44
 src/kettle/pty_posix.c	kt_pty_close	21
 src/kettle/pty_posix.c	kt_pty_spawn	24
 src/kettle/terminal_csi.c	kt_term_csi	56
@@ -216,7 +213,6 @@ tests/native/test_discovery.c	aliases	19
 tests/native/test_discovery.c	mixed	32
 tests/native/test_discovery.c	snapshots	16
 tests/native/test_enrollment.c	mixed	33
-tests/native/test_enrollment_ssh.c	setup	51
 tests/native/test_performance_outcome.c	invalid_rows	23
 tests/native/test_performance_outcome.c	manifest_faults	17
 tests/native/test_performance_outcome.c	nul_output	17
@@ -240,3 +236,9 @@ tests/native/test_statistics_export.c	main	63
 tests/native/test_statistics_export.c	text_fields	26
 tests/native/test_task_announce.c	main	36
 tests/native/test_workflow_task_metrics.c	main	22
+# macOS scores: isfinite and ntohs are macros with branches there. quality-c-lower
+# leaves every row below this line as it is.
+examples/planning/native/example_performance_check.c	manifest_check	159
+src/fleet/support/json.c	finite_json	21
+src/kettle/plot.c	kt_plot	56
+tests/native/test_enrollment_ssh.c	setup	53
