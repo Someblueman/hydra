@@ -39,7 +39,7 @@ wait_for 'the plan to end' run_ended
 is 'a lost answer to the start changes nothing'
 
 # Cancelled here is cancelled there.
-hold_plan far f never
+hold_plan far f never || cat "$root/log"
 wait_for 'the agent there' agent_there f
 hydra workflow cancel "$(basename "$(run_dir)")" > "$root/log" 2>&1
 far_states() { cat "$far"/home/state/v2/projects/*/workflows/runs/*/state; }
@@ -48,10 +48,10 @@ wait_for 'the plan there to be cancelled' cancelled_there
 is 'a run cancelled here ends there'
 
 # Nothing free, and nothing reachable.
-hold_plan far g release-g
+hold_plan far g release-g || cat "$root/log"
 wait_for 'the agent there' agent_there g
 busy="$(run_dir)"
-started any 'write h.txt here' h
+started any 'write h.txt here' h || cat "$root/log"
 wait_for 'the plan here to end' run_ended
 status_has 'runs on this computer: far is busy' && review_has 'verdict PASS'
 is 'a plan for any computer stays here when none is free'
