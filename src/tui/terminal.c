@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "terminal.h"
 
 /* Whether, and because of which signal, the control centre should end. The
  * loop records the signals it is told about; bounded work in progress

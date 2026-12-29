@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "actions.h"
+#include "capture.h"
+#include "observations.h"
 /* A bounded set of detached CLI owners; no lifecycle engine in the UI. */
 static const char *control_outcome(int status, bool fleet) {
     if (!WIFEXITED(status)) return "interrupted; outcome unknown";

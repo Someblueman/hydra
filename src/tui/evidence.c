@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "capture.h"
+#include "observations.h"
+#include "run_text.h"
+#include "work.h"
 /* Read-only evidence follows the selected recorded run and step. */
 
 

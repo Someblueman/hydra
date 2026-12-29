@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "capture.h"
+#include "observations.h"
+#include "review.h"
 #include "onboarding.h"
 #include "attention.h"
 

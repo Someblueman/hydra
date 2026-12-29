@@ -7,6 +7,12 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "../../src/tui/internal.h"
+#include "../../src/tui/actions.h"
+#include "../../src/tui/loop.h"
+#include "../../src/tui/observations.h"
+#include "../../src/tui/terminals.h"
+#include "../../src/tui/transcript.h"
+#include "../../src/tui/work.h"
 #include "../../src/tui/attention.h"
 #include "../../src/tui/inbox.h"
 #include "../../src/kettle/testing.h"

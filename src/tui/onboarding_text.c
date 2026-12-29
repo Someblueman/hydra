@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "outline.h"
 #include "onboarding.h"
 /* Typed state, list rows, filters and the exact argv of every delegated
  * command. The typed state is derived only from recorded CLI statuses (a

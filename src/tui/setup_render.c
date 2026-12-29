@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "setup.h"
 #include "pen.h"
 #include "setup_flow.h"
 /* Remote setup in the Hosts detail pane: the steps, and the current step's

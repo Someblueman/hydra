@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "remote_view.h"
 #include "attention.h"
 #include "inbox.h"
 #include "../kettle/markdown.h"

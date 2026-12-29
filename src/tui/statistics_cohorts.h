@@ -1,6 +1,8 @@
 #ifndef HYDRA_TUI_STATISTICS_COHORTS_H
 #define HYDRA_TUI_STATISTICS_COHORTS_H
 #include "internal.h"
+#include "../hydra_statistics.h"
+#include "statistics_view.h"
 /* The remote cohorts page of Stats (metric page HS_METRICS+1, drawn by
  * stats_cohorts_page): recorded task evidence grouped by location, host,
  * placement, assignment generation and provider. Measurements the protocol

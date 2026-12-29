@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "work.h"
 /* Work is organised by what the user started. A head a workflow run created
  * with a spawn step belongs to that run, and a run launched from a planning
  * conversation belongs to that planning head. Every association comes from

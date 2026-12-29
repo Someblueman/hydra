@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "remote_view.h"
+#include "review.h"
+#include "terminals.h"
 #include "attention.h"
 #include "inbox.h"
 #include "pane.h"

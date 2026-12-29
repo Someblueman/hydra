@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "../kettle/workspace.h"
+#include "terminals.h"
+#include "work.h"
 /* Which attached client each conversation pane shows. One pane shows the
  * selected head's client; S splits it into two agents side by side, each
  * bound to a client slot. Cached clients keep their terminal state, and a

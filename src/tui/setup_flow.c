@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "hosts.h"
+#include "loop.h"
+#include "setup.h"
 #include "setup_flow.h"
 /* Remote setup controller: which CLI child runs, what its envelope leads to,
  * the actions of each setup screen (the binding table's setup.* and hosts.*

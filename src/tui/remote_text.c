@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "setup_flow.h"
+#include "observations.h"
+#include "remote_view.h"
+#include "terminals.h"
 #include "fleet_budget.h"
 /* Words for remote rows. A remote head's status is what its host last
  * reported, and only while that report is fresh: otherwise the status says

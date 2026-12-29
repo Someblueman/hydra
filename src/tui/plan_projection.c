@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "../hydra_statistics.h"
+#include "capture.h"
+#include "plan_view.h"
+#include "run_text.h"
 #include "onboarding.h"
 #include "plan_diagnostics.h"
 static bool native_plan_accept(struct native_plan *p, FILE *input) {

@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "capture.h"
+#include "terminal.h"
 #include "wake.h"
 #include <poll.h>
 /* Bounded read-only subprocess capture. The caller owns the stream and process;

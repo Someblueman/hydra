@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "statistics_view.h"
+#include "terminals.h"
+#include "work.h"
 /* Input while an agent pane may hold it. Every key goes to the agent except
  * the chords of the TERMINAL key scope (keys.c), which are Hydra's own
  * commands; a chord that starts with a control key also works when no agent

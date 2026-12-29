@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "remote_view.h"
+#include "terminals.h"
+#include "work.h"
 /* One workspace across local and remote execution (U11). The composed model
  * is built from two observations that arrive separately: the local snapshot
  * (read from the state store) and the remote one (`hydra tui --remote-data`, the

@@ -7,6 +7,8 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "test_tui_screen.inc"
+#include "../../src/tui/hosts.h"
+#include "../../src/tui/setup.h"
 
 static bool plan_row(const struct setup_envelope *e, const char *key, const char *value) {
     size_t i;

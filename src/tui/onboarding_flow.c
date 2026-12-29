@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "actions.h"
+#include "onboarding_view.h"
 #include "onboarding_flow.h"
 #include <dirent.h>
 /* Onboarding controller: which child runs, what its envelope leads to, and

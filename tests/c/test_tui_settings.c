@@ -1,6 +1,10 @@
 /* The Settings screen: reading what is set, the words for it, the command
  * that changes each setting, and moving through the list (src/tui/settings*.c). */
 #include "../../src/tui/settings.h"
+#include "../../src/tui/loop.h"
+#include "../../src/tui/observations.h"
+#include "../../src/tui/settings_page.h"
+#include "../../src/tui/work.h"
 
 static int failures;
 static void check(bool ok, const char *name) {

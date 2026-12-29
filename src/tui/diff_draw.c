@@ -1,5 +1,6 @@
 #include "diff_page.h"
 #include "../kettle/markdown.h"
+#include "diff.h"
 #include <limits.h>
 /* Drawing the diff page: see diff_page.h. */
 

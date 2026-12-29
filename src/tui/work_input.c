@@ -1,4 +1,13 @@
 #include "internal.h"
+#include "../kettle/workspace.h"
+#include "actions.h"
+#include "observations.h"
+#include "outline.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "terminals.h"
+#include "work.h"
 #include "epics.h"
 /* Work's actions from the binding table: talking to the selected agent,
  * moving through the list, the panes and the pages, scrolling, the planning

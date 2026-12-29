@@ -1,4 +1,9 @@
 #include "internal.h"
+#include "outline.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "terminals.h"
 /* Plain-language text for runs, their steps and the heads they created.
  * Unknown stays unknown: a missing number is never shown as zero, and a model
  * named by configuration is labelled as configuration, not observation. */

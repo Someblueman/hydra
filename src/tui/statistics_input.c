@@ -3,6 +3,11 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "statistics.h"
+#include "../hydra_statistics.h"
+#include "observations.h"
+#include "outline.h"
+#include "statistics_view.h"
+#include "work.h"
 /* The Stats screen's actions, from the binding table: moving, the pages, the
  * filters (typed as you go), the evidence and the jumps to Work. Nothing here
  * changes anything outside the screen. */

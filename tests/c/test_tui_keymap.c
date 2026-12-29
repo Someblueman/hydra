@@ -7,6 +7,8 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "../../src/tui/internal.h"
+#include "../../src/tui/onboarding_view.h"
+#include "../../src/tui/statistics_view.h"
 #include "../../src/tui/onboarding_flow.h"
 
 static int failures;

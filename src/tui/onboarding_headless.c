@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "onboarding_view.h"
 #include "onboarding_flow.h"
 /* Headless onboarding (H5): the view opened on recorded envelopes for the
  * fixture renderer, and the model dump that tests/test_onboarding_view.sh

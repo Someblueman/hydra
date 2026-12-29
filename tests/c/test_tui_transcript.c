@@ -5,6 +5,8 @@
  * and with tmux 3.5a's own screen for the same bytes. */
 #define _POSIX_C_SOURCE 200809L
 #include "tui/transcript_model.h"
+#include "tui/../kettle/terminal.h"
+#include "tui/transcript.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "capture.h"
+#include "observations.h"
+#include "outline.h"
 #include "snapshot.h"
 #include "store.h"
 #include "wake.h"

@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "actions.h"
+#include "capture.h"
+#include "remote_view.h"
 #include "pull_requests.h"
 #include "snapshot.h"
 #include "store.h"

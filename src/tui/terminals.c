@@ -1,4 +1,13 @@
 #include "internal.h"
+#include "../kettle/pty_posix.h"
+#include "../kettle/terminal.h"
+#include "actions.h"
+#include "capture.h"
+#include "diff.h"
+#include "observations.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "terminals.h"
 #include "wake.h"
 #include "../hydra_tmux.h"
 #include <poll.h>

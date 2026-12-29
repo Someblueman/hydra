@@ -3,6 +3,8 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "statistics.h"
+#include "../hydra_statistics.h"
+#include "statistics_view.h"
 /* Agent evidence in the statistics view: tokens, agent, version, model and
  * effort come from exec receipts. Unknown is named, never shown as zero. */
 

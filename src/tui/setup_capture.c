@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "capture.h"
+#include "loop.h"
+#include "setup.h"
 #include "setup_flow.h"
 #include "wake.h"
 #include <poll.h>

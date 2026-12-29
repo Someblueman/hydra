@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "capture.h"
 
 /* What a child of the control centre starts with. The loop ignores SIGPIPE
  * and handles the ending, stop and window signals; a handler ends at exec,

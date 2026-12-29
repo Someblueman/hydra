@@ -4,6 +4,13 @@
  * for the hydra commands, which they write down. */
 #define _XOPEN_SOURCE 700
 #include "../../src/tui/internal.h"
+#include "../../src/tui/actions.h"
+#include "../../src/tui/observations.h"
+#include "../../src/tui/plan_view.h"
+#include "../../src/tui/run_text.h"
+#include "../../src/tui/setup.h"
+#include "../../src/tui/terminals.h"
+#include "../../src/tui/work.h"
 #include "../../src/tui/hosts.h"
 #include "../../src/tui/setup_flow.h"
 

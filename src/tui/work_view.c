@@ -1,4 +1,9 @@
 #include "internal.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "terminals.h"
+#include "work.h"
 /* Drawing Work: each pane starts with a titled rule (accent while it has
  * focus) and has no box; a pane with pages shows them as a strip in its
  * rule. The status line says what the selection is doing, or that keys go

@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "actions.h"
+#include "observations.h"
+#include "remote_view.h"
 #include "attention.h"
 #include "inbox.h"
 #include "setup_json.h"

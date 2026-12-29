@@ -1,6 +1,12 @@
 #include "diff_page.h"
 #include "attention.h"
 #include "inbox.h"
+#include "actions.h"
+#include "diff.h"
+#include "outline.h"
+#include "plan_view.h"
+#include "remote_view.h"
+#include "terminals.h"
 #include <fcntl.h>
 /* Notes on the lines of a diff: keeping them, finding their lines again and
  * sending them to the agent. See diff_page.h. */

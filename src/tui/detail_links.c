@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "terminals.h"
 /* Facts for a head's Details page that come from what the control centre
  * already holds rather than from its snapshot rows: the objective the head
  * was started with (the task its launch wrote beside the head's record),

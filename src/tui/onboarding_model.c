@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "hosts.h"
 #include "onboarding.h"
 #include "setup_json.h"
 /* Envelope readers for the onboarding view. Every value comes from the

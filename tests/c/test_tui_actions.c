@@ -4,6 +4,9 @@
 #include "../../src/tui/actions.c"
 #include "../../src/tui/action_capture.c"
 #include "../../src/tui/setup_flow.h"
+#include "../../src/tui/actions.h"
+#include "../../src/tui/capture.h"
+#include "../../src/tui/loop.h"
 
 static int check(bool ok, const char *name) {
     printf("[%s] %s\n", ok ? "PASS" : "FAIL", name);

@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "run_text.h"
+#include "work.h"
 #include "epics.h"
 #include "step_graph.h"
 /* Work's Epic page: the epic in one line, the graph of its parts, a row for

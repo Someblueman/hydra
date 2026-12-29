@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "hosts.h"
+#include "remote_view.h"
+#include "terminals.h"
 #include "../hydra_tmux.h"
 /* This machine on Hosts: the tmux and Hydra it runs and the agents `hydra
  * agent list` finds, read when Hosts opens. The three reads run one after

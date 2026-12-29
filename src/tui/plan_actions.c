@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "actions.h"
+#include "plan_view.h"
+#include "work.h"
 /* Every planning action the control centre performs, in one place. Screens
  * and keys call these; these call the CLI underneath: hydra workflow plan
  * proposal | compile and the launch owner through plan_input.c, plan_model.c,

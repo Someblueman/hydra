@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "remote_view.h"
 /* Details of remote work: a head on another host, or a receiver-owned task.
  * Every value names its observation and age; nothing here is a liveness
  * probe, and a stale or retained observation is said to be one. */

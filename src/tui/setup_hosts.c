@@ -1,4 +1,7 @@
 #include "internal.h"
+#include "hosts.h"
+#include "remote_view.h"
+#include "setup.h"
 #include "setup_flow.h"
 /* The Hosts rows: This machine, the observed hosts, one row per setup
  * record not finished yet, and "Add a host". Records, their destinations and

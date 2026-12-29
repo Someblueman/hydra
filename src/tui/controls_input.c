@@ -1,4 +1,8 @@
 #include "internal.h"
+#include "actions.h"
+#include "observations.h"
+#include "remote_view.h"
+#include "work.h"
 static void control_body(const char *action, const char *run, const char *request, const char *step, char *body, size_t size) {
     if (!strcmp(action, "approve") || !strcmp(action, "reject"))
         snprintf(body, size, "%s %s?\n\nRun %s %s.\n\nRequest %s. If the run or request changes before you "

@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "actions.h"
+#include "plan_view.h"
 #include "plan_summary.h"
 /* The two review decisions on a validated or failed proposal: execute the exact
  * revision shown, or send it back with requested changes. The hydra command records

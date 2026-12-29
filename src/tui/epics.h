@@ -4,6 +4,7 @@
  * the state of each part (hydra epic --tui-data); this file keeps the last
  * answer, Work's Epic page draws its graph, and Inbox lists what waits for
  * the user. Include after internal.h. */
+#include "capture.h"
 #include "keys.h"
 #include <time.h>
 

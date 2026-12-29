@@ -1,4 +1,10 @@
 #include "internal.h"
+#include "observations.h"
+#include "outline.h"
+#include "remote_view.h"
+#include "run_text.h"
+#include "statistics_view.h"
+#include "work.h"
 /* Work's list: one outline at every width. Heads the user started, the runs
  * they launched indented under them with the heads each run created, remote
  * heads and tasks beside local ones. A row is a status glyph, its name and,

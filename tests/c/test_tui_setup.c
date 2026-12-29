@@ -7,6 +7,11 @@
 #endif
 #include "test_tui_screen.inc"
 #include "../../src/tui/setup_json.h"
+#include "../../src/tui/hosts.h"
+#include "../../src/tui/loop.h"
+#include "../../src/tui/remote_view.h"
+#include "../../src/tui/setup.h"
+#include "../../src/tui/transcript.h"
 
 /* ---- JSON reader ---- */
 

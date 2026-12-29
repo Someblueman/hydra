@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "actions.h"
+#include "loop.h"
 /* Dialogs: questions, forms and text fields as kettle components on the
  * modal stack (app->dialogs), drawn centred over the frame with the view
  * dimmed behind them. Each waits inside the handler that asked while the

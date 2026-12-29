@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "internal.h"
+#include "capture.h"
 #include "fleet_budget.h"
 #include "snapshot.h"
 #include "store.h"
