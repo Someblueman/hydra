@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- `retry_on` in a workflow no longer loses its last class when the list is at its size limit.
 - Two processes could hold the same lock for a moment. One that checked for a dead owner while
   the owner let go and ended took the next owner for dead.
 - A host whose tmux names a development version, such as `tmux next-3.6`, now offers
@@ -101,6 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 If you installed a timer entry before, install it again to get these fixes.
 
 ### Changed
+- **Large projects are faster.** Measured on the same machine before and after: filtering
+  a long event log takes 11 milliseconds instead of 1,137, `hydra group create` with 100 heads 59
+  instead of 1,136, `hydra spawn --after` with 100 dependencies 34 instead of 932,
+  `hydra workflow list` with 40 files 22 instead of 564, and `hydra workflow validate` with
+  3,000 steps 36 instead of 813. The remote side of a project transfer asks Git once about
+  all commits, scrolling a long log in the control centre no longer wraps it from the start,
+  and an agent without a terminal that has nothing to say is looked at less often.
+- A check on a command too long to quote says in its evidence that the command was cut.
 - Every tmux command Hydra runs is written in one file, `src/hydra_tmux.c`, for the command
   line and the control centre alike. `make lint` refuses one anywhere else.
 - **Hydra is one C program.** Every command now runs in `hydra-fleet`; `bin/hydra` is a short

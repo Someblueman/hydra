@@ -31,7 +31,8 @@ Without the `build-tui` program `hydra tui` prints how to get it and exits 1
 
 ### Lint / Test / Run (standard commands, see `Makefile` and `README.md`)
 - First check for a pull request: `make test-fast` — lint, a fixed selection of shell
-  cases and the native unit tests (`CONTRIBUTING.md`).
+  cases and the native unit tests (`CONTRIBUTING.md`). It prints one line per case and
+  keeps the full output in `$BUILD_DIR/test-logs/`; `V=1` prints compiler commands too.
 - Lint: `make lint` — runs ShellCheck (`--shell=sh --severity=style`) plus `dash -n`
   syntax checks on every shell file, `ruff check` (rules in `ruff.toml`) on every
   Python file and `actionlint` on `.github/workflows/*.yml` (`scripts/lint-extra.sh`).

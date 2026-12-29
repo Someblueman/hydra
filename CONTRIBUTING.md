@@ -63,14 +63,20 @@ impact; passing local checks is not a release.
 
 Start with the owning domain and its public contract. Native sources under
 `src/fleet/` and `src/tui/` are discovered recursively by the build and C analysis;
-private headers are tracked through compiler dependency files.
+private headers are tracked through compiler dependency files. `make command-index`
+lists the code and the tests of every command.
+
+In `src/tui`, `internal.h` holds the application state that every part reads; what one
+part offers the others is declared in that part's own header (`work.h`, `plan_view.h`,
+`terminals.h`). What several files of one part share is in its `*_internal.h`. A new
+declaration in `internal.h` rebuilds the whole control centre, so put it there last.
 
 | Change | Entry point and implementation | Focused verification |
 |---|---|---|
 | Command, option or help text | the command's entry in `src/fleet/commands/table*.c`; help and the bash, zsh and fish completions are written from it | `tests/test_completion.sh` |
 | New command | its name in `src/fleet/front.c`, its function in a table of `src/fleet/main.c`, and its code in the domain's directory of `src/fleet/` | `make lint` and the affected `tests/test_*.sh` |
 | Native TUI action | `src/tui/actions.c` palette table: label, literal command/subcommand, and selection scope; interactive prompts stay in action code | `make test-tui test-tui-pty`; argv cases in `tests/c/test_tui_palette.inc` |
-| Native TUI data or presentation | `model.c` parses records, `adapter.c` fetches snapshots, `selection.c` selects heads, `render.c` draws, and `input.c` handles keys | TUI fixture and PTY suites; `make sanitize-tui` for native changes |
+| Native TUI data or presentation | `model.c` parses records, `store_*.c` read the local state, `adapter.c` fetches snapshots, `selection.c` selects heads, `render.c` draws, and `input.c` handles keys | TUI fixture and PTY suites; `make sanitize-tui` for native changes |
 | Plan operation | `src/fleet/plan/plan_cli.c` operation table and the corresponding plan module | `make test-fleet`, especially workflow plan/approval acceptance |
 | Agent provider | `src/fleet/agent/`: profile/probe, decode, stream observation, and run coordination have separate owners | `make test-fleet`, especially agent execution/auth acceptance |
 | Remote task | `src/fleet/task/`: CLI parsing, acceptance, launch/control, execution, collection, and result verification | `make test-fleet sanitize-fleet` |
@@ -83,7 +89,8 @@ headers only for interfaces used across translation units. Ordinary palette
 actions need a table entry and an argv test, without a new dispatch branch.
 
 Run `make quality-c` for native changes. Its reviewed per-function ceilings catch
-increases; lower an allowance when simplification reduces the measured score.
+increases; after a simplification `make quality-c-lower` lowers the allowances to the
+measured scores.
 Sources are analysed in parallel, and a clean result is reused until the source, what
 it includes, the flags or the tool change (`HYDRA_QUALITY_NO_CACHE=1` starts afresh).
 The quality baseline is retained in `docs/quality/cognitive-complexity.tsv`; it records
