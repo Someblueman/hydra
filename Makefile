@@ -240,7 +240,7 @@ test-statistics-export: build-core $(BUILD_DIR)/test-statistics-export
 # Sources of test programs and examples that are linked with others. Those that
 # read JSON-C name it here, so the others build without pkg-config.
 TEST_JSON_SOURCES = tests/native/% tests/fixture/% examples/planning/% \
-	$(addprefix tests/kettle/test_,plan_workspace.c plan_launch.c plan_conversation.c plan_assets.c fleet_recovery.c)
+	tests/kettle/fleet_recovery_support.c $(addprefix tests/kettle/test_,plan_workspace.c plan_launch.c plan_conversation.c plan_assets.c fleet_recovery.c)
 $(BUILD_DIR)/test-support/%.o: %.c
 	@mkdir -p "$(@D)"
 	$(Q)$(CC) $(CORE_CFLAGS) $(if $(filter examples/workspace%,$<),-Isrc/kettle) $(if $(filter $(TEST_JSON_SOURCES),$<),$(FLEET_JSON_CFLAGS)) $(DEPFLAGS) -c $< -o $@
