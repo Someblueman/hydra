@@ -88,6 +88,25 @@ static void unreaped(void) {
     assert(f_process_ended(pid) && waitpid(child, NULL, 0) == child && f_process_ended(pid));
     assert(!f_format(pid, sizeof(pid), "%ld", (long)getpid()) && !f_process_ended(pid) && !f_process_ended("") && !f_process_ended("1x"));
 }
+/* The owner releases the lock and exits while it is looked at, and a live
+ * process takes it: this ps does both and then says that the first one ended. */
+static void taken_meanwhile(const char *lock, const char *directory) {
+    char host[256], pid[32], script[F_PATH], text[F_PATH + 128], path[F_PATH]; pid_t child = fork(); siginfo_t info;
+    const char *before = getenv("PATH"); char *usual;
+    assert(child >= 0);
+    if (!child) _exit(0);
+    assert(before && (usual = strdup(before)) && !waitid(P_PID, (id_t)child, &info, WEXITED | WNOWAIT));
+    assert(!gethostname(host, sizeof(host)) && !f_format(pid, sizeof(pid), "%ld", (long)child));
+    plant(lock, pid, host);
+    assert(!f_format(script, sizeof(script), "%s/ps", directory) && !f_format(path, sizeof(path), "%s:%s", directory, usual));
+    assert(!f_format(text, sizeof(text), "#!/bin/sh\necho %ld > '%s/pid'\necho Z\n", (long)getpid(), lock));
+    assert(!f_write(script, text, strlen(text), true) && !chmod(script, 0700) && !setenv("PATH", path, 1));
+    assert(!f_lock_stale(lock));
+    assert(!setenv("PATH", usual, 1) && !unlink(script) && waitpid(child, NULL, 0) == child);
+    free(usual);
+    f_unlock_at(lock);
+    assert(f_present(lock) == F_MISSING);
+}
 /* Takes the lock and is alone while it has it. */
 static bool alone(const char *lock) {
     char inside[F_PATH];
@@ -126,6 +145,7 @@ int main(void) {
     f_unlock_at(lock);
     doubtful_owner(lock);
     unreaped();
+    taken_meanwhile(lock, directory);
     contended(lock);
     /* Nothing is left beside the lock either. */
     assert(!rmdir(directory));

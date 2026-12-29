@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- Two commands could hold the same lock at once. While Hydra checked whether a lock's owner
+  had died, that owner could release the lock and exit and another command take it; Hydra
+  then removed the new owner's lock.
 - Kettle: a line of a graph that runs straight on through a corner point no longer stops there.
 - Of several `hydra workflow resume` at the same moment after a driver was killed, two could
   drive the run, and its steps ran twice.
