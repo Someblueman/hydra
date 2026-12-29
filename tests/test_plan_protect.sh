@@ -78,7 +78,8 @@ grep -q 'one result branch' "$root/publish.out"
 assert_success $? 'and says so'
 GIT_LITERAL_PATHSPECS=1
 export GIT_LITERAL_PATHSPECS
-plan literal | sed 's|{"id": "check"|{"id": "db", "agent": "write db/orders.sql x"}, &|' > "$root/plan.in"
+# Other text than the plan before: where names ignore case, this is its file.
+plan literal | sed 's|{"id": "check"|{"id": "db", "agent": "write db/orders.sql y"}, &|' > "$root/plan.in"
 start_plan asks < "$root/plan.in"
 assert_success $? "the user's Git settings do not lift the protection"
 unset GIT_LITERAL_PATHSPECS
