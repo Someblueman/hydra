@@ -242,6 +242,13 @@ simple_dir="$runs/$simple_run"
 assert_equal "$greet_commit" "$(cat "$simple_dir/steps/implement/attempt-1/artifacts/commit")" 'the verified deliverable is the worker commit'
 if git -C "$greet" ls-files --error-unmatch greeting.txt tests/greeting.sh >/dev/null 2>&1; then check=0; else check=1; fi
 assert_success "$check" 'the checked commit contains the worker changes'
+# A command too long to quote says that it was cut.
+long_word="$(printf '%04000d' 0)"
+sed -e "s/\"run\": \[\"make\", \"check\"\]/\"run\": [\"make\", \"check\", \"a=$long_word\", \"b=$long_word\"]/" \
+    "$REPO/tests/fixtures/plan-simple/draft.json" > "$e2e/long.draft"
+"$HYDRA_BIN" workflow plan compile "$e2e/long.draft" "$policy" "$e2e/long.json" > "$e2e/long-compile.json"
+grep -q '"definition":"make check a=0*[^"]*\.\.\. \[cut\] exits 0 on' "$e2e/long.json"
+assert_success $? 'the definition of a check marks where its command was cut'
 # A check whose command moves the head it checks proves nothing: no report.
 sed -e 's/"plan": "simple-1",/"plan": "simple-1", "worker": "moved-work",/' \
     -e 's/"run": \["make", "check"\]/"run": ["git", "commit", "--allow-empty", "-q", "-m", "moved"]/' \

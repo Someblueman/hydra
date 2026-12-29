@@ -15,10 +15,6 @@
 /* Hydra owns the attachment set. Each PTY owns only an attach client; tmux
  * continues owning the agent session when a client is closed or the UI exits. */
 
-
-
-
-
 struct native_terminal *native_terminal_selected(struct app *app) {
     if (!app->terminals) return NULL;
     return &app->terminals->slots[app->terminals->selected];

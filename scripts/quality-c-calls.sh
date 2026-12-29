@@ -37,7 +37,11 @@ awk '
     }
     /^[ \t]*(\/\*|\*)/ || /^#/ { next }
     {
-        cut[FILENAME] += count(" ; " $0, "([;{}:]|else|\\) )[ \t]*(\\(void\\)[ \t]*)?(snprintf|vsnprintf|f_copy|f_format)[ \t]*\\(")
+        # The rest of a condition that began on an earlier line: its result is
+        # compared, or it is one of several joined by || or &&.
+        goes_on = before ~ /(\|\||&&|[(,=?:])[ \t]*$/ && before !~ /(case .*|^[ \t]*[a-z_]+):[ \t]*$/
+        before = $0
+        cut[FILENAME] += count((goes_on ? "" : " ; ") $0, "([;{}:]|else|\\) )[ \t]*(\\(void\\)[ \t]*)?(snprintf|vsnprintf|f_copy|f_format)[ \t]*\\(")
         if ($0 !~ /^[a-z].*[*]f_read_json\(/) reason[FILENAME] += count($0, "[^a-z_]f_read_json[ \t]*\\(")
     }
     END {

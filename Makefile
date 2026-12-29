@@ -307,7 +307,7 @@ $(BUILD_DIR)/test-tui-wakes: $(call test_objects,tests/c/test_tui_wakes.c tests/
 	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 
 # Includes the sources whose dialogs and commands it stands in for.
-TUI_HELD = actions inbox commands task_start plan_decide
+TUI_HELD = actions inbox inbox_repairs commands task_start plan_decide
 $(BUILD_DIR)/test-tui-held: $(call test_objects,tests/c/test_tui_held.c tests/c/tui_no_snapshot.c) $(KETTLE_OBJECTS) $(TUI_DATA_OBJECTS) $(filter-out $(addprefix $(BUILD_DIR)/tui/,main.o snapshot.o $(TUI_HELD:%=%.o)),$(TUI_OBJECTS))
 	$(Q)$(CC) $(CORE_CFLAGS) $^ -o $@
 

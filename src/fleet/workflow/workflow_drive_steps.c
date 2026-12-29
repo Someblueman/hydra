@@ -35,7 +35,9 @@ static const char *failure_class(const char *code) {
 }
 
 static bool retry_allowed(const struct wdr_policy *policy, const char *class) {
-    char classes[WDR_VALUE], wanted[128];
+    /* Room for the two commas: without the last one a list at the limit would
+     * lose the class it ends in. */
+    char classes[WDR_VALUE + 2], wanted[128];
     const char *listed = policy && policy->classes[0] ? policy->classes : "failure,timeout,interrupted,configuration";
     snprintf(classes, sizeof(classes), ",%s,", listed);
     snprintf(wanted, sizeof(wanted), ",%s,", class);

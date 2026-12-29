@@ -24,6 +24,7 @@ static int run_in(struct app *app, char *const argv[], char *out, size_t size, l
 #define run_captured run_in
 #include "../../src/tui/actions.c"
 #include "../../src/tui/inbox.c"
+#include "../../src/tui/inbox_repairs.c"
 #include "../../src/tui/commands.c"
 #include "../../src/tui/task_start.c"
 #include "../../src/tui/plan_decide.c"

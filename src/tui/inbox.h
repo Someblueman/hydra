@@ -2,7 +2,7 @@
 #define HYDRA_TUI_INBOX_H
 /* Inbox (view 9): everything waiting for a human, in one list grouped by
  * what it needs, decisions first and repairs last, each acted on where it is
- * listed. inbox.c builds the list from the attention read, the head snapshot
+ * listed. inbox_list.c builds the list from the attention read, the head snapshot
  * (stopped terminals, approval gates, published plans), the recovery
  * findings and the in-app actions that failed this session, and performs
  * its actions; inbox_reply.c answers agents; inbox_render.c draws it. Include after internal.h. */
