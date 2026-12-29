@@ -320,6 +320,30 @@ static void hidden_worktrees(struct kt_session *s, const char *project) {
     kt_until(s, "0 files in the worktree", 4);
 }
 
+/* A headless head in a project without a workflow run has no output: Work says
+ * so at every refresh without asking the CLI. The first run changes that. */
+static void empty_output(void) {
+    struct kt_session s;
+    struct cost c;
+    char project[4096], record[8192];
+    build_project("headless", 2, project, sizeof(project));
+    kt_format(record, sizeof(record), "%s/home/state/v2/projects/project_00000000000000c0/heads/head_%016x/terminal-mode", project, 1U);
+    kt_write(record, "headless\n");
+    kt_format(record, sizeof(record), "%s/home/state/v2/projects/project_00000000000000c0/heads/head_%016x/desired-state", project, 1U);
+    kt_write(record, "headless\n");
+    open_session(&s, project);
+    U("No workflow step has run on work-1 yet", 6);
+    c = watch(&s, 6.0);
+    printf("a headless head without output: %d CLI processes in %d refreshes\n", c.hydra, c.refreshes);
+    CHECK(c.refreshes >= 2 && c.hydra == 0, "output that cannot be there is not asked for");
+    CHECK(HAS("No workflow step has run on work-1 yet"), "Work goes on saying that there is none");
+    record_run(project, "running");
+    kt_pump(&s, 3.0);
+    CHECK(logged("hydra ", "tui --head-output work-1") >= 1, "with a run in the project its output is asked for");
+    kt_close(&s, "q", 0, 0);
+    puts("PASS empty output: known without the CLI until a run is recorded");
+}
+
 /* The rules git is rationed by, at 24 heads. tmux says nothing of window
  * activity here, so the worktree on screen is read at every refresh. */
 static void rationing(void) {
@@ -652,7 +676,7 @@ static void refresh_cost(void) {
  * its own, so make test-tui-pty runs the cases side by side. */
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*run)(void); } cases[] = {
-        {"cost", refresh_cost}, {"rationing", rationing}, {"quiet", quiet_worktree}, {"workflow-reads", workflow_reads},
+        {"cost", refresh_cost}, {"rationing", rationing}, {"empty-output", empty_output}, {"quiet", quiet_worktree}, {"workflow-reads", workflow_reads},
         {"inbox", inbox_reads}, {"activity", activity_observed}, {"slow-read", slow_read}, {"slow-git", slow_worktree},
     };
     size_t i;

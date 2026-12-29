@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "transcript.h"
+#include "transcript_model.h"
 #include <ctype.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -298,7 +298,7 @@ static bool keep_line(struct transcript *t) {
     room = room && reserve(&cells, &d->cell_room, d->cell_count + t->count, sizeof(*d->cells));
     d->cells = cells;
     if (!room) return false;
-    d->lines[d->line_count++] = (struct transcript_line){d->cell_count, t->count, diff_tone(t, KT_BASE), t->truncated};
+    d->lines[d->line_count++] = (struct transcript_line){.first = d->cell_count, .count = t->count, .tone = diff_tone(t, KT_BASE), .truncated = t->truncated};
     if (t->count) memcpy(d->cells + d->cell_count, t->line, t->count * sizeof(*d->cells));
     d->cell_count += t->count;
     if (!d->hints && hint_line(t)) d->hints = true;
@@ -321,7 +321,7 @@ static bool document_read(struct transcript *t, const char *text, size_t length)
     struct transcript_document *d = &t->document;
     size_t at = 0, visible = 0;
     if (d->valid && d->length == length && !memcmp(d->text, text, length)) return true;
-    d->valid = d->hints = false; d->line_count = d->cell_count = 0;
+    d->valid = d->hints = false; d->line_count = d->cell_count = 0; d->width = 0;
     if (!keep_text(d, text, length)) return false;
     transcript_reset(t);
     while (at < length) {
@@ -345,30 +345,49 @@ static struct cells kept(const struct transcript_document *d, size_t line) {
     return (struct cells){d->cells ? d->cells + l->first : NULL, l->count, l->truncated};
 }
 
+/* Counts the wrapped rows before each line, once for a width: scrolling
+ * then finds its first line without wrapping all those above it. */
+static void document_wrap(struct transcript_document *d, int width) {
+    size_t line;
+    if (d->width == width) return;
+    d->rows = 0; d->width = width;
+    for (line = 0; line < d->line_count; line++) {
+        struct cells l = kept(d, line);
+        d->lines[line].row = d->rows;
+        d->rows += cells_rows(&l, width);
+    }
+}
+
+/* The line that the wrapped row belongs to. */
+static size_t line_of_row(const struct transcript_document *d, size_t row) {
+    size_t low = 0, high = d->line_count;
+    while (high - low > 1) {
+        size_t middle = low + (high - low) / 2;
+        if (d->lines[middle].row <= row) low = middle; else high = middle;
+    }
+    return low;
+}
+
 /* Draws the document's rows from first on; returns how many. */
 static size_t document_draw(const struct transcript_document *d, struct kt_canvas *c, struct kt_rect area, size_t first, bool color) {
-    size_t row = 0, line;
+    size_t line;
     int y = area.y, bottom = area.y + area.height;
-    for (line = 0; line < d->line_count && y < bottom; line++) {
+    for (line = line_of_row(d, first); line < d->line_count && y < bottom; line++) {
+        const struct transcript_line *at = &d->lines[line];
         struct cells l = kept(d, line);
-        size_t rows = cells_rows(&l, area.width);
-        if (row + rows > first)
-            y += cells_draw(&l, c, (struct kt_rect){area.x, y, area.width, bottom - y}, first > row ? first - row : 0, d->lines[line].tone, color);
-        row += rows;
+        y += cells_draw(&l, c, (struct kt_rect){area.x, y, area.width, bottom - y}, first > at->row ? first - at->row : 0, at->tone, color);
     }
     return (size_t)(y - area.y);
 }
 
 void transcript_render(struct transcript *t, struct kt_canvas *c, struct kt_rect area,
                        const char *text, size_t length, struct transcript_layout *layout) {
-    size_t room = area.height > 0 ? (size_t)area.height : 0, last, line;
+    size_t room = area.height > 0 ? (size_t)area.height : 0, last;
     layout->hints = false; layout->drawn = layout->rows = 0;
     if (!room || area.width < 2 || !document_read(t, text, length)) return;
     layout->hints = t->document.hints;
-    for (line = 0; line < t->document.line_count; line++) {
-        struct cells l = kept(&t->document, line);
-        layout->rows += cells_rows(&l, area.width);
-    }
+    document_wrap(&t->document, area.width);
+    layout->rows = t->document.rows;
     last = layout->rows > room ? layout->rows - room : 0;
     if (layout->back > last) layout->back = last;
     if (layout->follow) layout->scroll = last - layout->back;

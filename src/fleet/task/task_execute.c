@@ -1,7 +1,7 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/support/process.h"
-#include "fleet/task/task.h"
+#include "fleet/task/task_control.h"
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>

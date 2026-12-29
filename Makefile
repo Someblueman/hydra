@@ -348,7 +348,7 @@ TUI_PTY_PARTS = review screens failures endings workspace
 ifneq ($(HYDRA_TEST_ONLY)$(HYDRA_TEST_LIFECYCLE_ONLY),)
 TUI_PTY_PARTS = selected
 endif
-REFRESH_COST_CASES = activity rationing quiet inbox workflow-reads slow-read slow-git cost
+REFRESH_COST_CASES = activity rationing quiet inbox workflow-reads slow-read slow-git cost empty-output
 TUI_PTY_CASES = $(addprefix tui-pty-refresh-cost-,$(REFRESH_COST_CASES)) $(addprefix tui-pty-part-,$(TUI_PTY_PARTS))
 test-tui-pty: build-tui $(BUILD_DIR)/test-tui-pty
 	+@$(call run_parallel,$(PTY_JOBS),test-tui-pty-cases)

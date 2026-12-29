@@ -1,6 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
-#include "fleet/task/task.h"
+#include "fleet/task/task_control.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdlib.h>

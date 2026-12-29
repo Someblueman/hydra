@@ -100,15 +100,30 @@ bool f_private_entry(const char *path, bool directory) {
     return !lstat(path, &st) && (directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)) &&
         st.st_uid == geteuid() && !(st.st_mode & 0022);
 }
+/* All that fp still holds; NULL when that is more than limit bytes. Most
+ * records are a few bytes and their limits far above, so room for the size
+ * that the file says it has comes first, and more only when it holds more. */
+static char *read_all(FILE *fp, size_t limit) {
+    struct stat info; size_t room = 256, used = 0; char *data = NULL;
+    if (!fstat(fileno(fp), &info) && S_ISREG(info.st_mode) && info.st_size > 0) room = (uintmax_t)info.st_size < limit ? (size_t)info.st_size + 1 : limit;
+    for (;;) {
+        char *grown;
+        if (room > limit) room = limit;
+        if (!(grown = realloc(data, room + 1))) break;
+        data = grown;
+        used += fread(data + used, 1, room - used, fp);
+        if (ferror(fp)) break;
+        if (used < room || (room == limit && fgetc(fp) == EOF)) { data[used] = '\0'; return data; }
+        if (room == limit) break;
+        room = room > limit / 2 ? limit : room * 2;
+    }
+    free(data);
+    return NULL;
+}
 char *f_read(const char *path, size_t limit) {
-    FILE *fp = path ? fopen(path, "rb") : stdin;
-    char *data = NULL; size_t size;
+    FILE *fp = path ? fopen(path, "rb") : stdin; char *data;
     if (!fp) return NULL;
-    data = malloc(limit + 1);
-    if (!data) { if (path) fclose(fp); return NULL; }
-    size = fread(data, 1, limit, fp);
-    if (ferror(fp) || (size == limit && fgetc(fp) != EOF)) { free(data); data = NULL; }
-    else data[size] = '\0';
+    data = read_all(fp, limit);
     if (path) fclose(fp);
     return data;
 }

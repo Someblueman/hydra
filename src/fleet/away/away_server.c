@@ -24,11 +24,32 @@
 
 static json_object *refuse(const char *code, const char *message) { return f_error(AWAY_NAME, code, message); }
 
+static bool commit_name(const char *commit) { return task_hex(commit, 40) || task_hex(commit, 64); }
 static bool has_commit(const char *project, const char *commit) {
     char object[80];
     char *argv[] = {"cat-file", "-e", object, NULL};
-    if (!task_hex(commit, 40) && !task_hex(commit, 64)) return false;
-    return !f_format(object, sizeof(object), "%s^{commit}", commit) && !task_git_ok(project, argv);
+    return commit_name(commit) && !f_format(object, sizeof(object), "%s^{commit}", commit) && !task_git_ok(project, argv);
+}
+/* Those of the commits that a checkout has. git is asked about all of them in
+ * one call and answers each with a line. */
+static json_object *commits_in(const char *project, json_object *commits) {
+    char *argv[] = {(char *)"git", (char *)"-C", (char *)project, (char *)"cat-file", (char *)"--batch-check=%(objecttype)", NULL};
+    struct hydra_text text = {0}; struct f_capture cap = {0}; json_object *found = json_object_new_array(); char *asked, *line, *rest = NULL;
+    size_t count = away_length(commits) < AWAY_COMMITS ? away_length(commits) : AWAY_COMMITS;
+    hydra_text_add(&text, "");
+    for (size_t i = 0; i < count; i++) if (commit_name(f_text(json_object_array_get_idx(commits, i)))) hydra_text_format(&text, "%s^{commit}\n", f_text(json_object_array_get_idx(commits, i)));
+    asked = hydra_text_take(&text);
+    if (asked && *asked && !f_run(argv, asked, strlen(asked), 60, &cap) && !cap.status && cap.out) {
+        line = strtok_r(cap.out, "\n", &rest);
+        for (size_t i = 0; line && i < count; i++) {
+            json_object *commit = json_object_array_get_idx(commits, i);
+            if (!commit_name(f_text(commit))) continue;
+            if (!strcmp(line, "commit")) json_object_array_add(found, json_object_get(commit));
+            line = strtok_r(NULL, "\n", &rest);
+        }
+    }
+    f_capture_free(&cap); free(asked);
+    return found;
 }
 /* The registered checkout that holds one of the commits a project began with. */
 static bool project_of(json_object *roots, char path[F_PATH]) {
@@ -36,8 +57,9 @@ static bool project_of(json_object *roots, char path[F_PATH]) {
     bool found = false;
     for (size_t i = 0; !found && i < away_length(projects); i++) {
         const char *root = f_string(json_object_array_get_idx(projects, i), "path");
-        for (size_t k = 0; root && !found && k < away_length(roots); k++)
-            found = has_commit(root, f_text(json_object_array_get_idx(roots, k))) && !f_copy(path, F_PATH, root);
+        json_object *there = root ? commits_in(root, roots) : NULL;
+        found = away_length(there) && !f_copy(path, F_PATH, root);
+        json_object_put(there);
     }
     json_object_put(handshake);
     return found;
@@ -135,12 +157,8 @@ static bool enter_project(json_object *args) {
 }
 /* Which of the commits the project has already. */
 static json_object *have(json_object *args) {
-    json_object *commits = f_field(args, "commits"), *found = json_object_new_array(), *out = json_object_new_object();
-    for (size_t i = 0; i < away_length(commits) && i < AWAY_COMMITS; i++) {
-        const char *commit = f_text(json_object_array_get_idx(commits, i));
-        if (has_commit(".", commit)) json_object_array_add(found, json_object_new_string(commit));
-    }
-    json_object_object_add(out, "have", found);
+    json_object *out = json_object_new_object();
+    json_object_object_add(out, "have", commits_in(".", f_field(args, "commits")));
     return f_success(AWAY_NAME, out);
 }
 

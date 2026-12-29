@@ -1,6 +1,6 @@
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
-#include "fleet/support/process.h"
+#include "fleet/support/process_control.h"
 #include "fleet/agent/agent.h"
 #include <assert.h>
 #include <dirent.h>

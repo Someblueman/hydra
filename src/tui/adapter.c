@@ -2,6 +2,8 @@
 #include "fleet_budget.h"
 #include "attention.h"
 #include "inbox.h"
+#include "snapshot.h"
+#include "store.h"
 #include "../hydra_tmux.h"
 void record_snapshot(struct app *app, bool valid) {
     app->snapshot_stale = !valid;
@@ -105,6 +107,18 @@ bool preview_unread(struct app *app) {
     return h && !head_remote(h) && strcmp(app->preview_head, h->branch) != 0 && !preview_loading(app);
 }
 
+/* A project without workflow runs has no step output: what the CLI would say
+ * about a headless head is known without starting it at every refresh. */
+static bool preview_empty(struct app *app, const struct head *h) {
+    const struct store_location *where = snapshot_where(app->snapshot);
+    struct store_runs runs;
+    if (!head_headless(h) || !where) return false;
+    store_runs(where, &runs);
+    if (!runs.project[0] || runs.count) return false;
+    text_set(app->preview_text, sizeof(app->preview_text), "No workflow step has run on %s yet.\n", h->branch);
+    return true;
+}
+
 void capture_preview(struct app *app) {
     struct native_observations *o = app->observations;
     const struct head *h;
@@ -118,6 +132,7 @@ void capture_preview(struct app *app) {
         app->preview_text[0] = '\0';
     }
     if (o->preview.pid) { o->preview_again = true; return; }
+    if (preview_empty(app, h)) return;
     if (!preview_start(app, h) && head_headless(h))
         copy_text(app->preview_text, sizeof(app->preview_text), "Step output unavailable: the reader could not start");
 }

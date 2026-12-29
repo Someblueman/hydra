@@ -29,13 +29,13 @@ static void split(struct words *entries, const char *list) {
 /* --- is it one? --- */
 
 static bool wrong(const char *what, const char *value, const char *end) { fprintf(stderr, "Error: %s%s%s\n", what, value, end); return false; }
-static bool one_valid(const char *entry) {
+static bool one_valid(const struct f_heads *heads, const char *entry) {
     static const char *const conditions[] = {"complete", "outcome=done", "outcome=failed", "outcome=blocked", "outcome=terminal", "observed=exited", "observed=failed", "liveness=stopped", NULL};
-    struct wanted wanted; struct f_head head;
+    struct wanted wanted;
     if (!*entry) return wrong("Empty dependency in specification", "", "");
     if (!read_one(entry, &wanted)) return wrong("Dependency is too long: ", entry, "");
     if (!f_listed(conditions, wanted.condition)) return wrong("Unsupported dependency evidence '", wanted.condition, "'");
-    if (!f_head_of_branch(wanted.branch, &head)) fprintf(stderr, "Warning: Dependency '%s' has no durable head state\n", wanted.branch);
+    if (!f_heads_find(heads, wanted.branch)) fprintf(stderr, "Warning: Dependency '%s' has no durable head state\n", wanted.branch);
     return true;
 }
 static bool seen(const struct words *branches, const char *branch) {
@@ -51,11 +51,12 @@ static void add_branches(struct words *branches, const char *list) {
     words_free(&entries);
 }
 /* Whether the branch is among all that its own dependencies wait for. */
-static bool waits_for_itself(const char *branch, const char *after) {
-    struct words branches = {0}; struct f_head head; bool itself;
+static bool waits_for_itself(const struct f_heads *heads, const char *branch, const char *after) {
+    struct words branches = {0}; bool itself;
     add_branches(&branches, after);
     for (size_t i = 0; i < branches.count; i++) {
-        char *next = f_head_of_branch(branches.at[i], &head) ? f_head_field(&head, "dependencies") : NULL;
+        const struct f_head *head = f_heads_find(heads, branches.at[i]);
+        char *next = head ? f_head_field(head, "dependencies") : NULL;
         if (next && *next) add_branches(&branches, next);
         free(next);
     }
@@ -64,28 +65,32 @@ static bool waits_for_itself(const char *branch, const char *after) {
     return itself;
 }
 bool after_valid(const char *branch, const char *after) {
-    struct words entries = {0}; bool valid = true;
+    struct words entries = {0}; struct f_heads heads; bool valid = true;
     if (after[strspn(after, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/,.=:-")]) return wrong("Invalid characters in dependency specification", "", "");
     split(&entries, after);
-    for (size_t i = 0; valid && i < entries.count; i++) valid = one_valid(entries.at[i]);
-    words_free(&entries);
-    return valid && (!waits_for_itself(branch, after) || wrong("Circular dependency detected: '", branch, "' would wait for itself"));
+    (void)!f_heads_load(&heads);
+    for (size_t i = 0; valid && i < entries.count; i++) valid = one_valid(&heads, entries.at[i]);
+    if (valid && waits_for_itself(&heads, branch, after)) valid = wrong("Circular dependency detected: '", branch, "' would wait for itself");
+    words_free(&entries); f_heads_free(&heads);
+    return valid;
 }
 
 /* --- waiting --- */
 
 /* A session that is gone is no evidence of anything done. */
-static bool holds(const char *entry) {
-    struct wanted wanted; struct f_head head; struct f_lifecycle state; struct f_sessions sessions; bool met;
-    if (!read_one(entry, &wanted) || !f_head_of_branch(wanted.branch, &head)) return false;
-    f_sessions_load(&sessions, head.project);
-    met = f_lifecycle_load(&state, &head, &sessions) && *state.instance && f_lifecycle_meets(&state, wanted.condition);
-    f_lifecycle_free(&state); f_sessions_free(&sessions);
+static bool holds(const struct f_heads *heads, const struct f_sessions *sessions, const char *entry) {
+    struct wanted wanted; const struct f_head *head = read_one(entry, &wanted) ? f_heads_find(heads, wanted.branch) : NULL; struct f_lifecycle state; bool met;
+    if (!head) return false;
+    met = f_lifecycle_load(&state, head, sessions) && *state.instance && f_lifecycle_meets(&state, wanted.condition);
+    f_lifecycle_free(&state);
     return met;
 }
+/* One look at the heads and the sessions serves all that is waited for. */
 static bool all_hold(const struct words *entries, long waited) {
-    struct hydra_text pending = {0}; char *text; bool all;
-    for (size_t i = 0; i < entries->count; i++) if (!holds(entries->at[i])) hydra_text_format(&pending, "%s%s", pending.length ? ", " : "", entries->at[i]);
+    struct hydra_text pending = {0}; struct f_heads heads; struct f_sessions sessions; char *text; bool all;
+    (void)!f_heads_load(&heads); f_sessions_load(&sessions, heads.project);
+    for (size_t i = 0; i < entries->count; i++) if (!holds(&heads, &sessions, entries->at[i])) hydra_text_format(&pending, "%s%s", pending.length ? ", " : "", entries->at[i]);
+    f_sessions_free(&sessions); f_heads_free(&heads);
     text = hydra_text_take(&pending);
     all = text && !*text;
     if (text && *text) fprintf(stderr, "\rWaiting for: %s (%lds elapsed)...", text, waited / 1000);

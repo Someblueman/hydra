@@ -1,4 +1,4 @@
-#include "fleet/support/process.h"
+#include "fleet/support/process_control.h"
 #include "fleet/fleet.h"
 #include "fleet/support/locale.h"
 #include <errno.h>
@@ -142,6 +142,18 @@ static void exited_grace(pid_t pid, struct capture_stream streams[2], long *exit
  * before the grace period has run. */
 #define TICK_MS 50
 #define REAP_FIRST_US 100L
+/* A child that has been quiet for long, such as an agent that thinks, is looked
+ * at less often: after a QUIET_SHARE-th of the time it has been quiet, so that
+ * noticing a stop request takes little next to the wait before it, and at least
+ * every QUIET_TICK_MS. Its output, its exit and a signal end the wait at once. */
+#define QUIET_SHARE 20
+#define QUIET_TICK_MS 1000L
+long f_quiet_tick_ms(long quiet, long left) {
+    long tick = quiet / QUIET_SHARE;
+    if (tick > QUIET_TICK_MS) tick = QUIET_TICK_MS;
+    if (tick > left) tick = left;
+    return tick > TICK_MS ? tick : TICK_MS;
+}
 /* The wait that follows one of previous microseconds (0 before the first):
  * short first, then doubled up to the tick. Pure, so the schedule can be
  * tested without a clock. */
@@ -176,6 +188,11 @@ static void stop_group(pid_t pid, struct f_capture *cap, struct f_control *contr
     }
     if (stop->stopped && f_milliseconds() >= stop->deadline - (cap->cancelled ? 200 : 0)) (void)kill(-pid, SIGKILL);
 }
+/* While a stop is under way or the child has exited, and for a child that
+ * leaves a daemon behind, whose exit no pipe tells. */
+static bool plain_tick(const struct f_control *control, const struct stopping *stop, long exited_at) {
+    return stop->stopped || exited_at >= 0 || (control && control->detaches);
+}
 static void close_pipe_ends(struct capture_stream streams[2]) {
     int i, end;
     for (i = 0; i < 2; i++) for (end = 0; end < 2; end++) if (streams[i].pipe[end] >= 0) close(streams[i].pipe[end]);
@@ -186,7 +203,7 @@ int f_run_controlled(char *const argv[], const char *input, size_t size, unsigne
     pid_t pid = -1; FILE *in = NULL;
     long exited_at = -1; bool child_started = false;
     struct stopping stopping = {0, 0L, false};
-    long reap_wait = 0;
+    long reap_wait = 0, heard;
     memset(cap, 0, sizeof(*cap)); cap->status = 1; cap->input_complete = size == 0;
     if (!stream_init(&streams[0], &cap->out) || !stream_init(&streams[1], &cap->err) || !(in = tmpfile())) goto done;
     if (control && control->stop && control->stop(control->context)) { cap->cancelled = true; cap->status = 130; result = 0; goto done; }
@@ -201,13 +218,17 @@ int f_run_controlled(char *const argv[], const char *input, size_t size, unsigne
     close(streams[0].pipe[1]); streams[0].pipe[1] = -1; close(streams[1].pipe[1]); streams[1].pipe[1] = -1;
     fcntl(streams[0].pipe[0], F_SETFL, O_NONBLOCK); fcntl(streams[1].pipe[0], F_SETFL, O_NONBLOCK);
     stopping.cancel_grace = control ? (long)control->grace_seconds * 1000L : 0L;
-    stopping.deadline = f_milliseconds() + (long)seconds * 1000L;
+    heard = f_milliseconds();
+    stopping.deadline = heard + (long)seconds * 1000L;
     for (;;) {
         struct pollfd polls[2] = {{streams[0].pipe[0], POLLIN, 0}, {streams[1].pipe[0], POLLIN, 0}};
-        int i;
+        int i, ready;
         stop_group(pid, cap, control, &stopping);
         if (polls[0].fd < 0 && polls[1].fd < 0 && !cap->cancelled) reap_pause(&reap_wait);
-        else (void)poll(polls, 2, TICK_MS);
+        else {
+            ready = poll(polls, 2, (int)(plain_tick(control, &stopping, exited_at) ? TICK_MS : f_quiet_tick_ms(f_milliseconds() - heard, stopping.deadline - f_milliseconds())));
+            if (ready > 0) heard = f_milliseconds();
+        }
         for (i = 0; i < 2; i++) {
             if (drain_stream(&streams[i], i, control)) {
                 (void)kill(-pid, SIGKILL);

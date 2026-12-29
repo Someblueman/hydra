@@ -330,6 +330,6 @@ bool definition_load(struct definition *definition, const char *file) {
 }
 void definition_free(struct definition *definition) {
     for (size_t i = 0; i < definition->text_count; i++) free(definition->texts[i]);
-    free(definition->texts); free(definition->steps); free(definition->order); free(definition->error);
+    free(definition->texts); free(definition->steps); free(definition->by_id); free(definition->order); free(definition->error);
     *definition = (struct definition){0};
 }

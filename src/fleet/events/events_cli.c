@@ -56,12 +56,22 @@ static int verify_command(const struct event_stream *stream, const struct option
     if (!status) puts("Events are valid");
     return status;
 }
-/* The lines that follow start: damaged ones too, which verify names. */
-static void print_from(const char *text, const char *wanted) {
+/* The lines of text, damaged ones too, which verify names. */
+static void print_lines(const char *text) {
     while (*text) {
-        const char *end = text + strcspn(text, "\n"), *found = wanted ? strstr(text, wanted) : text;
-        if (found && found < end) printf("%.*s\n", (int)(end - text), text);
-        text = *end ? end + 1 : end;
+        size_t length = strcspn(text, "\n");
+        if (length) { (void)fwrite(text, 1, length, stdout); putchar('\n'); }
+        text += length + (text[length] == '\n');
+    }
+}
+/* Only the lines that hold wanted, which has no line break in it. It looks
+ * for the next one once, not again from every line before it. */
+static void print_matching(const char *text, const char *wanted) {
+    for (const char *found = strstr(text, wanted); found; found = strstr(text, wanted)) {
+        const char *start = found, *end = found + strcspn(found, "\n");
+        while (start > text && start[-1] != '\n') start--;
+        (void)fwrite(start, 1, (size_t)(end - start), stdout); putchar('\n');
+        text = end;
     }
 }
 static char *log_text(const struct event_stream *stream) {
@@ -76,7 +86,7 @@ static int tail_command(const struct event_stream *stream, const struct options 
     from = text + strlen(text);
     if (from > text && from[-1] == '\n') from--;
     for (; left && from > text; from--) if (from[-1] == '\n' && !--left) break;
-    if (event_number(o->max_events, EVENT_SEQUENCE_MAX)) print_from(from, NULL);
+    if (event_number(o->max_events, EVENT_SEQUENCE_MAX)) print_lines(from);
     free(text);
     return 0;
 }
@@ -87,7 +97,7 @@ static int filter_command(const struct event_stream *stream, const struct option
         return 1;
     }
     if (!(text = log_text(stream))) return 1;
-    print_from(text, wanted);
+    print_matching(text, wanted);
     free(text);
     return 0;
 }

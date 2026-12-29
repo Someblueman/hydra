@@ -1,7 +1,6 @@
 #ifndef HYDRA_TUI_TRANSCRIPT_H
 #define HYDRA_TUI_TRANSCRIPT_H
 #include "../kettle/kettle.h"
-#include "../kettle/terminal.h"
 /* Read-only transcripts of captured terminal output (tmux_screen with
  * colours, provider streams, command logs). Each logical line is interpreted by a
  * kettle terminal model, so UTF-8 widths, joined emoji, SGR colors, CR/BS/TAB
@@ -12,37 +11,9 @@
  * their +/- markers remain the distinction. A document is interpreted once
  * and its lines are kept, so drawing the same text again, scrolled, wider or
  * in other colours, only lays them out. */
-#define TRANSCRIPT_COLUMNS 4096
-#define TRANSCRIPT_MODEL_COLUMNS 512
 
-/* One interpreted line of the kept document; first counts cells. */
-struct transcript_line {
-    size_t first, count;
-    struct kt_style tone;
-    bool truncated;
-};
-
-/* The last document transcript_render was given, up to its last line with
- * visible content. A line's cells depend on the text alone. */
-struct transcript_document {
-    char *text;
-    size_t length, text_room;
-    struct transcript_line *lines;
-    size_t line_count, line_room;
-    struct kt_cell *cells;
-    size_t cell_count, cell_room;
-    bool valid, hints;
-};
-
-struct transcript {
-    struct kt_terminal_model model;
-    struct kt_cell primary[TRANSCRIPT_MODEL_COLUMNS * 2], alternate[TRANSCRIPT_MODEL_COLUMNS * 2];
-    struct kt_cell line[TRANSCRIPT_COLUMNS];
-    size_t count;
-    bool truncated, diff;
-    size_t diff_indent;
-    struct transcript_document document;
-};
+/* transcript_model.h says what is in one. */
+struct transcript;
 
 struct transcript_layout {
     /* In: first row when not following; follow shows the newest rows, back

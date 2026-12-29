@@ -4,7 +4,7 @@
  * attached-pane terminal model, then compared with an independent stripper
  * and with tmux 3.5a's own screen for the same bytes. */
 #define _POSIX_C_SOURCE 200809L
-#include "tui/transcript.h"
+#include "tui/transcript_model.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -425,6 +425,28 @@ static void read_again(struct transcript *t, struct document *d) {
     free(blank);
 }
 
+/* Scrolling a document that was laid out finds its rows without a look at the
+ * lines above them: those are spoiled here, and nothing changes. A width that
+ * was not laid out yet does look at them. */
+static void scrolled_far(void) {
+    enum { LINES = 3000 };
+    struct transcript *t = transcript_new(); struct transcript_layout layout; struct kt_canvas c;
+    char *text = malloc(LINES * 80U), first[128], again[128]; size_t length = 0, i, rows;
+    assert(t && text);
+    for (i = 0; i < LINES; i++) length += (size_t)sprintf(text + length, "line %zu %.*s\n", i, (int)(i % 50), "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz");
+    assert(kt_init(&c, frame, sizeof(frame) / sizeof(*frame), 20, 10, true));
+    memset(&layout, 0, sizeof(layout)); layout.follow = true;
+    transcript_render(t, &c, (struct kt_rect){0, 0, 20, 10}, text, length, &layout);
+    rows = layout.rows; row_text(&c, 0, first, sizeof(first));
+    for (i = 0; i < LINES / 2; i++) t->document.lines[i].count = 0;
+    transcript_render(t, &c, (struct kt_rect){0, 0, 20, 10}, text, length, &layout);
+    row_text(&c, 0, again, sizeof(again));
+    assert(layout.rows == rows && !strcmp(first, again));
+    transcript_render(t, &c, (struct kt_rect){0, 0, 30, 10}, text, length, &layout);
+    assert(layout.rows < rows);
+    transcript_free(t); free(text);
+}
+
 static void kept_document(struct transcript *t) {
     static const char *const names[] = {FIXTURES "claude-capture.ansi", FIXTURES "codex-capture.ansi"};
     struct document d;
@@ -445,6 +467,7 @@ int main(void) {
     claude_raw_screen();
     hostile(t);
     kept_document(t);
+    scrolled_far();
     transcript_free(t);
     puts("transcript: real Claude/Codex output at 80x24 and 140x40, colors, diffs, wrapping, tmux-equal raw screen, one reading per document passed");
     return 0;

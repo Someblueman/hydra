@@ -27,6 +27,8 @@ char *f_branch_of_session(const char *session);
 char *f_head_field(const struct f_head *head, const char *name);
 /* Saves a field of a branch's head under the lock of the project's state. */
 HYDRA_MUST_USE bool f_head_put(const char *branch, const char *name, const char *value);
+/* The same for a head that was found already. */
+HYDRA_MUST_USE bool f_head_set(const struct f_head *head, const char *branch, const char *name, const char *value);
 /* The first line of what a command prints, to free; NULL when it failed. */
 char *f_answer_line(char *const argv[]);
 /* The same for one path, which may hold line breaks. */
