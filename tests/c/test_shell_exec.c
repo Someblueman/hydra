@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/syscall.h>
@@ -24,7 +25,11 @@ static int close_inherited(void) {
  * by a noninteractive shell's trap builtin. This helper is test-only. */
 int main(int argc, char **argv) {
     struct sigaction action = {0};
+    /* Nor do the options of the make that runs the tests reach a make that the
+     * case runs: under -s that one would not print its commands. */
+    static const char *const make[] = {"MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL"};
     if (argc < 2) return 2;
+    for (size_t i = 0; i < sizeof(make) / sizeof(make[0]); i++) if (unsetenv(make[i])) return 1;
     action.sa_handler = SIG_DFL;
     if (sigemptyset(&action.sa_mask) || sigaction(SIGINT, &action, NULL) ||
         sigaction(SIGQUIT, &action, NULL)) return 1;

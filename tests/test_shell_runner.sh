@@ -9,9 +9,10 @@ for option in --jobserver-fds --jobserver-auth; do
         if ( : <&8 ) 2>/dev/null; then exit 1; fi
         if ( : >&9 ) 2>/dev/null; then exit 1; fi
         if ( : <&7 ) 2>/dev/null; then exit 1; fi
+        [ -z "${MAKEFLAGS+set}${MFLAGS+set}${MAKELEVEL+set}" ]
     ' 8</dev/null 9>/dev/null 7<&8
 done
-echo 'PASS shell runner: detached cases cannot inherit Make jobserver pipes'
+echo 'PASS shell runner: detached cases cannot inherit Make jobserver pipes or options'
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/hydra-test.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
 trap 'exit 130' INT
