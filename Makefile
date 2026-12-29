@@ -647,7 +647,8 @@ test-plan-inspection: build-fleet
 # C analysis and reviewed complexity ceiling; use the native build flags.
 CLANG_TIDY ?= scripts/clang-tidy.sh
 QUALITY_C_SYSROOT = $(shell if [ "$$(uname -s)" = Darwin ]; then xcrun --show-sdk-path; fi)
-QUALITY_C_FLAGS = $(CORE_CFLAGS) $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
+# glibc writes tolower as a macro with branches, which would count; macOS does not.
+QUALITY_C_FLAGS = $(CORE_CFLAGS) -D__NO_CTYPE $(FLEET_JSON_CFLAGS) $(if $(QUALITY_C_SYSROOT),-isysroot $(QUALITY_C_SYSROOT))
 .PHONY: quality-c test-quality-c
 .PHONY: quality-c-flags
 quality-c-flags:

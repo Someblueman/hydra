@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700 /* realpath */
 /* Installer recipes (agent-recipes schema 1) and recorded agent locations. */
 #include "fleet/setup/agent_setup.h"
 #include "fleet/agent/agent.h"
