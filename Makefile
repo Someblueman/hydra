@@ -858,3 +858,10 @@ test-u10-loopback: build-fleet build-tui build-core $(BUILD_DIR)/kettle-cells
 ACCEPTANCE_OUTPUT ?= $(BUILD_DIR)/acceptance-$(shell date +%Y%m%d-%H%M%S)
 test-acceptance: build-core build-tui build-fleet $(BUILD_DIR)/test-tui-pty
 	PYTHONPATH=scripts python3 -m acceptance --output "$(ACCEPTANCE_OUTPUT)" $(ACCEPTANCE_ARGS)
+
+# A test names a program by its whole path: the rules know the relative one.
+ABSOLUTE_GOALS := $(filter $(CURDIR)/%,$(MAKECMDGOALS))
+ifneq ($(ABSOLUTE_GOALS),)
+.PHONY: $(ABSOLUTE_GOALS)
+$(ABSOLUTE_GOALS): $(CURDIR)/%: %
+endif
