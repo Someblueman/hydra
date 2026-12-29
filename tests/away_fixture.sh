@@ -38,7 +38,10 @@ propose_plan() { cat > "$worktree/plan.json"; (cd "$worktree" && hydra plan prop
 approve_plan() { hydra plan approve architect --accept "$(hydra plan show architect --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["sha256"])')" > "$root/log" 2>&1; }
 # The latest run here.
 run_dir() {
-    for _rd_run in "$store"/workflows/runs/run_*; do printf '%s\t%s\n' "$(cat "$_rd_run/created-at")" "$_rd_run"; done | sort | tail -n 1 | cut -f2-
+    # By the time of the file: two runs can begin within one second.
+    # shellcheck disable=SC2012 # The names are Hydra's own.
+    _rd_file="$(ls -t "$store"/workflows/runs/run_*/created-at | head -n 1)"
+    printf '%s\n' "${_rd_file%/created-at}"
 }
 run_ended() { case "$(cat "$(run_dir)/state")" in succeeded|failed|cancelled|recovery-required) ;; *) return 1 ;; esac; }
 review_has() { hydra plan review > "$root/log" 2>&1; grep -q -e "$1" "$root/log"; }
