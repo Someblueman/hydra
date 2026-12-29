@@ -100,6 +100,10 @@ status() { from "$@" -o /dev/null -w '%{http_code}'; }
 direct() { curl -q -s --noproxy '*' --max-time 10 -o /dev/null -w '%{http_code}' "$@" "http://127.0.0.1:$port/"; }
 me=me@example.com
 post() { _p_path="$1" _p_body="$2"; shift 2; from "$me" "$_p_path" -H "Origin: https://$name" -H 'Content-Type: application/json' --data-raw "$_p_body" "$@"; }
+# The bash 3.2 of macOS splits a quoted {..,..} within "$(...)", so these build the bodies.
+with_code() { printf '{"code":"%s","name":"iphone"}' "$1"; }
+answering() { printf '{"head":"%s","wait":"%s",%s}' "$head" "$wait" "$1"; }
+pairs_with() { post /pair "$(with_code "$1")"; }
 code_of() { printf '%s\n' "$1" | sed -n 's/.*"error":{"code":"\([a-z_]*\)".*/\1/p'; }
 
 assert_equal 200 "$(status "$me" /)" "my own devices get the page"
@@ -116,24 +120,24 @@ assert_equal 413 "$(direct -H 'Content-Length: 70000' -X POST)" "and one that is
 # Pairing.
 assert_equal 401 "$(status "$me" /heads)" "a phone that is not paired sees no agents"
 assert_equal 401 "$(post /reply '{}' -o /dev/null -w '%{http_code}')" "and answers none"
-assert_equal no_code "$(code_of "$(post /pair '{"code":""}')")" "there is no code before the user asks for one"
+assert_equal no_code "$(code_of "$(pairs_with '')")" "there is no code before the user asks for one"
 assert_failure "$(test_with HYDRA_HEAD_ID=head_1 page pair >/dev/null 2>&1; echo $?)" "an agent cannot ask for one"
 code() { page pair | sed -n 's/.*minutes: //p'; }
 first="$(code)"
 assert_test "the code is short" "$(printf '%s\n' "$first" | grep -cE '^[A-Z2-9]{4}-[A-Z2-9]{4}$')" = 1
-for _ in 1 2 3 4; do post /pair '{"code":"AAAA-AAAA"}' >/dev/null; done
-assert_equal no_code "$(code_of "$(post /pair '{"code":"AAAA-AAAA"}')")" "five wrong codes"
-assert_equal no_code "$(code_of "$(post /pair "{\"code\":\"$first\"}")")" "use up the right one"
+for _ in 1 2 3 4; do pairs_with AAAA-AAAA >/dev/null; done
+assert_equal no_code "$(code_of "$(pairs_with AAAA-AAAA)")" "five wrong codes"
+assert_equal no_code "$(code_of "$(pairs_with "$first")")" "use up the right one"
 second="$(code)"
 echo 1 > "$HYDRA_HOME/phone/page/pairing/until"
-assert_equal no_code "$(code_of "$(post /pair "{\"code\":\"$second\"}")")" "an old code pairs nothing"
+assert_equal no_code "$(code_of "$(pairs_with "$second")")" "an old code pairs nothing"
 second="$(code)"
-assert_equal 403 "$(from "$me" /pair -H 'Origin: https://evil.example' -H 'Content-Type: application/json' --data-raw "{\"code\":\"$second\"}" -o /dev/null -w '%{http_code}')" "another site cannot pair"
-answer="$(post /pair "{\"code\":\"$(printf '%s' "$second" | tr 'A-Z-' 'a-z ')\",\"name\":\"iphone\"}" -D "$test_root/headers")"
+assert_equal 403 "$(from "$me" /pair -H 'Origin: https://evil.example' -H 'Content-Type: application/json' --data-raw "$(with_code "$second")" -o /dev/null -w '%{http_code}')" "another site cannot pair"
+answer="$(post /pair "$(with_code "$(printf '%s' "$second" | tr 'A-Z-' 'a-z ')")" -D "$test_root/headers")"
 assert_contains "$answer" '"name":"iphone"' "the code pairs the phone, however it is typed"
 for flag in Secure HttpOnly SameSite=Strict; do assert_contains "$(grep -i '^set-cookie' "$test_root/headers")" "$flag" "its secret is $flag"; done
 cookie="$(sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\);.*/\1/p' "$test_root/headers")"
-assert_equal no_code "$(code_of "$(post /pair "{\"code\":\"$second\"}")")" "a code pairs one phone"
+assert_equal no_code "$(code_of "$(pairs_with "$second")")" "a code pairs one phone"
 assert_equal 0 "$(grep -rcF "${cookie#*.}" "$HYDRA_HOME/phone" | grep -vc ':0$')" "the secret itself is not kept here"
 assert_contains "$(page)" "iphone, paired" "the computer shows the phone"
 assert_equal 200 "$(status "$me" /heads -H "Cookie: other=1; $cookie")" "the phone sees the agents"
@@ -153,7 +157,10 @@ printf '%s' '{"hook_event_name":"UserPromptSubmit"}' > "$FAKE_CLAUDE/submit.json
 printf 'cd / && sh -c "$(cat "$FAKE_CLAUDE/submit.sh")" < "$FAKE_CLAUDE/submit.json"\n' > "$FAKE_CLAUDE/submit"
 command_of UserPromptSubmit > "$FAKE_CLAUDE/submit.sh"
 get() { from "$me" "$1" -H "Cookie: $cookie"; }
-answer() { post /reply "$1" -H "Cookie: $cookie"; }
+unnamed() { printf '{"head":"%s","how":"allow"}' "$head"; }
+answer_unnamed() { post /reply "$(unnamed)" -H "Cookie: $cookie"; }
+# Usage: answer <the JSON members that say how>
+answer() { post /reply "$(answering "$1")" -H "Cookie: $cookie"; }
 value() { get /heads | sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p"; }
 way() { [ "$(value reply)" = "$1" ]; }
 asks() {
@@ -169,22 +176,24 @@ head="$(get /heads | sed -n 's/.*"data":\[{"id":"\([^"]*\)".*/\1/p')"
 asks '"tool_name":"Bash","tool_input":{"command":"make all && rm -r build"}' decision
 assert_contains "$(get "/ask/$head")" 'make all && rm -r build' "it sees the whole command"
 assert_contains "$(get "/tail/$head")" 'said something' "and the agent's terminal"
-assert_equal invalid_input "$(code_of "$(answer "{\"head\":\"$head\",\"how\":\"allow\"}")")" "an answer names its question"
-assert_equal invalid_input "$(code_of "$(answer "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"run\"}")")" "and is one of the answers there are"
-assert_equal 403 "$(from "$me" /reply -H "Cookie: $cookie" -H 'Content-Type: application/json' --data-raw "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"allow\"}" -o /dev/null -w '%{http_code}')" "and comes from the page"
-assert_contains "$(answer "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"allow\"}")" '"delivered":true' "allowed from the phone"
+assert_equal invalid_input "$(code_of "$(answer_unnamed)")" "an answer names its question"
+assert_equal invalid_input "$(code_of "$(answer '"how":"run"')")" "and is one of the answers there are"
+assert_equal 403 "$(from "$me" /reply -H "Cookie: $cookie" -H 'Content-Type: application/json' --data-raw "$(answering '"how":"allow"')" -o /dev/null -w '%{http_code}')" "and comes from the page"
+assert_contains "$(answer '"how":"allow"')" '"delivered":true' "allowed from the phone"
 assert_contains "$(told)" '"behavior":"allow"' "the agent is told"
-assert_equal wait_ended "$(code_of "$(answer "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"allow\"}")")" "a late answer reaches nobody"
+assert_equal wait_ended "$(code_of "$(answer '"how":"allow"')")" "a late answer reaches nobody"
 asks '"tool_name":"Bash","tool_input":{"command":"rm -r /"}' decision
-answer "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"deny\",\"text\":\"not \\\"that\\\"\"}" >/dev/null
+answer '"how":"deny","text":"not \"that\""' >/dev/null
 assert_contains "$(told)" '"behavior":"deny","message":"not \"that\""' "refused, with the reason"
 asks '"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","options":[{"label":"Red"},{"label":"Blue"}],"multiSelect":false},{"question":"Which size?","options":[{"label":"Big"},{"label":"Small"}],"multiSelect":true}]}' answers
-answer "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"answer\",\"answers\":[\"2\",\"1,2\"]}" >/dev/null
+answer '"how":"answer","answers":["2","1,2"]' >/dev/null
 assert_contains "$(told)" '"answers":{"Which colour?":"Blue","Which size?":"Big, Small"}' "questions, with one answer each"
 hook Stop
 wait_for "the turn to end" way prompt
 wait="$(get /heads | sed -n 's/.*"wait":{.*"id":"\([^"]*\)".*/\1/p')"
-assert_contains "$(answer "{\"head\":\"$head\",\"wait\":\"$wait\",\"how\":\"say\",\"text\":\"--allow it's fine; \$(id)\"}")" '"delivered":true' "the next message"
+# shellcheck disable=SC2016 # it must arrive as it is
+say='"how":"say","text":"--allow it'"'"'s fine; $(id)"'
+assert_contains "$(answer "$say")" '"delivered":true' "the next message"
 # shellcheck disable=SC2016 # it must arrive as it is
 assert_contains "$(cat "$FAKE_CLAUDE/typed")" '--allow it'"'"'s fine; $(id)' "arrives as it was written"
 
