@@ -701,6 +701,40 @@ sooner at your computer sends none.
 - It needs `curl`, and works for the agents [listed below](#which-agents-report-it). A
   computer that sleeps sends its alerts when it wakes. On another host, turn it on there.
 
+### Answer from your phone
+
+`hydra phone` serves a page to your phone with every agent that waits for you, in any
+project on this computer. There you allow or refuse, answer a question, write the next
+message, or look at the agent's terminal first. The page reaches your phone through
+[Tailscale](https://tailscale.com), a private network between your own devices, so install
+that on both and sign in as the same user.
+
+```sh
+hydra phone start          # says what is left to do
+tailscale serve --bg http://127.0.0.1:4750   # once: carries the page to your devices
+hydra phone pair           # shows the address and a code to type on the phone
+hydra phone                # where the page is, and the paired phones
+hydra phone remove iphone  # a lost phone gets nothing more
+hydra phone stop
+```
+
+With [alerts](#alerts-on-your-phone) on too, a tap on an alert opens the page. The address
+of the page then passes through the ntfy server, but only your own devices can open it.
+
+- The page listens to this computer only. Through Tailscale it answers only you, not other
+  users of your tailnet, and only a phone that you paired. A code works once, for 10 minutes.
+- A phone can do what is described above and nothing else: it cannot start agents or run
+  commands. An answer belongs to the question it was given for, and one that comes too late
+  reaches nobody. But whoever holds a paired phone can allow what an agent asks for, and
+  tell it what to do.
+- It answers what `hydra reply` can answer: Claude Code for now. Other agents that wait are
+  shown, to be answered in their terminal.
+- It runs until you stop it or the computer restarts, and needs the computer awake.
+  Start it again with `hydra phone start`; phones stay paired.
+- `--port N` listens elsewhere, for `tailscale serve` too. `--url https://HOST` is for a proxy of
+  your own instead of Tailscale, which must pass the `Host` header on; then only pairing
+  protects the page, so do not put it on the open internet. `--url tailscale` goes back.
+
 ### Which agents report it
 
 Hydra only uses what an agent says itself. It never guesses from the text on the
@@ -1383,6 +1417,7 @@ came with is not.
 | Runs on this computer | How many agent runs work at once, in all and in one project, and the disk space to keep free | `hydra admission configure` |
 | Control centre | Colours, animation, how often pull requests are checked | `hydra tui --set` |
 | Your phone | Alerts when an agent needs you, and the address they go to | `hydra notify phone` |
+| Your phone | The page to answer agents from, and its address | `hydra phone start`, `stop` |
 | Agents in this project | The same two agents for this project only | `hydra agent default --project` |
 | Notifications in this project | When an agent needs you, and when it is done | `hydra notify` |
 | Plans in this project | Reviewer, rounds after a rejection, steps at once, minutes, branches, tools, protected files, branches a plan may push | `hydra plan policy` |

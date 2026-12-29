@@ -40,6 +40,7 @@
 #include "fleet/front.h"
 #include "fleet/workflow/workflow_data.h"
 #include "fleet/agent/agent.h"
+#include "fleet/phone/phone.h"
 #include "fleet/plan/plan.h"
 #include "fleet/workflow/workflow_task.h"
 #include "fleet/runs/runs.h"
@@ -113,7 +114,7 @@ static bool printing_command(int argc, char **argv, int *status) {
     static const struct { const char *name; int (*run)(int argc, char **argv); } commands[] = {
         {"list", list_command}, {"status", status_command}, {"lifecycle", lifecycle_command}, {"wait", wait_command},
         {"admission", admission_command}, {"events", events_command}, {"event", event_command}, {"sessions", sessions_command},
-        {"notify", notify_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
+        {"notify", notify_command}, {"phone", phone_page_command}, {"outcome", outcome_command}, {"adapter", adapter_command},
         {"workflow-answers", workflow_answers_command}, {"workflow-approval", approval_command}, {"workflow-definition", definition_command},
         {"claim", claim_command}, {"scope", scope_command}, {"collision", collision_command}, {"context", context_command}, {"resource", resource_command},
         {"workflow-status", run_status_command}, {"plan", plan_command}, {"plan-expert", workflow_plan_command}, {"epic", epic_command}, {"goal", goal_command},

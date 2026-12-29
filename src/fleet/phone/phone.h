@@ -26,6 +26,8 @@ void phone_wait(const struct instance *instance, const struct waiting *wait);
 int phone_command(int argc, char **argv);
 int phone_test(void);
 int phone_wait_command(int argc, char **argv);
+/* hydra phone: the page to answer agents from, see serve.h. */
+int phone_page_command(int argc, char **argv);
 /* What alerts are sent to; "" while they are off. */
 void phone_target(char out[F_PATH]);
 #endif

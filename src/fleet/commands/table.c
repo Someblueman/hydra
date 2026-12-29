@@ -76,6 +76,11 @@ static const struct command_option notify_phone_options[] = {
     OPTION_TAKES("--command", "program", "@files", "Send alerts with a program of yours, given a title and a text"),
     OPTION_TAKES("--turns", "yes|no", "yes no", "Also when an agent finished its turn"),
     OPTION_TAKES("--after", "seconds", NULL, "How long an agent waits first (default 20)"), OPTIONS_END};
+static const struct command_option phone_start_options[] = {
+    OPTION_TAKES("--port", "number", NULL, "Where it listens on this computer (default 4750)"),
+    OPTION_TAKES("--url", "address", "tailscale", "Where your own proxy shows it, instead of Tailscale"), OPTIONS_END};
+static const struct command_entry phone_commands[] = {
+    {.name = "start", .options = phone_start_options}, {.name = "stop"}, {.name = "pair"}, {.name = "remove"}, {.name = NULL}};
 static const struct command_entry notify_commands[] = {
     {.name = "enable", .options = notify_enable_options}, {.name = "phone", .first = "on off", .options = notify_phone_options},
     {.name = "test", .first = "terminal desktop phone"}, {.name = NULL}};
@@ -370,6 +375,9 @@ const struct command_entry command_table[] = {
      .more = "such as notify enable lifecycle.waiting (an agent needs you)\n"
              "or lifecycle.turn-ended (an agent finished its turn)\n"
              "notify phone on sends an alert to your phone when an agent of any project waits for you\n"},
+    {.name = "phone", .about = "Answer your agents from your phone, on a private page", .first = "start stop pair remove", .commands = phone_commands,
+     .more = "start serves the page to this computer only; Tailscale carries it to your phone\n"
+             "pair shows a code for a new phone, and remove <name> takes a phone away\n"},
     {.name = "exec", .about = "Run an out-of-band command in selected worktrees", .options = exec_options},
     {.name = "diff", .argument = "<head>", .about = "Show changes from the recorded base reference", .first = "@heads", .options = diff_options},
     {.name = "review", .argument = "<head>", .about = "Summarize Git review evidence from the recorded base", .first = "@heads", .options = json_only},
