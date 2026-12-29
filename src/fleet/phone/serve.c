@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -216,9 +217,12 @@ static void get(int socket, const struct http_request *request) {
     if ((result = ask(request->path))) answer_json(socket, 200, result, NULL);
     else refuse(socket, 404, "not_found", "There is nothing here.");
 }
+static void go_on(int number) { (void)number; }
 static void serve_one(const struct page *page, int socket) {
     static struct http_request request; int problem = http_read(socket, &request);
-    if (problem < 0) return;
+    /* A stop ends the wait for a request, but not an answer on its way to an agent. */
+    (void)signal(SIGTERM, go_on);
+    if (problem < 0 || f_stopped) return;
     if (problem) refuse(socket, problem, "invalid_request", "That request is not understood.");
     else if (!ours(page, &request)) refuse(socket, 403, "forbidden", "This page is not for you, or not at this address.");
     else if (!strcmp(request.method, "GET")) get(socket, &request);
@@ -230,25 +234,42 @@ static void serve_one(const struct page *page, int socket) {
 
 /* Each request has a process of its own, as each has over SSH: one that takes
  * long, or goes wrong, stops no other. */
-static void take(const struct page *page, int *busy) {
+struct workers { pid_t pid[AT_ONCE]; size_t count; };
+/* A worker leaves the port alone, so that it is free once the page is off. */
+static void work(const struct page *page, int socket) {
+    int nothing = open("/dev/null", O_RDONLY);
+    if (nothing >= 0 && dup2(nothing, STDIN_FILENO) == STDIN_FILENO) serve_one(page, socket);
+    _exit(0);
+}
+static void take(const struct page *page, struct workers *workers) {
     int socket = accept(STDIN_FILENO, NULL, NULL); pid_t child;
     if (socket < 0) { if (errno == EMFILE || errno == ENFILE) f_pause(200); return; }
     (void)fcntl(socket, F_SETFD, FD_CLOEXEC); (void)fcntl(socket, F_SETFL, 0);
-    if (*busy >= AT_ONCE) refuse(socket, 503, "busy", "Your computer is busy. Try again.");
-    else if (!(child = fork())) { serve_one(page, socket); _exit(0); }
-    else if (child > 0) ++*busy;
+    if (workers->count >= AT_ONCE) refuse(socket, 503, "busy", "Your computer is busy. Try again.");
+    else if (!(child = fork())) work(page, socket);
+    else if (child > 0) workers->pid[workers->count++] = child;
     (void)close(socket);
 }
+static void reap(struct workers *workers, int options) {
+    for (size_t i = 0; i < workers->count;) {
+        pid_t ended = waitpid(workers->pid[i], NULL, options);
+        if (!ended || (ended < 0 && errno == EINTR)) { i++; continue; }
+        workers->pid[i] = workers->pid[--workers->count];
+    }
+}
 int page_serve(void) {
-    struct page page; struct flock lock; int file = lock_file(&lock), busy = 0;
+    struct page page; struct flock lock; struct workers workers = {.count = 0}; int file = lock_file(&lock);
     if (file < 0 || fcntl(file, F_SETLK, &lock) || !phone_page_directory(page.directory)) return 1;
     f_record_copy(page.directory, "address", page.address, sizeof(page.address)); f_record_copy(page.directory, "login", page.login, sizeof(page.login)); f_record_copy(page.directory, "port", page.port, sizeof(page.port));
     (void)fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     while (!f_stopped) {
         struct pollfd wait = {.fd = STDIN_FILENO, .events = POLLIN};
-        if (poll(&wait, 1, 1000) > 0) take(&page, &busy);
-        while (busy && waitpid(-1, NULL, WNOHANG) > 0) busy--;
+        if (poll(&wait, 1, 1000) > 0) take(&page, &workers);
+        reap(&workers, WNOHANG);
     }
+    (void)close(STDIN_FILENO);
+    for (size_t i = 0; i < workers.count; i++) (void)kill(workers.pid[i], SIGTERM);
+    while (workers.count) reap(&workers, 0);
     (void)close(file);
     return 0;
 }

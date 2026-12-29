@@ -106,7 +106,8 @@ static int stop(void) {
     pid_t pid = page_running();
     if (!pid) { puts("The phone page is off."); return 0; }
     if (kill(pid, SIGTERM)) return f_say_failed(&by) ? 0 : 1;
-    for (int i = 0; i < 100 && page_running(); i++) f_pause(50);
+    /* An answer that is on its way to an agent is finished first. */
+    for (int i = 0; i < 1300 && page_running(); i++) f_pause(50);
     if (page_running()) return f_say_no(&by, "running", "try again", "the phone page did not stop") ? 0 : 1;
     puts("The phone page is off. Paired phones stay paired for the next time.");
     return 0;

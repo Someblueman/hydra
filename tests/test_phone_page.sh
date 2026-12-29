@@ -203,6 +203,18 @@ rm "$test_root/bin/curl"
 assert_failure "$(page remove nobody >/dev/null 2>&1; echo $?)" "a phone that is not there is not removed"
 page remove iphone >/dev/null
 assert_equal 401 "$(status "$me" /heads -H "Cookie: $cookie")" "a removed phone sees nothing more"
+# A phone that connects and says nothing holds up neither the stop nor the port.
+if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import socket, sys, time; s = socket.create_connection(("127.0.0.1", int(sys.argv[1]))); s.send(b"GET / HTTP/1.1\r\n"); print("open", flush=True); time.sleep(30)' "$port" > "$test_root/open" &
+    half=$!
+    wait_for "the half request" test -s "$test_root/open"
+fi
+began="$(date +%s)"
+page stop >/dev/null
+page start >/dev/null
+assert_success $? "it starts again at once, also while a phone holds a connection"
+assert_test "without waiting for that phone" $(($(date +%s) - began)) -lt 6
+[ -z "${half:-}" ] || kill "$half"
 page stop >/dev/null
 assert_equal 000 "$(status "$me" /)" "once stopped nobody gets an answer"
 assert_contains "$(page)" "is off" "and it says so"
