@@ -48,7 +48,7 @@ HYDRA_MUST_USE bool f_options(const struct f_caller *caller, const struct f_opti
 bool f_record_name(const char *name);
 /* Finds the project of the working directory; refuses outside one. */
 HYDRA_MUST_USE bool f_caller_project(struct f_caller *caller);
-/* The lock <kind>_<project>_<name>, which the shell knows by the same name.
+/* The lock <kind>_<project>_<name>, which earlier releases know by the same name.
  * These records have many users, so it is waited for longer than others. */
 HYDRA_MUST_USE bool f_caller_lock(const struct f_caller *caller, const char *kind, const char *name);
 void f_caller_unlock(const struct f_caller *caller, const char *kind, const char *name);

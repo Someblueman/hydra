@@ -22,6 +22,6 @@ const char *message_receive(const char *branch, bool peek, message_reader reader
 const char *message_safe_point(const char *branch, const char *instance, size_t budget, struct hydra_text *out);
 /* Archives what is queued for a head that ends. */
 const char *message_archive(const char *branch);
-/* hydra send, hydra recv, and what the shell asks for itself. */
+/* hydra send, hydra recv, and what other parts of Hydra ask. */
 int messages_cli(int argc, char **argv);
 #endif

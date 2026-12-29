@@ -33,7 +33,7 @@
  * the silence above this bounds a flapping head to two changes per
  * ACTIVITY_QUIET_AFTER_SECONDS + ACTIVITY_MIN_ACTIVE_SECONDS. */
 #define ACTIVITY_MIN_ACTIVE_SECONDS 4
-/* How often a watching observer says so. The shell closes a watch interval
+/* How often a watching observer says so. Hydra closes a watch interval
  * after 45 seconds without a report. */
 #define ACTIVITY_WATCH_SECONDS 10
 #define ACTIVITY_CHILD_BUDGET_MS 10000L

@@ -275,7 +275,7 @@ static void observation_tick(struct app *app, size_t source, bool request) {
 }
 
 /* `hydra fleet tui` (the compatibility entry) reads the fleet helper's own
- * stream; `hydra tui` reads it through the shell, which answers with an empty
+ * stream; `hydra tui` reads it through the hydra command, which answers with an empty
  * stream when no host is registered or the helper is not built. */
 static void remote_source_tick(struct app *app, bool request) {
     struct native_capture *p=&app->observations->jobs[OBSERVE_REMOTE];

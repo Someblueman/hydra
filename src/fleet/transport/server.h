@@ -14,6 +14,6 @@ json_object *f_handshake_brief(void);
  * the store in this process, starting Hydra only when that fails. */
 json_object *f_listing(bool brief);
 json_object *f_serve(json_object *request);
-/* Internal shell boundary shared by ordinary and reconciled enrollment calls. */
+/* Runs a hydra command; shared by ordinary and reconciled enrollment calls. */
 json_object *f_run_hydra(char **argv, unsigned seconds);
 #endif

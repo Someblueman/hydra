@@ -932,7 +932,7 @@ static bool orphan_removal_confirmed(struct app *app, const struct recovery *ite
     return false;
 }
 
-/* Remove the selected leftover worktree through the shell gc authority, scoped
+/* Remove the selected leftover worktree through hydra gc, scoped
  * to its path. Worktrees with uncommitted changes are never offered; gc keeps
  * its own dirty refusal and the UI never adds --include-dirty. */
 void recovery_remove_action(struct app *app, size_t index) {

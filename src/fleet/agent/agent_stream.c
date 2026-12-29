@@ -28,7 +28,7 @@ static int observation(struct agent_stream *stream, const char *status) {
     }
     f_capture_free(&cap); return result ? -1 : 0;
 }
-/* Records the pending status unless the shell already accepted it in this run.
+/* Records the pending status unless it was already accepted in this run.
  * Status observations are heuristic, so a failure only delays the next attempt
  * and is kept for the receipt; while the provider runs, a changed current
  * instance still stops it. The final attempt ignores the retry interval. */

@@ -12,7 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Borrowed strings from the unchanged shell/native argv transport. */
+/* Borrowed strings from the argv of hydra-fleet agent-run. */
 struct run_request {
     const char *profile, *prompt_path, *directory, *project, *head, *instance;
     const char *resume_run, *answer_path, *seconds_text, *required, *retain_text;
@@ -190,7 +190,6 @@ static bool invoke_agent(json_object *profile, json_object *args, const char *pr
     return !f_run_controlled(command, stdin_prompt ? prompt : NULL, stdin_prompt ? strlen(prompt) : 0, seconds ? seconds : 86400, cap, &control) && cap->status != 127;
 }
 
-/* Internal argv transport, invoked only by the shell exec supervisor. */
 static void record_events(json_object *record, const struct agent_stream *stream) {
     json_object_object_add(record, "events", json_object_get(stream->events));
     if (stream->events_truncated) json_object_object_add(record, "events_truncated", json_object_new_boolean(true));

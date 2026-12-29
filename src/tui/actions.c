@@ -1,6 +1,6 @@
 #include "internal.h"
 
-/* Explicit shell CLI actions. Read-only inspections and removals run with their
+/* Explicit actions of the hydra command. Read-only inspections and removals run with their
  * output captured so the control centre stays on screen. The command list is
  * commands.c. */
 

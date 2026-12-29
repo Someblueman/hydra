@@ -66,7 +66,7 @@ bool task_owner_active(const char *directory);
 json_object *task_read_state(const char *directory, bool *abandoned);
 bool task_runtime_valid(json_object *state);
 void task_execute(const char *directory, json_object *package, json_object *state, bool resume);
-/* Arguments are borrowed. These functions persist shell admission evidence. */
+/* Arguments are borrowed. These functions persist the evidence of admission. */
 int task_admission_request(const char *directory, json_object *state, json_object *accepted, json_object *spec);
 int task_admission_context(const char *directory, json_object *state, json_object *spec);
 void task_admission_close(const char *directory, json_object *state, bool confirmed);

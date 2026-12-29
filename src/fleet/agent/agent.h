@@ -93,7 +93,7 @@ struct agent_stream {
     /* A model or effort the provider itself reported in its event stream. */
     char observed_model[97], observed_effort[33];
     /* Provider status is heuristic and only the latest matters: recorded is the
-     * last status the shell accepted for this run, pending the latest one the
+     * last status Hydra accepted for this run, pending the latest one the
      * provider reported. A lost observation never stops the worker; it keeps
      * the count, the last failed ingest's exit status, deadline and bounded
      * stderr (owned excerpt), and waits retry_at before trying again. */

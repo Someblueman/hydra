@@ -74,7 +74,7 @@ static bool qualify_stage(const char *stage) {
     char checkhome[F_PATH], exe[F_PATH]; struct f_capture cap = {0}; json_object *reply = NULL; bool ok = false;
     if (f_path(checkhome, sizeof(checkhome), stage, ".qualification") || setenv("HYDRA_HOME", checkhome, 1)) return false;
     unsetenv("HYDRA_FLEET_BIN");
-    /* The staged shell must be exactly this helper's release. */
+    /* The staged bin/hydra must be exactly this helper's release. */
     if (!executable_version(stage, "bin/hydra", "Hydra version " F_VERSION "\n") ||
         !executable_version(stage, "libexec/hydra/hydra-fleet", "Hydra fleet protocol 1\n") ||
         f_path(exe, sizeof(exe), stage, "bin/hydra")) goto done;

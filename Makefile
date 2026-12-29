@@ -117,6 +117,12 @@ test-one: $(SHELL_TEST_PREREQS)
 	BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "test-one-$$name" "tests/test_$$name.sh" && \
 		cat "$(BUILD_DIR)/test-logs/test-one-$$name.log"
 
+# Where a command is: its function and the tests that run it. All commands, or
+# with C=<name> that one with each of its words.
+.PHONY: command-index
+command-index:
+	@sh scripts/command-index.sh $(C)
+
 # Group-writable umask lane (Ubuntu's default 002): Hydra state stays private
 # and readers keep refusing shared state, while worktrees follow the umask.
 UMASK_FLEET_CASES = dag-crash-2 dag-parallelism-1
@@ -126,7 +132,7 @@ test-umask: fleet-test-build
 	@umask 002 && $(MAKE) $(addprefix fleet-case-,$(UMASK_FLEET_CASES))
 	@umask 002 && $(MAKE) test-one T=umask_state
 
-# Optional read-only native helper. The shell CLI remains the mutation authority.
+# The token usage helper. It only reads.
 build-core: $(BUILD_DIR)/hydra-core
 
 build-tui: $(BUILD_DIR)/hydra-tui

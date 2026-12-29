@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 /* hydra events <verify|tail|filter|repair|retain>, and `hydra-fleet event`,
- * which the shell uses to record events. */
+ * which records one. */
 struct options { const char *project, *head, *type, *max_events, *archives, *archive_bytes, *archive_seconds; bool dry_run; };
 
 static int invalid(const char *message) { return f_refuse(false, "events", "invalid_input", message, "run hydra events --help"); }

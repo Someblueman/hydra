@@ -11,7 +11,7 @@
  * analysis versions, the policy digest and the exact analysis inputs are
  * written beside the deterministic comparison, so `decision show` can rerun
  * the comparison from the recorded inputs and compare it byte for byte. The
- * shell owns the directory: this module writes only into the directory it is
+ * caller owns the directory: this module writes only into the directory it is
  * given and never grants validation, approval or execution. */
 #define DECISION_RECORD "hydra-plan-decision-1"
 #define DECISION_ALTERNATIVES 9U
