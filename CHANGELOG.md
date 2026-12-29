@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When a part fails](docs/workflows.md#when-a-part-fails).
 
 ### Fixed
+- Two processes could hold the same lock for a moment. One that checked for a dead owner while
+  the owner let go and ended took the next owner for dead.
 - A host whose tmux names a development version, such as `tmux next-3.6`, now offers
   terminals to other hosts. It already ran heads of its own.
 - Kettle: a line of a graph that runs straight on through a corner point no longer stops there.
