@@ -11,10 +11,17 @@ on:
 permissions:
   contents: read
 
+# A newer run started by hand on a branch replaces the older one, whose macOS
+# jobs would keep the newer one waiting. Every push keeps a group of its own, so
+# each commit on main is tested to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'workflow_dispatch' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 # Nothing waits for lint: release-gate requires it with every other job, and a
 # job that waits adds lint's minute to the run. At most five macOS jobs run at
-# once for this repository. macos-packages is the sixth: it waits for the
-# shortest of the others and still ends before the longest.
+# once for this repository and there are seven, so what decides the length of a
+# run is their sum as much as the longest of them.
 jobs:
   lint:
     name: Lint POSIX Compliance
@@ -56,8 +63,23 @@ jobs:
       run: |
         brew install json-c pkg-config llvm@22
         "$(brew --prefix llvm@22)/bin/clang-tidy" --version | grep 'version 22.1.8'
+    # scripts/quality-c.sh keeps each clean analysis under a hash of the analyser,
+    # the checks, the flags and all the text the source includes, so an old set is
+    # safe to start from: only what changed is analysed again.
+    - name: Restore the analyses of earlier runs
+      uses: actions/cache/restore@v4
+      with:
+        path: .git/hydra-quality-c
+        key: quality-c-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: quality-c-
     - name: Verify baseline policy and analyze C
       run: make test-quality-c quality-c
+    - name: Keep the analyses for later runs
+      if: always()
+      uses: actions/cache/save@v4
+      with:
+        path: .git/hydra-quality-c
+        key: quality-c-${{ github.run_id }}-${{ github.run_attempt }}
     - name: Preserve complete analyzer report
       if: always()
       uses: actions/upload-artifact@v4
@@ -140,13 +162,15 @@ jobs:
         sh scripts/check-shell-compat.sh sh dash bash
 
   native:
-    name: Native Core and TUI (${{ matrix.os }})
+    name: Native ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # Two halves of about the same length; each builds what it needs.
+        part: [core and TUI, workspace and install]
     env:
       # macOS runners have three cores; terminal programs mostly wait, not compute.
       PTY_JOBS: ${{ matrix.os == 'macos-latest' && 4 || 8 }}
@@ -163,6 +187,7 @@ jobs:
       run: brew install tmux shellcheck json-c pkg-config
 
     - name: Build and test native protocol and mission control
+      if: matrix.part == 'core and TUI'
       env:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-native
       run: |
@@ -172,13 +197,16 @@ jobs:
         make test-c test-tui test-tui-pty test-parity
 
     - name: Qualify native workspace, and statistics
+      if: matrix.part == 'workspace and install'
       env:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-workspace
       run: |
         mkdir -p "$TMUX_TMPDIR"
+        make -j4 build-native-tests
         make -j"$PTY_JOBS" test-attached-pty test-plan-workspace test-workspace-pty test-statistics test-visualization
 
     - name: Package exact source commit
+      if: matrix.part == 'workspace and install'
       run: |
         package_dir="$(make package-core | tail -n 1)"
         test "$(cat "$package_dir/hydra-core.source")" = "$(git rev-parse HEAD)"
@@ -188,6 +216,7 @@ jobs:
     # The Ubuntu test job already covers the shell-only install via make test;
     # macOS has no make test lane, so it qualifies the shell-only install here.
     - name: Qualify shell-only and offline native installs
+      if: matrix.part == 'workspace and install'
       env:
         TMUX_TMPDIR: ${{ runner.temp }}/hydra-install
       run: |
@@ -198,6 +227,7 @@ jobs:
         make test-native-install
 
     - name: Inspect release dependencies
+      if: matrix.part == 'workspace and install'
       run: |
         if command -v otool >/dev/null 2>&1; then
           otool -L build/hydra-core
@@ -354,7 +384,7 @@ jobs:
       run: |
         mkdir -p "$TMUX_TMPDIR"
         sudo ln -sf /bin/dash /bin/sh
-        make build-fleet build-tui build-core build/kettle-cells
+        make -j"$(nproc)" build-fleet build-tui build-core build/kettle-cells
         LANG=C.UTF-8 LC_ALL=C.UTF-8 make test-u10-loopback | tee "$RUNNER_TEMP/u10-loopback.out"
         grep -q '^U10 loopback acceptance passed' "$RUNNER_TEMP/u10-loopback.out"
 

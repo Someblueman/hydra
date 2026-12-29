@@ -55,6 +55,8 @@ sha256_of() {
     fi
 }
 
+build_jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" || build_jobs=2
+
 # ---- Host: run this script inside the pinned image ----
 host_build() {
     arch="$1"
@@ -140,10 +142,10 @@ inside_build() {
     trap 'exit 143' HUP TERM
     build_jsonc "$work" "$work/json-c"
     stage_source "$root" "$work/hydra"
-    PKG_CONFIG_PATH="$work/json-c/lib/pkgconfig" make -s -C "$work/hydra" BUILD_DIR=build \
+    PKG_CONFIG_PATH="$work/json-c/lib/pkgconfig" make -s -j"$build_jobs" -C "$work/hydra" BUILD_DIR=build \
         CC="${CC:-cc}" CFLAGS="-O2 -ffile-prefix-map=$work/hydra=. -ffile-prefix-map=$work=." \
         FLEET_LDFLAGS="$ldflags" build-fleet >/dev/null
-    make -s -C "$work/hydra" BUILD_DIR=build CC="${CC:-cc}" \
+    make -s -j"$build_jobs" -C "$work/hydra" BUILD_DIR=build CC="${CC:-cc}" \
         CFLAGS="-O2 -ffile-prefix-map=$work/hydra=. -ffile-prefix-map=$work=. $ldflags" \
         build-core build-tui >/dev/null
     mkdir -p "$out"
@@ -190,7 +192,7 @@ macos_build() {
     JSONC_OSX_ARCH="$arch"
     build_jsonc "$work" "$work/json-c" >&2
     stage_source "$root" "$work/hydra"
-    PKG_CONFIG_PATH="$work/json-c/lib/pkgconfig" make -s -C "$work/hydra" BUILD_DIR=build \
+    PKG_CONFIG_PATH="$work/json-c/lib/pkgconfig" make -s -j"$build_jobs" -C "$work/hydra" BUILD_DIR=build \
         CC="cc -arch $arch" CFLAGS="-O2 -ffile-prefix-map=$work/hydra=. -ffile-prefix-map=$work=." \
         build-fleet build-core build-tui >&2
     for helper in fleet core tui; do
