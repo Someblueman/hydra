@@ -39,7 +39,7 @@ hydra epic approve notes < /dev/null > "$root/out" 2>&1
 assert_failure $? 'approving needs an answer or the digest'
 hydra epic approve notes --accept "$(printf '%064d' 0)" > "$root/out" 2>&1
 assert_failure $? 'another digest approves nothing'
-HYDRA_HEAD_ID=head_x hydra epic approve notes --accept "$(printf '%064d' 0)" 2>&1 | grep -q 'agent'
+test_with HYDRA_HEAD_ID=head_x hydra epic approve notes --accept "$(printf '%064d' 0)" 2>&1 | grep -q 'agent'
 assert_success $? 'an agent cannot approve an epic'
 assert_equal "" "$(git for-each-ref --format='%(refname:short)' refs/heads/notes-epic)" 'nothing ran before the approval'
 
@@ -77,7 +77,7 @@ wait_part notes whole 'done'
 assert_success $? 'the rest runs by itself'
 assert_equal "$(pwd -P)" "$(cd "$(cat "$store/repo-root")" && pwd -P)" 'working in the epic worktree does not move the project'
 
-HYDRA_NONINTERACTIVE=1 hydra epic land notes > "$root/land" 2>&1
+test_with HYDRA_NONINTERACTIVE=1 hydra epic land notes > "$root/land" 2>&1
 assert_success $? 'a finished epic lands'
 for file in store ui search whole; do [ -s "$file.txt" ] || missing="${missing:-} $file"; done
 assert_equal "" "${missing:-}" 'the checkout has the work of every part'
@@ -89,7 +89,7 @@ assert_success $? 'the epic is listed as landed'
 # The control centre asks for this every few seconds for as long as it is open.
 counted_rows() {
     : > "$root/processes"
-    PATH="$root/counted:$PATH" COUNTED="$root/processes" hydra epic --tui-data > "$root/data"
+    test_with PATH="$root/counted:$PATH" COUNTED="$root/processes" hydra epic --tui-data > "$root/data"
     wc -l < "$root/processes" | tr -d ' '
 }
 mkdir "$root/counted"

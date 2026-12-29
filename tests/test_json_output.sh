@@ -130,7 +130,10 @@ test_versioned_command_envelopes() {
     assert_envelope "$output" "group status" true "group status success uses JSON v1"
 
     assert_json_failure list list --bad
-    TMUX='' assert_json_failure recv recv
+    TMUX=''
+    export TMUX
+    assert_json_failure recv recv
+    unset TMUX
     assert_json_failure lifecycle lifecycle absent
     assert_json_failure wait wait absent
     assert_json_failure "workflow status" workflow status run_aaaaaaaaaaaaaaaa

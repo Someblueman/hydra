@@ -97,4 +97,36 @@ printf 'malformed C\n' > src/probe.c
 : > runs
 if analyses > /dev/null || analyses > /dev/null; then echo 'compiler failure was accepted' >&2; exit 1; fi
 [ "$(grep -c . runs)" -eq 2 ] || { echo 'a failed analysis was kept' >&2; exit 1; }
-printf 'C quality gate: threshold, new/increased functions, line movement, empty/duplicate baselines, missing sources, compiler errors and reuse of unchanged analyses passed\n'
+# The verdict does not depend on where the checkout lies. A function in a header
+# counts below src and tests/c, and nowhere else, also when a directory above the
+# repository has one of those names.
+for place in plain src/tests/c/work 'od+d (src)'; do
+    mkdir -p "$fixture/places/$place/src" "$fixture/places/$place/tests/c" "$fixture/places/$place/tests/fixture"
+    cd "$fixture/places/$place"
+    for header in src/counted tests/c/counted tests/fixture/ignored; do
+        emit_probe 16 | sed "s/^int probe/static inline int $(printf '%s' "$header" | tr '/' '_')/" > "$header.h"
+        printf '#include "%s.h"\nint use(int x) { return %s(x); }\n' "$(basename "$header")" "$(printf '%s' "$header" | tr '/' '_')" > "$header.c"
+    done
+    printf '#include "../../src/counted.h"\nint through(int x) { return src_counted(x); }\n' > tests/fixture/through.c
+    printf 'src/counted.h\tsrc_counted\t16\ntests/c/counted.h\ttests_c_counted\t16\n' > baseline.tsv
+    sh "$root/scripts/quality-c.sh" baseline.tsv "$tool" src/counted.c tests/c/counted.c tests/fixture/ignored.c tests/fixture/through.c -- -std=c99 > "$fixture/check.log" 2>&1
+    if ! cmp -s baseline.tsv build/quality-c.tsv; then
+        echo "another verdict in a checkout called $place:" >&2; cat build/quality-c.tsv >&2; exit 1
+    fi
+done
+cd "$fixture"
+
+# What is found without the preprocessor must still notice a header that newly
+# stands in front of the one that was read, and one that has gone.
+: > runs
+mkdir -p first second
+printf 'int which;\n' > second/which.h
+printf '#include "which.h"\nint probe(int x) { return x + which; }\n' > src/probe.c
+: > baseline.tsv
+[ "$(analyses -Ifirst -Isecond)" -eq 1 ]
+[ "$(analyses -Ifirst -Isecond)" -eq 1 ] || { echo 'an unchanged source was analysed again' >&2; exit 1; }
+printf 'long which;\n' > first/which.h
+[ "$(analyses -Ifirst -Isecond)" -eq 2 ] || { echo 'a header in front of the one read was missed' >&2; exit 1; }
+rm first/which.h second/which.h
+if analyses -Ifirst -Isecond > /dev/null; then echo 'a missing header was not noticed' >&2; exit 1; fi
+printf 'C quality gate: threshold, new/increased functions, line movement, empty/duplicate baselines, missing sources, compiler errors, reuse of unchanged analyses and the checkout directory passed\n'

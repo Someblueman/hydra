@@ -75,4 +75,4 @@ epic = json.load(sys.stdin)
 epic = epic.get("data", epic)
 print(next(part["state"] for part in epic["parts"] if part["id"] == sys.argv[1]))' "$2"; }
 part_is() { [ "$(state "$1" "$2")" = "$3" ]; }
-wait_part() { WAIT_FOR_TIMEOUT=${EPIC_WAIT:-150} wait_for "the part $2 to be $3" part_is "$1" "$2" "$3" || { hydra epic status "$1"; cat "$store/epics/$1/advance.log"; exit 1; } >&2; }
+wait_part() { test_with WAIT_FOR_TIMEOUT="${EPIC_WAIT:-150}" wait_for "the part $2 to be $3" part_is "$1" "$2" "$3" || { hydra epic status "$1"; cat "$store/epics/$1/advance.log"; exit 1; } >&2; }

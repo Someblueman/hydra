@@ -76,7 +76,7 @@ run_plan() {
     digest="$(hydra plan show planner --json | sed -n 's/.*"sha256": *"\([a-f0-9]*\)".*/\1/p' | head -n 1)"
     run="$(hydra plan approve planner --accept "$digest" 2>&1 | grep -o 'run_[0-9a-f]*' | head -n 1)"
     run_dir="$store/workflows/runs/$run"
-    WAIT_FOR_TIMEOUT=120 wait_for 'the run to end' grep -q 'succeeded\|failed\|cancelled' "$run_dir/state"
+    test_with WAIT_FOR_TIMEOUT=120 wait_for 'the run to end' grep -q 'succeeded\|failed\|cancelled' "$run_dir/state"
 }
 
 write_plan search 'meet\nwrite api.txt search api' 'meet\nwrite ui.txt search ui'

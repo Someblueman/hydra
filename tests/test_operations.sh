@@ -173,7 +173,7 @@ child_pid="$(sed -n '1p' "$child_pid_file")"
 # `kill -0` until init reaps it, which some inits do on a schedule rather than
 # at once. The bound is far below the 20 seconds an unsignalled sleep would run.
 # shellcheck disable=SC2016 # $1 is expanded by the polling shell.
-WAIT_FOR_TIMEOUT=5 wait_for 'the timed-out descendant to be gone' \
+test_with WAIT_FOR_TIMEOUT=5 wait_for 'the timed-out descendant to be gone' \
     sh -c '! kill -0 "$1" 2>/dev/null' sh "$child_pid"
 assert_success $? "timeout terminates command descendants"
 

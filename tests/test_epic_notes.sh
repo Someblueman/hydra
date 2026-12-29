@@ -60,7 +60,7 @@ assert_success $? 'and what the goal is measured by'
 told store.txt '^- ui: Write ui$' && ! told store.txt '^\[store\]$'
 assert_success $? 'the first part hears of the others, and of no handoff'
 
-WAIT_FOR_TIMEOUT=30 wait_for 'the second part to be told' test -f "$root/told/ui.txt"
+test_with WAIT_FOR_TIMEOUT=30 wait_for 'the second part to be told' test -f "$root/told/ui.txt"
 told ui.txt '^\[store\]$' && told ui.txt '^Step write said:$' && told ui.txt '^wrote store.txt$' && told ui.txt 'Files it changed: store.txt'
 assert_success $? 'a part hears what the part it needs said at the end and changed' || cat "$root/told/ui.txt"
 told ui.txt '^- Notes live in store.txt (store)$'
@@ -81,7 +81,7 @@ told late.txt '^- Dates are written as ISO 8601 (the user)$' && told late.txt '^
 assert_success $? 'a part that starts later hears the decisions of the user and of earlier parts' || cat "$root/told/late.txt"
 told late.txt '^\[ui\]$' && ! told late.txt '^\[store\]$'
 assert_success $? 'and the handoff of the part it needs, not of every part'
-WAIT_FOR_TIMEOUT=30 wait_for 'the last handoff' test -f "$store/epics/notes/parts/late/handoff"
+test_with WAIT_FOR_TIMEOUT=30 wait_for 'the last handoff' test -f "$store/epics/notes/parts/late/handoff"
 grep -q '^late	Ends are final$' "$store/epics/notes/decisions"
 assert_success $? 'a summary that starts with a decision still counts as one' || cat "$store/epics/notes/decisions"
 wait_part notes open planning

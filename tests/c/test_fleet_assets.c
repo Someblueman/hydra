@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700 /* realpath */
 /* Provisioning building blocks: platform names and executable headers, the
  * package platform member, fleet-assets.tsv parsing, the private cache and
  * install packages from source trees and installed prefixes. Cache and

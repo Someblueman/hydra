@@ -95,7 +95,7 @@ grep -q '"reserved":1,"queued":0' "$fixture/status"
 # The lost worker's timeout watchdog must not outlive it: no process of this
 # exec (every one carries its argv) keeps running once the command finished.
 no_lost_owner_processes() { test_processes_naming "$fixture/started" | sed 's/^/still running: /'; [ -z "$(test_processes_naming "$fixture/started")" ]; }
-WAIT_FOR_TIMEOUT=5 wait_for "the lost owner's watchdog and command to exit" no_lost_owner_processes
+test_with WAIT_FOR_TIMEOUT=5 wait_for "the lost owner's watchdog and command to exit" no_lost_owner_processes
 for record in "$HYDRA_HOME/admission/$run"-*.request; do
     request="${record##*/}"; request="${request%.request}"
     "$CLI" admission unknown "$request" >/dev/null

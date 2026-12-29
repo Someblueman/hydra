@@ -17,7 +17,7 @@ test_dashboard_quit_key() {
         wait_for "a client in the dashboard" dashboard_client_attached >&2
         printf 'q'
         # Ends the client too, so that a dashboard q does not close fails the case.
-        WAIT_FOR_TIMEOUT=10 wait_for "q to close the dashboard" dashboard_gone >&2 ||
+        test_with WAIT_FOR_TIMEOUT=10 wait_for "q to close the dashboard" dashboard_gone >&2 ||
             tmux kill-session -t "=hydra-dashboard"
     } | case "$(uname -s)" in
         Darwin) TERM=xterm script -q "$TEST_BASE_DIR/tty" "$HYDRA_BIN" dashboard ;;

@@ -46,7 +46,7 @@ assert_success $? "edit opens it in EDITOR"
 template delete gamma --force >/dev/null
 assert_success $? "delete succeeds"
 assert_test "and removes the file" ! -e "$templates/gamma.yml"
-echo n | HYDRA_NONINTERACTIVE='' template delete beta >/dev/null 2>&1
+echo n | test_with HYDRA_NONINTERACTIVE='' template delete beta >/dev/null 2>&1
 assert_failure $? "delete asks first"
 assert_test "and a no keeps it" -e "$templates/beta.yaml"
 

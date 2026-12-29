@@ -179,7 +179,7 @@ assert_success $? 'the dirty verifier head stays active'
 # --- A cancelled run: live output while the agent runs, then retirement.
 write_plan stop exact_artifact check.sh "$root/stop.json"
 : > "$root/hold"
-CODEX_FIXTURE_HOLD="$root/hold" launch stop > "$root/stop.run" 2>&1 &
+test_with CODEX_FIXTURE_HOLD="$root/hold" launch stop > "$root/stop.run" 2>&1 &
 owner=$!
 waited=0
 while [ "$waited" -lt 100 ]; do

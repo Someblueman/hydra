@@ -50,22 +50,22 @@ hint app half | grep -q 'an agent reviews whether the epic is on course: hydra s
 assert_success $? 'status says that an agent reviews the epic' || hydra epic status app
 grep -q notes "$(hydra path app-half-review)/store.txt"
 assert_success $? 'the review starts from what the epic has so far'
-HYDRA_TEST_ROOT="$REPO" fixture_epic review "$store" app "$(hydra path app-epic)" half > "$root/prompt"
+test_with HYDRA_TEST_ROOT="$REPO" fixture_epic review "$store" app "$(hydra path app-epic)" half > "$root/prompt"
 grep -q 'What this milestone asks: Does the store hold what the screen will need?' "$root/prompt" && grep -q 'store (done, and in this worktree)' "$root/prompt" &&
     grep -q 'hydra epic steer half --off-course' "$root/prompt" && grep -q 'wrote store.txt' "$root/prompt"
 assert_success $? 'the reviewer hears the question, the parts, what the needed part left and how to give its verdict' || cat "$root/prompt"
 
-HYDRA_HEAD_ID=head_other hydra epic steer half --on-course 'fine' > "$root/out" 2>&1
+test_with HYDRA_HEAD_ID=head_other hydra epic steer half --on-course 'fine' > "$root/out" 2>&1
 assert_failure $? 'an agent that does not review the milestone gives no verdict'
 hydra epic steer store --on-course 'fine' > "$root/out" 2>&1
 assert_failure $? 'a part with a plan takes no verdict'
-HYDRA_HEAD_ID="$(cat "$store/epics/app/parts/half/head")" hydra epic steer half --off-course 'The store keeps no dates, which the screen sorts by.' > "$root/out" 2>&1
+test_with HYDRA_HEAD_ID="$(cat "$store/epics/app/parts/half/head")" hydra epic steer half --off-course 'The store keeps no dates, which the screen sorts by.' > "$root/out" 2>&1
 assert_success $? 'the reviewing agent finds the epic off course' || cat "$root/out"
 assert_equal failed "$(state app half)" 'which stops at the milestone'
 hint app half | grep -q 'found the epic off course: The store keeps no dates, which the screen sorts by.; then hydra epic done half'
 assert_success $? 'and status says why and what the user can do' || hydra epic status app
 assert_equal waiting "$(state app screen)" 'the part that needs it stays where it is'
-HYDRA_HEAD_ID="$(cat "$store/epics/app/parts/half/head")" hydra epic steer half --on-course 'On second thought it is fine.' > "$root/out" 2>&1
+test_with HYDRA_HEAD_ID="$(cat "$store/epics/app/parts/half/head")" hydra epic steer half --on-course 'On second thought it is fine.' > "$root/out" 2>&1
 assert_failure $? 'after that the reviewing agent cannot pass the milestone itself'
 hydra epic replan half > "$root/out" 2>&1
 assert_failure $? 'a milestone has no plan to make anew'

@@ -74,6 +74,7 @@ FLEET_CASES = shell-task-acceptance \
 	shell-remote-provision \
 	shell-remote-project \
 	native-workflow-drive \
+	native-workflow-steps \
 	native-parallel \
 	native-locks \
 	native-schedule-slots \
@@ -110,19 +111,19 @@ test-fleet-cases: $(addprefix fleet-case-,$(FLEET_SELECTED_CASES))
 fleet_case_shell = @$(FLEET_ENV) BUILD_DIR="$(abspath $(BUILD_DIR))" sh scripts/run-shell-test.sh "$(BUILD_DIR)/test-logs" "$@"
 fleet_case_run = sh scripts/run-test.sh "$(BUILD_DIR)/test-logs" "$@"
 
-$(addprefix fleet-case-,$(filter-out native-workflow-contract-cases,$(filter native-%,$(FLEET_CASES)))): fleet-case-native-%:
+$(addprefix fleet-case-,$(filter-out native-workflow-contract-cases,$(filter native-%,$(FLEET_CASES)))): fleet-case-native-%: $(BUILD_DIR)/test-%
 	@$(fleet_case_run) env $(BUILD_DIR)/test-$*
 
-fleet-case-native-workflow-contract-cases:
+fleet-case-native-workflow-contract-cases: build-fleet $(BUILD_DIR)/native-tests/workflow-contract-cases
 	@$(fleet_case_run) env HYDRA_FLEET_BIN="$(abspath $(BUILD_DIR))/hydra-fleet" "$(BUILD_DIR)/native-tests/workflow-contract-cases" --runtime
 
 FLEET_MAKE_CASES = discovery enrollment retention workflow-metrics plan-staged
-$(addprefix fleet-case-,$(FLEET_MAKE_CASES)): fleet-case-%:
+$(addprefix fleet-case-,$(FLEET_MAKE_CASES)): fleet-case-%: fleet-test-build
 	+@$(fleet_case_run) $(MAKE) test-$*
 
 # Every other case is a shell suite: shell-<name> runs tests/test_<name>.sh,
 # and the variants below name their suite and what they set for it.
-$(addprefix fleet-case-,$(filter-out native-% $(FLEET_MAKE_CASES),$(FLEET_CASES))): fleet-case-%:
+$(addprefix fleet-case-,$(filter-out native-% $(FLEET_MAKE_CASES),$(FLEET_CASES))): fleet-case-%: fleet-test-build
 	$(fleet_case_shell) tests/test_$(or $(FLEET_SUITE),$(subst -,_,$(patsubst shell-%,%,$*))).sh
 
 fleet-case-dag-%: FLEET_SUITE = workflow_task

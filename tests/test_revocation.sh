@@ -189,7 +189,9 @@ revoked_host_cases() {
     refused revoked "a revoked host behind a host certificate" remote add again other --ssh-config "$fixture/ssh.conf"
     PEER_LOG='debug1: Connecting'
     refused host_key_unknown "a host whose key is not seen" remote add again other --ssh-config "$fixture/ssh.conf"
-    JUMP_LOG="$(key_log SHA256:clean)" refused host_key_unknown "a host that answers only through its jump host's log" remote add again other --ssh-config "$fixture/ssh.conf"
+    JUMP_LOG="$(key_log SHA256:clean)"; export JUMP_LOG
+    refused host_key_unknown "a host that answers only through its jump host's log" remote add again other --ssh-config "$fixture/ssh.conf"
+    unset JUMP_LOG
     refused host_key_unknown "setup of a host whose key is not seen" remote setup again2 other --ssh-config "$fixture/ssh.conf" --json
     PEER_LOG="$(key_log SHA256:newkey)"
     out="$("$hydra" remote preflight half --json 2>/dev/null)" || :

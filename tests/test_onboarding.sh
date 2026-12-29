@@ -116,7 +116,7 @@ assert_test "durable state marks the first head stopped" "$(sed -n '1p' "$head_d
 untrusted_marker="$base_dir/untrusted-yaml-ran"
 mkdir -p .hydra
 printf 'startup:\n  - touch %s\n' "$untrusted_marker" > .hydra/config.yml
-untrusted_out="$(HYDRA_SKIP_SETUP=1 hydra spawn untrusted-config --no-agent 2>&1)"
+untrusted_out="$(test_with HYDRA_SKIP_SETUP=1 hydra spawn untrusted-config --no-agent 2>&1)"
 untrusted_code=$?
 assert_failure "$untrusted_code" "skip-setup cannot bypass repository config trust"
 assert_contains "$untrusted_out" "not trusted or changed" "untrusted YAML names the trust boundary"

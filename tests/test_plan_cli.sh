@@ -37,7 +37,7 @@ on_terminal() {
     _answer="$1"; shift
     rm -f "$root/tty.log"
     {
-        WAIT_FOR_TIMEOUT=20 wait_for 'the y/N prompt' grep -q 'y/N\]' "$root/tty.log" >&2 || :
+        test_with WAIT_FOR_TIMEOUT=20 wait_for 'the y/N prompt' grep -q 'y/N\]' "$root/tty.log" >&2 || :
         printf '%s\n' "$_answer"
         sleep 1
     } | case "$(uname -s)" in
@@ -167,7 +167,7 @@ assert_equal 0 "$(cat "$runs/$run/plan-repair-budget")" 'the run records that it
 # Git configuration injected through the environment (as some containers do)
 # neither stops the review nor changes what it shows.
 GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true \
-    GIT_CONFIG_KEY_1=diff.mnemonicPrefix GIT_CONFIG_VALUE_1=true hydra plan review > "$root/review-injected.out" 2>&1
+    test_with GIT_CONFIG_KEY_1=diff.mnemonicPrefix GIT_CONFIG_VALUE_1=true hydra plan review > "$root/review-injected.out" 2>&1
 assert_success $? 'the review works with Git configuration injected through the environment'
 cmp -s "$root/review.out" "$root/review-injected.out"
 assert_success $? 'injected Git configuration does not change the review'

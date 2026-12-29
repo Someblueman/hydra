@@ -21,9 +21,9 @@ grep -q '^Next: ' "$fixture/out"
 assert_success $? "and the refusal says what to do"
 hydra spawn feature+plus --no-agent --dry-run
 assert_failure $? "a branch name with a + is refused"
-HYDRA_ALLOW_ADVANCED_REFS=1 hydra spawn feature+plus --no-agent --dry-run
+test_with HYDRA_ALLOW_ADVANCED_REFS=1 hydra spawn feature+plus --no-agent --dry-run
 assert_success $? "unless HYDRA_ALLOW_ADVANCED_REFS=1 allows it"
-HYDRA_ALLOW_ADVANCED_REFS=1 hydra spawn "feature bad" --no-agent --dry-run
+test_with HYDRA_ALLOW_ADVANCED_REFS=1 hydra spawn "feature bad" --no-agent --dry-run
 assert_failure $? "which still refuses a space"
 cd "$root" || exit 1
 test_summary

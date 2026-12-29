@@ -92,7 +92,7 @@ assert_equal verified "$(sed -n '1p' "$crash_dir/state")" "crash recovery revali
 crash_child_gone() { ! kill -0 "$1" 2>/dev/null; }
 # The killed owner's gate descendant is orphaned, so it stays visible to
 # kill -0 until init reaps it, which can take about a second.
-WAIT_FOR_TIMEOUT=10 wait_for "the abandoned gate descendant to be gone" crash_child_gone "$(sed -n '1p' "$test_root/crash-child")"
+test_with WAIT_FOR_TIMEOUT=10 wait_for "the abandoned gate descendant to be gone" crash_child_gone "$(sed -n '1p' "$test_root/crash-child")"
 assert_success $? "crash recovery terminates the abandoned gate descendant"
 "$HYDRA_BIN" integrate cleanup "$crash_run" --apply >/dev/null
 

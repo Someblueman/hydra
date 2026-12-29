@@ -103,7 +103,9 @@ case ${1:-} in
         if [ -s "$work/unrecorded" ]; then
             xargs -0 -n 4 -P "$jobs" sh "$0" --check < "$work/unrecorded" || status=$?
         fi
-        [ "$status" -ne 0 ] || printf 'Every shell file passes (unchanged files that already passed were not rechecked)\n'
+        # Only files with findings are named. The counts say what the rest rests on.
+        [ "$status" -ne 0 ] || printf 'Shell files: %s pass, %s of them checked now, the rest unchanged since they passed\n' \
+            "$(tr -cd '\000' < "$work/all" | wc -c | tr -d ' ')" "$(tr -cd '\000' < "$work/unrecorded" | wc -c | tr -d ' ')"
         version_warning
         exit "$status"
         ;;
@@ -134,9 +136,9 @@ case ${1:-} in
             before=$(git hash-object --no-filters -- "$file" 2>/dev/null) || before=
             status=0
             output=$(check_file "$file" 2>&1) || status=1
-            printf 'Checking %s...\n%s' "$file" "${output:+$output
-}"
             if [ "$status" -ne 0 ]; then
+                printf 'Checking %s...\n%s' "$file" "${output:+$output
+}"
                 failed=1
             elif [ -n "$HYDRA_LINT_PASSES" ] && [ -n "$before" ] &&
                 [ "$(git hash-object --no-filters -- "$file" 2>/dev/null)" = "$before" ] &&

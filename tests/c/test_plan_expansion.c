@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700 /* realpath */
 #include "fleet/support/json.h"
 #include "fleet/support/files.h"
 #include "fleet/plan/plan_expansion.h"

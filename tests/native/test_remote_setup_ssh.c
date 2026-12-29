@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700 /* realpath */
 /* Host key trust against a real loopback sshd (design §8 S2). Every client
  * uses an explicit -F config with its own UserKnownHostsFile, and every
  * refusal must leave that known_hosts file byte-identical. */

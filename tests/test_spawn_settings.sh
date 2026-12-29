@@ -61,7 +61,7 @@ assert_success "$status" "a head starts after its setup"
 assert_contains "$output" '(3/3) pwd > where' "each command is counted and shown"
 assert_test "the commands ran" -f "$tree/first" -a -f "$tree/with space"
 assert_equal "$tree" "$(cat "$tree/where")" "in the head's worktree"
-HYDRA_SKIP_SETUP=1 hydra spawn skipped --headless >/dev/null 2>&1
+test_with HYDRA_SKIP_SETUP=1 hydra spawn skipped --headless >/dev/null 2>&1
 assert_test "HYDRA_SKIP_SETUP leaves them out" ! -e "$(hydra path skipped)/first"
 
 printf 'setup:\n  - touch before\n  - exit 3\n  - touch after\n' > .hydra/config.yml

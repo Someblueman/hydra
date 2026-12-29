@@ -36,6 +36,27 @@ test -f "$fixture/logs/failed.log"
 test ! -e "$(sed -n '1p' "$RUNNER_MARKER")"
 test ! -e "$(sed -n '2p' "$RUNNER_MARKER")"
 echo 'PASS shell runner: failure status, retained log and private cleanup'
+# What the caller has set for their own Hydra must not reach a case.
+cat > "$fixture/environment.sh" <<'CASE'
+#!/bin/sh
+env | grep -E '^(HYDRA_|GIT_)' > "$RUNNER_MARKER"
+CASE
+HYDRA_SKIP_AI=1 HYDRA_NO_AGENT_HOOKS=1 HYDRA_PLAN_ALLOW_AGENT=1 HYDRA_HEAD_ID=head_x HYDRA_HOME="$fixture/own" \
+    GIT_AUTHOR_NAME=Caller GIT_CONFIG_COUNT=0 HYDRA_TEST_KEPT=1 \
+    sh "$root/scripts/run-shell-test.sh" "$fixture/logs" environment "$fixture/environment.sh" > "$fixture/output" 2>&1
+if grep -E 'SKIP_AI|AGENT|HEAD_ID|HYDRA_HOME|AUTHOR|CONFIG_COUNT' "$RUNNER_MARKER"; then
+    echo 'the caller'\''s settings reached the case' >&2; exit 1
+fi
+grep -q '^HYDRA_TEST_KEPT=1$' "$RUNNER_MARKER"
+grep -q '^HYDRA_FLEET_BIN=' "$RUNNER_MARKER"
+echo 'PASS shell runner: the caller'\''s Hydra and Git settings stay out'
+# The lint that keeps cases working in the sh of macOS.
+printf 'f() { :; }\nA_NAME="x y" f\n' > "$fixture/bad.sh"
+printf 'f() { :; }\ntest_with A_NAME="x y" f\nA_NAME=1 env\nA_NAME="x y"\nf\n' > "$fixture/good.sh"
+if sh "$root/scripts/lint-function-env.sh" "$fixture/bad.sh" > "$fixture/output"; then exit 1; fi
+grep -q 'bad.sh:2: A_NAME="x y" f' "$fixture/output"
+sh "$root/scripts/lint-function-env.sh" "$fixture/good.sh"
+echo 'PASS shell runner: variables in front of a function call are found'
 RUNNER_MODE=interrupt
 export RUNNER_MODE
 status=0

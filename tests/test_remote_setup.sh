@@ -131,7 +131,7 @@ usage_cases() {
 guided_cases() {
     # A new setup records its binding, trusts the already known host and
     # passes preflight before later steps take over.
-    SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_ARCH=aarch64 run any "$out" setup n1 user@host1 --ssh-config "$fixture/ssh_config" --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_ARCH=aarch64 run any "$out" setup n1 user@host1 --ssh-config "$fixture/ssh_config" --json
     has "$out" '"setup_schema":1'
     has "$out" '"id":"host_key","status":"done","detail":"verified by ssh'
     has "$out" '"id":"preflight","status":"done","detail":"Linux aarch64'
@@ -160,7 +160,7 @@ guided_cases() {
 
 preflight_cases() {
     write_state p1 fixture-host hydra '{}'
-    SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_ARCH=aarch64 run 0 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_ARCH=aarch64 run 0 "$out" preflight p1 --json
     has "$out" '"schema":"remote-preflight"'; has "$out" '"os":"Linux"'; has "$out" '"arch":"aarch64"'
     has "$out" '"name":"platform","status":"ok"'; has "$out" '"name":"git","status":"ok"'
     has "$out" '"hydra":{"path":null,"version":null,"reusable":false}'; has "$out" '"pins":\[\]'
@@ -169,13 +169,13 @@ preflight_cases() {
     # A Darwin remote without a pinned asset needs this host's helper for the
     # identical platform (an unpinned warning); any other Darwin platform and
     # an unknown one block with platform_unsupported and name --binary.
-    SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_OS=Darwin SETUP_REMOTE_ARCH="$darwin_other" run 1 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_OS=Darwin SETUP_REMOTE_ARCH="$darwin_other" run 1 "$out" preflight p1 --json
     has "$out" '"code":"platform_unsupported"'; has "$out" '"missing":\["platform"\]'; has "$out" '--binary FILE'
     has "$(state p1)" '"preflight":{"status":"blocked"'
-    SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_OS=Linux SETUP_REMOTE_ARCH=riscv64 run 1 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_OS=Linux SETUP_REMOTE_ARCH=riscv64 run 1 "$out" preflight p1 --json
     has "$out" '"code":"platform_unsupported"'; has "$out" '"name":"platform","status":"missing"'
     if [ "$local_os" = Darwin ]; then
-        SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_OS=Darwin SETUP_REMOTE_ARCH="$local_arch" run 0 "$out" preflight p1 --json
+        test_with SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_OS=Darwin SETUP_REMOTE_ARCH="$local_arch" run 0 "$out" preflight p1 --json
         has "$out" '"name":"platform","status":"warning","blocking":false'; has "$out" 'installed unpinned'
         has "$(state p1)" '"preflight":{"status":"done"'
         # Without this host's helper the same platform blocks too.
@@ -184,9 +184,9 @@ preflight_cases() {
         has "$out" '"code":"platform_unsupported"'
     fi
     # Missing tools block; tmux and curl only warn.
-    SETUP_REMOTE_PATH="$fixture/remote-bare" run 1 "$out" preflight p1
+    test_with SETUP_REMOTE_PATH="$fixture/remote-bare" run 1 "$out" preflight p1
     has "$out.err" 'git: install git'; lacks "$out.err" 'tmux:'
-    SETUP_REMOTE_PATH="$fixture/remote-bare" run 1 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-bare" run 1 "$out" preflight p1 --json
     has "$out" '"missing":\["git"\]'; has "$out" '"name":"tmux","status":"warning"'
     has "$out" '"name":"curl","status":"warning"'; has "$out" '"git":null'
     # Rows that are not ok suggest a command (Debian/Ubuntu names) next to the detail.
@@ -194,16 +194,16 @@ preflight_cases() {
     has "$out" '"name":"curl","status":"warning","blocking":false,"detail":"curl is needed only for provider installers","suggestion":"sudo apt-get install curl"'
     lacks "$out" '"name":"sha256","status":"ok","blocking":false,"detail":"found","suggestion"'
     # A group-writable remote umask is reported for R1.
-    SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_UMASK=002 run 0 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" SETUP_REMOTE_UMASK=002 run 0 "$out" preflight p1 --json
     has "$out" '"umask":"0002"'; has "$out" '"name":"umask","status":"warning"'
     # A same-version Hydra that completes the handshake is reusable; others are kept.
     ln -sf "$fixture/remote-hydra" "$fixture/remote-full/hydra"
     mkdir -p "$fixture/remote-home/.local/share/hydra/fleet/pin1/bin"
     ln -sf "$fixture/remote-hydra" "$fixture/remote-home/.local/share/hydra/fleet/pin1/bin/hydra"
-    SETUP_REMOTE_PATH="$fixture/remote-full" run 0 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" run 0 "$out" preflight p1 --json
     has "$out" "\"version\":\"Hydra version $version\",\"reusable\":true"; has "$out" 'pin1"'
     printf '0.0.1' > "$SETUP_TEST_VERSION_FILE"
-    SETUP_REMOTE_PATH="$fixture/remote-full" run 0 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" run 0 "$out" preflight p1 --json
     has "$out" '"reusable":false'; has "$out" '"name":"hydra","status":"warning"'
     printf '%s' "$version" > "$SETUP_TEST_VERSION_FILE"
     rm -rf "$fixture/remote-full/hydra" "$fixture/remote-home/.local"
@@ -212,7 +212,7 @@ preflight_cases() {
     mkdir -p "$fixture/remote-home/.local/bin" "$fixture/remote-home/.pi/agent/bin"
     printf '#!/bin/sh\n' > "$fixture/remote-home/.local/bin/claude"; chmod +x "$fixture/remote-home/.local/bin/claude"
     printf '#!/bin/sh\n' > "$fixture/remote-home/.pi/agent/bin/pi"; chmod +x "$fixture/remote-home/.pi/agent/bin/pi"
-    SETUP_REMOTE_PATH="$fixture/remote-full" run 0 "$out" preflight p1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" run 0 "$out" preflight p1 --json
     has "$out" '"executable":"claude","path":"[^"]*remote-home[^"]*claude","source":"[^"]*","on_path":false'
     has "$out" '"executable":"pi","path":"[^"]*remote-home\\/.pi\\/agent\\/bin\\/pi"'
     rm -rf "$fixture/remote-home/.pi"
@@ -269,19 +269,19 @@ plan_hash() { sed -n 's/.*"plan_sha256":"\([0-9a-f]*\)".*/\1/p' "$1"; }
 
 ssh_error_cases() {
     # A failed connection carries SSH's own reason and a matching recovery.
-    SETUP_SSH_FAIL='ssh: Could not resolve hostname r1-host: nodename nor servname provided, or not known' run 1 "$out" setup r1 r1-host --json
+    test_with SETUP_SSH_FAIL='ssh: Could not resolve hostname r1-host: nodename nor servname provided, or not known' run 1 "$out" setup r1 r1-host --json
     has "$out" '"code":"offline"'; has "$out" 'with strict SSH: ssh: Could not resolve hostname r1-host'
     has "$out" '"ssh_error":"ssh: Could not resolve hostname r1-host'; has "$out" 'SSH config file that defines this Host'
     lacks "$out" 'debug1'
-    SETUP_SSH_FAIL='user@r1-host: Permission denied (publickey).' run 1 "$out" preflight r1 --json
+    test_with SETUP_SSH_FAIL='user@r1-host: Permission denied (publickey).' run 1 "$out" preflight r1 --json
     has "$out" '"code":"authentication_failed"'; has "$out" 'Permission denied (publickey)'; has "$out" 'rejected your SSH credentials'
     # A jump host can refuse the login too: without the host's own key in the
     # log nothing says that its key is trusted, whatever fingerprint is named.
-    SETUP_SSH_FAIL='user@jump: Permission denied (publickey).' run 1 "$out" setup r1 --json
+    test_with SETUP_SSH_FAIL='user@jump: Permission denied (publickey).' run 1 "$out" setup r1 --json
     has "$out" '"code":"authentication_failed"'; lacks "$out" '"id":"host_key","status":"done"'
-    SETUP_SSH_FAIL='user@jump: Permission denied (publickey).' run 1 "$out" trust-key r1 --fingerprint SHA256:AAAA --json
+    test_with SETUP_SSH_FAIL='user@jump: Permission denied (publickey).' run 1 "$out" trust-key r1 --fingerprint SHA256:AAAA --json
     lacks "$out" 'already trusted'
-    SETUP_SSH_FAIL='ssh: connect to host r1-host port 22: Connection refused' run 1 "$out" setup r1 --json
+    test_with SETUP_SSH_FAIL='ssh: connect to host r1-host port 22: Connection refused' run 1 "$out" setup r1 --json
     has "$out" '"code":"offline"'; has "$out" 'nothing accepts SSH at that address'
 }
 
@@ -306,7 +306,7 @@ remove_cases() {
     test ! -e "$HYDRA_HOME/fleet/setup/r1.lock" || fail "the lock survived removal"
     run 1 "$out" setup remove r1 --json; has "$out" '"code":"setup_not_started"'
     # The name can be set up again, now with the right SSH config.
-    SETUP_REMOTE_PATH="$fixture/remote-full" run any "$out" setup r1 r1-host --ssh-config "$fixture/ssh_config" --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" run any "$out" setup r1 r1-host --ssh-config "$fixture/ssh_config" --json
     lacks "$out" 'setup_binding_changed'; has "$(state r1)" '"ssh_config":"[^"]*ssh_config"'
     # Steps that changed the remote are named as staying there; nothing is undone.
     write_state r2 r2-host hydra '{"host_key":{"status":"done","detail":{"result":"trusted","known_hosts":"/k/known_hosts"}},"preflight":{"status":"done"},"provision":{"status":"outcome_unknown","detail":{"prefix":"/home/u/.local/share/hydra/fleet/abc"}},"agents":{"status":"done","detail":{"selected":["claude"]}},"install_agent:claude":{"status":"done","detail":{"path":"/home/u/.local/bin/claude"}},"sign_in:claude":{"status":"failed"}}'
@@ -318,7 +318,7 @@ remove_cases() {
     has "$out" 'the claude agent from its provider'"'"'s installer at \\/home\\/u\\/.local\\/bin\\/claude'
     has "$out" 'the host key line Hydra appended to \\/k\\/known_hosts'; lacks "$out" 'sign-in (the provider'
     # Without a terminal a human run also stops at the plan: nothing is deleted silently.
-    HYDRA_NONINTERACTIVE=1 run 3 "$out" setup remove r2
+    test_with HYDRA_NONINTERACTIVE=1 run 3 "$out" setup remove r2
     has "$out.err" 'next: hydra remote setup remove r2 --approve'; test -e "$(state r2)" || fail "removed without approval"
     hash="$(sed -n 's/^plan sha256: \([0-9a-f]*\)$/\1/p' "$out.err")"
     run 0 "$out" setup remove r2 --approve "$hash"
@@ -366,7 +366,7 @@ upgrade_cases() {
     test ! -e "$(state up1)" || fail "a refused upgrade created state"
     same_alias up1 "$fixture/up1.alias"
     # Upgrade mode binds to the alias and checks the install it uses today.
-    SETUP_REMOTE_PATH="$fixture/remote-full" run any "$out" setup up1 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" run any "$out" setup up1 --json
     has "$out" '"destination":"up-host"'; has "$out" '"id":"host_key","status":"done"'; has "$out" '"id":"preflight","status":"done"'
     has "$(state up1)" '"upgrade":{"hydra":"[^"]*old-pin[^"]*","target":"up-host"}'
     has "$(state up1)" '"alias_hydra":{"path":"[^"]*old-pin[^"]*","version":"2.7.0","reusable":false}'
@@ -398,7 +398,7 @@ upgrade_cases() {
     # A same-version install behind the alias is reused: no provisioning, no alias change.
     run 0 "$out" add up2 up-host2 --hydra "$new/bin/hydra"
     cp "$HYDRA_HOME/fleet/remotes/up2.json" "$fixture/up2.alias"
-    SETUP_REMOTE_PATH="$fixture/remote-full" run any "$out" setup up2 --json
+    test_with SETUP_REMOTE_PATH="$fixture/remote-full" run any "$out" setup up2 --json
     has "$out" '"id":"provision","status":"skipped","detail":"existing Hydra'
     write_upgrade_state up2 up-host2 "$new/bin/hydra" "$new/bin/hydra" "" \
         '{"host_key":{"status":"done"},"preflight":{"status":"done"},"provision":{"status":"skipped"},"agents":{"status":"done"}}'

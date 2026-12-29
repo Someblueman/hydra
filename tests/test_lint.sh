@@ -33,15 +33,14 @@ done
 # A file that passed is not checked again until its content changes; a file
 # that failed is checked every time.
 .git/hooks/pre-commit > again.log 2>&1
-if grep -q '^Checking ' again.log; then
+if ! grep -q ' pass, 0 of them checked now' again.log; then
     echo 'lint rechecked a file that had not changed since it passed' >&2
     exit 1
 fi
 printf '#!/bin/sh\nprintf "changed\\n"\n' > 'space name.sh'
 .git/hooks/pre-commit > changed.log 2>&1
-grep -q '^Checking space name.sh' changed.log
-if grep -q '^Checking line' changed.log; then
-    echo 'a change to one file rechecked another' >&2
+if ! grep -q ' pass, 1 of them checked now' changed.log; then
+    echo 'a change to one file did not recheck exactly that file' >&2
     exit 1
 fi
 printf '#!/bin/sh\n[[ bad ]]\n' > 'space name.sh'
@@ -81,5 +80,5 @@ grep -q SC2086 invalid.log
 rm -r nested
 
 HYDRA_LINT_NO_CACHE=1 .git/hooks/pre-commit > uncached.log 2>&1
-grep -q '^Checking space name.sh' uncached.log
+grep -Eq 'Shell files: ([0-9]+) pass, \1 of them checked now' uncached.log
 printf 'Shared shell lint and installed hook handle spaces/newlines and reject invalid POSIX scripts; unchanged passing files are skipped\n'

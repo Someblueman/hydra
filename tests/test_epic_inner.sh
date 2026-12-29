@@ -24,7 +24,7 @@ assert_success $? 'an epic with a part to plan later is published' || cat "$root
 accept app > "$root/out" 2>&1
 assert_success $? 'and approved' || cat "$root/out"
 wait_part app screens planning
-HYDRA_TEST_ROOT="$REPO" fixture_epic plan "$store" app "$(hydra path app-epic)" screens app-screens-plan codex > "$root/prompt"
+test_with HYDRA_TEST_ROOT="$REPO" fixture_epic plan "$store" app "$(hydra path app-epic)" screens app-screens-plan codex > "$root/prompt"
 grep -q 'When the part is too big for one plan, publish an epic for it in its place' "$root/prompt"
 assert_success $? 'the agent that plans the part hears that it can make it an epic' || cat "$root/prompt"
 
@@ -86,7 +86,7 @@ JSON
 assert_failure $? 'an epic inside another holds no epic'
 grep -q 'an epic inside another holds none' "$root/out"
 assert_success $? 'and the agent hears to publish a plan' || cat "$root/out"
-HYDRA_TEST_ROOT="$REPO" fixture_epic plan "$store" views "$(hydra path views-epic)" more views-more-plan codex > "$root/prompt"
+test_with HYDRA_TEST_ROOT="$REPO" fixture_epic plan "$store" views "$(hydra path views-epic)" more views-more-plan codex > "$root/prompt"
 if grep -q 'publish an epic for it' "$root/prompt"; then inner_offered=1; else inner_offered=0; fi
 assert_equal 0 "$inner_offered" 'so its planning agent is not offered one'
 plan 'write more.txt more' more > "$(hydra path views-more-plan)/plan.json"
@@ -115,7 +115,7 @@ assert_success $? 'when its parts are done, the inner epic is merged onto the ou
 git -C "$tree" log --format=%s | grep -q 'Merge the epic views as the part screens of app'
 assert_success $? 'with a merge commit that says so'
 inner_measured() { [ "$(cat "$store/epics/views/goal/latest" 2>/dev/null)" = "$(cut -f1 "$store/epics/views/landed")" ]; }
-WAIT_FOR_TIMEOUT=60 wait_for 'the goal of the inner epic to be measured on what was merged' inner_measured
+test_with WAIT_FOR_TIMEOUT=60 wait_for 'the goal of the inner epic to be measured on what was merged' inner_measured
 assert_success $? 'the goal of the inner epic is still measured on its last commit'
 hydra epic notes app > "$root/out" 2>&1
 grep -q '=== screens left for the others' "$root/out" && grep -q 'list.txt' "$root/out"
@@ -125,7 +125,7 @@ hydra kill views-epic --force > /dev/null 2>&1
 hydra epic status views --json | grep -q '"state": *"merging"'
 assert_failure $? 'the parts of a landed epic stay done without its worktree' || hydra epic status views
 wait_part app last 'done'
-HYDRA_NONINTERACTIVE=1 hydra epic land app > "$root/out" 2>&1
+test_with HYDRA_NONINTERACTIVE=1 hydra epic land app > "$root/out" 2>&1
 assert_success $? 'the outer epic lands' || cat "$root/out"
 grep -q more "$root/repo/more.txt" && grep -q last "$root/repo/last.txt"
 assert_success $? 'with the work of the inner one'

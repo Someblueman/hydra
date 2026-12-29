@@ -219,7 +219,7 @@ assert_equal cancelled "$(sed -n '1p' "$slow_dir/tasks/linger/state")" "the work
 # hydra workflow cancel asks the run's driver to stop; the driver records
 # the cancelled state when it has stopped the step, which can follow the
 # task's own end.
-WAIT_FOR_TIMEOUT=30 wait_for "the workflow run to end cancelled" state_is "$slow_run_dir/state" cancelled
+test_with WAIT_FOR_TIMEOUT=30 wait_for "the workflow run to end cancelled" state_is "$slow_run_dir/state" cancelled
 assert_equal cancelled "$(sed -n '1p' "$slow_run_dir/state")" "cancellation reached the workflow run through hydra workflow cancel"
 
 echo "Testing workers that stopped between two writes..."

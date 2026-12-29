@@ -64,7 +64,7 @@ for repository in source project; do
     git -C "$fixture/$repository" init -q
     git -C "$fixture/$repository" -c user.name=Test -c user.email=test@example.invalid -c commit.gpgSign=false commit --allow-empty -qm initial
 done
-(cd "$fixture/project" && HYDRA_HOME="$fixture/host" hydra init --no-agent --json) > "$fixture/out"
+(cd "$fixture/project" && test_with HYDRA_HOME="$fixture/host" hydra init --no-agent --json) > "$fixture/out"
 heads="$(echo "$fixture"/host/state/v2/projects/project_*/heads)"
 # add_head ID BRANCH
 add_head() {

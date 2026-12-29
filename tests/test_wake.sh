@@ -87,7 +87,7 @@ assert_equal invalid_event "$(value "$out" "d['code']")" "a check that prints no
 wake add quiet --do x --every 7m >/dev/null 2>&1
 assert_failure $? "an interval the timer cannot keep is refused"
 assert_equal "No wakes" "$(wake list)" "none of them left a wake behind"
-HYDRA_HEAD_ID=x wake add quiet --do x >/dev/null 2>&1
+test_with HYDRA_HEAD_ID=x wake add quiet --do x >/dev/null 2>&1
 assert_failure $? "an agent in a head cannot add a wake"
 
 echo "Testing a check command..."
@@ -164,7 +164,7 @@ wake add nobody --do x --profile none >/dev/null
 wake send nobody --id a >/dev/null
 assert_equal failed "$(state_of nobody a)" "a head without an agent counts as a failure"
 assert_equal "V|nobody|a|its head has no agent" "$(wake tui-data | awk -F '\t' '$1 == "V" { print $1 "|" $2 "|" $3 "|" substr($7, 1, 21) }')" "the control centre is told"
-HYDRA_HEAD_ID=x wake retry nobody a >/dev/null 2>&1
+test_with HYDRA_HEAD_ID=x wake retry nobody a >/dev/null 2>&1
 assert_failure $? "an agent in a head cannot try again"
 wake retry nobody missing >/dev/null 2>&1
 assert_failure $? "retry names an event that exists"
